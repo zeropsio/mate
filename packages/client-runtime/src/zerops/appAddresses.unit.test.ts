@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   addressAt,
+  addressAtUrl,
   appAddresses,
   reviewAddresses,
   type AppAddressesInput,
@@ -137,6 +138,46 @@ it("ZV+2: A first version offers its Draft site and work-built Preview only whil
     draft: undefined,
     previews: [],
   });
+});
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | return addressAt(list, new URL(url).hostname); → return addressAt(list, new URL(url).host);
+it("ZV41: A web link resolves to the listed application address with its host, whatever its path, port or scheme", () => {
+  const outside = {
+    role: "production",
+    projectId: undefined,
+    name: undefined,
+    addresses: production.addresses,
+    outside: true,
+    versionKey: undefined,
+  } as const;
+  const mailpit = {
+    kind: "tool",
+    service: "mailpit",
+    url: "https://mailpit.sprig.example",
+  } as const;
+  const addresses = appAddresses({
+    places: [outside],
+    mates: [{ ...wren, sites: [...wren.sites, mailpit] }],
+    ...unreadServices,
+  });
+  expect(addressAtUrl(addresses, "http://sprig.example:444/shop?a=1#top")?.kind).toBe("production");
+  expect(addressAtUrl(addresses, "https://preview.sprig.example/mate/")?.kind).toBe("preview");
+  expect(addressAtUrl(addresses, "https://draft.sprig.example/settings")?.kind).toBe("draft");
+  expect(addressAtUrl(addresses, "https://mailpit.sprig.example/inbox")?.kind).toBe("tool");
+});
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | if (!isBrowsableUrl(url)) return undefined; → if (URL.parse(url) === null) return undefined;
+it("ZV42: A link with credentials, outside HTTP or to an unlisted host resolves to no application address", () => {
+  const addresses = appAddresses({ places: [production], mates: [], ...unreadServices });
+  for (const url of [
+    "https://user:pass@sprig.example/",
+    "ftp://sprig.example/",
+    "https://sprig.example.other.test/",
+    "invalid",
+  ]) {
+    expect(addressAtUrl(addresses, url)).toBeUndefined();
+  }
+  expect(addressAtUrl([], "https://sprig.example/")).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | for (const kind of ["production", "stage"] as const) { → for (const kind of ["stage", "production"] as const) {

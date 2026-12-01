@@ -112,7 +112,7 @@ import { draftOpening } from "~/zerops/draftOpening";
 import { panelDraws } from "../watcherPanel.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
-import { useApplicationAddresses } from "../useApplicationAddresses";
+import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";

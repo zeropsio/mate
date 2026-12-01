@@ -11,7 +11,6 @@ import {
   sitesStandingLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
-import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import { previewAtAddress } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
@@ -27,8 +26,8 @@ import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { ServiceBrowserPanels } from "~/components/ServiceBrowserPanel";
 import { MateSitesMenu } from "~/components/chat/ChatHeaderLinks";
 import { Button } from "~/components/ui/button";
-import { addressTime, panelAddress } from "~/components/zerops/browserSites.logic";
 import { BrowserSites } from "~/components/zerops/ZeropsBrowserSurface";
+import { addressTime } from "~/components/zerops/browserSites.logic";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import "../index.css";
@@ -47,35 +46,37 @@ const THREAD_REF = {
 
 // A .htm asset stays a static document in the dev server and in the bundled kit.
 const preview = new URL(previewPage, location.href);
-const url = (name: string) => new URL(`?site=${name}`, preview).href;
-const site = (name: string) => `https://${name}.example.test`;
-const service = (hostname: string): ZeropsTopologyService => ({
-  hostname,
-  serviceId: hostname,
-  type: "nodejs@22",
-  status: "ACTIVE",
-  group: "runtimes",
-  transient: false,
-  ports: [],
-  routes: [{ url: url(hostname), host: preview.host, port: 8000 }],
-});
+const loopback = preview.hostname === "localhost" || preview.hostname === "127.0.0.1";
+const url = (name: string) => {
+  const site = new URL(`?site=${name}`, preview);
+  if (loopback) site.hostname = `${name}.localhost`;
+  return site.href;
+};
+const site = (name: string) => (loopback ? url(name) : `https://${name}.example.test`);
 
 const standing = (() => {
   switch (STATE) {
     case "work":
       return sitesStandingLiterals.work;
     case "birth":
+    case "unavailable":
       return sitesStandingLiterals.birth;
     case "failed":
       return sitesStandingLiterals.unpassed;
     case "unknown":
       return sitesStandingLiterals.unknown;
+    case "tabs": {
+      const { preview, change } = sitesStandingLiterals.version;
+      return {
+        preview: { ...preview, version: 1 },
+        change: { ...change, acceptedVersion: { ...change.acceptedVersion, number: 1 } },
+      };
+    }
     default:
       return sitesStandingLiterals.version;
   }
 })();
 
-const SERVICES = [service(standing.preview.part), service("mailpit")];
 const projectId = standing.change.mateProjectId!;
 const draft = sitesDraftLiterals.change;
 const previewSite = {
@@ -104,8 +105,8 @@ const mate = {
       change: draft,
       version: { role: "draft", title: draft.title, number: draft.number },
     },
+    { kind: "tool", service: "mailpit", url: site("mailpit") },
   ],
-  tools: [{ service: "mailpit", url: site("mailpit") }],
   deployments: new Map(),
 } satisfies AppAddressesInput["mates"][number];
 const places: AppAddressesInput["places"] = [
@@ -128,10 +129,13 @@ const places: AppAddressesInput["places"] = [
     versionKey: undefined,
   },
 ];
-// The example hosts supply distinct address identities. Their frames use the kit's static page.
+const services: AppAddressesInput["services"] =
+  STATE === "unavailable"
+    ? { [projectId]: [{ name: previewSite.service, status: "READY_TO_DEPLOY" }] }
+    : {};
 const kitAddresses = (mates: AppAddressesInput["mates"]) =>
-  appAddresses({ places, mates, services: {}, addressTime }).map((address) =>
-    panelAddress({ ...address, url: url(address.host.split(".")[0]!) }),
+  appAddresses({ places, mates, services, addressTime }).map((address) =>
+    loopback ? address : { ...address, url: url(address.host.split(".")[0]!) },
   );
 const ADDRESSES = kitAddresses([mate]);
 const UNREAD = kitAddresses([
@@ -146,7 +150,19 @@ const UNREAD = kitAddresses([
 
 const panel = useRightPanelStore.getState();
 panel.open(THREAD_REF, "browser");
-const startRole = ["work", "birth", "failed", "unknown", "arriving"].includes(STATE)
+if (STATE === "tabs" && loopback) {
+  const draft = ADDRESSES.find((address) => address.kind === "draft");
+  if (draft !== undefined) panel.openService(THREAD_REF, draft.key, draft.url);
+}
+const startRole = [
+  "work",
+  "birth",
+  "failed",
+  "unknown",
+  "arriving",
+  "tabs",
+  "unavailable",
+].includes(STATE)
   ? "preview"
   : STATE;
 const initialSite = ADDRESSES.find((address) => address.place === startRole);
@@ -158,6 +174,14 @@ function Harness() {
   const { activeSurfaceId, surfaces } = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, THREAD_REF),
   );
+  const activeSite = surfaces.find((surface) => surface.id === activeSurfaceId);
+  const activeUrl = activeSite && "url" in activeSite ? activeSite.url : undefined;
+  // The hosted kit has one asset origin. Its selected sample represents one host at a time.
+  const panelAddresses = loopback
+    ? addresses
+    : addresses.flatMap((address) =>
+        address.url === activeUrl ? [{ ...address, host: preview.hostname }] : [],
+      );
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
@@ -173,7 +197,7 @@ function Harness() {
       </div>
       <RightPanelTabs
         activeSurfaceId={activeSurfaceId}
-        addresses={addresses}
+        addresses={panelAddresses}
         availability={resolveRightPanelAvailability({
           projectOpen: true,
           gitRepo: true,
@@ -208,8 +232,7 @@ function Harness() {
         ) : null}
         <ServiceBrowserPanels
           activeSurfaceId={activeSurfaceId}
-          addresses={addresses}
-          services={SERVICES}
+          addresses={panelAddresses}
           surfaces={surfaces}
           viewGroupId="application"
         />

@@ -63,7 +63,7 @@ interface MateRead {
 
 interface AddressReaders {
   readonly readsLeases: (mate: MateRead) => boolean;
-  readonly sitesOf: (mate: MateRead) => Pick<AppAddressesInput["mates"][number], "sites" | "tools">;
+  readonly sitesOf: (mate: MateRead) => Pick<AppAddressesInput["mates"][number], "sites">;
   readonly stageTitle: (name: string) => string;
   readonly addressTime: AppAddressesInput["addressTime"];
 }
@@ -76,16 +76,17 @@ interface ConversationRead {
 
 /** Holds application evidence and reads the relevant Mates, including a standalone conversation. */
 export function useAppAddresses(
-  groupId: string,
+  groupId: string | undefined,
   { groupFlow, groupName, groupRead, places, productionSince, flow }: ApplicationRead,
   { readsLeases, sitesOf, stageTitle, addressTime }: AddressReaders,
   conversation?: ConversationRead,
 ) {
   const candidates = useHeldZeropsCandidates();
-  const appIds = useMemo(() => (groupRead === "known" ? [groupId] : NO_APPS), [groupId, groupRead]);
+  const appId = groupRead === "known" ? groupId : undefined;
+  const appIds = useMemo(() => (appId === undefined ? NO_APPS : [appId]), [appId]);
   useHqAppDetailHold(appIds);
-  const standing = usePreviewStandingRead(groupRead === "known" ? groupId : undefined);
-  const inventory = useHqAppMateWork(groupRead === "known" ? groupId : undefined);
+  const standing = usePreviewStandingRead(appId);
+  const inventory = useHqAppMateWork(appId);
   const mateFacts = useMemo(() => {
     const listed = groupFlow?.mates ?? [];
     const topology = conversation?.topology;
@@ -155,14 +156,16 @@ export function useAppAddresses(
         mateFacts.map(({ mate, containerRuns }) => [
           mate.projectId,
           containerRuns
-            ? versionRunsOf((conversation === undefined ? copies[mate.projectId] : conversation.copies)?.copies)
+            ? versionRunsOf(
+                (conversation === undefined ? copies[mate.projectId] : conversation.copies)?.copies,
+              )
             : undefined,
         ]),
       ),
     [conversation, copies, mateFacts],
   );
   const runVersions = usePublishedRunVersions(
-    groupId,
+    appId,
     [...runs.values()].flatMap((runs) => runs ?? []),
     standing.changes,
   );
@@ -268,8 +271,8 @@ export function useAppAddresses(
     standing.history,
   ]);
   const read: AppAddressesRead =
-    groupId === "" && conversation !== undefined
-      ? conversation.topology === undefined
+    groupId === undefined
+      ? conversation !== undefined && conversation.topology === undefined
         ? "reading"
         : "ready"
       : groupRead === "unavailable"

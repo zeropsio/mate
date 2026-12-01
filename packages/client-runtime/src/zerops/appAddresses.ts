@@ -15,7 +15,7 @@ import type { PreviewAtAddress } from "./yourAppHas.ts";
 
 export { addressGroups } from "./addressGroups.ts";
 export { offered };
-export { addressAt, firstAddress } from "./addressFirst.ts";
+export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
 
 type PreviewPlacement =
   | { readonly kind: "work" }
@@ -66,6 +66,7 @@ type AddressSite = {
   readonly url: string | undefined;
 } & (
   | { readonly kind: "service" }
+  | { readonly kind: "tool" }
   | {
       readonly kind: "draft";
       readonly change: Pick<HqChange, "repo" | "number">;
@@ -86,7 +87,6 @@ export interface AppAddressesInput {
     readonly projectId: string;
     readonly name: string;
     readonly sites: ReadonlyArray<AddressSite>;
-    readonly tools?: ReadonlyArray<GroupFlowAddress> | undefined;
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
     readonly runs?: ReadonlyArray<ZeropsVersionRun> | undefined;
@@ -182,7 +182,7 @@ function placeTab(place: AddressStop): string {
   return place.release ? `${label} ${place.release}` : label;
 }
 
-type MateSite = Exclude<AddressSite, { readonly kind: "service" }>;
+type MateSite = Extract<AddressSite, { readonly kind: "draft" | "preview" }>;
 
 function siteTab(site: MateSite, name: string): string {
   const label = addressRoleTitle[site.kind];
@@ -206,22 +206,24 @@ function siteVersion(site: MateSite, deployed: string | undefined): string {
 }
 
 /** One entry per host, in the Versions bar's order. */
-export function appAddresses(
-  input: AppAddressesInput,
-): ReadonlyArray<AppAddress & { readonly version?: AddressVersion }> {
-  const byHost = new Map<string, AppAddress & { readonly version?: AddressVersion }>();
+export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress> {
+  const byHost = new Map<string, AppAddress>();
   const add = (
     { url, service, projectId }: GroupFlowAddress & { readonly projectId: string | undefined },
-    address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line"> & {
-      readonly place: AddressPlace;
-    },
-    version: AddressVersion,
+    address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line">,
+    version?: AddressVersion,
   ) => {
     const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
     if (host === undefined || byHost.has(host)) return;
-    const answers = answersOf({ place: address.place, projectId, service, host }, input);
-    const line = answerLine(version, answers, versionLine(version, input.addressTime));
-    byHost.set(host, { ...address, key: host, host, url, answers, line, version });
+    const answers =
+      address.place === undefined
+        ? "unknown"
+        : answersOf({ place: address.place, projectId, service, host }, input);
+    const line =
+      version === undefined
+        ? [address.tab]
+        : answerLine(version, answers, versionLine(version, input.addressTime));
+    byHost.set(host, { ...address, key: host, host, url, answers, line });
   };
   for (const kind of ["production", "stage"] as const) {
     for (const place of input.places.filter((place) => place.role === kind)) {
@@ -310,23 +312,19 @@ export function appAddresses(
       }
     }
   }
-  for (const { projectId, name, tools } of input.mates) {
-    for (const { service, url } of tools ?? []) {
-      if (!isBrowsableUrl(url)) continue;
-      const host = new URL(url).hostname;
-      if (byHost.has(host)) continue;
-      byHost.set(host, {
-        key: host,
-        host,
-        url,
-        place: undefined,
-        kind: "tool",
-        mate: { projectId, name },
-        answers: "unknown",
-        tab: service,
-        line: [],
-        versionKey: undefined,
-      });
+  for (const { projectId, name, sites, deployments } of input.mates) {
+    for (const { kind, service, url } of sites) {
+      if (kind !== "tool" || url === undefined) continue;
+      add(
+        { url, service, projectId },
+        {
+          place: undefined,
+          kind,
+          mate: { projectId, name },
+          tab: service,
+          versionKey: deployments.get(service),
+        },
+      );
     }
   }
   const tabCounts = new Map<string, number>();

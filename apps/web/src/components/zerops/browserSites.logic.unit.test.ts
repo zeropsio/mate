@@ -1,19 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { addressForSite, addressVersionLine } from "./browserSites.logic";
-
-// witness: apps/web/src/components/zerops/browserSites.logic.ts | URL.parse(address.url)?.origin === origin → address.url === url
-it("MN302: Opening a path on a listed site gives the tab the same place as the Sites row", () => {
-  const draft = "https://appdev.example.test";
-  const preview = "https://appstage.example.test";
-  const addresses = [
-    { role: "draft", name: "appdev", url: draft },
-    { role: "preview", name: "appstage", url: preview },
-  ] as const;
-  expect(addressForSite(addresses, `${draft}/settings`)?.role).toBe("draft");
-  expect(addressForSite(addresses, `${preview}/settings`)?.role).toBe("preview");
-  expect(addressForSite(addresses, "https://unknown.example.test/settings")).toBeUndefined();
-});
+import { addressVersionLine } from "./browserSites.logic";
 
 // witness: apps/web/src/components/zerops/browserSites.logic.ts | [addressRoleTitle[role], ...(version === undefined ? [] : addressVersionDetails(version))] → [addressRoleTitle[role]]
 it("MN304: Each ladder address names its place and the version that runs there", () => {

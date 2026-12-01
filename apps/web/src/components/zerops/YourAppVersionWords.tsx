@@ -1,27 +1,14 @@
-import {
-  addressRoleTitle,
-  type AddressVersion,
-  type MateAddressRole,
-} from "@t3tools/client-runtime/zerops/mateAddresses";
 import { Text } from "~/components/ui/text";
-import { addressVersionDetails } from "./browserSites.logic";
 
 /** Above a site's frame, the version and its standing stay legible as the title shrinks. */
-export function AddressVersionWords({
-  role,
-  version,
-}: {
-  readonly role: MateAddressRole;
-  readonly version: AddressVersion | undefined;
-}) {
-  const place = addressRoleTitle[role];
-  const [title, ...details] = version === undefined ? [] : addressVersionDetails(version);
-  const standing = details.filter(Boolean).join(" · ");
+export function AddressVersionWords({ line }: { readonly line: ReadonlyArray<string> }) {
+  const [place, title, ...details] = line;
+  const standing = details.join(" · ");
   return (
     <Text
       className="flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-pre"
       data-address-version-line=""
-      title={[place, title, standing].filter(Boolean).join(" · ")}
+      title={line.join(" · ")}
       variant="meta"
     >
       <span className="shrink-0">{place}</span>

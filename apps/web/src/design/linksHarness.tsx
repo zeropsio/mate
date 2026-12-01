@@ -11,7 +11,7 @@
  * Fixtures only. Nothing here ships — `design-links.html` is not `index.html`, and no route
  * imports this module.
  */
-import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { changeUrl, parseChangeUrl } from "@t3tools/shared/hqChanges";
 import { StrictMode } from "react";
@@ -23,16 +23,17 @@ import { draftAddressUrl, previewAddressUrl } from "./change-rows.fixtures";
 import "../index.css";
 
 const host = "webdev-1a2b-3000.prg1.zerops.app";
-const services: ZeropsTopologyService[] = [
+const addresses: ReadonlyArray<AppAddress> = [
   {
-    hostname: "webdev",
-    serviceId: "webdev",
-    type: "nodejs@22",
-    status: "ACTIVE",
-    group: "runtimes",
-    transient: false,
-    ports: [],
-    routes: [{ url: `https://${host}`, host, port: 3000 }],
+    key: host,
+    host,
+    url: `https://${host}`,
+    place: "draft",
+    kind: "workspace",
+    answers: "serves",
+    tab: "Draft · Wren",
+    line: ["Draft", "Wren's working copy"],
+    versionKey: undefined,
   },
 ];
 
@@ -66,7 +67,7 @@ function Harness() {
       <div className="w-[435px] shrink-0 border-e border-border bg-sidebar" />
       <ServiceBrowserScope
         threadRef={{ environmentId: EnvironmentId.make("env-h"), threadId: ThreadId.make("t-h") }}
-        services={services}
+        addresses={addresses}
         resolveAppLink={openChange}
         resolveDraftAddress={(url) =>
           movedDraft && url === draftAddressUrl

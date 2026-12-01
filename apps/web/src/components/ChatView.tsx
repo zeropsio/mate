@@ -3114,7 +3114,9 @@ function ConversationView(props: ChatViewProps) {
     },
     [activeThreadRef],
   );
-  const mateAddresses = useConversationAddresses(activeThreadEnvironmentId);
+  const { addresses: appAddresses, read: appAddressesRead } = useConversationAddresses(
+    activeThreadEnvironmentId,
+  );
   // Browser opens its own view and nothing else: each public address opens
   // as its own tab only when a person picks it (the header's links, the view's list).
   const addBrowserSurface = useCallback(() => {
@@ -3129,7 +3131,8 @@ function ConversationView(props: ChatViewProps) {
     activeThreadEnvironmentId === null
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
-  const viewGroupId = chromeMate?.kind === "mate" ? chromeMate.mate.groupId : undefined;
+  const viewMate = chromeMate?.kind === "mate" ? chromeMate.mate : undefined;
+  const viewGroupId = viewMate?.groupId;
   const zeropsChrome = resolveZeropsChatChrome(activeThreadRef, {
     topology: zeropsTopology,
     agentAuth: zeropsAgentAuth,
@@ -7176,7 +7179,7 @@ function ConversationView(props: ChatViewProps) {
             case "browser":
               return (
                 <ZeropsBrowserSurface
-                  addresses={mateAddresses.addresses}
+                  addresses={appAddresses}
                   threadRef={zeropsChrome.threadRef}
                 />
               );
@@ -7363,7 +7366,7 @@ function ConversationView(props: ChatViewProps) {
   const page = (
     <ServiceBrowserScope
       threadRef={activeThreadRef}
-      services={zeropsTopology?.services}
+      addresses={appAddresses}
       resolveAppLink={resolveAppLink}
       resolveDraftAddress={resolveDraftAddress}
       className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
@@ -7984,7 +7987,7 @@ function ConversationView(props: ChatViewProps) {
 
       {!shouldUseRightPanelSheet && rightPanelOpen && activeThreadRef ? (
         <RightPanelTabs
-          addresses={mateAddresses.addresses}
+          addresses={appAddresses}
           mode="inline"
           widthStorageKey={`t3code:preview-panel-width:${activeThreadKey}`}
           {...(rightPanelDefaultWidth === undefined
@@ -8020,9 +8023,8 @@ function ConversationView(props: ChatViewProps) {
             key={activeThreadKey}
             surfaces={rightPanelState.surfaces}
             activeSurfaceId={activeRightPanelSurface?.id ?? null}
-            services={zeropsTopology?.services}
-            addresses={mateAddresses.addresses}
-            addressesKnown={mateAddresses.known}
+            addresses={appAddresses}
+            read={appAddressesRead}
             viewGroupId={viewGroupId}
           />
         </RightPanelTabs>
@@ -8030,7 +8032,7 @@ function ConversationView(props: ChatViewProps) {
       {shouldUseRightPanelSheet && rightPanelOpen && activeThreadRef ? (
         <RightPanelSheet open onClose={closePreviewPanel}>
           <RightPanelTabs
-            addresses={mateAddresses.addresses}
+            addresses={appAddresses}
             mode="sheet"
             // Same effective inset as the closed-state titlebar controls
             // (pr-3 in the tab bar plus this pixel equals the absolute
@@ -8083,9 +8085,8 @@ function ConversationView(props: ChatViewProps) {
               key={activeThreadKey}
               surfaces={rightPanelState.surfaces}
               activeSurfaceId={activeRightPanelSurface?.id ?? null}
-              services={zeropsTopology?.services}
-              addresses={mateAddresses.addresses}
-              addressesKnown={mateAddresses.known}
+              addresses={appAddresses}
+              read={appAddressesRead}
               viewGroupId={viewGroupId}
             />
           </RightPanelTabs>

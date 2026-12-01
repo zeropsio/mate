@@ -11,8 +11,8 @@ import { mateLineInput } from "../matePanels.logic";
 import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
 import { lineStage, projectLine } from "../system/projectLine.logic";
+import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
-import { useApplicationAddresses } from "../useApplicationAddresses";
 import { useMatePreviews } from "../useYourAppHas";
 import type { MateWorkTrack } from "./WorkTrack";
 

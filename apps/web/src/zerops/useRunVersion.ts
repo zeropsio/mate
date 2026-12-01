@@ -135,13 +135,13 @@ export function useRunVersionReads(requests: ReadonlyArray<RunVersionRead>) {
 }
 
 export function usePublishedRunVersions(
-  appId: string,
+  appId: string | undefined,
   runs: ReadonlyArray<ZeropsVersionRun>,
   navigation?: ReadonlyArray<Pick<HqChange, "repo" | "number">>,
 ) {
-  const { repos, changes } = useHqAppDetail(runs.length === 0 ? null : appId);
+  const { repos, changes } = useHqAppDetail(runs.length === 0 ? null : (appId ?? null));
   const requests = runs.flatMap((run) => {
-    if (run.state === "stopped") return [];
+    if (appId === undefined || run.state === "stopped") return [];
     const reposOfNumber = new Set(
       (changes ?? navigation)
         ?.filter(({ number }) => number === run.change)

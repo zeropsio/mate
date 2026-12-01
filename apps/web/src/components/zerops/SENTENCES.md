@@ -270,7 +270,6 @@ next: MN312
 - MN298 — The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub
 - MN299 — The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge
 - MN300 — The author's chat draws a Merge row with the person HQ recorded merging the change.
-- MN302 — Opening a path on a listed site gives the tab the same place as the Sites row
 - MN303 — Production's Sites row keeps the active release's time and distinguishes an outside address
 - MN304 — Each ladder address names its place and the version that runs there
 - MN305 — A live release leaves a chat row for each carried change that belongs to the conversation, using its release title.
