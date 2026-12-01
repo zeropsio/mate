@@ -52,8 +52,9 @@ export function PlaceRow({
   return (
     <div
       className={cn(
-        "relative flex min-h-14 gap-4 p-3 text-body max-sm:flex-wrap max-sm:gap-y-2",
-        top ? "items-start" : "items-center",
+        "relative flex gap-4 px-3 text-body max-sm:flex-wrap max-sm:gap-y-2",
+        // A top-standing row (a list of addresses) sits tighter: 8px above and below its lines.
+        top ? "items-start py-2" : "min-h-14 items-center py-3",
         opens &&
           "transition-colors duration-150 has-[[data-zerops-place-name]:hover]:bg-item-hover motion-reduce:transition-none",
       )}
