@@ -6,6 +6,14 @@
     <meta name="robots" content="noindex" />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <title>Mate — design harness</title>
+    <style>
+      /* A harness page scrolls as a document. The app's body never does (`document.css`: its
+         panes scroll inside it), and a harness laid out in the page's flow was cut at the
+         window's foot, its body's hidden overflow being the window's own. */
+      html body {
+        overflow: visible;
+      }
+    </style>
   </head>
   <body>
     <div id="design"></div>
