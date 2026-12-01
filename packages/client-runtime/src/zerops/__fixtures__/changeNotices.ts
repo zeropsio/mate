@@ -121,13 +121,21 @@ export const stageNoticeEvidence = {
   readonly jobs: Record<string, HqJob>;
 };
 
+export const skippedStageReason = "its deploy failed at 2026-01-15 08:14 UTC; Run again to retry";
+
 export function stageNoticeFixtureRows() {
+  const { building, live, failed } = stageNoticeEvidence.jobs;
   return changeNoticeRows(
     [failedTryOnMain, ...Object.values(stageNoticeEvidence.changes)],
     failedTryOnMain.mateProjectId,
     "ada",
     undefined,
-    [{ tier: "stage", jobs: Object.values(stageNoticeEvidence.jobs) }],
+    [
+      {
+        tier: "stage",
+        jobs: [building, live, { ...failed, state: "skipped", reason: skippedStageReason }],
+      },
+    ],
   );
 }
 

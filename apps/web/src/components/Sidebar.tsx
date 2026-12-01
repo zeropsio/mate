@@ -310,6 +310,7 @@ export default function Sidebar() {
         // never sees a group's own merged code, so it read `main` as empty.
         merged: flow.merged,
         environments: new Map(flow.environments.map((entry) => [entry.id, entry])),
+        stageEnvironments: flow.stageEnvironments,
         // The one gate every surface asks (`releaseOffered`): what waits on the viewer reads it too.
         releaseOffered: releaseOffered({
           allowed: flow.release.gate.allowed,

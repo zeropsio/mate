@@ -76,7 +76,7 @@ export function useMateWorkTrack(
       waits,
     });
     const stage = lineStage(line);
-    const environment = flow.environmentInputs.find(
+    const environment = flow.stageEnvironments.find(
       ({ target }) => target.kind === "zerops" && target.projectId === stage.stop?.id,
     );
     return {
@@ -89,9 +89,7 @@ export function useMateWorkTrack(
             ? undefined
             : {
                 merged: flow.merged,
-                jobs: environment.services.flatMap(({ deploy }) =>
-                  deploy === undefined ? [] : [deploy.latest],
-                ),
+                jobs: environment.jobs,
               },
         production:
           groupFlow.production.kind === "absent"

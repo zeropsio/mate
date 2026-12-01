@@ -1,3 +1,4 @@
+import { skippedStageReason } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import {
   composerStandingStates,
   standingFixture,
@@ -373,8 +374,8 @@ export const WORK_TRACK_STATES = {
   stageWaiting: stageBuildTrack({ ...STAGE_DEPLOY, state: "queued" }),
   stageFailed: stageBuildTrack({
     ...STAGE_DEPLOY,
-    state: "failed",
-    reason: "The Stage key expired",
+    state: "skipped",
+    reason: skippedStageReason,
   }),
   quietWithHistory: {
     review: review(ONE_DRAFT.map((row) => ({ ...row, asks: false, button: "View" }))),

@@ -3,24 +3,25 @@ import { expect, it } from "vite-plus/test";
 import type { HqJob } from "./hq/environments.ts";
 import { changeOnStage } from "./stageMarks.ts";
 
-// witness: packages/client-runtime/src/zerops/stageMarks.ts | (sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha)), → sameSha(job.sha ?? undefined, sha),
+const merge = "a".repeat(40);
+const job = {
+  id: "newest",
+  kind: "deploy",
+  service: "web",
+  sha: "b".repeat(40),
+  ref: merge,
+  cause: "merge",
+  reason: "the stage key expired",
+  appVersionId: null,
+  processId: null,
+  requestedBy: null,
+  at: "2026-11-28T10:00:00Z",
+  endedAt: null,
+  supersededBy: null,
+} as const satisfies Omit<HqJob, "state">;
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha), → sameSha(job.sha ?? undefined, sha),
 it("ZV415: A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason", () => {
-  const merge = "a".repeat(40);
-  const job = {
-    id: "newest",
-    kind: "deploy",
-    service: "web",
-    sha: "b".repeat(40),
-    ref: merge,
-    cause: "merge",
-    reason: "the stage key expired",
-    appVersionId: null,
-    processId: null,
-    requestedBy: null,
-    at: "2026-11-28T10:00:00Z",
-    endedAt: null,
-    supersededBy: null,
-  } as const satisfies Omit<HqJob, "state">;
   const old = { ...job, id: "old", state: "failed" } as const;
   const other = { ...job, id: "other", ref: "c".repeat(40), state: "failed" } as const;
   const production = { tier: "production", jobs: [old] } as const;
@@ -47,8 +48,55 @@ it("ZV415: A merged change's Stage reads the newest matching deploy per stage se
     changeOnStage({ mergeCommitSha: merge }, [{ tier: "stage", jobs: [live, refused] }]),
   ).toMatchObject({ kind: "failed", job: refused, reason: refused.reason });
   expect(changeOnStage({ mergedSha: null }, [production])).toBeUndefined();
-  for (const state of ["skipped", "superseded", "unresolved"] as const) {
-    const stage = { tier: "stage", jobs: [{ ...job, state }] } as const;
-    expect(changeOnStage({ mergedSha: merge }, [production, stage])).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | for (let remaining = jobs.length; job?.state === "superseded" && remaining > 0; remaining--) { → for (let remaining = 1; job?.state === "superseded" && remaining > 0; remaining--) {
+it("ZV472: A Stage deploy replaced more than once takes the standing of its final replacement.", () => {
+  const replacement = { ...job, ref: null, state: "building" } as const;
+  const middle = {
+    ...job,
+    id: "middle",
+    ref: null,
+    state: "superseded",
+    supersededBy: replacement.id,
+  } as const;
+  const old = { ...job, id: "old", sha: merge, state: "superseded" } as const;
+  const direct = { ...old, supersededBy: replacement.id };
+  const indirect = { ...old, supersededBy: middle.id };
+  for (const jobs of [
+    [replacement, direct],
+    [replacement, middle, indirect],
+  ]) {
+    expect(changeOnStage({ mergedSha: merge }, [{ tier: "stage", jobs }], "current")).toMatchObject(
+      {
+        kind: "building",
+      },
+    );
   }
+});
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | job = jobs.find(({ id }) => id === successor); → job = jobs.find(({ id }) => id === successor) ?? jobs.at(0);
+it("ZV473: A Stage deploy whose replacement is absent from that environment has no standing.", () => {
+  const unrelated = { ...job, ref: null, state: "live" } as const;
+  const replacement = { ...unrelated, id: "replacement" };
+  const old = {
+    ...job,
+    id: "old",
+    sha: merge,
+    state: "superseded",
+    supersededBy: replacement.id,
+  } as const;
+  const stage = { tier: "stage", jobs: [unrelated, old] } as const;
+  const otherStage = { tier: "stage", jobs: [replacement] } as const;
+  expect(changeOnStage({ mergedSha: merge }, [stage, otherStage])).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | if (current !== undefined && current.get(part)?.latest.id !== state.job.id) continue; → if (current !== undefined && current.get(part) === undefined) continue;
+it("ZV475: A Stage failure belongs to history once another deploy is current on that service.", () => {
+  const current = { ...job, id: "current", ref: null, state: "live" } as const;
+  const failed = { ...job, sha: merge, state: "failed" } as const;
+  const stage = { tier: "stage", jobs: [current, failed] } as const;
+  expect(changeOnStage({ mergedSha: merge }, [stage])).toMatchObject({ kind: "failed" });
+  expect(changeOnStage({ mergedSha: merge }, [stage], "current")).toBeUndefined();
+  expect(changeOnStage({ mergedSha: merge }, [stage], "current-merge")).toBeUndefined();
 });

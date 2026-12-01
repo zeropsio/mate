@@ -10,7 +10,10 @@ import {
   pooledDraftRead,
   previewStageRead,
 } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
-import { projectChangeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
+import {
+  projectChangeNoticeFixtures,
+  skippedStageReason,
+} from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import { changeStageLifecycle, droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
 import {
@@ -373,7 +376,7 @@ it("MN318: The timeline places Stage success and failure among the conversation'
     {
       phraseKey: "stage-failed",
       changeRef: { title: "Inbox" },
-      state: { reason: "The lockfile is out of date" },
+      state: { reason: skippedStageReason },
     },
   ]);
 });

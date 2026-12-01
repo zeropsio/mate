@@ -208,15 +208,25 @@ it("ZV427: A Stage success enters chat once per change and job at its completion
   const { live: change } = stageNoticeEvidence.changes;
   const { live: job } = stageNoticeEvidence.jobs;
   const bundled = { ...change, number: 12, title: "Search filters" };
+  const replaced = { ...change, mergedSha: "b".repeat(40), number: 15, title: "Search bar" };
+  const superseded = {
+    ...job,
+    id: "stage-search-bar",
+    sha: replaced.mergedSha,
+    ref: replaced.mergedSha,
+    state: "superseded",
+    supersededBy: job.id,
+    endedAt: job.at,
+  } as const;
   const rows = changeNoticeRows(
-    [change, bundled, change, bundled],
+    [change, bundled, replaced, change, bundled, replaced],
     change.mateProjectId,
     "ada",
     undefined,
-    [{ tier: "stage", jobs: [job] }],
+    [{ tier: "stage", jobs: [job, superseded] }],
   );
   expect(rows.filter((row) => row.phraseKey === "on-stage")).toMatchObject(
-    [bundled, change].map(({ number, title }) => ({
+    [bundled, replaced, change].map(({ number, title }) => ({
       key: `app:web#${number}:stage:${job.id}`,
       at: job.endedAt,
       phraseKey: "on-stage",
@@ -239,6 +249,23 @@ it("ZV428: A Stage failure leaves one chat fact with the failed part and the mat
       state: { kind: "failed", step: { part: job.service, phase: "build" }, reason: job.reason },
     },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | return { kind: "failed", step: { part }, reason: job.reason, job }; → return { kind: "failed", step: { part }, reason: job.state === "unresolved" ? null : job.reason, job };
+it("ZV474: Stage jobs that HQ skips or leaves unresolved report their own reason in chat.", () => {
+  const { failed: change } = stageNoticeEvidence.changes;
+  const { failed: job } = stageNoticeEvidence.jobs;
+  for (const [state, reason] of [
+    ["skipped", "its deploy failed at 2026-12-01T21:14:00Z; Run again to retry"],
+    ["unresolved", "A person must inspect the original handle in Zerops"],
+  ] as const) {
+    const rows = changeNoticeRows([change], change.mateProjectId, "ada", undefined, [
+      { tier: "stage", jobs: [{ ...job, state, reason }] },
+    ]);
+    expect(rows.filter((row) => row.phraseKey === "stage-failed")).toMatchObject([
+      { key: `app:web#${change.number}:stage:${job.id}`, state: { kind: "failed", reason } },
+    ]);
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/changeNotices.ts | origin: build.origin === "rebuild" ? "rebuild" : "accept", → origin: build.origin === "work" ? "rebuild" : "accept",

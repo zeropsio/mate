@@ -113,7 +113,7 @@ import {
   mateWaitsOnOwner,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
-import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
+import { birthFaceOf, type CanonicalHqEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { shownHqMateIdentitiesAtom } from "@t3tools/client-runtime/data";
@@ -464,6 +464,7 @@ export interface SidebarProjectFlow {
   readonly repos?: ReadonlyArray<import("@t3tools/shared/hqChanges").RepoListEntry> | undefined;
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   readonly environments: ReadonlyMap<string, EnvironmentRow>;
+  readonly stageEnvironments?: ReadonlyArray<Pick<CanonicalHqEnvironment, "id" | "jobs">>;
   readonly releaseOffered: boolean;
   /**
    * The pull requests that have landed on `main`, for `groupFlow`'s own next
@@ -1953,7 +1954,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             mergeDeploys: stageMergeDeploys(
               stages.map(({ name, stop }) => ({
                 name,
-                deploys: flow?.environments.get(stop.id)?.deploys,
+                deploys: flow?.stageEnvironments?.find(({ id }) => id === stop.id)?.jobs,
               })),
             ),
             production: production !== undefined,

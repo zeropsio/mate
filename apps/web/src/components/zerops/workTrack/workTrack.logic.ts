@@ -79,7 +79,7 @@ export interface WorkTrackInput {
         readonly production: PlaceLine | undefined;
         /** The project's changes, open and merged, every Mate's. */
         readonly changes: ReadonlyArray<TrackChange>;
-        /** The Stage station's latest deploy per service, and the changes it can be taking. */
+        /** The Stage station's HQ jobs and the changes the current deploys can be taking. */
         readonly stageDeploys?:
           | {
               readonly jobs: ReadonlyArray<HqNavigationJob>;
@@ -274,7 +274,7 @@ function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<Tra
   const environments = [{ tier: "stage", jobs }] as const;
   return merged.flatMap((change): ReadonlyArray<TrackBuild> => {
     if (change.kind !== "code" || change.mateProjectId !== project.mine) return [];
-    const state = changeOnStage(change, environments);
+    const state = changeOnStage(change, environments, "current");
     if (state === undefined || state.kind === "live") return [];
     const { line: words, verb } = buildWords({ place: "stage", title: change.title, state });
     return [

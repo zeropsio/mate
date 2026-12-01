@@ -109,6 +109,10 @@ it("MN312: Sites shows a busy Stage tag when another merged change deploys to an
   expect(
     projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: completed, changes }),
   ).toBeUndefined();
+  const setup = stageMergeDeploys([{ name: "QA", deploys: [{ ...building, cause: "env_added" }] }]);
+  expect(
+    projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: setup, changes }),
+  ).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (state.kind === "failed") return status("amber", words.title, words.line, section); → if (state.kind === "failed") return status("amber", words.title, words.title, section);

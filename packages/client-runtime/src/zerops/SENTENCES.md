@@ -1,4 +1,4 @@
-next: ZV472
+next: ZV476
 
 - ZV413 — Build sentences name the place, carry its progress or reason and give its next action
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
@@ -349,6 +349,10 @@ next: ZV472
 - ZV427 — A Stage success enters chat once per change and job at its completion time.
 - ZV428 — A Stage failure leaves one chat fact with the failed part and the matching job's reason.
 - ZV429 — A failed build points chat to the current main only when it was a try on today's main.
+- ZV472 — A Stage deploy replaced more than once takes the standing of its final replacement.
+- ZV473 — A Stage deploy whose replacement is absent from that environment has no standing.
+- ZV474 — Stage jobs that HQ skips or leaves unresolved report their own reason in chat.
+- ZV475 — A Stage failure belongs to history once another deploy is current on that service.
 - ZV433 — An accepted version's review opens only the Preview serving that version of its change on its Mate.
 - ZV434 — A first version offers its Draft site and work-built Preview only while each address is offered.
 - ZV435 — Starting, failed and stopped version runs offer no address even if the run has allocated a host.

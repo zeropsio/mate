@@ -61,7 +61,18 @@ export type ChangeStageState = Exclude<BuildState, { readonly kind: "stopped" }>
 
 const stagePriority = { live: 0, waiting: 1, building: 2, failed: 3 } as const;
 
-function stageJobState(job: HqJob, part: string): ChangeStageState | undefined {
+function stageJobState(
+  latest: HqJob,
+  part: string,
+  jobs: ReadonlyArray<HqJob>,
+): ChangeStageState | undefined {
+  let job: HqJob | undefined = latest;
+  for (let remaining = jobs.length; job?.state === "superseded" && remaining > 0; remaining--) {
+    const successor: HqJob["supersededBy"] = job.supersededBy;
+    job = jobs.find(({ id }) => id === successor);
+  }
+  if (job === undefined || job.state === "superseded") return undefined;
+
   const step = { part, phase: "build" } as const;
   switch (job.state) {
     case "queued":
@@ -75,33 +86,41 @@ function stageJobState(job: HqJob, part: string): ChangeStageState | undefined {
     case "refused":
       return { kind: "failed", step, reason: job.reason, job };
     case "skipped":
-    case "superseded":
     case "unresolved":
-      return undefined;
+      return { kind: "failed", step: { part }, reason: job.reason, job };
   }
 }
 
-/** The newest matching deploy per stage service supplies the change's standing there. */
+/**
+ * The newest matching deploy per Stage service supplies the change's standing. A surface
+ * that shows ongoing work can restrict the answer to the current deploy on each service.
+ */
 export function changeOnStage(
   change: Pick<HqChange, "mergedSha"> | Pick<FlowPullRequest, "mergeCommitSha">,
   environments: ReadonlyArray<Pick<HqDeliveryEnvironment, "tier" | "jobs">> | undefined,
+  scope: "all" | "current" | "current-merge" = "all",
 ): ChangeStageState | undefined {
   const sha = "mergedSha" in change ? (change.mergedSha ?? undefined) : change.mergeCommitSha;
   if (sha === undefined || environments === undefined) return undefined;
   let standing: ChangeStageState | undefined;
   for (const environment of environments) {
     if (environment.tier !== "stage") continue;
-    const jobs = environment.jobs.filter(
-      (job): job is HqJob =>
-        job.kind === "deploy" &&
-        (sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha)),
+    const deploys = environment.jobs.filter((job): job is HqJob => job.kind === "deploy");
+    const jobs = deploys.filter(
+      (job) => sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha),
     );
+    const current = scope === "all" ? undefined : jobsByService({ jobs: deploys });
     for (const [part, { latest }] of jobsByService({ jobs })) {
-      const state = stageJobState(latest, part);
+      const state = stageJobState(latest, part, deploys);
+      if (state === undefined) continue;
+      if (current !== undefined && current.get(part)?.latest.id !== state.job.id) continue;
       if (
-        state !== undefined &&
-        (standing === undefined || stagePriority[state.kind] > stagePriority[standing.kind])
-      ) {
+        scope === "current-merge" &&
+        state.job.cause !== "merge" &&
+        state.job.cause !== "run_again"
+      )
+        continue;
+      if (standing === undefined || stagePriority[state.kind] > stagePriority[standing.kind]) {
         standing = state;
       }
     }

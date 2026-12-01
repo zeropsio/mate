@@ -39,12 +39,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { baseNoteWords } from "@t3tools/client-runtime/zerops";
-import {
-  jobFailed,
-  jobInFlight,
-  type HqJob,
-  type HqOperation,
-} from "@t3tools/client-runtime/zerops/hq";
+import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
@@ -129,21 +124,16 @@ export interface SitesStageDeploy {
   readonly jobs: ReadonlyArray<HqJob>;
 }
 
-/** Take the current jobs that can speak for a merge, from the latest job per service. */
+/** The Stage jobs that the merge status reads, with each Stage's section name. */
 export function stageMergeDeploys(
   stages: ReadonlyArray<{
     readonly name: string;
     readonly deploys: ReadonlyArray<HqJob> | undefined;
   }>,
 ): ReadonlyArray<SitesStageDeploy> {
-  return stages.flatMap(({ name, deploys }) => {
-    const jobs = deploys?.filter(
-      (job) =>
-        (job.cause === "merge" || job.cause === "run_again") &&
-        (jobInFlight(job) || jobFailed(job)),
-    );
-    return jobs === undefined || jobs.length === 0 ? [] : [{ tier: "stage", name, jobs }];
-  });
+  return stages.flatMap(({ name, deploys }) =>
+    deploys === undefined || deploys.length === 0 ? [] : [{ tier: "stage", name, jobs: deploys }],
+  );
 }
 
 /** One tag for all the stages, with a failure taking precedence over a deploy under way. */
@@ -154,7 +144,7 @@ function stageDeployStatus(
   let busy: SitesStatus | undefined;
   for (const stage of deploys ?? []) {
     for (const change of changes ?? []) {
-      const state = changeOnStage(change, [stage]);
+      const state = changeOnStage(change, [stage], "current-merge");
       if (state === undefined || state.kind === "live") continue;
       const words = buildWords({ place: "stage", title: displayChangeTitle(change), state });
       const section = stageKey(stage.name);

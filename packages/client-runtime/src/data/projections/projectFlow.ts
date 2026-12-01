@@ -34,7 +34,7 @@ import {
 import { sameValue } from "./equal.ts";
 import { decided, livePermissionFacts } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
-import type { HqAppContents } from "../../zerops/hq/index.ts";
+import type { CanonicalHqEnvironment, HqAppContents } from "../../zerops/hq/index.ts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 /** Application membership and availability, without joining placements, people or history. */
@@ -107,6 +107,8 @@ interface ProjectFlowKey {
 }
 
 export interface CanonicalProjectFlow extends ZeropsProjectFlow {
+  /** Stage deploy jobs as HQ sent them, including the jobs that link one merge to another's. */
+  readonly stageEnvironments: ReadonlyArray<CanonicalHqEnvironment>;
   /** The current reader's change rows as HQ lists them in navigation. */
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   /**
@@ -258,6 +260,11 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         : stops?.environments.find((entry) => entry.id === git.attachment.environmentId)?.git;
     const canonical: CanonicalProjectFlow = {
       ...flow,
+      stageEnvironments:
+        environments?.filter(
+          (environment): environment is CanonicalHqEnvironment =>
+            environment.tier === "stage" && environment.target.kind === "zerops",
+        ) ?? [],
       changeStandings: unavailable ? undefined : app.changes,
       release:
         git === undefined
