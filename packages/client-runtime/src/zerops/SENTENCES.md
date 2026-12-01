@@ -363,3 +363,14 @@ next: ZV426
 - ZV+1 — A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.
 - ZV+2 — A classic dev address without an open Draft offers the Mate's working copy with its reported checkout branch.
 - ZV+3 — The Mate's working copy is still an address when no checkout branch has been reported.
+- ZV+1 — A deployed Preview, Stage or Production runtime serves when it is active.
+- ZV+2 — A Preview, Stage or Production runtime waiting for its first deploy is empty.
+- ZV+3 — An active runtime without a deployed version is empty.
+- ZV+4 — A stopped runtime reports that it is stopped regardless of its version.
+- ZV+5 — A dev address serves when its own copy reports a running server at that host.
+- ZV+6 — A dev address with a read and no running server on its host is empty.
+- ZV+7 — A dev address stays unknown until zcp has read its dev servers.
+- ZV+8 — The first deployed Preview is offered with a first-build line.
+- ZV+9 — An empty Preview before acceptance uses the same line whether HQ has a placement or not.
+- ZV+10 — A stopped Preview keeps its placement line and adds its stopped state.
+- ZV+11 — A serving Preview preserves the line for its accepted, working or unpassed version.
