@@ -2,6 +2,7 @@ next: PJ184
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ+1 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
+- PJ+2 — A work report shows unattached inventory only to the Mate's owner. Work attached to a Draft stays visible to its readers; breaks: a merger or reader sees a private workspace address
 - PJ1 — An organization whose balance is below zero is out of credit
 - PJ2 — An organization with a project Zerops stops within eight hours is out of credit, and within three days is low
 - PJ3 — A balance that lasts under three days runs short, unless an automatic top-up refills it

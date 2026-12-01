@@ -14,7 +14,7 @@ import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { liveProjects } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
-import { hqAppChanges, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
+import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { membersScope } from "../families/organizationMembers.ts";
 
@@ -178,6 +178,79 @@ const read = apply(demanded, [
 ]);
 
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
+
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | value.person?.mine === true → value.person?.mine !== false
+it("PJ+2: A work report shows unattached inventory only to the Mate's owner. Work attached to a Draft stays visible to its readers; breaks: a merger or reader sees a private workspace address", () => {
+  const at = "2026-10-06T00:00:00.000Z";
+  const workspace = {
+    repo: "app",
+    head: "abc",
+    host: "apppool-1",
+    branch: "new-work",
+    kind: "lease" as const,
+    unsaved: 3,
+    unpushed: 0,
+    address: "https://workspace.example.test",
+    at,
+  };
+  const attached = {
+    ...workspace,
+    branch: "draft",
+    change: 7,
+    address: "https://draft.example.test",
+  };
+  const after = (mine: boolean | undefined, may: ReadonlyArray<"merge">) => {
+    const app = rows.filter((row) => row.family === "hqApp").find((row) => row.id === "shop")!;
+    const placement = rows
+      .filter((row) => row.family === "placement")
+      .find((row) => row.id === "ada")!;
+    return apply(read, [
+      {
+        kind: "delivery",
+        via: "hq-stream",
+        scopes: generations,
+        reset: false,
+        removals: [],
+        rows: [
+          {
+            ...app,
+            revision: { ...revision, revision: 2 },
+            value: {
+              ...app.value,
+              changes: [{ ...CHANGE, may }],
+            },
+          },
+          {
+            ...placement,
+            revision: { ...revision, revision: 2 },
+            value: {
+              projectId: "ada",
+              appId: "shop",
+              name: "Ada",
+              kind: "mate",
+              signedInNow: {},
+              everSignedIn: {},
+              ...(mine === undefined ? {} : { person: { ...person, mine } }),
+              mate: { ...mate, work: { at, lines: [workspace, attached] } },
+            },
+          },
+        ],
+      },
+    ]);
+  };
+  for (const [mine, may] of [
+    [undefined, []],
+    [false, ["merge"]],
+    [false, []],
+    [true, []],
+  ] as const) {
+    const projected = hqAppMateWork.derive(readsOfState(after(mine, may)), {
+      orgId: ORG,
+      appId: "shop",
+    });
+    expect(projected.ada?.work.lines).toEqual(mine === true ? [workspace, attached] : [attached]);
+  }
+});
 
 /** The shop limiting who merges to `people`, read by a Basic user whose Zerops user id is `user`. */
 const shop = (people: ReadonlyArray<string> | undefined) => {

@@ -94,7 +94,7 @@ export const hqNavigation = {
   equals: sameValue,
 } satisfies Projection<string, HqDeliveryNavigationRead>;
 
-/** Work reports on the application's visible placements, with HQ's word on each Mate's link. */
+/** Work reports on visible placements. Unattached workspace inventory belongs to the owner. */
 export const hqAppMateWork: Projection<
   { readonly orgId: string; readonly appId: string },
   Readonly<Record<string, { readonly work: HqMateWork; readonly linked: boolean }>>
@@ -112,7 +112,11 @@ export const hqAppMateWork: Projection<
         const work = value.mate?.work;
         if (work === undefined) return [];
         const linked = hqMateLink.derive(read, { orgId, projectId: id }) === "live";
-        return [[id, { work, linked }]];
+        const visible =
+          value.person?.mine === true
+            ? work
+            : { ...work, lines: work.lines.filter((line) => line.change !== undefined) };
+        return [[id, { work: visible, linked }]];
       }),
     );
   },
