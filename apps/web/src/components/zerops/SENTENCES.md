@@ -279,3 +279,7 @@ next: MN311
 - MN308 — A delivered repair notice is the chat's only row for the Preview build it names.
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
+- MN+1 — The turn result marks a Preview build in progress as busy once HQ reports it.
+- MN+2 — The turn result marks a failed Preview in red and carries its reason to Review.
+- MN+3 — A ready Draft stays neutral in the turn result.
+- MN+4 — The turn result marks a merged change as complete when navigation has dropped it.

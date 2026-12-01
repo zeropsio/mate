@@ -21,7 +21,16 @@
  * facts from outside it, each undefined while unread — a row stays as the run
  * left it until its fact is known.
  */
-import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
+import {
+  buildProgress,
+  buildWords,
+  changeLineTone,
+  changeStandingLine,
+  previewStageHolder,
+  type BuildState,
+  type ChangeStandingLine,
+  type StandingReader,
+} from "@t3tools/client-runtime/zerops";
 import {
   standingEnded,
   standingRow,
@@ -139,8 +148,8 @@ const GROUP_ORDER: Readonly<Record<ResultGroup, number>> = { broken: 0, waiting:
 /** What stands in the mark column: a state's dot, or a glyph for what the thing is. */
 export type ResultMark = "dot" | "alert" | "change" | "task";
 
-/** The mark's colour: green runs, blue asks, amber needs attention, red is broken. */
-export type ResultTone = "ok" | "asks" | "attention" | "failed" | "muted";
+/** The mark's ink: green runs, a spinner works, blue asks, amber needs attention, red is broken. */
+export type ResultTone = "ok" | "busy" | "asks" | "attention" | "failed" | "muted";
 
 export type ResultSub =
   | { readonly kind: "text"; readonly text: string }
@@ -504,6 +513,88 @@ function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
   };
 }
 
+const CHANGE_RESULT_TONES = {
+  ok: "ok",
+  busy: "busy",
+  attention: "failed",
+  failed: "failed",
+  off: "muted",
+} as const satisfies Record<ReturnType<typeof changeLineTone>, ResultTone>;
+
+/** The Preview detail carried by the standing shown in this result. */
+function resultPreviewWords(
+  change: HqNavigationChange | HqChange,
+  line: ChangeStandingLine,
+  reader: StandingReader,
+) {
+  const { phraseKey, notice, title } = line;
+  const rebuild = phraseKey === "rebuilding" || phraseKey === "rebuild-failed";
+  const origin = rebuild ? "rebuild" : "accept";
+  const build = change.previewBuild?.origin === origin ? change.previewBuild : undefined;
+  let state: BuildState;
+  switch (phraseKey) {
+    case "accepting-building":
+    case "accepting-already-built":
+    case "accepting-waiting-offline":
+    case "accepting-waiting-stage":
+    case "accepting-unavailable":
+    case "rebuilding": {
+      const draft = change.standing?.draft;
+      const retryAt =
+        draft?.kind === "accepting" && draft.reason === "unavailable"
+          ? draft.retryAt
+          : build?.retryAt;
+      if (retryAt !== undefined || phraseKey === "accepting-unavailable") {
+        state = {
+          kind: "waiting",
+          reason: {
+            kind: "retry",
+            mate: reader.mateName,
+            ...(retryAt === undefined ? {} : { at: reader.clock(retryAt) }),
+          },
+        };
+      } else if (phraseKey === "accepting-waiting-offline" || build?.wait === "offline") {
+        state = { kind: "waiting", reason: { kind: "offline", mate: reader.mateName } };
+      } else if (phraseKey === "accepting-waiting-stage" || build?.wait === "stage") {
+        state = {
+          kind: "waiting",
+          reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
+        };
+      } else if (build?.state === "queued" || (rebuild && build?.state !== "building")) {
+        state = { kind: "waiting", reason: { kind: "queued" } };
+      } else {
+        const step =
+          build?.state === "building"
+            ? buildProgress(build.steps).find((step) => step.state === "started")
+            : undefined;
+        state = { kind: "building", ...(step === undefined ? {} : { step }) };
+      }
+      break;
+    }
+    case "failed":
+    case "rebuild-failed": {
+      const part = build?.parts?.find(({ outcome }) => outcome === "failed");
+      const step = part ?? buildProgress(build?.steps).find(({ state }) => state === "failed");
+      const reason = part?.reason ?? build?.reason;
+      state = {
+        kind: "failed",
+        ...(step === undefined ? {} : { step }),
+        ...(reason === undefined ? {} : { reason }),
+        ...(notice === "taken" ? { told: reader.mateName } : {}),
+      };
+      break;
+    }
+    default:
+      return undefined;
+  }
+  return buildWords({
+    place: "preview",
+    origin,
+    title: rebuild ? (change.acceptedVersion?.title ?? title) : title,
+    state,
+  });
+}
+
 /** The change row as HQ reads it for this conversation's reader. */
 export function chatStandingRow(
   change: HqNavigationChange | HqChange,
@@ -514,18 +605,22 @@ export function chatStandingRow(
   const line = changeStandingLine(change, reader);
   if (line === undefined) return null;
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
+  const preview = resultPreviewWords(change, line, reader);
   return {
     phraseKey,
     presses,
     key: `change:${turnChangeKey(line)}`,
     group: line.tone === "asks" ? "waiting" : "running",
     mark: "change",
-    tone: phraseKey === "preview-not-yet" && line.tone === "asks" ? "asks" : "muted",
+    tone:
+      phraseKey === "preview-not-yet" && line.tone === "asks"
+        ? "asks"
+        : CHANGE_RESULT_TONES[changeLineTone(line)],
     title: `#${number} ${title}`,
     change: { numberLabel: line.numberLabel, title },
-    words: words ?? null,
+    words: preview?.title ?? words ?? null,
     version: null,
-    sub: textSub(askToMerge?.consequence ?? line.detail ?? null),
+    sub: textSub(askToMerge?.consequence ?? preview?.detail ?? line.detail ?? null),
     url: null,
     // An ended change offers nothing: its box only says how it ended, and its number in the words
     // still opens it.
