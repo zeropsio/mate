@@ -4,6 +4,25 @@ export const BUILD_PHASE_WORDS = {
   health: "Health check",
 } as const;
 
+const goingOnStage = "going on Stage";
+
+/** The build's standing where the row already names the change. */
+export const BUILD_SUMMARY_WORDS = {
+  preview: {
+    building: "on its way to the Preview",
+    failed: {
+      accept: "did not pass on the Preview",
+      rebuild: "did not pass on the current main",
+    },
+  },
+  stage: {
+    waiting: goingOnStage,
+    building: goingOnStage,
+    live: "on Stage",
+    failed: "Stage did not take it",
+  },
+} as const;
+
 export interface BuildStep {
   readonly part: string;
   readonly phase?: keyof typeof BUILD_PHASE_WORDS;
@@ -137,7 +156,7 @@ export function buildWords(input: BuildWordsInput) {
           );
         case "failed":
           return say(
-            `${title} did not pass on the ${rebuild ? "current main" : "Preview"}`,
+            `${title} ${BUILD_SUMMARY_WORDS.preview.failed[input.origin]}`,
             join(
               failureWords(state.step, state.reason),
               !rebuild && state.told ? `${state.told} was told` : undefined,
