@@ -4,7 +4,7 @@ import {
   trackPreviewBuilds,
   trackStandingStates,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import type { MateStandingLine } from "@t3tools/client-runtime/zerops";
+import type { AppAddress, MateStandingLine } from "@t3tools/client-runtime/zerops";
 import type { HqNavigationChange, HqNavigationJob } from "@t3tools/shared/hqStream";
 
 import type {
@@ -22,30 +22,48 @@ import type {
 } from "~/components/zerops/system/projectLine.logic";
 import type { MateWorkTrack } from "~/components/zerops/workTrack/WorkTrack";
 import type { TrackChange } from "~/components/zerops/workTrack/workTrack.logic";
+import { harnessPlaceVersion } from "./placeSitesFixtures";
 
 /** A made-up plant shop, its Mate Wren (`mate`), and Wren's changes in its one repository. */
 const MINE = "mate";
+const PRODUCTION_SINCE = "2026-12-01T07:15:00.000Z";
 
 const STAGE: PlaceLine = {
   projectId: "plant-stage",
   kind: "stage",
   name: "stage",
   dot: "running",
-  words: ["Typography · merged 08:15"],
+  words: ["Running"],
   trouble: false,
-  addresses: [{ service: "web", url: "https://web-stage.plantshop.example" }],
+  ...harnessPlaceVersion({
+    role: "stage",
+    title: "Typography",
+    at: PRODUCTION_SINCE,
+    name: undefined,
+    projectId: "plant-stage",
+    versionKey: "typography",
+    addresses: [{ service: "web", url: "https://web-stage.plantshop.example" }],
+  }),
 };
-const PRODUCTION: PlaceLine = {
+const production = (release: string): PlaceLine => ({
   projectId: "plant-production",
   kind: "production",
   name: "prod",
   dot: "running",
-  words: ["Running", "v0.4.1"],
+  words: ["Running"],
   trouble: false,
-  addresses: [{ service: "web", url: "https://plantshop.example" }],
-};
-const PRODUCTION_RUNS_STAGE: PlaceLine = { ...PRODUCTION, words: ["Running", "v0.4.2"] };
-const PRODUCTION_SINCE = "2026-12-01T07:15:00.000Z";
+  ...harnessPlaceVersion({
+    role: "production",
+    release,
+    at: PRODUCTION_SINCE,
+    name: undefined,
+    projectId: "plant-production",
+    versionKey: release,
+    addresses: [{ service: "web", url: "https://plantshop.example" }],
+  }),
+});
+const PRODUCTION = production("v0.4.1");
+const PRODUCTION_RUNS_STAGE = production("v0.4.2");
 
 const RELEASE_READY: NextReleaseView = {
   kind: "ready",
@@ -119,13 +137,27 @@ export const trackPreview = (
 ): MatePreview => ({
   key: host,
   kind: "preview",
-  label: "Preview",
   service: "web",
-  host,
   url: `https://${host}`,
-  why: undefined,
   standing,
   observation,
+});
+
+const trackPreviewAddress = (
+  line: ReadonlyArray<string>,
+  answers: AppAddress["answers"] = "serves",
+  host = PREVIEW_HOST,
+): AppAddress => ({
+  key: host,
+  kind: "preview",
+  place: "preview",
+  host,
+  url: `https://${host}`,
+  mate: { projectId: MINE, name: "Wren" },
+  answers,
+  tab: "Preview · Wren",
+  line,
+  versionKey: undefined,
 });
 
 const previewVersion = (
@@ -133,8 +165,8 @@ const previewVersion = (
   title: string,
   version = 2,
   at = "2026-12-01T10:42:00.000Z",
-) =>
-  trackPreview(
+) => ({
+  preview: trackPreview(
     {
       kind: "version",
       has: {
@@ -153,7 +185,14 @@ const previewVersion = (
       },
     },
     { kind: "version", repo: "web", part: "web", number, version },
-  );
+  ),
+  previewAddress: trackPreviewAddress([
+    "Preview",
+    title,
+    `version ${version}`,
+    `accepted ${at.slice(11, 16)}`,
+  ]),
+});
 
 function trackOf(input: {
   readonly stage?: boolean;
@@ -162,6 +201,7 @@ function trackOf(input: {
   readonly stageDeploys?: NonNullable<MateWorkTrack["project"]>["stageDeploys"];
   readonly release?: NextReleaseView;
   readonly preview?: MatePreview;
+  readonly previewAddress?: AppAddress | undefined;
   readonly line: ProjectLineView;
 }): MateWorkTrack {
   const stage = input.stage ?? true;
@@ -171,13 +211,13 @@ function trackOf(input: {
       mine: MINE,
       stage: stage ? STAGE : undefined,
       production: production === "absent" ? undefined : production,
-      productionActivatedAt: production === "absent" ? undefined : PRODUCTION_SINCE,
       changes: input.changes ?? [],
       stageDeploys: input.stageDeploys,
       release: input.release ?? { kind: "none" },
     },
     line: input.line,
     previews: input.preview === undefined ? [] : [input.preview],
+    previewAddresses: input.previewAddress === undefined ? [] : [input.previewAddress],
     onRelease: () => {},
   };
 }
@@ -217,19 +257,25 @@ const MANY = rows("many");
 function previewBuildTrack(change: HqNavigationChange, asks?: string) {
   const { rows, mateName } = standingFixture({ label: change.title, changes: [change] });
   const accepted = change.acceptedVersion;
-  const preview =
+  const failed = change.previewBuild?.state === "failed";
+  const previewFacts =
     accepted === undefined
-      ? trackPreview(
-          change.previewBuild?.state === "failed"
-            ? { kind: "unpassed", failed: true, at: "2026-12-01T11:05:00.000Z" }
-            : { kind: "birth" },
-        )
+      ? {
+          preview: trackPreview(
+            failed
+              ? { kind: "unpassed", failed: true, at: "2026-12-01T11:05:00.000Z" }
+              : { kind: "birth" },
+          ),
+          previewAddress: failed
+            ? trackPreviewAddress(["Preview", "did not pass", "11:05"])
+            : undefined,
+        }
       : previewVersion(change.number, accepted.title, accepted.number, accepted.acceptedAt);
   return {
     review: review(rows, asks),
     track: {
       ...trackOf({
-        preview,
+        ...previewFacts,
         line: lineOf({ stage: true, work: [bead(change.number, change.title)] }),
       }),
       previewRead: { mateName, changes: [change] },
@@ -282,14 +328,14 @@ export const WORK_TRACK_STATES = {
   draft: {
     review: review(ONE_DRAFT, "1 draft waits for you"),
     track: trackOf({
-      preview: trackPreview({ kind: "birth" }),
+      previewAddress: trackPreviewAddress(["Preview", "nothing accepted yet"], "empty"),
       line: lineOf({ stage: true, work: [bead(58, "Offer pick-up at the greenhouse", "work")] }),
     }),
   },
   preview: {
     review: review(ONE_PREVIEW, "1 change waits for you"),
     track: trackOf({
-      preview: previewVersion(58, "Offer pick-up at the greenhouse"),
+      ...previewVersion(58, "Offer pick-up at the greenhouse"),
       line: lineOf({ stage: true, work: [bead(58, "Offer pick-up at the greenhouse", "waits")] }),
     }),
   },
@@ -299,6 +345,11 @@ export const WORK_TRACK_STATES = {
       preview: trackPreview(
         { kind: "work", title: "Colours" },
         { kind: "work", repo: FIRST_PREVIEW[0]!.repository, part: "web", number: 7 },
+        "preview.sprig.example",
+      ),
+      previewAddress: trackPreviewAddress(
+        ["Preview", "Colours", "built while working", "not accepted"],
+        "serves",
         "preview.sprig.example",
       ),
       line: lineOf({ stage: true, work: [bead(7, "Colours", "waits")] }),
@@ -328,7 +379,7 @@ export const WORK_TRACK_STATES = {
   quietWithHistory: {
     review: review(ONE_DRAFT.map((row) => ({ ...row, asks: false, button: "View" }))),
     track: trackOf({
-      preview: previewVersion(56, "Show opening hours"),
+      ...previewVersion(56, "Show opening hours"),
       changes: [merged({ kind: "released", tag: "v0.4.1", live: true })],
       line: lineOf({ stage: true }),
     }),
@@ -336,7 +387,7 @@ export const WORK_TRACK_STATES = {
   five: {
     review: review(FIVE, "1 draft and 1 change wait for you"),
     track: trackOf({
-      preview: previewVersion(59, "Send a reminder to water"),
+      ...previewVersion(59, "Send a reminder to water"),
       changes: [merged({ kind: "on-stage" }), merged({ kind: "on-stage" }, "colleague")],
       release: RELEASE_READY,
       line: lineOf({
@@ -368,7 +419,7 @@ export const WORK_TRACK_STATES = {
   many: {
     review: review(MANY, "2 drafts and 2 changes wait for you"),
     track: trackOf({
-      preview: previewVersion(65, "Send a reminder to water"),
+      ...previewVersion(65, "Send a reminder to water"),
       changes: [
         merged({ kind: "on-stage" }),
         merged({ kind: "on-stage" }),

@@ -56,6 +56,7 @@ export function crewmateMenuModel(input: {
    */
   readonly tries: {
     readonly where: "own" | "dev";
+    readonly line?: string | undefined;
     readonly enabled: boolean;
     readonly stops: boolean;
     /** Offered to this viewer: only what opens where the crewmate is not theirs to run. */
@@ -70,6 +71,8 @@ export function crewmateMenuModel(input: {
 }): CrewmateMenuModel {
   const { crewmate, tries, busy } = input;
   const heading = crewJobSentence(crewmate.jobFirstLine, crewmate.displayName);
+  const tryLine =
+    tries === null ? null : (tries.line ?? crewTryWorkLine(input.mateName, tries.where));
   if (input.lock !== undefined && input.lock !== null) {
     const opens: ReadonlyArray<CrewmateMenuItem> =
       tries !== null && tries.offered === true
@@ -77,7 +80,7 @@ export function crewmateMenuModel(input: {
             {
               id: "try",
               label: CREW_MENU.tryWork,
-              line: crewTryWorkLine(input.mateName, tries.where),
+              line: tryLine,
               enabled: tries.enabled && !busy,
             },
           ]
@@ -120,7 +123,7 @@ export function crewmateMenuModel(input: {
   const tryWork: CrewmateMenuItem = {
     id: "try",
     label: CREW_MENU.tryWork,
-    line: crewTryWorkLine(input.mateName, tries.where),
+    line: tryLine,
     enabled: tries.enabled && !busy,
   };
   const stop: CrewmateMenuItem = {

@@ -21,11 +21,7 @@ import states from "./turn-report.states";
 
 function Report(props: ComponentProps<typeof TurnReport>) {
   return (
-    <ServiceBrowserScope
-      threadRef={null}
-      services={undefined}
-      resolveDraftAddress={resolveReportAddress}
-    >
+    <ServiceBrowserScope threadRef={null} addresses={[]} resolveDraftAddress={resolveReportAddress}>
       <TurnReport {...props} />
     </ServiceBrowserScope>
   );

@@ -106,6 +106,7 @@ import { EmptyState } from "~/components/ui/empty";
 import { Button } from "../ui/button";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
+import { placeLineAddress } from "./system/PlaceLine.logic";
 import { Skeleton } from "../ui/skeleton";
 import { AccessUnread } from "./projects/ProjectAccessTable";
 import { usePlaceAccessPeople } from "./projects/ProjectPeople";
@@ -1242,7 +1243,6 @@ export function ZeropsStopPane({
     readServices === undefined && (!servicesRead || platformServices === undefined);
   const head = placeTitle(stop.name, stop.tier);
   const live = releases.find((entry) => entry.standing === "live");
-  const releasedAge = live === undefined ? undefined : formatRelativeTimeLabel(live.taggedAt);
   const headerLine =
     line ??
     placeHeaderLine({
@@ -1252,16 +1252,12 @@ export function ZeropsStopPane({
       view,
       releasing,
       failed: deployFailed,
-      releasedAge,
-      since: view.activatedAt === null ? undefined : formatRelativeTimeLabel(view.activatedAt),
-      source: stop.source,
-      routes,
     });
   // The header's door to the place's addresses, where it answers at any; drawn once the menu
   // has drawn the project's places (`PlaceDoors`).
   const sitesDrawn = useProjectSitesOfGroup(groupId) !== undefined;
   const sites =
-    projectId === undefined || routes.length === 0
+    projectId === undefined || placeLineAddress(headerLine) === undefined
       ? undefined
       : { groupId, kind: production ? ("production" as const) : ("stage" as const), projectId };
   const rollBackTo = production ? rollBackTarget(releases) : undefined;
@@ -1384,10 +1380,7 @@ export function ZeropsStopPane({
       }
       summary={
         // An address is reached through Sites: beside that door the line prints none.
-        <PlaceLine
-          density="header"
-          line={sites === undefined || !sitesDrawn ? headerLine : { ...headerLine, addresses: [] }}
-        />
+        <PlaceLine density="header" line={headerLine} sites={sites !== undefined && sitesDrawn} />
       }
       title={head.title}
       titleTag={head.tag === undefined ? undefined : <ZeropsRoleTag label={ROLE_TAG[stop.tier]} />}

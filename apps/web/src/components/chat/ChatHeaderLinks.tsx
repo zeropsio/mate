@@ -1,7 +1,6 @@
 /**
  * The Mate's public addresses in the conversation's top bar: one compact
- * control, its sites grouped by environment as the panel's Browser groups them
- * (`browserSiteGroups`), each its service's name above its address. A pick opens
+ * control, its sites grouped by place as the panel's Browser groups them. A pick opens
  * it as its own tab in the panel's Browser; the row's arrow, or ⌘-click, opens
  * it in a new browser tab. Nothing is drawn while the Mate has no address. In a project with a
  * page, *Board* and *Project* stand before it, Sites opens the project's panel and *Versions*
@@ -11,23 +10,25 @@
  * links shouldnt be in top bar of the main convo".
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { addressGroups, type AppAddress } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AppWindowIcon, ChevronDownIcon, GlobeIcon, LayoutDashboardIcon } from "lucide-react";
 import { cloneElement, type ReactElement, type ReactNode } from "react";
 
+import { useThreadShell } from "~/state/entities";
 import type { MateProjectPage } from "~/zerops/mateIdentities";
-import { useMateAddresses } from "~/zerops/useMateAddresses";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
+import { useKnownMate } from "~/zerops/useZeropsMates";
 import type { ProjectSitesInput } from "../zerops/SidebarProjectSites";
 import { ApplicationSites } from "../zerops/SidebarProjectSites";
 import { Button } from "../ui/button";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { browserSiteGroups } from "../zerops/browserSites.logic";
 import { BoardDoor } from "../zerops/projectAutomation/BoardDoor";
-import { previewWindowLocation } from "../zerops/previewWindow/previewWindow.logic";
 import { useBoardWaitingCount } from "../zerops/projectAutomation/ProjectAutomation";
 import { MateAddressExternalLink, openMateAddress } from "../zerops/MateAddresses";
+import { useConversationAddresses } from "../zerops/useConversationAddresses";
 import { Text } from "~/components/ui/text";
 
 /** The Sites button, the same whichever panel it opens. */
@@ -106,9 +107,10 @@ export function ChatHeaderLinks({
   /** The application's Sites input, as read by the project page too. */
   readonly sites?: ProjectSitesInput | undefined;
 }) {
-  const { addresses } = useMateAddresses(page?.kind === "page" ? null : environmentId);
   const navigate = useNavigate();
   const threadRef = scopeThreadRef(environmentId, threadId);
+  const versionsMateId = useKnownMate(environmentId)?.projectId;
+  const versionsThread = useThreadShell(page?.kind === "page" ? threadRef : null);
   const sitesControl =
     page?.kind === "page" ? (
       sites === undefined ? null : (
@@ -120,8 +122,8 @@ export function ChatHeaderLinks({
           {sitesWords}
         </ApplicationSites>
       )
-    ) : addresses.length === 0 ? null : (
-      <MateSitesMenu addresses={addresses} threadRef={threadRef} />
+    ) : (
+      <ConversationSitesMenu threadRef={threadRef} />
     );
   return (
     <HeaderLinksView
@@ -136,11 +138,39 @@ export function ChatHeaderLinks({
       sites={sitesControl}
       versionsLink={
         page?.kind === "page" ? (
-          <Link {...previewWindowLocation(page.groupId)} target="_blank" rel="noreferrer" />
+          <Link
+            {...previewWindowLocation(
+              page.groupId,
+              undefined,
+              versionsMateId === undefined
+                ? undefined
+                : {
+                    from: "conversation",
+                    mateProjectId: versionsMateId,
+                    conversationId: threadId,
+                    ...(versionsThread !== null &&
+                    versionsThread.lease == null &&
+                    versionsThread.worktreePath === null
+                      ? { worksInWorkspace: true }
+                      : {}),
+                  },
+            )}
+            target="_blank"
+            rel="noreferrer"
+          />
         ) : undefined
       }
     />
   );
+}
+
+function ConversationSitesMenu({
+  threadRef,
+}: {
+  readonly threadRef: Parameters<typeof openMateAddress>[0];
+}) {
+  const { addresses } = useConversationAddresses(threadRef.environmentId);
+  return <MateSitesMenu addresses={addresses} threadRef={threadRef} />;
 }
 
 /** The Sites menu for a Mate without an application page. */
@@ -148,37 +178,42 @@ export function MateSitesMenu({
   addresses,
   threadRef,
 }: {
-  readonly addresses: Parameters<typeof browserSiteGroups>[0];
+  readonly addresses: ReadonlyArray<AppAddress>;
   readonly threadRef: Parameters<typeof openMateAddress>[0];
 }) {
+  const groups = addressGroups(addresses);
+  if (groups.length === 0) return null;
   return (
     <Menu>
       <MenuTrigger render={sitesButton}>{sitesWords}</MenuTrigger>
       <MenuPopup align="end" aria-label="The Mate's sites" width="lg">
-        {browserSiteGroups(addresses).map((group) => (
-          <MenuGroup data-browser-site-group={group.key} key={group.key}>
+        {groups.map((group) => (
+          <MenuGroup data-browser-site-group={group.place} key={group.place}>
             <MenuGroupLabel>{group.title}</MenuGroupLabel>
-            {group.rows.map(({ address, name, version }) => (
-              <MenuItem
-                data-mate-address={address.service}
-                key={address.url}
-                onAuxClick={(event) => openMateAddress(threadRef, address, event)}
-                onClick={(event) => openMateAddress(threadRef, address, event)}
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-foreground">{name}</span>
-                  <Text truncate variant="note">
-                    {address.host}
-                  </Text>
-                  {version === undefined ? null : (
-                    <Text title={version} truncate variant="note">
-                      {version}
+            {group.rows.map((address) => {
+              const line = address.line.join(" · ");
+              return (
+                <MenuItem
+                  data-mate-address={address.key}
+                  key={address.key}
+                  onAuxClick={(event) => openMateAddress(threadRef, address, event)}
+                  onClick={(event) => openMateAddress(threadRef, address, event)}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-foreground">{address.tab}</span>
+                    <Text truncate variant="note">
+                      {address.host}
                     </Text>
-                  )}
-                </span>
-                <MateAddressExternalLink address={address} />
-              </MenuItem>
-            ))}
+                    {line && (
+                      <Text title={line} truncate variant="note">
+                        {line}
+                      </Text>
+                    )}
+                  </span>
+                  <MateAddressExternalLink address={address} />
+                </MenuItem>
+              );
+            })}
           </MenuGroup>
         ))}
       </MenuPopup>

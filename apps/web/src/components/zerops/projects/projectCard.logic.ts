@@ -12,17 +12,17 @@
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   addressComing,
+  type AppAddress,
+  type AppPlaceVersion,
   changeLineTone,
   flowStandingLine,
   mateStartQuestion,
   type ChangeStandingLine,
   ENVIRONMENT_NOT_ADDED,
-  OUTSIDE_MATE,
   PRODUCTION_DEPLOYING,
   type FlowPullRequest,
   type FlowReleaseRow,
   type GroupFlow,
-  type GroupFlowAddress,
   type GroupFlowMate,
   type GroupFlowProduction,
   type GroupFlowStop,
@@ -33,7 +33,6 @@ import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
 import { environmentTitle } from "../place/place.logic";
-import { SINCE_WORD } from "../system/PlaceLine.logic";
 import {
   PLACE_RUNNING_WORD,
   placeStateWord,
@@ -230,7 +229,8 @@ export interface PlaceLine {
   /** Something is wrong there or on its way: its panel says what, and what to do. */
   readonly trouble: boolean;
   /** Its public addresses, one per service it serves, opened beside the page; none where none. */
-  readonly addresses: ReadonlyArray<GroupFlowAddress>;
+  readonly addresses: ReadonlyArray<AppAddress>;
+  readonly addressVersion?: AppPlaceVersion | undefined;
   /** A wait it is in, whose clock counts from here (wall ms). */
   readonly clock?: { readonly since: number } | undefined;
   /**
@@ -239,27 +239,6 @@ export interface PlaceLine {
    * empty production stood with green service dots and *Manage addresses*).
    */
   readonly nothingDeployed?: true | undefined;
-}
-
-const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-const CLOCK = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-/** "since 10:42" today, "since Tue" this week, "since Sep 18" before; nothing for a bad date. */
-export function sinceWords(at: string | undefined, nowMs: number): string | undefined {
-  if (at === undefined) return undefined;
-  const then = Date.parse(at);
-  if (Number.isNaN(then)) return undefined;
-  const day = new Date(then);
-  const today = new Date(nowMs);
-  if (day.toDateString() === today.toDateString()) return `${SINCE_WORD} ${CLOCK.format(day)}`;
-  const days = (nowMs - then) / 86_400_000;
-  if (days >= 0 && days < 6) return `${SINCE_WORD} ${WEEKDAY.format(day)}`;
-  return `${SINCE_WORD} ${DAY.format(day)}`;
 }
 
 const joined = (names: ReadonlyArray<string>): string =>
@@ -276,19 +255,17 @@ function releasingWords(tag: string, rollsBackTo: string | undefined): string {
 function chipLine(
   chip: ProductionChip,
   facts: {
-    readonly since: string | undefined;
     readonly down: ReadonlyArray<string>;
     readonly rollsBackTo?: string | undefined;
   },
 ): PlaceLineSaid {
-  const runs = chip.version;
   const word = placeStateWord(chip.label, chip.state);
   switch (chip.state) {
     case "ok":
     case "waiting":
       return {
         dot: "running",
-        words: [word, runs, facts.since].filter((each) => each !== undefined),
+        words: [word],
         trouble: false,
       };
     case "unverified":
@@ -302,7 +279,7 @@ function chipLine(
     case "failed":
       return {
         dot: "failed",
-        words: [word, ...(runs === undefined ? [] : [`still runs ${runs}`])],
+        words: [word],
         trouble: true,
       };
     case "down":
@@ -329,7 +306,6 @@ type PlaceLineSaid = Pick<PlaceLine, "dot" | "words" | "trouble" | "nothingDeplo
 /** What production's line says from the flow alone, where no chip was read. */
 function flowLine(
   production: Exclude<GroupFlowProduction, { readonly kind: "absent" | "unread" | "outside" }>,
-  since: string | undefined,
   rollsBackTo: string | undefined,
 ): PlaceLineSaid {
   switch (production.kind) {
@@ -358,17 +334,12 @@ function flowLine(
         words: [releasingWords(production.tag, rollsBackTo)],
         trouble: false,
       };
-    case "deploy-failed": {
-      const runs = production.stop.version?.label;
+    case "deploy-failed":
       return {
         dot: "failed",
-        words: [
-          placeStateWord("prod", "failed"),
-          ...(runs === undefined ? [] : [`still runs ${runs}`]),
-        ],
+        words: [placeStateWord("prod", "failed")],
         trouble: true,
       };
-    }
     case "live":
     case "ready-to-release":
       // A release offered does not make production run anything: a new one runs nothing until its
@@ -384,9 +355,7 @@ function flowLine(
         return { dot: "releasing", words: [PRODUCTION_DEPLOYING], trouble: false };
       return {
         dot: "running",
-        words: [PLACE_RUNNING_WORD, production.stop.version?.label, since].filter(
-          (word) => word !== undefined,
-        ),
+        words: [PLACE_RUNNING_WORD],
         trouble: false,
       };
   }
@@ -395,6 +364,7 @@ function flowLine(
 /** A stage's line: its chip's words where the menu read one, else what the flow says it runs. */
 function stageLine(
   stop: GroupFlowStop,
+  addresses: ReadonlyArray<AppAddress>,
   chip: ProductionChip | undefined,
   down: ReadonlyArray<string>,
   /** Its public-access projection holds a pending publication; `undefined` while unread. */
@@ -404,7 +374,7 @@ function stageLine(
     projectId: stop.id,
     kind: "stage" as const,
     name: stop.name,
-    addresses: stop.addresses,
+    addresses,
   };
   if (stop.git !== undefined)
     return {
@@ -414,19 +384,7 @@ function stageLine(
       words: [stop.git.line],
       trouble: stop.git.blocked,
     };
-  const told =
-    chip !== undefined ? chipLine(chip, { since: undefined, down }) : flowStageLine(stop);
-  // What it runs is named by a release's tag only: the branch it follows and a commit are no
-  // version a person knows (the run's stage read "Running · main").
-  const unnamed = [stop.source, stop.version?.branch, stop.version?.commit].filter(
-    (word) => word !== undefined && word !== stop.version?.name,
-  );
-  const said = {
-    ...told,
-    words: told.words.filter((word) =>
-      unnamed.every((name) => word !== name && word !== `still runs ${name}`),
-    ),
-  };
+  const said = chip === undefined ? flowStageLine(stop) : chipLine(chip, { down });
   const turningOn = addressComing({
     addresses: stop.addresses.length,
     pending,
@@ -461,7 +419,7 @@ function flowStageLine(stop: GroupFlowStop): PlaceLineSaid {
     case "deployed":
       return {
         dot: "running",
-        words: [PLACE_RUNNING_WORD, stop.version?.name].filter((word) => word !== undefined),
+        words: [PLACE_RUNNING_WORD],
         trouble: false,
       };
   }
@@ -476,12 +434,12 @@ function flowStageLine(stop: GroupFlowStop): PlaceLineSaid {
 export function placeLines(input: {
   readonly flow: Pick<GroupFlow, "production" | "stages"> &
     Partial<Pick<GroupFlow, "unreadStages">>;
+  readonly addresses?: ReadonlyArray<AppAddress> | undefined;
+  readonly versions?: ReadonlyArray<AppPlaceVersion> | undefined;
   /** Production's chip as the menu reads it; `undefined` where none was read. */
   readonly chip?: ProductionChip | undefined;
   /** Each stage's own chip, by its project. */
   readonly stageChips?: ReadonlyMap<string, ProductionChip | undefined> | undefined;
-  /** When production took what it runs. */
-  readonly since?: string | undefined;
   /** The services the platform marks failed, by place. */
   readonly down?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
   /**
@@ -491,20 +449,29 @@ export function placeLines(input: {
   readonly addressPending?: ReadonlyMap<string, boolean> | undefined;
   /** The release on its way to production rolls it back to this one (`FlowRelease.rollbackOf`). */
   readonly rollsBackTo?: string | undefined;
-  readonly nowMs: number;
 }): ReadonlyArray<PlaceLine> {
   const { production, stages } = input.flow;
+  const addressesOf = (kind: PlaceLine["kind"], environmentId: string | undefined) =>
+    input.addresses?.filter(
+      (address) => address.kind === kind && address.environmentId === environmentId,
+    ) ?? [];
+  const versionOf = (kind: PlaceLine["kind"], environmentId: string | undefined) =>
+    input.versions?.find(
+      (version) => version.kind === kind && version.environmentId === environmentId,
+    );
   const downOf = (projectId: string | undefined) =>
     (projectId === undefined ? undefined : input.down?.get(projectId)) ?? [];
   const staged: ReadonlyArray<PlaceLine> = [
-    ...stages.map((stop) =>
-      stageLine(
+    ...stages.map((stop) => ({
+      ...stageLine(
         stop,
+        addressesOf("stage", stop.id),
         input.stageChips?.get(stop.id),
         downOf(stop.id),
         input.addressPending?.get(stop.id),
       ),
-    ),
+      addressVersion: versionOf("stage", stop.id),
+    })),
     ...(input.flow.unreadStages ?? []).map((name): PlaceLine => ({
       kind: "stage",
       name,
@@ -543,19 +510,20 @@ export function placeLines(input: {
     ];
   // Deployed outside Mate: what somebody said of it, and its address where one was given. No
   // state, version or since-when: nobody here read one.
-  if (production.kind === "outside")
+  if (production.kind === "outside") {
     return [
       ...staged,
       {
         ...prod,
         projectId: undefined,
-        addresses:
-          production.address === null ? [] : [{ service: "main", url: production.address }],
+        addresses: addressesOf("production", undefined),
+        addressVersion: versionOf("production", undefined),
         dot: "none",
-        words: [OUTSIDE_MATE],
+        words: [],
         trouble: false,
       },
     ];
+  }
   const stop = production.kind === "creating" ? undefined : production.stop;
   if (stop?.git !== undefined)
     return [
@@ -575,16 +543,23 @@ export function placeLines(input: {
         trouble: stop.git.blocked || stop.git.standing === "partly",
       },
     ];
-  const since = sinceWords(input.since, input.nowMs);
   const said =
     input.chip === undefined
-      ? flowLine(production, since, input.rollsBackTo)
+      ? flowLine(production, input.rollsBackTo)
       : chipLine(input.chip, {
-          since,
           down: downOf(stop?.id),
           rollsBackTo: input.rollsBackTo,
         });
-  return [...staged, { ...prod, projectId: stop?.id, addresses: stop?.addresses ?? [], ...said }];
+  return [
+    ...staged,
+    {
+      ...prod,
+      projectId: stop?.id,
+      addresses: addressesOf("production", stop?.id),
+      addressVersion: versionOf("production", stop?.id),
+      ...said,
+    },
+  ];
 }
 
 /** What a place is called on its card: production in full, a stage by its own name, capitalised. */

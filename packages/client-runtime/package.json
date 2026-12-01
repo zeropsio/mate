@@ -171,6 +171,10 @@
       "types": "./src/zerops/agentSignIn.ts",
       "default": "./src/zerops/agentSignIn.ts"
     },
+    "./zerops/appAddresses": {
+      "types": "./src/zerops/appAddresses.ts",
+      "default": "./src/zerops/appAddresses.ts"
+    },
     "./zerops/activity/attribution": {
       "types": "./src/zerops/activity/attribution.ts",
       "default": "./src/zerops/activity/attribution.ts"
@@ -480,10 +484,6 @@
       "types": "./src/zerops/mateAddresses.ts",
       "default": "./src/zerops/mateAddresses.ts"
     },
-    "./zerops/serviceBrowserPolicy": {
-      "types": "./src/zerops/serviceBrowserPolicy.ts",
-      "default": "./src/zerops/serviceBrowserPolicy.ts"
-    },
     "./zerops/environmentOrigins": {
       "types": "./src/zerops/environmentOrigins.ts",
       "default": "./src/zerops/environmentOrigins.ts"
@@ -535,10 +535,6 @@
     "./zerops/partLook": {
       "types": "./src/zerops/partLook.ts",
       "default": "./src/zerops/partLook.ts"
-    },
-    "./zerops/tryItTargets": {
-      "types": "./src/zerops/tryItTargets.ts",
-      "default": "./src/zerops/tryItTargets.ts"
     },
     "./zerops/reviewVerdict": {
       "types": "./src/zerops/reviewVerdict.ts",

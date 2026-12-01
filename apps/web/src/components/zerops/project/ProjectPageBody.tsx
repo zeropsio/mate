@@ -23,7 +23,7 @@ import type {
   FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { environmentDoorLabel } from "~/zerops/putLive.logic";
-import { useNowMs } from "~/zerops/useNowMs";
+import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
@@ -42,7 +42,6 @@ import {
   cardReady,
   mateChangeForReview,
   placeLabel,
-  placeLines,
   type PlaceLine as PlaceLineData,
 } from "../projects/projectCard.logic";
 import { comingMateLine } from "../projects/projectsView.logic";
@@ -54,6 +53,7 @@ import type {
 import { NextRelease, nextReleaseView, PageTrail, PlaceLine, usePageTrail } from "../system";
 import { nextReleaseTitle } from "../system/NextRelease.logic";
 import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
+import { placeLineAddress } from "../system/PlaceLine.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors, ProjectSitesDoor, usePlaceSitesDrawn } from "../place/PlaceDoors";
@@ -255,9 +255,8 @@ export function ProjectPageBody<T>({
 }: ProjectPageBodyProps<T>) {
   const { group, flow } = entry;
   const firstRelease = firstReleaseWaiting(flow);
-  const nowMs = useNowMs();
   const placeFacts = props.cardPlaces?.(entry);
-  const lines = linesProductionFirst(placeLines({ flow, ...placeFacts, nowMs }));
+  const lines = linesProductionFirst(usePlaceLines(flow, placeFacts));
   const trail = usePageTrail({ project: { groupId: group.groupId, name: group.name } });
   const hash = useRouterState({ select: (state) => state.location.hash });
   const [open, setOpen] = useState(() => ({ access: hash.startsWith("access-"), merging: false }));
@@ -365,6 +364,7 @@ function ProjectPlaces<T>({
 }) {
   const groupId = entry.group.groupId;
   const { environments } = facts;
+  const productionLine = lines.find(({ kind }) => kind === "production");
   const slots = facts.hasMatePreview
     ? facts.slots.filter((slot) => slot.kind !== "slot" || slot.tier !== "stage")
     : facts.slots;
@@ -575,7 +575,14 @@ function ProjectPlaces<T>({
           run={props.renderProductionRun?.(entry)}
           stage={stageSlot?.kind === "slot" ? stageSlot : undefined}
           productionOutside={
-            entry.flow.production.kind === "outside" ? entry.flow.production : undefined
+            entry.flow.production.kind === "outside"
+              ? {
+                  address: entry.flow.production.address,
+                  line: productionLine?.addressVersion?.line ?? [],
+                  offeredAddress:
+                    productionLine === undefined ? undefined : placeLineAddress(productionLine),
+                }
+              : undefined
           }
         />
       ) : null}
@@ -641,8 +648,13 @@ function GoingLive({
   readonly run: ReactNode;
   readonly onAdd: ProjectPageFacts["onAdd"];
   readonly outside: OutsideControl | undefined;
-  /** Its production is deployed outside Mate, at this address where one was given. */
-  readonly productionOutside: { readonly address: string | null } | undefined;
+  readonly productionOutside:
+    | {
+        readonly address: string | null;
+        readonly line: ReadonlyArray<string>;
+        readonly offeredAddress: ReturnType<typeof placeLineAddress>;
+      }
+    | undefined;
 }) {
   return (
     <section
@@ -691,7 +703,10 @@ function GoingLive({
             ) : null}
           </div>
         ) : (
-          <ProductionOutside address={productionOutside.address} />
+          <ProductionOutside
+            address={productionOutside.offeredAddress}
+            line={productionOutside.line}
+          />
         )}
         {/* What is under way (a first deploy); nothing under way draws no strip. */}
         {drawn(run) ? <div className="px-5 pb-4 empty:hidden max-sm:px-4">{run}</div> : null}

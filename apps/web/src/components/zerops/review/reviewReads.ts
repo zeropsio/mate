@@ -1,6 +1,6 @@
 /**
  * What a review's sheet names beside its own reads, off the candidate list the left menu reads
- * too: the project's name, its Draft, and the stage that follows `main`.
+ * too: the project's name and its Draft.
  */
 import {
   buildCanonicalGroupTree,
@@ -15,9 +15,12 @@ import {
   hqChangeMetadata,
   type HqChangeMetadata,
 } from "@t3tools/client-runtime/data";
-import { partLook, type PartLook } from "@t3tools/client-runtime/zerops/partLook";
-import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
-import type { ChangeReviewLook, DraftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
+import { partDraftLook } from "@t3tools/client-runtime/zerops/partLook";
+import type {
+  ChangeReviewLook,
+  DraftDisposition,
+  DraftLook,
+} from "@t3tools/client-runtime/zerops/draftLook";
 import { classicCopyRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { ChangeLink, ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { Atom } from "effect/reactivity";
@@ -27,7 +30,6 @@ import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useHqAppDetail, useHqAppReleases } from "~/zerops/useHqAppDetail";
 import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 
-import { draftSite, type DraftSite } from "~/zerops/draftOpening";
 import { useHqAddress } from "~/zerops/projectFlows";
 import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChange";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
@@ -38,8 +40,6 @@ const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 export function useChangeReviewRead(link: ChangeLink, version?: number, versionsAfter?: string) {
   const account = useAccountDataOptional();
   const app = useHqAppDetail(link.appId);
-  const mateRecipe = app.recipes.mate;
-  const mateTier = mateRecipe?.state === "present" ? mateRecipe.importYaml : undefined;
   const owner = changeReadOwner({
     link,
     ...(version === undefined ? {} : { snapshot: { version } }),
@@ -59,7 +59,6 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
   return {
     read,
     readAgain,
-    mateTier,
     openChanges: app.openChanges,
     changes: app.changes,
     releases: app.releases,
@@ -141,11 +140,8 @@ export function useDraftChange(change: {
   return { pull: visible, read: linked };
 }
 
-/**
- * Your app and the change's Draft, as `partLook` decides them for every surface, and the address
- * the Draft's copy answers at.
- */
-export function useMatePreviews(
+/** The on-demand Draft copy and its state. */
+export function usePartDraftLook(
   appId: string,
   mateProjectId: string,
   mateTier: string | undefined,
@@ -154,7 +150,7 @@ export function useMatePreviews(
   disposition: DraftDisposition,
   mateGone: boolean,
   branch: string | undefined,
-): PartLook & { readonly draftSite: DraftSite | undefined } {
+): DraftLook {
   const { listing } = useZeropsDetailCandidates();
   const appIds = useMemo(() => [appId], [appId]);
   const repo = useHqAppReleases(appIds)
@@ -168,54 +164,42 @@ export function useMatePreviews(
   const classic = classicCopyRead(repository, copies?.copies);
   const classicBranch = classic.branch;
   const classicState = classic.copyState;
-  return useMemo(() => {
-    const look = partLook({
-      project:
-        row?.services === undefined
-          ? undefined
-          : {
-              routes: row.routes ?? [],
-              hostnames: row.services.hostnames,
-              pools: row.services.pools,
-              controlPlane: row.service?.name,
-            },
-      tier: mateTier,
+  return useMemo(
+    () =>
+      partDraftLook({
+        project:
+          row?.services === undefined
+            ? undefined
+            : {
+                routes: row.routes ?? [],
+                hostnames: row.services.hostnames,
+                pools: row.services.pools,
+                controlPlane: row.service?.name,
+              },
+        tier: mateTier,
+        repository,
+        repositoryUrl,
+        repositoryRemote,
+        poolPairs,
+        disposition,
+        mateGone,
+        branch,
+        leases,
+        classic: { branch: classicBranch, copyState: classicState },
+      }),
+    [
+      row,
+      mateTier,
       repository,
       repositoryUrl,
       repositoryRemote,
-      poolPairs,
       disposition,
       mateGone,
       branch,
       leases,
-      classic: { branch: classicBranch, copyState: classicState },
-    });
-    if (row?.services === undefined || look.draft.kind !== "openable")
-      return { ...look, draftSite: undefined };
-    const { parts } = mateParts({
-      services: row.services.hostnames.map((hostname) => ({ hostname })),
-      routes: row.routes ?? [],
-      pools: row.services.pools,
-      controlPlane: row.service?.name,
-      tier: mateTier,
       poolPairs,
-      leases,
-    });
-    const { copy } = look.draft;
-    const service = copy.kind === "lease" ? copy.alias : copy.hostname;
-    return { ...look, draftSite: draftSite(parts, { service }) };
-  }, [
-    row,
-    mateTier,
-    repository,
-    repositoryUrl,
-    repositoryRemote,
-    disposition,
-    mateGone,
-    branch,
-    leases,
-    poolPairs,
-    classicBranch,
-    classicState,
-  ]);
+      classicBranch,
+      classicState,
+    ],
+  );
 }

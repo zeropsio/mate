@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { trackPreview, WORK_TRACK_STATES } from "~/design/work-track.fixtures";
+import { harnessPlaceVersion } from "~/design/placeSitesFixtures";
 import { formatShortTimestamp } from "~/timestampFormat";
 import type { PlaceLine } from "./projects/projectCard.logic";
 import { HeaderReviewDoor } from "./SidebarProjectReview";
@@ -21,16 +22,23 @@ const stage: PlaceLine = {
   kind: "stage",
   name: "stage",
   dot: "running",
-  words: ["Running", "v0.4.2"],
+  words: ["Running"],
   trouble: false,
-  addresses: [{ service: "web", url: "https://web-stage.shop.example" }],
+  addresses: [],
 };
 const production: PlaceLine = {
   ...stage,
   projectId: "prod",
   kind: "production",
   name: "prod",
-  words: ["Running", "v0.4.1"],
+  ...harnessPlaceVersion({
+    role: "production",
+    release: "v0.4.1",
+    name: undefined,
+    projectId: "prod",
+    versionKey: "v0.4.1",
+    addresses: [],
+  }),
 };
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
 const draft = (number: number) =>
@@ -219,45 +227,36 @@ it("MN297: The track shows open work before past results, places Drafts running 
   }
 });
 
-// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | `version ${String(has.version)}`, → `version ${String(has.change.number)}`,
-it("MN301: The Preview address names the version actually running there, including work before Accept and a failed deployment; breaks: a released change's running version is replaced by the number of the change", () => {
+// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | address: offered(preview) ? { host, url } : undefined, → address: !offered(preview) ? { host, url } : undefined,
+it("MN332: The pill's Preview stop shows the address owner's version line and links only to an offered Preview.", () => {
   const states = WORK_TRACK_STATES;
-  const clock = (at: string) => formatShortTimestamp(at, "24-hour");
-  for (const [state, title, words, host] of [
-    [states.draft, undefined, "nothing accepted yet", "preview-web.plantshop.example"],
-    [states.firstPreview, "Colours", "built while working · not accepted", "preview.sprig.example"],
-    [
-      states.preview,
-      "Offer pick-up at the greenhouse",
-      `version 2 · accepted ${clock("2026-12-01T10:42:00.000Z")}`,
-      "preview-web.plantshop.example",
-    ],
-    [
-      states.quietWithHistory,
-      "Show opening hours",
-      `version 2 · accepted ${clock("2026-12-01T10:42:00.000Z")}`,
-      "preview-web.plantshop.example",
-    ],
-    [
-      states.previewFailed,
-      undefined,
-      `did not pass · ${clock("2026-12-01T11:05:00.000Z")}`,
-      "preview-web.plantshop.example",
-    ],
+  for (const [state, hasLink] of [
+    [states.draft, false],
+    [states.firstPreview, true],
+    [states.preview, true],
+    [states.quietWithHistory, true],
+    [states.previewFailed, true],
   ] as const) {
+    const [preview] = state.track.previewAddresses ?? [];
     const track = workTrack({
       rows: state.review?.rows ?? [],
       notDraftYet: false,
       project: state.track.project,
+      previewAddresses: state.track.previewAddresses,
       previews: state.track.previews,
     });
-    expect(track.stops.find((stop) => stop.id === "preview")?.previews).toMatchObject([
-      { title, words, address: { host, url: `https://${host}` } },
+    expect(preview).toBeDefined();
+    expect(track.stops.find((stop) => stop.id === "preview")?.previews).toEqual([
+      {
+        key: preview!.key,
+        words: preview!.line.slice(1).join(" · "),
+        address: hasLink ? { host: preview!.host, url: preview!.url } : undefined,
+      },
     ]);
   }
 });
 
-// witness: apps/web/src/components/zerops/workTrack/WorkTrack.tsx | : stop.activationTime; → : view?.facts.join(" · ");
+// witness: apps/web/src/components/zerops/workTrack/WorkTrack.tsx | const facts = view?.addressLine.slice(1).join(" · "); → const facts = view?.addressLine.slice(1, 2).join(" · ");
 it("MN309: The track's Production address keeps the active release and its activation time on one line", () => {
   const { review, track } = WORK_TRACK_STATES.five;
   const activatedAt = "2026-12-01T07:15:00.000Z";
@@ -291,8 +290,7 @@ it("MN309: The track's Production address keeps the active release and its activ
   );
   const production = markup.match(/data-zerops-track-stop="production"[^>]*>(.*?)<\/li>/u)?.[1];
   const clock = formatShortTimestamp(activatedAt, "24-hour").padStart(5, "0");
-  expect(production).toContain(">· v0.4.1<");
-  expect(production).toContain(`>· ${clock}<`);
+  expect(production).toContain(`>· v0.4.1 · ${clock}<`);
   expect(production).toContain('href="https://plantshop.example"');
 });
 

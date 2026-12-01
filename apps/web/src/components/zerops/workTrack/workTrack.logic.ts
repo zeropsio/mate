@@ -20,9 +20,11 @@ import {
   buildWords,
   changeOnStage,
   mateStandingStrip,
+  offered,
   previewBuildInProgress,
   previewStageHolder,
   waitingForPreviewStage,
+  type AppAddress,
   type BuildState,
   type FlowPullRequest,
   type MateStandingLine,
@@ -32,9 +34,8 @@ import type { HqNavigationChange, HqNavigationJob } from "@t3tools/shared/hqStre
 import { formatShortTimestamp } from "~/timestampFormat";
 import { addressTime } from "../browserSites.logic";
 import type { CardChange, PlaceLine } from "../projects/projectCard.logic";
-import { isPreviewOf, type MatePreview } from "../SidebarProjectSites.logic";
+import { isPreviewOf, type MateAddressSite } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { NextReleaseView } from "../system/NextRelease.logic";
-import { placeLineView } from "../system/PlaceLine.logic";
 import { mergedNotLive } from "../system/projectLine.logic";
 
 export type TrackStopId = "draft" | "preview" | "stage" | "production";
@@ -60,7 +61,11 @@ export interface WorkTrackInput {
       }
     | undefined;
   /** The Preview's parts and what runs on them, as Sites reads them. */
-  readonly previews?: ReadonlyArray<MatePreview> | undefined;
+  readonly previews?:
+    | ReadonlyArray<Pick<Extract<MateAddressSite, { kind: "preview" }>, "observation">>
+    | undefined;
+  /** This Mate's Preview addresses, as the application address rule answers them. */
+  readonly previewAddresses?: ReadonlyArray<AppAddress> | undefined;
   /** It has work that is no draft yet (its pill's inventory): it stands before Draft. */
   readonly notDraftYet: boolean;
   /** The project as its line reads it; `undefined` while its places or changes are unread. */
@@ -72,8 +77,6 @@ export interface WorkTrackInput {
         readonly stage: PlaceLine | undefined;
         /** Production's line; none: the project has no production yet. */
         readonly production: PlaceLine | undefined;
-        /** When Production took the release it serves. */
-        readonly productionActivatedAt?: string | undefined;
         /** The project's changes, open and merged, every Mate's. */
         readonly changes: ReadonlyArray<TrackChange>;
         /** The Stage station's latest deploy per service, and the changes it can be taking. */
@@ -116,8 +119,6 @@ export interface TrackStop {
   readonly builds: ReadonlyArray<TrackBuild>;
   /** A place's own line, Stage's and Production's: what it runs, its address. */
   readonly place?: PlaceLine | undefined;
-  /** Production's activation time on its address line. */
-  readonly activationTime?: string | undefined;
   readonly previews?: ReadonlyArray<PreviewLine> | undefined;
   /** What production does not run yet, or the release on its way, and its one press. */
   readonly release?: { readonly words: string; readonly verb: string | undefined } | undefined;
@@ -161,44 +162,16 @@ type Reached = { readonly word: string; readonly at: number; readonly here: bool
 
 interface PreviewLine {
   readonly key: string;
-  readonly title: string | undefined;
   readonly words: string | undefined;
   readonly address: { readonly host: string; readonly url: string } | undefined;
 }
 
-function previewLine({ key, standing, host, url }: MatePreview): PreviewLine {
-  const clock = (at: string) => formatShortTimestamp(at, "24-hour");
-  let title: string | undefined;
-  let words: ReadonlyArray<string | undefined> = [];
-  switch (standing.kind) {
-    case "version": {
-      const { has } = standing;
-      if (has !== undefined) {
-        title = has.title;
-        words = [
-          `version ${String(has.version)}`,
-          has.at === undefined ? undefined : `accepted ${clock(has.at)}`,
-        ];
-      }
-      break;
-    }
-    case "work":
-      title = standing.title;
-      words = ["built while working", "not accepted"];
-      break;
-    case "birth":
-      words = ["nothing accepted yet"];
-      break;
-    case "unpassed":
-      if (standing.failed)
-        words = ["did not pass", standing.at === undefined ? undefined : clock(standing.at)];
-      break;
-  }
+function previewLine(preview: AppAddress): PreviewLine {
+  const { key, line, host, url } = preview;
   return {
     key,
-    title,
-    words: words.length === 0 ? undefined : words.filter(Boolean).join(" · "),
-    address: host === undefined || url === undefined ? undefined : { host, url },
+    words: line.length < 2 ? undefined : line.slice(1).join(" · "),
+    address: offered(preview) ? { host, url } : undefined,
   };
 }
 
@@ -341,8 +314,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
 
   // What production does not run yet is said once, on the last stop before it.
   const waiting = project === undefined ? [] : mergedNotLive(project.changes);
-  const since =
-    project?.production === undefined ? undefined : placeLineView(project.production).version;
+  const since = project?.production?.addressVersion?.release;
   const view = project?.release ?? { kind: "none" };
   const release =
     view.kind === "releasing"
@@ -378,10 +350,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
       rows: here,
       builds,
       ...(place === undefined ? {} : { place }),
-      ...(id === "production"
-        ? { activationTime: addressTime(project?.productionActivatedAt) }
-        : {}),
-      ...(id === "preview" ? { previews: placed.map(previewLine) } : {}),
+      ...(id === "preview" ? { previews: input.previewAddresses?.map(previewLine) } : {}),
       ...(said === undefined ? {} : { release: said }),
       quiet: empty ? QUIET[id] : undefined,
     };

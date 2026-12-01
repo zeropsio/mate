@@ -6,12 +6,26 @@
  * Fixtures only. Nothing here ships.
  */
 import {
+  appAddresses,
+  appPlaceVersions,
+  type AppAddressesInput,
+} from "@t3tools/client-runtime/zerops";
+import { addressTime } from "~/components/zerops/browserSites.logic";
+import {
   outsideProductionMenu,
   type ChipMenuStop,
 } from "~/components/zerops/SidebarProductionChip.logic";
 import type { ProjectSitesInput, SitesMate } from "~/components/zerops/SidebarProjectSites";
 import { showProjectParts } from "~/components/zerops/projectPartsShown";
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
+
+export function harnessPlaceVersion(place: AppAddressesInput["places"][number]) {
+  const places = [place];
+  return {
+    addresses: appAddresses({ places, mates: [], services: {}, addressTime }),
+    addressVersion: appPlaceVersions({ places, addressTime })[0],
+  };
+}
 
 /** A place of a harness project: its Zerops project, its name, what it runs and where it answers. */
 export interface HarnessPlace {

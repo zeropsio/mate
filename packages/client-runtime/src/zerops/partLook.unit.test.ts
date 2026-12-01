@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { partLook, previewBuildParts, reviewPreviewOf } from "./partLook.ts";
+import { partDraftLook, previewBuildParts, reviewPreviewOf } from "./partLook.ts";
 import { standingLiterals as L, stoppedWorkBuild } from "./standingLiterals.ts";
 
 const webRepo = "https://hq.example/git/org/app/web.git";
@@ -74,17 +74,14 @@ const classic = {
 };
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | part.devService === input.repository && !part.pooled → !part.pooled
-it("ZV214: Try it for a change offers only its own repository's part: Your app is that part's stage and the Draft that part's working copy, never another part's stage or dev; breaks: a change in a two-part project opens the other part's app or dev", () => {
-  expect(partLook(pooled)).toEqual({
-    app: [{ service: "tinystage", url: "https://tiny.example" }],
-    draft: {
-      kind: "openable",
-      copy: { kind: "lease", alias: "tinypool-1", acquiredAt: at, branch: "c1" },
-    },
+it("ZV214: A change's Draft opens only a copy of its repository, including when two parts share a branch name.", () => {
+  expect(partDraftLook(pooled)).toEqual({
+    kind: "openable",
+    copy: { kind: "lease", alias: "tinypool-1", acquiredAt: at, branch: "c1" },
   });
-  expect(partLook(classic)).toEqual({
-    app: [{ service: "webstage", url: "https://web.example" }],
-    draft: { kind: "openable", copy: { kind: "service", hostname: "webdev", branch: "c1" } },
+  expect(partDraftLook(classic)).toEqual({
+    kind: "openable",
+    copy: { kind: "service", hostname: "webdev", branch: "c1" },
   });
 });
 
@@ -102,10 +99,10 @@ it("ZV215: A change's Draft carries the state zcp last wrote for its copy, and a
   ] as const;
   for (const [copyState, state] of cases) {
     const leases = pooled.leases.map((lease) => ({ ...lease, copyState }));
-    const draft = partLook({ ...pooled, leases }).draft;
+    const draft = partDraftLook({ ...pooled, leases });
     expect(draft.kind === "openable" ? draft.state : "none", String(copyState)).toBe(state);
   }
-  const draft = partLook({ ...classic, classic: { branch: "c1", copyState: "failed" } }).draft;
+  const draft = partDraftLook({ ...classic, classic: { branch: "c1", copyState: "failed" } });
   expect(draft.kind === "openable" ? draft.state : "none").toBe("failed");
 });
 

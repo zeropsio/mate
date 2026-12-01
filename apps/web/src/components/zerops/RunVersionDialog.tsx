@@ -1,12 +1,17 @@
 import {
   runVersionOffer,
-  type AcceptedRunVersion,
+  versionRunLabel,
+  type AppAddress,
   type RunDialog,
+  type RunVersionLabel,
   type RunWarning,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsVersionRun } from "@t3tools/contracts";
+import { Link, useParams } from "@tanstack/react-router";
+import { ExternalLinkIcon } from "lucide-react";
+import { use } from "react";
 
-import { Button } from "~/components/ui/button";
+import { Button, type ButtonSize } from "~/components/ui/button";
 import {
   Dialog,
   DialogDescription,
@@ -19,6 +24,9 @@ import {
 import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
+import { resolveThreadRouteRef } from "~/threadRoutes";
+import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { ProcessSteps } from "./primitives";
 import {
   fullRunOffer,
@@ -26,11 +34,61 @@ import {
   type RunVersionHolderReads,
 } from "./RunVersionDialog.logic";
 
-export type RunVersionLabel = Pick<AcceptedRunVersion, "title" | "acceptedAt">;
-const runDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-
-export function versionRunLabel(version: RunVersionLabel) {
-  return `${version.title} as accepted ${runDate.format(new Date(version.acceptedAt))}`;
+export function RunVersionOpen({
+  address,
+  groupId,
+  projectId,
+  size = "md",
+  onOpenPanel,
+}: {
+  readonly address: AppAddress;
+  readonly groupId: string;
+  readonly projectId: string;
+  readonly size?: ButtonSize;
+  readonly onOpenPanel?: (() => void) | undefined;
+}) {
+  const thread = useParams({
+    strict: false,
+    shouldThrow: false,
+    select: resolveThreadRouteRef,
+  });
+  const openInPanel = use(OpenInMatePanelContext);
+  const open =
+    thread == null || openInPanel === null
+      ? undefined
+      : () => {
+          onOpenPanel?.();
+          openInPanel(groupId, [projectId], address.tab, address.url);
+        };
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <Button
+        onClick={open}
+        render={
+          open === undefined ? (
+            <Link
+              {...previewWindowLocation(groupId, address.host)}
+              rel="noreferrer"
+              target="_blank"
+            />
+          ) : undefined
+        }
+        size={size}
+        title={address.host}
+        variant="secondary"
+      >
+        Open
+      </Button>
+      <Button
+        aria-label={`Open ${address.host} in a new tab`}
+        render={<a href={address.url} rel="noreferrer" target="_blank" />}
+        size={size}
+        variant="ghost"
+      >
+        <ExternalLinkIcon aria-hidden="true" />
+      </Button>
+    </span>
+  );
 }
 
 function warningWords(warning: RunWarning, mate: string) {
@@ -62,6 +120,8 @@ function warningWords(warning: RunWarning, mate: string) {
 export interface RunVersionDialogProps {
   readonly state: Exclude<RunDialog, { kind: "closed" }>;
   readonly version: RunVersionLabel;
+  readonly groupId: string;
+  readonly projectId: string;
   readonly mateName: string;
   readonly warnings: ReadonlyArray<RunWarning>;
   readonly runs: ReadonlyArray<ZeropsVersionRun>;
@@ -78,6 +138,8 @@ export interface RunVersionDialogProps {
 export function RunVersionDialog({
   state,
   version,
+  groupId,
+  projectId,
   mateName,
   warnings,
   runs,
@@ -100,6 +162,7 @@ export function RunVersionDialog({
     supported: true,
     accepted: true,
     run,
+    version,
   });
   const active = offer?.kind === "active" ? offer : undefined;
   const stop = active?.stop;
@@ -157,22 +220,30 @@ export function RunVersionDialog({
       );
       break;
     case "running":
-      title = `Running ${label}`;
-      body = <DialogDescription>Temporary address</DialogDescription>;
-      actions = (
-        <>
-          {active?.addresses.map((address) => (
-            <Button key={address} render={<a href={address} rel="noreferrer" target="_blank" />}>
-              Open
-            </Button>
-          ))}
-          {stop == null ? null : (
-            <Button onClick={() => onStop?.(stop)} variant="destructive">
-              Stop it
-            </Button>
-          )}
-        </>
-      );
+      title = active?.line.join(" · ") ?? "Running";
+      body = active?.addresses.map((address) => (
+        <Row
+          key={address.key}
+          title={address.host}
+          control={
+            <RunVersionOpen
+              address={address}
+              groupId={groupId}
+              projectId={projectId}
+              onOpenPanel={onClose}
+              size="sm"
+            />
+          }
+          controlStays
+          size="sm"
+        />
+      ));
+      actions =
+        stop == null ? null : (
+          <Button onClick={() => onStop?.(stop)} variant="destructive">
+            Stop it
+          </Button>
+        );
       break;
     case "failed":
       title = "Did not start";

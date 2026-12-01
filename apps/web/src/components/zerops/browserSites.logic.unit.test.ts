@@ -1,32 +1,38 @@
 import { expect, it } from "vite-plus/test";
-import { mateAddresses, type AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { addressForSite, addressVersionLine, browserSiteGroups } from "./browserSites.logic";
+import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
+import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
+import { addressTime } from "./browserSites.logic";
 
-// witness: apps/web/src/components/zerops/browserSites.logic.ts | URL.parse(address.url)?.origin === origin → address.url === url
-it("MN302: Opening a path on a listed site gives the tab the same place as the Sites row", () => {
-  const draft = "https://appdev.example.test";
-  const preview = "https://appstage.example.test";
-  const addresses = mateAddresses({
-    services: [
-      { hostname: "appdev", group: "runtimes", routes: [{ url: draft }] },
-      { hostname: "appstage", group: "runtimes", routes: [{ url: preview }] },
-    ],
-  });
-  expect(
-    browserSiteGroups(addresses).map(({ key, rows }) => [
-      key,
-      rows.map(({ address }) => address.url),
-    ]),
-  ).toEqual([
-    ["draft", [draft]],
-    ["preview", [preview]],
-  ]);
-  expect(addressForSite(addresses, `${draft}/settings`)?.role).toBe("draft");
-  expect(addressForSite(addresses, `${preview}/settings`)?.role).toBe("preview");
-  expect(addressForSite(addresses, "https://unknown.example.test/settings")).toBeUndefined();
-});
+const address = { url: "https://web.example.com", service: "web" };
 
-// witness: apps/web/src/components/zerops/browserSites.logic.ts | [addressRoleTitle[role], ...(version === undefined ? [] : addressVersionDetails(version))] → [addressRoleTitle[role]]
+function addressVersionLine(version: AddressVersion) {
+  const places =
+    version.role === "production" || version.role === "stage"
+      ? [
+          {
+            ...version,
+            addresses: [address],
+            name: undefined,
+            projectId: "place",
+            versionKey: undefined,
+          },
+        ]
+      : [];
+  const sites: AppAddressesInput["mates"][number]["sites"] =
+    version.role === "draft"
+      ? [{ ...address, kind: "draft", version, change: { repo: "web", number: 8 } }]
+      : version.role === "preview"
+        ? [{ ...address, kind: "preview", standing: version.standing, observation: undefined }]
+        : [];
+  return appAddresses({
+    places,
+    mates: [{ projectId: "mate", name: "Wren", sites, deployments: new Map() }],
+    services: {},
+    addressTime,
+  })[0]?.line.join(" · ");
+}
+
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | answerLine(version, answers, versionLine(version, input.addressTime)) → [address.tab]
 it("MN304: Each ladder address names its place and the version that runs there", () => {
   const at = new Date(2026, 10, 28, 8, 15).toISOString();
   const cases: ReadonlyArray<readonly [AddressVersion, string]> = [

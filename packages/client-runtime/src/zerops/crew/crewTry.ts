@@ -8,22 +8,23 @@
  * opens the dev address once dev serves it. A reader and the lead have no
  * copy, and nothing to try.
  *
- * Every state is read off the crew snapshot (its hosts: the crew ports and
- * the Show-on-dev claim) and the project's routes, which hold the addresses
- * the engine does not know.
+ * The crew snapshot owns the run and Show-on-dev state. The address rule owns
+ * where that work answers.
  *
  * Pure: no clock, no I/O.
  */
 import type { CrewHost, Crewmate } from "@t3tools/contracts";
+import { offered } from "../addressAnswers.ts";
+import type { AppAddress } from "../appAddresses.ts";
 
-/** Where a crewmate's work stands for trying, and the address it opens at once it can. */
+/** Where a crewmate's work stands for trying. */
 export type CrewTryState =
-  /** Its own app runs; `null` while no route reaches its port. */
-  | { readonly kind: "running"; readonly url: string | null }
+  /** Its own app runs. */
+  | { readonly kind: "running" }
   /** Its own app is stopped: a press runs it, then opens it. */
   | { readonly kind: "stopped" }
-  /** Dev serves its copy; `null` while the dev service has no route of its own. */
-  | { readonly kind: "shown"; readonly url: string | null }
+  /** The crewmate holds the dev service for its copy. */
+  | { readonly kind: "shown" }
   /** Its copy is on its way to dev: a press waits for it. */
   | { readonly kind: "showing" }
   /** Dev serves the Mate's tree: a press shows its copy there, then opens it. */
@@ -37,22 +38,11 @@ export interface CrewTry {
   readonly state: CrewTryState;
 }
 
-/** The project's services as the topology reads them; `undefined` while it is unread. */
-type CrewTryServices =
-  | ReadonlyArray<{
-      readonly hostname: string;
-      readonly routes: ReadonlyArray<{ readonly port: number; readonly url: string }>;
-    }>
-  | undefined;
-
 export function crewTryOf(
-  hosts: ReadonlyArray<CrewHost>,
+  host: CrewHost | undefined,
   crewmate: Pick<Crewmate, "handle" | "lane" | "host" | "app">,
-  services: CrewTryServices,
 ): CrewTry | null {
   if (crewmate.lane === null || crewmate.host === null) return null;
-  const host = hosts.find((candidate) => candidate.host === crewmate.host);
-  const routes = services?.find((service) => service.hostname === crewmate.host)?.routes ?? [];
   const app = crewmate.app;
   if (
     host !== undefined &&
@@ -61,20 +51,12 @@ export function crewTryOf(
     app.port !== null &&
     app.state !== "none"
   ) {
-    if (app.state === "stopped") return { where: "own", state: { kind: "stopped" } };
-    const port = app.port;
-    const url = app.url ?? routes.find((route) => route.port === port)?.url ?? null;
-    return { where: "own", state: { kind: "running", url } };
+    return { where: "own", state: { kind: app.state } };
   }
   if (host === undefined) return { where: "dev", state: { kind: "taken" } };
   const { state, handle } = host.claim;
   const own = handle === crewmate.handle;
-  if (own && state === "held") {
-    // The dev server's own address: the service's route that is no crew port.
-    const crewPorts = new Set(host.crewPorts.map((entry) => entry.port));
-    const url = routes.find((route) => !crewPorts.has(route.port))?.url ?? null;
-    return { where: "dev", state: { kind: "shown", url } };
-  }
+  if (own && state === "held") return { where: "dev", state: { kind: "shown" } };
   if (own && state === "starting") return { where: "dev", state: { kind: "showing" } };
   if (state === "none" || state === "requested") return { where: "dev", state: { kind: "show" } };
   return { where: "dev", state: { kind: "taken" } };
@@ -87,17 +69,21 @@ export function crewTryOf(
  * showing on dev being a turn of the crewmate's own — its turn running.
  */
 type CrewTryPress =
-  | { readonly kind: "open"; readonly url: string }
+  | { readonly kind: "open"; readonly address: AppAddress }
   | { readonly kind: "run" }
   | { readonly kind: "show" }
   | { readonly kind: "wait" };
 
-export function crewTryPress(tries: CrewTry, working: boolean): CrewTryPress | null {
+export function crewTryPress(
+  tries: CrewTry,
+  working: boolean,
+  address: AppAddress | undefined,
+): CrewTryPress | null {
   const { state } = tries;
   switch (state.kind) {
     case "running":
     case "shown":
-      return state.url === null ? null : { kind: "open", url: state.url };
+      return address !== undefined && offered(address) ? { kind: "open", address } : null;
     case "stopped":
       return { kind: "run" };
     case "showing":
@@ -107,12 +93,6 @@ export function crewTryPress(tries: CrewTry, working: boolean): CrewTryPress | n
     case "taken":
       return null;
   }
-}
-
-/** The address a press waiting on the work opens, once the work can be opened. */
-export function crewTryOpens(tries: CrewTry): string | null {
-  const { state } = tries;
-  return state.kind === "running" || state.kind === "shown" ? state.url : null;
 }
 
 /** *Stop its app*: offered only while its own app runs. */

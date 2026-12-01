@@ -5,17 +5,6 @@ import { draftLook, type DraftDisposition, type DraftLook, type DraftState } fro
 import { mateParts } from "./mateParts.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
 import type { PoolPair } from "./servicePairs.ts";
-import { tryItTargets, type ReviewTryTargets } from "./tryItTargets.ts";
-
-/**
- * What every surface draws for one change: Your app (the stage of each part of the change's own
- * repository, never another part's) and its Draft (the change's working copy, with the state zcp
- * last wrote for it).
- */
-export interface PartLook {
-  readonly app: ReviewTryTargets["builds"];
-  readonly draft: DraftLook;
-}
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
 type PartResult = NonNullable<PreviewBuild["parts"]>[number];
@@ -67,8 +56,8 @@ export function reviewPreviewOf(
   );
 }
 
-/** The one decision behind Try it, the Draft pane and the change's chat buttons. */
-export function partLook(input: {
+/** Finds the change's working copy and the state zcp last wrote for it. */
+export function partDraftLook(input: {
   /** The Mate's project as the menu read it; undefined while its services are unread. */
   readonly project:
     | {
@@ -94,19 +83,8 @@ export function partLook(input: {
     readonly branch: string | null | undefined;
     readonly copyState?: string | undefined;
   };
-}): PartLook {
+}): DraftLook {
   const project = input.project;
-  const { builds } = tryItTargets({
-    routes: project?.routes ?? [],
-    hostnames: project?.hostnames ?? [],
-    pools: project?.pools,
-    controlPlane: project?.controlPlane,
-    tier: input.tier,
-    repository: input.repository,
-    repositoryUrl: input.repositoryUrl,
-    repositoryRemote: input.repositoryRemote,
-    poolPairs: input.poolPairs,
-  });
   const classicPart =
     project === undefined
       ? undefined
@@ -118,23 +96,20 @@ export function partLook(input: {
           tier: input.tier,
           poolPairs: input.poolPairs,
         }).parts.find((part) => part.devService === input.repository && !part.pooled);
-  return {
-    app: builds,
-    draft: draftLook({
-      disposition: input.disposition,
-      mateGone: input.mateGone,
-      branch: input.branch,
-      repositoryUrl: input.repositoryUrl,
-      repositoryRemote: input.repositoryRemote,
-      leases: input.leases,
-      classic:
-        project === undefined
-          ? undefined
-          : classicPart === undefined
-            ? null
-            : { hostname: classicPart.devService, ...input.classic },
-    }),
-  };
+  return draftLook({
+    disposition: input.disposition,
+    mateGone: input.mateGone,
+    branch: input.branch,
+    repositoryUrl: input.repositoryUrl,
+    repositoryRemote: input.repositoryRemote,
+    leases: input.leases,
+    classic:
+      project === undefined
+        ? undefined
+        : classicPart === undefined
+          ? null
+          : { hostname: classicPart.devService, ...input.classic },
+  });
 }
 
 /** The line a surface shows beside a Draft for zcp's state; none while zcp wrote none. */

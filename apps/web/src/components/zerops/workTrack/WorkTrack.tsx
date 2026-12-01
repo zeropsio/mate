@@ -48,6 +48,7 @@ export interface MateWorkTrack {
   /** The project's line for this Mate; `undefined` while unread, its shape held. */
   readonly line: ProjectLineView | undefined;
   readonly previews?: WorkTrackInput["previews"];
+  readonly previewAddresses?: WorkTrackInput["previewAddresses"];
   readonly previewRead?: WorkTrackInput["previewRead"];
   readonly onStop?: StopTrackBuild | undefined;
   /** Opens the release's review. */
@@ -260,12 +261,7 @@ function StopHead({
   const view = stop.place === undefined ? undefined : placeLineView(stop.place);
   const address = preview?.address ?? view?.address;
   const count = preview === undefined && stop.rows.length > 1 ? stop.rows.length : undefined;
-  const facts =
-    stop.id === "stage"
-      ? view?.facts.join(" · ")
-      : view?.version === undefined
-        ? undefined
-        : stop.activationTime;
+  const facts = view?.addressLine.slice(1).join(" · ");
   return (
     <div className="flex min-w-0 items-center gap-2 text-line leading-4.5">
       <span className="shrink-0 font-medium text-foreground">{stop.name}</span>
@@ -273,28 +269,22 @@ function StopHead({
         <span className="shrink-0 text-muted-foreground tabular-nums">{count}</span>
       )}
       {view?.pill === undefined ? null : <Badge tone={view.pill.tone}>{view.pill.word}</Badge>}
-      {view?.version === undefined ? null : (
-        <span className="shrink-0 font-mono text-muted-foreground">
-          {stop.id === "production" ? `· ${view.version}` : view.version}
-        </span>
-      )}
-      {view?.address !== undefined && view.tone === "success" && facts ? (
+      {facts ? (
         <Text className="min-w-0" title={facts} truncate variant="note">
           {`· ${facts}`}
         </Text>
       ) : null}
-      {preview?.title === undefined ? null : (
-        <span className="min-w-0 truncate text-muted-foreground">· {preview.title}</span>
-      )}
       {preview?.words === undefined ? null : (
-        <span className="shrink-0 text-muted-foreground">· {preview.words}</span>
+        <Text className="min-w-0 wrap-anywhere" variant="note">
+          {`· ${preview.words}`}
+        </Text>
       )}
       {address === undefined ? null : (
         <span
           className={
             preview === undefined
               ? "ms-auto flex min-w-0 justify-end"
-              : "ms-auto flex min-w-0 shrink-[100] justify-end"
+              : "ms-auto flex min-w-0 max-w-1/2 shrink-0 justify-end"
           }
         >
           <InlineButton

@@ -231,7 +231,7 @@ interface TabProps
   /** The item it stands for in its strip's `items`. */
   readonly tabId: string;
   readonly active: boolean;
-  /** The selected tab's underline, in a theme color. */
+  /** A theme color for the selected tab's underline treatment. */
   readonly underline?: CSSProperties["color"];
 }
 
@@ -239,7 +239,7 @@ interface TabProps
  * One tab: on the picked ground (`bg-item-picked`) while open, quiet otherwise, lit
  * (`bg-item-hover`) under the pointer. A page's own views (`size="md"`) are tabs too: a switch
  * between what one page shows (open changes or all of them, a filter) is a strip of `Tab`s.
- * `underline` marks the active tab in its own color.
+ * `underline` gives the active tab a colored rule on the bar's ground.
  */
 function Tab({
   className,
@@ -257,7 +257,9 @@ function Tab({
     className: cn(
       tabVariants({ size, underlined: active && underline !== undefined }),
       active
-        ? "bg-item-picked text-foreground"
+        ? underline === undefined
+          ? "bg-item-picked text-foreground"
+          : "font-medium text-foreground"
         : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
       className,
     ),

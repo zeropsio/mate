@@ -28,9 +28,7 @@ import {
   type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
 import type { MateTintId } from "@t3tools/shared/brand";
-import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
 
-import { addressVersionDetails } from "../browserSites.logic";
 import {
   placeLabel,
   type CardChange,
@@ -205,24 +203,13 @@ function stationStage(stages: GroupFlow["stages"]) {
 }
 
 /** The stage that stands on the line, and its line among the project's places. */
-export function lineStage(input: Pick<ProjectLineInput, "flow" | "places" | "changes">) {
+export function lineStage(input: Pick<ProjectLineInput, "flow" | "places">) {
   const stop = stationStage(input.flow.stages);
   const line =
     stop === undefined
       ? undefined
       : input.places.find((each) => each.kind === "stage" && each.projectId === stop.id);
-  if (line?.dot !== "running" || line.addresses.length === 0) return { stop, line };
-  const version = stageAddressVersion(
-    stop?.version?.sha,
-    input.changes.map(({ pull }) => pull),
-  );
-  return {
-    stop,
-    line:
-      version.title === undefined
-        ? line
-        : { ...line, words: [addressVersionDetails(version).filter(Boolean).join(" · ")] },
-  };
+  return { stop, line };
 }
 
 /** One Mate's line of its project, from the project's setup and what is on its way. */

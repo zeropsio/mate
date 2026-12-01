@@ -1,4 +1,4 @@
-next: MN332
+next: MN335
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -125,7 +125,7 @@ next: MN332
 - MN130 — A failed Put it live keeps the project HQ says it could not place, and names none when HQ omits it; breaks: its production row cannot identify the project involved.
 - MN131 — The crew's work in the Mate's code is marked not shipped only where the Mate read it as not shipped: the pieces it did not deliver, and none while they are not what it read or some is still unread; breaks: the Crew tab says work that went out hasn't shipped
 - MN133 — A place's address that names no place of its project says so once HQ told the project's environments and the inventory is read, and waits until both are; breaks: a removed place's link, or an address this version has no page for, stands in with a skeleton forever
-- MN134 — The pane of a draft that is in the app now becomes Your app, its part's stage, and a draft still open or discarded, or Your app with no address, keeps its pane; breaks: Open the Draft's site pressed after the add says the draft is in the app instead of opening the app
+- MN134 — An accepted Draft pane hands over to an offered Preview of its accepted version.
 - MN135 — Sites lists a Mate's paired build as Preview on its own address; breaks: the Draft and Preview addresses trade roles
 - MN137 — A gone project's deletion page returns to the Overview and its button says Overview, and a page that refuses the deletion goes Back where there is a page to go back to and to the Overview otherwise; breaks: the gone project's button opens the gone project's own page before it, or names a place it does not open.
 - MN138 — A project deletion HQ stopped names the person it waits for by what HQ calls them, the live page and the design flow alike, and says the person who started it while HQ has not said; breaks: a stopped deletion waits for an unnamed person whom HQ has named, or the design flow shows a name the live page never would.
@@ -238,7 +238,6 @@ next: MN332
 - MN266 — A project with no production shows how much on main waits for its first release when that count is known
 - MN267 — A setup failure offers a repair only while its conversation is at rest
 - MN268 — A turn report labels its address as Draft or Preview only when the link goes there
-- MN269 — A chat link redirected from a former Draft address labels the destination by its current address
 - MN270 — Version start marks the dev-pool reservation running only after the Mate reports that phase
 - MN271 — A production release that carries several changes names their count, and a retry of the same set points to the release it retries
 - MN272 — A Mate at rest names its newer Merge ahead of reply words written before the Merge
@@ -266,11 +265,10 @@ next: MN332
 - MN295 — A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on
 - MN296 — Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty
 - MN297 — The track shows open work before past results, places Drafts running on the Preview there, and counts merged changes that still wait for production; breaks: a release takes the place of an open Draft
-- MN301 — The Preview address names the version actually running there, including work before Accept and a failed deployment; breaks: a released change's running version is replaced by the number of the change
+- MN332 — The pill's Preview stop shows the address owner's version line and links only to an offered Preview.
 - MN298 — The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub
 - MN299 — The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge
 - MN300 — The author's chat draws a Merge row with the person HQ recorded merging the change.
-- MN302 — Opening a path on a listed site gives the tab the same place as the Sites row
 - MN303 — Production's Sites row keeps the active release's time and distinguishes an outside address
 - MN304 — Each ladder address names its place and the version that runs there
 - MN305 — A live release leaves a chat row for each carried change that belongs to the conversation, using its release title.
@@ -300,3 +298,5 @@ next: MN332
 - MN329 — Only a Stage failure for this Mate can turn its pill red and offer See why
 - MN330 — A review asked of this reader keeps the Review pill over a failed build
 - MN331 — A rebuild on today's main names and stops the accepted version even when the draft title has changed
+- MN333 — Sites shows the owner's Draft and working copy as separate rows that open their own addresses
+- MN334 — Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link
