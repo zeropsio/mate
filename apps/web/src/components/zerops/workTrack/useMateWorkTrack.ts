@@ -7,6 +7,10 @@
 import type { MateTintId } from "@t3tools/shared/brand";
 import { useMemo } from "react";
 
+import { toastManager } from "~/lib/toasts";
+import { useAccountOperationsOptional } from "~/zerops/accountOperations";
+import type { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
+import { writeTrouble } from "~/zerops/zeropsWrite";
 import { mateLineInput } from "../matePanels.logic";
 import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
@@ -21,17 +25,44 @@ export function useMateWorkTrack(
         readonly projectId: string;
         readonly groupId: string;
         readonly tint: MateTintId | undefined;
+        readonly name: string;
       }
     | undefined,
   /** Some of its changes wait on the reader: their beads wear the ring. */
   waits: boolean,
+  {
+    changes: previewChanges,
+    hqLive,
+    orgId,
+  }: Pick<ReturnType<typeof useZeropsMateStanding>, "changes" | "hqLive" | "orgId">,
 ): MateWorkTrack {
+  const groupId = mate?.groupId;
   const { places, next, groupFlow, flow, productionActivatedAt } = useApplicationPlaces(
-    mate?.groupId ?? "",
+    groupId ?? "",
   );
   const previews = useMatePreviews(mate);
   const projectId = mate?.projectId;
   const tint = mate?.tint;
+  const mateName = mate?.name;
+  const operations = useAccountOperationsOptional();
+  const onStop = useMemo<MateWorkTrack["onStop"]>(() => {
+    if (groupId === undefined || operations === null || orgId === null || !hqLive) return undefined;
+    return async ({ repository: repo, number }, pin) => {
+      const title = "Could not stop";
+      try {
+        const { progress, evidence } = await operations.submit({
+          kind: "stop-preview-build",
+          link: { appId: groupId, repo, number },
+          orgId,
+          ...pin,
+        });
+        const trouble = writeTrouble(progress, evidence);
+        if (trouble !== null) toastManager.add({ type: "error", title, description: trouble });
+      } catch {
+        toastManager.add({ type: "error", title });
+      }
+    };
+  }, [groupId, hqLive, operations, orgId]);
   const read = useMemo(() => {
     if (projectId === undefined || groupFlow === undefined || flow?.changesKnown !== true)
       return undefined;
@@ -44,11 +75,24 @@ export function useMateWorkTrack(
       mate: { projectId, tint },
       waits,
     });
+    const stage = lineStage(line);
+    const environment = flow.environmentInputs.find(
+      ({ target }) => target.kind === "zerops" && target.projectId === stage.stop?.id,
+    );
     return {
       line: projectLine(line),
       project: {
         mine: projectId,
-        stage: lineStage(line).line,
+        stage: stage.line,
+        stageDeploys:
+          environment === undefined
+            ? undefined
+            : {
+                merged: flow.merged,
+                jobs: environment.services.flatMap(({ deploy }) =>
+                  deploy === undefined ? [] : [deploy.latest],
+                ),
+              },
         production:
           groupFlow.production.kind === "absent"
             ? undefined
@@ -65,8 +109,10 @@ export function useMateWorkTrack(
       project: read?.project,
       line: read?.line,
       previews,
+      previewRead: mateName === undefined ? undefined : { mateName, changes: previewChanges },
+      onStop,
       onRelease,
     }),
-    [onRelease, previews, read],
+    [mateName, onRelease, onStop, previewChanges, previews, read],
   );
 }
