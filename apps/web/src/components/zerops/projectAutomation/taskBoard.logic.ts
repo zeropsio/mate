@@ -1082,7 +1082,7 @@ export function brokenWords(broken: ReadonlyArray<BoardNeed>): string {
 }
 
 /** “A”, “A and B”, “A, B and C”. */
-function listed(said: ReadonlyArray<string>): string {
+export function listed(said: ReadonlyArray<string>): string {
   if (said.length <= 1) return said.join("");
   return `${said.slice(0, -1).join(", ")} and ${said.at(-1) ?? ""}`;
 }

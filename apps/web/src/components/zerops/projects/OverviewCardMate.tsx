@@ -121,6 +121,7 @@ export function OverviewCardMate({
   quiet = false,
   card = false,
   onVault,
+  spent,
 }: {
   readonly candidate: CandidateRow;
   readonly name: string;
@@ -155,6 +156,8 @@ export function OverviewCardMate({
   readonly card?: boolean;
   /** Opens the page's vault drawer on this Mate's own values: its card's Vault door. */
   readonly onVault?: (() => void) | undefined;
+  /** On its project's page, what it spent this month where it is automated: its card says it. */
+  readonly spent?: string | undefined;
 }) {
   const projectId = candidate.project.id;
   // What its row in the menu reads (`useProjectMateActivity`): HQ's word, or its socket's.
@@ -473,6 +476,7 @@ export function OverviewCardMate({
         onOpen={onOpen}
         person={person}
         reading={{ ...reading, lift: undefined }}
+        spent={automated === undefined ? undefined : spent}
         standing={containerLine == null && second.kind === "change" ? second.standing : undefined}
         time={stamp}
       />

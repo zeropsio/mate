@@ -780,7 +780,13 @@ export function CrewLine({
       )}
       <span className="min-w-0 tabular-nums max-sm:whitespace-normal sm:truncate">
         {crewLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
-        {pool.length > 0 || add === undefined ? null : <> · {add}</>}
+        {/* The dot goes with the link: a wrapped line never ends on it. */}
+        {pool.length > 0 || add === undefined ? null : (
+          <>
+            {" "}
+            <span className="whitespace-nowrap">· {add}</span>
+          </>
+        )}
       </span>
     </span>
   );

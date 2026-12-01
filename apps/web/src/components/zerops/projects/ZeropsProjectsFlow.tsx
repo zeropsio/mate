@@ -157,6 +157,8 @@ export interface ZeropsProjectsFlowProps<T> {
        * never lifted and carries no verb of its own.
        */
       readonly quiet?: boolean | undefined;
+      /** On its project's page, what an automated Mate spent this month (`automatedMateSpent`). */
+      readonly spent?: string | undefined;
     },
   ) => ReactNode;
   /** A Mate's face, beside its name in a row. */

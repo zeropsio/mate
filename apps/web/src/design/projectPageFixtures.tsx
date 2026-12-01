@@ -18,6 +18,7 @@ import { releaseNotCreatedWords } from "@t3tools/client-runtime/zerops/flow";
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import type { AccessTableView } from "~/components/zerops/projects/accessTable.logic";
@@ -41,10 +42,11 @@ import type { ProjectPerson } from "~/components/zerops/projects/projectPeople.l
 import { joinSpend } from "~/components/zerops/projects/projectSpend.logic";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import {
+  AutomatedMatesLine,
   ProjectPageBody,
   type ProjectPageFacts,
 } from "~/components/zerops/project/ProjectPageBody";
-import { CHANGES_HELD } from "~/components/zerops/project/projectPage.logic";
+import { automatedMateSpent, CHANGES_HELD } from "~/components/zerops/project/projectPage.logic";
 import {
   lineChangeKey,
   nextReleaseView,
@@ -987,10 +989,28 @@ export function HarnessLineMine<T>({
   );
 }
 
-/** The harness's project page body, as the page draws it from the flow's group and slots. */
+/** What each automated Mate of the fixtures spent this month, by its project; one spent none. */
+const AUTOMATED_SPENT: Readonly<Record<string, number>> = {
+  odo: 2.1,
+  "odo-s": 2.1,
+  "odo-a1": 2.1,
+  "odo-a3": 2.1,
+  tess: 0.84,
+  "tess-s": 0.84,
+  "tess-a3": 0.84,
+  "kara-a3": 4.11,
+};
+
+/**
+ * The harness's project page body, as the page draws it from the flow's group and slots: its
+ * automated Mates (`automated`) said under its Mates' heading and on their cards, with the press
+ * that adds one in that line.
+ */
 export function harnessProjectPage(
   groupId: string,
   onAddMate: () => void,
+  automated: ReadonlyArray<{ readonly id: string; readonly name: string }>,
+  onAddAutomatedMate: () => void,
 ): ProjectPageSlot["render"] {
   const running = groupId === "acme-store" || groupId === "tea";
   const repos =
@@ -1002,6 +1022,17 @@ export function harnessProjectPage(
         addMateWhy={addMateWhy}
         // `?held`: the project's reads have not answered; the line keeps its shape.
         entry={PAGE_PARAMS.has("held") ? { ...entry, awaiting: true } : entry}
+        automated={{
+          line: (
+            <AutomatedMatesLine
+              names={automated.map(({ name }) => name)}
+              onAdd={onAddAutomatedMate}
+              settings={automated.length === 0 ? undefined : <Link to="/settings/automation" />}
+              spend={automated.length === 0 ? null : "$7.05 of $100 this month"}
+            />
+          ),
+          spentOf: (projectId) => automatedMateSpent(AUTOMATED_SPENT[projectId] ?? 0),
+        }}
         facts={harnessFacts(groupId, entry.flow)}
         onAddMate={onAddMate}
         // Its History, drawn from the fixtures' releases, and what waits on the person.

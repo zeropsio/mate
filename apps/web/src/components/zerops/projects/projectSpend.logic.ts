@@ -81,6 +81,46 @@ export function tokenSpendByDay(report: UsageReport): ReadonlyMap<SpendDay, numb
   return byDay;
 }
 
+/**
+ * The report of what each automated Mate of a project spent this calendar month on the
+ * organization's key, by its project: the month (UTC) HQ holds what they may spend against
+ * (`HqTaskLimitsView.monthlyBudgetUsd`), from its first day to the end of today, UTC.
+ */
+export function automatedMonthQuery(
+  appId: string,
+  nowMs: number,
+  timeZone: string,
+): UsageReportQuery {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  return {
+    since: `${today.slice(0, 8)}01T00:00:00.000Z`,
+    until: `${addDays(today, 1)}T00:00:00.000Z`,
+    mode: "utc-days",
+    timezone: timeZone,
+    projectId: null,
+    appId,
+    mateId: null,
+    ownerUserId: USAGE_AUTOMATED_OWNER,
+    provider: null,
+    model: null,
+    groupBy: "project",
+  };
+}
+
+/**
+ * What each automated Mate spent, by its project, from `automatedMonthQuery`'s report; `undefined`
+ * while it reads, where it cannot be read, or where HQ hides costs from this reader: no figure is
+ * then shown, never a zero.
+ */
+export function automatedSpendByMate(
+  read: AgentUsageRead,
+): ReadonlyMap<string, number> | undefined {
+  if (read.kind !== "read" || usageCostsHidden(read.report)) return undefined;
+  return new Map(
+    read.report.groups.map((group) => [group.key, Number(group.costUsdNanos ?? 0) / 1e9] as const),
+  );
+}
+
 /** The two halves joined on the compute read's days. */
 export function joinSpend(
   compute: { readonly days: ReadonlyArray<SpendDay>; readonly usd: ReadonlyArray<number> },

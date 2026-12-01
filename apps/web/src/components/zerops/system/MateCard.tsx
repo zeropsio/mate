@@ -4,8 +4,9 @@
  * it last moved) and, at the line's end, the two doors every place has, worded as on a place's
  * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut at the
  * card's edge, and after it a change of its that waits for review, as words of state and never a
- * button. The whole card opens its conversation: what the Mate asks is answered there and on the
- * Board, so the card carries no answer of its own. Only a verb its container needs (Start) takes a
+ * button; an automated Mate's, after them, what it spent this month. The whole card opens its
+ * conversation: what the Mate asks is answered there and on the Board, so the card carries no
+ * answer of its own. Only a verb its container needs (Start) takes a
  * line under its words.
  *
  * The owner, 2026-11-10: "why not have the sites and vault quick link also … and the review done
@@ -144,7 +145,8 @@ function changesWaitLine(count: number): string {
  * Props: `MateRowProps` less its previews (they are behind its Sites door); `doors` (its
  * `PlaceDoors`, `look="card"`); `changes` (its changes that wait for review, where its reading
  * does not already say so); `standing` (its change's standing as HQ words it: then its one line,
- * `person` naming whom it waits for); `actions` (a verb its container needs, never an answer).
+ * `person` naming whom it waits for); `spent` (an automated Mate's spend this month, held whole at
+ * its line's end); `actions` (a verb its container needs, never an answer).
  * Its words are one line whatever they say, so no state of the Mate changes the card's height.
  */
 export function MateCard({
@@ -160,11 +162,13 @@ export function MateCard({
   changes,
   standing,
   person,
+  spent,
 }: Omit<MateRowProps, "parts"> & {
   readonly doors?: ReactNode;
   readonly changes?: MateCardChanges | undefined;
   readonly standing?: MateLineStanding | undefined;
   readonly person?: ((userId: string) => string | undefined) | undefined;
+  readonly spent?: string | undefined;
 }) {
   const stands =
     standing === undefined
@@ -213,6 +217,11 @@ export function MateCard({
           >
             <ChangeGlyph className="relative top-0.5 me-1 inline-block size-3.5" />
             {changes.says ?? changesWaitLine(changes.count)}
+          </MateLine>
+        )}
+        {spent === undefined ? null : (
+          <MateLine data-zerops-surface="card-mate-spent" held>
+            · {spent}
           </MateLine>
         )}
       </CompactCard>
