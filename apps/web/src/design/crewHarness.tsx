@@ -859,9 +859,7 @@ function Tab() {
         <div className="flex flex-1 flex-col">
           <CrewSetup
             applied={false}
-            capabilities={
-              proposed === undefined ? undefined : { crewCardAsk: true, crewSetupRun: true }
-            }
+            capabilities={{ crewCardAsk: true, crewSetupRun: true, crewFirstRun: true }}
             commands={FILES}
             crewmates={[]}
             devHosts={SNAPSHOT.devHosts}

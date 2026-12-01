@@ -1,5 +1,6 @@
 next: CD108
 
+- CD+1 — Starting Crew setup with a goal sends that goal to the lead once under the chosen limits, and its builders wait for plan approval
 - CD1 — A conversation that outgrows its context rotates at once; the third time the task stops
 - CD2 — Show on dev: request, Allow sends the claim turn, dev serving the copy holds it, Back to my tree releases
 - CD3 — Allow pressed while the crewmate's turn runs is kept and sent when the turn ends

@@ -907,6 +907,31 @@ it("CD100: Starting a new crew from its card starts the lead on the saved goal u
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.starting === null) message(b, goal.handle, goal.text, as, []); →
+it("CD+1: Starting Crew setup with a goal sends that goal to the lead once under the chosen limits, and its builders wait for plan approval", () => {
+  const w = new CrewWorld();
+  const definition = home(lead(), writer("backend"));
+  const options = { ...OPTIONS, budgetUsd: 5, timeLimitHours: 8 } as const;
+  const apply = { _tag: "apply", start: { options } } as const;
+  expect(w.press(apply, OTHER, definition)._tag).toBe("Accept");
+  expect(w.state.run).toMatchObject({ state: "running", options });
+  expect(w.press(apply, OTHER, definition)._tag).toBe("Reject");
+  const messages = w.delivered.flatMap(({ handle, command }) =>
+    handle === "lead" && command._tag === "Send" ? [command.text] : [],
+  );
+  expect(messages).toEqual([expect.stringContaining(definition.brief.text)]);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Build the game", brief: definition.brief.text }],
+  });
+  expect(w.task(1).state).toBe("proposed");
+  expect(w.turns("backend")).toEqual([]);
+  expect(w.press({ _tag: "planAccept", taskIds: [w.task(1).id] }, OTHER)._tag).toBe("Accept");
+  expect(w.task(1).state).toBe("queued");
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const principal = crewAs(run.startedBy); → const principal = b.envelope.principal;
 it("CD95: A run a crew run card started tells the card's conversation once, when it is stopped or finished, which of its tasks landed and which did not, as the person who started it; a pause tells it nothing; breaks: the Mate never hears its crew is done, or hears it in the name of whoever pressed Stop", () => {
   const w = new CrewWorld();

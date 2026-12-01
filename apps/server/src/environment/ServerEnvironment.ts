@@ -106,6 +106,7 @@ const makeServerEnvironmentCapabilities = (
     matePersona: true,
     crewCardAsk: true,
     crewSetupRun: true,
+    crewFirstRun: true,
     conversationTakenTasks: true,
     ...(options?.mateUpdate === undefined ? {} : { mateUpdate: options.mateUpdate }),
     ...(options?.mateUpdateCheck === undefined ? {} : { mateUpdateCheck: options.mateUpdateCheck }),

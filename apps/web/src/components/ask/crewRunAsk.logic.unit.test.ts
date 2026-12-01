@@ -67,7 +67,7 @@ it("AK6: The crew's report on a run a card started reads as the crew's words alo
   ]).toEqual([words, null, null]);
 });
 
-// witness: apps/web/src/components/zerops/crew/CrewSetup.logic.ts | start: { ask: key, from, options, ...(draft === undefined ? {} : { draft }) }, → start: { ask: key, from, options },
+// witness: apps/web/src/components/zerops/crew/CrewSetup.logic.ts | start: { ...card, options }, → start: { options },
 it("AK12: A crew run and a crew setup card hand the Draft their fence names to the start, and a fence whose Draft does not read is no card; breaks: the crew builds on main while its card names a Draft", () => {
   const run = { title: "Run the crew", goal: "Add a map." };
   const setup = { ...run, crew: [{ name: "Theo", role: "builder", part: "Builds the map." }] };
@@ -97,11 +97,13 @@ it("AK12: A crew run and a crew setup card hand the Draft their fence names to t
     crewStartFromCard(start, card),
     crewSetupApply({ ...card, draft }, start),
     crewSetupApply(card, start),
+    crewSetupApply(undefined, start),
   ]).toEqual([
     { ...start, ask: card.key, from: card.from, draft },
     { ...start, ask: card.key, from: card.from },
     { _tag: "apply", start: { ask: card.key, from: card.from, options, draft } },
     { _tag: "apply", start: { ask: card.key, from: card.from, options } },
+    { _tag: "apply", start: { options } },
   ]);
 });
 

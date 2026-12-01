@@ -119,7 +119,7 @@ interface CrewSetupProps {
   readonly devHosts: ReadonlyArray<CrewDevHost>;
   readonly pools: ReadonlyArray<string> | undefined;
   readonly capabilities?:
-    | Pick<ExecutionEnvironmentCapabilities, "crewCardAsk" | "crewSetupRun">
+    | Pick<ExecutionEnvironmentCapabilities, "crewCardAsk" | "crewSetupRun" | "crewFirstRun">
     | undefined;
   readonly providers?: ReadonlyArray<ServerProvider> | undefined;
   readonly mate: {
@@ -261,18 +261,22 @@ export function CrewSetup(props: CrewSetupProps) {
   const origin = proposed ?? draft.source;
   const source = origin?.key === definition?.ask ? origin : undefined;
   const hasLead = members?.some((member) => member.kind === "lead") === true;
-  const runFromCard = capabilities?.crewSetupRun === true && source !== undefined && hasLead;
-  const runsIn = crewDraftLine(runFromCard ? source.draft : undefined, props.openDrafts ?? null);
+  const runOnApply =
+    hasLead &&
+    (source === undefined
+      ? capabilities?.crewFirstRun === true
+      : capabilities?.crewSetupRun === true);
+  const runsIn = crewDraftLine(runOnApply ? source?.draft : undefined, props.openDrafts ?? null);
   const logins = (members ?? []).map((member) => ({ id: member.login ?? "claudeAgent" }));
   const spendBlocker = crewSpendBlocker(
     logins.map((login) => login.id),
     props.providers,
   );
   const runOptions = useCrewStartOptions(
-    { ...crewRunDraft(null, hasLead), leadMayStart: true },
+    { ...crewRunDraft(null, hasLead), leadMayStart: source !== undefined },
     spendBlocker,
   );
-  const firstRun = runFromCard
+  const firstRun = runOnApply
     ? crewStartCommand(runOptions.draft, hasLead, spendBlocker !== null)
     : null;
 
@@ -290,7 +294,7 @@ export function CrewSetup(props: CrewSetupProps) {
   const start = async () => {
     if (definition === null) return;
     let apply: Extract<CrewCommand, { readonly _tag: "apply" }> = { _tag: "apply" };
-    if (runFromCard) {
+    if (runOnApply) {
       if (firstRun === null) return;
       apply = crewSetupApply(source, firstRun);
     }
@@ -367,7 +371,7 @@ export function CrewSetup(props: CrewSetupProps) {
   });
   const startReason =
     startPress.reason ??
-    (runFromCard && !startPress.disabled
+    (runOnApply && !startPress.disabled
       ? crewStartBlocker(runOptions.draft, spendBlocker !== null, true)
       : null);
   const droppable = !props.applied && (drafted || goal.trim() !== "");
@@ -555,7 +559,7 @@ export function CrewSetup(props: CrewSetupProps) {
         </p>
       ))}
 
-      {runFromCard && !props.applied ? (
+      {runOnApply && !props.applied ? (
         <section aria-label={CREW_RUN_TITLE} className="mt-6 flex flex-col gap-2.5">
           <h3 className="font-medium text-body">{CREW_RUN_TITLE}</h3>
           <CrewStartFields
@@ -592,8 +596,8 @@ export function CrewSetup(props: CrewSetupProps) {
         )}
         <span className="flex items-center gap-1.5">
           <CrewPress
-            disabled={startPress.disabled || (runFromCard && firstRun === null)}
-            label={source !== undefined && !hasLead ? CREW_SET_UP_WORD : CREW_SETUP_WORDS.start}
+            disabled={startPress.disabled || (runOnApply && firstRun === null)}
+            label={runOnApply ? CREW_SETUP_WORDS.start : CREW_SET_UP_WORD}
             onPress={() => void start()}
             size="md"
           />

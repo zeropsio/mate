@@ -81,15 +81,23 @@ export const pressed = (
       }
       if (b.state.applied !== null) throw wrongState("the crew has already been set up");
       const lead = home.members.find((member) => member.kind === "lead");
-      if (lead === undefined || home.ask !== start.ask) {
+      if (lead === undefined) {
+        throw new Rejected("invalid-definition", "starting the saved goal needs a lead");
+      }
+      if (
+        home.ask !== start.ask ||
+        (start.ask === undefined
+          ? start.from !== undefined || start.draft !== undefined
+          : start.from === undefined)
+      ) {
         throw new Rejected(
           "invalid-definition",
-          "starting from a crew card needs its goal and a lead",
+          "the first run needs the card that set up this crew",
         );
       }
       const goal = {
         handle: lead.handle,
-        text: `Plan and run the crew's new goal: ${home.brief.title}`,
+        text: `Plan and run the crew's new goal, ${home.brief.title}.\n\n${home.brief.text}`,
       };
       const startFirstRun = () =>
         startRun(b, start.options, {

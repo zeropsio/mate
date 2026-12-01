@@ -98,17 +98,24 @@ export function crewStartState(input: {
 }
 
 /**
- * *Start the crew* from a card, with its first run: the card, the conversation it reports to and
- * the Draft it works in.
+ * *Start the crew* with its first run, following the card and its Draft when they supplied the goal.
  */
 export function crewSetupApply(
-  { key, from, draft }: CrewRunSource,
+  source: CrewRunSource | undefined,
   start: Extract<CrewCommand, { readonly _tag: "start" }>,
 ): Extract<CrewCommand, { readonly _tag: "apply" }> {
   const { _tag, ...options } = start;
+  const card =
+    source === undefined
+      ? {}
+      : {
+          ask: source.key,
+          from: source.from,
+          ...(source.draft === undefined ? {} : { draft: source.draft }),
+        };
   return {
     _tag: "apply",
-    start: { ask: key, from, options, ...(draft === undefined ? {} : { draft }) },
+    start: { ...card, options },
   };
 }
 

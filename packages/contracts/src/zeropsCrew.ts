@@ -708,12 +708,12 @@ export const CrewCommand = Schema.TaggedUnion({
   apply: {
     /** The Mate's own tint, which no crewmate it gives a tint takes (`crewTints`); absent: unknown. */
     mateTint: Schema.optionalKey(CrewTint),
-    /** Start the first run of a crew set up from a conversation, with the person's limits. */
+    /** Start the crew's first run with the saved goal and the person's limits. */
     start: Schema.optionalKey(
       Schema.Struct({
-        ask: TrimmedNonEmptyString,
+        ask: Schema.optionalKey(TrimmedNonEmptyString),
         options: CrewRunOptions,
-        from: CrewRunFrom,
+        from: Schema.optionalKey(CrewRunFrom),
         /** The open Draft the first run works in, as `start`'s. */
         draft: Schema.optionalKey(CrewRunDraftKey),
       }),
