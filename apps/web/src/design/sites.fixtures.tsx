@@ -805,10 +805,26 @@ export const sitesFixtures = {
   "D-work-building": versionFixture(sitesStandingLiterals.workBuilding, sitesCopyLiterals.running, {
     includeProduction: true,
   }),
-  "D-unpassed": versionFixture(sitesStandingLiterals.unpassed, sitesCopyLiterals.freed, {
-    includeProduction: true,
-    activeVersionId: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]?.appVersionId,
-  }),
+  "D-unpassed": versionFixture(
+    {
+      ...sitesStandingLiterals.unpassed,
+      change: {
+        ...sitesStandingLiterals.unpassed.change,
+        previewBuild: {
+          ...sitesStandingLiterals.unpassed.change.previewBuild,
+          parts: sitesStandingLiterals.unpassed.change.previewBuild.parts.map((part) => ({
+            ...part,
+            reason: "The address returned HTTP 503",
+          })),
+        },
+      },
+    },
+    sitesCopyLiterals.freed,
+    {
+      includeProduction: true,
+      activeVersionId: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]?.appVersionId,
+    },
+  ),
   "D-stopped": versionFixture(
     {
       preview: sitesStandingLiterals.unpassed.preview,
@@ -823,9 +839,51 @@ export const sitesFixtures = {
   "D-rebuilt": versionFixture(sitesStandingLiterals.rebuilt, sitesCopyLiterals.freed, {
     includeProduction: true,
   }),
-  "D-building": versionFixture(sitesStandingLiterals.building, sitesCopyLiterals.running, {
-    includeProduction: true,
-  }),
+  "D-building": versionFixture(
+    {
+      ...sitesStandingLiterals.building,
+      change: {
+        ...sitesStandingLiterals.building.change,
+        acceptedVersion: {
+          ...sitesStandingLiterals.building.change.acceptedVersion,
+          title: "Layout",
+        },
+      },
+    },
+    sitesCopyLiterals.running,
+    { includeProduction: true },
+  ),
+  "D-queued": versionFixture(
+    {
+      ...sitesStandingLiterals.building,
+      change: {
+        ...sitesStandingLiterals.building.change,
+        previewBuild: {
+          ...sitesStandingLiterals.building.change.previewBuild,
+          state: "queued",
+          wait: "offline",
+          steps: [],
+        },
+      },
+    },
+    sitesCopyLiterals.running,
+    { includeProduction: true },
+  ),
+  "D-rebuilding": versionFixture(
+    {
+      ...sitesStandingLiterals.rebuilt,
+      change: {
+        ...sitesStandingLiterals.rebuilt.change,
+        previewBuild: {
+          ...sitesStandingLiterals.rebuilt.change.previewBuild,
+          state: "building",
+          steps: [{ part: "web", phase: "build", state: "started" }],
+        },
+      },
+    },
+    sitesCopyLiterals.freed,
+    { includeProduction: true },
+  ),
   "D-running": versionFixture(
     { preview: sitesStandingLiterals.version.preview, change: runVersionLiterals.change },
     sitesCopyLiterals.freed,

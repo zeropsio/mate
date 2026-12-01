@@ -2,6 +2,7 @@ import { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import {
   changeNotice,
   changeLifecycle,
+  changeStageLifecycle,
   droppedRepair,
   failedSetup,
   mergedRepair,
@@ -22,6 +23,7 @@ export default defineFlow(states, {
     "N-repair-merged": mergedRepair,
     "N-accepted": changeNotice("accepted"),
     "N-lifecycle": changeLifecycle,
+    "N-stage": changeStageLifecycle,
     "N-asked": changeNotice("asked"),
     "N-new-version": changeNotice("newVersion"),
     "N-accepted-rule": changeNotice("acceptedByRule"),

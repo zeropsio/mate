@@ -15,7 +15,13 @@ export type { ZeropsProject } from "./api/project.ts";
 export type { ZeropsService } from "./api/service.ts";
 
 export { mateContainerOf } from "./containerAddress.ts";
-export { buildProgress, type BuildProgressStep } from "./buildProgress.ts";
+export {
+  buildProgress,
+  previewBuildInProgress,
+  previewPartPhases,
+  waitingForPreviewStage,
+  type BuildProgressStep,
+} from "./buildProgress.ts";
 
 export {
   resolveActiveZeropsOrganization,
@@ -136,7 +142,7 @@ export {
   namedChangeNumbers,
   type ChangesByNumber,
 } from "./changeLinks.ts";
-export { changeNoticeRows, type ChangeNoticeRow } from "./changeNotices.ts";
+export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
 export {
   zeropsAccountDisplay,
   zeropsInitials,
@@ -338,6 +344,7 @@ export {
 } from "./stageMarks.ts";
 export {
   BUILD_PHASE_WORDS,
+  BUILD_SUMMARY_WORDS,
   buildStepWords,
   buildWords,
   type BuildState,
@@ -461,6 +468,7 @@ export {
   changeReviewReceipt,
   rebuildPreviewWords,
   reviewChangeVersion,
+  stopPreviewSentence,
   type ReviewAction,
 } from "./changeAct.ts";
 export { mateDot, mateLineWords, mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";

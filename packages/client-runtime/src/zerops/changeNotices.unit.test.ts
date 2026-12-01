@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 import { HqChange } from "@t3tools/shared/hqChanges";
 import { changeNoticeRows } from "./changeNotices.ts";
+import { failedTryOnMain, stageNoticeEvidence } from "./__fixtures__/changeNotices.ts";
 import {
   changeNoticeLiterals as N,
   discussionLiterals as D,
@@ -178,6 +179,88 @@ it("ZV410: A failed Preview build leaves one chat fact at its recorded time when
     },
     acceptance,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | stage?.kind === "building" ? → stage?.kind === "waiting" ?
+it("ZV426: The Merge fact keeps its key and gains Stage progress when matching build evidence arrives.", () => {
+  const { building: change } = stageNoticeEvidence.changes;
+  const { building: job } = stageNoticeEvidence.jobs;
+  const read = (state?: "queued" | "building" | "live") =>
+    changeNoticeRows(
+      [change],
+      change.mateProjectId,
+      "ada",
+      undefined,
+      state === undefined ? undefined : [{ tier: "stage", jobs: [{ ...job, state }] }],
+    ).find((row) => row.phraseKey === "merged-by-you");
+  const merged = read();
+  expect(merged).toMatchObject({
+    key: `app:web#${change.number}:merged`,
+    at: change.mergedAt,
+  });
+  expect(read("queued")).toEqual(merged);
+  expect(read("building")).toEqual({ ...merged, stageBuilding: true });
+  expect(read("live")).toEqual(merged);
+});
+
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | job.endedAt ?? job.at, → job.at,
+it("ZV427: A Stage success enters chat once per change and job at its completion time.", () => {
+  const { live: change } = stageNoticeEvidence.changes;
+  const { live: job } = stageNoticeEvidence.jobs;
+  const bundled = { ...change, number: 12, title: "Search filters" };
+  const rows = changeNoticeRows(
+    [change, bundled, change, bundled],
+    change.mateProjectId,
+    "ada",
+    undefined,
+    [{ tier: "stage", jobs: [job] }],
+  );
+  expect(rows.filter((row) => row.phraseKey === "on-stage")).toMatchObject(
+    [bundled, change].map(({ number, title }) => ({
+      key: `app:web#${number}:stage:${job.id}`,
+      at: job.endedAt,
+      phraseKey: "on-stage",
+      changeRef: { number, title },
+    })),
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | { phraseKey: "stage-failed", state } → { phraseKey: "stage-failed", state: { ...state, reason: job.state } }
+it("ZV428: A Stage failure leaves one chat fact with the failed part and the matching job's reason.", () => {
+  const { failed: change } = stageNoticeEvidence.changes;
+  const { failed: job } = stageNoticeEvidence.jobs;
+  const rows = changeNoticeRows([change, change], change.mateProjectId, "ada", undefined, [
+    { tier: "stage", jobs: [job] },
+  ]);
+  expect(rows.filter((row) => row.phraseKey === "stage-failed")).toMatchObject([
+    {
+      key: `app:web#${change.number}:stage:${job.id}`,
+      changeRef: { number: change.number, title: change.title },
+      state: { kind: "failed", step: { part: job.service, phase: "build" }, reason: job.reason },
+    },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | origin: build.origin === "rebuild" ? "rebuild" : "accept", → origin: build.origin === "work" ? "rebuild" : "accept",
+it("ZV429: A failed build points chat to the current main only when it was a try on today's main.", () => {
+  const { previewBuild } = failedTryOnMain;
+  for (const [origin, expected] of [
+    ["accept", "accept"],
+    ["work", "accept"],
+    ["rebuild", "rebuild"],
+  ] as const) {
+    const change = { ...failedTryOnMain, previewBuild: { ...previewBuild, origin } };
+    const rows = changeNoticeRows([change], change.mateProjectId, "dana");
+    expect(rows.find((row) => row.phraseKey === "preview-failed")).toMatchObject({
+      key: `app:web#${change.number}:preview-failed:${previewBuild.id}`,
+      origin: expected,
+      state: {
+        kind: "failed",
+        step: { part: "web", phase: "build" },
+        reason: previewBuild.reason,
+      },
+    });
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/changeNotices.ts | phraseKey: change.asks ? "not-merged" : "automatic-merge-ended", → phraseKey: change.may?.includes("merge") ? "not-merged" : "automatic-merge-ended",

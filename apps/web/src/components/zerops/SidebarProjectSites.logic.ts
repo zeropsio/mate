@@ -9,24 +9,29 @@
  * HQ lists and whose copy zcp reports running. HQ names what its Preview runs.
  *
  * The tag says one thing, the highest of: production down; an environment that did not come up;
- * the newest release failed while the old one serves; a release going out or production
- * deploying; a stage or production coming up; what this tab watched land, for `LANDING_MS`. A
- * stage deploying never shows at rest: it is the stage's own business until it fails.
+ * a Stage deploy or release that failed; a release going out or Production deploying;
+ * a Stage deploy after a merge; a place coming up; what this tab watched land, for `LANDING_MS`.
  *
  * Pure: no clock of its own, no platform globals.
  */
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import {
   buildProgress,
+  buildWords,
+  changeOnStage,
   comingLine,
   displayChangeTitle,
   isPlatformSubdomain,
   placeAddresses,
+  previewBuildInProgress,
+  previewStageHolder,
+  waitingForPreviewStage,
   acceptedVersionOfRun,
   runVersionOffer,
   type AcceptedRunVersion,
+  type BuildState,
+  type BuildWordsInput,
   type RunVersionOffer,
-  type BuildProgressStep,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -49,10 +54,16 @@ import {
   type YourAppRead,
 } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { baseNoteWords } from "@t3tools/client-runtime/zerops";
-import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import {
+  jobFailed,
+  jobInFlight,
+  type HqJob,
+  type HqOperation,
+} from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsLease, ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
 
+import { addressTime } from "./browserSites.logic";
 import {
   chipFace,
   placeTitle,
@@ -131,35 +142,78 @@ const SETUP_WORDS: Readonly<Record<ApplicationSetup, string>> = {
   deploy_key: "Its deploy key is being set up",
 };
 
+export interface SitesStageDeploy {
+  readonly tier: "stage";
+  readonly name: string;
+  readonly jobs: ReadonlyArray<HqJob>;
+}
+
+/** Take the current jobs that can speak for a merge, from the latest job per service. */
+export function stageMergeDeploys(
+  stages: ReadonlyArray<{
+    readonly name: string;
+    readonly deploys: ReadonlyArray<HqJob> | undefined;
+  }>,
+): ReadonlyArray<SitesStageDeploy> {
+  return stages.flatMap(({ name, deploys }) => {
+    const jobs = deploys?.filter(
+      (job) =>
+        (job.cause === "merge" || job.cause === "run_again") &&
+        (jobInFlight(job) || jobFailed(job)),
+    );
+    return jobs === undefined || jobs.length === 0 ? [] : [{ tier: "stage", name, jobs }];
+  });
+}
+
+/** One tag for all the stages, with a failure taking precedence over a deploy under way. */
+function stageDeployStatus(
+  deploys: ReadonlyArray<SitesStageDeploy> | undefined,
+  changes: ReadonlyArray<HqChange> | undefined,
+): SitesStatus | undefined {
+  let busy: SitesStatus | undefined;
+  for (const stage of deploys ?? []) {
+    for (const change of changes ?? []) {
+      const state = changeOnStage(change, [stage]);
+      if (state === undefined || state.kind === "live") continue;
+      const words = buildWords({ place: "stage", title: displayChangeTitle(change), state });
+      const section = stageKey(stage.name);
+      if (state.kind === "failed") return status("amber", words.title, words.line, section);
+      busy ??= status("busy", "Deploying on Stage", words.line, section);
+    }
+  }
+  return busy;
+}
+
+interface SitesStatusInput {
+  readonly prodChip: ProductionChip | undefined;
+  readonly stageChip: ProductionChip | undefined;
+  readonly line: HeadingLineInput | undefined;
+  /** What this tab watched land, while it stands (`useHeadingLine`). */
+  readonly landing: HeadingLanding | undefined;
+  /** The setup HQ runs on the application (`applicationSetupOf`). */
+  readonly setup?: ApplicationSetup | undefined;
+  readonly mergeDeploys?: ReadonlyArray<SitesStageDeploy> | undefined;
+  readonly changes?: ReadonlyArray<HqChange> | undefined;
+}
+
 /**
  * The environment tag, or nothing while every place is calm — or while this tab's Put it live run
  * stands after the project's name (`ProjectReviewMarks`) and production is only busy: the run says
  * that once, so the row never spins twice for one production.
  */
-export function projectSitesStatus(input: {
-  readonly prodChip: ProductionChip | undefined;
-  readonly stageChip: ProductionChip | undefined;
-  readonly line: HeadingLineInput | undefined;
-  readonly landing: HeadingLanding | undefined;
-  /** HQ's Put it live of the project is under way (`usePutLiveStanding`). */
-  readonly runUnderWay?: boolean | undefined;
-  /** The setup HQ runs on the application (`applicationSetupOf`). */
-  readonly setup?: ApplicationSetup | undefined;
-}): SitesStatus | undefined {
+export function projectSitesStatus(
+  input: SitesStatusInput & {
+    /** HQ's Put it live of the project is under way (`usePutLiveStanding`). */
+    readonly runUnderWay?: boolean | undefined;
+  },
+): SitesStatus | undefined {
   const status = sitesStatus(input);
   return input.runUnderWay === true && status?.tone === "busy" && status.section === PRODUCTION
     ? undefined
     : status;
 }
 
-function sitesStatus(input: {
-  readonly prodChip: ProductionChip | undefined;
-  readonly stageChip: ProductionChip | undefined;
-  readonly line: HeadingLineInput | undefined;
-  /** What this tab watched land, while it stands (`useHeadingLine`). */
-  readonly landing: HeadingLanding | undefined;
-  readonly setup?: ApplicationSetup | undefined;
-}): SitesStatus | undefined {
+function sitesStatus(input: SitesStatusInput): SitesStatus | undefined {
   const { prodChip, stageChip, landing } = input;
   const git = prodChip?.git ?? stageChip?.git;
 
@@ -172,6 +226,8 @@ function sitesStatus(input: {
     const fact = sentenceOf("Production didn’t come up", production.coming.reason);
     return status("amber", "Didn’t come up", fact, PRODUCTION);
   }
+  const stageDeploy = stageDeployStatus(input.mergeDeploys, input.changes);
+  if (stageDeploy?.tone === "amber") return stageDeploy;
   for (const stage of stages) {
     if (stage.coming?.kind !== "failed") continue;
     const fact = `${stageWord(stages, stage.name)} didn’t come up`;
@@ -222,6 +278,7 @@ function sitesStatus(input: {
     const line = comingLine("Production", production.coming);
     return status("busy", "Coming up", sentenceOf(line.fact, line.rest), PRODUCTION);
   }
+  if (stageDeploy !== undefined) return stageDeploy;
   for (const stage of stages) {
     if (stage.coming?.kind !== "coming") continue;
     const line = comingLine(stageWord(stages, stage.name), stage.coming);
@@ -262,6 +319,7 @@ export interface SitesLink {
 }
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
+type PreviewProgress = Extract<BuildWordsInput, { place: "preview" }>;
 type ActiveVersion = { readonly id?: string; readonly activationDate?: string | null };
 type SitesPreview = PreviewAtAddress & {
   readonly rebuiltAt?: string;
@@ -299,10 +357,7 @@ export type SitesService = SitesAddress &
         readonly kind: "preview";
         readonly standing: SitesPreview;
         readonly observation: HqPreview | undefined;
-        readonly progress?: {
-          readonly state: PreviewBuild["state"];
-          readonly steps: ReadonlyArray<BuildProgressStep>;
-        };
+        readonly progress?: PreviewProgress;
       }
   );
 
@@ -476,6 +531,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
             )
         : undefined;
     const build = active ?? failedBuild ?? stopped;
+    const progress = build === undefined ? undefined : previewProgress(build, yourApp, mate.name);
     const { otherAddresses, ...entry } = stage;
     add(
       {
@@ -484,14 +540,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
         label: addressRoleTitle.preview,
         observation: observed,
         standing: previewStanding(standing, yourApp, stage.service),
-        ...(build === undefined
-          ? {}
-          : {
-              progress: {
-                state: build.state,
-                steps: build.state === "stopped" ? [] : buildProgress(build.steps),
-              },
-            }),
+        ...(progress === undefined ? {} : { progress }),
       },
       otherAddresses,
     );
@@ -523,6 +572,67 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
     services: [...services.values()],
     links: routes === undefined ? undefined : ownDomainsFirst(others),
   };
+}
+
+function previewProgress(
+  build: PreviewBuild,
+  read: YourAppRead | undefined,
+  mate: string,
+): PreviewProgress | undefined {
+  const ownsBuild = (change: Pick<HqChange, "previewBuild">) =>
+    change.previewBuild?.id === build.id;
+  const change = read?.changes?.find(ownsBuild) ?? read?.history?.find(ownsBuild);
+  if (change === undefined) return undefined;
+  const state = previewProgressState(build, change, mate);
+  if (state === undefined) return undefined;
+  const version = change.acceptedVersion;
+  return {
+    place: "preview",
+    origin: build.origin === "rebuild" ? "rebuild" : "accept",
+    title:
+      build.origin === "rebuild" && version !== undefined && version.number === build.version
+        ? version.title
+        : displayChangeTitle(change),
+    state,
+  };
+}
+
+function previewProgressState(
+  build: PreviewBuild,
+  change: Pick<HqChange, "next" | "standing">,
+  mate: string,
+): BuildState | undefined {
+  if (build.state === "queued" || build.state === "building") {
+    if (build.wait === "offline") return { kind: "waiting", reason: { kind: "offline", mate } };
+    if (
+      build.wait === "stage" ||
+      build.reason === "stage_unavailable" ||
+      build.retryAt !== undefined
+    ) {
+      const holder = previewStageHolder(change.next, build.repo);
+      return waitingForPreviewStage(build, mate, holder, addressTime);
+    }
+    if (build.state === "queued") return { kind: "waiting", reason: { kind: "queued" } };
+    return previewBuildInProgress(build.steps);
+  }
+  if (build.state === "failed") {
+    const result = build.parts?.find(({ outcome }) => outcome === "failed");
+    const step = result ?? buildProgress(build.steps).find(({ state }) => state === "failed");
+    const reason = result?.reason ?? build.reason;
+    const draft = change.standing?.draft;
+    return {
+      kind: "failed",
+      ...(step === undefined
+        ? {}
+        : {
+            step: { part: step.part, ...(step.phase === undefined ? {} : { phase: step.phase }) },
+          }),
+      ...(reason === undefined ? {} : { reason }),
+      ...(draft?.kind === "failed" && draft.notice === "taken" ? { told: mate } : {}),
+    };
+  }
+  if (build.state === "stopped") return { kind: "stopped" };
+  return undefined;
 }
 
 function previewStanding(

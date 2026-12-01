@@ -52,6 +52,7 @@ import {
   type BoardChangeItem,
   type BoardItem,
   type BoardRow,
+  type BoardStages,
   type Lane,
   type LinePart,
   type RowLead,
@@ -467,11 +468,13 @@ function TaskItem({
   board,
   inBox,
   option,
+  stages,
 }: {
   readonly row: BoardRow;
   readonly board: BoardView;
   readonly inBox: boolean;
   readonly option: RowOption;
+  readonly stages: BoardStages | undefined;
 }) {
   const { verbs } = board;
   const face = faceOfRow(row, board);
@@ -505,7 +508,7 @@ function TaskItem({
     <BoardItemRow
       end={end}
       lead={<TaskLead face={face} lead={rowLead(row)} />}
-      line={rowLine(row, press, holderName(row, face))}
+      line={rowLine(row, press, holderName(row, face), stages)}
       onOpen={
         pick === undefined
           ? undefined
@@ -552,7 +555,7 @@ function ChangeItem({
       // In the box, where it asks the reader, the row is the press: its chevron says so.
       end={change.button === undefined ? <Age age={task?.age ?? item.age ?? ""} /> : CHEVRON}
       lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}
-      line={changeLine(change)}
+      line={changeLine(change, item.stage)}
       onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}
@@ -682,7 +685,7 @@ export function BoardLanes({
             onPick(taskId, answer);
           },
         };
-  const { box, lanes } = boardLanes(read, changes?.sections, opened);
+  const { box, lanes } = boardLanes(read, changes?.sections, opened, undefined, changes?.stages);
   const release =
     board.release !== undefined && boardReleaseRow(board.release) !== null
       ? board.release
@@ -751,6 +754,7 @@ export function BoardLanes({
         key={item.key}
         option={optionOf(item.key)}
         row={item.row}
+        stages={changes?.stages}
       />
     ) : changes === undefined ? null : (
       <ChangeItem

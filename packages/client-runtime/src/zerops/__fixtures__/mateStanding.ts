@@ -11,6 +11,7 @@ import {
   navigationStandingLiteral,
   newerDraftReader,
   readyDraftReader,
+  rebuildingPreviewLiteral,
   standingLiterals as hq,
   taskStandingLiterals,
   theoStandingLiterals,
@@ -365,6 +366,60 @@ const changesOf = (
   >,
 ): ReadonlyArray<MateFlowChange> =>
   changes.map(([number, title, answer]) => navigationStandingLiteral(number, title, answer));
+
+const trackBuilding = {
+  ...navigationStandingLiteral(58, "Offer pick-up at the greenhouse", hq.acceptingBuilding),
+  revision: { head, text: "pick-up-description", state: "ready" },
+  previewBuild: {
+    ...build,
+    id: "preview-pick-up",
+    number: 58,
+    at: "2026-12-01T10:42:00.000Z",
+    steps: [
+      { part: "web", phase: "build", state: "passed" },
+      { part: "web", phase: "deploy", state: "started" },
+    ],
+  },
+} as const satisfies MateFlowChange;
+
+/** The HQ Preview evidence for Wren's track. */
+export const trackPreviewBuilds = {
+  building: trackBuilding,
+  checking: {
+    ...trackBuilding,
+    previewBuild: {
+      ...trackBuilding.previewBuild,
+      alreadyBuilt: true,
+      steps: acceptingAlreadyBuiltLiteral.previewBuild.steps,
+    },
+  },
+  watching: { ...trackBuilding, ...hq.acceptingBuildingReader },
+  waiting: {
+    ...trackBuilding,
+    ...hq.acceptingUnavailable,
+    previewBuild: { ...trackBuilding.previewBuild, state: "queued", steps: [] },
+  },
+  rebuilding: { ...rebuildingPreviewLiteral, title: "A newer draft" },
+  failed: {
+    ...trackBuilding,
+    ...failedDraftTold,
+    asks: false,
+    previewBuild: {
+      ...trackBuilding.previewBuild,
+      state: "failed",
+      parts: [
+        {
+          part: "web",
+          setup: "web",
+          stage: "preview-web.plantshop.example",
+          outcome: "failed",
+          phase: "deploy",
+          reason: "The service did not answer",
+        },
+      ],
+    },
+  },
+} as const satisfies Record<string, MateFlowChange>;
 
 /** Wren's open changes in a made-up plant shop, for its top bar's track. */
 export const trackStandingStates = {

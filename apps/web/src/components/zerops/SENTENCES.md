@@ -1,4 +1,4 @@
-next: MN312
+next: MN332
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -280,3 +280,23 @@ next: MN312
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
+- MN312 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
+- MN313 — Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves
+- MN314 — The turn result marks a Preview build in progress as busy once HQ reports it.
+- MN315 — The turn result marks a failed Preview in red and carries its reason to Review.
+- MN316 — A ready Draft stays neutral in the turn result.
+- MN317 — The turn result marks a merged change as complete when navigation has dropped it.
+- MN318 — The timeline places Stage success and failure among the conversation's change facts.
+- MN319 — A delivered repair notice reads failure details only from the build it names.
+- MN320 — The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs
+- MN321 — The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway
+- MN322 — The Board marks the failed Stage deploy with attention on its own merged change; breaks: a Stage failure looks like a failed task
+- MN323 — The Board shows the Preview underway for both Accept and a rebuild; breaks: the review title takes the place of the rebuild's row summary
+- MN324 — The Board marks a failed Accept in For you as a failure on the Preview; breaks: a failed Accept reads as a failed try on the current main
+- MN325 — The Board marks a failed rebuild as a failure on the current main; breaks: a reader is told their previously accepted Preview failed
+- MN326 — Preview progress counts the phases of the part even when it only checks and offers Stop only to its holder
+- MN327 — A quiet Preview failure faces the reader and puts its failed part and Review at the Preview stop
+- MN328 — Stage progress keeps the pill available after the last open change merges
+- MN329 — Only a Stage failure for this Mate can turn its pill red and offer See why
+- MN330 — A review asked of this reader keeps the Review pill over a failed build
+- MN331 — A rebuild on today's main names and stops the accepted version even when the draft title has changed

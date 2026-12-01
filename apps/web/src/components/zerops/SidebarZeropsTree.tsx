@@ -251,6 +251,7 @@ import {
   type SidebarCrewRead,
 } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput, type SitesMate } from "./SidebarProjectSites";
+import { stageMergeDeploys } from "./SidebarProjectSites.logic";
 import { placeActivatedAt } from "./system/applicationPlaces.logic";
 import {
   menuStandingItem,
@@ -752,6 +753,7 @@ interface ProjectShared {
         readonly prodChip: ProductionChip | undefined;
         readonly stageChip: ProductionChip | undefined;
         readonly line: HeadingLineInput | undefined;
+        readonly mergeDeploys: ProjectSitesInput["mergeDeploys"];
         readonly production: boolean;
         /** Production's address where it is deployed outside Mate and one was given. */
         readonly outsideAddress: string | null;
@@ -1955,6 +1957,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             prodChip,
             stageChip: stageChipDrawn,
             line,
+            mergeDeploys: stageMergeDeploys(
+              stages.map(({ name, stop }) => ({
+                name,
+                deploys: flow?.environments.get(stop.id)?.deploys,
+              })),
+            ),
             production: production !== undefined,
             outsideAddress,
             stages: stagesMenu !== undefined,
@@ -1975,6 +1983,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               prodChip: sitesRead.prodChip,
               stageChip: sitesRead.stageChip,
               line: sitesRead.line,
+              mergeDeploys: sitesRead.mergeDeploys,
               onAskToFix,
               onOpenStop: refs.openStop,
               onOpenPage: refs.openPage,

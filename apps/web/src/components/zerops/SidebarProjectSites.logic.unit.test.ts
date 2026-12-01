@@ -11,6 +11,7 @@ import {
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { renderToStaticMarkup } from "react-dom/server";
+import { sidebarStageChange, sidebarStageJobs } from "../../design/sidebar-stage.fixtures.ts";
 import sites from "../../design/sites.flow.tsx";
 import { stateElement } from "../../design/mount.tsx";
 import { expect, it } from "vite-plus/test";
@@ -21,6 +22,7 @@ import {
   mateSitesRows,
   projectSitesStatus,
   sitesRows,
+  stageMergeDeploys,
   type SitesMateFacts,
 } from "./SidebarProjectSites.logic.ts";
 
@@ -60,6 +62,48 @@ it("MN26: A project's menu row says Setting up while HQ's frame shows its applic
     expect(status?.sentence, JSON.stringify(shown)).toBe(sentence);
     if (sentence !== undefined) expect(status?.word).toBe("Setting up");
   }
+});
+
+const stageAlreadyServing = {
+  prodChip: undefined,
+  stageChip: undefined,
+  line: {
+    production: undefined,
+    stages: [{ projectId: "qa", name: "QA", coming: undefined, serves: true, building: false }],
+  },
+  landing: undefined,
+};
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | busy ??= status("busy", "Deploying on Stage", words.line, section); → if (state.kind === "waiting") busy ??= status("busy", "Deploying on Stage", words.line, section);
+it("MN312: Sites shows a busy Stage tag when another merged change deploys to an already serving Stage", () => {
+  const { building } = sidebarStageJobs;
+  const changes = [sidebarStageChange];
+  const queued = { ...building, state: "queued" } as const;
+  for (const job of [queued, building]) {
+    const mergeDeploys = stageMergeDeploys([{ name: "QA", deploys: [job] }]);
+    const view = projectSitesStatus({ ...stageAlreadyServing, mergeDeploys, changes });
+    expect(view).toMatchObject({ tone: "busy", dot: "spinner", section: "stage:qa" });
+    expect(view?.sentence).toContain(sidebarStageChange.title);
+  }
+  const completed = stageMergeDeploys([{ name: "QA", deploys: [{ ...building, state: "live" }] }]);
+  expect(
+    projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: completed, changes }),
+  ).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (state.kind === "failed") return status("amber", words.title, words.line, section); → if (state.kind === "failed") return status("amber", words.title, words.title, section);
+it("MN313: Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
+  const { building, failed } = sidebarStageJobs;
+  const mergeDeploys = stageMergeDeploys([
+    { name: "Stage", deploys: [building] },
+    { name: "QA", deploys: [failed] },
+  ]);
+  const input = { ...stageAlreadyServing, mergeDeploys, changes: [sidebarStageChange] };
+  expect(projectSitesStatus({ ...input, changes: undefined })).toBeUndefined();
+  const view = projectSitesStatus(input);
+  expect(view).toMatchObject({ tone: "amber", dot: "attention", section: "stage:qa" });
+  expect(view?.word).toContain(sidebarStageChange.title);
+  expect(view?.sentence).toContain(failed.reason);
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if ((part.pooled || routes === undefined) && draft === undefined) continue; → if ((part.pooled || routes === undefined) && draft === undefined && entry.url === undefined) continue;
@@ -351,16 +395,23 @@ it("MN193: Sites names the change running on a work Preview for its author and a
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | part.appVersionId === activeVersionId → part.appVersionId !== activeVersionId
 it("MN194: An unpassed Preview can show only the failure recorded for the active deploy of that part; breaks: the Preview shows a failure recorded for another deploy of that part", () => {
-  const part = L.unpassed.change.previewBuild.parts[0]!;
+  const { change } = L.unpassed;
+  const part = { ...change.previewBuild.parts[0]!, reason: "The address returned HTTP 503" };
+  const failed = {
+    ...L.unpassed,
+    change: { ...change, previewBuild: { ...change.previewBuild, parts: [part] } },
+  };
   const withVersion = (id: string) => ({
     activeVersions: new Map([[part.part, { id }]]),
   });
-  const matched = rows(L.unpassed, withVersion(part.appVersionId)).preview;
+  const matched = rows(failed, withVersion(part.appVersionId)).preview;
   expect(matched?.standing).toEqual({ kind: "unpassed", failed: true, at: part.probe.at });
-  expect(matched?.progress?.steps.filter(({ state }) => state === "failed")).toEqual([
-    { part: part.part, phase: part.phase, state: "failed" },
-  ]);
-  const unmatched = rows(L.unpassed, withVersion("other-active-deploy")).preview;
+  expect(matched?.progress?.state).toMatchObject({
+    kind: "failed",
+    step: { part: part.part, phase: part.phase },
+    reason: part.reason,
+  });
+  const unmatched = rows(failed, withVersion("other-active-deploy")).preview;
   expect(unmatched?.standing).toEqual({ kind: "unpassed" });
   expect(unmatched?.progress).toBeUndefined();
   const stopped = rows(
@@ -374,7 +425,7 @@ it("MN194: An unpassed Preview can show only the failure recorded for the active
     withVersion("other-active-deploy"),
   ).preview;
   expect(stopped?.standing).toEqual({ kind: "unpassed" });
-  expect(stopped?.progress).toEqual({ state: "stopped", steps: [] });
+  expect(stopped?.progress?.state).toEqual({ kind: "stopped" });
 });
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | return { standing: { kind: preview?.kind ?? "unknown" } }; → return { standing: { kind: preview?.kind === "unknown" ? "birth" : (preview?.kind ?? "birth") } };
@@ -514,25 +565,28 @@ it("MN213: The Preview's version names its change's base and the accepted work e
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | (part) => part.part === preview.part && part.appVersionId === activeVersionId, → (part) => part.part === preview.part,
 it("MN217: A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed", () => {
   const running = rows(L.workBuilding).preview;
-  expect(running?.progress?.state).toBe("building");
-  expect(running?.progress?.steps.slice(0, 2)).toEqual([
-    { part: "web", phase: "build", state: "passed" },
-    { part: "web", phase: "deploy", state: "started" },
-  ]);
+  expect(running?.progress).toMatchObject({
+    title: L.workBuilding.change.title,
+    state: {
+      kind: "building",
+      step: { part: "web", phase: "deploy" },
+      progress: { number: 2, total: 3 },
+    },
+  });
 
   const { change } = L.workBuilding;
   const queued = rows({
     ...L.workBuilding,
     change: { ...change, previewBuild: { ...change.previewBuild, state: "queued", steps: [] } },
   }).preview;
-  expect(queued?.progress).toEqual({ state: "queued", steps: [] });
+  expect(queued?.progress?.state).toEqual({ kind: "waiting", reason: { kind: "queued" } });
 
   const part = L.workFailed.change.previewBuild.parts[0]!;
   const failed = rows(L.workFailed, {
     activeVersions: new Map([[part.part, { id: part.appVersionId }]]),
   }).preview;
   expect(failed?.standing).toMatchObject({ kind: "unpassed", failed: true });
-  expect(failed?.progress?.state).toBe("failed");
+  expect(failed?.progress?.state.kind).toBe("failed");
   const unrelated = rows(L.workFailed, {
     activeVersions: new Map([[part.part, { id: "another-version" }]]),
   }).preview;

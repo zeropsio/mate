@@ -1,4 +1,4 @@
-next: RV32
+next: RV35
 
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
@@ -25,3 +25,6 @@ next: RV32
 - RV29 — Review tells where each acceptance sends the offered revision before GitHub has a pull request
 - RV30 — Review names the recipient of each merge ask, including when another person has already been asked
 - RV31 — Review credits a person's setting to that person and attributes only an automated Mate's acceptance to a rule
+- RV32 — Accept and Try show the running Preview part's phases, current step, elapsed time and what Stop keeps; breaks: a person cannot tell how far a running build has got or what Stop will keep
+- RV33 — A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed
+- RV34 — Try is offered only for an older main or a failed try and only when HQ offers it for the shown version; breaks: an unnecessary build can block Merge or a person cannot retry a failed build

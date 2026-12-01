@@ -25,6 +25,8 @@ export default {
     { id: "D-stopped", label: "Stopped attempt with a partly changed Preview" },
     { id: "D-rebuilt", label: "Accepted version rebuilt" },
     { id: "D-building", label: "Preview build in progress" },
+    { id: "D-queued", label: "Preview waits for the Mate" },
+    { id: "D-rebuilding", label: "Trying an accepted version on today's main" },
     { id: "D-running", label: "Accepted version running alongside Preview" },
     {
       id: "D-without",
