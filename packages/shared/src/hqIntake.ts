@@ -388,11 +388,18 @@ export const HqAppTask = Schema.Struct({
 });
 export type HqAppTask = typeof HqAppTask.Type;
 
-/** `GET /api/apps/:appId/tasks`: what is queued, at work, and the latest that ended. */
+/**
+ * `GET /api/apps/:appId/tasks`: what is queued, at work, and the latest that ended; and, for each
+ * task named in a `task` parameter that ended before those, its record (mate-hq `spec/protocol.md`
+ * S20a, Named tasks).
+ */
 export const HqAppTasksView = Schema.Struct({
   tasks: Schema.Array(HqAppTask),
 });
 export type HqAppTasksView = typeof HqAppTasksView.Type;
+
+/** How many tasks one read of an application's tasks may name (`task`); more go as several reads. */
+export const APP_TASKS_NAMED_PER_READ = 50;
 
 /**
  * A Board task as the task verbs read it (`zeropsPermissions.ts`): where it stands as HQ stores it,

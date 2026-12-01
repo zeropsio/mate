@@ -52,6 +52,15 @@ declare module "../model.ts" {
      */
     readonly hqAppTasks: ReadonlyArray<HqAppTask>;
     /**
+     * The records of its tasks a conversation's chapters name that its tasks' read does not hold
+     * (they ended before its latest), as HQ answered for the ids asked (`asked`,
+     * `namedTasksAsk`): read beside its tasks while a chapter is shown, and again as they move.
+     */
+    readonly hqAppNamedTasks: {
+      readonly asked: ReadonlyArray<string>;
+      readonly tasks: ReadonlyArray<HqAppTask>;
+    };
+    /**
      * Where its merged tasks' changes stand in its productions (`ReleasePosition`), as HQ
      * answered for the changes asked (`asked`, each `repo:number`): read beside its tasks, and
      * again as they merge or a production's newest release moves (`releasePositionsSignature`).
@@ -97,6 +106,7 @@ export const APP_SETTINGS = [
   "hqAppWebhooks",
   "hqAppSchedules",
   "hqAppTasks",
+  "hqAppNamedTasks",
   "hqAppReleasePositions",
 ] as const;
 export type OrgSetting = (typeof ORG_SETTINGS)[number];
@@ -119,6 +129,7 @@ const SUFFIX: Readonly<Record<TaskSourceSetting, string>> = {
   hqAppWebhooks: "app-webhooks",
   hqAppSchedules: "app-schedules",
   hqAppTasks: "app-tasks",
+  hqAppNamedTasks: "app-named-tasks",
   hqAppReleasePositions: "app-release-positions",
 };
 
@@ -181,6 +192,7 @@ export const hqAppDiscordFamily = detail("hqAppDiscord", SUFFIX.hqAppDiscord);
 export const hqAppWebhooksFamily = detail("hqAppWebhooks", SUFFIX.hqAppWebhooks);
 export const hqAppSchedulesFamily = detail("hqAppSchedules", SUFFIX.hqAppSchedules);
 export const hqAppTasksFamily = detail("hqAppTasks", SUFFIX.hqAppTasks);
+export const hqAppNamedTasksFamily = detail("hqAppNamedTasks", SUFFIX.hqAppNamedTasks);
 export const hqAppReleasePositionsFamily = detail(
   "hqAppReleasePositions",
   SUFFIX.hqAppReleasePositions,

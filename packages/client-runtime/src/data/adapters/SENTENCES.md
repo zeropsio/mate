@@ -1,4 +1,4 @@
-next: AD121
+next: AD122
 
 - AD95 — The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.
 - AD1 — Every record of HQ's first navigation delivery, as HQ sends it, is held when it arrives: the organization, HQ's status, each placed project, the update policy and the persona templates; none is dropped
@@ -119,3 +119,4 @@ next: AD121
 - AD118 — The recorded change stream frame decodes in full with its changes and repository links by branch and commit
 - AD119 — Releasing the last HQ detail demand cancels its outstanding read
 - AD120 — A Take receipt replaces its queued task on the Board, preserving needs and history and surviving a Board read begun before the receipt.
+- AD121 — A conversation's chapters ask HQ for the records of only the tasks they name that the application's Board read does not hold, each once and in one order, and for none before that read is known; breaks: a task's record is held twice, by the Board's read and by its chapter's, or an older chapter never learns where its task stands

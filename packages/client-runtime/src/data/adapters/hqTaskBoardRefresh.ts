@@ -12,8 +12,9 @@
  * production (HQ's positions) is read again when another of its tasks merges, or when the newest
  * release in one of its productions moves, as navigation streams each production's rollout.
  */
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { hqAppsScope, placementsScope, type PlacementValue } from "../families/hqNavigation.ts";
-import type { AccountState } from "../model.ts";
+import type { AccountState, PublicRead } from "../model.ts";
 import { readsOfState } from "../store.ts";
 
 type NavigationTask = NonNullable<NonNullable<PlacementValue["mate"]>["task"]>;
@@ -73,6 +74,20 @@ export function orgTasksSignature(state: AccountState, orgId: string): string {
   return JSON.stringify(
     automatedMates(state, orgId, null).map(([id, task]) => [id, stateOf(task)]),
   );
+}
+
+/**
+ * The tasks a read of an application's named tasks asks HQ for (`hqAppNamedTasks`): of those its
+ * conversations' chapters name (`wanted`), each once, the ones its tasks' read (`board`) does not
+ * hold; none while that read is not known, so no task's record is held twice.
+ */
+export function namedTasksAsk(
+  wanted: Iterable<string>,
+  board: PublicRead<ReadonlyArray<HqAppTask>>,
+): ReadonlyArray<string> {
+  if (board.kind !== "known") return [];
+  const held = new Set(board.value.map((task) => task.id));
+  return [...new Set(wanted)].filter((id) => !held.has(id)).sort();
 }
 
 /** `repo:number`: how a positions read names a change. */
