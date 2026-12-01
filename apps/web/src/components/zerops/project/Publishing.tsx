@@ -651,7 +651,7 @@ function BoxFrame({
 }) {
   return (
     <div className="px-3 pb-3">
-      <Card data-zerops-place-box={tone} tone={tone} variant="wash">
+      <Card data-zerops-place-box={tone} tone={tone} variant={tone === "failed" ? "soft" : "wash"}>
         <div
           className={cn(
             "flex min-h-14 text-body",

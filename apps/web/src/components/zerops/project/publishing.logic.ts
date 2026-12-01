@@ -145,12 +145,16 @@ export function productionFace(input: {
       };
     case "failed":
       return {
-        status: { tone: "warning", text: "Release failed" },
+        // The box says it, alone: no state beside the name repeats it.
+        status: releasing === undefined ? undefined : { tone: "warning", text: "Release failed" },
         box: releasing ?? { kind: "failed", title: failedTitle(input.failedTag) },
       };
     case "down":
       return {
-        status: { tone: "danger", text: "Production down", alert: true },
+        status:
+          releasing === undefined
+            ? undefined
+            : { tone: "danger", text: "Production down", alert: true },
         box: releasing ?? { kind: "down", title: "Production is down." },
       };
     case "none":

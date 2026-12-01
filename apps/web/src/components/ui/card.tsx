@@ -18,7 +18,8 @@ import { cn } from "~/lib/utils";
  * service the setup declares and Zerops lacks, a section with nothing yet): a dashed hairline and
  * no ground of its own; `wash` is a card that stands out from its siblings by what it is, in a wash
  * of its tone with its hairline in it: the one next step on a surface (the default tone, the
- * primary's: what the person can act on), the Mate's own home (`ok`).
+ * primary's: what the person can act on), the Mate's own home (`ok`); `soft` is a wash with no
+ * hairline, for a note set inside a card that already has one (a place's failure).
  * `size` is its padding when its content is not rows that carry their own: `sm` for a card in a
  * list or a conversation, `md` for a card that stands alone on a page; `rows` is a card of rows
  * that light their own ground, 6 px around them so a lit row's corner sits inside the card's.
@@ -44,6 +45,7 @@ const cardVariants = cva("", {
         "relative flex flex-col rounded-sheet border bg-card bg-clip-ground text-card-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-sheet)-1px)] before:shadow-edge",
       slot: "relative flex flex-col rounded-card border border-dashed border-border",
       wash: "relative flex flex-col rounded-card border text-card-foreground",
+      soft: "relative flex flex-col rounded-card text-card-foreground",
     },
     size: {
       none: "",
@@ -71,6 +73,11 @@ const cardVariants = cva("", {
     },
   },
   compoundVariants: [
+    { variant: "soft", tone: "default", className: "bg-primary/6" },
+    { variant: "soft", tone: "ok", className: "bg-status-ok-surface" },
+    { variant: "soft", tone: "busy", className: "bg-status-busy-surface" },
+    { variant: "soft", tone: "attention", className: "bg-status-attention-surface" },
+    { variant: "soft", tone: "failed", className: "bg-status-failed-surface" },
     { variant: "wash", tone: "default", className: "border-primary/20 bg-primary/6" },
     { variant: "wash", tone: "ok", className: "border-status-ok/20 bg-status-ok-surface" },
     { variant: "wash", tone: "busy", className: "border-status-busy/20 bg-status-busy-surface" },
