@@ -12,6 +12,7 @@ import {
   type FlowPullRequest,
   type MateStandingLine,
   REVIEW_LABEL,
+  waitingHead,
   type ChangeStandingLine,
   type MateWorkRows,
   type StandingReader,
@@ -146,6 +147,12 @@ export interface MateHeaderReview {
   readonly quiet: boolean;
   readonly count: number | undefined;
   readonly label: string;
+  readonly waiting:
+    | {
+        readonly words: string;
+        readonly queue: ReadonlyArray<MateStandingLine>;
+      }
+    | undefined;
 }
 
 /** The count follows HQ's asks or, when quiet, the standing rows. */
@@ -156,10 +163,10 @@ export function mateHeaderReview(
 ): MateHeaderReview | undefined {
   const [first] = rows;
   if (inventory === undefined && !rows.some((row) => row.phraseKey !== "working")) return undefined;
-  const asking = rows.filter((row) => row.asks).length;
-  const quiet = asking === 0;
+  const head = waitingHead(rows);
+  const quiet = !head.asks;
   const word = quiet ? "View" : "Review";
-  const count = countPast(quiet ? rows.length : asking);
+  const count = quiet ? countPast(head.count) : head.count;
   const subject =
     rows.length > 1 ? `${mateName}'s drafts and changes` : (first?.title ?? `${mateName}'s work`);
   return {
@@ -168,7 +175,13 @@ export function mateHeaderReview(
     word,
     quiet,
     count,
-    label: `${word} ${subject}`,
+    label: `${word}${count === undefined ? "" : ` ${String(count)}`} ${subject}`,
+    waiting: quiet
+      ? undefined
+      : {
+          words: head.words,
+          queue: head.press === "review-all" ? rows.filter((row) => row.asks) : [],
+        },
   };
 }
 

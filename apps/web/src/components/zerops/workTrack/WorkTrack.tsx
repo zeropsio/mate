@@ -5,8 +5,8 @@
  * project's line for this Mate at its head (`ProjectLine`), then each stop in order with this
  * Mate's changes that stand there, each row the press (`StandingRows`).
  *
- * A Preview's address stands on the row of the change it runs; Stage's and Production's stand
- * once on their stop's line with the version they run. What production does not run yet is a
+ * Preview, Stage and Production show their addresses with the version they run.
+ * What production does not run yet is a
  * count on the last line before it, with Review release where the reader may release.
  *
  * Past about 70% of the window the stops scroll inside the popover, the line staying put.
@@ -24,7 +24,7 @@ import { placeLineView } from "../system/PlaceLine.logic";
 import { ProjectLine } from "../system/ProjectLine";
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { ProjectLineView } from "../system/projectLine.logic";
-import { StandingRows, type StandingAddress } from "../ZeropsNextStepBanner";
+import { StandingRows } from "../ZeropsNextStepBanner";
 import type { TrackDot, TrackStop, WorkTrack, WorkTrackInput } from "./workTrack.logic";
 
 /** The project as the track reads it, and the doors its popover offers (`useMateWorkTrack`). */
@@ -33,9 +33,7 @@ export interface MateWorkTrack {
   readonly project: WorkTrackInput<MateStandingLine>["project"];
   /** The project's line for this Mate; `undefined` while unread, its shape held. */
   readonly line: ProjectLineView | undefined;
-  /** The Preview's address where the Mate's Preview runs this change. */
-  readonly previewOf: StandingAddress;
-  readonly workOnPreview?: ((row: MateStandingLine) => boolean) | undefined;
+  readonly previews?: WorkTrackInput<MateStandingLine>["previews"];
   /** Opens the release's review. */
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }
@@ -73,7 +71,6 @@ export function WorkTrackBody({
   line,
   head,
   inventory,
-  previewOf,
   onOpenRow,
   onOpenChange,
   onRelease,
@@ -84,7 +81,6 @@ export function WorkTrackBody({
   readonly head?: ReactNode;
   /** Work that is no draft yet, said under Draft. */
   readonly inventory?: ReactNode;
-  readonly previewOf: StandingAddress | undefined;
   readonly onOpenRow: (row: MateStandingLine, from: HTMLElement) => void;
   /** A bead on the line: its change's review. */
   readonly onOpenChange: OpenLineChange;
@@ -104,14 +100,14 @@ export function WorkTrackBody({
         <ol aria-label="Where each change is" className="m-0 grid list-none gap-3 p-0 pt-1">
           {model.stops.map((stop) => (
             <li className="grid min-w-0 gap-1" data-zerops-track-stop={stop.id} key={stop.id}>
-              <StopHead stop={stop} />
-              {stop.rows.length === 0 ? null : (
-                <StandingRows
-                  addressOf={stop.id === "preview" ? previewOf : undefined}
-                  onOpen={onOpenRow}
-                  rows={stop.rows}
-                />
+              {stop.previews?.length ? (
+                stop.previews.map((preview) => (
+                  <StopHead key={preview.key} preview={preview} stop={stop} />
+                ))
+              ) : (
+                <StopHead stop={stop} />
               )}
+              {stop.rows.length === 0 ? null : <StandingRows onOpen={onOpenRow} rows={stop.rows} />}
               {stop.id === "draft" ? inventory : null}
               {stop.release === undefined ? null : (
                 <StopRelease onRelease={onRelease} release={stop.release} />
@@ -142,9 +138,16 @@ export function WorkTrackBody({
 }
 
 /** A stop's heading: its name, and a place's version and address once, on the same line. */
-function StopHead({ stop }: { readonly stop: TrackStop<MateStandingLine> }) {
+function StopHead({
+  stop,
+  preview,
+}: {
+  readonly stop: TrackStop<MateStandingLine>;
+  readonly preview?: NonNullable<TrackStop<MateStandingLine>["previews"]>[number];
+}) {
   const view = stop.place === undefined ? undefined : placeLineView(stop.place);
-  const count = stop.rows.length > 1 ? stop.rows.length : undefined;
+  const address = preview?.address ?? view?.address;
+  const count = preview === undefined && stop.rows.length > 1 ? stop.rows.length : undefined;
   return (
     <div className="flex min-w-0 items-center gap-2 text-line leading-4.5">
       <span className="shrink-0 font-medium text-foreground">{stop.name}</span>
@@ -163,15 +166,27 @@ function StopHead({ stop }: { readonly stop: TrackStop<MateStandingLine> }) {
           {`· ${view.facts.join(" · ")}`}
         </Text>
       ) : null}
-      {view?.address === undefined ? null : (
-        <span className="flex min-w-0 justify-end ms-auto">
+      {preview?.title === undefined ? null : (
+        <span className="min-w-0 truncate text-muted-foreground">· {preview.title}</span>
+      )}
+      {preview?.words === undefined ? null : (
+        <span className="shrink-0 text-muted-foreground">· {preview.words}</span>
+      )}
+      {address === undefined ? null : (
+        <span
+          className={
+            preview === undefined
+              ? "ms-auto flex min-w-0 justify-end"
+              : "ms-auto flex min-w-0 shrink-[100] justify-end"
+          }
+        >
           <InlineButton
-            aria-label={`Open ${stop.name} at ${view.address.host}`}
-            className="min-w-0"
-            render={<a href={view.address.url} rel="noreferrer" target="_blank" />}
+            aria-label={`Open ${stop.name} at ${address.host}`}
+            className="min-w-0 shrink"
+            render={<a href={address.url} rel="noreferrer" target="_blank" />}
             tone="muted"
           >
-            <span className="truncate">{view.address.host}</span>
+            <span className="truncate">{address.host}</span>
             <ArrowUpRightIcon aria-hidden="true" />
           </InlineButton>
         </span>

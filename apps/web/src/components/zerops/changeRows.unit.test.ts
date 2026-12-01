@@ -2,6 +2,7 @@ import { TurnId } from "@t3tools/contracts";
 import { assert, expect, it } from "vite-plus/test";
 
 import {
+  acceptedBySettingReport,
   brokenReport,
   draftAddressReport,
   standupStoppedReport,
@@ -11,6 +12,24 @@ import {
 import type { TimelineEntry } from "../../session-logic";
 import { deriveConversationStructure, deriveOutcome } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
+
+// witness: apps/web/src/components/chat/runResult.logic.ts | detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined, → detail?.authorUserId,
+it("MN+3: The result names your setting from matching detail and keeps navigation's press while it reads.", () => {
+  const { facts, outcome } = acceptedBySettingReport;
+  const change = facts.changes.rows[0]!;
+  const record = facts.changes.ended[0]!;
+  const current = resultRows(outcome, facts)[0];
+  const stale = resultRows(outcome, {
+    changes: { ...facts.changes, ended: [{ ...record, updatedAt: "2026-01-15T08:00:00.000Z" }] },
+  })[0];
+  expect(current?.words).toContain("Accepted by your setting");
+  expect(stale?.words).toBe("ready to merge");
+  expect(stale?.action).toEqual(current?.action);
+  expect(current?.action).toMatchObject({
+    kind: "review",
+    target: { kind: "change", repository: change.repo, number: change.number },
+  });
+});
 
 function handover(
   turnId: TurnId,

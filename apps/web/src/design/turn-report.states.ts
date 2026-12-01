@@ -3,6 +3,9 @@ export default {
   area: "Conversation",
   states: [
     { id: "two-drafts", label: "One turn made two drafts" },
+    { id: "ask-to-merge", label: "The result offers to ask the recorded merger" },
+    { id: "accepted-by-setting", label: "The result shows your own setting" },
+    { id: "merged-automatically", label: "The result shows how a change merged" },
     { id: "draft-address", label: "A Draft has a development address" },
     { id: "broken", label: "A run left a failing build and a service it couldn't create" },
     { id: "standup-stopped", label: "A new Mate's setup stopped before it touched anything" },
