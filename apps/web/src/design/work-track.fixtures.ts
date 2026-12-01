@@ -204,7 +204,7 @@ function trackOf(input: {
   readonly stageDeploys?: NonNullable<MateWorkTrack["project"]>["stageDeploys"];
   readonly release?: NextReleaseView;
   readonly preview?: MatePreview;
-  readonly previewAddress?: AppAddress;
+  readonly previewAddress?: AppAddress | undefined;
   readonly line: ProjectLineView;
 }): MateWorkTrack {
   const stage = input.stage ?? true;

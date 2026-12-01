@@ -25,7 +25,7 @@ const readCopy = (branch: string | null): Mate["copies"] => ({
   freshness: { kind: "live" },
 });
 
-// witness: packages/client-runtime/src/zerops/addressWorkspace.ts | site.kind === "preview" || site.kind === "tool" → site.kind === "tool"
+// witness: packages/client-runtime/src/zerops/addressWorkspace.ts | site.kind === "preview" || → false ||
 it("ZV425: A Mate's Preview route does not create a workspace address.", () => {
   expect(
     addressesOf({
