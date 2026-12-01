@@ -530,7 +530,7 @@ function TaskItem({
 /**
  * A change on the Board, one row with the task it became where the Board holds it: titled by the
  * task, led by the Mate that made it, with its number and standing. In the box it ends with the
- * reader's press; in review, where the move is someone else's, its line says whose and it ends with
+ * reader's press; where the move is someone else's, its line says whose and it ends with
  * its age. Pressing the row opens the change's review.
  */
 function ChangeItem({

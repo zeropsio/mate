@@ -175,6 +175,10 @@ move waits on each reader (`asks`). HQ names the actor and any change holding th
 One client table maps standing to a phrase key and tone and keeps the presses in HQ's order.
 Surfaces supply the wording and resolve the names HQ supplies. HQ also owns whether a Mate
 notice is waiting or taken. The notice comes from standing and a new Ask comes from `may`.
+`acceptedBy` belongs to the selected Accepted version and `stoppedBy` to the selected Preview
+build. These IDs supply the names in past-action copy, including after a hand-over.
+`standingTable` supplies task wording from that task's selected open change. HQ's task state
+`review` names the open link, while the change's standing supplies Draft or Ready to merge.
 `changeStatus` owns a change's current place and build status. It carries the reported phase,
 progress, wait or failure reason and the pinned Stop offer to each surface. A merged change
 reads the matching Stage deploy through `changeOnStage`.

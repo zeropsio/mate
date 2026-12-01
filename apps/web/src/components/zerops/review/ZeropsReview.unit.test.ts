@@ -113,20 +113,27 @@ it("RV30: Review names the recipient of each merge ask, including when another p
   });
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | change.authorUserId === null → change.authorUserId !== null
-it("RV31: Review credits a person's setting to that person and attributes only an automated Mate's acceptance to a rule", () => {
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined → note === "accepted-by-rule" && change.authorUserId === null ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined
+it("RV31: Review credits a rule acceptance to the rule for every reader; breaks: a rule acceptance is attributed to the current author or loses its rule label", () => {
   const value = changeNoticeLiterals.acceptedByRule;
   const { authorUserId: _unread, ...unknownAuthor } = value;
-  const status = (change: HqChange, viewerId: string) =>
+  const verdict = (change: HqChange, viewerId: string) =>
     changeSheetVerdict(change, changeReviewLook(change, undefined), {
       ...reviewContext,
       viewerId,
-    }).statusDetail;
-  const automaton = status({ ...value, authorUserId: null }, "ada");
-  expect(status(value, "dana")).toContain("your setting");
-  expect(status(value, "ada")).toContain("Dana");
-  expect(automaton).toContain("by rule");
-  expect(status(unknownAuthor, "ada")).not.toBe(automaton);
+    });
+  const label = verdict({ ...value, authorUserId: null }, "ada").statusDetail;
+  expect(label).toBe("Accepted by rule");
+  for (const [change, viewer] of [
+    [value, "dana"],
+    [value, "ada"],
+    [unknownAuthor, "ada"],
+  ] as const) {
+    const sheet = verdict(change, viewer);
+    expect(sheet.statusDetail).toBe(label);
+    expect(sheet.body).not.toContain("accepted this version");
+  }
+  expect(verdict(changeNoticeLiterals.accepted, "ada").statusDetail).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | liveTags.has(release.tag) → liveTags.size > 0

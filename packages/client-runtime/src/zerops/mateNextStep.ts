@@ -21,9 +21,10 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { blockingHolds, changeReference } from "./baseNote.ts";
-import { failureWords } from "./buildWords.ts";
+import { buildWords, failureWords } from "./buildWords.ts";
 import {
   changeNextActor,
+  changePastActor,
   changeStatus,
   previewBuildTitle,
   unnamedStandingReader,
@@ -229,7 +230,7 @@ export function changeNextWords(
 
 /** Draft wording and attribution of past actions shared by the sheet and compact rows. */
 export function changeStandingWords(
-  change: Pick<ChangeStandingFacts, "authorUserId" | "next">,
+  change: Pick<ChangeStandingFacts, "authorUserId" | "next" | "acceptedVersion">,
   row: StandingRow | undefined,
   reader: NextReader,
   holder?: { readonly mateName: string; readonly working: true | undefined },
@@ -238,24 +239,28 @@ export function changeStandingWords(
   const author = authorId == null ? undefined : reader.person(authorId);
   const isAuthor = authorId != null && authorId === reader.userId;
   const authorSubject = isAuthor ? "You" : (author ?? "The author");
-  const authorInSentence = isAuthor ? "you" : (author ?? "the author");
   const actor = change.next?.move === "accept" ? changeNextActor(change.next, reader) : undefined;
   const accept =
     actor === undefined || actor.name === "you" ? "Accept" : `${capital(actor.name)}'s Accept`;
+  const version = change.acceptedVersion;
+  const acceptor =
+    version?.byRule === true ? undefined : changePastActor(version?.acceptedBy, reader);
+  const acceptedVersion =
+    acceptor === undefined ? "the accepted version" : `the version ${acceptor} accepted`;
   return {
     author,
     isAuthor,
     authorSubject,
-    authorInSentence,
     accept,
+    acceptor: acceptor === undefined ? undefined : capital(acceptor),
+    acceptedVersion,
+    newerWork: `New work since ${acceptor === undefined ? "Accept" : `${acceptor} accepted it`}`,
     ready: `${accept} puts this version on the Preview.`,
     /** Said beside an Accept press while the chat that holds the Draft works. */
     chatWorking:
       holder?.working === true
         ? `${holder.mateName} is still working in this draft's chat. Accept takes the version shown here; what it pushes later becomes the next version.`
         : undefined,
-    // HQ admits the Draft's author to Stop its Accept build.
-    stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`,
     draftLabel: row?.workKind === "draft" ? ("Draft" as const) : undefined,
   };
 }
@@ -663,10 +668,18 @@ export function standingWords(
   const { mateName } = reader;
   const notice = changeNoticeWords(row.notice, mateName);
   const authorId = change.authorUserId;
-  const { author, authorInSentence } = readerWords;
+  const { author, acceptedVersion } = readerWords;
   const someoneElses = authorId != null && reader.userId !== undefined && !readerWords.isAuthor;
   const named = author === undefined ? "The change" : `${author}'s change`;
-  const preview = { title: `${label} is on the Preview`, detail: "" };
+  const version = change.acceptedVersion?.number;
+  const acceptedPreview = buildWords({
+    place: "preview",
+    title: changeTitle,
+    origin: "accept",
+    ...(version === undefined ? {} : { version }),
+    state: { kind: "live" },
+  });
+  const preview = { title: acceptedPreview.title, detail: "" };
   const thenMerges = note === "then-merges" ? " · then it merges" : "";
   const accepting = {
     title: `Putting ${label} on the Preview${thenMerges}`,
@@ -679,8 +692,8 @@ export function standingWords(
 
   if (phrase === "ready" && change.standing?.change?.kind === "newer-work") {
     return {
-      title: `New work since ${authorInSentence} accepted ${label}`,
-      detail: `The change still has the version ${authorInSentence} accepted`,
+      title: readerWords.newerWork,
+      detail: `The change still has ${acceptedVersion}`,
       summary: HAS_NEWER_WORK,
     };
   }
@@ -710,7 +723,7 @@ export function standingWords(
     case "ready-stopped":
       return {
         title: "Draft ready",
-        detail: `${changeTitle} · ${readerWords.stopped}`,
+        detail: `${changeTitle} · ${(context.status ?? changeStatus(change, reader)).short}`,
         summary: "stopped",
       };
     case "ready-could-not-build":
@@ -831,7 +844,9 @@ export function standingWords(
         const askToMerge = mayAsk && recipient === undefined ? askToMergeWords(merger) : undefined;
         return {
           ...preview,
-          detail: `${mode ?? "It is a change now"} · ${merger} can merge it${task}`,
+          detail: [mode ?? capital(acceptedPreview.detail), `${merger} can merge it${task}`]
+            .filter(Boolean)
+            .join(" · "),
           summary,
           state: "ready to merge",
           button: askToMerge?.label ?? "View",

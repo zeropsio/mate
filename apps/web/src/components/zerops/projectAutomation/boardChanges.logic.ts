@@ -10,7 +10,7 @@ import {
   type ReleaseStanding,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
-import { readerMove } from "@t3tools/client-runtime/zerops/standingTable";
+import { readerMove, taskChangeStanding } from "@t3tools/client-runtime/zerops/standingTable";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
@@ -24,7 +24,7 @@ export interface BoardChangeRow {
   readonly next: string | undefined;
   /** What the reader does next on it (`readerMove`), after where it stands: "Merge it". */
   readonly move?: string;
-  /** The reader's one press, in the box only: in review the move is someone else's. */
+  /** The reader's one press, in the box only: outside it the move is someone else's. */
   readonly button: ChangeStandingLine["button"];
   /**
    * Where it stands needs attention, as the words it says do (`changeLineTone`): a conflict, a
@@ -84,15 +84,14 @@ export function overviewSections(input: {
     );
     for (const {
       pull,
-      standing: { change, draft },
+      standing: { change },
       line,
       mate,
       reader,
     } of read) {
       if (change?.kind === "dropped" || change?.kind === "merged") continue;
-      // An Accepted version remains open while HQ has not named its standing yet.
-      const accepted = change !== null || pull.acceptedVersion !== undefined;
-      if (!accepted && draft === null) continue;
+      const standing = taskChangeStanding(pull);
+      if (standing === undefined) continue;
       const asks = line.tone === "asks";
       const author = pull.authorUserId ?? undefined;
       const who =
@@ -117,7 +116,7 @@ export function overviewSections(input: {
         ...(move === undefined ? {} : { move: readerMoveWords(move, mate?.name ?? "its Mate") }),
       };
       if (asks) waiting.push(row);
-      else if (accepted) open.push(row);
+      else if (standing === "accepted") open.push(row);
       else drafts.push(row);
     }
   }

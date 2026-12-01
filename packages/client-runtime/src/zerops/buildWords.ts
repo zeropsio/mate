@@ -50,7 +50,7 @@ export type BuildState =
       readonly reason?: string | null;
       readonly told?: string;
     }
-  | { readonly kind: "stopped"; readonly step?: number };
+  | { readonly kind: "stopped"; readonly step?: number; readonly stoppedBy?: string };
 
 export type BuildWordsInput =
   | {
@@ -79,6 +79,12 @@ const join = (...words: ReadonlyArray<string | undefined>) => words.filter(Boole
 
 function say(title: string, detail = "", verb?: BuildVerb) {
   return { title, detail, line: join(title, detail), verb };
+}
+
+/** The recorded stopper's name is resolved for the reader before rendering the build. */
+function previewStopWords(stoppedBy: string | undefined, neutral: string): string {
+  if (stoppedBy === undefined) return neutral;
+  return `${stoppedBy} stopped it`;
 }
 
 function stepName(step: BuildStep | undefined): string {
@@ -156,7 +162,7 @@ export function shortBuildWords(input: Extract<BuildWordsInput, { place: "previe
     case "failed":
       return join("did not pass", failureWords(state.step, state.reason));
     case "stopped":
-      return again === undefined ? "you stopped it" : "stopped";
+      return previewStopWords(state.stoppedBy, "stopped");
     case "live":
       return "ready to merge";
   }
@@ -202,6 +208,9 @@ export function buildWords(input: BuildWordsInput) {
           return say(putting, join(stepName(state.step), count), "Stop");
         }
         case "live":
+          if (!rebuild && input.version !== undefined && input.version > 1) {
+            return say(`${title} on the Preview has the new version`);
+          }
           return say(
             `${title} is on the Preview`,
             rebuild ? (state.at ? `rebuilt ${state.at}` : "") : "it is a change now",
@@ -216,12 +225,14 @@ export function buildWords(input: BuildWordsInput) {
             "Review",
           );
         case "stopped":
-          return rebuild
-            ? say(
-                "Stopped",
-                input.version === undefined ? "" : `the Preview keeps version ${input.version}`,
-              )
-            : say("You stopped it", "the draft stays");
+          return say(
+            previewStopWords(state.stoppedBy, "Stopped"),
+            rebuild
+              ? input.version === undefined
+                ? ""
+                : `the Preview keeps version ${input.version}`
+              : "the draft stays",
+          );
       }
     }
     case "stage": {

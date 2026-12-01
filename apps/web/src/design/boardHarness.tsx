@@ -1,7 +1,7 @@
 /**
  * The Board in a conversation: Send's split with **Put on board**, the board ask card from the
  * proposal to the task it becomes (its row following the task: queued, in progress by the pool or
- * a person's Mate, asking its putter with the answer field, in review, merged, stopped), a
+ * a person's Mate, asking its putter with the answer field, Draft, merged, stopped), a
  * taken task's own chat — its header with Done and Release, and its card saying where it came from
  * (a conversation, or the Board itself) — and, in the Mate's conversation, a Take whose
  * conversation did not open, with Open its conversation.
@@ -94,6 +94,9 @@ const task = (patch: Partial<HqAppTask>): HqAppTask => ({
 /** The task's row as the card reads it from the Board, in Mara's words. */
 function rowOf(record: HqAppTask, waiting = false): BoardRow {
   const lanes = boardOf([record], NOW, {
+    openChanges: [
+      { repo: "shop", number: 47, standing: { draft: { kind: "ready" }, change: null } },
+    ],
     live: waiting
       ? new Map([[record.id, { id: record.id, title: TITLE, url: null, waiting: true as const }]])
       : new Map(),
@@ -140,11 +143,11 @@ const TAKEN = task({
   startedAt: ago(40),
 });
 const REVIEW = task({
-  state: "taken",
+  state: "review",
   taker: { kind: "person", userId: "u-rhea", mateProjectId: "p-moss" },
   takenAt: ago(5 * 60),
   startedAt: ago(5 * 60),
-  changes: [{ repo: "shop", number: 47 }],
+  change: { repo: "shop", number: 47 },
 });
 const MERGED = task({
   state: "merged",
@@ -232,7 +235,7 @@ const CARDS: ReadonlyArray<CardState> = [
   { id: "taken", title: "Taken by Rhea for her Moss", state: putState(TAKEN), record: TAKEN },
   {
     id: "review",
-    title: "In review: Moss linked its change",
+    title: "Draft: Moss linked its work",
     state: putState(REVIEW),
     record: REVIEW,
   },
@@ -495,10 +498,11 @@ const TAKEN_SOURCE: MateTaskSource = { ...SOURCE, putBy: "u-rhea", mateProjectId
 const TAKEN_ON_BOARD = { groupId: "acme-store", taskId: "50" } as const;
 /** A taken task's presses, from its chat: Mark done, Put back, and its panel on the Board. */
 const TAKEN_ACTS = { board: TAKEN_ON_BOARD, onDone: nothing, onRelease: nothing } as const;
-/** The same task once its taker's Mate linked a change: In review. */
+/** The same task once its taker's Mate linked a Draft. */
 const TAKEN_IN_REVIEW: TaskSession = {
   ...TAKEN_SESSION,
   status: "review",
+  linkedStanding: "draft",
   change: { repo: "shop", number: 47 },
 };
 /** A task Rhea put on the Board itself (New task): no conversation behind it. */
@@ -617,7 +621,7 @@ const STATES: ReadonlyArray<{
   },
   {
     id: "taken-review",
-    title: "A taken task's chat, its change in review",
+    title: "A taken task's chat, with a Draft",
     view: (
       <div className="grid gap-3">
         <TaskChapterView

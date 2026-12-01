@@ -1235,7 +1235,7 @@ const STATES: ReadonlyArray<{
   },
   {
     id: "failed",
-    title: "A failure: one task failed, one was stopped, one is in review",
+    title: "A failure: one task failed, one was stopped, one has an open change",
     view: (
       <Automation
         admin={ADMIN}
@@ -1536,7 +1536,7 @@ const PAGE_STATES: ReadonlyArray<{
       ["page-working", "a pool Mate at work", DATES.id],
       ["page-taken", "a task you took: Mark done, Put back", REPOT.id],
       ["page-asks-chat", "a question answered in its conversation", FERTILISER.id],
-      ["page-review", "a change in review", WISHLIST.id],
+      ["page-review", "a change ready to merge", WISHLIST.id],
       ["page-merged", "a merged task", SORT.id],
       ["page-failed", "a failed task", CATALOGUE.id],
     ] as const
@@ -1691,20 +1691,22 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
   ],
   ["Stopping", { ...AT, status: "stopping", workedMs: 1_200_000, spentUsd: 1.37 }],
   [
-    "In review, change in Mate",
+    "Draft in Mate",
     {
       ...AT,
       status: "review",
+      linkedStanding: "draft",
       workedMs: 1_200_000,
       spentUsd: 1.37,
       change: { repo: "web", number: 3 },
     },
   ],
   [
-    "In review, PR open, checks passing",
+    "Ready to merge, PR open, checks passing",
     {
       ...AT,
       status: "review",
+      linkedStanding: "accepted",
       workedMs: 1_200_000,
       spentUsd: 1.37,
       change: { repo: "web", number: 3 },

@@ -19,6 +19,7 @@ export const MATE_CHANGE =
  * lifted with its buttons, answered in place (`CardMateWrite`).
  */
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
+import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import {
   mateArrivingUntil,
   matePoseOf,
@@ -277,7 +278,9 @@ export function OverviewCardMate({
   });
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
-  const automated = mateAutomation(candidate.project.hq?.mate, automatedKey, inReview);
+  const hq = candidate.project.hq;
+  const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
+  const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
   const asks = activity !== undefined && asksPerson(activity.kind);
   const second = mateRowSecond({
     view,

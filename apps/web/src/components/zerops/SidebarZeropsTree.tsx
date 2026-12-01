@@ -2,6 +2,7 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
+import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import { useOrgOffers } from "../../zerops/useHqOffers";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { useAddMateDoor, type AddMateDoor } from "../../zerops/addMateDoor";
@@ -3772,7 +3773,9 @@ function useMateRowState<T extends RosterCandidate>({
   });
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
-  const automated = mateAutomation(candidate.project.hq?.mate, automatedKey, inReview);
+  const hq = candidate.project.hq;
+  const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
+  const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
   // The one line under the name (round 5, `mateRowSecond`).
   const second = mateRowSecond({
     view,

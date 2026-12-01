@@ -28,6 +28,15 @@ export const unnamedStandingReader: StandingReader = {
   clock: (iso) => iso,
 };
 
+/** Name a past actor only from the user HQ recorded for that event. */
+export function changePastActor(
+  userId: string | undefined,
+  reader: Pick<StandingReader, "userId" | "person">,
+): string | undefined {
+  if (userId === undefined) return undefined;
+  return userId === reader.userId ? "you" : reader.person(userId);
+}
+
 type ChangeFacts = Pick<HqChange, "repo" | "title"> & {
   readonly [
     Field in
@@ -131,7 +140,12 @@ function previewBuildState(
     };
   }
   if (phrase === "ready-stopped" || ((accepting || workBuild) && build?.state === "stopped")) {
-    return { origin, state: { kind: "stopped" } };
+    const actor = changePastActor(build?.stoppedBy, reader);
+    const stoppedBy = actor === "you" ? "You" : actor;
+    return {
+      origin,
+      state: { kind: "stopped", ...(stoppedBy === undefined ? {} : { stoppedBy }) },
+    };
   }
 
   // HQ can report work builds, and Rebuild before its standing arrives.

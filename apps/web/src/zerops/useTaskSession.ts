@@ -15,15 +15,11 @@ import { useEffect, useRef } from "react";
 import { toastManager } from "~/lib/toasts";
 
 import { hqPlacementsAtom } from "../state/zerops";
-import { recordOf, sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
+import { sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
 import { useBoardOffers } from "./useBoardTasks";
-import {
-  useAppTaskSource,
-  useAppTaskStops,
-  useBoardTaskWrites,
-  useNamedTasks,
-} from "./useTaskSourceSettings";
+import { useAppTaskStops, useBoardTaskWrites, useTaskRecord } from "./useTaskSourceSettings";
 import { useReleaseStanding } from "./useReleaseStanding";
+import { useOpenTaskChanges } from "./useTaskChangeStanding";
 import { useProjectMateActivity } from "./useZeropsAgentActivity";
 import { useKnownMate } from "./useZeropsMates";
 
@@ -73,15 +69,11 @@ export function useTaskSession(
     projectId === undefined || placements === null ? undefined : placement?.mate?.task;
   const taskId = sessionTaskId({ brief, conversationId, current });
   const appId = placement?.appId ?? null;
-  const board = useAppTaskSource("hqAppTasks", appId);
+  const openChanges = useOpenTaskChanges(appId);
+  const { record, listed, boardKnown } = useTaskRecord(appId, taskId);
   const released = useReleaseStanding(appId);
   // The one Stop rule (`stopTaskPermission`): an owner or admin, its putter, or its taker.
   const offers = useBoardOffers(appId);
-  const setting = board.read.setting;
-  const listed = recordOf(taskId, setting.state === "known" ? setting.held : null);
-  // A task that ended before the Board's latest: its own record, asked of HQ by its id.
-  const named = useNamedTasks(appId, taskId);
-  const record = listed ?? recordOf(taskId, named);
   const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId]);
   const stop = taskId === null ? undefined : stops.stops[taskId];
   const session = taskSession({
@@ -90,9 +82,9 @@ export function useTaskSession(
     current,
     working,
     record,
+    openChanges,
     // Its record off the Board's read: merged, nothing more said; before that read lands, unknown.
-    released:
-      listed !== undefined ? released(listed) : setting.state === "known" ? "merged" : undefined,
+    released: listed !== undefined ? released(listed) : boardKnown ? "merged" : undefined,
     canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
     stop,
   });

@@ -713,7 +713,7 @@ it("SH17: Take is offered on a queued task only to a person with a Mate of their
 });
 
 // witness: packages/shared/src/hqIntake.ts | task.takenAt != null → false
-it("SH18: A task a person took whose every linked change closed unmerged, or one of whose changes is open, is still theirs to release, finish or stop, though HQ shows it closed or in review; a task that ended closed, or a done one in review, offers none of them; breaks: a taken task whose changes all closed, or whose change waits for review, is stranded on the Board, or an ended task is released back to the queue", () => {
+it("SH18: A person can still release, finish or stop a task they took when every linked change closed unmerged or its selected change is open; an ended task offers none of these presses; breaks: a taken task is stranded on the Board or an ended task is released back to the queue", () => {
   const record = (patch: Partial<HqAppTask>): HqAppTask => ({
     id: "t-1",
     title: "Cache the menu",

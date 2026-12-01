@@ -146,7 +146,7 @@ it("ZV479: A failed Preview retains the reported phase and refusal and offers Re
   expect(status.stop).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | return { origin, state: { kind: "stopped" } }; → return { origin, state: { kind: "live" } };
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | phrase === "ready-stopped" || ((accepting || workBuild) && build?.state === "stopped") → (accepting || workBuild) && build?.state === "stopped"
 it("ZV480: A stopped Accept returns to the Draft with no Stop pin", () => {
   const status = changeStatus(
     {

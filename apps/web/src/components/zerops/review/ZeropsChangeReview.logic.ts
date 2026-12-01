@@ -31,6 +31,7 @@ import {
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { reviewPreviewOf, type PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
 import {
+  ACCEPTANCE_MODE_WORDS,
   notMergedReasonWords,
   type StandingPhraseKey,
 } from "@t3tools/client-runtime/zerops/standingTable";
@@ -357,7 +358,7 @@ export function changeSheetVerdict(
     mateName,
     working: chatWorking,
   });
-  const { authorInSentence, authorSubject, accept, stopped } = readerWords;
+  const { authorSubject, accept, acceptor, acceptedVersion, newerWork } = readerWords;
   const wordsOf = (row: NonNullable<ChangeReviewLook["row"]>) =>
     standingWords(change, { reader, readerWords, github: change.pullRequest, row });
   const titleOf = (number: number) => relatedChange?.(number)?.title;
@@ -401,16 +402,7 @@ export function changeSheetVerdict(
   const build = change.previewBuild;
   const note = look.row?.noteKey;
   const thenMerges = note === "then-merges" ? "Then it merges." : "";
-  const rule =
-    note !== "accepted-by-rule"
-      ? undefined
-      : readerWords.isAuthor
-        ? "Accepted by your setting"
-        : change.authorUserId === null
-          ? "Accepted by rule"
-          : change.authorUserId === undefined
-            ? "Accepted automatically"
-            : `Accepted by ${authorInSentence}'s setting`;
+  const rule = note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined;
   const previewing = (title: string, body: string, running: boolean) =>
     sheet({
       title,
@@ -435,8 +427,8 @@ export function changeSheetVerdict(
       : `${describes.name} ${describes.plural ? "have" : "has"} not described this work yet.`;
   if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
     return sheet({
-      title: `New work since ${authorInSentence} accepted it`,
-      body: `The change still has the version ${authorInSentence} accepted${acceptedTime === undefined ? "" : ` at ${acceptedTime}`}. ${key === "ready" ? `${accept} offers this version instead.` : undescribed}`,
+      title: newerWork,
+      body: `The change still has ${acceptedVersion}${acceptedTime === undefined ? "" : ` from ${acceptedTime}`}. ${key === "ready" ? `${accept} offers this version instead.` : undescribed}`,
       ...(next === undefined || firstAccept !== undefined ? {} : { whySaid: true }),
     });
   }
@@ -488,7 +480,7 @@ export function changeSheetVerdict(
     case "failed":
       return sheet({
         title: "Did not pass on the Preview",
-        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has the version ${authorInSentence} accepted before.`}`,
+        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has ${acceptedVersion}.`}`,
         tone: "failed",
       });
     case "rule-stopped": {
@@ -541,11 +533,13 @@ export function changeSheetVerdict(
         title: "Merges when ready",
         body: `Waiting for ${base} to merge.`,
       });
-    case "ready-stopped":
+    case "ready-stopped": {
+      const { short } = status();
       return sheet({
-        title: "Stopped",
-        body: `${stopped} It changed nothing others see. A build that already started may still finish, so the Preview may show part of it.`,
+        title: short.charAt(0).toUpperCase() + short.slice(1),
+        body: "It changed nothing others see. A build that already started may still finish, so the Preview may show part of it.",
       });
+    }
     case "sending-pending":
     case "sending-behind":
     case "sending-diverged":
@@ -586,6 +580,11 @@ export function changeSheetVerdict(
           : [
               `This version is no longer on the Preview. Change #${replacement.number} is there now.`,
             ];
+      const at = reviewAge(acceptedAt, now);
+      const accepted =
+        acceptor === undefined
+          ? ""
+          : `${acceptor} accepted this version${at === undefined ? "" : ` ${at}`}.`;
       if (!look.row?.presses.includes("merge")) {
         const asked = change.asked === undefined ? undefined : nameOf(change.asked.userId);
         const ago = reviewAge(change.asked?.at, now);
@@ -594,6 +593,7 @@ export function changeSheetVerdict(
         return sheet({
           title: "Waiting for a merge",
           body: [
+            accepted,
             who,
             asked === undefined
               ? ""
@@ -602,15 +602,10 @@ export function changeSheetVerdict(
             .filter(Boolean)
             .join(" "),
           notes: offersTry ? [...previewNotes, MAIN_MOVED_NOTE] : previewNotes,
-          ...(who === "" ? {} : { whySaid: true }),
+          ...(accepted === "" && who === "" ? {} : { whySaid: true }),
           ...(rule === undefined ? {} : { statusDetail: rule }),
         });
       }
-      const at = reviewAge(acceptedAt, now);
-      const accepted =
-        rule === undefined && at !== undefined
-          ? `${authorSubject} accepted this version ${at}.`
-          : "";
       const tested =
         change.previewBuild?.state === "passed" &&
         parts.some(({ result }) => result?.outcome === "ok")

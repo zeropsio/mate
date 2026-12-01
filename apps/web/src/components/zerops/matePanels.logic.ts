@@ -188,7 +188,7 @@ export function mateLineInput(input: {
   readonly next: NextReleaseInput | null;
   /** The Mate, by its project, and its tint. */
   readonly mate: { readonly projectId: string; readonly tint: MateTintId | undefined };
-  /** Its changes in review wait on the viewer. */
+  /** Its changes wait on the viewer. */
   readonly waits: boolean;
 }): MateLine {
   const { flow, mate, next } = input;

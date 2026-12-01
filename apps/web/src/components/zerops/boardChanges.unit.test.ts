@@ -146,7 +146,7 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; an o
   expect(inProgress[0]?.next).toContain("Sam");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | else if (accepted) open.push(row); → if (accepted) open.push(row);
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | else if (standing === "accepted") open.push(row); → if (standing === "accepted") open.push(row);
 it("MN201: Each change that asks this reader appears once, in the box of the Board and never also under its open lanes; breaks: the reader sees the same change twice, or misses the one that asks them", () => {
   for (const { id, changes, waiting: expected } of readers) {
     const { waiting, inProgress, inReview } = read(changes, id);
@@ -192,7 +192,7 @@ it("MN205: The Board's box holds its Mates' questions, then the changes that ask
     title: "Layout",
     label: "Board",
     url: null,
-    // In review is HQ's word for a task whose linked change is open (`with=review`).
+    // HQ sets this state for a task whose linked change is open (`with=review`).
     state: "review",
     mate: null,
     requestedBy: null,
@@ -221,7 +221,10 @@ it("MN205: The Board's box holds its Mates' questions, then the changes that ask
       },
     ],
     0,
-    { viewerId: "dana" },
+    {
+      viewerId: "dana",
+      openChanges: [literals.readers.author[1], { ...literals.readers.author[1], repo: "docs" }],
+    },
   );
   const known = { state: "known", board } as const;
   const reading: BoardView["read"] = {
@@ -296,7 +299,7 @@ it("MN337: Drafts lead the progress lane and accepted changes lead the review la
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const accepted = change !== null || pull.acceptedVersion !== undefined; → const accepted = change !== null;
+// witness: packages/client-runtime/src/zerops/standingTable.ts |     value.acceptedVersion !== undefined || →     false ||
 it("MN209: A Rebuild keeps its accepted change under Ready to merge while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends", () => {
   const { waiting, inReview } = read(literals.rebuilding);
   expect([numbers(waiting), numbers(inReview)]).toEqual([[], [25]]);
