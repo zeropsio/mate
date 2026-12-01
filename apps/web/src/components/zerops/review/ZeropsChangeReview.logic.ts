@@ -139,7 +139,7 @@ function reviewWriteWords(
   github: boolean,
   nameOf: (userId: string) => string | undefined,
   mateName: string,
-): { readonly label: string; readonly sentence?: string; readonly summary?: string } {
+): { readonly label: string; readonly sentence?: string } {
   switch (action.press) {
     case "accept":
       return acceptOnly
@@ -147,7 +147,6 @@ function reviewWriteWords(
         : {
             label: "Accept",
             sentence: `Puts this version on ${mateName}'s Preview. If it passes, it becomes a change${github ? " and a PR on GitHub" : ""}.`,
-            summary: `Accept puts it on ${mateName}'s Preview.`,
           };
     case "accept-merge":
       return {

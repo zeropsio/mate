@@ -1264,8 +1264,6 @@ export function ChangeReviewView({
     action.press === "merge" ||
     action.press === "not-now" ||
     action.press === "try-again";
-  const primaryWrite = writes.find(leads);
-  const footerSentence = primaryWrite?.summary ?? primaryWrite?.sentence;
   const hasFooterPresses =
     writes.length > 0 || basePresses.length > 0 || githubRecovery !== undefined;
   const drop =
@@ -1438,11 +1436,6 @@ export function ChangeReviewView({
           <>
             {hasFooterPresses ? (
               <div className="flex w-full flex-wrap-reverse items-center gap-x-4 gap-y-2">
-                {footerSentence === undefined ? null : (
-                  <Text className="min-w-0 max-w-full" truncate variant="note">
-                    {footerSentence}
-                  </Text>
-                )}
                 <div className="flex max-w-full flex-auto flex-wrap items-center justify-end gap-2">
                   {offeredDrop === undefined ? null : (
                     <PressWithSentence
