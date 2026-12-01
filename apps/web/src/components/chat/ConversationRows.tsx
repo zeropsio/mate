@@ -47,8 +47,8 @@ import {
   spokenUpcomingTimestamp,
 } from "../../timestampFormat";
 import { usageLimitWords, usageLimitHistoryWords } from "../../zerops/noticeWords";
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
+import { Card } from "../ui/card";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
 import type { ConversationEvent, MessagesTimelineRow } from "./MessagesTimeline.logic";
@@ -808,9 +808,9 @@ export function LimitContinue({
 
 /**
  * A usage limit as one calm pause, quiet once the Mate picked up again — however many attempts
- * the limit refused. While it holds the thread it is a notice in the conversation's column: its
- * mark, whose limit it is, when it resets under that, and Continue at its end. Once it is history
- * it is a centred line like an event's.
+ * the limit refused. While it holds the thread it is a box across the conversation's column, as
+ * an ask is: its mark, whose limit it is, when it resets under that, and Continue at its end.
+ * Once it is history it is a centred line like an event's.
  */
 export function PauseBlock({
   mate = null,
@@ -926,34 +926,44 @@ export function PauseBlock({
       </Tooltip>
     ) : null;
   if (!history) {
+    // The conversation's box, as an ask draws it (`AskCard`): it spans the column, and its mark,
+    // its words and its press stand on the text edge, where a notice's line under it has its own.
     return (
-      <Alert
-        controlAlignment={blockedByAnswer ? "first-line" : "center"}
-        data-conversation-pause={pause}
-        icon={<HourglassIcon />}
-      >
-        <AlertTitle>
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-pause-head>
-            <span>
-              {usageLimitWords(provider ?? "coding agent", undefined, speaker.name, window)}
-            </span>
-            {held}
-          </span>
-        </AlertTitle>
-        <AlertDescription data-pause-detail>
-          <p>{detail}</p>
-          {blockedByAnswer ? (
-            <p>Respond to {speaker.name}'s pending request before continuing.</p>
-          ) : null}
-        </AlertDescription>
-        {onContinue === null && !blockedByAnswer ? null : (
-          <AlertAction>
-            <Button disabled={blockedByAnswer} onClick={press} size="sm" variant="secondary">
-              Continue
-            </Button>
-          </AlertAction>
-        )}
-      </Alert>
+      <Card data-conversation-pause={pause} role="status" variant="flat">
+        <div className="@container grid min-w-0 px-3 py-3.5 sm:px-4">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 @max-md:grid-cols-1">
+            <div className="grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+              <span
+                aria-hidden="true"
+                className="flex h-6 items-center justify-center text-muted-foreground [&_svg]:size-4"
+              >
+                <HourglassIcon />
+              </span>
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-pause-head>
+                <Text render={<span />} variant="headline">
+                  {usageLimitWords(provider ?? "coding agent", undefined, speaker.name, window)}
+                </Text>
+                {held}
+              </span>
+              <Text className="col-start-2" render={<p />} variant="remark" data-pause-detail>
+                {detail}
+              </Text>
+              {blockedByAnswer ? (
+                <Text className="col-start-2" render={<p />} variant="remark">
+                  Respond to {speaker.name}'s pending request before continuing.
+                </Text>
+              ) : null}
+            </div>
+            {onContinue === null && !blockedByAnswer ? null : (
+              <div className="flex min-w-0 justify-end">
+                <Button disabled={blockedByAnswer} onClick={press} size="sm" variant="secondary">
+                  Continue
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      </Card>
     );
   }
   // Resumed, the same block goes quiet — history, not a state to act on: a line like an

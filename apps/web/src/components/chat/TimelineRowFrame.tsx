@@ -117,7 +117,9 @@ function rowInset(row: TimelineRow): string {
     // The crew reporting is a named voice (`SpeakerTurn`'s own row).
     (row.kind === "event" && row.event.type === "crew-report") ||
     // A run's line with nothing under it draws its card whole (`WorkLineTimelineRow`).
-    row.kind === "work-line"
+    row.kind === "work-line" ||
+    // A usage limit that holds the thread is a box, and one that fills the room is its stage.
+    row.kind === "pause"
   ) {
     return "";
   }

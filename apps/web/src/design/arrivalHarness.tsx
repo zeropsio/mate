@@ -3,7 +3,9 @@ import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
 import { NO_RESTARTS, readRestartRecovery, type MateRecovery } from "@t3tools/client-runtime/data";
 import type { Reachability } from "@t3tools/client-runtime/zerops/environments";
 import { MateDetailFailure } from "~/components/zerops/MateDetailFailure";
-import { PauseBlock } from "~/components/chat/ConversationRows";
+import { NoticeLine, PauseBlock } from "~/components/chat/ConversationRows";
+import { resumeCompactionNotice } from "~/components/chat/conversationNotices";
+import { TEXT_EDGE } from "~/components/chat/runTray";
 import { setupFailureReason } from "@t3tools/client-runtime/data";
 /**
  * A Mate's arrival, in every state, at the owner's size (1786 × 1000, the menu at 435): the
@@ -1626,7 +1628,7 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
             />
           </div>
         ) : state.id === "limit-card" ? (
-          <div className="mx-auto w-full max-w-3xl px-5 py-8">
+          <div className="mx-auto grid w-full max-w-3xl gap-3 px-5 py-8">
             <PauseBlock
               limit={{
                 kind: "limited",
@@ -1651,6 +1653,18 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
               stage={false}
               timestampFormat="12-hour"
             />
+            {/* A notice's line under it, on the conversation's text edge as the timeline sets it. */}
+            <div className={TEXT_EDGE}>
+              <NoticeLine
+                notice={resumeCompactionNotice({
+                  key: "limit-card",
+                  usedTokens: 154_000,
+                  unavailable: null,
+                  onCompact: () => undefined,
+                  onKeepFullHistory: () => undefined,
+                })}
+              />
+            </div>
           </div>
         ) : state.conversation === true ? (
           <Conversation
