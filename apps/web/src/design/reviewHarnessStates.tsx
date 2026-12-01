@@ -25,6 +25,7 @@ import {
   releaseVersionField,
   runVersionOffer,
   RELEASE_NOTHING_MERGED,
+  type AppAddress,
   type ChangeReadout,
   type FlowPullRequest,
   type FlowReleaseRow,
@@ -52,7 +53,6 @@ import {
 import { Button, InlineButton } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPanel.logic";
-import type { MatePreview } from "~/components/zerops/SidebarProjectSites.logic";
 import { RunVersionDialog, type RunVersionLabel } from "~/components/zerops/RunVersionDialog";
 import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
@@ -743,18 +743,6 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             : B.previewVersion,
         ];
   const preview = reviewPreviewOf(KIT_LINK, previews);
-  const sitesPreviews = previews.map<MatePreview>((observation) => ({
-    kind: "preview",
-    key: observation.part,
-    service: observation.part,
-    label: "Preview",
-    url: "https://preview.sprig.example",
-    host: "preview.sprig.example",
-    why: undefined,
-    observation,
-    standing:
-      observation.kind === "work" ? { kind: "work", title } : { kind: "version", has: undefined },
-  }));
   const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse = {
     change: discussion?.change ?? {
@@ -805,6 +793,50 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
         answer.standing.change?.kind === "conflict" ? ["web/index.ts", "web/theme.ts"] : [],
     },
   };
+  const mate = { projectId: value.change.mateProjectId, name: "Wren" };
+  const addresses = previews.flatMap((observation): AppAddress[] =>
+    observation.number === undefined
+      ? []
+      : [
+          {
+            key: "preview.sprig.example",
+            host: "preview.sprig.example",
+            url: "https://preview.sprig.example",
+            place: "preview",
+            kind: "preview",
+            mate,
+            part: observation.part,
+            change: {
+              repo: observation.repo,
+              number: observation.number,
+              ...(observation.kind === "work"
+                ? { preview: { kind: "work" } }
+                : observation.version === undefined
+                  ? {}
+                  : { preview: { kind: "version", number: observation.version } }),
+            },
+            answers: "serves",
+            tab: "Preview · Wren",
+            line: ["Preview", title],
+            versionKey: undefined,
+          },
+        ],
+  );
+  if (hasDraft && id !== "B-dropped-draft") {
+    addresses.push({
+      key: "draft.sprig.example",
+      host: "draft.sprig.example",
+      url: "https://draft.sprig.example",
+      place: "draft",
+      kind: "draft",
+      mate,
+      change: { repo: value.change.repo, number: value.change.number },
+      answers: "serves",
+      tab: `Draft #${value.change.number}`,
+      line: ["Draft", title, `#${value.change.number}`, "temporary"],
+      versionKey: undefined,
+    });
+  }
   const kitComments = discussion?.comments ?? [
     said(1, "u-dana", "These colours should match the welcome email.", 8),
     {
@@ -849,7 +881,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
           now={NOW}
           onClose={showingBase ? () => setOpenedBase(undefined) : noop}
-          onOpenDraft={hasDraft ? noop : undefined}
+          onOpenDraft={noop}
           onReadAgain={noop}
           onSelect={noop}
           openFold={
@@ -858,7 +890,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
           previewVersions={preview.map(({ version }) => version)}
           previews={previews}
-          sitesPreviews={sitesPreviews}
+          addresses={addresses}
           versionRuns={
             versionsOpen
               ? {

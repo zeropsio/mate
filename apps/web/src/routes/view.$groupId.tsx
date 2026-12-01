@@ -3,8 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { PreviewWindowPage } from "../components/zerops/previewWindow/PreviewWindowPage";
 import { previewAddressSearch } from "../components/zerops/previewWindow/previewWindow.logic";
 import { useApplicationPlaces } from "../components/zerops/system/useApplicationPlaces";
-import { addressReaders } from "../components/zerops/useConversationAddresses";
-import { useAppAddresses } from "../zerops/useAppAddresses";
+import { useApplicationAddresses } from "../components/zerops/useApplicationAddresses";
 import { resolveDoor } from "./-door";
 import { loadDoorEnvironmentCount } from "./-doorEnvironments";
 
@@ -23,6 +22,6 @@ export const Route = createFileRoute("/view/$groupId")({
 function PreviewRoute() {
   const { groupId } = Route.useParams();
   const application = useApplicationPlaces(groupId);
-  const addresses = useAppAddresses(groupId, application, addressReaders);
+  const addresses = useApplicationAddresses(groupId, application);
   return <PreviewWindowPage groupId={groupId} {...addresses} />;
 }

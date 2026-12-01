@@ -2,7 +2,7 @@
  * The project as a Mate's top-bar track reads it, from the reads the project's pages and the
  * Mate's Code page already hold: its places, its changes and its next release
  * (`useApplicationPlaces`, `pageChanges`), the line drawn for this Mate (`mateLineInput`,
- * `projectLine`), and the Mate's Previews as Sites says them (`useMatePreviews`).
+ * `projectLine`), and Preview addresses from the shared address projection.
  */
 import type { MateTintId } from "@t3tools/shared/brand";
 import { useMemo } from "react";
@@ -12,6 +12,7 @@ import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
 import { lineStage, projectLine } from "../system/projectLine.logic";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
+import { useApplicationAddresses } from "../useApplicationAddresses";
 import { useMatePreviews } from "../useYourAppHas";
 import type { MateWorkTrack } from "./WorkTrack";
 
@@ -26,9 +27,10 @@ export function useMateWorkTrack(
   /** Some of its changes wait on the reader: their beads wear the ring. */
   waits: boolean,
 ): MateWorkTrack {
-  const { places, next, groupFlow, flow, productionActivatedAt } = useApplicationPlaces(
-    mate?.groupId ?? "",
-  );
+  const groupId = mate?.groupId ?? "";
+  const application = useApplicationPlaces(groupId);
+  const { places, next, groupFlow, flow, productionActivatedAt } = application;
+  const { addresses } = useApplicationAddresses(groupId, application);
   const previews = useMatePreviews(mate);
   const projectId = mate?.projectId;
   const tint = mate?.tint;
@@ -65,8 +67,11 @@ export function useMateWorkTrack(
       project: read?.project,
       line: read?.line,
       previews,
+      previewAddresses: addresses.filter(
+        (address) => address.kind === "preview" && address.mate?.projectId === projectId,
+      ),
       onRelease,
     }),
-    [onRelease, previews, read],
+    [addresses, onRelease, previews, projectId, read],
   );
 }

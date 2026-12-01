@@ -15,9 +15,8 @@
  *
  * Pure: no React, no clock.
  */
-import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import { offered, type AppAddress, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
-import { formatShortTimestamp } from "~/timestampFormat";
 import { addressTime } from "../browserSites.logic";
 import type { CardChange, PlaceLine } from "../projects/projectCard.logic";
 import { isPreviewOf, type MatePreview } from "../SidebarProjectSites.logic";
@@ -43,8 +42,10 @@ export type TrackChange = Pick<CardChange, "open" | "where"> & {
 export interface WorkTrackInput<Row extends TrackRow> {
   /** This Mate's open changes, as its pill lists them. */
   readonly rows: ReadonlyArray<Row>;
-  /** The Preview's parts and what runs on them, as Sites reads them. */
+  /** The placement of work on Preview, including parts without an address. */
   readonly previews?: ReadonlyArray<MatePreview> | undefined;
+  /** This Mate's Preview addresses, as the application address rule answers them. */
+  readonly previewAddresses?: ReadonlyArray<AppAddress> | undefined;
   /** It has work that is no draft yet (its pill's inventory): it stands before Draft. */
   readonly notDraftYet: boolean;
   /** The project as its line reads it; `undefined` while its places or changes are unread. */
@@ -116,44 +117,16 @@ type Reached = { readonly word: string; readonly at: number; readonly here: bool
 
 interface PreviewLine {
   readonly key: string;
-  readonly title: string | undefined;
   readonly words: string | undefined;
   readonly address: { readonly host: string; readonly url: string } | undefined;
 }
 
-function previewLine({ key, standing, host, url }: MatePreview): PreviewLine {
-  const clock = (at: string) => formatShortTimestamp(at, "24-hour");
-  let title: string | undefined;
-  let words: ReadonlyArray<string | undefined> = [];
-  switch (standing.kind) {
-    case "version": {
-      const { has } = standing;
-      if (has !== undefined) {
-        title = has.title;
-        words = [
-          `version ${String(has.version)}`,
-          has.at === undefined ? undefined : `accepted ${clock(has.at)}`,
-        ];
-      }
-      break;
-    }
-    case "work":
-      title = standing.title;
-      words = ["built while working", "not accepted"];
-      break;
-    case "birth":
-      words = ["nothing accepted yet"];
-      break;
-    case "unpassed":
-      if (standing.failed)
-        words = ["did not pass", standing.at === undefined ? undefined : clock(standing.at)];
-      break;
-  }
+function previewLine(preview: AppAddress): PreviewLine {
+  const { key, line, host, url } = preview;
   return {
     key,
-    title,
-    words: words.length === 0 ? undefined : words.filter(Boolean).join(" · "),
-    address: host === undefined || url === undefined ? undefined : { host, url },
+    words: line.length < 2 ? undefined : line.slice(1).join(" · "),
+    address: offered(preview) ? { host, url } : undefined,
   };
 }
 
@@ -207,7 +180,7 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
       ...(id === "production"
         ? { activationTime: addressTime(project?.productionActivatedAt) }
         : {}),
-      ...(id === "preview" ? { previews: placed.map(previewLine) } : {}),
+      ...(id === "preview" ? { previews: input.previewAddresses?.map(previewLine) } : {}),
       ...(said === undefined ? {} : { release: said }),
       quiet: empty ? QUIET[id] : undefined,
     };
