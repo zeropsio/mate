@@ -2,9 +2,9 @@
  * A Mate on its project's own page: a compact card in a grid, 64 px tall whatever the Mate says.
  * Its face stands at its left, carrying its state. Its first line is who and when (its name, when
  * it last moved) and, at the line's end, the two doors every place has, worded as on a place's
- * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut at the
- * card's edge, and after it a change of its that waits for review, as words of state and never a
- * button; an automated Mate's, after them, what it spent this month. The whole card opens its
+ * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut where
+ * it meets a change of its that waits for review: a state's label at the line's end, under the
+ * doors, never a button; an automated Mate's, after them, what it spent this month. The whole card opens its
  * conversation: what the Mate asks is answered there and on the Board, so the card carries no
  * answer of its own. Only a verb its container needs (Start) takes a
  * line under its words.
@@ -18,6 +18,7 @@ import { mateDot, mateLineWords, type MateLineStanding } from "@t3tools/client-r
 import { PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
@@ -215,15 +216,18 @@ export function MateCard({
           </MateLine>
         )}
         {stands !== undefined || changes === undefined ? null : (
-          // After its words, whole whatever they hold: the words give way, never the change.
-          <MateLine
-            data-zerops-surface="card-mate-changes"
-            held
-            tone={changes.mine ? "ink" : undefined}
-          >
-            <ChangeGlyph className="relative top-0.5 me-1 inline-block size-3.5" />
-            {changes.says ?? changesWaitLine(changes.count)}
-          </MateLine>
+          // A state's label at the line's end, under the doors: never more of what the Mate says.
+          // Whole whatever the words hold: they give way, never the change. Its 20 px stand in
+          // the line's own 18, so no state of the Mate changes the card's height.
+          <span className="-my-px ms-auto me-0.5 flex flex-none self-center ps-1.5">
+            <Badge
+              data-zerops-surface="card-mate-changes"
+              tone={changes.mine ? "warning" : "neutral"}
+            >
+              <ChangeGlyph />
+              {changes.says ?? changesWaitLine(changes.count)}
+            </Badge>
+          </span>
         )}
         {spent === undefined ? null : (
           <MateLine data-zerops-surface="card-mate-spent" held>
