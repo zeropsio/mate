@@ -357,3 +357,6 @@ next: ZV426
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV+1 — A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.
+- ZV+2 — A classic dev address without an open Draft offers the Mate's working copy with its reported checkout branch.
+- ZV+3 — The Mate's working copy is still an address when no checkout branch has been reported.
