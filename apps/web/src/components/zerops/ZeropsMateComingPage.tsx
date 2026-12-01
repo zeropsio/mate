@@ -1040,9 +1040,10 @@ function ExistingMateComingPage({
                       : linkVoice.surface === "none"
                         ? undefined
                         : (linkVoice.headline ?? linkVoice.text ?? undefined),
+                  // From the source its headline came from: no machine's verdict, no link's line.
                   sentence: projectUnavailable
                     ? recoveryNotice(recovery, named.name)?.secondary
-                    : linkVoice.surface === "none"
+                    : page.reachability === null || linkVoice.surface === "none"
                       ? undefined
                       : linkVoice.secondary,
                   below: (

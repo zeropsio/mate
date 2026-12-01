@@ -479,10 +479,19 @@ const BIRTH_MOMENTS = {
       answered: true,
     },
   },
+  "birth-no-container": {
+    label: "No birth brings it, and its project lists no container",
+    birth: undefined,
+    candidate: NO_CONTAINER,
+    entry: "operates",
+    link: UNLINKED,
+  },
 } satisfies Record<string, BirthMoment>;
 
 type BirthMomentId = keyof typeof BIRTH_MOMENTS;
 const BIRTH_ORDER = Object.keys(BIRTH_MOMENTS) as ReadonlyArray<BirthMomentId>;
+/** The moments a birth plays; the last moment is a Mate no birth brings. */
+const BIRTH_PLAY = BIRTH_ORDER.filter((birth) => birth !== "birth-no-container");
 /** One moment of *Play a birth*: long enough to read, short enough to catch what flashes. */
 const BIRTH_STEP_MS = 1_600;
 
@@ -1705,7 +1714,7 @@ function Harness() {
     window.setTimeout(() => setCurrent("signin"), 2300);
   };
   const playBirth = () =>
-    BIRTH_ORDER.forEach((birth, at) =>
+    BIRTH_PLAY.forEach((birth, at) =>
       window.setTimeout(() => setCurrent(birth), at * BIRTH_STEP_MS),
     );
   return (

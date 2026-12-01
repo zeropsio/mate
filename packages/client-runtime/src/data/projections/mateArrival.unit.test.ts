@@ -163,7 +163,7 @@ it("PJ165: A Mate container left with no deployment past its first build's grace
 });
 
 // witness: packages/client-runtime/src/data/projections/mateArrival.ts | const listedOnly = input.listedOnly === true && input.press === undefined; → const listedOnly = input.listedOnly === true;
-it("PJ+1: A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back", () => {
+it("PJ183: A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back", () => {
   const birth = (progress: SharedBirth["progress"]): SharedBirth => ({
     id: "b",
     appId: "a",

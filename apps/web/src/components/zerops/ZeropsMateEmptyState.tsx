@@ -403,23 +403,33 @@ export function MateEmptyStateView({
     coming !== null &&
     coming.over !== true &&
     (coming.kind === "reaching" || coming.kind === "unreachable");
-  const clauses =
+  // Its headline and the line under it are one state's words: a view's own headline brings its own
+  // sentence or none, never the opening's or the arrival's line under another state's headline.
+  const { clauses, sentence } =
     coming?.headline !== undefined
-      ? [coming.headline]
+      ? {
+          clauses: [coming.headline],
+          sentence: coming.over === true ? "" : (coming.sentence ?? ""),
+        }
       : opening
-        ? [`${named?.name || "The Mate"} is opening the conversation.`]
-        : arrivalHeadlineClauses(mate, kind);
-  const sentence =
-    coming !== null && coming.over !== true && coming.sentence !== undefined
-      ? coming.sentence
-      : opening
-        ? "Picking up where it left off."
-        : arrivalSentence(mate, kind, {
-            addedBy: (standUpFailure === undefined ? addedBy : standUpFailure.addedBy) ?? undefined,
-            ownerName: offer?.ownerName,
-            agentReady,
-            retry: standUpFailure?.state,
-          });
+        ? {
+            clauses: [`${named?.name || "The Mate"} is opening the conversation.`],
+            sentence: coming.sentence ?? "Picking up where it left off.",
+          }
+        : {
+            clauses: arrivalHeadlineClauses(mate, kind),
+            sentence:
+              coming !== null && coming.over !== true && coming.sentence !== undefined
+                ? coming.sentence
+                : arrivalSentence(mate, kind, {
+                    addedBy:
+                      (standUpFailure === undefined ? addedBy : standUpFailure.addedBy) ??
+                      undefined,
+                    ownerName: offer?.ownerName,
+                    agentReady,
+                    retry: standUpFailure?.state,
+                  }),
+          };
   const slot =
     kind === "setup-stopped" && standUpFailure?.retry !== undefined
       ? setupRetrySlot(standUpFailure.state, standUpFailure.retry)

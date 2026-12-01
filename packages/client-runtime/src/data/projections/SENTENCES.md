@@ -1,4 +1,4 @@
-next: PJ183
+next: PJ184
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ1 — An organization whose balance is below zero is out of credit
@@ -159,4 +159,4 @@ next: PJ183
 - PJ179 — Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate
 - PJ181 — A Take ends on its HQ receipt while the Board read is still pending.
 - PJ182 — A task HQ shows outside the queue drops the pending Take even before its receipt arrives.
-- PJ+1 — A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back
+- PJ183 — A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back
