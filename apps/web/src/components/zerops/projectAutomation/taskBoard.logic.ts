@@ -274,6 +274,8 @@ export interface BoardRow {
   readonly waiters: ReadonlyArray<BoardTaskRef>;
   /** Its brief, as its Mate gets it; `null` where HQ answered none. */
   readonly brief: string | null;
+  /** What its Mate said it did once it was done, for everyone; `null`: it said nothing, or not yet. */
+  readonly result: string | null;
   /** What happened to it so far, oldest first (`historyOf`). */
   readonly history: ReadonlyArray<BoardEvent>;
 }
@@ -668,6 +670,7 @@ export function boardOf(
       broken,
       waiters: waiters.get(task.id) ?? [],
       brief: task.brief ?? null,
+      result: task.result ?? null,
       history: historyOf(task, status, holder, holderName, nowMs, context),
     });
   }

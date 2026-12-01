@@ -322,6 +322,28 @@ it("MN150: A task's history says where it came from, who took it or which Mate i
   });
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       result: task.result ?? null, →       result: null,
+it("MN339: A finished task's panel says what its Mate said it did, in the Mate's own closing words; breaks: a task an automated Mate finished leaves everyone on the Board with nothing about what was done", () => {
+  const said = "The leaderboard shows the top ten of the week. I checked it on the Preview.";
+  const { lanes } = boardOf(
+    [
+      task({
+        id: "1",
+        state: "done",
+        mate: sol,
+        source: put,
+        createdAt: "2026-11-27T09:00:00Z",
+        startedAt: "2026-11-27T09:20:00Z",
+        endedAt: "2026-11-27T10:00:00Z",
+        result: said,
+      }),
+    ],
+    NOW,
+    { appId: "shop", viewerId: "u-rhea" },
+  );
+  expect(lanes.done[0]?.result).toBe(said);
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   for (const event of task.history ?? []) { →   for (const event of []) {
 it("MN154: A task's history also says when its needs were met, each question its Mate asked with the question, and each time its putter answered, by who and never what, in order with the rest; breaks: the panel shows an answer without the question it answered, or hides that a held task went in line", () => {
   const { lanes } = boardOf(

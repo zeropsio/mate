@@ -207,7 +207,12 @@ const pr = (number: number) => ({
   pullRequest: { number, url: `https://github.com/${SHOP}/pull/${String(number)}` },
 });
 
-const SORT = ended("38", "Sort plants by light needs", PIM, "merged", 4 * HOUR, 0.31, pr(38));
+const SORT = ended("38", "Sort plants by light needs", PIM, "merged", 4 * HOUR, 0.31, {
+  ...pr(38),
+  // Its Mate's closing words, written for everyone where the task came from.
+  result:
+    "The shop's plant list has a **Light** filter with Low, Medium and Bright, and each plant card names its light. I checked all three on the Preview with the autumn catalogue.",
+});
 
 /**
  * Where each of the shop's merged changes stands in its production, as HQ answers it: the newest

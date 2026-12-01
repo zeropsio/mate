@@ -385,6 +385,12 @@ export const HqAppTask = Schema.Struct({
    * history too (`HQ_BOARD_READ`). An event of a kind this client does not know is `undefined`.
    */
   history: Schema.optionalKey(Schema.Array(KnownTaskEvent)),
+  /**
+   * What its automated Mate said it did: the closing words of its latest done, which the Mate
+   * wrote for everyone where the task came from. `null` while it is not done, and for a task a
+   * person took; absent from an HQ that keeps none.
+   */
+  result: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type HqAppTask = typeof HqAppTask.Type;
 

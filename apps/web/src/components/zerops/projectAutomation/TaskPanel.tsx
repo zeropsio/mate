@@ -1,7 +1,7 @@
 /**
  * A task opened on the Board's page: its head (who has it, wearing its state, and its lane's word
  * in that lane's tone, `laneState`), its title whole, what it waits on the reader for — its Mate's question, answered here
- * where the Board answers it, or a need that broke — then where it came from, who has it, what it
+ * where the Board answers it, or a need that broke — or, done, what its Mate said it did; then where it came from, who has it, what it
  * needs and what waits on it, its change, its brief in full and its history, and at its foot every
  * press the reader may make, their next act in the primary ink. It reads the Board's row and nothing
  * more: nothing here is fetched or kept.
@@ -134,6 +134,11 @@ export function TaskPanel({
             <Text render={<p />} variant="description">
               {row.why}
             </Text>
+          ) : row.result !== null ? (
+            // What its Mate said it did, for everyone: what a reader opens a finished task for.
+            <Part title="Result">
+              <TaskBrief surface={false} text={row.result} />
+            </Part>
           ) : row.broken.length > 0 ? (
             <Card size="sm" tone="attention" variant="wash">
               <Text render={<p />} variant="description">
