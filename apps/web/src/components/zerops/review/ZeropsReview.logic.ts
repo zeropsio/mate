@@ -524,7 +524,7 @@ export type ReviewTryItem =
 /**
  * "Try it"'s row: a *Your app* press for each address the app answers at or, while it answers at
  * none, the line naming it (`APP_ADDRESS_MISSING`) in that press's slot, so it never reads as about
- * *Open draft*; then *Open draft* while the change's draft can open. Every press it holds acts.
+ * *Open the Draft's site*; then *Open the Draft's site* while the change's draft can open. Every press it holds acts.
  */
 export function reviewTryRow(
   builds: ReadonlyArray<{ readonly service: string; readonly url: string }>,
