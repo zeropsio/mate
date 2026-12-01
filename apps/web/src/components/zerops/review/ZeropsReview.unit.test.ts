@@ -13,7 +13,12 @@ import {
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
-import { changeSheetVerdict, reviewLiveRelease } from "./ZeropsChangeReview.logic.ts";
+import {
+  changeSheetVerdict,
+  reviewGithubCheck,
+  reviewGithubRecovery,
+  reviewLiveRelease,
+} from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
   descriptionPicture,
@@ -536,6 +541,27 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
     expect([line?.words.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
     expect(typeof line?.facts === "string" ? line.facts : line?.facts.after).toBe(` · ${expected}`);
   }
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | branch: change.branch, → branch: "main",
+it("RV+2: Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets", () => {
+  const { revision: _draft, ...pending } = mergeWaitsChange("pending");
+  const look = changeReviewLook(pending, undefined);
+  expect(reviewGithubCheck(pending, look)).toEqual({
+    required: true,
+    words: "Running",
+    tone: "busy",
+  });
+  expect(reviewGithubCheck(pending, { ...look, draft: true })).toBeUndefined();
+  const missing = mergeWaitsChange(undefined);
+  expect(reviewGithubCheck(missing, look)?.words).toBe("Waiting for GitHub");
+  const branch = { ...pending, branch: "mate/web-7" };
+  expect(reviewGithubRecovery(branch, "sending-pending", false)).toBeUndefined();
+  expect(reviewGithubRecovery(branch, "sending-pending", true)).toMatchObject({ branch: "main" });
+  expect(reviewGithubRecovery(branch, "sending-diverged", true)).toMatchObject({
+    branch: "mate/web-7",
+    prompt: expect.stringContaining(`change #${pending.number} in ${pending.repo}`),
+  });
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReviewSurface.tsx | {reviewTryRow(builds, draft.kind === "openable").map((item) => → {reviewTryRow(builds, draft.kind !== "openable").map((item) =>

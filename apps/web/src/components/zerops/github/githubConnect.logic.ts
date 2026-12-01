@@ -17,7 +17,7 @@ import type {
 } from "~/zerops/useGitMirrorApps";
 
 import { APP_NAME_MAX, defaultAppName } from "../../settings/automationSettings.logic";
-import { githubName, remoteGithubAppId } from "../gitMirror.logic";
+import { githubName, mirrorDivergedSince, remoteGithubAppId } from "../gitMirror.logic";
 
 /** A repository's name, its `owner/` aside, lowercased: what "named like the code" compares. */
 const nameOf = (fullName: string) => fullName.split("/")[1]?.toLowerCase();
@@ -376,8 +376,7 @@ export function connectProgress(input: {
 }): ConnectStep | "paused" | "done" {
   const remote = input.entry?.remote;
   if (!input.answered || remote == null) return "connect";
-  if ((remote.divergedSince ?? input.entry?.mirror?.divergedSince ?? null) !== null)
-    return "paused";
+  if (mirrorDivergedSince(input.entry) !== undefined) return "paused";
   if (input.syncedAt === null) return "push";
   if (
     remote.via === "app" &&

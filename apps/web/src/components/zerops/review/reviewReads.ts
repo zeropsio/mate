@@ -63,6 +63,7 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
     openChanges: app.openChanges,
     changes: app.changes,
     releases: app.releases,
+    repos: app.repos,
   };
 }
 

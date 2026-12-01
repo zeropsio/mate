@@ -53,8 +53,9 @@ export const remoteSyncedAt = (repo: Pick<RepoListEntry, "mirror">): string | nu
   repo.mirror == null ? undefined : repo.mirror.syncedAt;
 
 /** Since when GitHub's main and Mate's split, as the remote or the mirror's record says it. */
-const divergedSince = (repo: Pick<RepoListEntry, "remote" | "mirror">): string | undefined =>
-  repo.remote?.divergedSince ?? repo.mirror?.divergedSince ?? undefined;
+export const mirrorDivergedSince = (
+  repo: Pick<RepoListEntry, "remote" | "mirror"> | undefined,
+): string | undefined => repo?.remote?.divergedSince ?? repo?.mirror?.divergedSince ?? undefined;
 
 /** A remote's host as a line names it: GitHub, GitLab, else its address's host. */
 export function hostWords(url: string): string {
@@ -143,7 +144,7 @@ export function repoState(
   const destination = remoteDestination(remote.url);
   if (press === "disconnecting")
     return { destination, line: "Disconnecting…", tone: "busy", fix: null };
-  const diverged = divergedSince(repo);
+  const diverged = mirrorDivergedSince(repo);
   if (diverged !== undefined)
     return {
       destination,
@@ -303,4 +304,8 @@ export function parseMirrorSearch(raw: Record<string, unknown>): {
     ...(typeof seen === "string" ? { "connect-seen": seen } : {}),
     ...(raw.github === "requested" || raw.github === "waiting" ? { github: raw.github } : {}),
   };
+}
+/** Reconciliation brings both histories into one change on Mate. */
+export function reconcileMirrorAsk(repo: string): string {
+  return `Bring the two main branches of ${repo} back in step. Open one change in Mate that includes the work from both mains so I can review it. Keep both histories and leave merging to me.`;
 }

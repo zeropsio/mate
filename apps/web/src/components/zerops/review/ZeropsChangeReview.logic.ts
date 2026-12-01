@@ -16,9 +16,58 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { reviewPreviewOf, type PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
-import { notMergedReasonWords } from "@t3tools/client-runtime/zerops/standingTable";
+import {
+  notMergedReasonWords,
+  type StandingPhraseKey,
+} from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { Release } from "@t3tools/shared/hqRelease";
+import { reconcileMirrorAsk } from "../gitMirror.logic";
+
+/** GitHub's aggregate belongs to the published version served by the metadata read. */
+export function reviewGithubCheck(change: HqChange, look: ChangeReviewLook) {
+  if (look.draft) return undefined;
+  const phrase = look.row?.phraseKey;
+  const required = phrase === "github-wait-checks" || phrase === "merge-waits-checks";
+  switch (change.pullRequest?.checks) {
+    case "pending":
+      return { required, words: "Running", tone: "busy" } as const;
+    case "passing":
+      return { required, words: "Passed", tone: "quiet" } as const;
+    case "failing":
+      return { required, words: "Failed", tone: "failed" } as const;
+    case undefined:
+      return required
+        ? ({ required, words: "Waiting for GitHub", tone: "busy" } as const)
+        : undefined;
+  }
+}
+
+export function reviewGithubRecovery(
+  change: Pick<HqChange, "repo" | "number" | "branch">,
+  phrase: StandingPhraseKey | null | undefined,
+  mainPaused: boolean,
+) {
+  switch (phrase) {
+    case "sending-diverged":
+      return {
+        branch: change.branch,
+        label: "bring in the GitHub work",
+        prompt: `Bring the work pushed on GitHub into change #${change.number} in ${change.repo}. Keep the work from both sides in this change, then publish the updated branch for review. Leave merging to me.`,
+      };
+    case "sending-behind":
+    case "sending-pending":
+      return mainPaused
+        ? {
+            branch: "main",
+            label: "bring the mains in step",
+            prompt: reconcileMirrorAsk(change.repo),
+          }
+        : undefined;
+    default:
+      return undefined;
+  }
+}
 
 /** The check and the launch address the same frozen tree in HQ's named repository. */
 export function reviewRunTarget(change: HqChange, version: AcceptedRunVersion | undefined) {
@@ -133,6 +182,7 @@ export function changeSheetVerdict(
     conflictCount,
     delivery,
     mateName,
+    mirrorPaused,
     mayMerge,
     nameOf,
     now,
@@ -149,6 +199,7 @@ export function changeSheetVerdict(
     readonly conflictCount: number;
     readonly delivery?: ChangeReviewDelivery | undefined;
     readonly mateName: string;
+    readonly mirrorPaused?: boolean | undefined;
     readonly mayMerge?: boolean | undefined;
     readonly nameOf: (userId: string) => string | undefined;
     readonly now: number;
@@ -383,15 +434,19 @@ export function changeSheetVerdict(
         title:
           key === "sending-diverged"
             ? "Differs from GitHub"
-            : key === "sending-behind"
-              ? "GitHub has an earlier version"
-              : "On its way to GitHub",
+            : mirrorPaused
+              ? "GitHub connection paused"
+              : key === "sending-behind"
+                ? "GitHub has an earlier version"
+                : "On its way to GitHub",
         body:
           key === "sending-diverged"
             ? "GitHub's branch has work Mate did not put there."
-            : key === "sending-behind" && change.pullRequest !== undefined
-              ? "The PR on GitHub still has the earlier version."
-              : "Mate is putting it on GitHub.",
+            : mirrorPaused
+              ? "The two main branches each have commits the other doesn't. Pushing resumes after a change that holds both histories merges in Mate."
+              : key === "sending-behind" && change.pullRequest !== undefined
+                ? "The PR on GitHub still has the earlier version."
+                : "Mate is putting it on GitHub.",
       });
     case "mergeable": {
       const version = look.version?.number;

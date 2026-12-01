@@ -583,6 +583,7 @@ function pickerFor(dialog: string): GithubConnectPickerViewProps | null {
       return {
         ...PICKER,
         apps: TWO_APPS,
+        recovery: { name: "Nova", ask: nothing },
         entry: {
           ...connected(null),
           mirror: { syncedAt: null, divergedSince: ago(1) },

@@ -17,10 +17,10 @@
  */
 import { Failure } from "~/components/ui/failure";
 import { useAtomValue } from "@effect/atom-react";
-import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
+import { shownHqListNavigationAtom, shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
 import { OperationStopped, type RepoGovernanceRead } from "@t3tools/client-runtime/data";
 import { HqError } from "@t3tools/client-runtime/zerops/hq";
-import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import { repoUrl, type RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { useRouter } from "@tanstack/react-router";
@@ -39,7 +39,9 @@ import { StepNumber } from "~/components/ui/step-number";
 import { Toggle } from "~/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { cn, randomUUID } from "~/lib/utils";
-import { useProjectFlows } from "~/zerops/projectFlows";
+import { useFixMates } from "~/zerops/fixMates";
+import { useHqAddress, useProjectFlows } from "~/zerops/projectFlows";
+import { useAskMate } from "~/zerops/useAskMate";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import {
@@ -56,7 +58,13 @@ import { OutLink } from "../../settings/automationParts";
 import { appOwner } from "../../settings/automationSettings.logic";
 import { KeyField } from "../../settings/ConnectFlow";
 import { PersonAvatar } from "../primitives";
-import { hostWords, mirrorAuthorityLine, mirrorGateLine, remoteSyncedAt } from "../gitMirror.logic";
+import {
+  hostWords,
+  mirrorAuthorityLine,
+  mirrorGateLine,
+  reconcileMirrorAsk,
+  remoteSyncedAt,
+} from "../gitMirror.logic";
 import {
   connectProgress,
   freshNames,
@@ -136,6 +144,11 @@ export function GithubConnectPicker({
   const flow = useProjectFlows(useMemo(() => [project], [project])).flows.get(project);
   const repos = flow?.codeRepos ?? flow?.repos;
   const entry = repos?.find((each) => each.name === repo);
+  const mates = useFixMates({ projectId: project, groupId: project });
+  const people = useAtomValue(shownHqPersonFactsAtom);
+  const recoveryMate = mates.find(({ mateProjectId }) => people[mateProjectId]?.mine === true);
+  const askMate = useAskMate();
+  const hqAddress = useHqAddress();
   const rules = useRepoGovernance(project).of[repo];
   const git = useGitTargetOperations(project);
   const mirror = useGitMirrorApps(true);
@@ -177,6 +190,19 @@ export function GithubConnectPicker({
     );
   return (
     <GithubConnectPickerView
+      recovery={
+        recoveryMate === undefined
+          ? undefined
+          : {
+              name: recoveryMate.name,
+              ask: () =>
+                askMate(recoveryMate.mateProjectId, reconcileMirrorAsk(repo), {
+                  branch: "main",
+                  repositoryUrl: repoUrl(hqAddress, project, repo),
+                  send: true,
+                }),
+            }
+      }
       actions={{
         ...(send === undefined
           ? {}
@@ -372,6 +398,7 @@ interface Sent {
 export interface GithubConnectPickerViewProps {
   readonly project: string;
   readonly projectName: string;
+  readonly recovery?: { readonly name: string; readonly ask: () => void } | undefined;
   readonly repo: string;
   readonly apps: GitMirrorApps;
   /** The code repository's record; `undefined` while it is read. */
@@ -1439,9 +1466,19 @@ function progressStep(
         {sent.app === null ? `Open on ${hostWords(sent.target)}` : "Open on GitHub"}
       </Button>
     );
+    const recover =
+      input.recovery === undefined ? null : (
+        <Button onClick={input.recovery.ask} size={size}>
+          Ask {input.recovery.name} to bring them in step
+        </Button>
+      );
     const done =
       actions.onConnected === undefined ? null : (
-        <Button onClick={actions.onConnected} size={size}>
+        <Button
+          onClick={actions.onConnected}
+          size={size}
+          variant={recover === null ? "primary" : "secondary"}
+        >
           Done
         </Button>
       );
@@ -1456,9 +1493,8 @@ function progressStep(
           <p className="text-title font-medium">{repo} is connected, and the two mains differ</p>
           <Text render={<p />} variant="description">
             <span className="font-mono text-foreground">{shownAs}</span> and {repo} each have
-            commits the other doesn't, so Mate moves neither and overwrites nothing. Ask this
-            project's Mate to bring them back in step: it opens one change that holds both. Merge it
-            in Mate and pushing starts.
+            commits the other doesn't. Pushing resumes after a change that holds both histories
+            merges in Mate.
           </Text>
         </div>
       ),
@@ -1466,10 +1502,12 @@ function progressStep(
         <>
           {open}
           {done}
+          {recover}
         </>
       ),
       card: (
         <>
+          {recover}
           {done}
           {open}
         </>

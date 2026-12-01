@@ -100,6 +100,7 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, versionRunLabel } from "../RunVersionDialog";
+import { mirrorDivergedSince } from "../gitMirror.logic";
 import { draftOpening } from "~/zerops/draftOpening";
 import { panelDraws } from "../watcherPanel.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
@@ -112,6 +113,8 @@ import { ReviewCommits } from "./ReviewCommits";
 import {
   BUILD_PHASE_WORDS,
   changeSheetVerdict,
+  reviewGithubCheck,
+  reviewGithubRecovery,
   reviewRunTarget,
   versionTime,
   type ChangeReviewDelivery,
@@ -168,7 +171,7 @@ function LinkedChangeReview({
   const [version, setVersion] = useState(initialVersion);
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
-  const { read, readAgain, mateTier, openChanges, changes, releases } = useChangeReviewRead(
+  const { read, readAgain, mateTier, openChanges, changes, releases, repos } = useChangeReviewRead(
     link,
     version,
   );
@@ -220,6 +223,10 @@ function LinkedChangeReview({
       openChanges={openChanges}
       operation={operation}
       releases={releases}
+      mirrorPaused={
+        mirrorDivergedSince(repos?.find(({ name }) => name === read.detail.change.repo)) !==
+        undefined
+      }
       target={target}
       version={version}
     />
@@ -238,6 +245,7 @@ function AdmittedChangeReview({
   openChanges,
   operation,
   releases,
+  mirrorPaused,
   target,
   version,
   ...props
@@ -254,6 +262,7 @@ function AdmittedChangeReview({
   readonly onOpenPage: (() => void) | undefined;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
   readonly releases: HqAppDetailRead["releases"];
+  readonly mirrorPaused: boolean;
 }) {
   const { change, review } = detail;
   const look = changeReviewLook(change, version);
@@ -474,6 +483,7 @@ function AdmittedChangeReview({
       hqAddress={hqAddress}
       mateName={mateName}
       mayMerge={offers?.merge}
+      mirrorPaused={mirrorPaused}
       chatWorking={chatWorking}
       modeHintLink={
         showHint ? (
@@ -503,25 +513,28 @@ function AdmittedChangeReview({
           : { ...related, title: displayChangeTitle(related) };
       }}
       onAskMate={
-        !watching &&
+        conversation.write &&
         person?.mine === true &&
         change.mateGone !== true &&
         operations !== null &&
         orgId != null
-          ? (mateProjectId, prompt, subject) =>
+          ? (mateProjectId, prompt, subject, branch = change.branch) =>
               operations.sendBaseRepair(orgId, () =>
                 askMate(mateProjectId, prompt, {
-                  branch: change.branch,
+                  branch,
                   repositoryUrl:
                     hqAddress === undefined
                       ? undefined
                       : repoUrl(hqAddress, subject.appId, subject.repo),
-                  about: {
-                    kind: "change",
-                    repo: subject.repo,
-                    number: subject.number,
-                    ...(look.head === null ? {} : { head: look.head }),
-                  },
+                  about:
+                    branch === "main"
+                      ? undefined
+                      : {
+                          kind: "change",
+                          repo: subject.repo,
+                          number: subject.number,
+                          ...(look.head === null ? {} : { head: look.head }),
+                        },
                   send: true,
                 }),
               )
@@ -1124,6 +1137,7 @@ export interface ChangeReviewViewProps {
   readonly conversationFold?: ReviewFoldState | undefined;
   readonly comments?: ChangeDiscussion | undefined;
   readonly commentable?: boolean | undefined;
+  readonly mirrorPaused?: boolean | undefined;
   readonly pictures?: HqPictureSource | undefined;
   readonly previewLinks?:
     | ReadonlyArray<{ readonly service: string; readonly url: string }>
@@ -1143,7 +1157,12 @@ export interface ChangeReviewViewProps {
   readonly onOpenPage?: (() => void) | undefined;
   /** Returns the refusal if the base repair cannot be handed to the Mate. */
   readonly onAskMate?:
-    | ((mateProjectId: string, prompt: string, link: ChangeLink) => string | undefined)
+    | ((
+        mateProjectId: string,
+        prompt: string,
+        link: ChangeLink,
+        branch?: string,
+      ) => string | undefined)
     | undefined;
   readonly onViewBase?: ((link: ChangeLink, from: HTMLElement) => void) | undefined;
   readonly onPress?: ((action: WriteAction) => void) | undefined;
@@ -1220,6 +1239,12 @@ export function ChangeReviewView({
   const runOffer =
     runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
   const parts = previewBuildParts(change.previewBuild);
+  const githubCheck = reviewGithubCheck(change, look);
+  const checkCount = parts.length + (githubCheck === undefined ? 0 : 1);
+  const githubRecovery =
+    props.onAskMate === undefined
+      ? undefined
+      : reviewGithubRecovery(change, look.row?.phraseKey, props.mirrorPaused === true);
   // A build on its way is what the reader watches: its checks open, once per build. One that
   // failed is said in the head, in full.
   const buildId = change.previewBuild?.id;
@@ -1237,6 +1262,7 @@ export function ChangeReviewView({
     conflictCount: detail.review.conflictPaths.length,
     delivery: props.delivery,
     mateName,
+    mirrorPaused: props.mirrorPaused,
     mayMerge: props.mayMerge,
     nameOf,
     now,
@@ -1390,6 +1416,7 @@ export function ChangeReviewView({
       answers={
         writes.length === 0 &&
         basePresses.length === 0 &&
+        githubRecovery === undefined &&
         refused === undefined &&
         !moved ? undefined : moved ? (
           <Button onClick={props.onReadAgain}>Show the new version</Button>
@@ -1437,6 +1464,24 @@ export function ChangeReviewView({
                 variant="ghost"
               >
                 {actionWords(offeredDrop, change, nameOf, mateName, acceptLabel)}
+              </Button>
+            )}
+            {githubRecovery === undefined ? null : (
+              <Button
+                className="first:ms-auto"
+                disabled={props.operation?.changing === true}
+                onClick={() =>
+                  setBaseRefusal(
+                    props.onAskMate?.(
+                      change.mateProjectId,
+                      githubRecovery.prompt,
+                      { appId: change.appId, repo: change.repo, number: change.number },
+                      githubRecovery.branch,
+                    ),
+                  )
+                }
+              >
+                Ask {mateName} to {githubRecovery.label}
               </Button>
             )}
             {basePresses
@@ -1557,9 +1602,9 @@ export function ChangeReviewView({
           </Text>
         )}
       </ReviewSection>
-      {parts.length === 0 ? null : (
-        <ReviewSection count={String(parts.length)} title="Checks" fold={checks}>
-          <BuildChecks parts={parts} />
+      {checkCount === 0 ? null : (
+        <ReviewSection count={String(checkCount)} title="Checks" fold={checks}>
+          <ReviewChecks parts={parts} github={githubCheck} />
         </ReviewSection>
       )}
       <ReviewCommits
@@ -1734,7 +1779,13 @@ function actionWords(
  * A build's parts, one line each: the part, then how far it got (the steps it reached while it
  * runs, each in the ink of its own state; its one verdict once it ended).
  */
-function BuildChecks({ parts }: { readonly parts: ReadonlyArray<PreviewBuildPart> }) {
+function ReviewChecks({
+  parts,
+  github,
+}: {
+  readonly parts: ReadonlyArray<PreviewBuildPart>;
+  readonly github: ReturnType<typeof reviewGithubCheck>;
+}) {
   return (
     <ul className="grid">
       {parts.map((part) => (
@@ -1753,6 +1804,16 @@ function BuildChecks({ parts }: { readonly parts: ReadonlyArray<PreviewBuildPart
           </Text>
         </li>
       ))}
+      {github === undefined ? null : (
+        <li className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 py-1.5 text-body">
+          <span className="min-w-0 truncate text-foreground">
+            {github.required ? "Required GitHub checks" : "GitHub checks"}
+          </span>
+          <Text variant="remark">
+            <span className={BUILD_LINE_INK[github.tone]}>{github.words}</span>
+          </Text>
+        </li>
+      )}
     </ul>
   );
 }
