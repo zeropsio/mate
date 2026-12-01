@@ -72,6 +72,7 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/components/settings/SettingsPanels.tsx",
   "apps/web/src/components/ui/sidebar.tsx",
   "apps/web/src/components/usage/usagePagePreferences.ts",
+  "apps/web/src/components/zerops/projectAutomation/boardViewPreference.ts",
   "apps/web/src/design/sidebarHarness.tsx",
   "apps/web/src/diffPanelStore.ts",
   "apps/web/src/editorPreferences.ts",
