@@ -552,7 +552,7 @@ it("MN194: An unpassed Preview can show only the failure recorded for the active
   });
   const matched = rows(failed, withVersion(part.appVersionId)).preview;
   expect(matched?.standing).toEqual({ kind: "unpassed", failed: true, at: part.probe.at });
-  expect(matched?.progress?.state).toMatchObject({
+  expect(matched?.progress?.status.build).toMatchObject({
     kind: "failed",
     step: { part: part.part, phase: part.phase },
     reason: part.reason,
@@ -571,7 +571,7 @@ it("MN194: An unpassed Preview can show only the failure recorded for the active
     withVersion("other-active-deploy"),
   ).preview;
   expect(stopped?.standing).toEqual({ kind: "unpassed" });
-  expect(stopped?.progress?.state).toEqual({ kind: "stopped" });
+  expect(stopped?.progress?.status.build).toEqual({ kind: "stopped" });
 });
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | return { standing: { kind: preview?.kind ?? "unknown" } }; → return { standing: { kind: preview?.kind === "unknown" ? "birth" : (preview?.kind ?? "birth") } };
@@ -718,10 +718,12 @@ it("MN217: A work build draws progress while active and reports a failure at the
   const running = rows(L.workBuilding).preview;
   expect(running?.progress).toMatchObject({
     title: L.workBuilding.change.title,
-    state: {
+    status: {
       kind: "building",
-      step: { part: "web", phase: "deploy" },
-      progress: { number: 2, total: 3 },
+      build: {
+        step: { part: "web", phase: "deploy" },
+        progress: { number: 2, total: 3 },
+      },
     },
   });
 
@@ -730,14 +732,14 @@ it("MN217: A work build draws progress while active and reports a failure at the
     ...L.workBuilding,
     change: { ...change, previewBuild: { ...change.previewBuild, state: "queued", steps: [] } },
   }).preview;
-  expect(queued?.progress?.state).toEqual({ kind: "waiting", reason: { kind: "queued" } });
+  expect(queued?.progress?.status.build).toEqual({ kind: "waiting", reason: { kind: "queued" } });
 
   const part = L.workFailed.change.previewBuild.parts[0]!;
   const failed = rows(L.workFailed, {
     activeVersions: new Map([[part.part, { id: part.appVersionId }]]),
   }).preview;
   expect(failed?.standing).toMatchObject({ kind: "unpassed", failed: true });
-  expect(failed?.progress?.state.kind).toBe("failed");
+  expect(failed?.progress?.status.kind).toBe("failed");
   const unrelated = rows(L.workFailed, {
     activeVersions: new Map([[part.part, { id: "another-version" }]]),
   }).preview;

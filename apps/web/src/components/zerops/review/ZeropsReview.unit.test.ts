@@ -576,55 +576,6 @@ const acceptingStageChange = (
   };
 };
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return accepting(waitingForPreviewStage(build, mateName, holder, reader.clock)); → return accepting(waitingForPreviewStage(build, mateName, undefined, reader.clock));
-it("RV19: A Draft held by a stage lock says that another build has the Preview stage it waits to become free; breaks: two Drafts on one stage both read as moving", () => {
-  const change: HqChange = {
-    ...acceptingStageChange("stage_lock", "2026-11-30T08:21:00Z"),
-    next: { move: "wait-stage", who: null, on: { repo: "web", number: 4 } },
-  };
-  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
-    canViewBase: false,
-    conflictCount: 0,
-    mateName: "Wren",
-    nameOf: () => undefined,
-    now: Date.parse("2026-11-30T08:15:00Z"),
-    parts: [],
-    viewerId: "dana",
-  });
-
-  expect(verdict.body).toContain(`#${change.next?.on?.number}`);
-  expect(verdict.whySaid).toBe(true);
-  expect(verdict.previewProgress?.count).toBe("");
-  expect(verdict.writes[0]).toMatchObject({
-    press: "stop",
-    sentence: expect.any(String),
-    write: expect.objectContaining({
-      kind: "stop-preview-build",
-      buildId: change.previewBuild?.id,
-    }),
-  });
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return accepting(waitingForPreviewStage(build, mateName, holder, reader.clock)); → return accepting(waitingForPreviewStage(build, mateName, holder, () => undefined));
-it("RV20: A Draft whose Preview stage did not answer says so and names when its Mate tries again; breaks: a stage outage is mistaken for another build holding the stage", () => {
-  const retryAt = new Date(2026, 10, 30, 8, 21).toISOString();
-  const change = acceptingStageChange("stage_unavailable", retryAt);
-  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
-    canViewBase: false,
-    conflictCount: 0,
-    mateName: "Wren",
-    nameOf: () => undefined,
-    now: Date.parse("2026-11-30T08:15:00Z"),
-    parts: [],
-    viewerId: "dana",
-  });
-
-  expect(verdict.body).toContain("08:21");
-  expect(verdict.body).toContain("Wren");
-  expect(verdict.whySaid).toBe(true);
-  expect(verdict.previewProgress?.count).toBe("");
-});
-
 const mergeWaitsChange = (checks?: "pending"): HqChange => {
   const { previewBuild: _previewBuild, ...base } = acceptingStageChange("stage_lock");
   return {

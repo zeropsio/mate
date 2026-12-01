@@ -16,23 +16,16 @@
  * Pure: no React, no clock.
  */
 import {
-  buildProgress,
   buildWords,
   changeOnStage,
-  mateStandingStrip,
   offered,
-  previewBuildInProgress,
-  previewStageHolder,
-  waitingForPreviewStage,
+  stopPreviewSentence,
   type AppAddress,
-  type BuildState,
   type FlowPullRequest,
   type MateStandingLine,
 } from "@t3tools/client-runtime/zerops";
-import type { HqNavigationChange, HqNavigationJob } from "@t3tools/shared/hqStream";
+import type { HqNavigationJob } from "@t3tools/shared/hqStream";
 
-import { formatShortTimestamp } from "~/timestampFormat";
-import { addressTime } from "../browserSites.logic";
 import type { CardChange, PlaceLine } from "../projects/projectCard.logic";
 import { isPreviewOf, type MateAddressSite } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { NextReleaseView } from "../system/NextRelease.logic";
@@ -53,13 +46,6 @@ export type TrackChange = Pick<CardChange, "open" | "where"> & {
 export interface WorkTrackInput {
   /** This Mate's open changes, as its pill lists them. */
   readonly rows: ReadonlyArray<MateStandingLine>;
-  /** The Preview build evidence from the same HQ read as the standing rows. */
-  readonly previewRead?:
-    | {
-        readonly mateName: string;
-        readonly changes: ReadonlyArray<HqNavigationChange> | undefined;
-      }
-    | undefined;
   /** The Preview's parts and what runs on them, as Sites reads them. */
   readonly previews?:
     | ReadonlyArray<Pick<Extract<MateAddressSite, { kind: "preview" }>, "observation">>
@@ -97,7 +83,7 @@ export interface WorkTrackInput {
 
 type TrackStopPress = {
   readonly verb: "Stop";
-  readonly pin: NonNullable<MateStandingLine["stop"]>;
+  readonly pin: NonNullable<MateStandingLine["status"]["stop"]>;
   readonly consequence: string | undefined;
 };
 
@@ -175,97 +161,28 @@ function previewLine(preview: AppAddress): PreviewLine {
   };
 }
 
-const previewRetry = (mate: string, retryAt: string | undefined): BuildState => ({
-  kind: "waiting",
-  reason:
-    retryAt === undefined
-      ? { kind: "retry", mate }
-      : { kind: "retry", mate, at: formatShortTimestamp(retryAt, "24-hour") },
-});
-
-function previewBuildState(
-  row: MateStandingLine,
-  change: HqNavigationChange,
-  mateName: string,
-): BuildState | undefined {
-  const build = change.previewBuild;
-  const draft = change.standing?.draft;
-  const stageWait = () =>
-    waitingForPreviewStage(
-      build,
-      mateName,
-      previewStageHolder(change.next, change.repo),
-      addressTime,
-    );
-  switch (row.phraseKey) {
-    case "accepting-already-built":
-    case "accepting-building":
-      return previewBuildInProgress(build?.steps);
-    case "accepting-waiting-offline":
-      return { kind: "waiting", reason: { kind: "offline", mate: mateName } };
-    case "accepting-waiting-stage":
-      return stageWait();
-    case "accepting-unavailable":
-      return previewRetry(
-        mateName,
-        draft?.kind === "accepting" && draft.reason === "unavailable"
-          ? draft.retryAt
-          : build?.retryAt,
-      );
-    case "rebuilding":
-      if (build?.wait === "offline")
-        return { kind: "waiting", reason: { kind: "offline", mate: mateName } };
-      if (
-        build?.wait === "stage" ||
-        build?.reason === "stage_unavailable" ||
-        build?.retryAt !== undefined
-      )
-        return stageWait();
-      return build?.state === "building"
-        ? previewBuildInProgress(build.steps)
-        : { kind: "waiting", reason: { kind: "queued" } };
-    case "rule-stopped":
-    case "failed":
-    case "rebuild-failed": {
-      if (row.phraseKey === "rule-stopped" && build?.state !== "failed") return undefined;
-      const part = build?.parts?.find((part) => part.outcome === "failed");
-      const step = part ?? buildProgress(build?.steps).find((step) => step.state === "failed");
-      return {
-        kind: "failed",
-        ...(step === undefined ? {} : { step }),
-        reason: part?.reason ?? build?.reason ?? null,
-        ...(draft?.kind === "failed" && draft.notice === "taken" ? { told: mateName } : {}),
-      };
-    }
-    default:
-      return undefined;
-  }
-}
-
-function previewTrackBuild(
-  row: MateStandingLine,
-  read: WorkTrackInput["previewRead"],
-): TrackBuild | undefined {
-  const change = read?.changes?.find(
-    ({ repo, number }) => repo === row.repository && number === row.number,
-  );
-  if (read === undefined || change === undefined) return undefined;
-  const state = previewBuildState(row, change, read.mateName);
-  if (state === undefined) return undefined;
-  const rebuild = row.phraseKey === "rebuilding" || row.phraseKey === "rebuild-failed";
-  const { line: words, verb } = buildWords({
-    place: "preview",
-    title: rebuild ? (change.acceptedVersion?.title ?? row.title) : row.title,
-    origin: rebuild ? "rebuild" : "accept",
-    state,
-  });
+function previewTrackBuild(row: MateStandingLine): TrackBuild | undefined {
+  const { status } = row;
+  if (status.place !== "preview" || status.build === undefined) return undefined;
+  const { stop } = status;
   const press =
-    verb === "Stop" && row.stop !== undefined
-      ? { verb, pin: row.stop, consequence: mateStandingStrip([row], read.mateName)?.consequence }
-      : verb === "Review"
-        ? { verb }
+    stop !== undefined
+      ? {
+          verb: "Stop" as const,
+          pin: stop,
+          consequence: stopPreviewSentence(
+            "expectedVersion" in stop ? stop.expectedVersion : undefined,
+          ),
+        }
+      : status.press === "Review"
+        ? { verb: status.press }
         : undefined;
-  return { change: row, kind: state.kind === "failed" ? "failed" : "building", words, press };
+  return {
+    change: row,
+    kind: status.kind === "failed" ? "failed" : "building",
+    words: status.sentence,
+    press,
+  };
 }
 
 function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<TrackBuild> {
@@ -298,7 +215,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
   const previewBuilds: TrackBuild[] = [];
   let hasPreviewDraft = false;
   for (const row of rows) {
-    const build = previewTrackBuild(row, input.previewRead);
+    const build = previewTrackBuild(row);
     if (build !== undefined || onPreview(row)) {
       hasPreviewDraft ||= row.kind === "draft";
       if (build === undefined) previews.push(row);

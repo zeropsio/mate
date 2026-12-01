@@ -10,6 +10,7 @@ import {
   changeNextWords,
   changeNoticeWords,
   changeOnStage,
+  changeStatus,
   changeReference,
   changeReviewActions,
   changeStandingWords,
@@ -17,16 +18,13 @@ import {
   newerWorkTitle,
   previewNotYetWords,
   previewPartPhases,
-  previewStageHolder,
   readerMoveWords,
   rebuildPreviewWords,
   reviewAddresses,
   standingWords,
   stopPreviewSentence,
-  waitingForPreviewStage,
   type AcceptedRunVersion,
   type AppAddress,
-  type BuildState,
   type ReleaseStanding,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
@@ -422,28 +420,7 @@ export function changeSheetVerdict(
       whySaid: true,
       previewProgress: reviewPreviewProgress(parts, running, build?.at),
     });
-  const accepting = (state: BuildState, note?: string) => {
-    const { title, detail } = buildWords({
-      place: "preview",
-      origin: "accept",
-      title: look.title,
-      state,
-    });
-    return previewing(
-      title,
-      [detail, note, thenMerges].filter(Boolean).join(" · "),
-      state.kind === "building",
-    );
-  };
-  const retryingPreview = (at: string | undefined) =>
-    accepting({
-      kind: "waiting",
-      reason: {
-        kind: "retry",
-        mate: mateName,
-        ...(at === undefined ? {} : { at: reader.clock(at) }),
-      },
-    });
+  const status = () => changeStatus(change, reader);
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
   // The sheet says where the change stands in the words of the row that opened it.
@@ -490,22 +467,25 @@ export function changeSheetVerdict(
         whySaid: true,
       });
     case "accepting-already-built":
-      return accepting({ kind: "building" }, "Already built · checking that it answers");
     case "accepting-building":
-      return accepting({ kind: "building" });
     case "accepting-waiting-offline":
-      return accepting({ kind: "waiting", reason: { kind: "offline", mate: mateName } });
-    case "accepting-waiting-stage": {
-      const holder = previewStageHolder(change.next, change.repo);
-      return accepting(waitingForPreviewStage(build, mateName, holder, reader.clock));
-    }
-    case "accepting-unavailable":
-      return retryingPreview(
-        change.standing?.draft?.kind === "accepting" &&
-          change.standing.draft.reason === "unavailable"
-          ? change.standing.draft.retryAt
-          : undefined,
+    case "accepting-waiting-stage":
+    case "accepting-unavailable": {
+      const state = status().build;
+      const words =
+        state === undefined
+          ? undefined
+          : buildWords({ place: "preview", origin: "accept", title: look.title, state });
+      const detail =
+        key === "accepting-already-built" && state?.kind === "building"
+          ? "Already built · checking that it answers"
+          : words?.detail;
+      return previewing(
+        words?.title ?? `Putting "${look.title}" on the Preview`,
+        [detail, thenMerges].filter(Boolean).join(" · "),
+        state?.kind === "building",
       );
+    }
     case "failed":
       return sheet({
         title: "Did not pass on the Preview",
@@ -791,16 +771,18 @@ export function changeSheetVerdict(
       });
     case "rebuilding":
     case null: {
-      const row = look.row;
-      // HQ can still send null standing for an in-flight Rebuild until it publishes the kind.
+      const state = status().build;
       if (
-        row !== undefined &&
-        (key === "rebuilding" ||
-          (build?.origin === "rebuild" && (build.state === "building" || build.state === "queued")))
+        (key === "rebuilding" || change.previewBuild?.origin === "rebuild") &&
+        (state?.kind === "building" || state?.kind === "waiting")
       ) {
-        const { title, detail } = wordsOf({ ...row, phraseKey: "rebuilding" });
-        const running = build?.state === "building" && build.wait === undefined;
-        return previewing(title, !running && typeof detail === "string" ? detail : "", running);
+        const { title, detail } = buildWords({
+          place: "preview",
+          origin: "rebuild",
+          title: look.title,
+          state,
+        });
+        return previewing(title, state.kind === "waiting" ? detail : "", state.kind === "building");
       }
       return sheet({ title: readerWords.draftLabel ?? "Change", body: "" });
     }

@@ -5,6 +5,7 @@ import {
   flowStandingLine,
   readerMoveWords,
   type ChangeStandingLine,
+  type ChangeStatus,
   type FlowPullRequest,
   type ReleaseStanding,
   type StandingReader,
@@ -19,7 +20,7 @@ export interface BoardChangeRow {
   readonly who: string;
   /** Its number as its row says it: "#8" in the box, "Draft #8" or "Change #8" in review. */
   readonly numberLabel: string;
-  readonly phraseKey?: ChangeStandingLine["phraseKey"];
+  readonly status?: ChangeStatus;
   readonly words: string | undefined;
   /** HQ names the next move in review. */
   readonly next: string | undefined;
@@ -109,7 +110,7 @@ export function overviewSections(input: {
         pull,
         who,
         numberLabel: asks ? `#${String(pull.number)}` : line.numberLabel,
-        phraseKey: line.phraseKey,
+        status: line.status,
         // The row is the task itself: it says where the change stands, not which task it does.
         words: notice === undefined ? words : [words, notice].filter(Boolean).join(" · "),
         next: asks

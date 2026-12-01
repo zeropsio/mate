@@ -30,11 +30,7 @@ export function useMateWorkTrack(
     | undefined,
   /** Some of its changes wait on the reader: their beads wear the ring. */
   waits: boolean,
-  {
-    changes: previewChanges,
-    hqLive,
-    orgId,
-  }: Pick<ReturnType<typeof useZeropsMateStanding>, "changes" | "hqLive" | "orgId">,
+  { hqLive, orgId }: Pick<ReturnType<typeof useZeropsMateStanding>, "hqLive" | "orgId">,
 ): MateWorkTrack {
   const groupId = mate?.groupId;
   const application = useApplicationPlaces(groupId ?? "");
@@ -43,7 +39,6 @@ export function useMateWorkTrack(
   const projectId = mate?.projectId;
   const previews = projectId === undefined ? undefined : previewSitesByMate.get(projectId);
   const tint = mate?.tint;
-  const mateName = mate?.name;
   const operations = useAccountOperationsOptional();
   const onStop = useMemo<MateWorkTrack["onStop"]>(() => {
     if (groupId === undefined || operations === null || orgId === null || !hqLive) return undefined;
@@ -109,10 +104,9 @@ export function useMateWorkTrack(
       previewAddresses: addresses.filter(
         (address) => address.kind === "preview" && address.mate?.projectId === projectId,
       ),
-      previewRead: mateName === undefined ? undefined : { mateName, changes: previewChanges },
       onStop,
       onRelease,
     }),
-    [addresses, mateName, onRelease, onStop, previewChanges, previews, projectId, read],
+    [addresses, onRelease, onStop, previews, projectId, read],
   );
 }

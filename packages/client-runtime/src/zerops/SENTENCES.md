@@ -1,9 +1,7 @@
 next: ZV476
 
-- ZV413 — Build sentences name the place, carry its progress or reason and give its next action
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
-- ZV416 — A Rebuild keeps the accepted change busy and gives Stop only with HQ's offer and the build's version pin
 - ZV417 — A Rebuild has the same press name and consequence wherever a reader is offered it
 - ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
@@ -328,7 +326,6 @@ next: ZV476
 - ZV396 — A personal credential without a signer opens the normal provider sign-in, while a recorded credential still requires confirmation to replace
 - ZV397 — A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice
 - ZV398 — A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change
-- ZV399 — The composer strip names the Preview stage holder from HQ's next move
 - ZV400 — A failed Preview in the composer strip distinguishes a waiting notice and a taken notice from no notice
 - ZV401 — A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected
 - ZV402 — The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, Review all for several and no head press for a question, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft
@@ -337,7 +334,6 @@ next: ZV476
 - ZV408 — The strip keeps HQ's waiting total and Review all queue while a result card hides its row; breaks: scrolling to a result card subtracts its draft from the strip count
 - ZV409 — The Mate menu counts every draft and change HQ asks the reader to review; breaks: a ready draft hides an accepted change that also waits for them
 - ZV410 — A failed Preview build leaves one chat fact at its recorded time when HQ replays the build.
-- ZV411 — The strip offers Stop for the pinned Preview build and falls back to View without a pin.
 - ZV412 — A single Draft that asks the reader keeps its count above its own strip press
 - ZV432 — Application addresses run from Draft through Production with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
@@ -392,3 +388,11 @@ next: ZV476
 - ZV469 — An absent or unsupported URL offers no address destination.
 - ZV470 — A Draft route to a running classic dev port is offered even without the same published host.
 - ZV471 — A held Draft's published address remains offered while its dev server is still reported as starting.
+- ZV+1 — An accepting Draft's Preview status carries the reported step, its phase count and the Stop pin
+- ZV+2 — A Preview status omits reported part names with one part or several
+- ZV+3 — Offline, a held Preview stage and an unavailable stage retain their different wait reasons
+- ZV+4 — A failed Preview retains the reported phase and refusal and offers Review
+- ZV+5 — A stopped Accept returns to the Draft with no Stop pin
+- ZV+6 — Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move
+- ZV+7 — A merged change reads the build and failure of its matching Stage deploy
+- ZV+8 — A Try reports the accepted version's title, uses different build words and pins Stop to that version

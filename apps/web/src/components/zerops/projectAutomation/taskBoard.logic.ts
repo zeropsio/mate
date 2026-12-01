@@ -1035,23 +1035,6 @@ function stageLine(stage: ChangeStageState["kind"]): LinePart {
   };
 }
 
-function previewBuildLine(phrase: BoardChangeRow["phraseKey"]): LinePart | undefined {
-  switch (phrase) {
-    case "accepting-already-built":
-    case "accepting-building":
-    case "rebuilding":
-      return { text: BUILD_SUMMARY_WORDS.preview.building };
-    case "failed":
-    case "rebuild-failed":
-      return {
-        text: BUILD_SUMMARY_WORDS.preview.failed[phrase === "failed" ? "accept" : "rebuild"],
-        tone: "attention",
-      };
-    default:
-      return undefined;
-  }
-}
-
 /**
  * The line under a task's title, by the lane it stands in. Where it matters, one thing in place of
  * the rest: the reader's write under way or refused, a need that broke, what its Mate asks. Else
@@ -1156,7 +1139,13 @@ export function changeLine(
   stage?: ChangeStageState["kind"],
 ): ReadonlyArray<LinePart> {
   const { who } = change;
-  const build = stage === undefined ? previewBuildLine(change.phraseKey) : stageLine(stage);
+  const status = change.status;
+  const build: LinePart | undefined =
+    stage !== undefined
+      ? stageLine(stage)
+      : status?.build === undefined
+        ? undefined
+        : { text: status.short, ...(status.kind === "failed" ? { tone: "attention" } : {}) };
   if (build !== undefined)
     return [...parts(who, change.numberLabel), build, ...parts(change.move, change.next)];
   if (change.next !== undefined && !change.stuck)

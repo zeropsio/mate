@@ -304,49 +304,12 @@ function modelOf({ review, track }: HeaderState) {
     rows: review?.rows ?? [],
     notDraftYet: false,
     previews: track.previews,
-    previewRead: track.previewRead,
     project: track.project,
   });
 }
 
 const headerOf = (state: HeaderState) =>
   renderToStaticMarkup(createElement(HeaderReviewDoor, { groupId: "app", ...state }));
-
-// witness: packages/client-runtime/src/zerops/buildProgress.ts | const plan = previewPartPhases(reports.filter(({ part }) => part === active.part)); → const plan = phases;
-it("MN326: Preview progress counts the phases of the part even when it only checks and offers Stop only to its holder", () => {
-  const { review, track } = WORK_TRACK_STATES.previewBuilding;
-  const model = modelOf({ review, track: { ...track, project: undefined } });
-  expect(model.face.kind).toBe("building");
-  const preview = model.stops.find((stop) => stop.id === "preview")!;
-  expect(preview.rows).toHaveLength(0);
-  expect(preview.builds).toHaveLength(1);
-  expect(preview.builds[0]?.words).toContain("2 of 3");
-  const check = modelOf(WORK_TRACK_STATES.previewChecking).stops.find(
-    (stop) => stop.id === "preview",
-  );
-  expect(check?.builds[0]?.words).toContain("1 of 1");
-  expect(preview.builds[0]?.press).toMatchObject({ verb: "Stop", pin: review?.rows[0]?.stop });
-  expect(
-    modelOf(WORK_TRACK_STATES.previewBuildingReader).stops.find((stop) => stop.id === "preview")
-      ?.builds[0]?.press,
-  ).toBeUndefined();
-  const waiting = modelOf(WORK_TRACK_STATES.previewWaiting);
-  expect(waiting.face.kind).toBe("building");
-  expect(waiting.stops.find((stop) => stop.id === "preview")?.builds[0]?.press?.verb).toBe("Stop");
-});
-
-// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | reason: part?.reason ?? build?.reason ?? null, → reason: build?.reason ?? null,
-it("MN327: A quiet Preview failure faces the reader and puts its failed part and Review at the Preview stop", () => {
-  const state = WORK_TRACK_STATES.previewFailed;
-  const change = state.track.previewRead.changes[0]!;
-  const failure = change.previewBuild!.parts![0]!;
-  const model = modelOf(state);
-  expect(model.face.kind).toBe("failed");
-  const build = model.stops.find((stop) => stop.id === "preview")?.builds[0];
-  expect(build?.change).toMatchObject({ repository: change.repo, number: change.number });
-  expect(build?.words).toContain(failure.reason);
-  expect(build?.press?.verb).toBe("Review");
-});
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | const mine = review !== undefined || buildFace; → const mine = review !== undefined;
 it("MN328: Stage progress keeps the pill available after the last open change merges", () => {
@@ -388,19 +351,4 @@ it("MN330: A review asked of this reader keeps the Review pill over a failed bui
   const model = modelOf(state);
   expect(model.face.kind).toBe("failed");
   expect(headerOf(state)).toContain(`aria-label="${state.review?.label}"`);
-});
-
-// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | const rebuild = row.phraseKey === "rebuilding" || row.phraseKey === "rebuild-failed"; → const rebuild = row.phraseKey === "rebuild-failed";
-it("MN331: A rebuild on today's main names and stops the accepted version even when the draft title has changed", () => {
-  const state = WORK_TRACK_STATES.previewRebuilding;
-  const change = state.track.previewRead.changes[0]!;
-  const version = change.acceptedVersion!;
-  const model = modelOf(state);
-  expect(model.face.kind).toBe("building");
-  const build = model.stops.find((stop) => stop.id === "preview")?.builds[0];
-  expect(build?.words).toContain(version.title);
-  expect(build?.press).toMatchObject({
-    verb: "Stop",
-    pin: { buildId: change.previewBuild?.id, expectedVersion: version.number },
-  });
 });

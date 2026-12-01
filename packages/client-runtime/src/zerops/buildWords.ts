@@ -82,12 +82,13 @@ function say(title: string, detail = "", verb?: BuildVerb) {
 }
 
 function stepName(step: BuildStep | undefined): string {
-  return step === undefined
-    ? ""
-    : join(step.part, step.phase === undefined ? undefined : BUILD_PHASE_WORDS[step.phase]);
+  return step?.phase === undefined ? "" : BUILD_PHASE_WORDS[step.phase];
 }
 
-function failureWords(step: BuildStep | undefined, reason: string | null | undefined): string {
+export function failureWords(
+  step: BuildStep | undefined,
+  reason: string | null | undefined,
+): string {
   const name = stepName(step);
   if (!reason) return name;
   return name === "" ? reason : `${name}: ${reason}`;
@@ -107,6 +108,57 @@ function previewWaitWords(reason: BuildWait): string {
       return reason.at
         ? `a stage did not answer, ${reason.mate} tries again at ${reason.at}`
         : "a stage did not answer";
+  }
+}
+
+/** A build on a line that already identifies the change. The sheet supplies the part detail. */
+export function shortBuildWords(input: Extract<BuildWordsInput, { place: "preview" | "stage" }>) {
+  const { state } = input;
+  if (input.place === "stage") {
+    switch (input.state.kind) {
+      case "waiting":
+        return "waits for its turn";
+      case "building":
+        return "deploying";
+      case "failed":
+        return join("did not take it", input.state.reason ?? undefined);
+      case "live":
+        return "waits for a release";
+    }
+  }
+  const again = input.origin === "rebuild" ? "again" : undefined;
+  switch (state.kind) {
+    case "waiting":
+      switch (state.reason.kind) {
+        case "queued":
+          return join(again, "waits for its turn");
+        case "offline":
+          return join(again, "waits", `${state.reason.mate} is offline`);
+        case "held":
+          return join(again, `waits for ${state.reason.change ?? "a stage"}`);
+        case "retry":
+          return join(
+            again,
+            "waits",
+            state.reason.at === undefined
+              ? "a stage did not answer"
+              : `tries again at ${state.reason.at}`,
+          );
+      }
+    case "building":
+      return join(
+        again,
+        stepName(state.step) || "building",
+        state.progress === undefined
+          ? undefined
+          : `${state.progress.number} of ${state.progress.total}`,
+      );
+    case "failed":
+      return join("did not pass", failureWords(state.step, state.reason));
+    case "stopped":
+      return again === undefined ? "you stopped it" : "stopped";
+    case "live":
+      return "ready to merge";
   }
 }
 
@@ -180,11 +232,7 @@ export function buildWords(input: BuildWordsInput) {
         case "waiting":
           return say(putting, "waits for its turn", "See progress");
         case "building":
-          return say(
-            putting,
-            join(state.step?.part, buildStepWords({ state: "building" })),
-            "See progress",
-          );
+          return say(putting, buildStepWords({ state: "building" }), "See progress");
         case "live":
           return say(`${title} is on Stage`);
         case "failed":

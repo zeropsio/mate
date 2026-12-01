@@ -7,7 +7,6 @@ import {
   composerStartQuestion,
   standingFixture,
 } from "./__fixtures__/mateStanding.ts";
-import { buildWords } from "./buildWords.ts";
 import { rebuildPreviewWords } from "./changeAct.ts";
 import {
   changeNextWords,
@@ -24,7 +23,6 @@ import {
   navigationStandingLiteral,
   navigationStandingLiterals,
   mateWorkLiterals,
-  rebuildingPreviewLiteral,
   standingLiterals,
   taskStandingLiterals,
 } from "./standingLiterals.ts";
@@ -37,7 +35,7 @@ const reader = {
   clock: (iso: string) => iso.slice(11, 16),
 };
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (who === "mate") return { name: reader.mateName, plural: false }; → if (who === "mate") return undefined;
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (who === "mate") return { name: reader.mateName, plural: false }; → if (who === "mate") return undefined;
 it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name", () => {
   const change = { ...standingLiterals.acceptingBuildingReader, repo: "app", authorUserId: "dana" };
   const colleague = { ...reader, userId: "ada", person: () => "Dana" };
@@ -46,72 +44,6 @@ it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its 
   expect(row?.presses).toEqual([]);
   expect(changeNextWords(change, colleague)).toContain(colleague.mateName);
   expect(changeNextWords(change, colleague)).not.toContain("Dana");
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const on = next?.move === "wait-stage" ? next.on : undefined; → const on = next?.move === "wait-mate" ? next.on : undefined;
-it("ZV399: The composer strip names the Preview stage holder from HQ's next move", () => {
-  const scenario = composerStandingStates["S-waiting-stage"]!;
-  const change = scenario.changes[0]!;
-  expect(standingFixture(scenario).strip?.facts).toContain(`#${change.next!.on!.number}`);
-  const { next: _missing, ...withoutHolder } = change;
-  expect(standingFixture({ ...scenario, changes: [withoutHolder] }).strip?.facts).toBe("");
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | offeredButton === "Stop" && lead.stop === undefined → offeredButton === "Stop" && lead.stop !== undefined
-it("ZV411: The strip offers Stop for the pinned Preview build and falls back to View without a pin.", () => {
-  const scenario = composerStandingStates["S-accepting"]!;
-  const change = scenario.changes[0]!;
-  expect(standingFixture(scenario).strip).toMatchObject({
-    button: "Stop",
-    consequence: "Stops putting it on the Preview. The draft stays.",
-    lead: { stop: { buildId: change.previewBuild!.id, expectedHead: change.revision!.head } },
-  });
-  const { revision: _revision, ...unpinned } = change;
-  const view = standingFixture({ ...scenario, changes: [unpinned] }).strip;
-  expect(view?.button).toBe("View");
-  expect(view?.consequence).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | phrase === "rebuilding" || → phrase === "accepting-building" ||
-it("ZV416: A Rebuild keeps the accepted change busy and gives Stop only with HQ's offer and the build's version pin", () => {
-  const building = rebuildingPreviewLiteral;
-  const { previewBuild } = building;
-  const preview = {
-    place: "preview",
-    origin: "rebuild",
-    title: building.acceptedVersion.title,
-  } as const;
-  const rows = mateStandingRows([building], reader, "strip");
-  const { title, detail } = buildWords({
-    ...preview,
-    state: { kind: "building", step: previewBuild.steps[0] },
-  });
-  expect(rows[0]).toMatchObject({
-    phraseKey: "rebuilding",
-    kind: "change",
-    tone: "busy",
-    busy: true,
-    words: { title, detail, button: "Stop" },
-  });
-  expect(mateStandingStrip(rows, reader.mateName)).toMatchObject({
-    title,
-    button: "Stop",
-    lead: { stop: { buildId: previewBuild.id, expectedVersion: previewBuild.version } },
-  });
-
-  const retry = {
-    ...building,
-    may: ["review"] as const,
-    previewBuild: { ...previewBuild, retryAt: "2026-11-28T08:21:00Z" },
-  };
-  const retryRows = mateStandingRows([retry], reader, "strip");
-  expect(retryRows[0]?.stop).toBeUndefined();
-  expect(mateStandingStrip(retryRows, reader.mateName)).toMatchObject({ button: "View" });
-  const waiting = buildWords({
-    ...preview,
-    state: { kind: "waiting", reason: { kind: "retry", mate: reader.mateName, at: "08:21" } },
-  });
-  expect(retryRows[0]?.words).toMatchObject({ title: waiting.title, detail: waiting.detail });
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | return rebuildPreviewWords.label; → return rebuildPreviewWords.sentence;

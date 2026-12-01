@@ -15,21 +15,26 @@ import {
   type ChangeVersionPin,
   type HqChangeNext,
   type HqChangeNotice,
-  type StopBuildPin,
 } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
-import { buildProgress, waitingForPreviewStage } from "./buildProgress.ts";
 import { blockingHolds, changeReference } from "./baseNote.ts";
-import { BUILD_PHASE_WORDS, buildWords, type BuildState } from "./buildWords.ts";
+import { failureWords } from "./buildWords.ts";
+import {
+  changeNextActor,
+  changeStatus,
+  previewBuildTitle,
+  previewStageHolder,
+  type ChangeStatus,
+  type StandingReader,
+} from "./changeStatus.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
 import {
   askMateLabel,
   askToMergeWords,
   rebuildPreviewWords,
-  stopPreviewBuildPin,
   stopPreviewSentence,
 } from "./changeAct.ts";
 import { waitingHead, type WaitingHead } from "./waitingHead.ts";
@@ -92,6 +97,7 @@ export interface MateStandingLine {
   readonly title: string;
   readonly kind: "draft" | "change";
   readonly phraseKey: StandingPhraseKey;
+  readonly status: ChangeStatus;
   /**
    * Where it stands in a few words, as a row says it after the change's number: whom it asks, whose
    * draft it is, else its short state; `undefined` where HQ says nothing more than its title.
@@ -107,24 +113,12 @@ export interface MateStandingLine {
   readonly busy: boolean;
   readonly button: RowButton;
   readonly github?: GitHubLink;
-  readonly stop?: StopBuildPin;
   readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
   readonly waitingVersion?: number;
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
   /** What the reader does next on it (`readerMove`), in their words: "Accept". */
   readonly move?: string;
   readonly words: StandingWords;
-}
-
-export interface StandingReader {
-  readonly mateName: string;
-  readonly userId?: string | undefined;
-  readonly person: (userId: string) => string | undefined;
-  readonly clock: (iso: string) => string;
-  readonly relatedChange?: (
-    repo: string,
-    number: number,
-  ) => Pick<ChangeStandingFacts, "title" | "authorUserId"> | undefined;
 }
 
 type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
@@ -137,6 +131,7 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "authorUserId"
       | "pullRequest"
       | "previewBuild"
+      | "revision"
       | "conflictPaths"
       | "asked"
       | "mergeCandidates"
@@ -161,6 +156,7 @@ export interface ChangeStandingLine extends StandingRow {
   readonly number: number;
   readonly numberLabel: string;
   readonly title: string;
+  readonly status: ChangeStatus;
   readonly draftLabel: "Draft" | undefined;
   readonly words?: string | undefined;
   /** Where it stands alone, without how it came to be: a row that is the task itself says this. */
@@ -177,34 +173,13 @@ const unnamedReader: StandingReader = {
   clock: (iso) => iso,
 };
 
-const PEOPLE = new Intl.ListFormat("en", { type: "disjunction" });
 type NextReader = Pick<StandingReader, "mateName" | "userId" | "person">;
-
-/** Resolve only the actor HQ names for this move. */
-export function changeNextActor(next: HqChangeNext | null | undefined, reader: NextReader) {
-  const who = next?.who;
-  if (who == null) return undefined;
-  if (who === "mate") return { name: reader.mateName, plural: false };
-  if (who === "mergers") return { name: "a merger", plural: false };
-  if (who.length === 0) return undefined;
-  const names = who.map((id) =>
-    id === reader.userId ? "you" : (reader.person(id) ?? "a teammate"),
-  );
-  return { name: PEOPLE.format(names), plural: names.length > 1 || names[0] === "you" };
-}
 
 export function newerWorkTitle(next: HqChangeNext | null | undefined, reader: NextReader) {
   const actor = changeNextActor(next, reader);
   return actor === undefined
     ? "There is newer work"
     : `${capital(actor.name)} ${actor.plural ? "have" : "has"} newer work`;
-}
-
-/** The change reference HQ resolved from the build holding the Preview stage. */
-export function previewStageHolder(next: HqChangeNext | null | undefined, repo: string) {
-  const on = next?.move === "wait-stage" ? next.on : undefined;
-  if (on === undefined) return undefined;
-  return on.repo === repo ? `#${on.number}` : `${on.repo} #${on.number}`;
 }
 
 const canRebuild = `can ${rebuildPreviewWords.label.toLowerCase()}`;
@@ -373,7 +348,11 @@ export function changeStandingLine(
 ): ChangeStandingLine | undefined {
   const row = standingRow(change);
   if (row === undefined) return undefined;
-  const title = displayChangeTitle(change);
+  const status = changeStatus(change, reader);
+  const title =
+    status.place === "preview" && status.build !== undefined
+      ? previewBuildTitle(change)
+      : displayChangeTitle(change);
   const github = change.pullRequest;
   const readerWords = changeStandingWords(change, row, reader);
   const words =
@@ -384,6 +363,7 @@ export function changeStandingLine(
           readerWords,
           github: github !== undefined && isBrowsableUrl(github.url) ? github : undefined,
           row,
+          status,
         });
   const said =
     row.phraseKey === "unknown"
@@ -397,6 +377,7 @@ export function changeStandingLine(
     number: change.number,
     numberLabel: changeNumberLabel(change.number, row),
     title,
+    status,
     draftLabel: readerWords.draftLabel,
     words: said,
     state: words?.state ?? said,
@@ -428,22 +409,16 @@ export function mateStandingRows(
     const asks = row.tone === "asks";
     const github = change.pullRequest;
     const link = github !== undefined && isBrowsableUrl(github.url) ? github : undefined;
-    const revision = change.revision;
-    const stop =
-      presses.includes("stop") && change.previewBuild?.origin !== "work"
-        ? stopPreviewBuildPin(
-            change.previewBuild,
-            revision?.head == null
-              ? undefined
-              : { expectedHead: revision.head, expectedText: revision.text },
-          )
-        : undefined;
+    const status = changeStatus(change, reader);
     const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
     const readerWords = changeStandingWords(change, row, reader);
     const words = working
       ? standingWords(change, { reader, crewmates: crewmates ?? [] })
-      : standingWords(change, { reader, readerWords, github: link, row, surface });
-    const title = displayChangeTitle(change);
+      : standingWords(change, { reader, readerWords, github: link, row, surface, status });
+    const title =
+      status.place === "preview" && status.build !== undefined
+        ? previewBuildTitle(change)
+        : displayChangeTitle(change);
     const titleOf = (number: number) =>
       reader.relatedChange?.(change.repo, number)?.title ??
       changes.find((other) => other.repo === change.repo && other.number === number)?.title;
@@ -463,6 +438,7 @@ export function mateStandingRows(
       title,
       kind,
       phraseKey,
+      status,
       state,
       origin: words.origin ?? "",
       // A fact that only repeats the state is not said twice.
@@ -472,7 +448,6 @@ export function mateStandingRows(
       busy: crewmates !== undefined || inked === "busy" || phraseKey.startsWith("sending-"),
       button: standingButton(row, words),
       ...(link === undefined ? {} : { github: link }),
-      ...(stop === undefined ? {} : { stop }),
       ...(presses.includes("ask-mate") && change.acceptedVersion !== undefined
         ? {
             askMate: {
@@ -603,12 +578,6 @@ export function mateStartingFrom(
 
 export type MateStartingFrom = NonNullable<ReturnType<typeof mateStartingFrom>>;
 
-function previewHealthFailed(build: ChangeStandingFacts["previewBuild"]): boolean {
-  return (
-    build?.parts?.some((part) => part.outcome === "failed" && part.phase === "health") === true
-  );
-}
-
 /** Why a change was not merged, as a row's fact: the review's sentence in the line's own case. */
 function notMergedFact(phrase: StandingPhraseKey) {
   const words = notMergedReasonWords(phrase)?.replace(/\.$/, "") ?? "";
@@ -637,13 +606,17 @@ export function mateStandingStrip(
   const heading = waitingHead(rows, mateName);
   if (visible.length === 1 && asking.length <= Number(lead.asks)) {
     const { button, askToMerge } = lead.words;
-    const { askMate, facts } = lead;
+    const {
+      askMate,
+      facts,
+      status: { stop },
+    } = lead;
     const viewBase = askMate === undefined ? lead.viewBase : undefined;
     const offeredButton = viewBase !== undefined ? "View" : button;
     const resolvedButton =
       offeredButton === null
         ? undefined
-        : offeredButton === "Stop" && lead.stop === undefined
+        : offeredButton === "Stop" && stop === undefined
           ? "View"
           : offeredButton === "Not now" && lead.waitingVersion === undefined
             ? lead.button
@@ -657,10 +630,8 @@ export function mateStandingStrip(
       facts,
       button: askMate === undefined ? resolvedButton : "Review",
       consequence:
-        resolvedButton === "Stop" && lead.stop !== undefined
-          ? stopPreviewSentence(
-              "expectedVersion" in lead.stop ? lead.stop.expectedVersion : undefined,
-            )
+        resolvedButton === "Stop" && stop !== undefined
+          ? stopPreviewSentence("expectedVersion" in stop ? stop.expectedVersion : undefined)
           : resolvedButton === askToMerge?.label
             ? askToMerge?.consequence
             : undefined,
@@ -688,31 +659,6 @@ export function mateStandingStrip(
   };
 }
 
-function buildFailure(change: Pick<ChangeStandingFacts, "previewBuild">): string {
-  const part = change.previewBuild?.parts?.find((result) => result.outcome === "failed");
-  if (part === undefined) return "";
-  return part.phase === undefined
-    ? part.part
-    : `${part.part} · ${BUILD_PHASE_WORDS[part.phase].toLowerCase()} failed`;
-}
-
-function rebuildingState(change: ChangeStandingFacts, reader: StandingReader): BuildState {
-  const build = change.previewBuild;
-  if (build?.wait === "offline")
-    return { kind: "waiting", reason: { kind: "offline", mate: reader.mateName } };
-  if (
-    build?.wait === "stage" ||
-    build?.reason === "stage_unavailable" ||
-    build?.retryAt !== undefined
-  ) {
-    const holder = previewStageHolder(change.next, change.repo);
-    return waitingForPreviewStage(build, reader.mateName, holder, reader.clock);
-  }
-  if (build?.state !== "building") return { kind: "waiting", reason: { kind: "queued" } };
-  const step = buildProgress(build.steps).find((step) => step.state === "started");
-  return step === undefined ? { kind: "building" } : { kind: "building", step };
-}
-
 export function standingWords(
   change: ChangeStandingFacts,
   context:
@@ -723,6 +669,7 @@ export function standingWords(
         readonly github: GitHubLink | undefined;
         readonly row: StandingRow;
         readonly surface?: "pill" | "strip";
+        readonly status?: ChangeStatus;
       },
 ): StandingWords {
   const changeTitle = displayChangeTitle(change);
@@ -818,74 +765,36 @@ export function standingWords(
         facts: "",
       };
     case "accepting-already-built":
-      return {
-        ...accepting,
-        detail: "Already built · checking that it answers",
-        facts: "already built · checking that it answers",
-        button: "Stop",
-      };
-    case "accepting-building": {
-      const active = buildProgress(change.previewBuild?.steps).find(
-        (step) => step.state === "started",
-      );
-      const detail =
-        active === undefined ? "" : `${active.part} · ${BUILD_PHASE_WORDS[active.phase]}`;
-      const facts =
-        active === undefined
-          ? ""
-          : `${active.part} · ${BUILD_PHASE_WORDS[active.phase].toLowerCase()}`;
-      return { ...accepting, detail, facts, button: "Stop" };
-    }
+    case "accepting-building":
     case "accepting-waiting-offline":
+    case "accepting-waiting-stage":
+    case "accepting-unavailable": {
+      const { short } = context.status ?? changeStatus(change, reader);
       return {
         ...accepting,
-        detail: `${mateName} is offline`,
-        summary: `${mateName} is offline`,
-        button: "Stop",
-      };
-    case "accepting-waiting-stage": {
-      const holder = previewStageHolder(change.next, change.repo);
-      const facts = holder === undefined ? "" : `Waiting for ${holder} on the Preview stage`;
-      return {
-        ...accepting,
-        detail: facts || `Waiting for a stage on ${mateName}`,
-        summary: "waits for a stage",
-        facts,
+        detail: short,
+        facts: short,
         button: "Stop",
       };
     }
     case "rebuilding": {
-      const { title, detail, verb } = buildWords({
-        place: "preview",
-        origin: "rebuild",
-        title: change.acceptedVersion?.title ?? changeTitle,
-        state: rebuildingState(change, reader),
-      });
-      return { title, detail, button: verb === "Stop" && presses.includes("stop") ? verb : "View" };
+      const { sentence, press } = context.status ?? changeStatus(change, reader);
+      return { title: sentence, detail: "", button: press === "Stop" ? press : "View" };
     }
-    case "accepting-unavailable": {
-      const standing = change.standing?.draft;
-      const time =
-        standing?.kind === "accepting" && standing.reason === "unavailable"
-          ? reader.clock(standing.retryAt)
-          : "";
+    case "failed":
+    case "rebuild-failed": {
+      const { build } = context.status ?? changeStatus(change, reader);
+      const failed = build?.kind === "failed" ? build : undefined;
+      const failure = failureWords(failed?.step, failed?.reason);
+      const health = failed?.step?.phase === "health" && phrase === "failed";
+      const summary =
+        phrase === "failed" ? "did not pass on the Preview" : "did not pass on the current main";
       return {
-        ...accepting,
-        detail: `A stage did not answer.${time === "" ? "" : ` ${mateName} tries again at ${time}.`}`,
-        summary: "a stage did not answer",
-        facts: time === "" ? "" : `${mateName} tries again at ${time}`,
-        button: "Stop",
-      };
-    }
-    case "failed": {
-      const failure = buildFailure(change);
-      const health = previewHealthFailed(change.previewBuild);
-      return {
-        title: `${label} did not pass on the Preview`,
+        title: `${label} ${summary}`,
         detail: [failure, notice ?? (health ? `Tell ${mateName} what to change` : "")]
           .filter(Boolean)
           .join(" · "),
-        summary: "did not pass on the Preview",
+        summary,
       };
     }
     case "rule-stopped":
@@ -1102,12 +1011,6 @@ export function standingWords(
       const words = previewNotYetWords(mateName, readerWords.accept);
       return { ...words, summary: words.title, facts: "", listDetail: words.detail };
     }
-    case "rebuild-failed":
-      return {
-        title: `${label} did not pass on the current main`,
-        detail: [buildFailure(change), notice].filter(Boolean).join(" · "),
-        summary: "did not pass on the current main",
-      };
     case "newer-work": {
       const time =
         change.acceptedVersion === undefined ? "" : reader.clock(change.acceptedVersion.acceptedAt);

@@ -144,6 +144,14 @@ export {
 } from "./changeLinks.ts";
 export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
 export {
+  changeStatus,
+  CHANGE_PLACE_WORDS,
+  changeNextActor,
+  previewBuildTitle,
+  type ChangeStatus,
+  type StandingReader,
+} from "./changeStatus.ts";
+export {
   zeropsAccountDisplay,
   zeropsInitials,
   type ZeropsAccountDisplay,
@@ -158,7 +166,6 @@ export {
 export {
   ASK_TO_MERGE,
   changeLineTone,
-  changeNextActor,
   changeNextWords,
   readerMoveWords,
   changeNoticeWords,
@@ -173,11 +180,9 @@ export {
   mateStartingFrom,
   newerWorkTitle,
   previewNotYetWords,
-  previewStageHolder,
   standingWords,
   startCandidateStanding,
   type ChangeStandingLine,
-  type StandingReader,
   type MateStandingLine,
   type MateStandingStrip,
   type MateStartQuestion,

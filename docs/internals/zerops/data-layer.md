@@ -172,6 +172,9 @@ move waits on each reader (`asks`). HQ names the actor and any change holding th
 One client table maps standing to a phrase key and tone and keeps the presses in HQ's order.
 Surfaces supply the wording and resolve the names HQ supplies. HQ also owns whether a Mate
 notice is waiting or taken. The notice comes from standing and a new Ask comes from `may`.
+`changeStatus` owns a change's current place and build status. It carries the reported phase,
+progress, wait or failure reason and the pinned Stop offer to each surface. A merged change
+reads the matching Stage deploy through `changeOnStage`.
 
 A conversation's code folder is its leased checkout, then its worktree, then its workspace, as
 `conversationCodeFolder` in `packages/client-runtime/src/zerops/gitTab.ts` decides.

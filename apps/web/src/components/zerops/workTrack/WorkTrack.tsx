@@ -38,7 +38,7 @@ import type {
 type OpenTrackChange = (change: TrackChangeKey, from: HTMLElement) => void;
 type StopTrackBuild = (
   change: TrackChangeKey,
-  pin: NonNullable<MateStandingLine["stop"]>,
+  pin: NonNullable<MateStandingLine["status"]["stop"]>,
 ) => Promise<void>;
 
 /** The project as the track reads it, and the doors its popover offers (`useMateWorkTrack`). */
@@ -49,7 +49,6 @@ export interface MateWorkTrack {
   readonly line: ProjectLineView | undefined;
   readonly previews?: WorkTrackInput["previews"];
   readonly previewAddresses?: WorkTrackInput["previewAddresses"];
-  readonly previewRead?: WorkTrackInput["previewRead"];
   readonly onStop?: StopTrackBuild | undefined;
   /** Opens the release's review. */
   readonly onRelease: ((from: HTMLElement) => void) | undefined;

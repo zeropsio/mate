@@ -44,7 +44,9 @@ export function previewBuildInProgress(
   steps: ReportedSteps,
 ): Extract<BuildState, { kind: "building" }> {
   const reports = buildProgress(steps);
-  const active = reports.find(({ state }) => state === "started");
+  const active =
+    reports.find(({ state }) => state === "started") ??
+    reports.findLast(({ state }) => state !== "queued");
   if (active === undefined) return { kind: "building" };
   const plan = previewPartPhases(reports.filter(({ part }) => part === active.part));
   const step = { part: active.part, phase: active.phase };

@@ -22,7 +22,6 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
  */
 import {
   addressOpenTarget,
-  buildWords,
   offered,
   readsAddressCopies,
   versionRunsOf,
@@ -1556,8 +1555,8 @@ function SitesPreviewDetails({
         </div>
       ) : null}
       {progress === undefined ? null : (
-        <Text render={<p />} variant={progress.state.kind === "failed" ? "error" : "meta"}>
-          {buildWords(progress).line}
+        <Text render={<p />} variant={progress.status.kind === "failed" ? "error" : "meta"}>
+          {progress.status.sentence}
         </Text>
       )}
     </div>

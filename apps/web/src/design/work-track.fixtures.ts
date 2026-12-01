@@ -256,7 +256,7 @@ const THREE_DRAFTS = rows("threeDrafts");
 const MANY = rows("many");
 
 function previewBuildTrack(change: HqNavigationChange, asks?: string) {
-  const { rows, mateName } = standingFixture({ label: change.title, changes: [change] });
+  const { rows } = standingFixture({ label: change.title, changes: [change] });
   const accepted = change.acceptedVersion;
   const failed = change.previewBuild?.state === "failed";
   const previewFacts =
@@ -279,7 +279,6 @@ function previewBuildTrack(change: HqNavigationChange, asks?: string) {
         ...previewFacts,
         line: lineOf({ stage: true, work: [bead(change.number, change.title)] }),
       }),
-      previewRead: { mateName, changes: [change] },
       onStop: () => Promise.resolve(),
     },
   };

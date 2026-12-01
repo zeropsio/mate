@@ -16,24 +16,21 @@ import {
   addressMatesInOrder,
   addressPlaces,
   appAddresses,
-  buildProgress,
   buildWords,
   changeOnStage,
+  changeStatus,
+  type ChangeStatus,
   comingLine,
   displayChangeTitle,
   mateAddressSites,
   offered,
-  previewBuildInProgress,
-  previewStageHolder,
-  waitingForPreviewStage,
+  previewBuildTitle,
   acceptedVersionOfRun,
   runVersionOffer,
   runVersionSite,
   type AppAddress,
   type AppAddressesInput,
   type AppPlaceVersion,
-  type BuildState,
-  type BuildWordsInput,
   type MateAddressFacts,
   type MateAddressSite,
 } from "@t3tools/client-runtime/zerops";
@@ -291,7 +288,7 @@ export interface SitesLink {
 }
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
-type PreviewProgress = Extract<BuildWordsInput, { place: "preview" }>;
+type PreviewProgress = { readonly title: string; readonly status: ChangeStatus };
 type PreviewSite = Extract<MateAddressSite, { kind: "preview" }>;
 type SitesPreview = PreviewSite["standing"] & { readonly note?: string };
 
@@ -423,56 +420,12 @@ function previewProgress(
     change.previewBuild?.id === build.id;
   const change = read?.changes?.find(ownsBuild) ?? read?.history?.find(ownsBuild);
   if (change === undefined) return undefined;
-  const state = previewProgressState(build, change, mate);
-  if (state === undefined) return undefined;
-  const version = change.acceptedVersion;
-  return {
-    place: "preview",
-    origin: build.origin === "rebuild" ? "rebuild" : "accept",
-    title:
-      build.origin === "rebuild" && version !== undefined && version.number === build.version
-        ? version.title
-        : displayChangeTitle(change),
-    state,
-  };
-}
-
-function previewProgressState(
-  build: PreviewBuild,
-  change: Pick<HqChange, "next" | "standing">,
-  mate: string,
-): BuildState | undefined {
-  if (build.state === "queued" || build.state === "building") {
-    if (build.wait === "offline") return { kind: "waiting", reason: { kind: "offline", mate } };
-    if (
-      build.wait === "stage" ||
-      build.reason === "stage_unavailable" ||
-      build.retryAt !== undefined
-    ) {
-      const holder = previewStageHolder(change.next, build.repo);
-      return waitingForPreviewStage(build, mate, holder, addressTime);
-    }
-    if (build.state === "queued") return { kind: "waiting", reason: { kind: "queued" } };
-    return previewBuildInProgress(build.steps);
-  }
-  if (build.state === "failed") {
-    const result = build.parts?.find(({ outcome }) => outcome === "failed");
-    const step = result ?? buildProgress(build.steps).find(({ state }) => state === "failed");
-    const reason = result?.reason ?? build.reason;
-    const draft = change.standing?.draft;
-    return {
-      kind: "failed",
-      ...(step === undefined
-        ? {}
-        : {
-            step: { part: step.part, ...(step.phase === undefined ? {} : { phase: step.phase }) },
-          }),
-      ...(reason === undefined ? {} : { reason }),
-      ...(draft?.kind === "failed" && draft.notice === "taken" ? { told: mate } : {}),
-    };
-  }
-  if (build.state === "stopped") return { kind: "stopped" };
-  return undefined;
+  const status = changeStatus(change, {
+    mateName: mate,
+    person: () => undefined,
+    clock: (at) => addressTime(at) ?? at,
+  });
+  return status.build === undefined ? undefined : { title: previewBuildTitle(change), status };
 }
 
 function previewStanding(standing: SitesPreview, read: YourAppRead | undefined): SitesPreview {

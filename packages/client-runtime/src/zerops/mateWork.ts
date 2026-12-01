@@ -2,7 +2,8 @@ import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 import { inventoryCopyAddress, isUnattachedWork } from "./addressCopies.ts";
 import type { AppAddress } from "./appAddresses.ts";
-import { mateStandingRows, type MateStandingLine, type StandingReader } from "./mateNextStep.ts";
+import type { StandingReader } from "./changeStatus.ts";
+import { mateStandingRows, type MateStandingLine } from "./mateNextStep.ts";
 import { displayChangeTitle, type MateFlowChange } from "./projectFlow.ts";
 
 type WorkLine = HqMateWork["lines"][number];

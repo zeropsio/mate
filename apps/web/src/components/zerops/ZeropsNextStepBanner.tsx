@@ -361,7 +361,7 @@ export function ZeropsNextStepStrip({
           )}
           {button === "Stop" ? (
             <StandingPressButton
-              key={lead.stop?.buildId}
+              key={lead.status.stop?.buildId}
               label="Stop"
               send={onStop === undefined ? undefined : () => onStop(lead)}
             />
@@ -628,7 +628,7 @@ export function useZeropsNextStepStrip(
               changeCardId({ groupId, repository: row.repository, number: row.number }),
             ) ||
             row.busy ||
-            row.stop !== undefined ||
+            row.status.stop !== undefined ||
             row.askMate !== undefined,
         );
   if (mate !== undefined) {
@@ -775,9 +775,9 @@ export function useZeropsNextStepStrip(
         operations === null || orgId === null || !hqLive
           ? undefined
           : async (row) => {
-              if (row.stop === undefined) return;
+              if (row.status.stop === undefined) return;
               await sendPress(
-                { kind: "stop-preview-build", link: link(row), ...row.stop },
+                { kind: "stop-preview-build", link: link(row), ...row.status.stop },
                 "Could not stop",
                 stopRefusals,
               );

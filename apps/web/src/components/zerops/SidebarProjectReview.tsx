@@ -260,7 +260,6 @@ export function HeaderReviewDoor({
     notDraftYet: review?.inventory !== undefined,
     previewAddresses: track?.previewAddresses,
     previews: track?.previews,
-    previewRead: track?.previewRead,
     project: track?.project,
   });
   const asks = review !== undefined && !review.quiet;
