@@ -67,6 +67,7 @@ type AddressSite = {
 );
 
 type AddressTime = (at: string | undefined, prefix?: string) => string | undefined;
+type DraftAddressVersion = Omit<Extract<AddressVersion, { role: "draft" }>, "role">;
 
 export interface AppAddressesInput {
   readonly places: ReadonlyArray<AddressStop>;
@@ -86,6 +87,23 @@ export interface AppAddressesInput {
   readonly addressTime: AddressTime;
 }
 
+function draftVersionParts(
+  { title, number }: DraftAddressVersion,
+  pooled: boolean,
+): ReadonlyArray<string | undefined> {
+  return [title, number === undefined ? undefined : `#${number}`, pooled ? "temporary" : undefined];
+}
+
+const hasWord = (word: string | undefined): word is string => word !== undefined && word !== "";
+
+/** A Draft's identity is also used while its pane waits for the on-demand address. */
+export function draftAddressLine(
+  version: DraftAddressVersion,
+  pooled: boolean,
+): ReadonlyArray<string> {
+  return [addressRoleTitle.draft, ...draftVersionParts(version, pooled)].filter(hasWord);
+}
+
 /** The title has a reserved position so a surface can render it separately. */
 export function addressVersionParts(
   version: AddressVersion,
@@ -93,11 +111,7 @@ export function addressVersionParts(
 ): ReadonlyArray<string | undefined> {
   switch (version.role) {
     case "draft":
-      return [
-        version.title,
-        version.number === undefined ? undefined : `#${version.number}`,
-        "temporary",
-      ];
+      return draftVersionParts(version, true);
     case "preview": {
       const { standing } = version;
       switch (standing.kind) {
@@ -129,8 +143,9 @@ export function addressVersionParts(
 }
 
 function versionLine(version: AddressVersion, addressTime: AddressTime): ReadonlyArray<string> {
+  if (version.role === "draft") return draftAddressLine(version, true);
   return [addressRoleTitle[version.role], ...addressVersionParts(version, addressTime)].filter(
-    (word): word is string => word !== undefined && word !== "",
+    hasWord,
   );
 }
 
