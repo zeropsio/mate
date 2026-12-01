@@ -560,6 +560,10 @@
       "types": "./src/zerops/__fixtures__/mateStanding.ts",
       "default": "./src/zerops/__fixtures__/mateStanding.ts"
     },
+    "./zerops/__fixtures__/addressFacts": {
+      "types": "./src/zerops/__fixtures__/addressFacts.ts",
+      "default": "./src/zerops/__fixtures__/addressFacts.ts"
+    },
     "./zerops/__fixtures__/changeNotices": {
       "types": "./src/zerops/__fixtures__/changeNotices.ts",
       "default": "./src/zerops/__fixtures__/changeNotices.ts"

@@ -2,6 +2,14 @@ import { expect, it } from "vite-plus/test";
 import type { ZeropsMateCopies } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
+import {
+  classicDevRead,
+  draft10Read,
+  knownCopies,
+  pooledDraftRead,
+  previewStageRead,
+  runtimeRead,
+} from "./__fixtures__/addressFacts.ts";
 import { answersOf, offered } from "./addressAnswers.ts";
 import {
   appAddresses,
@@ -11,7 +19,7 @@ import {
 } from "./appAddresses.ts";
 import { draftAddress } from "./draftAddress.ts";
 import type { AddressVersion } from "./mateAddresses.ts";
-import { sitesCopyLiterals, sitesDraftLiterals, standingLiterals } from "./standingLiterals.ts";
+import { sitesDraftLiterals, standingLiterals } from "./standingLiterals.ts";
 
 const emptyInput: AppAddressesInput = {
   places: [],
@@ -21,40 +29,47 @@ const emptyInput: AppAddressesInput = {
 };
 const preview = {
   place: "preview",
-  projectId: "sprig-wren",
-  service: "webstage",
-  host: "preview.sprig.example",
+  projectId: previewStageRead.project.id,
+  ...previewStageRead.route,
 } as const;
 const runtimeAddresses = [
-  preview,
-  { place: "stage", projectId: "sprig-stage", service: "web", host: "stage.sprig.example" },
-  { place: "production", projectId: "sprig-prod", service: "web", host: "sprig.example" },
+  { address: preview, runtime: previewStageRead.runtime },
+  {
+    address: {
+      place: "stage",
+      projectId: runtimeRead.stage.project.id,
+      ...runtimeRead.stage.routes[0]!,
+    },
+    runtime: runtimeRead.stage.runtime,
+  },
+  {
+    address: {
+      place: "production",
+      projectId: runtimeRead.production.project.id,
+      ...runtimeRead.production.routes[0]!,
+    },
+    runtime: runtimeRead.production.runtime,
+  },
 ] as const;
-const deployed = { id: "deploy-7", source: "CLI" };
-type Runtime = Omit<NonNullable<AppAddressesInput["services"][string]>[number], "name">;
+type Runtime = NonNullable<AppAddressesInput["services"][string]>[number];
 
-function runtimeAnswers(runtime: Runtime) {
-  return runtimeAddresses.map((address) =>
+function runtimeAnswers(read: (runtime: Runtime) => Runtime) {
+  return runtimeAddresses.map(({ address, runtime }) =>
     answersOf(address, {
       ...emptyInput,
-      services: {
-        [address.projectId]: [
-          { name: "worker", status: "ACTIVE", activeAppVersion: deployed },
-          { ...runtime, name: address.service },
-        ],
-      },
+      services: { [address.projectId]: [classicDevRead.runtime, read(runtime)] },
     }),
   );
 }
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (runtime === undefined) return "unknown"; → if (runtime === undefined) return "empty";
 it("ZV424: An address whose service has not been read is unknown.", () => {
-  for (const address of runtimeAddresses) {
+  for (const { address } of runtimeAddresses) {
     expect(answersOf(address, emptyInput)).toBe("unknown");
     expect(
       answersOf(address, {
         ...emptyInput,
-        services: { [address.projectId]: [{ name: "worker", status: "STOPPED" }] },
+        services: { [address.projectId]: [classicDevRead.runtime] },
       }),
     ).toBe("unknown");
   }
@@ -62,12 +77,8 @@ it("ZV424: An address whose service has not been read is unknown.", () => {
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | return runtime.status === "ACTIVE" ? "serves" : "unknown"; → return "serves";
 it("ZV456: A deployed Preview, Stage or Production runtime serves when it is active.", () => {
-  expect(runtimeAnswers({ status: "ACTIVE", activeAppVersion: deployed })).toEqual([
-    "serves",
-    "serves",
-    "serves",
-  ]);
-  expect(runtimeAnswers({ status: "STARTING", activeAppVersion: deployed })).toEqual([
+  expect(runtimeAnswers((runtime) => runtime)).toEqual(["serves", "serves", "serves"]);
+  expect(runtimeAnswers((runtime) => ({ ...runtime, status: "STARTING" }))).toEqual([
     "unknown",
     "unknown",
     "unknown",
@@ -76,7 +87,7 @@ it("ZV456: A deployed Preview, Stage or Production runtime serves when it is act
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (runtime.status === "READY_TO_DEPLOY") return "empty"; → if (runtime.status === "READY_TO_DEPLOY") return "unknown";
 it("ZV457: A Preview, Stage or Production runtime waiting for its first deploy is empty.", () => {
-  expect(runtimeAnswers({ status: "READY_TO_DEPLOY", activeAppVersion: deployed })).toEqual([
+  expect(runtimeAnswers((runtime) => ({ ...runtime, status: "READY_TO_DEPLOY" }))).toEqual([
     "empty",
     "empty",
     "empty",
@@ -85,59 +96,47 @@ it("ZV457: A Preview, Stage or Production runtime waiting for its first deploy i
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (version == null || version.source === "NONE") return "empty"; → if (version == null) return "empty";
 it("ZV458: An active runtime without a deployed version is empty.", () => {
-  for (const runtime of [
-    { status: "ACTIVE" },
-    { status: "ACTIVE", activeAppVersion: null },
-    { status: "ACTIVE", activeAppVersion: { id: "placeholder", source: "NONE" } },
-  ]) {
-    expect(runtimeAnswers(runtime)).toEqual(["empty", "empty", "empty"]);
+  for (const activeAppVersion of [null, { id: "placeholder", source: "NONE" }]) {
+    expect(runtimeAnswers((runtime) => ({ ...runtime, activeAppVersion }))).toEqual([
+      "empty",
+      "empty",
+      "empty",
+    ]);
   }
+  expect(runtimeAnswers(({ name, status }) => ({ name, status }))).toEqual([
+    "empty",
+    "empty",
+    "empty",
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (runtime.status === "STOPPED") return "stopped"; → if (runtime.status === "STOPPED") return "empty";
 it("ZV459: A stopped runtime reports that it is stopped regardless of its version.", () => {
-  expect(runtimeAnswers({ status: "STOPPED", activeAppVersion: deployed })).toEqual([
+  expect(runtimeAnswers((runtime) => ({ ...runtime, status: "STOPPED" }))).toEqual([
     "stopped",
     "stopped",
     "stopped",
   ]);
-  expect(runtimeAnswers({ status: "STOPPED", activeAppVersion: null })).toEqual([
-    "stopped",
-    "stopped",
-    "stopped",
-  ]);
+  expect(
+    runtimeAnswers((runtime) => ({ ...runtime, status: "STOPPED", activeAppVersion: null })),
+  ).toEqual(["stopped", "stopped", "stopped"]);
 });
 
-const classic = {
-  ...preview,
-  place: "draft",
-  service: "webdev",
-  host: "dev.sprig.example",
-} as const;
-const pooled = { ...classic, service: "web-8", host: "draft.sprig.example" } as const;
-const webServer = {
-  name: "web",
-  status: "running",
-  url: "https://dev.sprig.example",
-  readAt: "2026-12-01T08:03:00.000Z",
-};
+const [classicRoute, otherClassicRoute] = classicDevRead.routes;
+const classic = { ...classicRoute!, place: "draft", projectId: classicDevRead.project.id } as const;
+const classicCopy = classicDevRead.value;
+const classicServer = classicCopy.devServers![0]!;
 
-function copiesInput(value: ZeropsMateCopies): AppAddressesInput {
+function copiesInput(value: ZeropsMateCopies, projectId = classic.projectId): AppAddressesInput {
   return {
     ...emptyInput,
     mates: [
       {
-        projectId: preview.projectId,
+        projectId,
         name: "Wren",
         sites: [],
         deployments: new Map(),
-        copies: {
-          state: "known",
-          value,
-          asOf: { ordinal: 1, atMs: 1 },
-          coverage: "complete",
-          freshness: { kind: "live" },
-        },
+        copies: knownCopies(value),
       },
     ],
   };
@@ -145,53 +144,47 @@ function copiesInput(value: ZeropsMateCopies): AppAddressesInput {
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | const servers = lease === undefined ? devServersOf(service, copies) : lease.devServers; → const servers = devServersOf(service, copies);
 it("ZV460: A dev address serves when its own copy reports a running server at that host.", () => {
-  const input = copiesInput({
-    devServices: [{ hostname: classic.service, devServers: [webServer] }],
-    leases: [
-      {
-        alias: pooled.service,
-        pool: "webpool",
-        state: "held",
-        devServers: [{ ...webServer, url: "https://draft.sprig.example" }],
-      },
-    ],
-  });
-  expect(answersOf(classic, input)).toBe("serves");
-  expect(answersOf(pooled, input)).toBe("serves");
+  expect(answersOf(classic, copiesInput({ devServices: [classicCopy] }))).toBe("serves");
+  const { value: lease } = pooledDraftRead;
+  const host = new URL(lease.devServers![0]!.url!).hostname;
+  const pooled = {
+    place: "draft",
+    projectId: preview.projectId,
+    service: lease.alias,
+    host,
+  } as const;
+  expect(answersOf(pooled, copiesInput({ leases: [lease] }, pooled.projectId))).toBe("serves");
 });
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (matching.some(({ status }) => status === "running")) return "serves"; → if (matching.some(({ status }) => status !== "starting")) return "serves";
 it("ZV461: A dev address with a known nonserving or absent listener is empty.", () => {
   for (const devServers of [
     [],
-    [{ ...webServer, url: undefined }],
+    [{ ...classicServer, port: undefined, url: undefined }],
     ...["stopped", "crashed"].map((status) => [
-      { ...webServer, status },
-      { ...webServer, url: "https://dev.sprig.example.other.test" },
-      { ...webServer, port: 4000, url: undefined },
+      { ...classicServer, status },
+      { ...classicServer, url: `https://${classic.host}.other.test` },
+      { ...classicServer, status, url: undefined },
     ]),
   ]) {
-    expect(
-      answersOf(classic, copiesInput({ devServices: [{ hostname: classic.service, devServers }] })),
-    ).toBe("empty");
+    expect(answersOf(classic, copiesInput({ devServices: [{ ...classicCopy, devServers }] }))).toBe(
+      "empty",
+    );
   }
 });
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (servers === undefined) return "unknown"; → if (servers === undefined) return "empty";
 it("ZV462: A dev address is unknown while its listener or serving status is unreported.", () => {
   expect(answersOf(classic, emptyInput)).toBe("unknown");
-  expect(answersOf(classic, copiesInput({ devServices: [{ hostname: classic.service }] }))).toBe(
-    "unknown",
-  );
+  expect(
+    answersOf(classic, copiesInput({ devServices: [{ ...classicCopy, devServers: undefined }] })),
+  ).toBe("unknown");
   for (const server of [
-    { ...webServer, port: 4000, url: undefined },
-    { ...webServer, status: "unknown" },
+    { ...classicServer, url: undefined },
+    { ...classicServer, status: "unknown" },
   ]) {
     expect(
-      answersOf(
-        classic,
-        copiesInput({ devServices: [{ hostname: classic.service, devServers: [server] }] }),
-      ),
+      answersOf(classic, copiesInput({ devServices: [{ ...classicCopy, devServers: [server] }] })),
     ).toBe("unknown");
   }
 });
@@ -206,40 +199,24 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
     title: "Add a guestbook",
     body: "",
     state: "open",
-    branch: "guestbook",
+    branch: classicCopy.branch,
     head: "d".repeat(40),
     mergedSha: null,
     landedHead: null,
-    openedAt: webServer.readAt,
+    openedAt: classicServer.readAt,
     mergedAt: null,
     closedAt: null,
-    updatedAt: webServer.readAt,
+    updatedAt: classicServer.readAt,
     mergeability: "clean",
     behind: false,
     comments: 0,
     ...standingLiterals.ready,
   } satisfies HqChange;
-  const routes = [
-    { service: classic.service, port: 4000, host: classic.host, url: `https://${classic.host}` },
-    {
-      service: classic.service,
-      port: 4001,
-      host: "admin.sprig.example",
-      url: "https://admin.sprig.example",
-    },
-  ];
-  for (const url of [undefined, "https://webdev-4000.sprig.zerops.app"]) {
+  const custom = { ...classicRoute!, host: "dev.sprig.example", url: "https://dev.sprig.example" };
+  const routes = [custom, otherClassicRoute!];
+  for (const server of [classicServer, { ...classicServer, url: undefined }]) {
     const input = copiesInput({
-      devServices: [
-        {
-          hostname: classic.service,
-          branch: change.branch,
-          devServers: [
-            { ...webServer, port: 4000, url },
-            { ...webServer, port: 4001, status: "stopped", url: undefined },
-          ],
-        },
-      ],
+      devServices: [{ ...classicCopy, devServers: [server] }],
     });
     const mates = input.mates.map((mate) => {
       const { sites } = mateAddressSites({
@@ -256,11 +233,11 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
     });
     const addresses = appAddresses({ ...input, mates });
     expect(addresses.map(({ host, answers }) => ({ host, answers }))).toEqual([
-      { host: classic.host, answers: "serves" },
-      { host: "admin.sprig.example", answers: "empty" },
+      { host: custom.host, answers: "serves" },
+      { host: otherClassicRoute!.host, answers: "empty" },
     ]);
-    expect(reviewAddresses(addresses, change, { draft: true }).draft?.url).toBe(routes[0]?.url);
-    const page = `https://${classic.host}/guestbook`;
+    expect(reviewAddresses(addresses, change, { draft: true }).draft?.url).toBe(custom.url);
+    const page = `${custom.url}/guestbook`;
     expect(
       draftAddress({
         url: page,
@@ -275,22 +252,26 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | status === "stopped" || status === "crashed" → status === "starting" || status === "stopped" || status === "crashed"
 it("ZV471: A held Draft's published address remains offered while its dev server is still reported as starting.", () => {
+  const { value: lease } = draft10Read;
   const { repo } = sitesDraftLiterals;
-  const change = { ...sitesDraftLiterals.change, ...standingLiterals.ready, number: 10 };
-  const host = "webpool-abcd-4002.prg1.zerops.app";
-  const url = `https://${host}`;
-  const readAt = "2026-12-01T20:06:45.361709508Z";
-  const lease = {
-    ...sitesCopyLiterals.running[0]!,
-    alias: "webpool-9",
-    pool: "webpool",
-    unverified: false,
-    devServersReadAt: readAt,
-    devServers: [{ name: "webpool", port: 3999, status: "starting", url, readAt }],
+  const change = {
+    ...sitesDraftLiterals.change,
+    ...standingLiterals.ready,
+    number: 10,
+    branch: lease.branch,
   };
-  const input = copiesInput({ devServices: [], leases: [lease] });
-  expect(answersOf({ ...pooled, service: lease.alias, host }, input)).toBe("unknown");
+  const url = lease.devServers![0]!.url!;
+  const host = new URL(url).hostname;
+  const input = copiesInput({ devServices: [], leases: [lease] }, change.mateProjectId);
+  expect(
+    answersOf(
+      { place: "draft", projectId: change.mateProjectId, service: lease.alias, host },
+      input,
+    ),
+  ).toBe("unknown");
 
+  // The incident extract kept the server read. The review also needs a checkout identity.
+  const checkout = { ...lease, acquiredAt: change.openedAt, repo: repo.url };
   const mates = input.mates.map((mate) => {
     const { sites } = mateAddressSites({
       ...mate,
@@ -298,7 +279,7 @@ it("ZV471: A held Draft's published address remains offered while its dev server
       hostnames: [lease.pool],
       controlPlane: undefined,
       pools: [lease.pool],
-      leases: [lease],
+      leases: [checkout],
       poolPairs: undefined,
       repositories: [repo],
       yourApp: { history: [change], preview: undefined, changes: undefined },
@@ -315,7 +296,7 @@ it("ZV471: A held Draft's published address remains offered while its dev server
       url,
       groupId: change.appId,
       addresses,
-      handovers: new Map([[host, [{ change, at: Date.parse(readAt) }]]]),
+      handovers: new Map([[host, [{ change, at: Date.parse(lease.devServersReadAt!) }]]]),
       changes: [change],
     }),
   ).toMatchObject({ kind: "live", href: url });
@@ -339,7 +320,7 @@ function firstPreview(
           {
             kind: "preview",
             service: preview.service,
-            url: `https://${preview.host}`,
+            url: preview.url,
             observation: undefined,
             standing,
           },
@@ -347,19 +328,21 @@ function firstPreview(
         deployments: new Map(),
       },
     ],
-    services:
-      runtime === undefined ? {} : { [preview.projectId]: [{ name: preview.service, ...runtime }] },
+    services: runtime === undefined ? {} : { [preview.projectId]: [runtime] },
     addressTime: (at) => at?.slice(11, 16),
   });
 }
 
+const activePreview = previewStageRead.runtime;
+const emptyPreview = { ...activePreview, status: "READY_TO_DEPLOY", activeAppVersion: null };
+
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | kind === "birth" && answers === "serves" → kind === "birth" && answers === "unknown"
 it("ZV463: The first deployed Preview is offered with a first-build line.", () => {
-  const empty = firstPreview({ status: "READY_TO_DEPLOY", activeAppVersion: null });
+  const empty = firstPreview(emptyPreview);
   expect(empty.map(({ answers }) => answers)).toEqual(["empty"]);
   expect(empty.filter(offered)).toHaveLength(0);
 
-  const active = firstPreview({ status: "ACTIVE", activeAppVersion: deployed }).filter(offered);
+  const active = firstPreview(activePreview).filter(offered);
   expect(active.map(({ answers }) => answers)).toEqual(["serves"]);
   expect(active[0]?.line).toHaveLength(beforeAcceptance.length);
   expect(active[0]?.line[0]).toBe(addressOnly[0]);
@@ -369,9 +352,8 @@ it("ZV463: The first deployed Preview is offered with a first-build line.", () =
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | answers === "empty" && (kind === "birth" || kind === "unknown") → answers === "empty" && kind === "birth"
 it("ZV464: An empty Preview before acceptance uses the same line whether HQ has a placement or not.", () => {
   const unplaced = { kind: "unknown" } as const;
-  const empty = { status: "READY_TO_DEPLOY", activeAppVersion: null } as const;
-  expect(firstPreview(empty)[0]?.line).toEqual(beforeAcceptance);
-  expect(firstPreview(empty, unplaced)[0]?.line).toEqual(beforeAcceptance);
+  expect(firstPreview(emptyPreview)[0]?.line).toEqual(beforeAcceptance);
+  expect(firstPreview(emptyPreview, unplaced)[0]?.line).toEqual(beforeAcceptance);
   expect(firstPreview(undefined, unplaced)[0]?.line).toEqual(addressOnly);
 });
 
@@ -382,7 +364,10 @@ const placedPreviews = [
     ["Preview", "Guestbook", "built while working", "not accepted"],
   ],
   [
-    { role: "preview", standing: { kind: "unpassed", failed: true, at: webServer.readAt } },
+    {
+      role: "preview",
+      standing: { kind: "unpassed", failed: true, at: "2026-12-01T08:03:00.000Z" },
+    },
     ["Preview", "did not pass", "08:03"],
   ],
 ] as const satisfies ReadonlyArray<readonly [AddressVersion, ReadonlyArray<string>]>;
@@ -390,7 +375,8 @@ const placedPreviews = [
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | if (answers === "stopped") return [...line, "stopped"]; → if (answers === "stopped") return line;
 it("ZV465: A stopped Preview keeps its placement line and adds its stopped state.", () => {
   for (const [version, line] of [[birth, beforeAcceptance], ...placedPreviews] as const) {
-    const stopped = firstPreview({ status: "STOPPED" }, version.standing)[0]?.line;
+    const stopped = firstPreview({ ...activePreview, status: "STOPPED" }, version.standing)[0]
+      ?.line;
     expect(stopped?.slice(0, -1)).toEqual(line);
     expect(stopped).toHaveLength(line.length + 1);
   }
@@ -399,8 +385,6 @@ it("ZV465: A stopped Preview keeps its placement line and adds its stopped state
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | kind === "birth" && answers === "serves" → answers === "serves"
 it("ZV466: A serving Preview preserves the line for its accepted, working or unpassed version.", () => {
   for (const [version, line] of placedPreviews) {
-    expect(
-      firstPreview({ status: "ACTIVE", activeAppVersion: deployed }, version.standing)[0]?.line,
-    ).toEqual(line);
+    expect(firstPreview(activePreview, version.standing)[0]?.line).toEqual(line);
   }
 });

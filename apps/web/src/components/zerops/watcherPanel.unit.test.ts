@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { pooledDraftRead } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import type { RightPanelSurface, ThreadRightPanelState } from "~/rightPanelStore";
 import { draftOpening, draftSite } from "~/zerops/draftOpening";
@@ -50,36 +51,20 @@ const UNDRAWN: ReadonlyArray<RightPanelSurface> = [
   { id: "draft:app/site/7", kind: "draft", groupId: "app", repository: "site", number: 7 },
 ];
 
+const { value: lease } = pooledDraftRead;
+const server = lease.devServers![0]!;
+const parkedUrl = "https://parked.sprig.example";
 const PARTS = mateParts({
-  services: [{ hostname: "apppool" }],
+  services: [{ hostname: lease.pool }],
   routes: [],
-  pools: ["apppool"],
+  pools: [lease.pool],
   leases: [
+    lease,
     {
-      alias: "apppool-1",
-      pool: "apppool",
-      state: "held",
-      devServers: [
-        {
-          name: "web",
-          status: "running",
-          url: "https://apppool-1a.example",
-          readAt: "2026-01-01T00:00:00Z",
-        },
-      ],
-    },
-    {
-      alias: "apppool-2",
-      pool: "apppool",
+      ...lease,
+      alias: `${lease.pool}-13`,
       state: "parked",
-      devServers: [
-        {
-          name: "web",
-          status: "running",
-          url: "https://apppool-2a.example",
-          readAt: "2026-01-01T00:00:00Z",
-        },
-      ],
+      devServers: [{ ...server, url: parkedUrl }],
     },
   ],
 }).parts;
@@ -95,14 +80,14 @@ it("MN259: A watcher's panel draws a draft's address, a change and a site and no
   expect(DRAWN.filter((surface) => !watcherDraws(surface))).toEqual([]);
   expect(UNDRAWN.filter((surface) => watcherDraws(surface))).toEqual([]);
   const change = { groupId: "app", repository: "site", number: 7 };
-  const page = "https://apppool-1a.example/menu?x=1";
+  const page = `${server.url}/menu?x=1`;
   const site = draftSite(PARTS, { url: page });
   expect(draftOpening(watcherDraws, change, site)).toEqual({
     kind: "site",
-    site: { service: "apppool-1", url: page },
+    site: { service: lease.alias, url: page },
   });
-  expect(draftSite(PARTS, { service: "apppool-1" })?.url).toBe("https://apppool-1a.example");
-  const parked = draftSite(PARTS, { url: "https://apppool-2a.example/" });
+  expect(draftSite(PARTS, { service: lease.alias })?.url).toBe(server.url);
+  const parked = draftSite(PARTS, { url: `${parkedUrl}/` });
   expect(draftOpening(watcherDraws, change, parked)).toBeUndefined();
   expect(draftOpening(() => true, change, site)).toEqual({ kind: "draft", change });
 });

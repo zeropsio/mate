@@ -49,7 +49,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   `next:` stands right past them. The landing delta treats base placeholders that were numbered as
   renamings, not additions by the branch. A landing that stops after numbering without
   landing resets the branch to its rebased commit before the numbers.
-- Wire-shaped input a unit reads as its producer sent it comes from
+- HQ wire input a unit reads as its producer sent it comes from
   `recorded(<schema>, "<producer>/<name>")` (`packages/client-runtime/src/data/__fixtures__/recorded.ts`).
   It decodes a committed recording through the consumer's schema for the wire name in its header.
   `scripts/sync-recordings.ts` is the only writer of `__fixtures__/recordings/mate-hq/`. It copies
@@ -58,6 +58,12 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   repository” in `zeropsio/mate-hq:docs/architecture/testing.md` for how they are recorded.
   A recording that no longer decodes is recorded again there, never edited here. Copy a recording
   only in the card whose case reads it.
+- Address units share `packages/client-runtime/src/zerops/__fixtures__/addressFacts.ts`. It keeps
+  dated, anonymised reads of the Draft #10 supervisor, a classic dev service with two public ports,
+  a pooled Draft, a Preview stage pair, and deployed Stage and Production services. It decodes the
+  retained fields through the same schemas and readers the client uses. Keep port, host and
+  checkout relationships intact when anonymising a new capture. Express a test's alternate state
+  by changing the relevant field in that case. T1 reads the committed values in process.
 - A web unit that says what a surface shows reads the surface's key state: its fixture through the
   decision the surface calls, or, where the sentence is about what is drawn from a record, the state's own element
   (`stateElement`, `apps/web/src/design/mount.tsx`) rendered in process. It asserts values the fixture holds and

@@ -3,6 +3,13 @@ import type { HqPreview } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
 import {
+  classicDevRead,
+  knownCopies,
+  pooledDraftRead,
+  previewStageRead,
+  runtimeRead,
+} from "./__fixtures__/addressFacts.ts";
+import {
   addressAt,
   addressAtUrl,
   appAddresses,
@@ -20,6 +27,9 @@ const at = "2026-12-01T08:03:00.000Z";
 const addressTime: AppAddressesInput["addressTime"] = (at, prefix = "") =>
   at === undefined ? undefined : prefix + at.slice(11, 16);
 const unreadServices = { services: {}, addressTime };
+const { stage: stageRead, production: productionRead } = runtimeRead;
+const stageRoute = stageRead.routes[0]!;
+const productionRoute = productionRead.routes[0]!;
 
 const activeSha = "13d1c00000000000000000000000000000000000";
 const incomingSha = "e112af0000000000000000000000000000000000";
@@ -32,7 +42,7 @@ const stageEvidence: AppPlaceAddressRead["flow"] = {
   environments: [
     {
       id: stageId,
-      target: { kind: "zerops", projectId: ProjectId.make("sprig-stage") },
+      target: { kind: "zerops", projectId: ProjectId.make(stageRead.project.id) },
     },
   ],
   merged: [
@@ -59,7 +69,7 @@ it("ZV446: A Stage building a new merge names the version its address still serv
         name: "stage",
         tier: "stage",
         row: undefined,
-        addresses: [{ service: "web", url: "https://stage.sprig.example" }],
+        addresses: stageRead.routes,
         deployment: {
           state: "known",
           value: {
@@ -92,10 +102,12 @@ it("ZV446: A Stage building a new merge names the version its address still serv
     },
     () => "Stage",
   );
-  expect(appAddresses({ places, mates: [], ...unreadServices })).toMatchObject([
+  const services = { [stageRead.project.id]: [stageRead.runtime] };
+  expect(appAddresses({ places, mates: [], services, addressTime })).toMatchObject([
     {
       environmentId: "env-sprig-stage",
-      projectId: "sprig-stage",
+      projectId: stageRead.project.id,
+      answers: "serves",
       versionKey: activeSha,
       line: ["Stage", "Show notes by tag", "merged 14:02"],
     },
@@ -150,27 +162,29 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
 
 const production = {
   role: "production",
-  projectId: "sprig-production",
+  projectId: productionRead.project.id,
   name: undefined,
-  addresses: [{ service: "web", url: "https://sprig.example" }],
+  addresses: productionRead.routes,
   release: "v1.8.0",
   at,
   versionKey: "v1.8.0",
 } as const;
 const stage = {
   role: "stage",
-  projectId: "sprig-stage",
+  projectId: stageRead.project.id,
   name: undefined,
-  addresses: [{ service: "web", url: "https://stage.sprig.example" }],
+  addresses: stageRead.routes,
   title: "Add a guestbook",
   at,
   versionKey: "0ca11ab",
 } as const;
+const previewRoute = previewStageRead.route;
+const { repo, part, appVersionId } = previewStageRead.placement;
 const preview = {
   kind: "preview",
-  service: "web",
-  url: "https://preview.sprig.example",
-  observation: { repo: "web", part: "web", kind: "version", number: 12, version: 3 },
+  service: previewRoute.service,
+  url: previewRoute.url,
+  observation: { repo, part, kind: "version", number: 12, version: 3 },
   standing: {
     kind: "version",
     has: {
@@ -179,7 +193,7 @@ const preview = {
       at,
       version: 3,
       change: {
-        repo: "web",
+        repo,
         number: 12,
         disposition: "not-merged",
         mainMoved: false,
@@ -189,18 +203,21 @@ const preview = {
     },
   },
 } as const;
+const { value: lease } = pooledDraftRead;
+const draftUrl = lease.devServers![0]!.url!;
+const draftHost = new URL(draftUrl).hostname;
 const draft = {
   kind: "draft",
-  service: "dev-8",
-  url: "https://draft.sprig.example",
-  change: { repo: "web", number: 8 },
+  service: lease.alias,
+  url: draftUrl,
+  change: { repo, number: 8 },
   version: { role: "draft", title: "An extra page", number: 8 },
 } as const;
 const wren: AppAddressesInput["mates"][number] = {
-  projectId: "sprig-wren",
+  projectId: previewStageRead.project.id,
   name: "Wren",
   sites: [preview, draft],
-  deployments: new Map([["web", "deploy-12"]]),
+  deployments: new Map([[part, appVersionId!]]),
 };
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | placed.number === look.version?.number → placed.number !== look.version?.number
@@ -231,15 +248,15 @@ it("ZV433: An accepted version's review opens only the Preview serving that vers
     ],
     ...unreadServices,
   });
-  const change = { mateProjectId: wren.projectId, repo: "web", number: 12 };
+  const change = { mateProjectId: wren.projectId, repo, number: 12 };
   const review = reviewAddresses(addresses, change, { draft: false, version: { number: 3 } });
-  expect(review.previews.map(({ host }) => host)).toEqual(["preview.sprig.example"]);
+  expect(review.previews.map(({ host }) => host)).toEqual([previewRoute.host]);
   expect(review.draft).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | offered(address) && → !offered(address) &&
 it("ZV434: A first version offers its Draft site and work-built Preview only while each address is offered.", () => {
-  const change = { mateProjectId: wren.projectId, repo: "web", number: 8 };
+  const change = { mateProjectId: wren.projectId, repo, number: 8 };
   const addresses = appAddresses({
     places: [],
     mates: [
@@ -250,7 +267,7 @@ it("ZV434: A first version offers its Draft site and work-built Preview only whi
           {
             ...preview,
             url: "https://work.sprig.example",
-            observation: { repo: "web", part: "web", kind: "work", number: 8 },
+            observation: { repo, part, kind: "work", number: 8 },
             standing: { kind: "work", title: "An extra page" },
           },
         ],
@@ -259,7 +276,7 @@ it("ZV434: A first version offers its Draft site and work-built Preview only whi
     ...unreadServices,
   });
   const review = reviewAddresses(addresses, change, { draft: true });
-  expect(review.draft?.host).toBe("draft.sprig.example");
+  expect(review.draft?.host).toBe(draftHost);
   expect(review.previews.map(({ host }) => host)).toEqual(["work.sprig.example"]);
 
   const refused = addresses.map((address) => ({
@@ -292,9 +309,11 @@ it("ZV41: A web link resolves to the listed application address with its host, w
     mates: [{ ...wren, sites: [...wren.sites, mailpit] }],
     ...unreadServices,
   });
-  expect(addressAtUrl(addresses, "http://sprig.example:444/shop?a=1#top")?.kind).toBe("production");
-  expect(addressAtUrl(addresses, "https://preview.sprig.example/mate/")?.kind).toBe("preview");
-  expect(addressAtUrl(addresses, "https://draft.sprig.example/settings")?.kind).toBe("draft");
+  expect(addressAtUrl(addresses, `http://${productionRoute.host}:444/shop?a=1#top`)?.kind).toBe(
+    "production",
+  );
+  expect(addressAtUrl(addresses, `${previewRoute.url}/mate/`)?.kind).toBe("preview");
+  expect(addressAtUrl(addresses, `${draftUrl}/settings`)?.kind).toBe("draft");
   expect(addressAtUrl(addresses, "https://mailpit.sprig.example/inbox")?.kind).toBe("tool");
 });
 
@@ -302,22 +321,23 @@ it("ZV41: A web link resolves to the listed application address with its host, w
 it("ZV42: A link with credentials, outside HTTP or to an unlisted host resolves to no application address", () => {
   const addresses = appAddresses({ places: [production], mates: [], ...unreadServices });
   for (const url of [
-    "https://user:pass@sprig.example/",
-    "ftp://sprig.example/",
-    "https://sprig.example.other.test/",
+    `https://user:pass@${productionRoute.host}/`,
+    `ftp://${productionRoute.host}/`,
+    `https://${productionRoute.host}.other.test/`,
     "invalid",
   ]) {
     expect(addressAtUrl(addresses, url)).toBeUndefined();
   }
-  expect(addressAtUrl([], "https://sprig.example/")).toBeUndefined();
+  expect(addressAtUrl([], productionRoute.url)).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | Number(right.mine === true) - Number(left.mine === true) → Number(left.mine === true) - Number(right.mine === true)
 it("ZV432: Application addresses run from Draft through Production with the reader's Mates first within each place.", () => {
+  const workspaceRoute = classicDevRead.routes[0]!;
   const workspace = {
     kind: "service",
-    service: "appdev",
-    url: "https://appdev.sprig.example",
+    service: workspaceRoute.service,
+    url: workspaceRoute.url,
   } as const;
   const otherHost = { ...preview, service: "apistage", url: "https://api.sprig.example" };
   const finch = {
@@ -329,25 +349,44 @@ it("ZV432: Application addresses run from Draft through Production with the read
       {
         ...draft,
         url: "https://draft.finch.sprig.example",
-        change: { repo: "web", number: 9 },
+        change: { repo, number: 9 },
         version: { role: "draft", title: "Another page", number: 9 },
       } as const,
     ],
   };
   const addresses = appAddresses({
     places: [production, stage],
-    mates: [finch, { ...wren, mine: true, sites: [...wren.sites, workspace, otherHost] }],
-    ...unreadServices,
+    mates: [
+      finch,
+      {
+        ...wren,
+        mine: true,
+        sites: [...wren.sites, workspace, otherHost],
+        copies: knownCopies({ leases: [lease] }),
+      },
+    ],
+    services: {
+      [previewStageRead.project.id]: [previewStageRead.runtime],
+      [stageRead.project.id]: [stageRead.runtime],
+      [productionRead.project.id]: [productionRead.runtime],
+    },
+    addressTime,
   });
   expect(addresses.map(({ place, tab, host }) => [place, tab, host])).toEqual([
-    ["draft", "Draft #8", "draft.sprig.example"],
-    ["draft", "Draft · Wren", "appdev.sprig.example"],
+    ["draft", "Draft #8", draftHost],
+    ["draft", "Draft · Wren", workspaceRoute.host],
     ["draft", "Draft #9", "draft.finch.sprig.example"],
-    ["preview", "Preview · Wren v3 · preview.sprig.example", "preview.sprig.example"],
+    ["preview", `Preview · Wren v3 · ${previewRoute.host}`, previewRoute.host],
     ["preview", "Preview · Wren v3 · api.sprig.example", "api.sprig.example"],
     ["preview", "Preview · Finch v3", "preview.finch.sprig.example"],
-    ["stage", "Stage", "stage.sprig.example"],
-    ["production", "Production v1.8.0", "sprig.example"],
+    ["stage", "Stage", stageRoute.host],
+    ["production", "Production v1.8.0", productionRoute.host],
+  ]);
+  expect(addresses.filter(({ answers }) => answers === "serves").map(({ host }) => host)).toEqual([
+    draftHost,
+    previewRoute.host,
+    stageRoute.host,
+    productionRoute.host,
   ]);
   expect(addresses[0]?.line).toEqual(["Draft", "An extra page", "#8", "temporary"]);
   expect(addresses[3]?.line).toEqual([
@@ -356,7 +395,7 @@ it("ZV432: Application addresses run from Draft through Production with the read
     "version 3",
     "accepted 08:03",
   ]);
-  expect(addresses[3]?.versionKey).toBe('["version","web",12,3,null,"deploy-12"]');
+  expect(addresses[3]?.versionKey).toBe('["version","web",12,3,null,"deploy-preview"]');
   expect(addresses[6]?.line).toEqual(["Stage", "Add a guestbook", "merged 08:03"]);
   expect(addresses[7]?.line).toEqual(["Production", "v1.8.0", "08:03"]);
 });
@@ -364,15 +403,15 @@ it("ZV432: Application addresses run from Draft through Production with the read
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | address.host === host → host.startsWith(address.host)
 it("ZV420: An explicit hostname resolves only to the exact known application address.", () => {
   const addresses = appAddresses({ places: [production], mates: [], ...unreadServices });
-  expect(addressAt(addresses, "sprig.example")?.url).toBe("https://sprig.example");
-  for (const host of ["sprig.example.other.test", "https://sprig.example", ""]) {
+  expect(addressAt(addresses, productionRoute.host)?.url).toBe(productionRoute.url);
+  for (const host of [`${productionRoute.host}.other.test`, productionRoute.url, ""]) {
     expect(addressAt(addresses, host)).toBeUndefined();
   }
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | isBrowsableUrl(url) ? new URL(url).hostname : undefined → URL.parse(url)?.hostname
 it("ZV421: Stage contributes an application address only when it has a public web address.", () => {
-  for (const addresses of [[], [{ service: "web", url: "ftp://stage.sprig.example" }]]) {
+  for (const addresses of [[], [{ ...stageRoute, url: `ftp://${stageRoute.host}` }]]) {
     const listed = appAddresses({
       places: [{ ...stage, addresses }, production],
       mates: [wren],
@@ -395,8 +434,8 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
     ...unreadServices,
   });
   expect(addresses.map(({ tab }) => tab)).toEqual([
-    "Production v1.8.0 · sprig.example",
     "Production v1.8.0 · api.sprig.example",
+    `Production v1.8.0 · ${productionRoute.host}`,
   ]);
 });
 

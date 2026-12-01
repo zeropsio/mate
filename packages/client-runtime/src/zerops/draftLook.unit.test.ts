@@ -10,6 +10,7 @@ import { changeReadId, changeReadOwner } from "../data/families/hqChangeRead.ts"
 import { changeMetadataScope } from "../data/families/hqChangeMetadata.ts";
 import { hqChangeMetadata } from "../data/projections/hqChangeMetadata.ts";
 import { makeAccountStore, readsOfState } from "../data/store.ts";
+import { classicDevRead, pooledDraftRead } from "./__fixtures__/addressFacts.ts";
 import {
   actOnBasePress,
   baseRepairWords,
@@ -24,8 +25,6 @@ import {
 } from "./standingLiterals.ts";
 import { standingRow, type StandingRow } from "./standingTable.ts";
 
-const repo = "https://hq.example/git/org/app/web.git";
-
 // witness: packages/client-runtime/src/zerops/draftLook.ts | versions: change.versions ?? [], → versions: change.previewBuild?.origin === "work" && change.previewBuild.state === "passed" ? [{ number: 1, head: change.previewBuild.head, title: change.title, acceptedAt: change.previewBuild.at }] : (change.versions ?? []),
 it("ZV332: A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1", () => {
   for (const { change } of [sitesStandingLiterals.work, sitesStandingLiterals.workColleague]) {
@@ -35,18 +34,13 @@ it("ZV332: A passed work build supplies no Accepted version and adds nothing to 
   }
 });
 
-const lease = {
-  alias: "webpool-1",
-  pool: "webpool",
-  state: "held",
-  branch: "feature",
-  acquiredAt: "2026-11-26T12:00:00Z",
-  repo,
-} as const;
+const { value: lease } = pooledDraftRead;
+const { value: classic } = classicDevRead;
+const repo = lease.repo!;
 const base = {
   disposition: "open" as const,
   mateGone: false,
-  branch: "feature",
+  branch: lease.branch,
   repositoryUrl: repo,
   repositoryRemote: undefined,
   leases: [lease],
@@ -54,11 +48,12 @@ const base = {
 };
 const held = {
   kind: "openable",
+  state: "running",
   copy: {
     kind: "lease",
-    alias: "webpool-1",
-    acquiredAt: "2026-11-26T12:00:00Z",
-    branch: "feature",
+    alias: lease.alias,
+    acquiredAt: lease.acquiredAt,
+    branch: lease.branch,
   },
 };
 
@@ -98,21 +93,21 @@ it("ZV200: A change offers Open the Draft's site only for a held copy of its bra
         leases: [
           {
             ...lease,
-            devServers: [{ name: "web", status: "stopped", readAt: "2026-11-26T12:00:00Z" }],
+            devServers: lease.devServers!.map((server) => ({ ...server, status: "stopped" })),
           },
         ],
       },
       answer: held,
     },
     {
-      input: { ...base, leases: undefined, classic: { hostname: "webdev", branch: "feature" } },
+      input: { ...base, branch: classic.branch, leases: undefined, classic },
       answer: {
         kind: "openable",
-        copy: { kind: "service", hostname: "webdev", branch: "feature" },
+        copy: { kind: "service", hostname: classic.hostname, branch: "guestbook" },
       },
     },
     {
-      input: { ...base, leases: [], classic: { hostname: "webdev", branch: "other" } },
+      input: { ...base, leases: [], classic },
       answer: { kind: "unavailable", why: "none" },
     },
   ] as const;

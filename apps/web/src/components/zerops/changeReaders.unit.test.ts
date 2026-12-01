@@ -5,6 +5,11 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { Schema } from "effect";
+import {
+  knownCopies,
+  pooledDraftRead,
+  previewStageRead,
+} from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 import { projectChangeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import { changeStageLifecycle, droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
@@ -19,6 +24,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { flowChange } from "@t3tools/client-runtime/zerops/projectFlow";
+import { poolPairsOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import {
   changeNoticeLiterals as N,
   navigationStandingLiteral,
@@ -445,14 +451,15 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   );
   const { acceptedVersion: _accepted, versions: _versions, ...record } = N.accepted;
   const firstAt = record.openedAt;
-  const branch = "feature/colours";
+  const { value: lease } = pooledDraftRead;
+  const { snapshots } = previewStageRead;
   const author = {
     ...record,
     ...L.ready,
     state: "open",
     title: change.title,
     body: "Bring back the original palette.",
-    branch,
+    branch: lease.branch,
     authorUserId: "dana",
     revision: { head: "a".repeat(40), text: "words-1", state: "ready" },
   } satisfies HqChange;
@@ -468,33 +475,21 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     name: "Wren",
     owner: "Dana",
     routes: [],
-    hostnames: ["webpool", "webstage"],
+    hostnames: snapshots.map(({ hostname }) => hostname),
     controlPlane: undefined,
-    pools: ["webpool"],
-    poolPairs: [{ pool: "webpool", stages: [{ hostname: "webstage" }] }],
+    pools: [lease.pool],
+    poolPairs: poolPairsOf(knownCopies({ services: snapshots })),
     repositories: [
       {
         name: detail.repo,
-        url: "https://hq.example/git/org/app/web.git",
+        url: lease.repo!,
         mainHead: null,
         updatedAt: firstAt,
       },
     ],
-    leases: [
-      {
-        alias: "webpool-1",
-        pool: "webpool",
-        state: "held",
-        acquiredAt: firstAt,
-        branch,
-        repo: "https://hq.example/git/org/app/web.git",
-        devServers: [
-          { name: "web", status: "running", url: "https://draft.example", readAt: firstAt },
-        ],
-      },
-    ],
+    leases: [lease],
     yourApp: { preview: undefined, changes: [change], history: [detail] },
-  })?.services.find((service) => service.url === "https://draft.example");
+  })?.services.find((service) => service.url === lease.devServers![0]!.url);
   const doors = [pill?.rows[0], strip?.lead, overview, menu.standingLine];
   for (const door of doors) {
     expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });

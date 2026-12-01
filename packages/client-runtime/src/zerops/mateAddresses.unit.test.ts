@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
-import { sitesCopyLiterals, sitesDraftLiterals } from "./__fixtures__/mateStanding.ts";
+import { pooledDraftRead, previewStageRead } from "./__fixtures__/addressFacts.ts";
+import { sitesDraftLiterals } from "./standingLiterals.ts";
 import { draftAtAddress, stageAddressVersion } from "./mateAddresses.ts";
 
 // witness: packages/client-runtime/src/zerops/mateAddresses.ts | return changes.find((change) => sameCommit(sha, shaOf(change))); → return changes.at(0);
@@ -27,8 +28,13 @@ it("ZV406: Stage names the merge it is serving even after a newer merge", () => 
 
 // witness: packages/client-runtime/src/zerops/mateAddresses.ts | branch: change.branch, → branch: lease?.branch ?? change.branch,
 it("ZV407: A leased Draft address names only the change on its checked-out branch", () => {
-  const { repo, change } = sitesDraftLiterals;
-  const lease = sitesCopyLiterals.running[0]!;
+  const { value: lease } = pooledDraftRead;
+  const repo = {
+    ...sitesDraftLiterals.repo,
+    name: previewStageRead.placement.repo,
+    url: lease.repo!,
+  };
+  const change = { ...sitesDraftLiterals.change, repo: repo.name, branch: lease.branch };
   const draft = draftAtAddress({
     drafts: [{ ...change, branch: "other-branch", number: 31 }, change],
     service: lease.alias,

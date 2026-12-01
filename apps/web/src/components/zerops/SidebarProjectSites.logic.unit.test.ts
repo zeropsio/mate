@@ -7,9 +7,16 @@ import {
   type AppAddressesInput,
 } from "@t3tools/client-runtime/zerops";
 import {
+  classicDevRead,
+  knownCopies,
+  pooledDraftRead,
+  previewStageRead,
+  runtimeRead,
+} from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
+import { poolPairsOf } from "@t3tools/client-runtime/zerops/serviceMap";
+import {
   baseStandingLiterals,
   runVersionLiterals as R,
-  sitesCopyLiterals as copies,
   sitesDraftLiterals,
   standingLiterals,
   sitesStandingLiterals as L,
@@ -34,6 +41,12 @@ import {
 } from "./SidebarProjectSites.logic.ts";
 
 const AT = "2026-11-23T10:00:00.000Z";
+const { value: lease } = pooledDraftRead;
+const previewRoute = previewStageRead.route;
+const previewPairs = poolPairsOf(knownCopies({ services: previewStageRead.snapshots }));
+const production = runtimeRead.production;
+const productionRoute = production.routes[0]!;
+const productionServices = { [production.project.id]: [production.runtime] };
 const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation => ({
   id: "op-1",
   kind,
@@ -116,27 +129,18 @@ it("MN313: Sites shows which merged change a Stage did not take, with HQ's reaso
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | if ((part.pooled || routes === undefined) && draft === undefined) continue; → if ((part.pooled || routes === undefined) && draft === undefined && url === undefined) continue;
 it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.", () => {
   const mate = {
-    projectId: "mate",
+    projectId: previewStageRead.project.id,
     name: "Mate",
     owner: undefined,
-    routes: [
-      { service: "webstage", url: "https://stage.example", host: "stage.example", port: 443 },
-    ],
-    hostnames: ["webpool", "webstage"],
+    routes: [previewRoute],
+    hostnames: previewStageRead.snapshots.map(({ hostname }) => hostname),
     controlPlane: undefined,
-    pools: ["webpool"],
-    poolPairs: [{ pool: "webpool", stages: [{ hostname: "webstage" }] }],
-    leases: [
-      {
-        alias: "webpool-1",
-        pool: "webpool",
-        state: "held",
-        devServers: [{ name: "web", status: "running", url: "https://slot.example", readAt: AT }],
-      },
-    ],
+    pools: [lease.pool],
+    poolPairs: previewPairs,
+    leases: [lease],
   };
   expect(mateSitesRows(mate)?.services.map((row) => [row.service, row.url])).toEqual([
-    ["webstage", "https://stage.example"],
+    [previewRoute.service, previewRoute.url],
   ]);
 });
 
@@ -181,15 +185,14 @@ it("MN335: Sites shows every Draft before Preview, Stage and Production, with th
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | const stage = part.preview; → const stage = part.pooled ? part.preview : undefined;
 it("MN135: Sites lists a Mate's paired build as Preview on its own address; breaks: the Draft and Preview addresses trade roles", () => {
+  const dev = classicDevRead.routes[0]!;
+  const preview = { ...previewRoute, service: "webstage" };
   const mate = {
-    projectId: "mate",
+    projectId: classicDevRead.project.id,
     name: "Abel",
     owner: undefined,
-    routes: [
-      { service: "appdev", url: "https://dev.example", host: "dev.example", port: 443 },
-      { service: "appstage", url: "https://stage.example", host: "stage.example", port: 443 },
-    ],
-    hostnames: ["appdev", "appstage"],
+    routes: [dev, preview],
+    hostnames: [dev.service, preview.service],
     controlPlane: undefined,
     pools: [],
     poolPairs: [],
@@ -197,8 +200,8 @@ it("MN135: Sites lists a Mate's paired build as Preview on its own address; brea
   };
   expect(mateSitesRows(mate)?.services.map((row) => [row.service, row.kind === "preview"])).toEqual(
     [
-      ["appdev", false],
-      ["appstage", true],
+      [dev.service, false],
+      [preview.service, true],
     ],
   );
 });
@@ -206,20 +209,14 @@ it("MN135: Sites lists a Mate's paired build as Preview on its own address; brea
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | addressLine: primary?.address.line ?? input.placeVersions?.find(belongs)?.line, → addressLine: input.placeVersions?.find(belongs)?.line,
 it("MN303: Production's Sites row keeps the active release's time and distinguishes an outside address", () => {
   const outside = outsideProductionMenu("https://outside.sprig.example");
-  const address = {
-    service: "web",
-    url: "https://sprig.example",
-    host: "sprig.example",
-    port: 443,
-  };
   const live: ChipMenuStop = {
     name: "production",
-    projectId: "sprig-production",
+    projectId: production.project.id,
     dot: "ok",
     word: "Running",
     tone: "muted",
     version: "v9.9.9",
-    routes: [address],
+    routes: production.routes,
     note: undefined,
     fix: undefined,
   };
@@ -233,7 +230,7 @@ it("MN303: Production's Sites row keeps the active release's time and distinguis
       placeAddresses: appAddresses({
         places,
         mates: [],
-        services: {},
+        services: productionServices,
         addressTime: (at) => at?.slice(11, 16),
       }),
       mates: [],
@@ -248,14 +245,14 @@ it("MN303: Production's Sites row keeps the active release's time and distinguis
           name: undefined,
           release: "v1.4.0",
           at: AT,
-          addresses: [address],
+          addresses: production.routes,
           versionKey: "v1.4.0",
         },
       ],
     )[0],
   ).toMatchObject({
     addressLine: ["Production", "v1.4.0", "10:00"],
-    links: [{ url: address.url }],
+    links: [{ url: productionRoute.url }],
   });
   expect(
     rows(outside.stops, [
@@ -277,24 +274,25 @@ it("MN303: Production's Sites row keeps the active release's time and distinguis
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | answer.part === stage.service → answer.part === part.devService
 it("MN185: Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.", () => {
   const sites = mateSitesRows({
-    projectId: "mate",
+    projectId: previewStageRead.project.id,
     name: "Mate",
     owner: undefined,
     routes: [
       { service: "apistage", url: "https://api.example", host: "api.example", port: 443 },
-      { service: "webstage", url: "https://web.example", host: "web.example", port: 443 },
+      previewRoute,
     ],
-    hostnames: ["apipool", "apistage", "webpool", "webstage"],
+    hostnames: [
+      "apipool",
+      "apistage",
+      ...previewStageRead.snapshots.map(({ hostname }) => hostname),
+    ],
     controlPlane: undefined,
-    pools: ["apipool", "webpool"],
-    poolPairs: [
-      { pool: "apipool", stages: [{ hostname: "apistage" }] },
-      { pool: "webpool", stages: [{ hostname: "webstage" }] },
-    ],
+    pools: ["apipool", lease.pool],
+    poolPairs: [{ pool: "apipool", stages: [{ hostname: "apistage" }] }, ...previewPairs],
     leases: [],
     yourApp: {
       preview: [
-        { ...standingLiterals.previewVersion, part: "webstage" },
+        { ...standingLiterals.previewVersion, part: previewStageRead.placement.part },
         { ...standingLiterals.previewUnpassed, part: "apistage" },
       ],
       changes: [],
@@ -311,7 +309,7 @@ it("MN185: Sites shows the HQ version of each Preview on its own stage only; bre
     ]),
   ).toEqual([
     ["apistage", "preview", undefined],
-    ["webstage", "preview", standingLiterals.previewVersion.version],
+    [previewRoute.service, "preview", standingLiterals.previewVersion.version],
   ]);
 });
 
@@ -321,35 +319,30 @@ const route = (service: string, host: string) => ({
   url: `https://${host}`,
   port: 443,
 });
-const previewRoute = route("web", "preview.sprig.example");
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | address.place === "production" && offered(address) → address.place === "production"
 it("MN336: The Sites globe has a direct shortcut only for a single offered Production address", () => {
-  const production = {
+  const place = {
     role: "production",
-    projectId: "production",
+    projectId: production.project.id,
     name: undefined,
-    addresses: [route("web", "sprig.example")],
+    addresses: production.routes,
     versionKey: undefined,
   } as const;
   const addresses = (
     place: AppAddressesInput["places"][number],
-    services: AppAddressesInput["services"] = {},
+    services: AppAddressesInput["services"] = productionServices,
   ) => appAddresses({ places: [place], mates: [], services, addressTime: () => undefined });
-  expect(productionShortcut(addresses(production))?.url).toBe("https://sprig.example");
-  expect(
-    productionShortcut(addresses(production, { production: [{ name: "web", status: "STOPPED" }] })),
-  ).toBeUndefined();
-  expect(
-    productionShortcut(
-      addresses(production, { production: [{ name: "web", status: "READY_TO_DEPLOY" }] }),
-    ),
-  ).toBeUndefined();
+  expect(productionShortcut(addresses(place))?.url).toBe(productionRoute.url);
+  for (const status of ["STOPPED", "READY_TO_DEPLOY"]) {
+    const services = { [place.projectId]: [{ ...production.runtime, status }] };
+    expect(productionShortcut(addresses(place, services))).toBeUndefined();
+  }
   expect(
     productionShortcut(
       addresses({
-        ...production,
-        addresses: [...production.addresses, route("api", "api.sprig.example")],
+        ...place,
+        addresses: [...place.addresses, route("api", "api.sprig.example")],
       }),
     ),
   ).toBeUndefined();
@@ -411,35 +404,40 @@ it("MN334: Sites keeps a Preview row when the owner says it is empty or stopped 
   }
 });
 
+const draftRepo = {
+  ...sitesDraftLiterals.repo,
+  name: previewStageRead.placement.repo,
+  url: lease.repo!,
+};
 const mate: SitesMateFacts = {
-  projectId: L.version.change.mateProjectId,
+  projectId: previewStageRead.project.id,
   name: "Wren",
   owner: undefined,
   routes: [previewRoute, route("mail", "mail.sprig.example")],
-  hostnames: ["dev", "web", "mail"],
+  hostnames: [...previewStageRead.snapshots.map(({ hostname }) => hostname), "mail"],
   controlPlane: undefined,
-  pools: ["dev"],
-  poolPairs: [{ pool: "dev", stages: [{ hostname: "web" }] }],
-  leases: copies.running,
-  repositories: [sitesDraftLiterals.repo],
+  pools: [lease.pool],
+  poolPairs: previewPairs,
+  leases: [lease],
+  repositories: [draftRepo],
 };
 
-const stop = (name: string, host: string): ChipMenuStop => ({
+const stop = (name: string, read: typeof runtimeRead.stage): ChipMenuStop => ({
   name,
   dot: "ok",
   tone: "muted",
   word: "Healthy",
-  routes: [route("web", host)],
-  projectId: name,
+  routes: read.routes,
+  projectId: read.project.id,
   version: undefined,
   note: undefined,
   fix: undefined,
 });
 
 const application = {
-  production: { stops: [stop("production", "sprig.example")] },
+  production: { stops: [stop("production", production)] },
   productionUnread: false,
-  stages: { stops: [stop("stage", "stage.sprig.example")] },
+  stages: { stops: [stop("stage", runtimeRead.stage)] },
   unreadStages: [],
   placeAddresses: [],
 };
@@ -461,7 +459,7 @@ function rows(
         yourApp: {
           preview: answer.preview === undefined ? undefined : [answer.preview],
           changes: [answer.change, ...(answer.related ?? [])],
-          history: [sitesDraftLiterals.change],
+          history: [{ ...sitesDraftLiterals.change, repo: draftRepo.name, branch: lease.branch }],
         },
       },
     ],
@@ -483,13 +481,11 @@ function rows(
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (routes === undefined && runs.length === 0 && !mate.leases?.length) return undefined; → if (routes === undefined && runs.length === 0) return undefined;
 it("MN279: Sites shows a running address matched to an open Draft while the platform routes are still being read", () => {
   const pendingRoutes = rows(L.version, { routes: undefined, owner: "Dana" });
-  expect(pendingRoutes.services).toMatchObject([
-    { kind: "draft", url: "https://draft.sprig.example" },
-  ]);
+  expect(pendingRoutes.services).toMatchObject([{ kind: "draft", url: lease.devServers![0]!.url }]);
   expect(pendingRoutes.sections.filter(({ kind }) => kind === "mate")).toMatchObject([
     { place: "draft", manage: true },
   ]);
-  expect(rows(L.version, { routes: undefined, leases: copies.freed }).services).toEqual([]);
+  expect(rows(L.version, { routes: undefined, leases: [] }).services).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | ? "merged" → ? "dropped"
@@ -620,7 +616,7 @@ it("MN247: Sites keeps a declared Stage visible while its addresses are unread o
   expect(
     sitesRows({
       ...base,
-      stages: { stops: [{ ...stop("Stage", "stage.sprig.example"), routes: [], empty: true }] },
+      stages: { stops: [{ ...stop("Stage", runtimeRead.stage), routes: [], empty: true }] },
     }),
   ).toMatchObject([{ kind: "place", title: "Stage", links: [] }]);
 });
@@ -629,11 +625,11 @@ it("MN247: Sites keeps a declared Stage visible while its addresses are unread o
 it("MN196: Sites removes a freed Draft address and keeps the Preview and other places; breaks: a stopped Draft's address stays in Sites", () => {
   const running = rows(L.version);
   expect(running.services.map(({ kind }) => kind).toSorted()).toEqual(["draft", "preview"]);
-  const stopped = copies.running.map((lease) => ({
+  const stopped = {
     ...lease,
-    devServers: lease.devServers.map((server) => ({ ...server, status: "stopped" })),
-  }));
-  for (const leases of [copies.freed, undefined, stopped]) {
+    devServers: lease.devServers!.map((server) => ({ ...server, status: "stopped" })),
+  };
+  for (const leases of [[], undefined, [stopped]]) {
     const freed = rows(L.version, { leases });
     expect(freed.services.map(({ kind }) => kind)).toEqual(["preview"]);
     expect(freed.preview).toEqual(running.preview);
@@ -644,12 +640,14 @@ it("MN196: Sites removes a freed Draft address and keeps the Preview and other p
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | unsaved.fileCount > 0 || unsaved.unpushedCommits > 0 → unsaved.fileCount > 0 && unsaved.unpushedCommits > 0
 it("MN197: Unsaved files or unpushed commits keep the running Draft in Sites; breaks: a Draft holding only unpushed commits leaves Sites", () => {
-  const lease = copies.unsaved[0]!;
-  for (const unsaved of [lease.unsaved, { fileCount: 0, unpushedCommits: 1 }]) {
+  for (const unsaved of [
+    { fileCount: 1, unpushedCommits: 0 },
+    { fileCount: 0, unpushedCommits: 1 },
+  ]) {
     const kept = rows(L.version, { leases: [{ ...lease, unsaved }] });
     expect(kept.services.find(({ kind }) => kind === "draft")).toMatchObject({
       kind: "draft",
-      url: lease.devServers[0]?.url,
+      url: lease.devServers![0]!.url,
       unsaved: true,
     });
     expect(kept.preview).toEqual(rows(L.version).preview);
