@@ -197,6 +197,7 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
   ),
   "S-sending": one("Sending to GitHub", colours(hq.sendingPending)),
   "S-mergeable": one("Ready to merge", colours(hq.mergeableAuthor)),
+  "S-rebuild-preview": one("Rebuild after main moved", colours(hq.mergeableMainMoved)),
   "S-mergeable-automated": {
     ...one(
       "Automated task ready to merge",

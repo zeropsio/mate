@@ -20,7 +20,8 @@ import {
  * Presentational: every word comes from the row. Every row here has its final
  * height from its first frame; only words and fixed-size marks change in place.
  */
-import { type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { releaseEndedWords, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { ACCEPTANCE_MODE_WORDS } from "@t3tools/client-runtime/zerops/standingTable";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
@@ -50,6 +51,7 @@ import { usageLimitWords, usageLimitHistoryWords } from "../../zerops/noticeWord
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { previewFailureWords } from "../zerops/MateMessageRow.logic";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
 import type { ConversationEvent, MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { waitedWords } from "./runCard.logic";
@@ -379,6 +381,8 @@ function ReleaseEndedLine({
           <>
             Rolled back to {tag(event.rollbackOf)} as {tag(event.tag)}
           </>
+        ) : event.changeTitle !== undefined ? (
+          releaseEndedWords(event)
         ) : (
           <>
             {tag(event.tag)} {event.historical === true ? "went live" : "is live"}
@@ -393,7 +397,7 @@ function CommentedNoticeWords({
   notice,
   title,
 }: {
-  readonly notice: DrawnChangeNotice;
+  readonly notice: Extract<DrawnChangeNotice, { phraseKey: "commented" }>;
   readonly title: string;
 }) {
   const person = useRecordedPerson(notice.personId);
@@ -405,8 +409,47 @@ function CommentedNoticeWords({
   return `${by} commented on ${title} · ${mate ?? "Mate"} was told`;
 }
 
+function MergerName({ id, fallback }: { readonly id: string; readonly fallback: string }) {
+  const person = useRecordedPerson(id);
+  return person === "you" ? "You" : (person ?? fallback);
+}
+
 export function ChangeNoticeWords({ notice }: { readonly notice: DrawnChangeNotice }) {
-  return <CommentedNoticeWords notice={notice} title={`"${notice.changeRef.title}"`} />;
+  const title = `"${notice.changeRef.title}"`;
+  switch (notice.phraseKey) {
+    case "accepted":
+    case "version-accepted":
+      return `${title} is on the Preview · it is a change now`;
+    case "accepted-by-your-setting":
+    case "accepted-by-rule":
+      return `${title} is on the Preview · it is a change now · ${ACCEPTANCE_MODE_WORDS[notice.phraseKey]}`;
+    case "preview-failed":
+      return previewFailureWords(notice.changeRef.title);
+    case "merged-by-you":
+      return `Merged ${title} · You`;
+    case "merged-by-person":
+      return (
+        <>
+          Merged {title} · <MergerName fallback="A teammate" id={notice.personId} />
+        </>
+      );
+    case "merged-by-rule":
+      return `Merged ${title} · automatically`;
+    case "merged-on-github":
+      return notice.personId === undefined ? (
+        `Merged ${title} · GitHub`
+      ) : (
+        <>
+          Merged {title} · <MergerName fallback="GitHub" id={notice.personId} />
+        </>
+      );
+    case "merged-as-part-of":
+      return `Merged ${title} · as part of ${notice.landing?.title === undefined ? "another change" : `"${notice.landing.title}"`}`;
+    case "merged-in-mate":
+      return `Merged ${title}`;
+    case "commented":
+      return <CommentedNoticeWords notice={notice} title={title} />;
+  }
 }
 
 /** Something that happened in the conversation, not something the Mate wrote. */
@@ -426,7 +469,11 @@ export function EventLine({
       return (
         <EventShell
           at={at}
-          icon={<MessageSquareIcon className="size-3.5" />}
+          icon={
+            event.event.phraseKey === "commented" ? (
+              <MessageSquareIcon className="size-3.5" />
+            ) : null
+          }
           timestampFormat={timestampFormat}
         >
           <ChangeNoticeWords notice={event.event} />

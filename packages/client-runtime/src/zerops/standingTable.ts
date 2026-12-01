@@ -166,6 +166,22 @@ function itemNote(item: ItemStanding | null, acceptedVersion: StandingAnswer["ac
   return undefined;
 }
 
+export const MERGED_AUTOMATICALLY = "Merged automatically";
+export const ACCEPTANCE_MODE_WORDS = {
+  "accepted-by-your-setting": "Accepted by your setting",
+  "accepted-by-rule": "Accepted by rule",
+} as const;
+
+/** A personal setting belongs to its author. An authorless Mate works by rule. */
+export function acceptanceMode(
+  authorId: string | null | undefined,
+  viewerId: string | undefined,
+): keyof typeof ACCEPTANCE_MODE_WORDS | undefined {
+  if (authorId === null) return "accepted-by-rule";
+  if (authorId !== undefined && authorId === viewerId) return "accepted-by-your-setting";
+  return undefined;
+}
+
 function changeTaskSourceWords(source: NonNullable<HqChange["task"]>["source"]) {
   if (source.kind === "unknown") return undefined;
   return source.kind === "github-issue"

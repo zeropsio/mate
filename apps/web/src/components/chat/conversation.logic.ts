@@ -72,17 +72,30 @@ const MERGED_NOTICES: ReadonlySet<ChangeNoticeEntry["event"]["phraseKey"]> = new
   "merged-as-part-of",
 ]);
 
-/** The one change notice a conversation draws: a comment someone made on a change. */
-export type DrawnChangeNotice = Extract<ChangeNoticeEntry["event"], { phraseKey: "commented" }>;
+const DRAWN_NOTICES = [
+  "accepted",
+  "version-accepted",
+  "accepted-by-your-setting",
+  "accepted-by-rule",
+  "preview-failed",
+  "merged-by-you",
+  "merged-by-rule",
+  "merged-by-person",
+  "merged-in-mate",
+  "merged-on-github",
+  "merged-as-part-of",
+  "commented",
+] as const;
+const drawnNotices: ReadonlySet<ChangeNoticeEntry["event"]["phraseKey"]> = new Set(DRAWN_NOTICES);
 
-/**
- * Whether the conversation draws a change notice as a row. How a change stands is said once,
- * where it was made: its box under its turn, or its task's heading, which follow it to its end. A
- * notice of its Preview, merge, drop or close stays the turn's fact (`isLandedNotice`) and draws
- * nothing, so nothing lands under a turn it isn't about and nothing arrives late at the end.
- */
+export type DrawnChangeNotice = Extract<
+  ChangeNoticeEntry["event"],
+  { phraseKey: (typeof DRAWN_NOTICES)[number] }
+>;
+
+/** Chat records the Preview and Merge steps once, at the time HQ reports for each fact. */
 export function drawsNotice(event: ChangeNoticeEntry["event"]): event is DrawnChangeNotice {
-  return event.phraseKey === "commented";
+  return drawnNotices.has(event.phraseKey);
 }
 
 /** HQ's notice that one of this Mate's changes merged: the turn it falls in produced it. */
