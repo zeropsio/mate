@@ -1,4 +1,6 @@
 import { mateMessageNoticeHeading } from "@t3tools/contracts";
+import { failedTryOnMain } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
+import { noticeStackLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
 import { noticeChanges, repairNotice } from "../../design/mate-notice.fixtures.ts";
 import { mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic.ts";
@@ -55,4 +57,14 @@ it("MN190: A delivered conflict notice settles when HQ says its change merged or
     expect(named.heading).not.toContain(number);
     expect(mateNoticeLook({ ...item, settled }, undefined).heading).toContain(number);
   }
+});
+
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | build?.state === "failed" && build.id === item.about.buildId → build?.state === "failed"
+it("MN+2: A delivered repair notice reads failure details only from the build it names.", () => {
+  const { previewBuild } = failedTryOnMain;
+  const { item } = noticeStackLiterals.previewFailure;
+  const notice = { ...item, about: { ...item.about, buildId: previewBuild.id } };
+  const newer = { ...failedTryOnMain, previewBuild: { ...previewBuild, id: "another-try" } };
+  expect(mateNoticeLook(notice, failedTryOnMain).heading).toContain(previewBuild.reason);
+  expect(mateNoticeLook(notice, newer).heading).not.toContain(previewBuild.reason);
 });

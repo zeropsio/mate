@@ -5,8 +5,8 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { Schema } from "effect";
-import { changeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
-import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
+import { projectChangeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
+import { changeStageLifecycle, droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
 import {
   changeNoticeRows,
@@ -347,9 +347,34 @@ it("MN183: Chat draws each Acceptance and Merge once in fact order for the chang
   ).toEqual(["merged-in-mate"]);
 });
 
+// witness: apps/web/src/components/chat/conversation.logic.ts | return drawnNotices.has(event.phraseKey); → return event.phraseKey !== "on-stage" && drawnNotices.has(event.phraseKey);
+it("MN+1: The timeline places Stage success and failure among the conversation's change facts.", () => {
+  const { timelineEntries } = changeStageLifecycle.props;
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  const stageRows = rows.flatMap((row) =>
+    row.kind === "event" &&
+    row.event.type === "change-notice" &&
+    (row.event.event.phraseKey === "on-stage" || row.event.event.phraseKey === "stage-failed")
+      ? [row.event.event]
+      : [],
+  );
+  expect(stageRows).toMatchObject([
+    { phraseKey: "on-stage", changeRef: { title: "Search" } },
+    {
+      phraseKey: "stage-failed",
+      changeRef: { title: "Inbox" },
+      state: { reason: "The lockfile is out of date" },
+    },
+  ]);
+});
+
 // witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | (row.phraseKey !== "preview-failed" || !toldFailures.has(row.buildId)), → (row.phraseKey !== "preview-failed" || toldFailures.has(row.buildId)),
 it("MN308: A delivered repair notice is the chat's only row for the Preview build it names.", () => {
-  const failure = changeNoticeFixtures.previewFailed;
+  const failure = projectChangeNoticeFixtures().previewFailed;
   if (failure.phraseKey !== "preview-failed") throw new Error("Missing failed Preview build");
   const { item } = noticeStackLiterals.previewFailure;
   const told = { ...item, about: { ...item.about, buildId: failure.buildId } };
