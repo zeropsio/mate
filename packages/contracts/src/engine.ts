@@ -789,6 +789,8 @@ export type Item = typeof Item.Type;
 export const StartAskValue = Schema.Struct({
   id: TrimmedNonEmptyString,
   repo: TrimmedNonEmptyString,
+  /** The new work the question is about, in the agent's few words; absent from a zcp that sends none. */
+  work: Schema.optionalKey(TrimmedNonEmptyString),
   candidates: Schema.Array(
     Schema.Struct({
       ...ChangeStartVersion.fields,
@@ -801,12 +803,18 @@ export const StartAskValue = Schema.Struct({
   reason: Schema.optionalKey(Schema.Literals(["same-files", "nothing-in-common"])),
 });
 export type StartAskValue = typeof StartAskValue.Type;
-export type StartAnswer = "main" | `change:${number}@${number}` | "again";
+export type StartAnswer = "main" | `change:${number}@${number}`;
 
 export const startChangeAnswer = ({
   number,
   version,
 }: ChangeStartVersion): `change:${number}@${number}` => `change:${number}@${version}`;
+
+/** The change and accepted version an answer names; none for main and for any other words. */
+export const startAnswerChange = (answer: string): ChangeStartVersion | undefined => {
+  const match = /^change:([1-9]\d*)@([1-9]\d*)$/u.exec(answer);
+  return match === null ? undefined : { number: Number(match[1]), version: Number(match[2]) };
+};
 
 export const RequestAsk = forwardCompatibleUnion({
   key: "kind",

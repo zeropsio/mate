@@ -145,7 +145,7 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
   const { startAsk: reading, threadRef, speaker, timestampFormat } = use(TimelineRowCtx);
   const reply = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
   const sent = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState<StartAnswer>();
   const [failed, setFailed] = useState(false);
   const changes = reading?.changes;
   const choices = useMemo(
@@ -162,7 +162,7 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
   const answer = async (choice: StartAnswer) => {
     if (threadRef === null || sent.current) return;
     sent.current = true;
-    setBusy(true);
+    setSending(choice);
     setFailed(false);
     const result = await reply({
       environmentId: threadRef.environmentId,
@@ -174,15 +174,15 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
     });
     if (result._tag === "Failure") {
       sent.current = false;
-      setBusy(false);
+      setSending(undefined);
       setFailed(true);
     }
   };
   return (
     <StartAsk
+      ask={ask.start}
       askId={ask.requestId}
       author={reading.author}
-      busy={busy}
       choices={choices}
       clock={(iso) => formatShortTimestamp(iso, timestampFormat)}
       failure={
@@ -190,6 +190,7 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
       }
       mateName={speaker.name}
       onAnswer={open && unavailable === undefined ? (choice) => void answer(choice) : undefined}
+      sending={sending}
       standing={
         open
           ? { kind: "open", ...(unavailable === undefined ? {} : { unavailable }) }

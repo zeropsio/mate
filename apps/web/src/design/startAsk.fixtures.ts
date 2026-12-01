@@ -18,6 +18,7 @@ const reports = {
 const one = {
   id: "start-1",
   repo: "web",
+  work: "Search box",
   candidates: [layout],
   likely: layout.number,
   reason: "same-files",
@@ -28,25 +29,43 @@ const several = {
   likely: "main",
   reason: "nothing-in-common",
 } as const satisfies StartAskValue;
+/** From a zcp that names no work. */
+const unnamed = {
+  id: one.id,
+  repo: one.repo,
+  candidates: one.candidates,
+  likely: "main",
+  reason: "nothing-in-common",
+} as const satisfies StartAskValue;
 
-const current = (candidate: typeof layout) =>
-  ({
-    number: candidate.number,
-    state: "open",
-    acceptedVersion: {
-      number: candidate.version,
-      title: candidate.title,
-      acceptedAt: candidate.acceptedAt,
-      head: "a".repeat(40),
-    },
-  }) satisfies Pick<HqNavigationChange, "number" | "state" | "acceptedVersion">;
-const moved = {
+type Current = Pick<HqNavigationChange, "number" | "state" | "acceptedVersion">;
+const current = (candidate: typeof layout): Current => ({
+  number: candidate.number,
+  state: "open",
+  acceptedVersion: {
+    number: candidate.version,
+    title: candidate.title,
+    acceptedAt: candidate.acceptedAt,
+    head: "a".repeat(40),
+  },
+});
+/** Accepted again since zcp listed it: a newer version, under a title its author changed. */
+const newer: Current = {
   ...current(layout),
-  acceptedVersion: { ...current(layout).acceptedVersion, number: 4 },
+  acceptedVersion: {
+    number: 4,
+    title: "Layout and spacing",
+    acceptedAt: "2026-11-29T09:40:00.000Z",
+    head: "b".repeat(40),
+  },
 };
+const merged: Current = { number: layout.number, state: "merged" };
 
 export const startAskFixtures = {
   "Q-one": { ask: one, changes: [current(layout)] },
   "Q-several": { ask: several, changes: [current(reports), current(layout)] },
-  "Q-moved": { ask: one, changes: [moved] },
+  "Q-unnamed": { ask: unnamed, changes: [current(layout)] },
+  "Q-newer": { ask: one, changes: [newer] },
+  "Q-merged": { ask: one, changes: [merged] },
+  "Q-one-left": { ask: several, changes: [current(reports), merged] },
 };

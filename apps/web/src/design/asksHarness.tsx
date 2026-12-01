@@ -1542,6 +1542,7 @@ function Harness() {
           <div className="mx-auto w-full max-w-3xl">
             {start === undefined ? null : (
               <StartAsk
+                ask={start.ask}
                 askId={start.ask.id}
                 author={(id) => (id === "dana" ? "Dana" : "Ada")}
                 choices={startAskRows(start.ask, start.changes)}

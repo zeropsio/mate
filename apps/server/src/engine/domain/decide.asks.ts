@@ -6,7 +6,7 @@
 import * as Schema from "effect/Schema";
 import {
   ProviderUserInputAnswers,
-  startChangeAnswer,
+  startAnswerChange,
   wakeId as deriveWakeId,
 } from "@t3tools/contracts";
 import { HqRemoteUrl } from "@t3tools/shared/hqChanges";
@@ -381,11 +381,14 @@ export const answerStart = (
   if (start === undefined || !isUserInputAnswers(answers) || Object.keys(answers).length !== 1)
     throw new Rejected("not-answerable");
   const choice = answers[start.id];
+  // An offered change at the accepted version the person saw when pressing: HQ may have accepted a
+  // newer one since zcp listed it, and zcp checks the version on the acquire that follows.
+  const change = typeof choice === "string" ? startAnswerChange(choice) : undefined;
   if (
     typeof choice !== "string" ||
     (choice !== "main" &&
-      choice !== "again" &&
-      !start.candidates.some((candidate) => startChangeAnswer(candidate) === choice))
+      (change === undefined ||
+        !start.candidates.some((candidate) => candidate.number === change.number)))
   ) {
     throw new Rejected("not-answerable");
   }

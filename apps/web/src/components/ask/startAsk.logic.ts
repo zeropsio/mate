@@ -2,8 +2,9 @@ import {
   START_ASK_ACTIVITY_KIND,
   type StartAskActivityPayload,
 } from "@t3tools/client-runtime/data";
-import { openAcceptedVersionNumber } from "@t3tools/client-runtime/zerops";
+import { startCandidateStanding } from "@t3tools/client-runtime/zerops";
 import {
+  startAnswerChange,
   startChangeAnswer,
   type OrchestrationThreadActivity,
   type StartAnswer,
@@ -13,29 +14,87 @@ import {
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 type CurrentChange = Pick<HqNavigationChange, "number" | "state" | "acceptedVersion">;
+type Reason = NonNullable<StartAskValue["reason"]>;
 
+/** A change the Mate may build on: one zcp offered, at the accepted version HQ shows now. */
+export interface StartAskRow {
+  readonly number: number;
+  readonly version: number;
+  readonly title: string;
+  readonly authorUserId: string | null;
+  readonly acceptedAt: string;
+  readonly answer: StartAnswer;
+  /** The Mate's own pick among the choices, with its reason. */
+  readonly suggested: boolean;
+}
+
+/** A change zcp offered that is a choice no more: main has it once merged, else it is not open. */
+export interface StartAskGone {
+  readonly number: number;
+  readonly title: string;
+  readonly merged: boolean;
+}
+
+/**
+ * The choices of a start question as they stand now. zcp says which changes are offered and in
+ * which order; HQ says where each stands: an open one is offered at its accepted version of now,
+ * which may be newer than the one zcp listed, and one that merged or closed is a choice no more.
+ * Main is always a choice. Before HQ is read the choices are as zcp listed them.
+ */
 export function startAskRows(
   ask: StartAskValue,
   changes: ReadonlyArray<CurrentChange> | undefined,
 ) {
   const current =
     changes === undefined ? undefined : new Map(changes.map((row) => [row.number, row]));
-  const likelyOf = (choice: "main" | number) => {
-    const likely = ask.likely === choice;
-    return { likely, reasonKey: likely ? ask.reason : undefined };
-  };
-  const rows = ask.candidates.map((candidate) => {
-    const change = current?.get(candidate.number);
-    const moved = current !== undefined && openAcceptedVersionNumber(change) !== candidate.version;
-    return { ...candidate, ...likelyOf(candidate.number), moved };
-  });
-  const main = likelyOf("main");
-  const confirmed = current !== undefined;
-  const shape =
-    !confirmed || rows.some((row) => row.moved) ? "moved" : rows.length === 1 ? "one" : "several";
-  const answers: ReadonlyArray<StartAnswer> =
-    shape === "moved" ? ["again"] : [...rows.map(startChangeAnswer), "main"];
-  return { shape, rows, main, answers, confirmed };
+  const rows: Array<StartAskRow> = [];
+  const gone: Array<StartAskGone> = [];
+  for (const candidate of ask.candidates) {
+    const suggested = ask.likely === candidate.number;
+    if (current === undefined) {
+      rows.push({ ...candidate, answer: startChangeAnswer(candidate), suggested });
+      continue;
+    }
+    const now = startCandidateStanding(current.get(candidate.number));
+    if (now.kind !== "accepted") {
+      gone.push({
+        number: candidate.number,
+        title: candidate.title,
+        merged: now.kind === "merged",
+      });
+      continue;
+    }
+    const accepted = now.version;
+    const version = { number: candidate.number, version: accepted.number };
+    rows.push({
+      ...version,
+      title: accepted.title,
+      authorUserId: candidate.authorUserId,
+      acceptedAt: accepted.acceptedAt,
+      answer: startChangeAnswer(version),
+      suggested,
+    });
+  }
+  const mainSuggested = ask.likely === "main";
+  // The reason was the Mate's for its pick: it says nothing once that pick is no choice.
+  const reason: Reason | undefined =
+    mainSuggested || rows.some((row) => row.suggested) ? ask.reason : undefined;
+  const answers: ReadonlyArray<StartAnswer> = [...rows.map((row) => row.answer), "main"];
+  return { rows, gone, mainSuggested, reason, answers, work: ask.work };
+}
+
+/** What a settled start question was answered with, by the choices zcp offered. */
+export function startAskAnswered(
+  ask: StartAskValue,
+  answer: string,
+): { readonly kind: "main" } | { readonly kind: "change"; readonly title: string } | undefined {
+  if (answer === "main") return { kind: "main" };
+  const change = startAnswerChange(answer);
+  const candidate =
+    change === undefined
+      ? undefined
+      : ask.candidates.find(({ number }) => number === change.number);
+  return candidate === undefined ? undefined : { kind: "change", title: candidate.title };
 }
 
 export function startAskResponse(id: string, answer: StartAnswer): Record<string, StartAnswer> {

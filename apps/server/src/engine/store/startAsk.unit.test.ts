@@ -157,3 +157,31 @@ it.effect(
       ]);
     }).pipe(Effect.provide(engine)),
 );
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | !start.candidates.some((candidate) => candidate.number === change.number))) → !start.candidates.some((candidate) => candidate.version === change.version)))
+it.effect(
+  "ES15: A starting choice takes main or an offered change at whichever accepted version the answer names, and refuses any other change or words. Breaks: a person cannot build on a change accepted again since zcp listed it, or the Mate starts from a change it was never offered.",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      let state = (yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls(requested),
+        ended(),
+      ])).state;
+      for (const refused of ["change:13@3", "change:12@0", "again", "Main"]) {
+        const step = yield* drive(store, state, [answer(refused, `device-${refused}`)]);
+        expect(step.last?.result, refused).toMatchObject({
+          _tag: "Rejected",
+          rejection: { reason: "not-answerable" },
+        });
+        state = step.state;
+      }
+      const choice = "change:12@4";
+      const taken = yield* drive(store, state, [answer(choice, "device-newer")]);
+      expect(taken.last?.result._tag).toBe("Accepted");
+      expect(yield* readRequests).toMatchObject([
+        { id, state: "answered", answer: { summary: choice } },
+      ]);
+    }).pipe(Effect.provide(engine)),
+);

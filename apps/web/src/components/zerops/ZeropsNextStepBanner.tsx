@@ -666,7 +666,7 @@ export function useZeropsNextStepStrip(
             );
       return (
         <ZeropsStartStrip
-          choice={choices?.shape === "one" ? choices.rows[0]?.title : undefined}
+          choice={choices?.rows.length === 1 ? choices.rows[0]?.title : undefined}
           onAnswer={
             ask === undefined
               ? undefined

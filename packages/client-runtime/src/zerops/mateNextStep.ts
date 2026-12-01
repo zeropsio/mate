@@ -525,12 +525,21 @@ export function mateStartQuestion(
 
 export type MateStartQuestion = NonNullable<ReturnType<typeof mateStartQuestion>>;
 
-export function openAcceptedVersionNumber(
+/**
+ * Where a change offered as the start of new work stands now: open at its accepted version, merged
+ * (main has it), or no start any more (closed, unknown, or open with nothing accepted).
+ */
+export function startCandidateStanding(
   change: Pick<HqNavigationChange, "state" | "acceptedVersion"> | undefined,
-): number | undefined {
-  return change !== undefined && isActiveChange(change.state)
-    ? change.acceptedVersion?.number
-    : undefined;
+):
+  | {
+      readonly kind: "accepted";
+      readonly version: NonNullable<HqNavigationChange["acceptedVersion"]>;
+    }
+  | { readonly kind: "merged" | "gone" } {
+  if (change !== undefined && isActiveChange(change.state) && change.acceptedVersion !== undefined)
+    return { kind: "accepted", version: change.acceptedVersion };
+  return { kind: change?.state === "merged" ? "merged" : "gone" };
 }
 
 /** The base stays pinned even if that change has accepted a version since the lease began. */
