@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- test runner CLI.
 /**
- * T1: every unit's cases, whole, one `vp test run` per workspace package, one after another. The
- * gate and CI's `T1` job run it with `--budget` to enforce the child CPU-time limit. The units
+ * T1: every unit's cases, whole, one Vitest run per workspace package, one after another. The
+ * gate and CI's `T1` job run it with `--budget` to enforce the worker CPU-time limit. The units
  * come from `check-sentences.ts`; nothing selects them.
  *
  * `replay <base>` selects CI's unit files from `<base>..HEAD`. `replay-files <file>…` takes the
@@ -10,14 +10,17 @@
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+import type {} from "vite-plus/test/config";
 import { readUnits } from "./check-sentences.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
 import { t1CpuBudget } from "./lib/t1-budget.ts";
 import { decodeVitestReport, selectReplays } from "./witness-replay.ts";
 
-/** T1's child CPU-time budget in seconds; raising it is the owner's decision. */
+/** T1's worker CPU-time budget in seconds; raising it is the owner's decision. */
 const cpuBudgetSeconds = 90;
 
 /** Unit files changed in `paths`, or holding a witness whose owner is in `paths`. */
@@ -57,32 +60,25 @@ function runUnits(root: string) {
       .toSorted(([a], [b]) => a.localeCompare(b))
       .entries()) {
       const report = NodePath.join(reports, `${index}.json`);
-      const timing = NodePath.join(reports, `${index}.time`);
+      const timing = NodePath.join(reports, `${index}.cpu`);
       const packageRoot = NodePath.join(root, pkg);
-      const config = NodeFS.existsSync(NodePath.join(packageRoot, "vite.config.ts"))
-        ? []
-        : ["--config", NodePath.relative(packageRoot, NodePath.join(root, "vite.config.ts"))];
+      const packageConfig = NodePath.join(packageRoot, "vite.config.ts");
+      const config = NodeFS.existsSync(packageConfig)
+        ? packageConfig
+        : NodePath.join(root, "vite.config.ts");
       const run = NodeChildProcess.spawnSync(
-        "/usr/bin/time",
-        [
-          "-p",
-          "-o",
-          timing,
-          "vp",
-          "test",
-          "run",
-          ...files,
-          ...config,
-          "--reporter=default",
-          "--reporter=json",
-          `--outputFile.json=${report}`,
-        ],
-        { cwd: NodePath.join(root, pkg), stdio: "inherit" },
+        process.execPath,
+        [import.meta.filename, "run-package", config, report, ...files],
+        {
+          cwd: packageRoot,
+          env: { ...process.env, MATE_T1_CPU_REPORT: timing },
+          stdio: "inherit",
+        },
       );
-      if (run.error || !NodeFS.existsSync(timing))
-        throw new Error(`T1 ${pkg}: ${run.error?.message ?? "time wrote no report"}`);
-      timings.push(NodeFS.readFileSync(timing, "utf8"));
+      if (run.error) throw new Error(`T1 ${pkg}: ${run.error.message}`);
       if (run.status !== 0) green = false;
+      if (NodeFS.existsSync(timing)) timings.push(NodeFS.readFileSync(timing, "utf8"));
+      else if (run.status === 0) throw new Error(`T1 ${pkg}: Vitest workers wrote no CPU report`);
       if (!NodeFS.existsSync(report)) {
         console.error(`T1 ${pkg}: Vitest wrote no report`);
         green = false;
@@ -96,6 +92,30 @@ function runUnits(root: string) {
     NodeFS.rmSync(reports, { recursive: true, force: true });
   }
   return { cases, green, timings };
+}
+
+async function runPackage(root: string, config: string, report: string, files: string[]) {
+  // Resolve from the package under test, as vp does, so its tests share the runner's Vitest instance.
+  const resolve = NodeModule.createRequire(NodePath.join(process.cwd(), "package.json")).resolve;
+  const { startVitest }: typeof import("vite-plus/test/node") = await import(
+    NodeURL.pathToFileURL(resolve("vite-plus/test/node")).href
+  );
+  await startVitest(
+    files,
+    {
+      config,
+      watch: false,
+      reporters: ["default", "json"],
+      outputFile: { json: report },
+    },
+    {
+      // Vite overrides reach the nested projects. Each fork reports its own process CPU.
+      test: {
+        pool: "forks",
+        environment: NodePath.join(root, "scripts/t1-worker-environment.ts"),
+      },
+    },
+  );
 }
 
 /** The diff `<base>..HEAD`'s unit replay; CI's checkout holds only the two commits, so no merge-base. */
@@ -135,22 +155,27 @@ if (import.meta.main) {
   process.env.TZ = "UTC";
   const root = NodePath.resolve(import.meta.dirname, "..");
   const args = process.argv.slice(2);
-  if (args[0] === "replay" && args.length === 2) process.exit(replayChanged(root, args[1]!));
-  if (args[0] === "replay-files" && args.length > 1) process.exit(replayFiles(root, args.slice(1)));
-  if (args.length > 1 || (args.length === 1 && args[0] !== "--budget")) {
-    console.error(
-      "Usage: node scripts/t1.ts [--budget] | replay <base sha> | replay-files <file>…",
+  if (args[0] === "run-package" && args.length > 3) {
+    await runPackage(root, args[1]!, args[2]!, args.slice(3));
+  } else {
+    if (args[0] === "replay" && args.length === 2) process.exit(replayChanged(root, args[1]!));
+    if (args[0] === "replay-files" && args.length > 1)
+      process.exit(replayFiles(root, args.slice(1)));
+    if (args.length > 1 || (args.length === 1 && args[0] !== "--budget")) {
+      console.error(
+        "Usage: node scripts/t1.ts [--budget] | replay <base sha> | replay-files <file>…",
+      );
+      process.exit(1);
+    }
+    const started = process.hrtime.bigint();
+    const { cases, green, timings } = runUnits(root);
+    const wallSeconds = Number(process.hrtime.bigint() - started) / 1e9;
+    const { cpuSeconds, overBudget } = t1CpuBudget(timings, cpuBudgetSeconds);
+    console.log(
+      `T1 ${cases} cases worker CPU (user + sys) ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s (budget ${cpuBudgetSeconds} CPU-s)`,
     );
-    process.exit(1);
+    const over = args[0] === "--budget" && overBudget;
+    if (over) console.error("T1 over budget");
+    process.exit(green && !over ? 0 : 1);
   }
-  const started = process.hrtime.bigint();
-  const { cases, green, timings } = runUnits(root);
-  const wallSeconds = Number(process.hrtime.bigint() - started) / 1e9;
-  const { cpuSeconds, overBudget } = t1CpuBudget(timings, cpuBudgetSeconds);
-  console.log(
-    `T1 ${cases} cases cpu ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s (budget ${cpuBudgetSeconds} CPU-s)`,
-  );
-  const over = args[0] === "--budget" && overBudget;
-  if (over) console.error("T1 over budget");
-  process.exit(green && !over ? 0 : 1);
 }

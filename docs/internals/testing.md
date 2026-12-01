@@ -4,9 +4,10 @@ The shared [testing rules](../testing-rules.md) say what may become a test; this
 this repository's checks, inputs and suites. Suites other than T1 run only when a maintainer asks
 (`AGENTS.md`).
 
-- T1 is `node scripts/t1.ts`: every unit's cases, whole, at every landing and in CI's `T1` job.
-  The gate and CI run it with the budget constant in that file; a red case or an over-budget run
-  blocks. A wrong or flaky case is retired forward: one commit, on a card naming
+- T1 is `node scripts/t1.ts`, which runs every unit's cases at every landing and in CI's `T1` job.
+  The budget covers user and system CPU time inside Vitest workers. The summary also reports wall
+  time for diagnosing runner slowdowns. A red case or an over-budget run blocks. A wrong or flaky
+  case is retired forward: one commit, on a card naming
   its id, removes the id from `SENTENCES.md` and deletes the case; it is never skipped or retried.
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. T1, the
   sentence check, guard ledgers and the repository guards run on every diff. Other stages run when

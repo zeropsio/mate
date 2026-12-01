@@ -12,4 +12,4 @@ next: GA14
 - GA10 — a guard whose answer reads other files is not reused when one of them changed; breaks: a flow is deleted and its surface still counts as shown
 - GA11 — A diff that changes a surface no flow draws removes its ledger entry; breaks: a surface is restyled and the kit still does not show it
 - GA12 — a release that finds another clone's tag waits for that tag's publication
-- GA13 — T1 budgets the total child user and system time across packages
+- GA13 — T1 budgets the total Vitest worker user and system time across packages
