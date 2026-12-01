@@ -1,0 +1,64 @@
+import { expect, it } from "vite-plus/test";
+import { isProseAddress, standsAsWord } from "./proseWord.ts";
+
+/** Prose, the span a link would take (its first occurrence), and whether it links. */
+type Row = readonly [prose: string, span: string, links: boolean];
+
+const read = (rule: typeof standsAsWord, rows: ReadonlyArray<Row>) =>
+  rows.map(([prose, span]) => {
+    const start = prose.indexOf(span);
+    return [prose, span, rule(prose, start, start + span.length)] as const;
+  });
+
+// The address as markdown finds it bare in prose.
+const ADDRESSES: ReadonlyArray<Row> = [
+  ["The site root is /var/www.", "www", false],
+  ["Then restart www.", "www", false],
+  ["The old copy is in ~/www.old", "www.old", false],
+  ["It reads /srv/www.example.com/index.html", "www.example.com/index.html", false],
+  ["It answers on a.www.example.com", "www.example.com", false],
+  ["It answers on x-www.example.com", "www.example.com", false],
+  ["It goes through proxy/https://example.com", "https://example.com", false],
+  ["Open www.example.com.", "www.example.com", true],
+  ["It is live (https://www.example.com).", "https://www.example.com", true],
+  ["Write to ops@example.com, please.", "ops@example.com", true],
+];
+
+// A service named `www`, a change's number and a Mate's name.
+const WORDS: ReadonlyArray<Row> = [
+  ["cd /var/www", "www", false],
+  ["cd ~/www", "www", false],
+  ["see www/index.html", "www", false],
+  ["see https://www.example.com", "www", false],
+  ["see www.example.com", "www", false],
+  ["owned by www-data", "www", false],
+  ["set www_root", "www", false],
+  ["a mywww folder", "www", false],
+  ["moved to www2", "www", false],
+  ["at webdev-1a2b-3000.prg1.zerops.app", "webdev", false],
+  ["the www service", "www", true],
+  ["the site (www) answers", "www", true],
+  ["Then restart www.", "www", true],
+  ["www, api and db", "www", true],
+  ["fixed in issue#17", "#17", false],
+  ["see https://example.com/page#17", "#17", false],
+  ["see docs/page#17", "#17", false],
+  ["see page.html#17", "#17", false],
+  ["see ##17", "#17", false],
+  ["version #17.5", "#17", false],
+  ["open #17/files", "#17", false],
+  ["It is in #17.", "#17", true],
+  ["It is in (#17), merged", "#17", true],
+  ["write to me@Fia.dev", "@Fia", false],
+  ["ask @Fia.dev", "@Fia", false],
+  ["in /home/@Fia/notes", "@Fia", false],
+  ["ask @Fia-two", "@Fia", false],
+  ["ask @Fia.", "@Fia", true],
+  ["ask @Fia, then Otto", "@Fia", true],
+];
+
+// witness: packages/shared/src/proseWord.ts | const JOINS_BEFORE = /[\p{L}\p{N}_\-/\\.@~#]/u; → const JOINS_BEFORE = /[\p{L}\p{N}_\-\\.@~#]/u;
+it("SH30: A pasted address, a change's number or a Mate's name links in prose only where it stands as a word of its own, never inside a path, an address, a host or a longer word, and `www` alone names no address; breaks: `/var/www.` draws a link to `http://www` on `www`", () => {
+  expect(read(isProseAddress, ADDRESSES)).toEqual(ADDRESSES);
+  expect(read(standsAsWord, WORDS)).toEqual(WORDS);
+});

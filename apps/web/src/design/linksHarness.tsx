@@ -2,7 +2,8 @@
  * Links inside a Mate's answer: a service's address (opens in the side panel), a named link to
  * one, a pasted address on the web, a named link to the web, and a change of the person's group
  * in the Mate's words and as a bare address (opens its review) — in a sentence, before a full
- * stop, and on a line of their own.
+ * stop, and on a line of their own; and words that only look like an address (a path, a longer
+ * word) beside a real one.
  *
  * Served by the dev server at `/design-links.html` (`?theme=dark`). Open it at 1786 × 1000; the
  * column is the conversation's (max-w-3xl) beside the owner's 435 px menu.
@@ -49,6 +50,8 @@ const ANSWER = [
   `Open [the guestbook on webdev](https://${host}/) to try it; the form posts to https://${host}/entries, which answers 201.`,
   "",
   "It follows the pattern in https://github.com/zeropsio/recipes/blob/main/nodejs.md, and the [Zerops docs](https://docs.zerops.io/nodejs/overview) explain the ports.",
+  "",
+  "The site's files are in /var/www. The server runs as www-data, and www.example.com still points elsewhere.",
   "",
   `The changes are in the [site change](${CHANGE}), with screenshots in its description; it is at ${CHANGE}.`,
   "",
