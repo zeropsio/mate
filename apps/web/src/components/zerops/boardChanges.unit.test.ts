@@ -69,7 +69,7 @@ it("MN320: The Board gives a queued or building Stage deploy to its merged chang
   expect(read.get(32)?.at(-1)).toEqual({ text: BUILD_SUMMARY_WORDS.stage.building });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (stage.build !== undefined) → if (stage.build !== undefined && stage.kind !== "arrived")
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (stage.place === "stage" && stage.build !== undefined) → if (stage.place === "stage" && stage.build !== undefined && stage.kind !== "arrived")
 it("MN321: The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const live = stages.get("web#33");

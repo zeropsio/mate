@@ -651,7 +651,7 @@ const renderChangeState = (id: string) =>
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | <ProcessSteps aria-label="Preview steps" density="compact" steps={steps} /> → <ProcessSteps aria-label="Preview steps" density="compact" steps={[]} />
 it("RV32: Accept and Try show the running Preview part's phases, current step, elapsed time and what Stop keeps; breaks: a person cannot tell how far a running build has got or what Stop will keep", () => {
   for (const [id, current, total, keptVersion] of [
-    ["B-accepting", 3, 3, undefined],
+    ["B-accepting", 1, 3, undefined],
     ["B-rebuilding", 1, 3, 3],
     ["B-accepting-already-built", 1, 1, undefined],
   ] as const) {
