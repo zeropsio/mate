@@ -30,6 +30,7 @@ import {
   askToMergeWords,
   rebuildPreviewWords,
   stopPreviewBuildPin,
+  stopPreviewSentence,
 } from "./changeAct.ts";
 import { waitingHead, type WaitingHead } from "./waitingHead.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
@@ -56,7 +57,6 @@ type GitHubLink = Pick<HqPullRequest, "number" | "url">;
 type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
 export const ASK_TO_MERGE = askToMergeWords("a merger").label;
 const HAS_NEWER_WORK = "Has newer work";
-const STOP_PREVIEW_WORDS = "Stops putting it on the Preview. The draft stays.";
 
 type RowButton = "Review" | "View";
 type AskToMerge = ReturnType<typeof askToMergeWords>;
@@ -658,9 +658,9 @@ export function mateStandingStrip(
       button: askMate === undefined ? resolvedButton : "Review",
       consequence:
         resolvedButton === "Stop" && lead.stop !== undefined
-          ? "expectedVersion" in lead.stop
-            ? `Stops putting it on the Preview. The Preview keeps version ${lead.stop.expectedVersion}.`
-            : STOP_PREVIEW_WORDS
+          ? stopPreviewSentence(
+              "expectedVersion" in lead.stop ? lead.stop.expectedVersion : undefined,
+            )
           : resolvedButton === askToMerge?.label
             ? askToMerge?.consequence
             : undefined,

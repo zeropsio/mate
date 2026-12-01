@@ -468,6 +468,7 @@ export {
   changeReviewReceipt,
   rebuildPreviewWords,
   reviewChangeVersion,
+  stopPreviewSentence,
   type ReviewAction,
 } from "./changeAct.ts";
 export { mateDot, mateLineWords, mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";

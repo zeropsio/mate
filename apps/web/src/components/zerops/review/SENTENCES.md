@@ -25,6 +25,6 @@ next: RV32
 - RV29 — Review tells where each acceptance sends the offered revision before GitHub has a pull request
 - RV30 — Review names the recipient of each merge ask, including when another person has already been asked
 - RV31 — Review credits a person's setting to that person and attributes only an automated Mate's acceptance to a rule
-- RV+1 — Accept and Try show the running Preview part's phases, current step and elapsed time; breaks: a person cannot tell how far a running build has got before closing the sheet
+- RV+1 — Accept and Try show the running Preview part's phases, current step, elapsed time and what Stop keeps; breaks: a person cannot tell how far a running build has got or what Stop will keep
 - RV+2 — A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed
 - RV+3 — Try is offered only for an older main or a failed try and only when HQ offers it for the shown version; breaks: an unnecessary build can block Merge or a person cannot retry a failed build

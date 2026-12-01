@@ -18,6 +18,12 @@ export const rebuildPreviewWords = {
   sentence: "Builds this version again on today's main. Merge does not need it.",
 } as const;
 
+export function stopPreviewSentence(version: number | undefined): string {
+  return version === undefined
+    ? "Stops putting it on the Preview. The draft stays."
+    : `Stops putting it on the Preview. The Preview keeps version ${version}.`;
+}
+
 export function askToMergeWords<Name extends string>(name: Name) {
   return {
     label: `Ask ${name} to merge` as const,

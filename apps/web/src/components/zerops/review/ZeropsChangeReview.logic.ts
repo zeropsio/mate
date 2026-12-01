@@ -21,6 +21,7 @@ import {
   readerMoveWords,
   rebuildPreviewWords,
   standingWords,
+  stopPreviewSentence,
   waitingForPreviewStage,
   type AcceptedRunVersion,
   type BuildState,
@@ -172,7 +173,12 @@ function reviewWriteWords(
     case "try-again":
       return { label: "Let it try again" };
     case "stop":
-      return { label: "Stop", sentence: "Stops putting it on the Preview. The draft stays." };
+      return {
+        label: "Stop",
+        sentence: stopPreviewSentence(
+          "expectedVersion" in action.write ? action.write.expectedVersion : undefined,
+        ),
+      };
     case "rebuild":
       return rebuildPreviewWords;
     case "merge":

@@ -6,7 +6,11 @@ import { NOW } from "~/design/time.fixtures";
 import { FixedNowContext } from "~/zerops/useNowMs";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import { mateStandingRows, mateStandingStrip } from "@t3tools/client-runtime/zerops";
+import {
+  mateStandingRows,
+  mateStandingStrip,
+  stopPreviewSentence,
+} from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import {
@@ -751,11 +755,11 @@ const renderChangeState = (id: string) =>
   );
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | <ProcessSteps aria-label="Preview steps" density="compact" steps={steps} /> → <ProcessSteps aria-label="Preview steps" density="compact" steps={[]} />
-it("RV+1: Accept and Try show the running Preview part's phases, current step and elapsed time; breaks: a person cannot tell how far a running build has got before closing the sheet", () => {
-  for (const [id, current, total] of [
-    ["B-accepting", 3, 3],
-    ["B-rebuilding", 1, 3],
-    ["B-accepting-already-built", 1, 1],
+it("RV+1: Accept and Try show the running Preview part's phases, current step, elapsed time and what Stop keeps; breaks: a person cannot tell how far a running build has got or what Stop will keep", () => {
+  for (const [id, current, total, keptVersion] of [
+    ["B-accepting", 3, 3, undefined],
+    ["B-rebuilding", 1, 3, 3],
+    ["B-accepting-already-built", 1, 1, undefined],
   ] as const) {
     const markup = renderChangeState(id);
     const timeline = markup.match(/<ol\b[^>]*aria-label="Preview steps"[^>]*>[\s\S]*?<\/ol>/u)?.[0];
@@ -767,6 +771,7 @@ it("RV+1: Accept and Try show the running Preview part's phases, current step an
     ).toBe(current - 1);
     expect(markup, id).toContain(`Step ${current} of ${total}`);
     expect(markup, id).toMatch(/data-clock=""[^>]*>1m 00s<\/span>/u);
+    expect(markup, id).toContain(stopPreviewSentence(keptVersion));
   }
 });
 
