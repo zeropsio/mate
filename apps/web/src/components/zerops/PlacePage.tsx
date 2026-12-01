@@ -599,7 +599,7 @@ function ZeropsProjectStopDetailPage({
         flow.releasesKnown
         ? changesWaitingForRelease(flow.merged, flow.releases)
         : NO_CHANGES
-      : stop.source === "main"
+      : flow.ladder.mainStages.some(({ id }) => id === stop.id)
         ? changesWaitingForStage(flow.pullRequests)
         : NO_CHANGES;
   const onItsWay =

@@ -1,6 +1,4 @@
 import {
-  askMateLabel,
-  askToMergeWords,
   baseRepairWords,
   blockingHolds,
   BUILD_PHASE_WORDS,
@@ -10,6 +8,8 @@ import {
   changeNextWords,
   changeNoticeWords,
   changeOnStage,
+  changePressWords,
+  changeUsesGithub,
   changeStatus,
   changeReference,
   changeReviewActions,
@@ -18,15 +18,13 @@ import {
   newerWorkTitle,
   previewNotYetWords,
   previewPartPhases,
-  readerMoveWords,
-  rebuildPreviewWords,
   reviewAddresses,
   standingWords,
-  stopPreviewSentence,
+  PREVIEW_BUILD_MAY_FINISH,
   type AcceptedRunVersion,
   type AppAddress,
+  type ApplicationLadder,
   type ReleaseStanding,
-  type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { reviewPreviewOf, type PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
@@ -103,6 +101,7 @@ export interface RelatedChange {
 }
 
 export interface ChangeReviewDelivery {
+  readonly ladder?: ApplicationLadder | undefined;
   readonly environments?: Parameters<typeof changeOnStage>[1];
   readonly production: "outside" | "release" | "live" | { readonly liveTag: string } | undefined;
 }
@@ -113,7 +112,7 @@ export function reviewProduction(
   releases: ReadonlyArray<Pick<Release, "tag" | "history">> | undefined,
   liveTags: ReadonlySet<string>,
   position: ReleaseStanding | undefined,
-  outside: boolean,
+  production: ApplicationLadder["production"],
 ): ChangeReviewDelivery["production"] {
   const liveTag =
     liveTags.size === 0
@@ -127,66 +126,9 @@ export function reviewProduction(
         )?.tag;
   if (liveTag !== undefined) return { liveTag };
   if (position === "live") return "live";
-  if (outside) return "outside";
+  if (production === "outside") return "outside";
   if (position === "waiting") return "release";
   return undefined;
-}
-
-type WriteAction = Exclude<ReviewAction, { press: "review" }>;
-
-function reviewWriteWords(
-  action: WriteAction,
-  acceptOnly: boolean,
-  github: boolean,
-  nameOf: (userId: string) => string | undefined,
-  mateName: string,
-): { readonly label: string; readonly sentence?: string } {
-  switch (action.press) {
-    case "accept":
-      return acceptOnly
-        ? { label: "Accept only", sentence: "Puts it on the Preview; it waits there to be merged." }
-        : {
-            label: "Accept",
-            sentence: `Puts this version on ${mateName}'s Preview. If it passes, it becomes a change${github ? " and a PR on GitHub" : ""}.`,
-          };
-    case "accept-merge":
-      return {
-        label: "Accept and merge",
-        sentence: "Puts it on the Preview, then adds it to main by itself.",
-      };
-    case "not-now":
-      return { label: "Not now" };
-    case "try-again":
-      return { label: "Let it try again" };
-    case "stop":
-      return {
-        label: "Stop",
-        sentence: stopPreviewSentence(
-          "expectedVersion" in action.write ? action.write.expectedVersion : undefined,
-        ),
-      };
-    case "rebuild":
-      return rebuildPreviewWords;
-    case "merge":
-      return { label: "Merge", sentence: "Adds this change to main. Builds nothing." };
-    case "ask": {
-      const name =
-        action.write.kind === "ask-version-merge"
-          ? (nameOf(action.write.userId) ?? "a teammate")
-          : "a merger";
-      const { label, consequence: sentence } = askToMergeWords(name);
-      return { label, sentence };
-    }
-    case "take-back":
-      return { label: readerMoveWords(action.press, mateName) };
-    case "ask-mate":
-      return {
-        label: askMateLabel(mateName),
-        sentence: `${mateName} brings in main and gives you a new version to accept.`,
-      };
-    case "drop":
-      return { label: "Drop it", sentence: "Closes it. Its code is kept." };
-  }
 }
 
 const CLOCK = new Intl.DateTimeFormat("en-GB", {
@@ -337,10 +279,26 @@ export function changeSheetVerdict(
   const firstAccept = writes.find(
     ({ press }) => press === "accept" || press === "accept-merge",
   )?.press;
-  const github = change.mergeRoute?.via === "github";
+  const { repo } = change;
+  const ladder = delivery?.ladder;
+  const context = {
+    ...ladder,
+    repo,
+    mergeRoute: change.mergeRoute,
+    mateName,
+  };
   const offeredWrites = writes.map((action) => ({
+    ...changePressWords(
+      action.press === "accept" && firstAccept === "accept-merge" ? "accept-only" : action.press,
+      {
+        ...context,
+        mergerName:
+          action.write.kind === "ask-version-merge"
+            ? (nameOf(action.write.userId) ?? "a teammate")
+            : undefined,
+      },
+    ),
     ...action,
-    ...reviewWriteWords(action, firstAccept === "accept-merge", github, nameOf, mateName),
   }));
   const work =
     look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined
@@ -401,7 +359,8 @@ export function changeSheetVerdict(
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(new Date(acceptedAt));
   const build = change.previewBuild;
   const note = look.row?.noteKey;
-  const thenMerges = note === "then-merges" ? "Then it merges." : "";
+  const thenMerges =
+    note === "then-merges" ? (changePressWords("merge-after-preview", ladder).sentence ?? "") : "";
   const rule = note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined;
   const previewing = (title: string, body: string, running: boolean) =>
     sheet({
@@ -446,7 +405,7 @@ export function changeSheetVerdict(
       const mergers = canMerge ? "You" : namedMergers() || "A merger";
       return sheet({
         title: readyTitle,
-        body: github ? "" : `${mergers} can merge it once it passes.`,
+        body: changeUsesGithub(context) ? "" : `${mergers} can merge it once it passes.`,
         ...(next === undefined || firstAccept !== undefined ? {} : { whySaid: true }),
       });
     }
@@ -537,7 +496,7 @@ export function changeSheetVerdict(
       const { short } = status();
       return sheet({
         title: short.charAt(0).toUpperCase() + short.slice(1),
-        body: "It changed nothing others see. A build that already started may still finish, so the Preview may show part of it.",
+        body: PREVIEW_BUILD_MAY_FINISH,
       });
     }
     case "sending-pending":
@@ -705,7 +664,7 @@ export function changeSheetVerdict(
       return sheet({
         title: "Merging",
         body:
-          key === "merging-unknown" && change.mergeRoute?.via === "github"
+          key === "merging-unknown" && changeUsesGithub(context)
             ? "Waiting for GitHub's answer."
             : "",
         tone: "busy",

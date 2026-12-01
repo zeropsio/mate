@@ -1,8 +1,11 @@
-next: ZV485
+next: ZV488
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
-- ZV417 — A Rebuild has the same press name and consequence wherever a reader is offered it
+- ZV417 — Try on today's main describes HQ T18 and T9 holding Merge until the build passes
+- ZV485 — Accept and merge and both automatic merging modes describe HQ T4, T7, T9 and T10 with the applicable Stage rollout
+- ZV486 — Stop describes HQ T8 without promising to recall a build already started
+- ZV487 — HQ change and release press consequences have one client owner
 - ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's

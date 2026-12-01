@@ -263,6 +263,8 @@ export function putLiveHasChange(
 interface ApplicationEnvironments {
   /** Everything it holds, in any state, each once. */
   readonly held: ReadonlyArray<HeldEnvironment>;
+  /** The held tiers, including creations and Mates that also serve as Stage. */
+  readonly tiers: ReturnType<typeof heldTiers>;
   /**
    * Which tier may be added. Production is added by *Put it live*, so every door offers it only
    * where there is a change to put live (`putLiveHasChange`), and never where production is said
@@ -338,6 +340,7 @@ export function applicationEnvironments(
       : ENVIRONMENT_NOT_ADDED;
   return {
     held,
+    tiers,
     addable: {
       stage: addable("stage"),
       production:

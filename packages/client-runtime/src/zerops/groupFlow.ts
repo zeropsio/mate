@@ -147,6 +147,8 @@ export interface GroupFlowInput {
   readonly merged: ReadonlyArray<FlowPullRequest>;
   /** Every group stage and the production the project holds, declared or not. */
   readonly stops: ReadonlyArray<GroupFlowStopInput>;
+  /** Stage destinations from the application's ladder, in HQ's order. */
+  readonly mainStages?: ReadonlyArray<Pick<GroupFlowStopInput, "id">> | undefined;
   readonly release: {
     /** The flow's own gate (`ZeropsReleaseOffer.gate`). */
     readonly gate: ReleaseGate;
@@ -297,6 +299,8 @@ export interface GroupFlow {
   readonly main: GroupFlowMain;
   /** Zero or more (D16), in the order the project holds them. */
   readonly stages: ReadonlyArray<GroupFlowStop>;
+  /** The Stage stops a merge feeds, when the application's ladder is available. */
+  readonly mainStages?: ReadonlyArray<GroupFlowStop> | undefined;
   /** Stages being created that the listing does not hold yet, oldest first. */
   readonly creatingStages: ReadonlyArray<GroupFlowPending>;
   readonly production: GroupFlowProduction;
@@ -639,6 +643,11 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
   };
   const stops = input.stops.map((stop) => withFirstDeploy(stopOf(stop), stop));
   const stages = stops.filter((_, index) => input.stops[index]?.tier === "stage");
+  const stagesById = new Map(stages.map((stop) => [stop.id, stop]));
+  const mainStages = input.mainStages?.flatMap(({ id }) => {
+    const stop = stagesById.get(id);
+    return stop === undefined ? [] : [stop];
+  });
   const productionStop = stops.find((_, index) => input.stops[index]?.tier === "production");
   const production = productionOf(productionStop, input);
   const pullRequests = [...input.pullRequests].sort(byNewest);
@@ -673,6 +682,7 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
     pullRequests: pullRequests.map((pull) => ({ pull })),
     main,
     stages,
+    mainStages,
     creatingStages: pending.filter((entry) => entry.kind === "stage"),
     production,
     unreadStages: unreadPlaces(input).stages,

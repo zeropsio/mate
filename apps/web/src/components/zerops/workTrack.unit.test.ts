@@ -61,7 +61,7 @@ const project = (
   places: { readonly stage?: PlaceLine; readonly production?: PlaceLine } = { stage, production },
 ) => ({
   mine: "wren",
-  stage: places.stage,
+  stage: places.stage === undefined ? undefined : { place: places.stage },
   production: places.production,
   changes,
   release: { kind: "ready", title: "", facts: [], verb: "Review release" } as const,
@@ -330,7 +330,7 @@ it("MN329: Only a Stage failure for this Mate can turn its pill red and offer Se
   const { review, track } = WORK_TRACK_STATES.stageFailed;
   const model = modelOf({ review, track });
   const project = track.project!;
-  const stageDeploys = project.stageDeploys!;
+  const stageDeploys = project.stage!.deploys!;
   const reason = stageDeploys.jobs[0]!.reason!;
   const change = stageDeploys.merged[0]!;
   const build = model.stops.find((stop) => stop.id === "stage")?.builds[0];

@@ -59,22 +59,25 @@ export interface WorkTrackInput {
     | {
         /** The Mate, by its Zerops project. */
         readonly mine: string;
-        /** The stage the line stands as its Stage station (`lineStage`); none: no stage. */
-        readonly stage: PlaceLine | undefined;
+        /** The first Stage the application ladder says a merge feeds, with its place and deploys. */
+        readonly stage:
+          | {
+              readonly place: PlaceLine | undefined;
+              readonly deploys?:
+                | {
+                    readonly jobs: ReadonlyArray<HqNavigationJob>;
+                    readonly merged: ReadonlyArray<
+                      Pick<FlowPullRequest, "kind" | "mateProjectId" | "mergeCommitSha" | "title"> &
+                        TrackChangeKey
+                    >;
+                  }
+                | undefined;
+            }
+          | undefined;
         /** Production's line; none: the project has no production yet. */
         readonly production: PlaceLine | undefined;
         /** The project's changes, open and merged, every Mate's. */
         readonly changes: ReadonlyArray<TrackChange>;
-        /** The Stage station's HQ jobs and the changes the current deploys can be taking. */
-        readonly stageDeploys?:
-          | {
-              readonly jobs: ReadonlyArray<HqNavigationJob>;
-              readonly merged: ReadonlyArray<
-                Pick<FlowPullRequest, "kind" | "mateProjectId" | "mergeCommitSha" | "title"> &
-                  TrackChangeKey
-              >;
-            }
-          | undefined;
         /** The next release as every page offers it; `none` where the reader may not release. */
         readonly release: NextReleaseView;
       }
@@ -156,8 +159,8 @@ function previewLine(preview: AppAddress): PreviewLine {
 }
 
 function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<TrackBuild> {
-  if (project?.stageDeploys === undefined) return [];
-  const { jobs, merged } = project.stageDeploys;
+  if (project?.stage?.deploys === undefined) return [];
+  const { jobs, merged } = project.stage.deploys;
   const environments = [{ tier: "stage", jobs }] as const;
   return merged.flatMap((change): ReadonlyArray<TrackBuild> => {
     if (change.kind !== "code" || change.mateProjectId !== project.mine) return [];
@@ -198,7 +201,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
   }
   const stageBuilds = stageTrackBuilds(project);
   const ids: TrackStopId[] = ["draft", "preview"];
-  if (project?.stage !== undefined || stageBuilds.length > 0) ids.push("stage");
+  if (project?.stage !== undefined) ids.push("stage");
   if (project?.production !== undefined) ids.push("production");
 
   // What production does not run yet is said once, on the last stop before it.
@@ -226,7 +229,11 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
     const here = id === "draft" ? drafts : id === "preview" ? previews : [];
     const builds = id === "preview" ? previewBuilds : id === "stage" ? stageBuilds : [];
     const place =
-      id === "stage" ? project?.stage : id === "production" ? project?.production : undefined;
+      id === "stage"
+        ? project?.stage?.place
+        : id === "production"
+          ? project?.production
+          : undefined;
     const said = id === releaseOn ? release : undefined;
     const empty =
       builds.length === 0 &&

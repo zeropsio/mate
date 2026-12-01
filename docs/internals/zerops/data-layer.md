@@ -173,8 +173,12 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 HQ supplies a change's standing, available presses (`may`), next move (`next`) and whether the
 move waits on each reader (`asks`). HQ names the actor and any change holding the Preview stage.
 One client table maps standing to a phrase key and tone and keeps the presses in HQ's order.
-Surfaces supply the wording and resolve the names HQ supplies. HQ also owns whether a Mate
-notice is waiting or taken. The notice comes from standing and a new Ask comes from `may`.
+Surfaces resolve the names HQ supplies. `applicationLadder` reads Stage destinations whose sources
+include `main`, where Production is delivered, and which repositories use GitHub. Its
+`changePressWords` supplies press names and consequences from those facts. The same Stage rule
+describes the rollout started by a merge and by the modes that merge automatically. HQ also owns
+whether a Mate notice is waiting or taken. The notice comes from standing and a new Ask comes from
+`may`.
 `acceptedBy` belongs to the selected Accepted version and `stoppedBy` to the selected Preview
 build. These IDs supply the names in past-action copy, including after a hand-over.
 `standingTable` supplies task wording from that task's selected open change. HQ's task state

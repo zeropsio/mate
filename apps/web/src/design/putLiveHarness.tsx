@@ -21,9 +21,9 @@ import { createRoot } from "react-dom/client";
 
 import { PutLiveRow } from "~/components/zerops/ProductionRun";
 import { ZeropsEnvironmentCreation } from "~/components/zerops/ZeropsEnvironmentCreation";
+import { PutLiveFrame } from "~/components/zerops/PutLiveHost";
 import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
 import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
-import { Dialog } from "~/components/ui/dialog";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import {
   putLiveServices,
@@ -237,7 +237,7 @@ function Harness() {
           </section>
         ))}
       </div>
-      <Dialog onOpenChange={noop} open={SHEET}>
+      <PutLiveFrame onClose={noop} open={SHEET}>
         <PutLiveSheet
           model={BUSY ? putLiveSheetUnderWay(model, { pressedHere: true }) : model}
           onShape={setShape}
@@ -245,7 +245,7 @@ function Harness() {
           onPutLive={noop}
           onSeeCode={noop}
         />
-      </Dialog>
+      </PutLiveFrame>
     </TooltipProvider>
   );
 }

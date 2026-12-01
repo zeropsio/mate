@@ -33,7 +33,7 @@ import {
   type StandingReader,
 } from "./changeStatus.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
-import { askMateLabel, askToMergeWords, rebuildPreviewWords } from "./changeAct.ts";
+import { changePressWords, type AskToMergeWords } from "./applicationLadder.ts";
 import { waitingHead, type WaitingHead } from "./waitingHead.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
@@ -57,12 +57,10 @@ const MATE_NEXT_STEP_LINES = 5;
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
 type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
-export const ASK_TO_MERGE = askToMergeWords("a merger").label;
 const HAS_NEWER_WORK = "Has newer work";
 
 type RowButton = "Review" | "View";
-type AskToMerge = ReturnType<typeof askToMergeWords>;
-type StripButton = RowButton | "Stop" | "Not now" | AskToMerge["label"];
+type StripButton = RowButton | "Stop" | "Not now" | AskToMergeWords["label"];
 
 interface StandingWords {
   readonly title: string;
@@ -77,7 +75,7 @@ interface StandingWords {
   readonly state?: string;
   readonly listDetail?: string;
   readonly button?: StripButton | null;
-  readonly askToMerge?: AskToMerge;
+  readonly askToMerge?: AskToMergeWords;
   readonly namedAsk?: string;
 }
 
@@ -98,7 +96,7 @@ export interface MateStandingLine {
   readonly asks: boolean;
   readonly busy: boolean;
   readonly button: RowButton;
-  readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
+  readonly askMate?: ChangeVersionPin & ReturnType<typeof changePressWords>;
   readonly waitingVersion?: number;
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
   /** What the reader does next on it (`readerMove`), in their words: "Accept". */
@@ -161,7 +159,7 @@ export function newerWorkTitle(next: HqChangeNext | null | undefined, reader: Ne
     : `${capital(actor.name)} ${actor.plural ? "have" : "has"} newer work`;
 }
 
-const canRebuild = `can ${rebuildPreviewWords.label.toLowerCase()}`;
+const canRebuild = `can ${changePressWords("rebuild").label.toLowerCase()}`;
 
 const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>> = {
   accept: ["accepts next", "accept next"],
@@ -177,26 +175,7 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
 
 /** The reader's own next move (`readerMove`), said to them after where the change stands. */
 export function readerMoveWords(move: ReaderMove, mateName: string, merger = "a merger"): string {
-  switch (move) {
-    case "accept":
-      return "Accept";
-    case "accept-merge":
-      return "Accept and merge";
-    case "try-again":
-      return "Let it try again";
-    case "stop":
-      return "Stop";
-    case "rebuild":
-      return rebuildPreviewWords.label;
-    case "merge":
-      return "Merge";
-    case "ask":
-      return askToMergeWords(merger).label;
-    case "take-back":
-      return "Take your ask back";
-    case "ask-mate":
-      return askMateLabel(mateName);
-  }
+  return changePressWords(move, { mateName, mergerName: merger }).label;
 }
 
 function capital(words: string): string {
@@ -430,7 +409,7 @@ export function mateStandingRows(
         ? {
             askMate: {
               expectedVersion: change.acceptedVersion.number,
-              label: askMateLabel(reader.mateName),
+              ...changePressWords("ask-mate", { mateName: reader.mateName }),
             },
           }
         : {}),
@@ -602,7 +581,7 @@ export function mateStandingStrip(
       title: heading.asks ? `${heading.words} · ${lead.status.sentence}` : lead.status.sentence,
       heading: heading.asks ? heading : undefined,
       button: askMate === undefined ? resolvedButton : "Review",
-      sentence: resolvedButton === askToMerge?.label ? askToMerge?.consequence : undefined,
+      sentence: resolvedButton === askToMerge?.label ? askToMerge?.sentence : undefined,
       askMate,
       viewBase,
       lead,
@@ -680,7 +659,10 @@ export function standingWords(
     state: { kind: "live" },
   });
   const preview = { title: acceptedPreview.title, detail: "" };
-  const thenMerges = note === "then-merges" ? " · then it merges" : "";
+  const thenMerges =
+    note === "then-merges"
+      ? ` · ${changePressWords("merge-after-preview").label.toLowerCase()}`
+      : "";
   const accepting = {
     title: `Putting ${label} on the Preview${thenMerges}`,
     summary: `on its way to the Preview${thenMerges}`,
@@ -841,7 +823,10 @@ export function standingWords(
       const mayMerge = presses.includes("merge");
       const merger = mergeRecipient(change, reader);
       if ((mayAsk && recipient === undefined) || (!mayMerge && someoneElses)) {
-        const askToMerge = mayAsk && recipient === undefined ? askToMergeWords(merger) : undefined;
+        const askToMerge =
+          mayAsk && recipient === undefined
+            ? changePressWords("ask", { mergerName: merger })
+            : undefined;
         return {
           ...preview,
           detail: [mode ?? capital(acceptedPreview.detail), `${merger} can merge it${task}`]

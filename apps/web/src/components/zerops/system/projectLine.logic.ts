@@ -113,7 +113,7 @@ export interface LineWork {
 }
 
 export interface ProjectLineInput {
-  readonly flow: Pick<GroupFlow, "mates" | "production" | "stages">;
+  readonly flow: Pick<GroupFlow, "mates" | "production" | "stages" | "mainStages">;
   /** Its places as lines (`placeLines`): the stage's name, and whether its deploy failed. */
   readonly places: ReadonlyArray<PlaceLine>;
   readonly tintOf: (mateProjectId: string) => MateTintId | undefined;
@@ -188,28 +188,16 @@ export function mergedNotLive<Change extends LandedChange>(
 
 const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
-/**
- * The stage `main` feeds, which stands on the line as its Stage station: the one that follows
- * `main`, else one that runs something, else the first. A stage delivered to a branch is no
- * station of the line.
- */
-function stationStage(stages: GroupFlow["stages"]) {
-  const own = stages.filter((stop) => stop.git === undefined);
-  return (
-    own.find((stop) => stop.source === "main") ??
-    own.find((stop) => stop.state === "deployed") ??
-    own[0]
-  );
-}
-
 /** The stage that stands on the line, and its line among the project's places. */
-export function lineStage(input: Pick<ProjectLineInput, "flow" | "places">) {
-  const stop = stationStage(input.flow.stages);
+function lineStage(input: Pick<ProjectLineInput, "flow" | "places">) {
+  const mainStage = input.flow.mainStages?.find((stop) => stop.git === undefined);
+  const own = input.flow.stages.filter((stop) => stop.git === undefined);
+  const stop = mainStage ?? own.find((stop) => stop.state === "deployed") ?? own[0];
   const line =
     stop === undefined
       ? undefined
       : input.places.find((each) => each.kind === "stage" && each.projectId === stop.id);
-  return { stop, line };
+  return { line, followsMain: mainStage !== undefined };
 }
 
 /** One Mate's line of its project, from the project's setup and what is on its way. */
@@ -233,7 +221,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     n === 0 ? [] : [{ text: `+${String(n)} from others`, tone: "dim" }];
 
   // Stations: the project's setup, and nothing else.
-  const { stop: stageStop, line: stageLine } = lineStage(input);
+  const { line: stageLine, followsMain } = lineStage(input);
   const absent = flow.production.kind === "absent";
   // Deployed outside Mate: nothing here releases it, and nothing waits before it.
   const outside = flow.production.kind === "outside";
@@ -326,7 +314,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
                     tone: "dim",
                   },
                 ]
-              : stageStop?.source === "main" && input.changesKnown
+              : followsMain && input.changesKnown
                 ? [{ text: "deploys by itself", tone: "dim" }]
                 : [],
           short: [],

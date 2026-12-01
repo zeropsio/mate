@@ -400,14 +400,6 @@
     "expires": "surface:pipeline-viewer"
   },
   {
-    "path": "apps/web/src/components/zerops/PutLiveHost.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:put-live-host"
-  },
-  {
     "path": "apps/web/src/components/zerops/RecoveryOutcomes.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",

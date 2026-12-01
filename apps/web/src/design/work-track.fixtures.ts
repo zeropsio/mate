@@ -199,7 +199,7 @@ function trackOf(input: {
   readonly stage?: boolean;
   readonly production?: PlaceLine | "absent";
   readonly changes?: ReadonlyArray<TrackChange>;
-  readonly stageDeploys?: NonNullable<MateWorkTrack["project"]>["stageDeploys"];
+  readonly stageDeploys?: NonNullable<NonNullable<MateWorkTrack["project"]>["stage"]>["deploys"];
   readonly release?: NextReleaseView;
   readonly preview?: MatePreview;
   readonly previewAddress?: AppAddress | undefined;
@@ -210,10 +210,9 @@ function trackOf(input: {
   return {
     project: {
       mine: MINE,
-      stage: stage ? STAGE : undefined,
+      stage: stage ? { place: STAGE, deploys: input.stageDeploys } : undefined,
       production: production === "absent" ? undefined : production,
       changes: input.changes ?? [],
-      stageDeploys: input.stageDeploys,
       release: input.release ?? { kind: "none" },
     },
     line: input.line,

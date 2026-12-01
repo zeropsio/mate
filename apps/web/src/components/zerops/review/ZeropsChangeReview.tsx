@@ -327,7 +327,9 @@ function AdmittedChangeReview({
   const previewVersions = preview.map(({ version }) => version);
   const environments = useAppsEnvironments([change.appId])[change.appId];
   const releaseStanding = useChangeReleaseStanding(change.appId);
+  const ladder = application.flow?.ladder;
   const delivery = {
+    ladder,
     environments: environments?.environments,
     production: reviewProduction(
       change,
@@ -338,7 +340,7 @@ function AdmittedChangeReview({
         ),
       ),
       releaseStanding({ repository: change.repo, number: change.number }),
-      environments?.outside !== undefined,
+      ladder?.production,
     ),
   };
 

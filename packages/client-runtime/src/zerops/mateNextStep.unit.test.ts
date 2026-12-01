@@ -7,7 +7,6 @@ import {
   composerStartQuestion,
   standingFixture,
 } from "./__fixtures__/mateStanding.ts";
-import { rebuildPreviewWords } from "./changeAct.ts";
 import { changeStatus } from "./changeStatus.ts";
 import {
   changeNextWords,
@@ -19,7 +18,6 @@ import {
   mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
-  readerMoveWords,
 } from "./mateNextStep.ts";
 import {
   navigationStandingLiteral,
@@ -47,15 +45,6 @@ it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its 
   expect(row?.presses).toEqual([]);
   expect(changeNextWords(change, colleague)).toContain(colleague.mateName);
   expect(changeNextWords(change, colleague)).not.toContain("Dana");
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return rebuildPreviewWords.label; → return rebuildPreviewWords.sentence;
-it("ZV417: A Rebuild has the same press name and consequence wherever a reader is offered it", () => {
-  expect(readerMoveWords("rebuild", reader.mateName)).toBe("Try on today's main");
-  expect(rebuildPreviewWords).toEqual({
-    label: "Try on today's main",
-    sentence: "Builds this version again on today's main. Merge does not need it.",
-  });
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `ready to merge${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `ready to merge${acceptedSuffix}` : accepted + taskWords;

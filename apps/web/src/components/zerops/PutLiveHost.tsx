@@ -12,7 +12,7 @@ import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useAtomValue } from "@effect/atom-react";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useAccountOperations } from "~/zerops/accountOperations";
@@ -51,6 +51,32 @@ import {
   proposedEnvironmentName,
 } from "./ZeropsEnvironmentCreationDialog.logic";
 
+export function PutLiveFrame({
+  open,
+  onClose,
+  onClosed,
+  children,
+}: {
+  readonly open: boolean;
+  readonly onClose: () => void;
+  readonly onClosed?: (() => void) | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) onClosed?.();
+      }}
+      open={open}
+    >
+      {children}
+    </Dialog>
+  );
+}
+
 export function PutLiveHost() {
   const { status } = useZeropsSession();
   const asked = usePutLive((state) => state.asked);
@@ -63,12 +89,10 @@ export function PutLiveHost() {
   if (status !== "signed-in") return null;
   return (
     <>
-      <Dialog
-        onOpenChange={(open) => {
-          if (!open) close();
-        }}
-        onOpenChangeComplete={(open) => {
-          if (open || usePutLive.getState().asked !== null) return;
+      <PutLiveFrame
+        onClose={close}
+        onClosed={() => {
+          if (usePutLive.getState().asked !== null) return;
           setShown(null);
           const next = then.current;
           then.current = null;
@@ -85,7 +109,7 @@ export function PutLiveHost() {
             }}
           />
         )}
-      </Dialog>
+      </PutLiveFrame>
       <PutLiveReviews />
     </>
   );
@@ -165,7 +189,7 @@ function PutLiveSheetContainer({
                 outside: flow.outside,
               },
         ),
-      ).held,
+      ).tiers,
     [ask.groupId, environmentFacts, flow],
   );
   const addEnvironment = useAddEnvironment();
@@ -216,7 +240,7 @@ function PutLiveSheetContainer({
     shapes,
     shape,
     stageHeld:
-      flow?.declarationsRead === true ? held.some(({ tier }) => tier === "stage") : undefined,
+      flow?.ladder.stageHeld === undefined ? undefined : flow.ladder.stageHeld || held.stages > 0,
   });
   const release = flow?.release;
   const waits =
@@ -278,7 +302,7 @@ function PutLiveSheetContainer({
     pressedHere: sending,
     going: standing.kind === "going",
     // HQ's record of production, a Git branch's included, whichever device's press made it.
-    placed: held.some(({ tier }) => tier === "production") || release?.releaseTarget !== undefined,
+    placed: held.production || release?.releaseTarget !== undefined,
     otherSetup,
     zeropsProduction: offers?.zerops?.production,
     setUpOffered: offers?.production === true,

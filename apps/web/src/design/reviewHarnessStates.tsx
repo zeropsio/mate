@@ -20,6 +20,7 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import {
+  applicationLadder,
   changeReadoutOfRecord,
   parseChangeDiff,
   releaseOutcomeOf,
@@ -348,6 +349,10 @@ const DRAFT_WITH_PREVIEW = {
   label: "First version ready",
   answer: { ...B.readyFirstVersion, may: B.readyAcceptFirst.may },
 } satisfies ChangeKitStateEntry;
+const MERGEABLE_LADDER = applicationLadder({
+  environments: [{ tier: "stage", sources: ["main"] }],
+});
+
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Draft ready", answer: B.ready },
   { id: "B-ready-github", label: "Draft ready for GitHub", answer: B.readyAcceptFirst },
@@ -935,7 +940,9 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
                       stageJob === undefined ? undefined : [{ tier: "stage", jobs: [stageJob] }],
                     production: "release",
                   }
-                : undefined
+                : id === "B-mergeable"
+                  ? { production: undefined, ladder: MERGEABLE_LADDER }
+                  : undefined
           }
           mateName="Wren"
           modeHintLink={

@@ -435,6 +435,7 @@ function groupFlowReadsOf(flow: SidebarProjectFlow): GroupFlowReads {
   return {
     mateTier: flow.mateTier,
     environments: [...flow.environments.values()],
+    ladder: flow.ladder,
     pullRequests: flow.pullRequests,
     merged: flow.merged ?? [],
     outside: flow.outside,
@@ -465,6 +466,7 @@ export interface SidebarProjectFlow {
   readonly repos?: ReadonlyArray<import("@t3tools/shared/hqChanges").RepoListEntry> | undefined;
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   readonly environments: ReadonlyMap<string, EnvironmentRow>;
+  readonly ladder?: GroupFlowReads["ladder"];
   readonly stageEnvironments?: ReadonlyArray<Pick<CanonicalHqEnvironment, "id" | "jobs">>;
   readonly releaseOffered: boolean;
   /**

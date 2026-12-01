@@ -227,7 +227,6 @@ function StopBuildLine({
       </Text>
       {stop !== undefined ? (
         <StopPreviewBuildPress
-          pin={stop}
           send={onStop === undefined ? undefined : () => onStop(change, stop)}
         />
       ) : press === undefined ? null : (

@@ -9,6 +9,7 @@ import {
 } from "../../zerops/groupDeploys.ts";
 import { flowReleaseOf, appRecipeOf, summarizeEnvironmentServices } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
+import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
 import { readyGitPreflight } from "../../zerops/release.ts";
 import { knownPresentation } from "../../zerops/knowledge/presentation.ts";
 import { hqRefusalWords } from "../../zerops/hq/index.ts";
@@ -107,6 +108,7 @@ interface ProjectFlowKey {
 }
 
 export interface CanonicalProjectFlow extends ZeropsProjectFlow {
+  readonly ladder: ApplicationLadder<ZeropsProjectFlow["environmentInputs"][number]>;
   /** Stage deploy jobs as HQ sent them, including the jobs that link one merge to another's. */
   readonly stageEnvironments: ReadonlyArray<CanonicalHqEnvironment>;
   /** The current reader's change rows as HQ lists them in navigation. */
@@ -260,6 +262,12 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         : stops?.environments.find((entry) => entry.id === git.attachment.environmentId)?.git;
     const canonical: CanonicalProjectFlow = {
       ...flow,
+      ladder: applicationLadder({
+        environments: stops?.environments,
+        outside,
+        unread,
+        repos: detail.repos,
+      }),
       stageEnvironments:
         environments?.filter(
           (environment): environment is CanonicalHqEnvironment =>

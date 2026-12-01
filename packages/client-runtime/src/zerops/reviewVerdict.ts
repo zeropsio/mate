@@ -4,6 +4,7 @@ import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { problemsFix } from "./hq/problems.ts";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 
+import { changePressWords } from "./applicationLadder.ts";
 import type { AppDeployRollout } from "./hq/deployHandover.logic.ts";
 import type { MovedCommits } from "./releaseCompare.ts";
 import {
@@ -19,7 +20,7 @@ import {
  * The word on every door to a change's review. Never *Merge*: that is the review's own button,
  * pressed after the change was read (R1).
  */
-export const REVIEW_LABEL = "Review";
+export const REVIEW_LABEL = changePressWords("review").label;
 /** The word on every door to the next release's review; *Release* is the review's own button. */
 export const REVIEW_RELEASE_LABEL = "Review release";
 
@@ -398,17 +399,20 @@ function gitReleaseReview(
   }
   const ready =
     input.gate.allowed && git.delivery?.release.allowed === true && git.preflight !== undefined;
-  const primary: ReviewPrimary | undefined = ready
-    ? { label: `Release ${input.tag}`, enabled: true, safe: false }
-    : git.delivery?.release.actions.includes("replace-token") &&
-        git.replaceTokenPermission?.allowed === true
-      ? { label: "Replace token", enabled: true, safe: false }
-      : undefined;
   const branch = git.attachment.target.branch;
   const destinations = included.map(
     (repo) => `${repo.repository} to ${repo.remote?.url} ${branch}`,
   );
-  const next = included.length === 1 ? "that repository" : "those repositories";
+  const release = changePressWords("release", {
+    tag: input.tag,
+    gitRelease: { branch, destinations },
+  });
+  const primary: ReviewPrimary | undefined = ready
+    ? { label: release.label, enabled: true, safe: false }
+    : git.delivery?.release.actions.includes("replace-token") &&
+        git.replaceTokenPermission?.allowed === true
+      ? { label: "Replace token", enabled: true, safe: false }
+      : undefined;
   return {
     ...facts,
     verdict: {
@@ -428,7 +432,7 @@ function gitReleaseReview(
       fix: undefined,
     },
     consequence: ready
-      ? `Mate pushes ${listed(destinations)}. What happens next is up to ${next}. Only Mate may write to ${branch}; a commit made there any other way stops Mate's pushes until you settle it.`
+      ? (release.sentence ?? "")
       : "Mate hasn't pushed this release. What happens after a push is up to that repository.",
     primary,
     secondary: { label: "Cancel", enabled: true },
@@ -531,15 +535,16 @@ function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): 
   }
   // A release reaches people outside the account: it takes a deliberate press — never the
   // review's first focus, never ⌘↵.
+  const release = changePressWords("release", { tag, services: input.services });
   const primary = {
-    label: `Release ${tag}`,
+    label: release.label,
     enabled: input.gate.allowed,
     safe: false,
   };
   // The title is the release, whatever holds it: what is not read yet is no refusal (the
   // onboarding run opened on "Can't release now" and "0 changes" for 0.4 s), and a refusal is the
   // foot's to say, beside the button it holds.
-  const title = `Release ${tag}`;
+  const title = release.label;
   if (!input.gate.allowed && input.gate.reason === RELEASE_CHECKING)
     return {
       verdict: {
@@ -575,7 +580,7 @@ function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): 
       why: stageWhy(input),
       fix: undefined,
     },
-    consequence: `Tags main as ${tag}. Production redeploys ${listed(input.services)} from it.`,
+    consequence: release.sentence ?? "",
     primary,
   };
 }

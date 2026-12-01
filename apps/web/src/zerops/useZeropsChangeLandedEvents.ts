@@ -187,10 +187,11 @@ export function useZeropsServedPlaces(
   const mate = useMateOfEnvironment(environmentId);
   const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
-  const environments = useCompactProjectFlows(appIds).flows.get(groupId ?? "")?.environments;
+  const flow = useCompactProjectFlows(appIds).flows.get(groupId ?? "");
   return useMemo(
-    () => (environments === undefined ? NO_PLACES : servedPlaces(environments)),
-    [environments],
+    () =>
+      flow === undefined ? NO_PLACES : servedPlaces(flow.environments, flow.ladder.mainStages),
+    [flow],
   );
 }
 const NO_PLACES: ReadonlyArray<ServedPlace> = [];

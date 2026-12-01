@@ -1,5 +1,4 @@
-import { stopPreviewSentence } from "@t3tools/client-runtime/zerops";
-import type { StopBuildPin } from "@t3tools/shared/hqChanges";
+import { changePressWords } from "@t3tools/client-runtime/zerops";
 import { useId, useState, type MouseEventHandler } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -54,23 +53,20 @@ export function PressWithSentence({
 }
 
 export function StopPreviewBuildPress({
-  pin,
   send,
 }: {
-  readonly pin: StopBuildPin;
   readonly send: (() => Promise<void>) | undefined;
 }) {
   const [stopping, setStopping] = useState(false);
   return (
     <PressWithSentence
+      {...changePressWords("stop")}
       disabled={send === undefined || stopping}
-      label="Stop"
       onClick={() => {
         if (send === undefined) return;
         setStopping(true);
         void send().finally(() => setStopping(false));
       }}
-      sentence={stopPreviewSentence("expectedVersion" in pin ? pin.expectedVersion : undefined)}
       size="sm"
     />
   );

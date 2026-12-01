@@ -589,22 +589,17 @@ export interface CardReady {
  * A release ready to go, wherever the release gate offers one — beside a production whose last
  * release failed too (D28): releasing the fix is how it is mended. Never while one is on its way.
  */
-export function cardReady(flow: Pick<GroupFlow, "production" | "stages" | "main">) {
+export function cardReady(flow: Pick<GroupFlow, "production" | "mainStages" | "main">) {
   const { production } = flow;
   const offered =
     production.kind === "ready-to-release" ||
     (production.kind === "deploy-failed" && production.candidate !== undefined);
   if (!offered || production.candidate === undefined) return undefined;
-  // The stage main feeds is the one whose deploys `readyLine` judges (`mainStageOf`): name it.
-  const stage =
-    flow.stages.find((stop) => stop.source === "main") ??
-    flow.stages.find((stop) => stop.state === "deployed") ??
-    flow.stages[0];
   return {
     count: production.candidate.waiting,
     ...(flow.main.changeCount === undefined ? {} : { changeCount: flow.main.changeCount }),
     atLeast: flow.main.notLiveAtLeast,
-    stage: stage?.name,
+    stage: flow.mainStages?.[0]?.name,
     from: production.stop.version?.label,
     failed: production.kind === "deploy-failed",
   } satisfies CardReady;

@@ -26,13 +26,14 @@ export interface ServedPlace {
  * project. An environment HQ delivers to a Git branch answers on no address of ours.
  */
 export function servedPlaces(
-  environments: ReadonlyArray<Pick<CanonicalEnvironmentRow, "target" | "tier" | "name" | "source">>,
+  environments: ReadonlyArray<Pick<CanonicalEnvironmentRow, "target" | "tier" | "name">>,
+  mainStages: ReadonlyArray<Pick<CanonicalEnvironmentRow, "target" | "name">>,
 ): ReadonlyArray<ServedPlace> {
   const production = zeropsProjectOf(environments.find((entry) => entry.tier === "production"));
   const stages = environments.filter(
     (entry) => entry.tier === "stage" && zeropsProjectOf(entry) !== undefined,
   );
-  const stage = stages.find((entry) => entry.source === "main") ?? stages[0];
+  const stage = mainStages.find((entry) => zeropsProjectOf(entry) !== undefined) ?? stages[0];
   const stageProject = zeropsProjectOf(stage);
   return [
     ...(production === undefined

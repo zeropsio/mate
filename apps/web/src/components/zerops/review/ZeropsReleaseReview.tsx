@@ -25,6 +25,7 @@ import { GitDeliveryStatus, gitWhereLine } from "../GitDeliveryStatus";
  */
 import {
   cannotTellWhatRuns,
+  changePressWords,
   type GroupFlowAddress,
   carriedByRecords,
   outsideMoved,
@@ -128,7 +129,6 @@ import {
   productionBusyWords,
   releaseRunning,
   releaseNoteSaid,
-  releasePressLabel,
   releaseSheetSteps,
   releaseStepWords,
   releaseStopReason,
@@ -141,7 +141,6 @@ import {
   type ReleaseValueStep,
   type ReleaseValueWrite,
 } from "./releaseSheet.logic";
-import { mainStageOf } from "./mainStage";
 import { useGroupName } from "./reviewReads";
 import { useProductionAddresses } from "~/zerops/useProductionAddresses";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
@@ -430,7 +429,7 @@ function ReleaseData({
       : NO_MOVED;
   const contentsKnown = legacy ? flow.release.contentsKnown : carried?.state === "known";
 
-  const mainStage = mainStageOf(flow);
+  const [mainStage] = flow.ladder.mainStages;
   const production = flow.environmentInputs.find((entry) => entry.tier === "production");
   // Production's Zerops project, where it is one: a Git destination has no addresses here.
   const productionProject =
@@ -1237,7 +1236,7 @@ export function ReleaseReadingView({
       kindLabel={name ?? ""}
       onClose={onClose}
       primary={{
-        label: "Release",
+        label: changePressWords("release").label,
         enabled: false,
         safe: false,
         held: { by: stateId, words: RELEASE_READING },
@@ -1595,7 +1594,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     stopped && onReviewNew !== undefined && wayOut?.onPress !== onReviewNew
       ? [{ label: "Review a new release", onPress: onReviewNew }]
       : [];
-  const press1 = releasePressLabel(tag, creates);
+  const press1 = changePressWords("release", { tag, creates }).label;
   // The section's own state, at its label: the wait for HQ's plan, or why it was not read. A
   // version that cannot be reviewed under asks HQ nothing: its field says what is wrong.
   const stateId = useId();

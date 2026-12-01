@@ -11,6 +11,7 @@
  * line, and in the section while a limit is chosen.
  */
 import type { MergersPeople, MembersRead } from "@t3tools/client-runtime/data";
+import type { ApplicationLadder } from "@t3tools/client-runtime/zerops";
 import { MERGERS_WRITERS } from "@t3tools/client-runtime/zerops/hq";
 import { TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
@@ -133,8 +134,10 @@ function mergingPeopleView(
 export function ProjectMerging({
   merging,
   open = NONE_OPEN,
+  ladder,
 }: {
   readonly merging: AppMergers;
+  readonly ladder?: ApplicationLadder | undefined;
   /** The project's repositories whose `main` is open on GitHub (`openMains`). */
   readonly open?: ReadonlyArray<OpenMain> | undefined;
 }) {
@@ -169,6 +172,7 @@ export function ProjectMerging({
       {modes.rows === undefined ? null : (
         <ProjectDraftModes
           controls={modes.controls}
+          ladder={ladder}
           mergers={people}
           modes={modes.rows}
           nameOf={nameOf}
