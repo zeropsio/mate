@@ -3,6 +3,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { useMateRecovery } from "~/zerops/useMateRecovery";
 import { useHqMateRefusal } from "~/zerops/useHqMateRefusal";
 import {
+  birthPress,
   mateDeletionOfProject,
   operationFailureDetails,
   recoveryNotice,
@@ -123,6 +124,7 @@ import {
   mateConversationEnvironment,
   mateFeedReadsAtom,
   type MateComing,
+  type MateComingInput,
 } from "@t3tools/client-runtime/data";
 import { mateOpeningPhrase } from "~/zerops/mateComing";
 import {
@@ -248,18 +250,13 @@ export function ZeropsMateComingPage({
   // container is in trouble is the Mate's own page, with its own verbs.
   if (birth !== undefined && sharedBirthPresentation(birth).stopped)
     return <SharedBirthStage birth={birth} />;
-  const { next } = birth?.progress ?? {};
   return (
     <ExistingMateComingPage
       projectId={projectId}
       birthId={birth?.id}
       birthReady={readyProjectIds.includes(projectId)}
       birthStartedAt={birth?.startedAt}
-      hqRun={
-        birth !== undefined && next?.kind === "wait" && next.for === "hq"
-          ? { startedAt: birth.startedAt }
-          : undefined
-      }
+      press={birth === undefined ? undefined : birthPress(birth)}
       task={task}
     />
   );
@@ -433,7 +430,7 @@ function ExistingMateComingPage({
   birthId,
   birthReady,
   birthStartedAt,
-  hqRun,
+  press,
   task,
 }: {
   readonly projectId: string;
@@ -445,10 +442,10 @@ function ExistingMateComingPage({
   /** When HQ accepted its open birth: the setup's one clock, from HQ's run through the hello. */
   readonly birthStartedAt: number | undefined;
   /**
-   * HQ runs its setup's next step (the project's settings, its key, the import): no container is
-   * listed yet, yet it is being brought up.
+   * HQ's open birth brings its container up (`birthPress`): through its steps and while no
+   * container is listed yet, it is being brought up.
    */
-  readonly hqRun: { readonly startedAt: number | undefined } | undefined;
+  readonly press: MateComingInput["press"];
 }) {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // The birth's start, kept while this page stands: HQ ends the birth at the Mate's hello, and the
@@ -689,13 +686,7 @@ function ExistingMateComingPage({
       : Atom.map(environmentShell.stateValueAtom(environmentId), (state) => state.status),
   );
   const { coming, page, arrival, projectUnavailable } = mateArrival({
-    press:
-      hqRun === undefined
-        ? undefined
-        : {
-            container: true,
-            ...(hqRun.startedAt === undefined ? {} : { startedAt: hqRun.startedAt }),
-          },
+    press,
     candidate,
     setUpFailed: made?.failed?.reason,
     nowMs: Date.now(),

@@ -82,6 +82,7 @@ import { mateArrivalNotice, mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { type ArrivalService, type ArrivalStepInput } from "~/zerops/mateArrival";
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 import {
+  birthPress,
   mateArrival,
   operationFailureDetails,
   type MateComing,
@@ -485,12 +486,21 @@ const BIRTH_ORDER = Object.keys(BIRTH_MOMENTS) as ReadonlyArray<BirthMomentId>;
 /** One moment of *Play a birth*: long enough to read, short enough to catch what flashes. */
 const BIRTH_STEP_MS = 1_600;
 
-/** The page's press from HQ's open birth (`ZeropsMateComingPage`'s `hqRun`). */
-function birthPressOf(birth: BirthMoment["birth"]): MateComingInput["press"] {
-  const next = birth?.progress.next;
-  return next?.kind === "wait" && next.for === "hq"
-    ? { container: true, startedAt: BIRTH_AT }
-    : undefined;
+/** HQ's open birth of the Mate as its navigation holds it, for the page's press (`birthPress`). */
+function openBirth(birth: NonNullable<BirthMoment["birth"]>): SharedBirth {
+  return {
+    id: "birth-wren",
+    appId: "acme-docs",
+    appName: "Acme Docs",
+    face: "",
+    projectId: "acme-docs-wren",
+    importProcessId: null,
+    intent: undefined,
+    startedAt: BIRTH_AT,
+    progress: birth.progress,
+    state: "running",
+    offers: [],
+  };
 }
 
 function birthProgress(moment: BirthMoment, nowMs: number): ArrivalProgress {
@@ -507,7 +517,12 @@ function birthProgress(moment: BirthMoment, nowMs: number): ArrivalProgress {
           : { serviceId: "zcp", status: service.status, hasOrigin: service.status === "ACTIVE" },
       processes: [],
       health: undefined,
-      connection: moment.link.reachability?.kind === "connecting" ? "connecting" : "none",
+      connection:
+        moment.link.reachability?.kind === "ready"
+          ? "connected"
+          : moment.link.reachability?.kind === "connecting"
+            ? "connecting"
+            : "none",
       requestedAt: new Date(BIRTH_AT).toISOString(),
     },
     nowMs,
@@ -523,7 +538,7 @@ function birthComing(
   const moment: BirthMoment = BIRTH_MOMENTS[id];
   const progress = birthProgress(moment, nowMs);
   const { page, arrival } = mateArrival({
-    press: birthPressOf(moment.birth),
+    press: moment.birth === undefined ? undefined : birthPress(openBirth(moment.birth)),
     candidate: moment.candidate,
     nowMs,
     link: moment.link,

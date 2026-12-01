@@ -7,6 +7,7 @@ import {
 } from "../../zerops/environments/index.ts";
 import type { ZeropsProject } from "../../zerops/api/project.ts";
 import { deriveZeropsCandidates } from "../../zerops/candidates.ts";
+import { birthPress, type SharedBirth } from "./birthProgress.ts";
 import { mateArrival, mateNoticeDecision } from "./mateArrival.ts";
 const environmentId = EnvironmentId.make("env");
 const candidate = { group: "ready", service: { status: "ACTIVE" } } as const;
@@ -159,4 +160,58 @@ it("PJ165: A Mate container left with no deployment past its first build's grace
   expect(
     mateArrival({ candidate: noDeployment, nowMs: Date.parse("2026-11-27T12:00:00Z") }).coming,
   ).toEqual({ kind: "failed", line: "Nothing is deployed yet.", verb: "remove" });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts | const listedOnly = input.listedOnly === true && input.press === undefined; → const listedOnly = input.listedOnly === true;
+it("PJ+1: A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back", () => {
+  const birth = (progress: SharedBirth["progress"]): SharedBirth => ({
+    id: "b",
+    appId: "a",
+    appName: "Orchard",
+    face: "",
+    projectId: "p",
+    importProcessId: null,
+    intent: undefined,
+    startedAt: 1,
+    progress,
+    state: "running",
+    offers: [],
+  });
+  const hq = { phase: "project-created", next: { kind: "wait", for: "hq" }, reason: null } as const;
+  const noService = {
+    phase: "import-accepted",
+    next: { kind: "wait", for: "service" },
+    reason: null,
+  } as const;
+  const failedImport = {
+    phase: "import-accepted",
+    next: { kind: "blocked" },
+    reason: "Import failed.",
+  } as const;
+  const noContainer = { group: "unavailable", missingContainer: true } as const;
+  // The birth's facts in the order they arrive, then the same facts with nothing bringing it.
+  const rows = [
+    [hq, undefined, true, "coming"],
+    [hq, noContainer, true, "coming"],
+    [hq, noContainer, false, "coming"],
+    [noService, noContainer, false, "coming"],
+    [failedImport, noContainer, false, "no-container"],
+    [undefined, noContainer, false, "no-container"],
+    [undefined, noContainer, true, "unreachable"],
+  ] as const;
+  for (const [progress, candidate, listedOnly, page] of rows) {
+    const read = mateArrival({
+      press: progress === undefined ? undefined : birthPress(birth(progress)),
+      candidate,
+      listedOnly,
+      nowMs: 1,
+      cameUp: true,
+    });
+    expect([progress?.next, candidate, listedOnly, read.page?.kind]).toEqual([
+      progress?.next,
+      candidate,
+      listedOnly,
+      page,
+    ]);
+  }
 });

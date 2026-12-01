@@ -713,6 +713,9 @@ export function mateArrival(
         : arrivalHoldsThrough(input.link.reachability, input.link),
     answerAwaited: input.link === undefined ? undefined : arrivalAwaitsAnswer(input.link),
   });
+  // HQ grants the person's entry within the birth, so its entry before that is no verdict: a Mate
+  // HQ is still bringing up is listed only once nothing brings it.
+  const listedOnly = input.listedOnly === true && input.press === undefined;
   const standing = input.recovery?.standing.kind;
   const sourceReachability = input.admissionRefusal ?? input.link?.reachability;
   const namedRefusal = isNamedChiefRefusal(sourceReachability);
@@ -721,18 +724,18 @@ export function mateArrival(
     ? sourceReachability!
     : unavailable
       ? { kind: "gone", because: standing === "deleted" ? "direct-not-found" : "direct-forbidden" }
-      : input.listedOnly === true
+      : listedOnly
         ? { kind: "refused-role" }
         : (sourceReachability ?? null);
   const page = mateComingPage({
-    coming: input.listedOnly === true || unavailable ? undefined : coming,
-    candidate: input.listedOnly === true || unavailable ? undefined : input.candidate,
+    coming: listedOnly || unavailable ? undefined : coming,
+    candidate: listedOnly || unavailable ? undefined : input.candidate,
     complete:
       unavailable ||
       ((input.listing?.complete === true || input.listing?.wholeForPerson === true) &&
         input.press === undefined &&
         (input.created !== true || input.listing?.lacksCreation === true)),
-    linked: !unavailable && input.listedOnly !== true && input.link?.environmentId !== undefined,
+    linked: !unavailable && !listedOnly && input.link?.environmentId !== undefined,
     reachability,
   });
   const arrival = mateArrivalShown({
@@ -746,7 +749,7 @@ export function mateArrival(
       input.nowMs - input.madeAt < ADDRESS_CATCH_UP_MS,
   });
   return {
-    coming: unavailable || input.listedOnly === true ? undefined : coming,
+    coming: unavailable || listedOnly ? undefined : coming,
     page,
     arrival,
     projectUnavailable: unavailable,
