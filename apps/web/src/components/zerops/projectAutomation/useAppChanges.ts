@@ -9,13 +9,14 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { overviewSections } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 
 /**
- * The application's open changes for this reader, as the Board draws them: HQ's standing of each
+ * The application's changes for this reader, as the Board draws them: HQ's standing of each
  * (`sections`) and the Mate each is by (`mateOf`).
  */
 export function useAppChanges(
@@ -24,6 +25,7 @@ export function useAppChanges(
   faceOf?: BoardView["faceOf"],
 ) {
   const address = useHqAddress();
+  const releaseOf = useChangeReleaseStanding(groupId);
   const { user, activeOrganization } = useZeropsSession();
   const person = useHqPersonNames(activeOrganization?.id);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -69,13 +71,14 @@ export function useAppChanges(
             ? undefined
             : applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
         mateOf,
+        releaseOf,
         reader: {
           userId: user?.id,
           person,
           clock: (at) => formatShortTimestamp(at, timestampFormat),
         },
       }),
-    [address, changes, mateOf, members, person, timestampFormat, user?.id],
+    [address, changes, mateOf, members, person, releaseOf, timestampFormat, user?.id],
   );
   return { sections, mateOf };
 }

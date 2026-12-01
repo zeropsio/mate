@@ -528,7 +528,7 @@ function TaskItem({
  * A change on the Board, one row with the task it became where the Board holds it: titled by the
  * task, led by the Mate that made it, with its number and standing. In the box it ends with the
  * reader's press; in review, where the move is someone else's, its line says whose and it ends with
- * its age. The row itself opens the task's panel if there is one, or the change's review.
+ * its age. Pressing the row opens the change's review.
  */
 function ChangeItem({
   item,
@@ -547,20 +547,13 @@ function ChangeItem({
   const open = (from: HTMLElement) => {
     changes.onOpenChange(pull, from);
   };
-  const pick = board.onPick;
   return (
     <BoardItemRow
       // In the box, where it asks the reader, the row is the press: its chevron says so.
-      end={change.button === undefined ? <Age age={task?.age ?? ""} /> : CHEVRON}
+      end={change.button === undefined ? <Age age={task?.age ?? item.age ?? ""} /> : CHEVRON}
       lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}
       line={changeLine(change)}
-      onOpen={
-        task === null || pick === undefined
-          ? open
-          : () => {
-              pick(task.id);
-            }
-      }
+      onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}
       rowKey={item.key}

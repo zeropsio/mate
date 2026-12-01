@@ -6,11 +6,13 @@ import {
   readerMoveWords,
   type ChangeStandingLine,
   type FlowPullRequest,
+  type ReleaseStanding,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { readerMove } from "@t3tools/client-runtime/zerops/standingTable";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { releasedStatus, TASK_STATUS_WORDS } from "~/zerops/taskStatus";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
@@ -31,6 +33,10 @@ export interface BoardChangeRow {
   readonly stuck: boolean;
 }
 
+export interface BoardMergedChange extends BoardChangeRow {
+  readonly release: ReleaseStanding;
+}
+
 export type BoardChangeMateOf = (projectId: string) =>
   | {
       readonly name: string;
@@ -43,17 +49,21 @@ export type BoardChangeMateOf = (projectId: string) =>
   | undefined;
 
 /**
- * The application's open changes as this reader's Board lists them, once HQ's standing of every
+ * The application's changes as this reader's Board lists them, once HQ's standing of every open
  * one is read: the ones that ask the reader (`waiting`, the Board's box), then the rest open —
  * accepted changes first, then Drafts (`inReview`, In review), the latest first. A change merged
- * or dropped is in neither.
+ * or dropped is in neither. Merged changes carry their production position for the ended lanes.
  */
 export function overviewSections(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
   readonly mateOf?: BoardChangeMateOf;
   readonly reader: Omit<StandingReader, "mateName">;
+  readonly releaseOf?: (pull: FlowPullRequest) => ReleaseStanding | undefined;
 }) {
-  const read = (input.changes ?? []).flatMap((pull) => {
+  const active = (input.changes ?? []).filter(
+    (pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined),
+  );
+  const read = active.flatMap((pull) => {
     const mate = input.mateOf?.(pull.mateProjectId);
     const reader = {
       ...input.reader,
@@ -67,7 +77,7 @@ export function overviewSections(input: {
   const waiting: BoardChangeRow[] = [];
   const open: BoardChangeRow[] = [];
   const drafts: BoardChangeRow[] = [];
-  if (read.length === input.changes?.length) {
+  if (read.length === active.length) {
     read.sort(
       ({ pull: left }, { pull: right }) =>
         (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
@@ -113,7 +123,25 @@ export function overviewSections(input: {
       else drafts.push(row);
     }
   }
-  return { waiting, inReview: [...open, ...drafts] };
+  const merged: BoardMergedChange[] = (input.changes ?? []).flatMap((pull) => {
+    if (!pull.merged) return [];
+    const release = input.releaseOf?.(pull);
+    if (release === undefined) return [];
+    const status = releasedStatus("merged", release) ?? "merged";
+    return [
+      {
+        pull,
+        who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
+        numberLabel: `Change #${String(pull.number)}`,
+        words: TASK_STATUS_WORDS[status],
+        next: undefined,
+        button: undefined,
+        stuck: false,
+        release,
+      },
+    ];
+  });
+  return { waiting, inReview: [...open, ...drafts], merged };
 }
 
 export type BoardChangeOverview = ReturnType<typeof overviewSections>;

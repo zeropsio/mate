@@ -1495,6 +1495,7 @@ const WAITING_CHANGES: BoardChangesView = {
       ),
     ],
     inReview: [],
+    merged: [],
   },
   mateOf: (projectId) => {
     const face = faceOf(projectId);

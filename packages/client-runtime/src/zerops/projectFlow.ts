@@ -54,6 +54,7 @@ type ChangeStandingRecord = {
       | "previewBuild"
       | "base"
       | "holds"
+      | "heldBy"
   ]?: HqNavigationChange[Field] | undefined;
 };
 
@@ -216,6 +217,7 @@ function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecor
     previewBuild,
     base,
     holds,
+    heldBy,
   } = change;
   return {
     standing,
@@ -228,6 +230,7 @@ function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecor
     previewBuild,
     base,
     holds,
+    heldBy,
   };
 }
 

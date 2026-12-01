@@ -61,8 +61,8 @@ declare module "../model.ts" {
       readonly tasks: ReadonlyArray<HqAppTask>;
     };
     /**
-     * Where its merged tasks' changes stand in its productions (`ReleasePosition`), as HQ
-     * answered for the changes asked (`asked`, each `repo:number`): read beside its tasks, and
+     * Where its merged changes stand in its productions (`ReleasePosition`), as HQ
+     * answered for the changes asked (`asked`, each `repo:number`): read beside its Board, and
      * again as they merge or a production's newest release moves (`releasePositionsSignature`).
      */
     readonly hqAppReleasePositions: {

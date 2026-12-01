@@ -221,6 +221,7 @@ export interface BoardRow {
    * short ("4m", "3h", "2d"); empty where not known.
    */
   readonly age: string;
+  readonly endedAt?: string | undefined;
   /** How long its pool Mate reports it worked ("9m"), which is not how long it has had it; `null`: none. */
   readonly worked: string | null;
   readonly cost: string;
@@ -628,6 +629,7 @@ export function boardOf(
       who: whoWords(holderName, time),
       time: time === "—" ? "" : time,
       age: age === "—" ? "" : age,
+      endedAt: task.endedAt ?? undefined,
       // A pool Mate's own count of the minutes it worked, which its panel says as such.
       worked: holder?.kind === "pool" && workedMs != null ? workedWords(workedMs) : null,
       // Nothing spent while queued; a person's own Mate spends their subscription, never the
@@ -679,6 +681,7 @@ export interface BoardChangeItem {
   readonly key: string;
   readonly change: BoardChangeRow;
   readonly task: BoardRow | null;
+  readonly age?: string;
 }
 
 /** One row of a lane: a task, or a change with the task it became. */
@@ -716,8 +719,9 @@ function taskOfChange(change: BoardChangeRow, open: ReadonlyArray<BoardRow>): Bo
  */
 export function boardLanes(
   read: BoardView["read"],
-  sections: Pick<BoardChangeOverview, "waiting" | "inReview"> | undefined,
+  sections: BoardChangeOverview | undefined,
   opened: ReadonlySet<Lane>,
+  nowMs = Date.now(),
 ) {
   const lanes = read.state === "known" ? read.board.lanes : undefined;
   const open = lanes === undefined ? [] : [...lanes.progress, ...lanes.review];
@@ -729,6 +733,35 @@ export function boardLanes(
   };
   const asks = (sections?.waiting ?? []).map(changeItem);
   const review = (sections?.inReview ?? []).map(changeItem);
+  const taskIds = new Set<string>();
+  const linkedChanges = new Set<string>();
+  if (lanes !== undefined) {
+    for (const tasks of Object.values(lanes)) {
+      for (const task of tasks) {
+        taskIds.add(task.id);
+        for (const key of task.changeKeys ?? []) linkedChanges.add(key);
+      }
+    }
+  }
+  const merged = (read.state === "reading" ? [] : (sections?.merged ?? [])).flatMap((change) => {
+    const key = lineChangeKey(change.pull);
+    const id = change.pull.task?.id;
+    if (linkedChanges.has(key) || (id !== undefined && taskIds.has(id))) return [];
+    const status = releasedStatus("merged", change.release) ?? "merged";
+    return [
+      {
+        lane: laneOf(status),
+        at: change.pull.mergedAt ?? "",
+        item: {
+          kind: "change",
+          key,
+          change,
+          task: null,
+          age: shortAge(change.pull.mergedAt ?? null, nowMs),
+        } satisfies BoardChangeItem,
+      },
+    ];
+  });
   const box = {
     items: [...(lanes?.waiting ?? []).map(taskItem), ...asks],
     placeholders: read.state === "reading" ? read.predicted.waiting : 0,
@@ -736,15 +769,23 @@ export function boardLanes(
   const listed = LANES.flatMap((lane) => {
     if (lane.id === "waiting") return [];
     const tasks = (lanes?.[lane.id] ?? []).filter((row) => !absorbed.has(row.id));
-    const items = lane.id === "review" ? [...review, ...tasks.map(taskItem)] : tasks.map(taskItem);
+    const landed = merged.filter((change) => change.lane === lane.id);
+    const tasksInLane =
+      landed.length === 0
+        ? tasks.map(taskItem)
+        : [...tasks.map((task) => ({ at: task.endedAt ?? "", item: taskItem(task) })), ...landed]
+            .sort((left, right) => right.at.localeCompare(left.at))
+            .map(({ item }) => item);
+    const items = lane.id === "review" ? [...review, ...tasksInLane] : tasksInLane;
     const placeholders = read.state === "reading" ? read.predicted[lane.id] : 0;
     if (items.length === 0 && placeholders === 0) return [];
+    const weekly = lane.id === "live" || lane.id === "final";
     const fold =
       read.state === "known" && isEndedLane(lane.id)
-        ? read.board.shown[lane.id as keyof Board["shown"]]
+        ? read.board.shown[lane.id as keyof Board["shown"]] +
+          (weekly ? landed.filter(({ at }) => nowMs - Date.parse(at) < LIVE_SHOWN_MS).length : 0)
         : null;
     const more = fold !== null && items.length > fold;
-    const weekly = lane.id === "live" || lane.id === "final";
     const predictedMore =
       read.state !== "reading"
         ? undefined

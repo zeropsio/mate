@@ -73,7 +73,7 @@ it("MN201: Each change that asks this reader appears once, in the box of the Boa
   expect(inReview).toEqual([]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (read.length === input.changes?.length) { → if (read.length > 0) {
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (read.length === active.length) { → if (read.length > 0) {
 it("MN202: While HQ's standing of any open change is unread, the Board lists none of them; breaks: the box says nothing asks the reader while the change that does is still loading", () => {
   const pulls = literals.readers.author.map((change) => flowChange(change, "https://hq.example"));
   const sections = (changes: typeof pulls) =>
@@ -179,7 +179,7 @@ it("MN205: The Board's box holds its Mates' questions, then the changes that ask
   expect(board.lanes.review.map((row) => row.id)).toEqual(["layout-task", "other-repo"]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | return { waiting, inReview: [...open, ...drafts] }; → return { waiting, inReview: [...drafts, ...open] };
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | return { waiting, inReview: [...open, ...drafts], merged }; → return { waiting, inReview: [...drafts, ...open], merged };
 it("MN207: In review lists the open changes newest first, then the Drafts the reader may see; breaks: an old change sits above the one just accepted, or a Draft above work ready to merge", () => {
   const { inReview } = read(literals.legend);
   expect(numbers(inReview)).toEqual([24, 23, 27]);
@@ -203,4 +203,38 @@ it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose 
   expect(read(literals.readers.colleague, "lee").inReview.map(({ stuck }) => stuck)).toContain(
     false,
   );
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined), → (pull) => !pull.merged,
+it("MN+2: The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge", () => {
+  const [draft, change] = literals.author;
+  const mergedAt = "2026-12-01T10:00:00Z";
+  const timeline = [
+    { ...draft, heldBy: change.number },
+    change,
+    { ...change, number: 30, mergedAt, state: "merged" as const },
+    { ...change, number: 31, mergedAt, state: "merged" as const },
+  ].map((row) => flowChange(row, "https://hq.example"));
+  const sections = (withPositions: boolean) =>
+    overviewSections({
+      changes: timeline,
+      reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+      releaseOf: ({ number }) => (!withPositions ? undefined : number === 30 ? "waiting" : "live"),
+    });
+  const board = { state: "known", board: boardOf([], 0, {}) } as const;
+  expect([...numbers(sections(false).inReview), ...numbers(sections(false).waiting)]).toEqual([
+    change.number,
+  ]);
+  expect(boardLanes(board, sections(false), new Set()).lanes.map(({ id }) => id)).toEqual([
+    "review",
+  ]);
+  expect(
+    boardLanes(board, sections(true), new Set(), Date.parse(mergedAt)).lanes.map(
+      ({ id, items }) => [id, items.map(({ key }) => key)],
+    ),
+  ).toEqual([
+    ["review", [`${change.repo}#${String(change.number)}`]],
+    ["main", [`${change.repo}#30`]],
+    ["live", [`${change.repo}#31`]],
+  ]);
 });

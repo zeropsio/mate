@@ -164,7 +164,7 @@ export function makeTaskSourceSettings(options: {
           }));
         }
         case "hqAppReleasePositions": {
-          // The changes its tasks' read says merged: none asked until that read lands.
+          // Read the merged changes named by the application's detail and its completed tasks.
           const asked = "appId" in key ? mergedChanges(store.state(), key.orgId, appId) : [];
           if (asked.length === 0) return Promise.resolve({ asked: [], positions: [] });
           return api

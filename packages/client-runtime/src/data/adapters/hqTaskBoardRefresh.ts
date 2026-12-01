@@ -13,6 +13,7 @@
  * release in one of its productions moves, as navigation streams each production's rollout.
  */
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { hqAppsScope, placementsScope, type PlacementValue } from "../families/hqNavigation.ts";
 import type { AccountState, PublicRead } from "../model.ts";
 import { readsOfState } from "../store.ts";
@@ -94,25 +95,37 @@ export function namedTasksAsk(
 export const changeKey = (change: { readonly repo: string; readonly number: number }): string =>
   `${change.repo}:${String(change.number)}`;
 
-/** The changes of an application's merged tasks, as its tasks' read last said them, by key. */
+/** An application's merged code changes and those named by its merged tasks, by key. */
 export function mergedChanges(
   state: AccountState,
   orgId: string,
   appId: string,
 ): ReadonlyArray<{ readonly repo: string; readonly number: number }> {
-  const fact = readsOfState(state).fact("hqAppTasks", JSON.stringify([orgId, appId]));
-  if (fact.kind !== "known") return [];
+  const read = readsOfState(state);
+  const fact = read.fact("hqAppTasks", JSON.stringify([orgId, appId]));
+  const detail = read.fact("hqAppDetail", `${appId}/changes`);
   const byKey = new Map<string, { readonly repo: string; readonly number: number }>();
-  for (const task of fact.value) {
-    if (task.state !== "merged") continue;
-    for (const change of [...(task.change === null ? [] : [task.change]), ...(task.changes ?? [])])
-      byKey.set(changeKey(change), change);
+  if (fact.kind === "known") {
+    for (const task of fact.value) {
+      if (task.state !== "merged") continue;
+      for (const change of [
+        ...(task.change === null ? [] : [task.change]),
+        ...(task.changes ?? []),
+      ])
+        byKey.set(changeKey(change), change);
+    }
+  }
+  if (detail.kind === "known" && detail.value.kind === "changes") {
+    for (const { repo, number, state } of detail.value.value) {
+      if (state === "merged" && repo !== RECIPE_REPO)
+        byKey.set(changeKey({ repo, number }), { repo, number });
+    }
   }
   return [...byKey.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, change]) => change);
 }
 
 /**
- * What moves where an application's merged changes stand: another of its tasks merged, or the
+ * What moves where an application's merged changes stand: another change merged, or the
  * newest release in one of its productions moved (navigation streams each production's rollout).
  */
 export function releasePositionsSignature(
