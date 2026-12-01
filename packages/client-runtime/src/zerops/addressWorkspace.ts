@@ -11,7 +11,13 @@ export function workspaceAddresses(input: AppAddressesInput): ReadonlyArray<AppA
   for (const { projectId, name, sites, copies, deployments } of input.mates) {
     for (const site of sites) {
       const { service, url } = site;
-      if (site.kind === "preview" || url === undefined || !isBrowsableUrl(url)) continue;
+      if (
+        site.kind === "preview" ||
+        site.kind === "tool" ||
+        url === undefined ||
+        !isBrowsableUrl(url)
+      )
+        continue;
 
       const branch = classicCopyRead(service, copies).branch || undefined;
       // Pool Drafts already have their own address. Sites has matched classic Drafts by checkout.

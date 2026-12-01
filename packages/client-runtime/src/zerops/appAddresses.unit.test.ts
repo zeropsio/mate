@@ -405,7 +405,7 @@ it("ZV+3: A running host stays open while HQ reads the accepted version and only
   const host = "colours.sprig.example";
   const before = addressAt(addresses(undefined), host);
   const after = addressAt(addresses([otherRepo, L.change]), host);
-  expect(addresses(undefined).map(({ kind }) => kind)).toEqual(["preview", "running", "draft"]);
+  expect(addresses(undefined).map(({ kind }) => kind)).toEqual(["running", "draft", "preview"]);
   expect(before).toMatchObject({
     kind: "running",
     url: L.running.parts[0]?.address,

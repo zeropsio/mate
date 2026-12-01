@@ -260,14 +260,18 @@ const MANY = rows("many");
 function previewBuildTrack(change: HqNavigationChange, asks?: string) {
   const { rows, mateName } = standingFixture({ label: change.title, changes: [change] });
   const accepted = change.acceptedVersion;
+  const failed = change.previewBuild?.state === "failed";
   const previewFacts =
     accepted === undefined
       ? {
           preview: trackPreview(
-            change.previewBuild?.state === "failed"
+            failed
               ? { kind: "unpassed", failed: true, at: "2026-12-01T11:05:00.000Z" }
               : { kind: "birth" },
           ),
+          previewAddress: failed
+            ? trackPreviewAddress(["Preview", "did not pass", "11:05"])
+            : undefined,
         }
       : previewVersion(change.number, accepted.title, accepted.number, accepted.acceptedAt);
   return {
