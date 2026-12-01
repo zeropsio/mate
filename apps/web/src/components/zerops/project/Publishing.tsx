@@ -1,0 +1,668 @@
+/**
+ * The project page's Publishing section: where the project's code runs for people, one card each —
+ * Production (its state, its addresses behind *Visit*, and the one box that asks or tells: changes
+ * ready, a release on its way, one that failed, production down), its stages (or *Add stage*), and
+ * Previews, every Mate's Drafts and Preview with their addresses (`BranchPreviews`).
+ * Until HQ has told which environments exist, the places are the group's own lines, their room held
+ * while none is read.
+ */
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowUpRightIcon,
+  ChevronDownIcon,
+  FlaskConicalIcon,
+  GlobeIcon,
+  OctagonAlertIcon,
+  RocketIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
+import { Fragment, useState, type ReactNode } from "react";
+
+import type { EnvironmentSlotRow, GroupFlowAddress } from "@t3tools/client-runtime/zerops";
+import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { CopyButton } from "~/components/ui/copy-button";
+import { Group, GroupSeparator } from "~/components/ui/group";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { RealName } from "~/components/ui/real-name";
+import { SectionHeader } from "~/components/ui/section";
+import { Separator } from "~/components/ui/separator";
+import { Skeleton } from "~/components/ui/skeleton";
+import { Spinner } from "~/components/ui/spinner";
+import { Text } from "~/components/ui/text";
+import { cn } from "~/lib/utils";
+import { useNowMs } from "~/zerops/useNowMs";
+
+import { GitDeliveryStatus } from "../GitDeliveryStatus";
+import { cardReady, type PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
+import { drawn } from "../projects/flowSteps";
+import type { ProjectsFlowGroup, ZeropsProjectsFlowProps } from "../projects/ZeropsProjectsFlow";
+import { nextReleaseView } from "../system";
+import { hostOf, placeLineAddress } from "../system/PlaceLine.logic";
+import { environmentTitle } from "../place/place.logic";
+import { StopLine } from "../ZeropsGroupDetail";
+import { BranchPreviews } from "./BranchPreviews";
+import { ManageAddresses, PlaceRow, useManageAddresses } from "./PlaceRow";
+import {
+  ALREADY_LIVE_ELSEWHERE,
+  OutsideProductionForm,
+  type OutsideControl,
+} from "./OutsideProduction";
+import type { PlaceFix, ProjectPageFacts } from "./ProjectPageBody";
+import { productionFirst } from "./projectPage.logic";
+import { PAGE_SECTION } from "./pageLayout";
+import {
+  ADD_STAGE,
+  CHANGE_PRODUCTION,
+  productionFace,
+  PUBLISH_LIVE,
+  REVIEW_CHANGES,
+  STAGING_NOT_SET_UP,
+  stageStatus,
+  stageVersion,
+  type ProductionBox,
+} from "./publishing.logic";
+
+export function Publishing<T>({
+  entry,
+  props,
+  facts,
+  lines,
+}: {
+  readonly entry: ProjectsFlowGroup<T>;
+  readonly props: ZeropsProjectsFlowProps<T>;
+  readonly facts: ProjectPageFacts;
+  readonly lines: ReadonlyArray<PlaceLineData>;
+}) {
+  const groupId = entry.group.groupId;
+  const { environments } = facts;
+  // A Mate's Preview stands where a stage would: the empty Staging slot goes once one has it.
+  const slots = facts.hasMatePreview
+    ? facts.slots.filter((slot) => slot.kind !== "slot" || slot.tier !== "stage")
+    : facts.slots;
+  const nowMs = useNowMs();
+  const placeFacts = props.cardPlaces?.(entry);
+  const ready = cardReady(entry.flow);
+  const next = nextReleaseView({
+    release: facts.release,
+    ready,
+    onStage: placeFacts?.releaseOnStage,
+  });
+  const lineOf = (projectId: string) => lines.find((line) => line.projectId === projectId);
+  const run = props.renderProductionRun?.(entry);
+  const { production } = entry.flow;
+  const failedTag = production.kind === "deploy-failed" ? production.candidate?.tag : undefined;
+
+  /** Production's card from its line, as it stands. */
+  const productionCard = (line: PlaceLineData | undefined, projectId: string | undefined) => {
+    const face = productionFace({
+      line,
+      next,
+      ready,
+      since: placeFacts?.since,
+      nowMs,
+      outside: false,
+      notAdded: false,
+      failedTag,
+    });
+    const fix = line === undefined ? undefined : facts.fixOf?.(line);
+    return (
+      <PlaceCard key="production" place="production">
+        <PlaceRow
+          actions={
+            <>
+              <VisitSplit
+                addresses={line?.addresses ?? []}
+                groupId={groupId}
+                name="Production"
+                projectId={projectId}
+              />
+            </>
+          }
+          groupId={groupId}
+          icon={<GlobeIcon />}
+          name="Production"
+          projectId={projectId}
+          status={face.status}
+          version={versionOf(entry)}
+        />
+        {face.box === undefined ? null : (
+          <ProductionBoxView
+            box={face.box}
+            fix={fix}
+            groupId={groupId}
+            onRelease={(from) => {
+              facts.release.onReview(from);
+            }}
+          />
+        )}
+        {drawn(run) ? (
+          // The run draws nothing while none is going: its room goes with it.
+          <div className="px-3 pb-3 empty:hidden">{run}</div>
+        ) : null}
+      </PlaceCard>
+    );
+  };
+
+  /** A stage's card from its line. */
+  const stageCard = (line: PlaceLineData, key: string, projectId: string | undefined) => (
+    <PlaceCard key={key} place="stage">
+      <PlaceRow
+        actions={
+          line.nothingDeployed === true || line.addresses.length === 0 ? (
+            projectId === undefined ? undefined : (
+              <ManageAddresses groupId={groupId} name={line.name} projectId={projectId} />
+            )
+          ) : (
+            <VisitSplit
+              addresses={line.addresses}
+              groupId={groupId}
+              name={stageName(line.name)}
+              projectId={projectId}
+            />
+          )
+        }
+        groupId={groupId}
+        icon={<FlaskConicalIcon />}
+        name={stageName(line.name)}
+        projectId={projectId}
+        status={stageStatus(line)}
+        version={stageVersion(line)}
+      />
+      {line.trouble && facts.fixOf?.(line) !== undefined ? (
+        <FixBox fix={facts.fixOf(line)} title={`${stageName(line.name)} is not well.`} />
+      ) : null}
+    </PlaceCard>
+  );
+
+  /** A tier the project has not added: *Publish live* for production, *Add stage* for a stage. */
+  const missingCard = (slot: Extract<EnvironmentSlotRow, { kind: "slot" }>) => {
+    if (slot.tier === "production") {
+      const outside = entry.flow.production.kind === "outside" ? entry.flow.production : undefined;
+      return (
+        <PlaceCard key="production" place="production">
+          <PlaceRow
+            actions={
+              <>
+                {outside !== undefined && outside.address !== null ? (
+                  <VisitSplit
+                    addresses={[{ service: "main", url: outside.address }]}
+                    groupId={groupId}
+                    name="Production"
+                    projectId={undefined}
+                  />
+                ) : null}
+                <OutsideDoor control={facts.outside} current={outside} name={entry.group.name} />
+                {outside === undefined && slot.add ? (
+                  <Button
+                    onClick={() => {
+                      facts.onAdd("production");
+                    }}
+                    size="sm"
+                  >
+                    <RocketIcon aria-hidden="true" />
+                    {PUBLISH_LIVE}
+                  </Button>
+                ) : null}
+              </>
+            }
+            groupId={groupId}
+            icon={<GlobeIcon />}
+            name="Production"
+            projectId={undefined}
+            status={
+              productionFace({
+                line: undefined,
+                next,
+                ready,
+                since: undefined,
+                nowMs,
+                outside: outside !== undefined,
+                notAdded: true,
+              }).status
+            }
+          />
+          {slot.unlock === undefined ? null : (
+            <Text className="px-3 pb-3" render={<p />} variant="remark">
+              {slot.unlock}
+            </Text>
+          )}
+          {drawn(run) ? (
+            // The run draws nothing while none is going: its room goes with it.
+            <div className="px-3 pb-3 empty:hidden">{run}</div>
+          ) : null}
+        </PlaceCard>
+      );
+    }
+    return (
+      <PlaceCard key={slot.tier} place="stage">
+        <PlaceRow
+          actions={
+            slot.add ? (
+              <Button
+                onClick={() => {
+                  facts.onAdd(slot.tier);
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {ADD_STAGE}
+              </Button>
+            ) : undefined
+          }
+          groupId={groupId}
+          icon={<FlaskConicalIcon />}
+          name="Staging"
+          projectId={undefined}
+          status={{ tone: "neutral", text: STAGING_NOT_SET_UP }}
+        />
+      </PlaceCard>
+    );
+  };
+
+  /** One of the project's places as HQ declares it. */
+  const slotCard = (slot: EnvironmentSlotRow) => {
+    if (slot.kind === "slot") return missingCard(slot);
+    if (slot.kind === "devstage" || slot.kind === "creating" || slot.kind === "half-made") {
+      const tier = slot.kind === "devstage" ? "stage" : slot.tier;
+      return (
+        <PlaceCard key={slot.id} place={tier}>
+          <PlaceRow
+            actions={
+              slot.kind === "half-made" && slot.finish ? (
+                <Button
+                  disabled={facts.finishing}
+                  onClick={() => {
+                    facts.onFinish(slot.id);
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  Finish setup
+                </Button>
+              ) : undefined
+            }
+            groupId={groupId}
+            icon={tier === "production" ? <GlobeIcon /> : <FlaskConicalIcon />}
+            name={tier === "production" ? "Production" : "Staging"}
+            projectId={undefined}
+            status={
+              slot.kind === "creating"
+                ? { tone: "info", text: slot.line, busy: true }
+                : { tone: slot.kind === "half-made" ? "warning" : "neutral", text: slot.line }
+            }
+          />
+          {tier === "production" && drawn(run) ? (
+            // The run draws nothing while none is going: its room goes with it.
+            <div className="px-3 pb-3 empty:hidden">{run}</div>
+          ) : null}
+        </PlaceCard>
+      );
+    }
+    const environment = environments.find((row) => row.id === slot.id);
+    if (environment === undefined) return null;
+    if (environment.target.kind === "git")
+      return (
+        <PlaceCard key={slot.id} place={environment.tier}>
+          <div className="grid gap-1.5 p-3">
+            <StopLine environment={environment} groupId={groupId} notice={null} />
+            <GitDeliveryStatus
+              delivery={environment.git}
+              environment={{ target: environment.target, tier: environment.tier }}
+              repos={facts.repos}
+              showExpiry={false}
+            />
+          </div>
+        </PlaceCard>
+      );
+    const { projectId } = environment.target;
+    const line = lineOf(projectId);
+    const notice = facts.withheldNotice?.(projectId) ?? null;
+    if (line === undefined || notice !== null)
+      return (
+        <PlaceCard key={slot.id} place={environment.tier}>
+          <div className="p-3">
+            <StopLine
+              environment={environment}
+              firstDeploy={facts.firstDeployOf?.(projectId)}
+              groupId={groupId}
+              notice={notice}
+            />
+          </div>
+        </PlaceCard>
+      );
+    // Opened by its environment, as a bookmark names it: the same through a rename.
+    const opened = environment.id;
+    return environment.tier === "production" ? (
+      <Fragment key={slot.id}>
+        {productionCard(line, opened)}
+        {slot.note === undefined ? null : <Note>{slot.note.text}</Note>}
+      </Fragment>
+    ) : (
+      <Fragment key={slot.id}>
+        {stageCard(line, slot.id, opened)}
+        {slot.note === undefined ? null : <Note>{slot.note.text}</Note>}
+      </Fragment>
+    );
+  };
+
+  const cards = !facts.declared
+    ? lines.length === 0
+      ? [
+          <PlaceCard key="held" place="production">
+            <div aria-busy="true" className="flex min-h-14 items-center p-3">
+              <Skeleton className="h-4 w-48" />
+            </div>
+          </PlaceCard>,
+        ]
+      : lines.map((line) =>
+          line.kind === "production"
+            ? productionCard(line, line.projectId)
+            : stageCard(line, `${line.kind}:${line.projectId ?? line.name}`, line.projectId),
+        )
+    : productionFirst(slots).map(slotCard);
+
+  return (
+    <section
+      aria-labelledby="pp-publishing"
+      className={PAGE_SECTION}
+      data-zerops-surface="project-publishing"
+    >
+      <SectionHeader id="pp-publishing" size="lead" title="Publishing" />
+      <div className="grid gap-3">
+        {cards}
+        <BranchPreviews groupId={groupId} />
+      </div>
+    </section>
+  );
+}
+
+/** What production runs, as its version names it. */
+function versionOf<T>(entry: ProjectsFlowGroup<T>): string | undefined {
+  const { production } = entry.flow;
+  return "stop" in production ? production.stop.version?.label : undefined;
+}
+
+/** A stage by its own name, "Staging" where its name only says the tier. */
+function stageName(name: string): string {
+  const title = environmentTitle("stage", name);
+  return title === "Stage" ? "Staging" : title;
+}
+
+/** A place's card: its row, then what it says under it. */
+function PlaceCard({ place, children }: { readonly place: string; readonly children: ReactNode }) {
+  return (
+    <Card className="overflow-hidden" data-zerops-place={place}>
+      {children}
+    </Card>
+  );
+}
+
+/** A note a place's card says under it, outside the card. */
+function Note({ children }: { readonly children: ReactNode }) {
+  return (
+    <Text className="-mt-1.5 px-1" render={<p />} variant="remark">
+      {children}
+    </Text>
+  );
+}
+
+/**
+ * *Visit* and its addresses: the press opens the place's first address; the chevron beside it
+ * lists every address ("Open an address"), each to copy or open, then *Manage addresses*. A place
+ * with no address draws nothing.
+ */
+function VisitSplit({
+  addresses,
+  name,
+  groupId,
+  projectId,
+}: {
+  readonly addresses: ReadonlyArray<GroupFlowAddress>;
+  readonly name: string;
+  readonly groupId: string;
+  readonly projectId: string | undefined;
+}) {
+  const manage = useManageAddresses(groupId, projectId);
+  // The place's own address first: its own domain over a zerops.app subdomain.
+  const primary = placeLineAddress({ kind: "production", addresses });
+  const first = primary === undefined ? addresses[0] : { service: "", url: primary.url };
+  if (first === undefined) return null;
+  const more = addresses.length > 1 || manage !== undefined;
+  const visit = (
+    <Button
+      aria-label={`Visit ${name} at ${hostOf(first.url)}`}
+      data-zerops-place-visit=""
+      render={<a href={first.url} rel="noreferrer" target="_blank" />}
+      size="sm"
+      variant="secondary"
+    >
+      Visit
+      <ArrowUpRightIcon aria-hidden="true" />
+    </Button>
+  );
+  if (!more) return visit;
+  return (
+    <Group>
+      {visit}
+      <GroupSeparator />
+      <AddressesMenu addresses={addresses} manage={manage} name={name} />
+    </Group>
+  );
+}
+
+/** The chevron beside *Visit*: every address of the place, then *Manage addresses*. */
+function AddressesMenu({
+  addresses,
+  name,
+  manage,
+}: {
+  readonly addresses: ReadonlyArray<GroupFlowAddress>;
+  readonly name: string;
+  readonly manage: (() => void) | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger
+        render={
+          <Button
+            aria-label={`Addresses of ${name}`}
+            data-zerops-place-addresses=""
+            size="icon-sm"
+            variant="secondary"
+          />
+        }
+      >
+        <ChevronDownIcon aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverPopup
+        align="end"
+        aria-label={`Addresses of ${name}`}
+        padding="none"
+        side="bottom"
+        sideOffset={6}
+        width="lg"
+      >
+        <div className="flex flex-col gap-0.5 p-1.5 pt-2" data-zerops-surface="place-addresses">
+          <Text className="px-2 pb-1" render={<p />} variant="label">
+            Open an address
+          </Text>
+          {addresses.map((address) => (
+            <AddressItem address={address} key={`${address.service}:${address.url}`} />
+          ))}
+          {manage === undefined ? null : (
+            <>
+              <Separator className="my-1" />
+              <Button
+                className="justify-start"
+                onClick={() => {
+                  setOpen(false);
+                  manage();
+                }}
+                size="sm"
+                variant="ghost"
+              >
+                <SlidersHorizontalIcon aria-hidden="true" />
+                Manage addresses
+              </Button>
+            </>
+          )}
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+/** One address in the menu: its service, its host; its copy press shows under the pointer. */
+function AddressItem({ address }: { readonly address: GroupFlowAddress }) {
+  const host = hostOf(address.url);
+  return (
+    <div className="group/address relative flex h-8.5 items-center rounded-control hover:bg-item-hover has-focus-visible:bg-item-hover">
+      <Button
+        className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch px-2 pe-16 outline-none"
+        render={<a href={address.url} rel="noreferrer" target="_blank" />}
+        variant="bare"
+      >
+        <span className="w-10 shrink-0 truncate font-mono text-caption font-medium text-muted-foreground">
+          <RealName>{address.service}</RealName>
+        </span>
+        <span className="min-w-0 truncate text-body text-foreground">{host}</span>
+      </Button>
+      <span className="pointer-events-none absolute end-2 flex items-center gap-1.5">
+        <span className="pointer-events-auto opacity-0 transition-opacity group-hover/address:opacity-100 group-has-focus-visible/address:opacity-100 pointer-coarse:opacity-100">
+          <CopyButton label={host} value={address.url} />
+        </span>
+        <ArrowUpRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+      </span>
+    </div>
+  );
+}
+
+/** *Change Production* (or, before anybody said so, *Already live elsewhere*): who may say so. */
+function OutsideDoor({
+  control,
+  current,
+  name,
+}: {
+  readonly control: OutsideControl | undefined;
+  readonly current: { readonly address: string | null } | undefined;
+  readonly name: string;
+}) {
+  if (control?.editable !== true) return null;
+  return (
+    <OutsideProductionForm control={control} current={current ?? null} name={name}>
+      {current === undefined ? ALREADY_LIVE_ELSEWHERE : CHANGE_PRODUCTION}
+    </OutsideProductionForm>
+  );
+}
+
+/** The one box under production, in its tone: what waits, what is happening, what broke. */
+function ProductionBoxView({
+  box,
+  fix,
+  groupId,
+  onRelease,
+}: {
+  readonly box: ProductionBox;
+  readonly fix: PlaceFix | undefined;
+  readonly groupId: string;
+  readonly onRelease: (from: HTMLElement) => void;
+}) {
+  switch (box.kind) {
+    case "ready":
+      return (
+        <BoxFrame stacked tone="default">
+          <span className="min-w-0 font-medium text-foreground">{box.title}</span>
+          <span className="flex flex-wrap items-center gap-1">
+            <Button
+              data-zerops-primary-action={PUBLISH_LIVE}
+              onClick={(event) => {
+                onRelease(event.currentTarget);
+              }}
+              size="sm"
+            >
+              <RocketIcon aria-hidden="true" />
+              {PUBLISH_LIVE}
+            </Button>
+            <Button
+              render={<Link params={{ groupId }} to="/group/$groupId/board" />}
+              size="sm"
+              variant="secondary"
+            >
+              {REVIEW_CHANGES}
+            </Button>
+          </span>
+        </BoxFrame>
+      );
+    case "publishing":
+      return (
+        <BoxFrame tone="default">
+          <span className="flex min-w-0 items-center gap-3">
+            <Spinner size="lg" />
+            <span className="grid gap-0.5">
+              <span className="font-medium text-foreground">{box.title}</span>
+              <Text variant="meta">{box.detail}</Text>
+            </span>
+          </span>
+          <Button
+            onClick={(event) => {
+              onRelease(event.currentTarget);
+            }}
+            size="sm"
+            variant="ghost"
+          >
+            Open details
+          </Button>
+        </BoxFrame>
+      );
+    case "failed":
+    case "down":
+      return <FixBox fix={fix} title={box.title} />;
+  }
+}
+
+/** A red box saying what broke, and the person's Mate to ask. */
+function FixBox({ title, fix }: { readonly title: string; readonly fix: PlaceFix | undefined }) {
+  return (
+    <BoxFrame tone="failed">
+      <span className="flex min-w-0 items-center gap-2 font-medium text-status-failed-text">
+        <OctagonAlertIcon aria-hidden="true" className="size-5 shrink-0" />
+        {title}
+      </span>
+      {fix === undefined ? null : (
+        <Button onClick={fix.onAsk} size="sm" variant="secondary">
+          Ask {fix.name} to fix it
+        </Button>
+      )}
+    </BoxFrame>
+  );
+}
+
+function BoxFrame({
+  tone,
+  stacked = false,
+  children,
+}: {
+  readonly tone: "default" | "failed";
+  /** Its words above its buttons, not beside them. */
+  readonly stacked?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="px-3 pb-3">
+      <Card data-zerops-place-box={tone} tone={tone} variant={tone === "failed" ? "soft" : "wash"}>
+        <div
+          className={cn(
+            "flex min-h-14 text-body",
+            stacked
+              ? "flex-col items-start gap-3 p-4"
+              : "flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 ps-4 pe-3",
+          )}
+        >
+          {children}
+        </div>
+      </Card>
+    </div>
+  );
+}

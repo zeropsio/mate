@@ -55,7 +55,7 @@ import {
   type ProjectPageSetup,
 } from "./project/ProjectPageBody";
 import { SetupRow } from "./project/SetupCard";
-import { automatedMateSpent, liveBrought } from "./project/projectPage.logic";
+import { automatedMateSpent } from "./project/projectPage.logic";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
@@ -165,7 +165,7 @@ function ProjectPage<T>({
   const recipeFailure = useHqAppFailure(groupId);
   // A person who only reads here is offered no Mate to add (`addMateDoor`).
   const addMateDoor = useAddMateDoor();
-  // *Add an automated Mate* stands in the Mates' heading line where the menu offers it.
+  // *Add automated Mate* stands in the Mates' *Add Mate* menu where the menu offers it.
   const addAutomatedMates = useAddAutomatedMates();
   const automatedOffered = projectMateOffers({
     door: addMateDoor(groupId),
@@ -198,24 +198,27 @@ function ProjectPage<T>({
   const rules = useRepoGovernance(groupId).of;
   const openOnGithub = useMemo(() => openMains(repos, rules), [repos, rules]);
   const setup: ProjectPageSetup = {
-    rows: (open) => (
-      <>
-        <ProjectPeopleRow groupId={groupId} onManage={open.access} />
-        <ProjectMergingRow
-          builders={builders}
-          merging={merging}
-          onManage={open.merging}
-          open={openOnGithub}
-        />
-        {/* Each code repository and where its code goes: once it has one. */}
-        {groupName === undefined || flow === undefined || (repos ?? []).length === 0 ? null : (
-          <SetupRow label="Code" rows surface="project-repositories" wide>
+    sections: (open) => ({
+      access: (
+        <>
+          <ProjectPeopleRow groupId={groupId} onManage={open.access} />
+          <ProjectMergingRow
+            builders={builders}
+            merging={merging}
+            onManage={open.merging}
+            open={openOnGithub}
+          />
+        </>
+      ),
+      // Each code repository and where its code goes: once it has one.
+      code:
+        groupName === undefined || flow === undefined || (repos ?? []).length === 0 ? null : (
+          <SetupRow label="Code" rows surface="project-repositories">
             <ProjectRepositories groupId={groupId} groupName={groupName} repos={repos} />
           </SetupRow>
-        )}
-        <ProjectSpendRow appId={groupId} parts={spendParts} />
-      </>
-    ),
+        ),
+      spend: <ProjectSpendRow appId={groupId} parts={spendParts} />,
+    }),
     access: <ProjectPeople groupId={groupId} />,
     boardWaiting: useBoardWaitingCount(groupId),
     merging: <ProjectMerging merging={merging} open={openOnGithub} />,
@@ -240,7 +243,7 @@ const AUTOMATION_SETTINGS = "/settings/automation" as const;
 /**
  * The project's automated Mates, as its Mates' section says them: what they do, what the
  * organization's automated Mates spent this month against what they may, the press that adds one
- * (`onAdd`, where the reader may), the way to Settings › Automation for an Owner or Admin, and what
+ * (`onAdd`, where the reader may: *Add Mate*'s second item), the way to Settings › Automation for an Owner or Admin, and what
  * each spent this month. Its spend is read only while the project has one; with none and nothing
  * to add, the section says nothing of them.
  */
@@ -255,18 +258,14 @@ function useProjectAutomated(
   const admin = roleAtLeast(useZeropsSession().activeOrganization?.roleCode, "ADMIN");
   if (!shown && onAdd === undefined) return undefined;
   return {
-    line: (
+    line: shown ? (
       <AutomatedMatesLine
         names={pool.map(({ name }) => name)}
-        onAdd={onAdd}
-        settings={shown && admin ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
-        spend={
-          shown && limits.read.setting.state === "known"
-            ? spendLine(limits.read.setting.held)
-            : null
-        }
+        settings={admin ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
+        spend={limits.read.setting.state === "known" ? spendLine(limits.read.setting.held) : null}
       />
-    ),
+    ) : undefined,
+    onAdd,
     // A Mate the month's report holds nothing of spent nothing; no report, no figure.
     spentOf: (projectId) =>
       spent === undefined ? undefined : automatedMateSpent(spent.get(projectId) ?? 0),
@@ -390,7 +389,6 @@ function useProjectPageFacts(
           releasing: flow.release.inFlight,
         });
   return {
-    brought: liveBrought(flow),
     repos: flow?.repos,
     environments,
     hasMatePreview,

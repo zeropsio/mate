@@ -1,20 +1,18 @@
 /**
- * A production deployed outside Mate, on the project's page: the row that says so in the place of
- * the Going live card (`ProductionOutside`), and the short form that says it, changes its address or
- * takes it back (`OutsideProductionForm`), a dialog opened from the section's own action:
- * *Already live elsewhere* over Going live, *Change* over the row. An Owner or Admin presses;
- * anyone else reads the row.
+ * A production deployed outside Mate, on the project's page: the short form that says so, changes
+ * its address or takes it back (`OutsideProductionForm`), a dialog opened from production's card:
+ * *Already live elsewhere* before anybody said so, *Change Production* after. An Owner or Admin
+ * presses; anyone else reads the card.
  *
  * It is what somebody said, never something Mate saw: no word here says a deploy ran.
  */
 import { Failure } from "~/components/ui/failure";
-import { OUTSIDE_MATE_MEANS, PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
-import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
+import { PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
 import { useId, useState, type ReactNode } from "react";
 
 import type { AppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import {
@@ -26,14 +24,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../../ui/dialog";
-import { SectionAction } from "../system";
-import {
-  outsideAddressOf,
-  outsideAddressShown,
-  outsideSaveChanges,
-} from "./outsideProduction.logic";
-import { cn } from "~/lib/utils";
-import { HERO, HERO_ICON, HERO_TEXT, HERO_TITLE, HERO_WHY } from "./pageLayout";
+import { outsideAddressOf, outsideSaveChanges } from "./outsideProduction.logic";
 import { Text } from "~/components/ui/text";
 
 /** The press as the page hands it: who may, how it stands, and the one write. */
@@ -43,8 +34,8 @@ export type OutsideControl = Pick<AppOutsideProduction, "editable" | "press" | "
 export const ALREADY_LIVE_ELSEWHERE = "Already live elsewhere";
 
 /**
- * The form, a dialog its own word opens (`children`: the action of the section's label, as *Manage*
- * is a side row's, so the card under it is the same card whoever reads it): one sentence on what
+ * The form, a dialog its own button opens (`children`: production's *Change Production*, or
+ * *Already live elsewhere* before anybody said so): one sentence on what
  * it means, an optional Address, Save; where it stands already, *No longer true*. It stays
  * open while HQ is asked and until the page under it says what HQ took; HQ's refusal is said in it.
  */
@@ -73,15 +64,17 @@ export function OutsideProductionForm({
   return (
     <>
       <span data-zerops-outside-production-open="">
-        <SectionAction
+        <Button
           onClick={() => {
             setTyped(current?.address ?? "");
             control.reset();
             setOpen(true);
           }}
+          size="sm"
+          variant="secondary"
         >
           {children}
-        </SectionAction>
+        </Button>
       </span>
       <Dialog
         onOpenChange={(next) => {
@@ -172,42 +165,5 @@ export function OutsideProductionForm({
         </DialogPopup>
       </Dialog>
     </>
-  );
-}
-
-/**
- * Production's row where it is deployed outside Mate, in the Going live card's place and frame: what that
- * means in one line, and its address where one was given. Nothing on it is pressed: *Change* is
- * its section's.
- */
-export function ProductionOutside({ address }: { readonly address: string | null }) {
-  return (
-    <div className={HERO} data-zerops-outside-production="">
-      {/* Production outside Mate says a fact: its mark is quiet, nothing on it acts. */}
-      <span aria-hidden="true" className={cn(HERO_ICON, "bg-foreground/7 text-muted-foreground")}>
-        <GlobeIcon className="size-5" />
-      </span>
-      <div className={HERO_TEXT}>
-        <p className={HERO_TITLE}>{PRODUCTION_OUTSIDE_MATE}</p>
-        <p className={HERO_WHY}>
-          {OUTSIDE_MATE_MEANS}
-          {address === null ? null : (
-            <>
-              {" "}
-              <InlineButton
-                aria-label={`Open production at ${outsideAddressShown(address)}`}
-                className="max-w-full align-bottom"
-                data-zerops-place-address=""
-                render={<a href={address} rel="noreferrer" target="_blank" />}
-                tone="plain"
-              >
-                <span className="truncate">{outsideAddressShown(address)}</span>
-                <ArrowUpRightIcon aria-hidden="true" />
-              </InlineButton>
-            </>
-          )}
-        </p>
-      </div>
-    </div>
   );
 }

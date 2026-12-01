@@ -2239,7 +2239,7 @@ export function ZeropsProjectsContent({
         ? [
             {
               id: "add-stage",
-              label: "Add stage",
+              label: "Add staging",
               disabled: creationRunning,
               onSelect: () => {
                 requestEnvironment(group.groupId, "stage");

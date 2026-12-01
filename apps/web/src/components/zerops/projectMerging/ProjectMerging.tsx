@@ -12,7 +12,7 @@
  */
 import type { MergersPeople, MembersRead } from "@t3tools/client-runtime/data";
 import { MERGERS_WRITERS } from "@t3tools/client-runtime/zerops/hq";
-import { TriangleAlertIcon } from "lucide-react";
+import { Settings2Icon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
@@ -22,12 +22,12 @@ import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../../ui/alert";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { Failure } from "../../ui/failure";
 import { Label } from "../../ui/label";
 import { Radio, RadioGroup } from "../../ui/radio-group";
 import { Skeleton } from "../../ui/skeleton";
 import { SetupRow } from "../project/SetupCard";
-import { SectionAction } from "../system";
 import { ProjectDraftModes } from "./ProjectDraftModes";
 import {
   draftPicked,
@@ -79,13 +79,30 @@ export function ProjectMergingRow({
         // Where nothing is limited the line is all a reader's section would say.
         people === undefined ||
         (!hasDraftModes && editable === false && people === null) ? undefined : (
-          <SectionAction onClick={onManage}>
-            {editable === false && !hasDraftModes ? "View" : "Manage"}
-          </SectionAction>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={
+                    editable === false && !hasDraftModes ? "View merging" : "Manage merging"
+                  }
+                  onClick={(event) => onManage(event.currentTarget)}
+                  size="icon-md"
+                  variant="ghost"
+                />
+              }
+            >
+              <Settings2Icon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipPopup side="top">
+              {editable === false && !hasDraftModes ? "View merging" : "Manage merging"}
+            </TooltipPopup>
+          </Tooltip>
         )
       }
       busy={people === undefined}
-      label="Merging"
+      label="Who can merge & release"
+      part
       surface="project-merging-row"
     >
       <div className="flex min-h-7 min-w-0 flex-col justify-center">

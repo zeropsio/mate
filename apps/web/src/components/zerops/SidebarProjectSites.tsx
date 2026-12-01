@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import {
   use,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -427,6 +428,96 @@ export function ProjectSites(
 }
 
 /**
+ * The Sites sections of a project as one moment reads them (`sitesRows`): its places' addresses, and
+ * each Mate's parts — its Drafts and its Preview — with the reads they need (HQ's changes, the
+ * Mates' leases, their running versions). The Sites panel lists them; the project page's Previews
+ * draws the Mates' rows.
+ */
+export function useSitesSections({
+  groupId,
+  production,
+  stages,
+  mates,
+  line,
+  answering = false,
+  openedAt,
+}: {
+  readonly groupId: string;
+  readonly production: ProjectSitesInput["production"];
+  readonly stages: ProjectSitesInput["stages"];
+  readonly mates: ReadonlyArray<SitesMate>;
+  readonly line: HeadingLineInput | undefined;
+  readonly answering?: boolean;
+  readonly openedAt: number;
+}) {
+  const prod = production?.(openedAt);
+  const stg = stages?.(openedAt);
+  // Each place's public access as read, over what its listing holds (`PlaceAccess`).
+  const [bound, setBound] = useState<ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>>>(
+    () => new Map(),
+  );
+  // Drafts need HQ's recorded branches, and a running Stage uses the title of its merged change.
+  const needsChanges =
+    mates.length > 0 || stg?.stops.some((stop) => stop.stageCommit !== undefined);
+  useHqAppDetailHold(needsChanges ? [groupId] : []);
+  const preview = usePreviewStandingRead(groupId);
+  const services = useProjectsServiceValues(mates.map((mate) => mate.candidate.project.id));
+  const mateFacts = mates.map((mate): SitesMateFacts => ({
+    ...factsOf(mate),
+    repositories: preview.repositories,
+    runOwner: mate.mine === true,
+    yourApp: {
+      preview: preview.projects?.find((project) => project.projectId === mate.candidate.project.id)
+        ?.mate?.preview,
+      changes: preview.changes,
+      history: preview.history,
+    },
+  }));
+  const leases = useMatesLeases(mateFacts.filter(readsLeases));
+  const runs = new Map(
+    mates.map(({ candidate }) => [
+      candidate.project.id,
+      candidateContainerRuns(candidate)
+        ? versionRunsOf(leases[candidate.project.id]?.copies)
+        : undefined,
+    ]),
+  );
+  const runVersions = usePublishedRunVersions(
+    groupId,
+    [...runs.values()].flatMap((runs) => runs ?? []),
+    preview.changes,
+  );
+  const sections = sitesRows({
+    answering,
+    production: prod,
+    productionUnread: prod === undefined && line?.production !== undefined,
+    stages: stg,
+    stageChanges: preview.history,
+    unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
+    placeRoutes: (stop) =>
+      (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
+    mates: mateFacts.map((mate) => ({
+      ...mate,
+      ...leases[mate.projectId],
+      versionRuns: runs.get(mate.projectId),
+      runVersions,
+      activeVersions: new Map(
+        services[mate.projectId]?.flatMap(({ name, activeAppVersion }) =>
+          activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
+        ),
+      ),
+    })),
+  });
+  const bindRoutes = useCallback(
+    (projectId: string, routes: ReadonlyArray<ZeropsPublicRoute> | undefined) => {
+      setBound((before) => withRoutes(before, projectId, routes));
+    },
+    [],
+  );
+  return { sections, bindRoutes };
+}
+
+/**
  * The popover's content, drawn only while it is open — so its first draw is the moment it opened:
  * the title, the filter where there are many addresses, then the sections in their own scroll.
  */
@@ -480,65 +571,16 @@ export function SitesPanel({
             .getState()
             .open({ orgId, projectId, groupId, ...(intent === undefined ? {} : { intent }) });
         };
-  const prod = production?.(openedAt);
-  const stg = stages?.(openedAt);
-  // Each place's public access as read, over what its listing holds (`PlaceAccess`).
-  const [bound, setBound] = useState<ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>>>(
-    () => new Map(),
-  );
-  // Drafts need HQ's recorded branches, and a running Stage uses the title of its merged change.
-  const needsChanges =
-    mates.length > 0 || stg?.stops.some((stop) => stop.stageCommit !== undefined);
-  useHqAppDetailHold(needsChanges ? [groupId] : []);
-  const preview = usePreviewStandingRead(groupId);
   const runCommands = useRunVersionCommands();
-  const services = useProjectsServiceValues(mates.map((mate) => mate.candidate.project.id));
   const openReview = useOpenReview();
-  const mateFacts = mates.map((mate): SitesMateFacts => ({
-    ...factsOf(mate),
-    repositories: preview.repositories,
-    runOwner: mate.mine === true,
-    yourApp: {
-      preview: preview.projects?.find((project) => project.projectId === mate.candidate.project.id)
-        ?.mate?.preview,
-      changes: preview.changes,
-      history: preview.history,
-    },
-  }));
-  const leases = useMatesLeases(mateFacts.filter(readsLeases));
-  const runs = new Map(
-    mates.map(({ candidate }) => [
-      candidate.project.id,
-      candidateContainerRuns(candidate)
-        ? versionRunsOf(leases[candidate.project.id]?.copies)
-        : undefined,
-    ]),
-  );
-  const runVersions = usePublishedRunVersions(
+  const { sections, bindRoutes } = useSitesSections({
     groupId,
-    [...runs.values()].flatMap((runs) => runs ?? []),
-    preview.changes,
-  );
-  const sections = sitesRows({
+    production,
+    stages,
+    mates,
+    line,
     answering,
-    production: prod,
-    productionUnread: prod === undefined && line?.production !== undefined,
-    stages: stg,
-    stageChanges: preview.history,
-    unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
-    placeRoutes: (stop) =>
-      (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
-    mates: mateFacts.map((mate) => ({
-      ...mate,
-      ...leases[mate.projectId],
-      versionRuns: runs.get(mate.projectId),
-      runVersions,
-      activeVersions: new Map(
-        services[mate.projectId]?.flatMap(({ name, activeAppVersion }) =>
-          activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
-        ),
-      ),
-    })),
+    openedAt,
   });
   const filtering = query.trim() !== "";
   const visible = filterSites(sections, query);
@@ -753,9 +795,7 @@ export function SitesPanel({
                   mates={mates}
                   onAskToFix={onAskToFix}
                   onOpenStop={onOpenStop}
-                  onRoutes={(projectId, routes) => {
-                    setBound((before) => withRoutes(before, projectId, routes));
-                  }}
+                  onRoutes={bindRoutes}
                   stop={section.stop}
                   title={section.title}
                   version={section.version}
@@ -1199,7 +1239,13 @@ function MateHead({
 }
 
 /** A section's own way to Zerops: the mark at its head's end. */
-function ZeropsDoor({ projectId, name }: { readonly projectId: string; readonly name: string }) {
+export function ZeropsDoor({
+  projectId,
+  name,
+}: {
+  readonly projectId: string;
+  readonly name: string;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -1701,8 +1747,8 @@ function SitesLinks({
 const NO_MATES: ReadonlyArray<SitesMate> = [];
 
 /**
- * Both application headers open the same list of addresses: its production, stages, and each
- * Mate's Preview and open Drafts. The trigger and surface identify where the person opened it.
+ * The conversation header's list of the application's addresses: its production, stages, and
+ * each Mate's Preview and open Drafts. The project page says them in its Publishing section.
  */
 export function ApplicationSites({
   sites,
@@ -1711,7 +1757,7 @@ export function ApplicationSites({
   children,
 }: {
   readonly sites: ProjectSitesInput;
-  readonly surface: "project-sites" | "chat-header-sites";
+  readonly surface: "chat-header-sites";
   readonly trigger: ReactElement;
   readonly children: ReactNode;
 }) {
