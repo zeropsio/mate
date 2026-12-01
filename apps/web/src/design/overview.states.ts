@@ -1,0 +1,26 @@
+export default {
+  title: "Overview",
+  area: "Projects",
+  states: [
+    { id: "default", label: "Projects and their Mates", shows: "known" },
+    { id: "works-cannot-create", label: "Works on projects, cannot create one", shows: "known" },
+    { id: "O-kept", label: "Projects with no Mate", shows: "known" },
+    { id: "O-outside", label: "Mate outside this HQ", shows: "known" },
+    { id: "arrival-developer", label: "Welcome for a developer", shows: "known" },
+    { id: "arrival-guest", label: "Welcome for a guest", shows: "known" },
+    { id: "outside-cards", label: "Containers outside the project cards", shows: "known" },
+    { id: "viewer-owner", label: "Owner with no Mates of their own", shows: "known" },
+    { id: "mine", label: "Projects filtered to Mine", shows: "known" },
+    { id: "waiting", label: "Projects filtered to Waiting on you", shows: "known" },
+    { id: "unread", label: "HQ's project listing still unread", shows: "loading" },
+    { id: "partial", label: "HQ's projects with Zerops still reading", shows: "known" },
+    {
+      id: "detail-unread",
+      label: "Projects listed with their cards still reading",
+      shows: "known",
+    },
+    { id: "held", label: "Projects held while HQ reconnects", shows: "known" },
+    { id: "refused", label: "HQ refused the project listing", shows: "refused" },
+    { id: "unreachable", label: "HQ not answering", shows: "unreachable" },
+  ],
+} as const;

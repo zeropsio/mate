@@ -1,7 +1,6 @@
 /**
- * Who can merge and release, in every state its row and its section have: for the project automation harness
- * (`/design-project-automation.html?merging=<state>`) and the harness's project page
- * (`/design-overview.html?page=tea`). Made-up people only.
+ * Who can merge and release, in every state its row and its section have, for the project
+ * automation harness (`/design-project-automation.html?merging=<state>`). Made-up people only.
  *
  * `?merging=` takes `all` (every state, one under another) or one of `everyone`, `limited`,
  * `saving`, `refused`, `member`, `member-everyone`, `member-unseen`, `reading`, `left`,
@@ -102,7 +101,7 @@ interface MergingState {
   readonly confirmMode?: HqDraftModeValue;
 }
 
-export const MERGING_STATES = {
+const MERGING_STATES = {
   everyone: {
     title: "Everyone working here can merge and release — an Owner or Admin",
     current: null,
@@ -216,7 +215,7 @@ type ModeStateName = keyof typeof MODE_STATES;
 export const isModeState = (name: string): name is ModeStateName =>
   Object.hasOwn(MODE_STATES, name);
 
-export type MergingStateName = keyof typeof MERGING_STATES;
+type MergingStateName = keyof typeof MERGING_STATES;
 
 export const isMergingState = (name: string): name is MergingStateName =>
   Object.hasOwn(MERGING_STATES, name);
@@ -234,7 +233,7 @@ function Section({ children }: { readonly children: ReactNode }) {
 }
 
 /** The section's body in one state; where it can be edited, the draft is live. */
-export function MergingBody({ state }: { readonly state: MergingState }) {
+function MergingBody({ state }: { readonly state: MergingState }) {
   const [draft, setDraft] = useState(state.draft ?? mergingDraft(state.current));
   const modes = draftModeRows(
     state.modes?.draftMode,
@@ -280,7 +279,7 @@ export function MergingBody({ state }: { readonly state: MergingState }) {
 }
 
 /** The Merging row in one state, as the page's side column holds it. */
-export function MergingRow({
+function MergingRow({
   state,
   onManage = nothing,
 }: {

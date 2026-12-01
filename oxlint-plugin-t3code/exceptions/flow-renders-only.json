@@ -264,14 +264,6 @@
     "expires": "surface:organizations"
   },
   {
-    "path": "apps/web/src/design/overviewHarness.tsx",
-    "kind": "module",
-    "fingerprint": "legacy-module",
-    "owner": "kit",
-    "reason": "This design page was written by hand before flows were data.",
-    "expires": "surface:overview"
-  },
-  {
     "path": "apps/web/src/design/panelsHarness.tsx",
     "kind": "module",
     "fingerprint": "legacy-module",
@@ -334,14 +326,6 @@
     "owner": "kit",
     "reason": "This support module belongs to the hand-written project-automation flow.",
     "expires": "surface:project-automation"
-  },
-  {
-    "path": "apps/web/src/design/projectPageFixtures.tsx",
-    "kind": "module",
-    "fingerprint": "legacy-module",
-    "owner": "kit",
-    "reason": "This support module belongs to the hand-written overview flow.",
-    "expires": "surface:overview"
   },
   {
     "path": "apps/web/src/design/proposalHarness.tsx",

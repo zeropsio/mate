@@ -1,52 +1,708 @@
-import { ZeropsUserId } from "@t3tools/contracts";
+import { HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
+import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
+import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
+import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
+import type states from "./project-page.states";
 
 export interface ProjectPageProps {
   readonly groupId: string;
 }
+
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
+type Row = Baseline["rows"][number];
+type App = Extract<Row, { family: "hqApp" }>["value"] & {
+  readonly id: string;
+  readonly name: string;
+};
+type Placement = Extract<Row, { family: "placement" }>["value"] & { readonly projectId: string };
+type MatePlacement = Placement & { readonly mate: NonNullable<Placement["mate"]> };
+type Project = Extract<Row, { family: "project" }>["value"];
+type Service = Extract<Row, { family: "service" }>["value"];
+type Routing = Extract<Row, { family: "publicRouting" }>["value"];
+type Birth = Extract<Row, { family: "hqBirth" }>["value"];
+type Organization = Extract<Row, { family: "hqOrganization" }>["value"];
+type Detail = Extract<Row, { family: "hqAppDetail" }>["value"];
+type DetailRecord =
+  | Exclude<Detail, { kind: "recipe" }>
+  | (Extract<Detail, { kind: "recipe" }> & {
+      readonly tier: "stage" | "production";
+    });
+type Environment = NonNullable<App["environments"]>[number];
 
-const orgId = "project-page-fixture";
-const groupId = "project-page-app";
-const user = { id: ZeropsUserId.make("project-page-viewer"), email: "viewer@example.test" };
-/** The organization's lists, each read once and empty: the project is not among them. */
-const commits: readonly Commit[] = [
-  {
-    kind: "baseline-commit",
-    scope: `zerops:${orgId}:projects`,
-    generation: 0,
-    via: "zerops-read",
-    members: [],
-    rows: [],
-  },
-  ...["hq-apps", "hq-placements", "hq-births"].map((scope): Commit => ({
-    kind: "baseline-commit",
-    scope: `hq:${orgId}:${scope}`,
-    generation: 0,
-    via: "hq-stream",
-    members: [],
-    rows: [],
-  })),
-];
+export const projectFixtureOrg = "studio-fixture";
+const hqVersion = { kind: "hq", incarnation: "fixture", revision: 1 } as const;
+const zeropsVersion = { kind: "zerops", version: 1 } as const;
+const createdAt = "2026-11-25T10:00:00.000Z";
 
-const noAccess: EvidenceFixture<ProjectPageProps> = {
-  kind: "evidence",
-  props: { groupId },
-  route: { path: "/group/$groupId/flow", entry: `/group/${groupId}/flow` },
-  evidence: {
+function baseline(scope: Baseline["scope"], rows: ReadonlyArray<Row>): Baseline {
+  return {
+    kind: "baseline-commit",
+    scope,
+    generation: 0,
+    via: scope.startsWith("hq:") ? "hq-stream" : "zerops-read",
+    members: rows.map(({ id }) => id),
+    rows,
+  };
+}
+
+export function projectApp(id: string, name: string, facts: Partial<App> = {}): App {
+  return {
+    id,
+    name,
+    createdAt,
+    contents: { empty: false, deletingProjectIds: [] },
+    environments: [],
+    changes: [],
+    births: [],
+    releaseOffer: null,
+    ...facts,
+  };
+}
+
+export function matePlacement(
+  appId: string,
+  projectId: string,
+  name: string,
+  person: Placement["person"] = { mine: true, entry: "operates" },
+): MatePlacement {
+  return {
+    projectId,
+    appId,
+    name,
+    kind: "mate",
+    mate: { madeBy: null, standupRequestedBy: null, bornAt: createdAt, face: "Fern" },
+    person,
+  };
+}
+
+export function zeropsProject(
+  id: string,
+  name: string,
+  tagList: ReadonlyArray<string> = [],
+): Project {
+  return { id, name, clientId: projectFixtureOrg, status: "ACTIVE", tagList };
+}
+
+/** The account's listed records as HQ and Zerops supply them. An omitted list is still unread. */
+export function projectEvidence({
+  apps,
+  placements = [],
+  projects,
+  services = [],
+  routings = [],
+  births = [],
+  organization,
+  commits = [],
+  viewerId = "studio-viewer",
+  roleCode = "OWNER",
+  canCreateProjects = roleCode === "OWNER",
+  stopServices,
+}: {
+  readonly apps?: ReadonlyArray<App>;
+  readonly placements?: ReadonlyArray<Placement>;
+  readonly projects?: ReadonlyArray<Project>;
+  readonly services?: ReadonlyArray<Service>;
+  readonly routings?: ReadonlyArray<{ readonly id: string; readonly value: Routing }>;
+  readonly births?: ReadonlyArray<Birth>;
+  readonly organization?: Organization;
+  readonly commits?: ReadonlyArray<Commit>;
+  readonly viewerId?: string;
+  readonly roleCode?: string;
+  readonly canCreateProjects?: boolean;
+  readonly stopServices?: NonNullable<FlowEvidence["atomSeeds"]>["stopServices"];
+}): FlowEvidence {
+  const orgId = projectFixtureOrg;
+  const user = { id: ZeropsUserId.make(viewerId), email: `${viewerId}@example.test` };
+  const membershipId = "studio-membership";
+  return {
     viewer: {
       user,
-      activeOrganization: {
-        id: orgId,
-        name: "Acme",
-        membershipId: "project-page-member",
-        roleCode: "OWNER",
-        canCreateProjects: true,
-      },
+      activeOrganization: { id: orgId, name: "Studio", membershipId, roleCode, canCreateProjects },
+      status: "signed-in",
+      organizationStatus: "selected",
     },
-    account: { orgId, commits },
+    account: {
+      orgId,
+      commits: [
+        baseline(`zerops:${orgId}:organization-user:${orgId}`, [
+          {
+            family: "organizationUser",
+            id: orgId,
+            value: {
+              ...user,
+              clientUserList: [
+                {
+                  id: membershipId,
+                  clientId: orgId,
+                  status: "ACTIVE",
+                  roleCode,
+                  canCreateProjects,
+                },
+              ],
+            },
+            revision: zeropsVersion,
+          },
+        ]),
+        ...(projects === undefined
+          ? []
+          : [
+              baseline(
+                `zerops:${orgId}:projects`,
+                projects.map((value) => ({
+                  family: "project",
+                  id: value.id,
+                  value,
+                  revision: zeropsVersion,
+                })),
+              ),
+              baseline(
+                `zerops:${orgId}:services`,
+                services.map((value) => ({
+                  family: "service",
+                  id: value.id,
+                  value,
+                  revision: zeropsVersion,
+                })),
+              ),
+              baseline(
+                `zerops:${orgId}:routings`,
+                routings.map(({ id, value }) => ({
+                  family: "publicRouting",
+                  id,
+                  value,
+                  revision: zeropsVersion,
+                })),
+              ),
+            ]),
+        ...(apps === undefined
+          ? []
+          : [
+              baseline(
+                `hq:${orgId}:hq-apps`,
+                apps.map((value) => ({
+                  family: "hqApp",
+                  id: value.id,
+                  value,
+                  revision: hqVersion,
+                })),
+              ),
+              baseline(
+                `hq:${orgId}:hq-placements`,
+                placements.map((value) => ({
+                  family: "placement",
+                  id: value.projectId,
+                  value,
+                  revision: hqVersion,
+                })),
+              ),
+              baseline(
+                `hq:${orgId}:hq-births`,
+                births.map((value) => ({
+                  family: "hqBirth",
+                  id: value.id,
+                  value,
+                  revision: hqVersion,
+                })),
+              ),
+            ]),
+        ...(organization === undefined
+          ? []
+          : [
+              baseline(`hq:${orgId}:hq-organization`, [
+                {
+                  family: "hqOrganization",
+                  id: orgId,
+                  value: organization,
+                  revision: hqVersion,
+                },
+              ]),
+            ]),
+        ...commits,
+      ],
+    },
+    ...(stopServices === undefined ? {} : { atomSeeds: { stopServices } }),
+  };
+}
+
+export function projectDetail(appId: string, records: ReadonlyArray<DetailRecord>): Baseline {
+  return baseline(
+    `hq:${projectFixtureOrg}:hq-app-detail:${appId}`,
+    records.map((value) => ({
+      family: "hqAppDetail",
+      id: `${appId}/${value.kind === "recipe" ? `recipe:${value.tier}` : value.kind}`,
+      value,
+      revision: hqVersion,
+    })),
+  );
+}
+
+function fixture(
+  groupId: string,
+  facts: Parameters<typeof projectEvidence>[0],
+): EvidenceFixture<ProjectPageProps> {
+  return {
+    kind: "evidence",
+    props: { groupId },
+    route: { path: "/group/$groupId/flow", entry: `/group/${groupId}/flow` },
+    evidence: projectEvidence(facts),
+  };
+}
+
+function environment(
+  projectId: string,
+  tier: "stage" | "production",
+  name: string,
+  order = 1,
+  jobs: ReadonlyArray<HqNavigationJob> = [],
+): HqNavigationEnvironment {
+  return {
+    id: HqEnvironmentId.make(projectId),
+    target: { kind: "zerops", projectId: ProjectId.make(projectId) },
+    tier,
+    name,
+    order,
+    sources: [tier === "stage" ? "main" : "release"],
+    keyHeld: true,
+    keyInvalid: false,
+    jobs,
+    release: null,
+    birth: null,
+  };
+}
+
+const stamp = { ordinal: 1, atMs: Date.parse(createdAt) };
+const known = <T>(value: T): Shown<T> => ({
+  state: "known",
+  value,
+  asOf: stamp,
+  coverage: "complete",
+  freshness: { kind: "live" },
+});
+const commit = "d1f460480b2566d9038b5aaf28bae96581f44567";
+const stageVersion = {
+  name: undefined,
+  branch: "main",
+  commit: commit.slice(0, 7),
+  sha: commit,
+  taggedBy: undefined,
+  label: commit.slice(0, 7),
+};
+const productionVersion = { ...stageVersion, name: "v1.2.0", label: "v1.2.0" };
+const running = (version: typeof stageVersion | typeof productionVersion): Shown<Deployment> =>
+  known({ kind: "running", activatedAt: createdAt, version });
+const failedBuild = { processId: "web-build", reason: "The build command exited with code 1." };
+const stageRunning = running(stageVersion);
+const productionRunning = running(productionVersion);
+const empty = known<Deployment>({ kind: "none" });
+const deploying = known<Deployment>({ kind: "deploying", version: stageVersion, previous: null });
+const failed = known<Deployment>({ kind: "none", failedBuild });
+const checking = { state: "reading", sinceMs: stamp.atMs, attempt: 1 } as const;
+const stale: Shown<Deployment> = {
+  state: "known",
+  value: { kind: "running", activatedAt: createdAt, version: stageVersion },
+  asOf: stamp,
+  coverage: "complete",
+  freshness: { kind: "stale", sinceMs: stamp.atMs, reason: { kind: "invalidated" } },
+};
+const refused: Shown<Deployment> = {
+  state: "withheld",
+  reason: "access-denied",
+  cause: null,
+};
+const releaseOffer = {
+  head: commit,
+  suggestion: "v1.2.1",
+  summary: {
+    subjects: ["Tidy the landing page"],
+    changeCount: 1,
+    total: 1,
+    more: 0,
+    atLeast: false,
+  },
+  gate: { allow: true },
+  inFlight: null,
+} as const;
+
+const webService = (projectId: string, status = "ACTIVE"): Service => ({
+  id: `${projectId}-web`,
+  projectId,
+  name: "web",
+  status,
+  base: "nodejs@22",
+});
+
+const stopServices = (projectId: string, deployment: Shown<Deployment>) =>
+  ({
+    state: "known",
+    asOf: stamp,
+    coverage: "complete",
+    freshness: { kind: "live" },
+    services: [{ serviceId: `${projectId}-web`, hostname: "web", deployment }],
+  }) as const;
+
+function page(
+  id: string,
+  name: string,
+  {
+    stage = stageRunning,
+    production = productionRunning,
+    mates = ["Wren"],
+    automated = [],
+    morePlaces = false,
+    placements = [],
+    births = [],
+    facts = {},
+    declarationsRead = true,
+    routings = [],
+    services = [],
+    stageJobs = [],
+    productionJobs = [],
+    detail,
+    roleCode,
+    commits = [],
+  }: {
+    readonly stage?: Shown<Deployment> | null;
+    readonly production?: Shown<Deployment> | null;
+    readonly mates?: ReadonlyArray<string>;
+    readonly automated?: ReadonlyArray<string>;
+    readonly morePlaces?: boolean;
+    readonly placements?: ReadonlyArray<Placement>;
+    readonly births?: ReadonlyArray<Birth>;
+    readonly facts?: Partial<App>;
+    readonly declarationsRead?: boolean;
+    readonly routings?: Parameters<typeof projectEvidence>[0]["routings"];
+    readonly services?: ReadonlyArray<Service>;
+    readonly stageJobs?: ReadonlyArray<HqNavigationJob>;
+    readonly productionJobs?: ReadonlyArray<HqNavigationJob>;
+    readonly detail?: ReadonlyArray<DetailRecord>;
+    readonly roleCode?: string;
+    readonly commits?: ReadonlyArray<Commit>;
+  } = {},
+) {
+  const stageId = `${id}-stage`;
+  const productionId = `${id}-production`;
+  const extraId = `${id}-docs-stage`;
+  const mateRows = [
+    ...mates.map((mate) => matePlacement(id, `${id}-${mate.toLowerCase()}`, `${name} - ${mate}`)),
+    ...automated.map((mate) => {
+      const row = matePlacement(id, `${id}-${mate.toLowerCase()}`, `${name} - ${mate}`);
+      return { ...row, mate: { ...row.mate, automated: true } };
+    }),
+  ];
+  const projects = [
+    ...mateRows.map((row) => zeropsProject(row.projectId, row.name ?? row.projectId, ["mate"])),
+    ...placements.map((row) => zeropsProject(row.projectId, row.name ?? row.projectId)),
+    ...(stage === null ? [] : [zeropsProject(stageId, `${name} Stage`)]),
+    ...(production === null ? [] : [zeropsProject(productionId, `${name} Production`)]),
+    ...(morePlaces ? [zeropsProject(extraId, `${name} Docs Stage`)] : []),
+  ];
+  const app = projectApp(id, name, {
+    projectIds: projects.map(({ id }) => id),
+    births,
+    environments: [
+      ...(stage === null ? [] : [environment(stageId, "stage", "Stage", 1, stageJobs)]),
+      ...(morePlaces ? [environment(extraId, "stage", "Docs Stage", 2)] : []),
+      ...(production === null
+        ? []
+        : [environment(productionId, "production", "Production", 1, productionJobs)]),
+    ],
+    ...facts,
+  });
+  const { environments: _declared, ...undeclared } = app;
+  return fixture(id, {
+    apps: [declarationsRead ? app : undeclared],
+    placements: [...mateRows, ...placements],
+    projects,
+    routings,
+    services,
+    commits: [...(detail === undefined ? [] : [projectDetail(id, detail)]), ...commits],
+    ...(roleCode === undefined ? {} : { roleCode }),
+    stopServices: {
+      ...(stage === null ? {} : { [stageId]: stopServices(stageId, stage) }),
+      ...(production === null ? {} : { [productionId]: stopServices(productionId, production) }),
+      ...(morePlaces ? { [extraId]: stopServices(extraId, stageRunning) } : {}),
+    },
+  });
+}
+
+const teaPage = page("tea", "Tea");
+const roster = [
+  "Wren",
+  "Finch",
+  "Lark",
+  "Jay",
+  "Kite",
+  "Junco",
+  "Robin",
+  "Swift",
+  "Tern",
+  "Dove",
+  "Pipit",
+  "Rook",
+];
+const outsideId = "postcards";
+const address = "https://postcards.example.test/";
+const outsideEnvironment = (value: string | null): Environment => ({
+  id: HqEnvironmentId.make("outside-production"),
+  tier: "production",
+  name: "Production",
+  target: { kind: "outside", address: value, setBy: "studio-viewer", setAt: createdAt },
+});
+const outsidePage = (
+  value: string | null | undefined,
+  commits: ReadonlyArray<Commit> = [],
+  roleCode = "OWNER",
+) =>
+  page(outsideId, "Postcards", {
+    stage: stageRunning,
+    production: null,
+    facts: {
+      environments: [
+        environment(`${outsideId}-stage`, "stage", "Stage"),
+        ...(value === undefined ? [] : [outsideEnvironment(value)]),
+      ],
+    },
+    commits,
+    roleCode,
+  });
+const requestId = `outside-production/${projectFixtureOrg}/${outsideId}/1`;
+const outsidePress = (out: { readonly address: string } | null): Commit => ({
+  kind: "operation-recorded",
+  requestId,
+  intent: {
+    kind: "set-outside-production",
+    orgId: projectFixtureOrg,
+    appId: outsideId,
+    outside: out,
+  },
+});
+const refusedOutside: Commit = {
+  kind: "operation-unsent",
+  requestId,
+  reason: "HQ refused the new address.",
+};
+const birth = (id: string, projectName: string, role: "dev" | "stage"): Birth => ({
+  id,
+  face: "Fern",
+  projectId: null,
+  startedAt: createdAt,
+  operation: { kind: "birth", phase: "accepted", at: createdAt, acceptedAt: createdAt },
+  state: "running",
+  offers: [],
+  intent: {
+    projectName,
+    recipe: { kind: "none" },
+    agents: ["codex"],
+    standUp: true,
+    automated: false,
+    placement: { name: projectName, role, chief: false },
+    location: null,
+    userRoles: [],
+  },
+});
+const heldStage = {
+  projectId: "brew-unfinished-stage",
+  appId: "brew",
+  name: "Brew Stage",
+  kind: "stage",
+  person: { mine: false, entry: "operates" },
+} as const satisfies Placement;
+const stageRecipe = {
+  kind: "recipe",
+  tier: "stage",
+  value: { state: "absent" },
+} as const satisfies DetailRecord;
+const readRefused: Commit = {
+  kind: "stream",
+  key: `hq:${projectFixtureOrg}:hq-app-detail:tea`,
+  now: stamp.atMs,
+  event: {
+    kind: "fault",
+    jitter: 0,
+    fault: { outcome: "authoritative-denial", message: "HQ refused the project detail." },
   },
 };
+function deployJob(
+  state: "building" | "failed",
+  cause: "merge" | "release",
+  ref: string,
+): HqNavigationJob {
+  return {
+    id: `${cause}-web`,
+    kind: "deploy",
+    service: "web",
+    sha: commit,
+    state,
+    cause,
+    ref,
+    reason: state === "failed" ? failedBuild.reason : null,
+    appVersionId: "web-version",
+    processId: failedBuild.processId,
+    requestedBy: null,
+    at: createdAt,
+    endedAt: state === "failed" ? createdAt : null,
+    supersededBy: null,
+  };
+}
+const buildingOnStage = deployJob("building", "merge", commit);
+const failedOnProduction = deployJob("failed", "release", "v1.2.1");
+const brokenRelease = {
+  kind: "releases",
+  value: [
+    {
+      tag: "v1.2.1",
+      sha: commit,
+      entries: [],
+      by: "studio-viewer",
+      at: createdAt,
+      state: "refused",
+      reason: "The production deploy could not start.",
+      rollbackOf: null,
+    },
+  ],
+} as const satisfies DetailRecord;
 
-export const projectPageFixtures = { "no-access": noAccess };
+const repos = {
+  kind: "repos",
+  value: [
+    { name: "api", mainHead: null, updatedAt: createdAt, remote: null },
+    { name: "site", mainHead: commit, updatedAt: createdAt, remote: null },
+  ],
+} as const satisfies DetailRecord;
+const mirroredRepo = {
+  name: "site",
+  mainHead: commit,
+  updatedAt: createdAt,
+  remote: {
+    url: "https://github.com/example/tea-site.git",
+    repositoryId: "1",
+    keptAt: createdAt,
+    keptBy: "studio-viewer",
+    expiresAt: null,
+    invalidSince: null,
+    via: "token",
+    githubAppId: null,
+  },
+  mirror: { syncedAt: createdAt, divergedSince: null },
+} as const satisfies Extract<Detail, { kind: "repos" }>["value"][number];
+const codePage = (repo: Extract<Detail, { kind: "repos" }>["value"][number]) =>
+  page("tea", "Tea", { detail: [{ kind: "repos", value: [repo] }] });
+const publicAddresses = ["tea-stage", "tea-production", "tea-docs-stage"].map((projectId) => ({
+  id: `${projectId}-route`,
+  value: {
+    projectId,
+    sslEnabled: true,
+    isEditable: true,
+    domains: [
+      { domainName: `${projectId}.example.test`, dnsCheckStatus: "OK", sslStatus: "ACTIVE" },
+    ],
+    locations: [{ path: "/", port: 80, serviceStackId: `${projectId}-web` }],
+  },
+}));
+
+export const projectPageFixtures = {
+  default: teaPage,
+  "page-acme": page("acme", "Acme", {
+    stage: null,
+    production: null,
+    births: [birth("acme-stage", "Acme - Stage", "stage")],
+  }),
+  "page-playwisely": page("playwisely", "Playwisely", {
+    stage: failed,
+    production: empty,
+    facts: { releaseOffer },
+  }),
+  "page-tea": teaPage,
+  "page-acme-store": page("acme-store", "Acme Store", { morePlaces: true }),
+  "page-ines-bakery": page("ines-bakery", "Ines Bakery", {
+    facts: { releaseOffer: { ...releaseOffer, inFlight: "v1.2.1" } },
+  }),
+  "page-juno-notes": page("juno-notes", "Juno Notes", {
+    production: empty,
+    facts: { releaseOffer },
+  }),
+  "page-larkspur": page("larkspur", "Larkspur", { stage: empty, production: empty }),
+  "page-harbor": page("harbor", "Harbor", {
+    production: failed,
+    productionJobs: [failedOnProduction],
+    services: [webService("harbor-production", "FAILED")],
+  }),
+  "page-watchlist": page("watchlist", "Watchlist", {
+    production: failed,
+    productionJobs: [failedOnProduction],
+    facts: { releaseOffer },
+    detail: [brokenRelease],
+  }),
+  "tea-limited": page("tea", "Tea", { roleCode: "READ_ONLY", facts: { releaseOffer } }),
+  "tea-undeclared": page("tea", "Tea", { declarationsRead: false }),
+  "tea-held": page("tea", "Tea", { stage: stale, production: checking }),
+  "line-calm": page("tea", "Tea"),
+  "line-calm-empty": page("tea", "Tea", { stage: empty }),
+  "line-calm-deploying": page("tea", "Tea", { stage: deploying, stageJobs: [buildingOnStage] }),
+  "line-calm-checking": page("tea", "Tea", { stage: checking }),
+  "line-calm-failed": page("tea", "Tea", { stage: failed }),
+  "line-stuck": page("tea", "Tea", {
+    production: failed,
+    productionJobs: [failedOnProduction],
+    facts: { releaseOffer },
+    detail: [brokenRelease],
+  }),
+  "line-busy": page("tea", "Tea", { stage: deploying, production: deploying }),
+  "line-notlive": page("tea", "Tea", { production: empty, facts: { releaseOffer } }),
+  "line-nostage": page("tea", "Tea", { stage: null, detail: [stageRecipe] }),
+  "line-once": page("brew", "Brew", { stage: null, placements: [heldStage] }),
+  "once-full": page("tea", "Tea", {
+    morePlaces: true,
+    routings: publicAddresses,
+    services: publicAddresses.map(({ value }) => webService(value.projectId)),
+    detail: [repos],
+  }),
+  "once-bare": page("tea", "Tea"),
+  "once-full-code": codePage(repos.value[0]),
+  "code-synced": codePage(mirroredRepo),
+  "code-syncing": codePage({ ...mirroredRepo, mirror: { syncedAt: null, divergedSince: null } }),
+  "code-diverged": codePage({
+    ...mirroredRepo,
+    mirror: { ...mirroredRepo.mirror, divergedSince: createdAt },
+  }),
+  "code-stopped": codePage({
+    ...mirroredRepo,
+    remote: { ...mirroredRepo.remote, invalidSince: createdAt },
+  }),
+  "mates-two": page("tea", "Tea", { mates: roster.slice(0, 2) }),
+  "mates-three": page("tea", "Tea", { mates: roster.slice(0, 3) }),
+  "mates-seven": page("tea", "Tea", { mates: roster.slice(0, 7) }),
+  "mates-twelve": page("tea", "Tea", { mates: roster }),
+  "mates-none": page("tea", "Tea", { mates: [] }),
+  "mates-coming": page("tea", "Tea", {
+    mates: [],
+    births: [birth("tea-coming", "Tea - Finch", "dev")],
+  }),
+  "mates-automated-one": page("tea", "Tea", { mates: [], automated: ["Finch"] }),
+  "mates-automated-three": page("tea", "Tea", { mates: [], automated: ["Finch", "Lark", "Junco"] }),
+  "outside-before": outsidePage(undefined),
+  "outside-set": outsidePage(address),
+  "outside-bare": outsidePage(null),
+  "outside-reader": outsidePage(address, [], "READ_ONLY"),
+  "outside-saving": outsidePage(undefined, [outsidePress({ address })]),
+  "outside-removing": outsidePage(address, [outsidePress(null)]),
+  "outside-refused": outsidePage(undefined, [outsidePress({ address }), refusedOutside]),
+  devstage: page("tea", "Tea", {
+    stage: null,
+    placements: [
+      { ...heldStage, projectId: "tea-devstage", appId: "tea", name: "Tea Dev", kind: "devstage" },
+    ],
+  }),
+  "deploy-read-refused": page("tea", "Tea", { stage: refused }),
+  "detail-refused": page("tea", "Tea", { commits: [readRefused] }),
+  unread: fixture("tea", {}),
+  undrawn: fixture("tea", { apps: [projectApp("tea", "Tea")], projects: [] }),
+  "no-access": fixture("tea", {
+    apps: [projectApp("tea", "Tea")],
+    projects: [],
+    commits: [{ kind: "access", family: "hqApp", id: "tea", access: "denied" }],
+  }),
+} satisfies Record<(typeof states.states)[number]["id"], EvidenceFixture<ProjectPageProps>>;

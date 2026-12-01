@@ -174,7 +174,8 @@ it("MN243: The sheet's primary Accept is the first Accept HQ offers, and plain A
       parts: [],
       viewerId: "dana",
     });
-    expect([sheet.writes.map(({ press }) => press), sheet.firstAccept, sheet.acceptLabel]).toEqual([
+    const accept = sheet.writes.find(({ press }) => press === "accept");
+    expect([sheet.writes.map(({ press }) => press), sheet.firstAccept, accept?.label]).toEqual([
       answer.may,
       first,
       label,
