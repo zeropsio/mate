@@ -510,6 +510,14 @@ export function chatStandingRow(
   const line = changeStandingLine(change, reader);
   if (line === undefined) return null;
   const { phraseKey, presses, number, title, words, button, repository } = line;
+  const merger =
+    phraseKey === "merged-in-mate" &&
+    line.noteKey !== "merged-by-rule" &&
+    change.merge?.state === "merged"
+      ? change.merge.by === reader.userId
+        ? "You"
+        : reader.person(change.merge.by)
+      : undefined;
   return {
     phraseKey,
     presses,
@@ -519,7 +527,7 @@ export function chatStandingRow(
     tone: phraseKey === "preview-not-yet" && line.tone === "asks" ? "asks" : "muted",
     title: `#${number} ${title}`,
     change: { numberLabel: line.numberLabel, title },
-    words: words ?? null,
+    words: merger === undefined ? (words ?? null) : `${merger} merged it`,
     version: null,
     sub: textSub(line.detail ?? null),
     url: null,

@@ -268,3 +268,4 @@ next: MN298
 - MN297 — A Mate's track lists each open change under its stop, a Draft under Draft until it runs on Preview, and an accepted change under Preview, counts what production does not run on the last stop before it, and names the furthest stop its work reached; breaks: a Mate whose work is live reads On stage, or the Preview says it is empty while a Draft runs there
 - MN+1 — The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub
 - MN+2 — The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge
+- MN+3 — The author’s existing result row names the person HQ recorded merging the change; breaks: a colleague’s merge reads as an anonymous merge in the author’s chat

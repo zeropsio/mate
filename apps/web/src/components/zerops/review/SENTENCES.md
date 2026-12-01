@@ -19,3 +19,4 @@ next: RV26
 - RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
 - RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
+- RV+1 — Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live

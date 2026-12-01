@@ -18,6 +18,7 @@ import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook"
 import { reviewPreviewOf, type PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
 import { notMergedReasonWords } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import type { Release } from "@t3tools/shared/hqRelease";
 
 /** The check and the launch address the same frozen tree in HQ's named repository. */
 export function reviewRunTarget(change: HqChange, version: AcceptedRunVersion | undefined) {
@@ -38,7 +39,23 @@ export interface RelatedChange {
 
 export interface ChangeReviewDelivery {
   readonly stageBuilding: boolean;
-  readonly production: "outside" | "release" | undefined;
+  readonly production: "outside" | "release" | { readonly liveTag: string } | undefined;
+}
+
+/** A release that HQ names as live and whose recorded membership includes this change. */
+export function reviewLiveRelease(
+  change: Pick<HqChange, "repo" | "number">,
+  releases: ReadonlyArray<Pick<Release, "tag" | "history">> | undefined,
+  liveTags: ReadonlySet<string>,
+): string | undefined {
+  if (liveTags.size === 0) return undefined;
+  return releases?.find(
+    (release) =>
+      liveTags.has(release.tag) &&
+      release.history?.changes.some(
+        ({ repo, number }) => repo === change.repo && number === change.number,
+      ) === true,
+  )?.tag;
 }
 
 const CLOCK = new Intl.DateTimeFormat("en-GB", {
@@ -537,12 +554,15 @@ export function changeSheetVerdict(
     case "merged-on-github": {
       const at = reviewAge(change.mergedAt ?? undefined, now);
       const stage = delivery?.stageBuilding === true ? "Stage is building." : "";
+      const place = delivery?.production;
       const production =
-        delivery?.production === "outside"
-          ? "Production is outside Mate."
-          : delivery?.production === "release"
-            ? "It reaches Production with a release."
-            : "";
+        typeof place === "object"
+          ? `Live in ${place.liveTag}.`
+          : place === "outside"
+            ? "Production is outside Mate."
+            : place === "release"
+              ? "It reaches Production with a release."
+              : "";
       return sheet({
         title:
           note === "merged-by-rule"

@@ -130,6 +130,22 @@ it("MN275: A release ask describes a previous success in the past tense and name
 const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 
+// witness: apps/web/src/components/chat/runResult.logic.ts | words: merger === undefined ? (words ?? null) : `${merger} merged it`, → words: words ?? null,
+it("MN+3: The author’s existing result row names the person HQ recorded merging the change; breaks: a colleague’s merge reads as an anonymous merge in the author’s chat", () => {
+  const change = {
+    ...N.merged,
+    merge: { id: "merge", state: "merged", via: "hq", version: 1, by: "ada" },
+  } as const satisfies HqChange;
+  expect(
+    chatStandingRow(change, groupId, {
+      ...reader,
+      userId: "dana",
+      person: (id) => (id === "ada" ? "Ada" : undefined),
+    }),
+  ).toMatchObject({ words: "Ada merged it" });
+  expect(chatStandingRow(change, groupId, reader)).toMatchObject({ words: "Merged" });
+});
+
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, repo, number))) return null; → if (endedChanges.has(changeRoutePath(appId, repo, number)) && fromMate.settled !== undefined) return null;
 it("MN249: A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended", () => {
   const visible = (timelineEntries: ReadonlyArray<TimelineEntry>) =>

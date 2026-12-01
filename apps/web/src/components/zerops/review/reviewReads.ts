@@ -56,7 +56,14 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
     () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
     [owner, retryDetail],
   );
-  return { read, readAgain, mateTier, openChanges: app.openChanges, changes: app.changes };
+  return {
+    read,
+    readAgain,
+    mateTier,
+    openChanges: app.openChanges,
+    changes: app.changes,
+    releases: app.releases,
+  };
 }
 
 /** Files that HQ hasn't recorded can be compared at the displayed ref when asked. */

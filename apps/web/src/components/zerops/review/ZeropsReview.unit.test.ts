@@ -13,13 +13,42 @@ import {
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
-import { changeSheetVerdict } from "./ZeropsChangeReview.logic.ts";
+import { changeSheetVerdict, reviewLiveRelease } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
   descriptionPicture,
   releaseChangeRows,
   reviewTryRow,
 } from "./ZeropsReview.logic.ts";
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | liveTags.has(release.tag) → liveTags.size > 0
+it("RV+1: Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live", () => {
+  const change = changeNoticeLiterals.merged;
+  const history = {
+    ranges: [],
+    changes: [{ repo: change.repo, number: change.number, title: change.title }],
+    commitCount: 1,
+    outsideCommitCount: 0,
+  };
+  const releases = [
+    { tag: "v0.1.1", history },
+    { tag: "v0.1.0", history },
+  ];
+  const live = new Set(["v0.1.0"]);
+  expect(reviewLiveRelease(change, undefined, live)).toBeUndefined();
+  expect(reviewLiveRelease(change, releases, live)).toBe("v0.1.0");
+  expect(reviewLiveRelease({ ...change, repo: "other" }, releases, live)).toBeUndefined();
+  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+    canViewBase: false,
+    conflictCount: 0,
+    delivery: { stageBuilding: false, production: { liveTag: "v0.1.0" } },
+    mateName: "Wren",
+    nameOf: () => undefined,
+    now: Date.parse(change.updatedAt),
+    parts: [],
+  });
+  expect(verdict.body).toBe("Live in v0.1.0.");
+});
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const canMerge = readerWords.isAuthor && mayMerge === true; → const canMerge = readerWords.isAuthor && mayMerge === false;
 it("RV16: The sheet's body names who can merge a ready draft and whether the Mate was told of a failure", () => {

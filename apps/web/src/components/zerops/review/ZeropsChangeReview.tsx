@@ -115,6 +115,7 @@ import {
   reviewRunTarget,
   versionTime,
   type ChangeReviewDelivery,
+  reviewLiveRelease,
   type RelatedChange,
 } from "./ZeropsChangeReview.logic";
 import type { ReviewFrame } from "./ZeropsReview.logic";
@@ -167,7 +168,10 @@ function LinkedChangeReview({
   const [version, setVersion] = useState(initialVersion);
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
-  const { read, readAgain, mateTier, openChanges, changes } = useChangeReviewRead(link, version);
+  const { read, readAgain, mateTier, openChanges, changes, releases } = useChangeReviewRead(
+    link,
+    version,
+  );
   const operation = useChangeReviewPress(read, readAgain);
   useReviewHold(read.kind === "reading");
   const select = (action: Extract<ReviewAction, { press: "review" }>) => {
@@ -215,6 +219,7 @@ function LinkedChangeReview({
       onSelect={select}
       openChanges={openChanges}
       operation={operation}
+      releases={releases}
       target={target}
       version={version}
     />
@@ -232,6 +237,7 @@ function AdmittedChangeReview({
   onSelect,
   openChanges,
   operation,
+  releases,
   target,
   version,
   ...props
@@ -247,6 +253,7 @@ function AdmittedChangeReview({
   readonly onSelect: (action: Extract<ReviewAction, { press: "review" }>) => void;
   readonly onOpenPage: (() => void) | undefined;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
+  readonly releases: HqAppDetailRead["releases"];
 }) {
   const { change, review } = detail;
   const look = changeReviewLook(change, version);
@@ -332,6 +339,15 @@ function AdmittedChangeReview({
   );
   const previewVersions = preview.map(({ version }) => version);
   const environments = useAppsEnvironments([change.appId])[change.appId];
+  const liveTag = reviewLiveRelease(
+    change,
+    releases,
+    new Set(
+      environments?.environments?.flatMap(({ release }) =>
+        release?.landed === true ? [release.tag] : [],
+      ),
+    ),
+  );
   const delivery = {
     stageBuilding:
       change.mergedSha !== null &&
@@ -345,11 +361,13 @@ function AdmittedChangeReview({
           ),
       ) === true,
     production:
-      environments?.outside !== undefined
-        ? ("outside" as const)
-        : environments?.environments?.some(({ tier }) => tier === "production")
-          ? ("release" as const)
-          : undefined,
+      liveTag !== undefined
+        ? { liveTag }
+        : environments?.outside !== undefined
+          ? ("outside" as const)
+          : environments?.environments?.some(({ tier }) => tier === "production")
+            ? ("release" as const)
+            : undefined,
   };
 
   const commitsFold = useReviewFold();
@@ -442,7 +460,7 @@ function AdmittedChangeReview({
   const reviewView = (
     <ChangeReviewView
       {...props}
-      commentable={!watching && offers?.comment === true}
+      commentable={offers?.comment === true}
       comments={comments}
       commits={shownCommits}
       commitsFold={commitsFold}
