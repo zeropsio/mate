@@ -11,35 +11,96 @@
  * Fixtures only. Nothing here ships — `design-links.html` is not `index.html`, and no route
  * imports this module.
  */
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { changeUrl, parseChangeUrl } from "@t3tools/shared/hqChanges";
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ServiceBrowserScope } from "~/components/ServiceBrowserLink";
-import { draftAddressUrl, previewAddressUrl } from "./change-rows.fixtures";
+import { InlineButton } from "~/components/ui/button";
+import { ZeropsOperationCard } from "~/components/zerops/ZeropsOperationCard";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { ReviewContext, type OpenReview } from "~/zerops/review";
+import { useDraftAddresses } from "~/zerops/useDraftAddresses";
+import { contactDraftAddress, draftAddressUrl } from "./change-rows.fixtures";
+import { NOW, minutesAgo } from "./time.fixtures";
 import "../index.css";
 
 const host = "webdev-1a2b-3000.prg1.zerops.app";
-const addresses: ReadonlyArray<AppAddress> = [
-  {
-    key: host,
-    host,
-    url: `https://${host}`,
-    place: "draft",
-    kind: "workspace",
-    answers: "serves",
-    tab: "Draft · Wren",
-    line: ["Draft", "Wren's working copy"],
-    versionKey: undefined,
-  },
-];
+const workspace: AppAddress = {
+  key: host,
+  host,
+  url: `https://${host}`,
+  kind: "workspace",
+  place: "draft",
+  answers: "serves",
+  tab: "Draft · Mika",
+  line: ["Draft", "Mika's working copy"],
+  versionKey: undefined,
+};
+const emptyPreview: AppAddress = {
+  ...workspace,
+  kind: "preview",
+  place: "preview",
+  answers: "empty",
+  tab: "Preview · Mika",
+  line: ["Preview", "nothing accepted yet"],
+};
 
 /** The organization's HQ, and change #7 of the group's site repository at it. */
 const HQ = "https://hq.example.test";
 const CHANGE = changeUrl(HQ, "group-1", "site", 7);
+const threadRef = { environmentId: EnvironmentId.make("env-h"), threadId: ThreadId.make("t-h") };
+const threadKey = scopedThreadKey(threadRef);
+const contactChange = { appId: "group-1", repo: "web", number: 5 };
+const handover = [
+  {
+    toolName: "zerops_workflow",
+    input: { action: "describe-change" },
+    status: "completed" as const,
+    startedAt: minutesAgo(12),
+    settledAt: minutesAgo(11),
+    resultText: JSON.stringify({
+      pullRequest: contactChange.number,
+      pullRequestUrl: changeUrl(HQ, contactChange.appId, contactChange.repo, contactChange.number),
+      draftUrls: [contactDraftAddress.url],
+    }),
+  },
+];
+const versions = [
+  { number: 2, acceptedAt: minutesAgo(3) },
+  { number: 1, acceptedAt: minutesAgo(7) },
+].map((version) => ({
+  ...version,
+  head: "31fa5e93a809158eb315a08cd3820aa1b98c699b",
+  title: "Add a contact page",
+}));
+const acceptedChanges = [{ ...contactChange, versions }];
+const noAddresses: ReadonlyArray<AppAddress> = [];
+const drawsPublicSite = ({ kind }: { kind: string }) => kind === "browser";
+
+const serverOperation: ZeropsOperation = {
+  key: "op:dev-server",
+  kind: "devServer",
+  phase: "done",
+  anchorAt: minutesAgo(12),
+  anchorActivityId: "dev-server",
+  settledAt: minutesAgo(11),
+  turnId: null,
+  subject: "appdev",
+  kicker: "Dev server",
+  voice: "Starting the dev server.",
+  voiceSource: "mate",
+  statusWord: "Running",
+  steps: [],
+  links: [],
+  callIds: ["dev-server"],
+  hasResult: true,
+};
 
 /** A change opened in the app, as the conversation's own resolver would (`useOpenZeropsChange`). */
 const openChange = (href: string) =>
@@ -60,30 +121,79 @@ const ANSWER = [
   "- docs: https://docs.zerops.io/",
 ].join("\n");
 
+function AddressAnswer({ state }: { state: string }) {
+  const [loaded, setLoaded] = useState(false);
+  const live = state === "live-draft";
+  const freed = state === "freed-draft";
+  const empty = state === "empty-preview";
+  const initial = state === "default";
+  const addresses = initial
+    ? [workspace]
+    : empty
+      ? [emptyPreview]
+      : live && loaded
+        ? [contactDraftAddress]
+        : noAddresses;
+  const resolveDraftAddress = useDraftAddresses(
+    threadRef,
+    "group-1",
+    drawsPublicSite,
+    addresses,
+    freed ? acceptedChanges : undefined,
+    live || freed ? handover : [],
+  );
+  const panels = useRightPanelStore((store) => store.byThreadKey[threadKey]);
+  const active = panels?.surfaces.find((surface) => surface.id === panels.activeSurfaceId);
+  const site = active?.kind === "browser" && "url" in active ? active.url : undefined;
+  const url = empty ? workspace.url : live || freed ? draftAddressUrl : `https://${host}/app`;
+  return (
+    <ServiceBrowserScope
+      threadRef={threadRef}
+      addresses={addresses}
+      resolveAppLink={openChange}
+      resolveDraftAddress={resolveDraftAddress}
+      className="min-w-0 flex-1 px-8 py-10"
+    >
+      <div className="mx-auto w-full max-w-3xl space-y-4" data-links-harness={state}>
+        <ChatMarkdown
+          variant="answer"
+          text={initial ? ANSWER : `See the [contact page](${url}).`}
+          cwd={undefined}
+        />
+        {!initial && !freed ? (
+          <div data-dev-server-card>
+            <ZeropsOperationCard operation={serverOperation} devServerUrl={url} now={NOW} />
+          </div>
+        ) : null}
+        {live && !loaded ? (
+          <InlineButton onClick={() => setLoaded(true)}>Load address</InlineButton>
+        ) : null}
+        {site === undefined ? null : <p data-opened-site={site}>Opened {site}</p>}
+      </div>
+    </ServiceBrowserScope>
+  );
+}
+
 function Harness() {
-  const movedDraft = new URLSearchParams(location.search).get("state") === "moved-draft";
+  const state = new URLSearchParams(location.search).get("state") ?? "default";
+  const [version, setVersion] = useState<number>();
+  const openReview: OpenReview = (target, options) => {
+    if (target.kind === "change" && target.number === contactChange.number)
+      setVersion(options?.version);
+  };
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       <div className="w-[435px] shrink-0 border-e border-border bg-sidebar" />
-      <ServiceBrowserScope
-        threadRef={{ environmentId: EnvironmentId.make("env-h"), threadId: ThreadId.make("t-h") }}
-        addresses={addresses}
-        resolveAppLink={openChange}
-        resolveDraftAddress={(url) =>
-          movedDraft && url === draftAddressUrl
-            ? { href: previewAddressUrl, role: "preview", open: () => {} }
-            : null
-        }
-        className="min-w-0 flex-1 px-8 py-10"
-      >
-        <div className="mx-auto w-full max-w-3xl" data-links-harness="answer">
-          <ChatMarkdown
-            variant="answer"
-            text={movedDraft ? `See the [deployed page](${draftAddressUrl}).` : ANSWER}
-            cwd={undefined}
-          />
+      <ReviewContext value={openReview}>
+        <div className="min-w-0 flex-1">
+          <AddressAnswer state={state} />
+          {version === undefined ? null : (
+            <p className="mx-auto max-w-3xl px-8" data-opened-version={version}>
+              Opened change #{contactChange.number}, version {version}
+            </p>
+          )}
         </div>
-      </ServiceBrowserScope>
+      </ReviewContext>
     </div>
   );
 }

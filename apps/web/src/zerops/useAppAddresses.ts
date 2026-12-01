@@ -280,5 +280,5 @@ export function useAppAddresses(
         : groupRead === "reading" || standing.detailReading
           ? "reading"
           : "ready";
-  return { groupName, addresses, read };
+  return { groupName, addresses, read, changes: standing.history };
 }

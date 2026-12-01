@@ -1,5 +1,6 @@
 import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
@@ -134,10 +135,24 @@ export const mergedAutomaticallyReport = {
 } satisfies ComponentProps<typeof TurnReport>;
 
 export const draftAddressUrl = "https://apppool-9abc-4001.prg1.example.app/contact";
-export const previewAddressUrl = "https://appstage-9abc-3000.prg1.example.app/contact";
+const draftHost = new URL(draftAddressUrl).hostname;
+export const contactDraftAddress: AppAddress = {
+  key: draftHost,
+  host: draftHost,
+  url: `https://${draftHost}`,
+  kind: "draft",
+  place: "draft",
+  change: { repo: "web", number: 5 },
+  answers: "serves",
+  tab: "Draft #5",
+  line: ["Draft", "Add a contact page", "#5", "temporary"],
+  versionKey: undefined,
+};
 
 export const resolveReportAddress = (url: string) =>
-  url === draftAddressUrl ? { href: url, role: "draft" as const, open: nothing } : null;
+  url === draftAddressUrl
+    ? { kind: "live" as const, href: url, address: contactDraftAddress, open: nothing }
+    : null;
 
 export const draftAddressReport = {
   ...twoDraftReport,

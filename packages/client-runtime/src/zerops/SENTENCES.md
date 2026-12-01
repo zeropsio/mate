@@ -356,3 +356,7 @@ next: ZV426
 - ZV+2 — A running crewmate address names its attached Draft and uses its own service's crew port. Matching another service's port opens the wrong app.
 - ZV+3 — A stopped crew app can be started but its recorded address cannot be opened. Offering a known empty crew port opens a blank app.
 - ZV+4 — A crewmate can open the shared dev route once its own copy is confirmed there. Trusting only the claim can open someone else's work.
+- ZV+1 — A live application link keeps its page, query and fragment while using the address owner's tab.
+- ZV+2 — A freed Draft link goes to the first recorded acceptance of that handover after its address is reassigned.
+- ZV+3 — An unknown host gets no Draft destination even when it resembles a recorded address.
+- ZV+4 — An exact address with no running version has no Open action.

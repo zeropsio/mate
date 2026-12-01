@@ -2551,16 +2551,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
       fileLinkChip,
       text,
     } = use(ChatMarkdownRendererContext);
-    const { destination, href: resolvedHref } = useLinkDestination(href);
+    const { destination, href: resolvedHref } = useLinkDestination(href, {
+      appAddressesOnly: true,
+    });
     const normalizedHref = href ? normalizeMarkdownLinkHrefKey(href) : "";
     const fileLinkMeta = normalizedHref
       ? (markdownFileLinkMetaByHref.get(normalizedHref) ??
         resolveMarkdownFileLinkMeta(normalizedHref, cwd))
       : null;
     if (!fileLinkMeta) {
-      const displayedHref = resolvedHref ?? href;
-      const faviconHost = resolveExternalWebLinkHost(displayedHref);
-      const redirected = displayedHref !== href ? faviconHost : undefined;
+      const faviconHost = resolveExternalWebLinkHost(resolvedHref);
       const isSameDocumentLink = href?.startsWith("#") ?? false;
       const onClick = props.onClick;
       const plainText = plainHastText(node);
@@ -2569,9 +2569,8 @@ const CHAT_MARKDOWN_COMPONENTS = {
       const link = (
         <ServiceBrowserLink
           {...props}
-          data-markdown-copy={
-            bareUrl === null && redirected === undefined ? undefined : displayedHref
-          }
+          appAddressesOnly
+          data-markdown-copy={bareUrl === null ? undefined : resolvedHref}
           href={href}
           // In a sentence the link's leading mark says where it goes; a mark
           // after its words would sit between them and the full stop.
@@ -2634,7 +2633,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         >
           {faviconHost && hastHasText(node) ? (
             <MarkdownExternalLinkContent host={faviconHost} service={destination === "preview"}>
-              {redirected ?? bareUrl ?? plainText ?? children}
+              {bareUrl ?? plainText ?? children}
             </MarkdownExternalLinkContent>
           ) : (
             children

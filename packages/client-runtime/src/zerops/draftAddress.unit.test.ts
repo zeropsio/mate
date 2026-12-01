@@ -1,0 +1,86 @@
+import { expect, it } from "vite-plus/test";
+
+import type { AppAddress } from "./appAddresses.ts";
+import { draftAddress, handedDraftAddresses } from "./draftAddress.ts";
+
+const host = "apppool-9abc-4001.prg1.zerops.app";
+const url = `https://${host}/contact?from=chat#email`;
+const change = { appId: "sprig", repo: "web", number: 8 } as const;
+const handovers = handedDraftAddresses([
+  {
+    toolName: "zerops_workflow",
+    input: { action: "describe-change" },
+    status: "completed",
+    startedAt: "2026-12-01T10:00:00Z",
+    settledAt: "2026-12-01T10:00:02Z",
+    resultText: JSON.stringify({
+      pullRequest: change.number,
+      pullRequestUrl: "https://hq.example.test/changes/sprig/web/8",
+      draftUrls: [`https://${host}`],
+    }),
+  },
+]);
+const address: AppAddress = {
+  key: host,
+  host,
+  url: `https://${host}`,
+  kind: "draft",
+  place: "draft",
+  change: { repo: "web", number: 8 },
+  answers: "serves",
+  tab: "Draft #8",
+  line: ["Draft", "A contact page", "#8", "temporary"],
+  versionKey: undefined,
+};
+const version = (number: number, acceptedAt: string) => ({
+  number,
+  acceptedAt,
+  head: "31fa5e93a809158eb315a08cd3820aa1b98c699b",
+  title: "A contact page",
+});
+const accepted = {
+  ...change,
+  versions: [
+    version(3, "2026-12-01T13:00:00Z"),
+    version(2, "2026-12-01T11:00:00Z"),
+    version(1, "2026-12-01T09:00:00Z"),
+  ],
+};
+const input = { groupId: "sprig", url, handovers, changes: [accepted] };
+
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | { kind: "live", address, href: input.url } → { kind: "live", address, href: address.url }
+it("ZV+1: A live application link keeps its page, query and fragment while using the address owner's tab.", () => {
+  expect(draftAddress({ ...input, addresses: [address] })).toEqual({
+    kind: "live",
+    address,
+    href: url,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | .sort((left, right) => left.number - right.number) → .sort((left, right) => right.number - left.number)
+it("ZV+2: A freed Draft link goes to the first recorded acceptance of that handover after its address is reassigned.", () => {
+  const reassigned = { ...address, change: { repo: "web", number: 9 } };
+  const expected = { kind: "accepted", change, version: 2 };
+  expect(draftAddress({ ...input, addresses: [] })).toEqual(expected);
+  expect(draftAddress({ ...input, addresses: [reassigned] })).toEqual(expected);
+});
+
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | const first = handed[0]; → const first = handed[0] ?? input.handovers.values().next().value?.[0];
+it("ZV+3: An unknown host gets no Draft destination even when it resembles a recorded address.", () => {
+  expect(
+    draftAddress({
+      ...input,
+      url: "https://apppool-9abc-4002.prg1.zerops.app/contact",
+      addresses: [address],
+    }),
+  ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | return offered(address) → return offered(address) || address.answers === "empty"
+it("ZV+4: An exact address with no running version has no Open action.", () => {
+  const empty = { ...address, answers: "empty" as const };
+  expect(draftAddress({ ...input, addresses: [empty] })).toEqual({
+    kind: "unavailable",
+    address: empty,
+  });
+});

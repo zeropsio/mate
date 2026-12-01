@@ -43,6 +43,7 @@ import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { keptAgentPanelModel } from "./chat/keptAgentPanelModel";
 import { ServiceBrowserScope } from "./ServiceBrowserLink";
 import { useDraftAddresses } from "../zerops/useDraftAddresses";
+import { useApplicationAddresses } from "./zerops/system/useApplicationAddresses";
 import { feedbackNotice } from "./chat/FeedbackNotice";
 import { ComposerPlaceLine, composerPlaceNotice } from "./chat/ComposerPlace";
 import {
@@ -3074,8 +3075,6 @@ function ConversationView(props: ChatViewProps) {
     (href: string) => resolveChangeLink(href) ?? resolveExpressDesign(href),
     [resolveChangeLink, resolveExpressDesign],
   );
-  // A Draft address the Mate wrote opens its Draft, or the Preview after acceptance.
-  const resolveDraftAddress = useDraftAddresses(activeThreadRef, drawnRightPanel.draws);
   const editPictureInExpress = useEditPictureInExpress(activeThreadRef, expressDrawn);
   // A picture ask's answer: its pictures into the composer, sent with the words that say what
   // they are, after whatever the person had typed.
@@ -3114,9 +3113,11 @@ function ConversationView(props: ChatViewProps) {
     },
     [activeThreadRef],
   );
-  const { addresses: appAddresses, read: appAddressesRead } = useConversationAddresses(
-    activeThreadEnvironmentId,
-  );
+  const {
+    addresses: appAddresses,
+    changes: addressChanges,
+    read: appAddressesRead,
+  } = useConversationAddresses(activeThreadEnvironmentId);
   // Browser opens its own view and nothing else: each public address opens
   // as its own tab only when a person picks it (the header's links, the view's list).
   const addBrowserSurface = useCallback(() => {
@@ -3131,8 +3132,15 @@ function ConversationView(props: ChatViewProps) {
     activeThreadEnvironmentId === null
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
-  const viewMate = chromeMate?.kind === "mate" ? chromeMate.mate : undefined;
-  const viewGroupId = viewMate?.groupId;
+  const viewGroupId = chromeMate?.kind === "mate" ? chromeMate.mate.groupId : undefined;
+  const resolveDraftAddress = useDraftAddresses(
+    activeThreadRef,
+    viewGroupId,
+    drawnRightPanel.draws,
+    appAddresses,
+    addressChanges,
+    zeropsThreadModel.calls,
+  );
   const zeropsChrome = resolveZeropsChatChrome(activeThreadRef, {
     topology: zeropsTopology,
     agentAuth: zeropsAgentAuth,

@@ -26,6 +26,6 @@ export function useConversationAddresses(environmentId: EnvironmentId | null) {
     }),
     [copies, placement, projectId, topology],
   );
-  const application = useApplicationPlaces(groupId ?? "");
+  const application = useApplicationPlaces(groupId ?? "", false);
   return useApplicationAddresses(groupId, application, conversation);
 }

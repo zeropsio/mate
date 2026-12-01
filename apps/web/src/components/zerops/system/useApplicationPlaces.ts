@@ -47,7 +47,7 @@ interface ApplicationPlaces {
 }
 
 /** `useApplicationPlaces(groupId)` → `{ groupName, places, next, flow, groupFlow }`; see `ApplicationPlaces`. */
-export function useApplicationPlaces(groupId: string): ApplicationPlaces {
+export function useApplicationPlaces(groupId: string, followClock = true): ApplicationPlaces {
   const { listing } = useZeropsCandidates();
   const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
   const inventory = useProjectsInventory(candidates, useProjectOrderOptions());
@@ -55,13 +55,13 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     () => inventory.groups.filter(({ group }) => group.groupId === groupId),
     [inventory.groups, groupId],
   );
-  const flows = useCompactProjectFlows(useMemo(() => [groupId], [groupId]));
+  const flows = useCompactProjectFlows(useMemo(() => (groupId === "" ? [] : [groupId]), [groupId]));
   const deployments = useStopDeploymentsShown();
   const rows = useProjectsPageRows({ groups, flows, deployments, lines: NO_LINES });
   const entry = rows[0];
   const read = flows.flows.get(groupId);
   const release = useReleaseOffer(groupId, read);
-  const nowMs = useNowMs();
+  const nowMs = useNowMs(followClock);
   const said = useMemo(
     () =>
       entry === undefined ? undefined : applicationPlaces({ entry, read, deployments, nowMs }),

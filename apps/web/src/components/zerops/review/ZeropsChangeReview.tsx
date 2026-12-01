@@ -63,6 +63,7 @@ import {
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { toastManager } from "~/lib/toasts";
 import { randomUUID } from "~/lib/utils";
 import { useThreadShells } from "~/state/entities";
@@ -1273,6 +1274,10 @@ export function ChangeReviewView({
     action.press === "merge" ||
     action.press === "not-now" ||
     action.press === "try-again";
+  const primaryWrite = writes.find(leads);
+  const footerSentence = primaryWrite?.summary ?? primaryWrite?.sentence;
+  const hasFooterPresses =
+    writes.length > 0 || basePresses.length > 0 || githubRecovery !== undefined;
   const drop =
     offeredDrop === undefined
       ? undefined
@@ -1395,11 +1400,7 @@ export function ChangeReviewView({
         )
       }
       answers={
-        writes.length === 0 &&
-        basePresses.length === 0 &&
-        githubRecovery === undefined &&
-        refused === undefined &&
-        !moved ? undefined : moved ? (
+        !hasFooterPresses && refused === undefined && !moved ? undefined : moved ? (
           <Button onClick={props.onReadAgain}>Show the new version</Button>
         ) : drop != null ? (
           <Alert surface="tint" variant="warning">
@@ -1435,79 +1436,90 @@ export function ChangeReviewView({
           </Alert>
         ) : (
           <>
-            {offeredDrop === undefined ? null : (
-              <ReviewWritePress
-                action={offeredDrop}
-                disabled={writeDisabled}
-                onClick={() => setConfirmation(offeredDrop)}
-                variant="ghost"
-              />
-            )}
-            {githubRecovery === undefined ? null : (
-              <Button
-                className="first:ms-auto"
-                disabled={props.operation?.changing === true}
-                onClick={() =>
-                  setBaseRefusal(
-                    props.onAskMate?.(
-                      change.mateProjectId,
-                      githubRecovery.prompt,
-                      { appId: change.appId, repo: change.repo, number: change.number },
-                      githubRecovery.branch,
-                    ),
-                  )
-                }
-              >
-                Ask {mateName} to {githubRecovery.label}
-              </Button>
-            )}
-            {basePresses
-              .map((offered, index) => ({ ...offered, index }))
-              // Its first press is its one press: it stands last.
-              .toReversed()
-              .map(({ press, label, index }) => {
-                const viewing = press.kind === "view-base";
-                return (
-                  <Button
-                    className="first:ms-auto"
-                    disabled={
-                      viewing ? props.onViewBase === undefined : props.operation?.changing === true
-                    }
-                    key={press.kind}
-                    variant={index === 0 ? "primary" : "secondary"}
-                    onClick={(event) => {
-                      const from = event.currentTarget;
-                      actOnBasePress(change, press, {
-                        mate: mateName,
-                        title: `"${look.title}"`,
-                        titleOf,
-                        askMate: (mateProjectId, prompt, subject) =>
-                          setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
-                        view: (base) => props.onViewBase?.(base, from),
-                      });
-                    }}
-                  >
-                    {label}
-                  </Button>
-                );
-              })}
-            {writes
-              .filter((action) => action.press !== "drop")
-              // The one press stands last, on the foot's far edge.
-              .toSorted((left, right) => Number(leads(left)) - Number(leads(right)))
-              .map((action) => (
-                <ReviewWritePress
-                  action={action}
-                  disabled={writeDisabled}
-                  key={
-                    action.write.kind === "ask-version-merge"
-                      ? `ask:${action.write.userId}`
-                      : action.press
-                  }
-                  onClick={() => pressWrite(action)}
-                  variant={leads(action) ? "primary" : "secondary"}
-                />
-              ))}
+            {hasFooterPresses ? (
+              <div className="flex w-full flex-wrap-reverse items-center gap-x-4 gap-y-2">
+                {footerSentence === undefined ? null : (
+                  <Text className="min-w-0 max-w-full" truncate variant="note">
+                    {footerSentence}
+                  </Text>
+                )}
+                <div className="flex max-w-full flex-auto flex-wrap items-center justify-end gap-2">
+                  {offeredDrop === undefined ? null : (
+                    <ReviewWritePress
+                      action={offeredDrop}
+                      disabled={writeDisabled}
+                      onClick={() => setConfirmation(offeredDrop)}
+                      variant="ghost"
+                    />
+                  )}
+                  {githubRecovery === undefined ? null : (
+                    <Button
+                      disabled={props.operation?.changing === true}
+                      onClick={() =>
+                        setBaseRefusal(
+                          props.onAskMate?.(
+                            change.mateProjectId,
+                            githubRecovery.prompt,
+                            { appId: change.appId, repo: change.repo, number: change.number },
+                            githubRecovery.branch,
+                          ),
+                        )
+                      }
+                    >
+                      Ask {mateName} to {githubRecovery.label}
+                    </Button>
+                  )}
+                  {basePresses
+                    .map((offered, index) => ({ ...offered, index }))
+                    // Its first press is its one press: it stands last.
+                    .toReversed()
+                    .map(({ press, label, index }) => {
+                      const viewing = press.kind === "view-base";
+                      return (
+                        <Button
+                          disabled={
+                            viewing
+                              ? props.onViewBase === undefined
+                              : props.operation?.changing === true
+                          }
+                          key={press.kind}
+                          variant={index === 0 ? "primary" : "secondary"}
+                          onClick={(event) => {
+                            const from = event.currentTarget;
+                            actOnBasePress(change, press, {
+                              mate: mateName,
+                              title: `"${look.title}"`,
+                              titleOf,
+                              askMate: (mateProjectId, prompt, subject) =>
+                                setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
+                              view: (base) => props.onViewBase?.(base, from),
+                            });
+                          }}
+                        >
+                          {label}
+                        </Button>
+                      );
+                    })}
+                  {writes
+                    .filter((action) => action.press !== "drop")
+                    // The one press stands last, on the foot's far edge.
+                    .toSorted((left, right) => Number(leads(left)) - Number(leads(right)))
+                    .map((action) => (
+                      <ReviewWritePress
+                        action={action}
+                        disabled={writeDisabled}
+                        key={
+                          action.write.kind === "ask-version-merge"
+                            ? `ask:${action.write.userId}`
+                            : action.press
+                        }
+                        onClick={() => pressWrite(action)}
+                        variant={leads(action) ? "primary" : "secondary"}
+                      />
+                    ))}
+                </div>
+              </div>
+            ) : null}
             {refused === undefined ? null : (
               <ReviewFailed
                 what="HQ could not complete the request."
@@ -1723,27 +1735,38 @@ function ReviewWritePress({
   readonly onClick: () => void;
   readonly variant: "ghost" | "primary" | "secondary";
 }) {
-  const description = useId();
-  const quiet = variant === "ghost";
-  return (
-    <div
-      className={`flex max-w-full min-w-0 flex-col gap-1 self-start ${quiet ? "me-auto items-start" : "first:ms-auto items-end text-end"}`}
+  const descriptionId = useId();
+  const { label, sentence } = action;
+  const button = (
+    <Button
+      aria-describedby={sentence === undefined ? undefined : descriptionId}
+      className="max-w-full whitespace-normal text-end"
+      disabled={disabled}
+      onClick={onClick}
+      variant={variant}
     >
-      {action.sentence === undefined ? null : (
-        <Text className="max-w-38" id={description} render={<p />} variant="remark">
-          {action.sentence}
-        </Text>
-      )}
-      <Button
-        aria-describedby={action.sentence === undefined ? undefined : description}
-        className={quiet ? "-ms-3" : "max-w-full whitespace-normal text-end"}
-        disabled={disabled}
-        onClick={onClick}
-        variant={variant}
+      {label}
+    </Button>
+  );
+  if (sentence === undefined) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            className={
+              variant === "ghost" ? "me-auto inline-flex max-w-full" : "inline-flex max-w-full"
+            }
+          />
+        }
       >
-        {action.label}
-      </Button>
-    </div>
+        {button}
+      </TooltipTrigger>
+      <span hidden id={descriptionId}>
+        {sentence}
+      </span>
+      <TooltipPopup>{sentence}</TooltipPopup>
+    </Tooltip>
   );
 }
 
