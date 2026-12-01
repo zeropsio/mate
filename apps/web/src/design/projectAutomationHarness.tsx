@@ -53,6 +53,19 @@ import {
   type BoardContext,
 } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
+import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  makeAccountStore,
+  pictureId,
+  pictureLink,
+  pictureScope,
+} from "@t3tools/client-runtime/data";
+import { taskPictureMarkdown, taskPicturePath } from "@t3tools/shared/taskPictures";
+import { AtomRegistry } from "effect/reactivity";
+import { RegistryContext } from "@effect/atom-react";
+import { INLINE_PICTURE_PLACEHOLDER } from "~/lib/composerPictures";
+import { randomUUID } from "~/lib/utils";
+import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { boardTaskOffer, type BoardTaskOffer } from "@t3tools/client-runtime/data";
 import { boardTaskOf, type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { BoardMate, PermissionFacts } from "@t3tools/shared/zeropsPermissions";
@@ -743,6 +756,209 @@ const working = (...mates: ReadonlyArray<PoolMate>) => {
   return (projectId: string) => ids.has(projectId);
 };
 
+// ---------------------------------------------------------------------------
+// A task brief's pictures as the harness's HQ hands them over, and a New task's pictures as a
+// person pastes them: drawn here, never fetched. A brief's picture is read after a moment; one
+// whose id names no drawing fails as a picture HQ no longer has does.
+// ---------------------------------------------------------------------------
+
+/** The harness's application, as HQ names one: a lowercase UUID. */
+const HARNESS_APP = "5e0c2a71-8b3d-4f6e-9a12-7c4d8e9f0a1b";
+const CART = "0d9e8f7a-6b5c-4d3e-8f2a-1b0c9d8e7f6a";
+const SLIP = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+/** A picture HQ no longer has: its read fails. */
+const GONE = "e1d2c3b4-a5f6-4e7d-8c9b-0a1f2e3d4c5b";
+
+/** A shop's cart on a desk, 1280 × 800, gift wrapping offered under each plant. */
+function cart(): string {
+  const line = (y: number, name: string, price: string) =>
+    `<g transform="translate(64 ${String(y)})"><rect width="1152" height="150" rx="16" fill="#ffffff" stroke="#e4e4e7"/>` +
+    `<rect x="24" y="24" width="102" height="102" rx="12" fill="#bbf7d0"/>` +
+    `<text x="156" y="62" font-family="system-ui, sans-serif" font-size="28" font-weight="600" fill="#18181b">${name}</text>` +
+    `<rect x="156" y="88" width="26" height="26" rx="6" fill="none" stroke="#16a34a" stroke-width="3"/>` +
+    `<text x="196" y="110" font-family="system-ui, sans-serif" font-size="22" fill="#52525b">Gift wrap it, $4</text>` +
+    `<text x="1000" y="86" font-family="system-ui, sans-serif" font-size="30" font-weight="600" fill="#18181b">${price}</text></g>`;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">` +
+    `<rect width="1280" height="800" fill="#f4f4f5"/>` +
+    `<rect width="1280" height="80" fill="#14532d"/>` +
+    `<text x="64" y="52" font-family="system-ui, sans-serif" font-size="28" font-weight="600" fill="#f0fdf4">Plant shop · Cart</text>` +
+    line(130, "Monstera, 30 cm", "$38") +
+    line(310, "Snake plant, 20 cm", "$24") +
+    `<rect x="64" y="510" width="1152" height="220" rx="16" fill="#ffffff" stroke="#e4e4e7"/>` +
+    `<text x="96" y="580" font-family="system-ui, sans-serif" font-size="26" fill="#52525b">Gift wrapping</text>` +
+    `<text x="1000" y="580" font-family="system-ui, sans-serif" font-size="26" fill="#18181b">$4</text>` +
+    `<text x="96" y="660" font-family="system-ui, sans-serif" font-size="32" font-weight="600" fill="#18181b">Total</text>` +
+    `<text x="980" y="660" font-family="system-ui, sans-serif" font-size="32" font-weight="600" fill="#18181b">$66</text>` +
+    `</svg>`
+  );
+}
+
+/** The packing slip, 600 × 840: a picture far taller than its thumbnail's box. */
+function slip(): string {
+  const row = (y: number, name: string, wrapped: boolean) =>
+    `<text x="48" y="${String(y)}" font-family="ui-monospace, monospace" font-size="22" fill="#18181b">${name}</text>` +
+    (wrapped
+      ? `<rect x="420" y="${String(y - 24)}" width="132" height="34" rx="6" fill="#fde68a"/><text x="436" y="${String(y)}" font-family="system-ui, sans-serif" font-size="20" font-weight="600" fill="#78350f">WRAPPED</text>`
+      : "");
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="840" viewBox="0 0 600 840">` +
+    `<rect width="600" height="840" fill="#fffbeb"/>` +
+    `<text x="48" y="88" font-family="system-ui, sans-serif" font-size="34" font-weight="700" fill="#18181b">Packing slip</text>` +
+    `<line x1="48" y1="120" x2="552" y2="120" stroke="#d6d3d1" stroke-width="2"/>` +
+    row(190, "1 × Monstera", true) +
+    row(250, "1 × Snake plant", false) +
+    row(310, "2 × Fern", true) +
+    `</svg>`
+  );
+}
+
+const DRAWN = new Map([
+  [CART, cart()],
+  [SLIP, slip()],
+]);
+
+/** A brief that names the cart and the slip where its words point at them, and one picture gone. */
+const BRIEF_WITH_PICTURES = [
+  "Let a shopper add gift wrapping to any plant at checkout, for a flat fee of $4. The cart should read like this:",
+  "",
+  taskPictureMarkdown(1, taskPicturePath(HARNESS_APP, CART)),
+  "",
+  "and the packing slip marks each wrapped plant:",
+  "",
+  taskPictureMarkdown(2, taskPicturePath(HARNESS_APP, SLIP)),
+  "",
+  "The old mock-up of the fee line, for reference:",
+  "",
+  taskPictureMarkdown(3, taskPicturePath(HARNESS_APP, GONE)),
+].join("\n");
+
+/**
+ * The harness's account as a brief's pictures read it: HQ's answer after `after` ms, a drawing,
+ * or a failure for a picture it does not hold.
+ */
+function BriefPicturesAccount({
+  after = 600,
+  children,
+}: {
+  readonly after?: number;
+  readonly children: ReactNode;
+}) {
+  const [{ registry, account }] = useState(() => {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    const account = {
+      data: store.data,
+      orgId: "harness",
+      demandDetail: ({ ownerId }: { readonly family: string; readonly ownerId: string }) => {
+        const link = pictureLink(ownerId);
+        if (link === null) return () => {};
+        const key = { orgId: "harness", link };
+        const id = pictureId(key);
+        const drawing = DRAWN.get(link.id);
+        const timer = window.setTimeout(() => {
+          const scope = pictureScope(key);
+          if (drawing === undefined)
+            store.dispatch({
+              kind: "stream",
+              key: scope,
+              now: 0,
+              event: {
+                kind: "fault",
+                jitter: 0,
+                fault: { outcome: "definitive-refusal", message: "That picture is gone." },
+              },
+            });
+          else
+            store.dispatch({
+              kind: "baseline-commit",
+              scope,
+              generation: 0,
+              via: "hq-stream",
+              members: [id],
+              rows: [
+                {
+                  family: "hqPicture",
+                  id,
+                  value: new Blob([drawing], { type: "image/svg+xml" }),
+                  revision: { kind: "hq", incarnation: id, revision: 0 },
+                },
+              ],
+            });
+        }, after);
+        return () => window.clearTimeout(timer);
+      },
+    } as unknown as AccountData;
+    return { registry, account };
+  });
+  return (
+    <RegistryContext value={registry}>
+      <AccountDataContext value={account}>{children}</AccountDataContext>
+    </RegistryContext>
+  );
+}
+
+/** A drawing as a file a person pastes. */
+const pasted = async (drawing: string, name: string, width: number, height: number) => {
+  const image = new Image(width, height);
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d")?.drawImage(image, 0, 0, width, height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  return new File([blob ?? new Blob()], name, { type: "image/png" });
+};
+
+/**
+ * A New task's draft `draft` holding the cart and the slip where `brief`'s two picture places
+ * stand, as two pastes leave it; the dialog fits them as the composer does.
+ */
+function usePastedPictures(draft: DraftId, brief: string, enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    let current = true;
+    void (async () => {
+      const files = [
+        await pasted(cart(), "cart.png", 1280, 800),
+        await pasted(slip(), "packing-slip.png", 600, 840),
+      ];
+      if (!current) return;
+      const store = useComposerDraftStore.getState();
+      store.clearComposerContent(draft);
+      files.forEach((file, index) => {
+        store.insertImage(
+          draft,
+          brief,
+          {
+            type: "image",
+            id: randomUUID(),
+            name: file.name,
+            mimeType: file.type,
+            sizeBytes: file.size,
+            previewUrl: URL.createObjectURL(file),
+            file,
+          },
+          index,
+        );
+      });
+    })();
+    return () => {
+      current = false;
+    };
+  }, [brief, draft, enabled]);
+}
+
+/** A brief's words with two picture places, as the composer holds them once two are pasted. */
+const PASTED_BRIEF = [
+  "Let a shopper add gift wrapping to any plant at checkout, for a flat fee of $4. The cart should read like this:",
+  INLINE_PICTURE_PLACEHOLDER,
+  "and the packing slip marks each wrapped plant:",
+  INLINE_PICTURE_PLACEHOLDER,
+  "It's done when the fee is in the order total.",
+].join("\n");
+
 /**
  * The section's states, by the name `?state=` draws one alone under: the six the design board
  * draws first, then what a read, a press and a refusal make of it.
@@ -759,7 +975,18 @@ const STATES: ReadonlyArray<{
       <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
     ),
   },
-  ...(["open", "writing", "too-long", "putting", "refused"] as const).map((state) => ({
+  ...(
+    [
+      "open",
+      "writing",
+      "too-long",
+      "putting",
+      "refused",
+      "pictures",
+      "pictures-too-long",
+      "picture-refused",
+    ] as const
+  ).map((state) => ({
     id: `new-task-${state}`,
     title: {
       open: "New task pressed: a composer for the task, its title over its brief, over the Board",
@@ -768,6 +995,10 @@ const STATES: ReadonlyArray<{
       "too-long": "New task too long: the brief past what HQ keeps, said in the footer, Put held",
       putting: "New task put: HQ asked, the dialog held until the Board holds the task",
       refused: "New task refused: said in place, the draft kept",
+      pictures: "New task with two pictures pasted where its words point at them",
+      "pictures-too-long":
+        "New task too long with its pictures: what each picture takes of the brief is said",
+      "picture-refused": "New task whose second picture was not kept: said in place, nothing put",
     }[state],
     view: <NewTask state={state} />,
   })),
@@ -1322,6 +1553,26 @@ const PAGE_STATES: ReadonlyArray<{
     ),
   },
   {
+    id: "page-pictures",
+    title:
+      "The Board's page, a queued task whose brief has pictures: two read, one HQ no longer has",
+    view: (
+      <BriefPicturesAccount>
+        <BoardPageAt
+          admin={ADMIN}
+          open={GIFT_WRAP.id}
+          view={board(
+            BOARD_TASKS.map((each) =>
+              each.id === GIFT_WRAP.id ? { ...each, brief: BRIEF_WITH_PICTURES } : each,
+            ),
+            "$9.12 of $50",
+            { live: BOARD_LIVE },
+          )}
+        />
+      </BriefPicturesAccount>
+    ),
+  },
+  {
     id: "page-taken-next",
     title:
       "The Board's page, a task you took while your Mate is on another: Next, its brief queued",
@@ -1686,9 +1937,25 @@ const LONG_BRIEF = [
 const PICKUP_TITLE = "Let people pick their order up at the greenhouse";
 
 /** New task pressed, in each state it is looked at in: its dialog over an empty Board, writable. */
-type NewTaskState = "open" | "writing" | "too-long" | "putting" | "refused";
+type NewTaskState =
+  | "open"
+  | "writing"
+  | "too-long"
+  | "putting"
+  | "refused"
+  | "pictures"
+  | "pictures-too-long"
+  | "picture-refused";
+const WITH_PICTURES: ReadonlySet<NewTaskState> = new Set([
+  "pictures",
+  "pictures-too-long",
+  "picture-refused",
+]);
 function NewTask({ state }: { readonly state: NewTaskState }) {
-  const [title, setTitle] = useState(state === "open" ? "" : PICKUP_TITLE);
+  const pictures = WITH_PICTURES.has(state);
+  const [title, setTitle] = useState(
+    state === "open" ? "" : pictures ? "Offer gift wrapping at checkout" : PICKUP_TITLE,
+  );
   const [brief, setBrief] = useState(
     state === "open"
       ? ""
@@ -1696,8 +1963,15 @@ function NewTask({ state }: { readonly state: NewTaskState }) {
         ? LONG_BRIEF
         : state === "too-long"
           ? `${LONG_BRIEF}\n\n${"Keep the old checkout working while the new option ships. ".repeat(140)}`
-          : "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders.",
+          : state === "pictures-too-long"
+            ? `${PASTED_BRIEF}\n\n${"Keep the old checkout working while the new option ships. ".repeat(132)}`
+            : pictures
+              ? PASTED_BRIEF
+              : "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders.",
   );
+  const [draft] = useState(() => DraftId.make(`harness-new-task:${state}`));
+  const [seed] = useState(brief);
+  usePastedPictures(draft, seed, pictures);
   return (
     <>
       <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
@@ -1708,12 +1982,15 @@ function NewTask({ state }: { readonly state: NewTaskState }) {
           onCancel={nothing}
           onPut={nothing}
           onTitle={setTitle}
+          pictures={draft}
           put={
             state === "putting"
               ? { kind: "working", verb: "task-put" }
               : state === "refused"
                 ? { kind: "failed", words: "HQ is not answering right now." }
-                : { kind: "idle" }
+                : state === "picture-refused"
+                  ? { kind: "failed", words: "Picture 2 is too large to keep: 20 MB at most." }
+                  : { kind: "idle" }
           }
           title={title}
         />

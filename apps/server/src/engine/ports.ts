@@ -25,11 +25,14 @@ import type {
 } from "@t3tools/contracts";
 import type {
   ChatAttachment,
+  UploadChatImageAttachment,
   ConversationId,
   Principal,
   RunTrigger,
   RuntimeMode,
 } from "@t3tools/contracts";
+
+import type { TaskPictureFetch } from "@t3tools/shared/taskPictures";
 
 import type { ProviderUsageReport } from "./domain/command.ts";
 
@@ -134,15 +137,16 @@ export class PicturesRefused extends Data.TaggedError("PicturesRefused")<{
 /**
  * The pictures a person's call carries, claimed for a conversation before the step that records
  * them, as V1 claims a message's: a pending upload copied under the conversation's own id (the
- * client lets the upload go once the call is answered), within V1's limits; nothing claimed
- * stays when one fails. `release` lets go of a claim whose call was not taken.
+ * client lets the upload go once the call is answered), or a picture's bytes stored (a task
+ * brief's, read from HQ), within V1's limits; nothing claimed stays when one fails. `release`
+ * lets go of a claim whose call was not taken.
  */
 export class MessagePictures extends Context.Service<
   MessagePictures,
   {
     readonly claim: (
       conversation: ConversationId,
-      attachments: ReadonlyArray<ChatAttachment>,
+      attachments: ReadonlyArray<ChatAttachment | UploadChatImageAttachment>,
     ) => Effect.Effect<ReadonlyArray<ChatAttachment>, PicturesRefused>;
     readonly release: (claimed: ReadonlyArray<ChatAttachment>) => Effect.Effect<void>;
   }
@@ -260,8 +264,9 @@ export type TakenTaskAnswer =
 /**
  * What HQ is told of a task a person took on this Mate: its start, once its brief reached the
  * agent in a conversation, so the Board reads it at work rather than next; and a change its
- * conversation opened, linked to it, so it ends when that change merges. Absent outside Zerops: no
- * HQ, nothing told.
+ * conversation opened, linked to it, so it ends when that change merges. And what the Mate reads of
+ * a task: a picture its brief names (`picture`, HQ's id of it). Absent outside Zerops: no HQ,
+ * nothing told or read.
  */
 export class TakenTasks extends Context.Service<
   TakenTasks,
@@ -276,6 +281,7 @@ export class TakenTasks extends Context.Service<
       readonly repo: string;
       readonly number: number;
     }) => Effect.Effect<TakenTaskAnswer>;
+    readonly picture: (id: string) => Effect.Effect<TaskPictureFetch>;
   }
 >()("t3/engine/ports/TakenTasks") {}
 

@@ -468,9 +468,22 @@ export function makeTaskSourceSettings(options: {
   return {
     githubManifest,
     githubInstall,
-    /** Puts work on the Board from a conversation, pressed on `card`: the task queued, or `null`. */
-    putTask: (key: AppSettingKey, card: string, request: HqPutTaskRequest) =>
-      taskWrite(key, { kind: "task-put", card, request }),
+    /**
+     * Puts work on the Board, pressed on `card`: the task queued, or `null`. A New task's
+     * `pictures` go first, each named in the brief where its label stands.
+     */
+    putTask: (
+      key: AppSettingKey,
+      card: string,
+      request: HqPutTaskRequest,
+      pictures?: ReadonlyArray<Blob>,
+    ) =>
+      taskWrite(key, {
+        kind: "task-put",
+        card,
+        request,
+        ...(pictures === undefined || pictures.length === 0 ? {} : { pictures }),
+      }),
     /**
      * Puts a plan on the Board from a conversation, pressed on `card`, all or nothing: its tasks in
      * the plan's order, or `null` where HQ refused or did not answer.

@@ -7,6 +7,7 @@
 import * as Effect from "effect/Effect";
 import type { HqGithubManifestView } from "@t3tools/shared/hqGithub";
 import { boardPutRequestId, type HqAppTask, type HqWebhookView } from "@t3tools/shared/hqIntake";
+import { briefWithPictures } from "@t3tools/shared/taskPictures";
 import { HqError, type HqApi } from "../../../zerops/hq/client.ts";
 import type { OperationExecutor } from "../coordinator.ts";
 import type { TaskSourceWrite } from "../hqTaskSources.ts";
@@ -26,6 +27,7 @@ export type TaskSourceWrites = Pick<
   | "setTaskLimits"
   | "stopAppTask"
   | "putAppTask"
+  | "putTaskPicture"
   | "planAppTasks"
   | "dropAppTaskNeed"
   | "takeAppTask"
@@ -101,6 +103,25 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
     return "Only the person who put this task on the Board, or an owner or admin, drops what it waits for.";
   if (cause.status === 409) return "That task moved meanwhile. Look at the Board again.";
   return undefined;
+}
+
+/**
+ * Why picture `n` of a brief was not kept, in the person's words: what the Board keeps of a picture,
+ * a project gone or out of sight, a put the person may not make, or a picture that did not go
+ * through and goes again with the next press.
+ */
+function pictureRefusal(cause: unknown, n: number): string {
+  const picture = `Picture ${String(n)}`;
+  if (!(cause instanceof HqError) || cause.kind !== "refused")
+    return `${picture} didn't go through, so nothing was put. Try again.`;
+  if (cause.status === 413 || cause.code === "too_large")
+    return `${picture} is too large to keep: 20 MB at most.`;
+  if (cause.status === 400)
+    return `${picture} isn't one the Board keeps: PNG, JPEG, GIF, WebP or AVIF.`;
+  // HQ answers a person who does not see the application as it answers one that is gone.
+  if (cause.status === 404) return "This project is gone or no longer yours to see.";
+  if (cause.status === 403) return "You can't put tasks on this Board.";
+  return `${picture} wasn't kept: ${cause.message}`;
 }
 
 export function makeTaskSourceExecutor(options: {
@@ -194,16 +215,34 @@ export function makeTaskSourceExecutor(options: {
               // One task per card however often it is sent — again after a lost answer, from
               // another tab or device: HQ keys the put by the card's own id and answers the task
               // the first send made. A send whose answer was lost goes once more under that id.
-              const request = {
-                ...write.request,
-                requestId: boardPutRequestId(write.request.from, write.card),
-              };
-              const put = () => api.putAppTask(appId, request);
-              return put()
-                .catch((cause: unknown) => {
+              const put = (brief: string) => {
+                const request = {
+                  ...write.request,
+                  brief,
+                  requestId: boardPutRequestId(write.request.from, write.card),
+                };
+                return api.putAppTask(appId, request).catch((cause: unknown) => {
                   if (cause instanceof HqError && cause.kind === "refused") throw cause;
-                  return put();
-                })
+                  return api.putAppTask(appId, request);
+                });
+              };
+              // Its pictures first, one at a time in the brief's order: one not kept puts nothing,
+              // and the next press keeps them all again under new paths.
+              const keep = async (): Promise<ReadonlyArray<string>> => {
+                const paths: string[] = [];
+                for (const [index, picture] of (write.pictures ?? []).entries()) {
+                  const kept = await api.putTaskPicture(appId, picture).catch((cause: unknown) => {
+                    throw {
+                      ...refused(pictureRefusal(cause, index + 1)),
+                      writeNotSent: true as const,
+                    };
+                  });
+                  paths.push(kept.path);
+                }
+                return paths;
+              };
+              return keep()
+                .then((paths) => put(briefWithPictures(write.request.brief, paths)))
                 .then((task) => {
                   options.answeredTask(requestId, task);
                 });

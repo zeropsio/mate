@@ -1,6 +1,8 @@
 /**
- * What the Mate reads and tells HQ about taken tasks under its project key.
+ * What the Mate reads and tells HQ about tasks under its project key.
  * `GET {hqOrigin}/api/mate/tasks` confirms the task of a follow-up is still taken here.
+ * `GET {hqOrigin}/api/mate/tasks/attachments/:id` reads a picture a task's brief names, one of the
+ * Mate's own application (`404` for any other, or none); HQ's answer comes within `TELL_WAIT`.
  * `POST {hqOrigin}/api/mate/tasks/:taskId/started {conversationId}`, its brief reached the agent;
  * `POST {hqOrigin}/api/mate/tasks/:taskId/change {repo, number}`, a change of this Mate linked to it.
  * HQ answers `204` once kept (a start or a link it holds already included) and refuses a task not
@@ -18,6 +20,10 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type { HqTaskChangeRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
 
 import * as ServerConfig from "../config.ts";
+import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
+
+import type { TaskPictureFetch } from "@t3tools/shared/taskPictures";
+
 import type { TakenTaskAnswer } from "../engine/ports.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";
 
@@ -119,8 +125,40 @@ export const make = Effect.gen(function* () {
         }),
       );
     });
+  /** A picture a task's brief names, by HQ's id, read through the Mate door. */
+  const picture = (id: string): Effect.Effect<TaskPictureFetch> =>
+    Effect.gen(function* () {
+      const environment = config.zerops;
+      if (environment === undefined) return { kind: "unreachable" } as const;
+      const key = yield* mateKey.read;
+      if (key === undefined) return { kind: "unreachable" } as const;
+      const response = yield* httpClient.execute(
+        HttpClientRequest.get(
+          `${environment.hqOrigin}/api/mate/tasks/attachments/${encodeURIComponent(id)}`,
+        ).pipe(
+          HttpClientRequest.setHeaders({ authorization: `Project ${key}`, accept: "image/*" }),
+        ),
+      );
+      if (response.status === 404) return { kind: "gone" } as const;
+      if (response.status !== 200) return { kind: "unreachable" } as const;
+      // One past what a turn takes is never read whole.
+      const length = Number(response.headers["content-length"] ?? Number.NaN);
+      if (length > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) return { kind: "too-large" } as const;
+      const bytes = new Uint8Array(yield* response.arrayBuffer);
+      if (bytes.byteLength > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES)
+        return { kind: "too-large" } as const;
+      const mimeType = (response.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
+      return { kind: "read", bytes, mimeType } as const;
+    }).pipe(
+      Effect.orElseSucceed((): TaskPictureFetch => ({ kind: "unreachable" })),
+      Effect.timeoutOrElse({
+        duration: TELL_WAIT,
+        orElse: () => Effect.succeed<TaskPictureFetch>({ kind: "unreachable" }),
+      }),
+    );
   return {
     isTakenHere,
+    picture,
     started: (input: {
       readonly taskId: string;
       readonly conversationId: string;

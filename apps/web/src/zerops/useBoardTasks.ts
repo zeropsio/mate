@@ -8,7 +8,9 @@
  */
 import {
   boardOffers,
+  hqPicture,
   hqMateOverviewAtom,
+  pictureOwner,
   mateTakenTasksAtom,
   putChatOf,
   readsOfState,
@@ -23,22 +25,31 @@ import {
   strandedTakes,
   takeLandsIn,
   takeMainOf,
+  takenBriefOf,
   takenBriefTurn,
+  type TakenBrief,
 } from "@t3tools/client-runtime/zerops";
 import type { StartThreadTurnInput } from "@t3tools/client-runtime/operations";
 import { findCandidate, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type ChatAttachment, type ThreadId } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import { briefForAgent, briefPictures, type TaskPicture } from "@t3tools/shared/taskPictures";
 import { useRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-import { useComposerDraftStore } from "../composerDraftStore";
+import { type ComposerImageAttachment, useComposerDraftStore } from "../composerDraftStore";
+import {
+  awaitAttachmentUploads,
+  getUploadedAttachments,
+  releaseAttachmentUploads,
+  startAttachmentUpload,
+} from "../lib/attachmentUploadQueue";
 import { REQUESTED_SEND_WAIT_MS, sendOutcomeOf } from "../hooks/useComposerSendRequests";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
-import { newCommandId, newMessageId } from "../lib/utils";
+import { newCommandId, newMessageId, randomUUID } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentProjects } from "../state/projects";
 import { environmentServerConfigsAtom } from "../state/server";
@@ -49,6 +60,7 @@ import { buildThreadRouteParams } from "../threadRoutes";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
 import { useMateCommand } from "./accountEnvironments";
 import { useOpenMate } from "./useOpenMate";
+import { useHqPictureSource } from "./useProjectedHqPicture";
 import { useAppTaskSource, useBoardTaskWrites } from "./useTaskSourceSettings";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "./useZeropsCandidates";
 
@@ -242,6 +254,66 @@ interface TakeDoors {
   readonly send: (environmentId: EnvironmentId, input: StartThreadTurnInput) => Promise<boolean>;
   /** Shows a conversation of the Mate at the card of task `taskId` (`?task=`). */
   readonly show: (environmentId: EnvironmentId, conversationId: string, taskId: string) => void;
+  /** A picture the brief names, read from HQ as the person by `deadline`; `null`: it was not. */
+  readonly readPicture: (picture: TaskPicture, deadline: number) => Promise<Blob | null>;
+}
+
+/** Resolves at `deadline`: a wait that has one ends there whatever it waits on. */
+const until = (deadline: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, deadline - Date.now())));
+
+/**
+ * Brief `brief` as the Take sends it to the Mate on `environmentId` (`takenBriefOf`): each picture
+ * it names read from HQ as the person and handed to the Mate's server the way the composer hands
+ * a message's pictures over, all by `deadline`; one not read or not handed over by then goes as
+ * the line saying so, never holding the brief back. `release` lets the handed copies go once the
+ * turn is answered. A server that takes no uploads is handed none.
+ */
+async function takenBriefWithPictures(
+  brief: string,
+  environmentId: EnvironmentId,
+  uploads: boolean,
+  readPicture: TakeDoors["readPicture"],
+  deadline: number,
+): Promise<{ readonly brief: TakenBrief; readonly release: () => void }> {
+  const named = briefPictures(brief);
+  if (named.length === 0 || !uploads)
+    return {
+      brief: takenBriefOf(
+        brief,
+        named.map(() => null),
+      ),
+      release: () => {},
+    };
+  const images = await Promise.all(
+    named.map(async (picture, index): Promise<ComposerImageAttachment | null> => {
+      const blob = await readPicture(picture, deadline);
+      if (blob === null) return null;
+      const name = `picture-${String(index + 1)}.${blob.type.split("/")[1] ?? "png"}`;
+      const image: ComposerImageAttachment = {
+        type: "image",
+        id: randomUUID(),
+        name,
+        mimeType: blob.type,
+        sizeBytes: blob.size,
+        previewUrl: "",
+        file: new File([blob], name, { type: blob.type }),
+      };
+      startAttachmentUpload({ environmentId, image });
+      return image;
+    }),
+  );
+  const handed = images.filter((image): image is ComposerImageAttachment => image !== null);
+  await Promise.race([awaitAttachmentUploads(handed.map((image) => image.id)), until(deadline)]);
+  const given = images.map(
+    (image): ChatAttachment | null =>
+      (image === null ? null : getUploadedAttachments({ environmentId, images: [image] })?.[0]) ??
+      null,
+  );
+  return {
+    brief: takenBriefOf(brief, given),
+    release: () => releaseAttachmentUploads(handed),
+  };
 }
 
 /** The task as its brief carries it; `null` where HQ named no source. */
@@ -312,12 +384,21 @@ async function openTaken(
     let conversationId: string;
     if (landing.kind === "main" && main !== undefined) {
       conversationId = main.id;
+      const withPictures = await takenBriefWithPictures(
+        brief,
+        environmentId,
+        capabilities.attachmentUploads === true,
+        doors.readPicture,
+        deadline,
+      );
       const sent = doors.send(
         environmentId,
-        takenBriefTurn(main, brief, taken, newMessageId(), new Date().toISOString()),
+        takenBriefTurn(main, withPictures.brief, taken, newMessageId(), new Date().toISOString()),
       );
       doors.show(environmentId, conversationId, task.id);
-      if (!(await sent)) return;
+      const went = await sent;
+      withPictures.release();
+      if (!went) return;
     } else {
       const projectId = await untilRead(
         environmentProjects.projectsAtom,
@@ -333,7 +414,10 @@ async function openTaken(
       // A new conversation is a draft only its composer starts; it is already shown.
       const messageId = newMessageId();
       const outcome = sendOutcomeOf(messageId);
-      useComposerDraftStore.getState().requestSend(opened.draftId, brief, {
+      // Its composer starts with the brief's words, each picture said where it stood: this send
+      // carries none (`takenBriefWithPictures` is the main conversation's).
+      const words = briefForAgent(brief, () => "unread");
+      useComposerDraftStore.getState().requestSend(opened.draftId, words, {
         commandId: newCommandId(),
         messageId,
         taken,
@@ -360,6 +444,7 @@ async function openTaken(
 /** The doors a Take goes through from this page (`TakeDoors`). */
 function useTakeDoors(): TakeDoors {
   const handleNewThread = useNewThreadHandler();
+  const pictures = useHqPictureSource();
   const startTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
   const router = useRouter();
   return useMemo(
@@ -374,8 +459,22 @@ function useTakeDoors(): TakeDoors {
           search: { task: taskId },
         });
       },
+      readPicture: async (picture, deadline) => {
+        if (pictures === undefined) return null;
+        const key = pictures.keyOf(picture);
+        // Held while it is read, as a brief on screen holds it; let go once it is in hand.
+        const release = pictures.demand(pictureOwner(key.link));
+        const read = await untilRead(
+          pictures.data.project(hqPicture, key),
+          (state) =>
+            state.kind === "read" ? state.blob : state.kind === "failed" ? false : undefined,
+          deadline,
+        );
+        release();
+        return read === false ? null : read;
+      },
     }),
-    [handleNewThread, router, startTurn],
+    [handleNewThread, pictures, router, startTurn],
   );
 }
 

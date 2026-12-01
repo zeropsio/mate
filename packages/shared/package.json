@@ -411,6 +411,10 @@
       "types": "./src/composerPictures.ts",
       "import": "./src/composerPictures.ts"
     },
+    "./taskPictures": {
+      "types": "./src/taskPictures.ts",
+      "import": "./src/taskPictures.ts"
+    },
     "./chatList": {
       "types": "./src/chatList.ts",
       "import": "./src/chatList.ts"

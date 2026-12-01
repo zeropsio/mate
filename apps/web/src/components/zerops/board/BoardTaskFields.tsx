@@ -5,35 +5,108 @@
  * and ⌘ or Ctrl with Enter puts the task. New task's dialog draws it as its whole body; a proposal's
  * Edit draws it in a composer's frame inside its card.
  *
- * A brief carries words only: HQ keeps a task's title and brief as text and hands the brief to the
- * Mate that takes it as its first message's words, so the editor offers no picture or file.
+ * New task's brief takes pictures as the composer does (`useBriefPictures`): pasted, dropped or
+ * attached, each lands at the caret on a line of its own, fitted, opens to crop or mark, and goes
+ * with the put, which names it in the brief (`briefOfDraft`). A proposal's Edit carries words only.
  */
-import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
-import { useRef, useState } from "react";
+import { EnvironmentId } from "@t3tools/contracts";
+import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
+import { useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from "react";
 
+import { type DraftId, useComposerThreadDraft } from "~/composerDraftStore";
+import { composerAttachmentRoute } from "~/lib/composerFiles";
 import { cn } from "~/lib/utils";
 
 import { ComposerPromptEditor, type ComposerPromptEditorHandle } from "../../ComposerPromptEditor";
+import { type ComposerPictures, useComposerPictures } from "../../chat/useComposerPictures";
 import { ComposerFrame } from "../../ui/composer-frame";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 
 const NO_TERMINAL_CONTEXTS: ReadonlyArray<never> = [];
 const NO_SKILLS: ReadonlyArray<never> = [];
+const NO_UPLOADS = {};
 const nothing = () => {};
+
+/**
+ * A brief's pictures belong to no Mate while it is written: HQ keeps them at the put, and the
+ * composer's own upload to a Mate's server never runs (`supportsAttachmentUploads: false`).
+ */
+const NO_MATE = EnvironmentId.make("board-task");
 
 /** A title is one sentence: a pasted line break is a space. */
 const oneLine = (title: string): string => title.replace(/\s*[\r\n]+\s*/g, " ");
 
-/** How many characters a brief runs past what HQ keeps: 0 within it. */
-export const briefOverBy = (brief: string): number =>
-  Math.max(0, brief.trim().length - BOARD_BRIEF_MAX);
+/** A New task brief's pictures, held by the dialog so they outlive its closing (`useBriefPictures`). */
+export interface BriefPictures {
+  readonly editorRef: RefObject<ComposerPromptEditorHandle | null>;
+  readonly cursor: number;
+  readonly setCursor: (cursor: number) => void;
+  /** The brief as the editor wrote it: the hook reads it before the next render does. */
+  readonly write: (brief: string) => void;
+  readonly composer: ComposerPictures;
+  /** Files pasted, dropped or picked: the pictures among them go in, the rest are refused. */
+  readonly add: (files: ReadonlyArray<File>) => void;
+}
+
+/**
+ * The pictures of the brief in draft `draft`: the composer's own (`useComposerPictures`), kept in
+ * the composer's draft store under `draft`, never uploaded to a Mate. `onError` hears why a file
+ * did not go in.
+ */
+export function useBriefPictures(input: {
+  readonly draft: DraftId;
+  readonly brief: string;
+  readonly onBrief: (brief: string) => void;
+  readonly onError: (words: string) => void;
+}): BriefPictures {
+  const { images } = useComposerThreadDraft(input.draft);
+  const editorRef = useRef<ComposerPromptEditorHandle>(null);
+  const promptRef = useRef(input.brief);
+  const [cursor, setCursor] = useState(input.brief.length);
+  useLayoutEffect(() => {
+    promptRef.current = input.brief;
+  }, [input.brief]);
+  const write = (brief: string) => {
+    promptRef.current = brief;
+    input.onBrief(brief);
+  };
+  const composer = useComposerPictures({
+    draftTarget: input.draft,
+    environmentId: NO_MATE,
+    images,
+    supportsAttachmentUploads: false,
+    uploadsByImageId: NO_UPLOADS,
+    editorRef,
+    promptRef,
+    onPromptWritten: (prompt, next) => {
+      input.onBrief(prompt);
+      setCursor(next);
+    },
+    refusal: () => null,
+    onError: input.onError,
+  });
+  return {
+    editorRef,
+    cursor,
+    setCursor,
+    write,
+    composer,
+    add: (files) => {
+      const pictures = files.filter((file) => composerAttachmentRoute(file).kind === "picture");
+      if (pictures.length < files.length) input.onError("Only pictures go with a task.");
+      if (pictures.length > 0) void composer.add(pictures);
+    },
+  };
+}
+
+const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
 
 /**
  * The title line and the brief's editor. `room`: `dialog`, the dialog's whole body, the title at
  * the title step and the editor 200 px tall at least, growing with its words to about half the
  * window and then scrolling inside itself; `card`, in a composer's frame inside a card, the title at
- * the headline step and the editor the composer's own height.
+ * the headline step and the editor the composer's own height. `pictures`: the brief takes pictures.
  */
 export function BoardTaskFields({
   room,
@@ -41,6 +114,7 @@ export function BoardTaskFields({
   brief,
   disabled,
   autoFocus = false,
+  pictures,
   onTitle,
   onBrief,
   onSubmit,
@@ -51,19 +125,36 @@ export function BoardTaskFields({
   /** Neither may be written: its put is under way, or was sent and its answer lost. */
   readonly disabled: boolean;
   readonly autoFocus?: boolean;
+  readonly pictures?: BriefPictures | undefined;
   readonly onTitle: (title: string) => void;
   readonly onBrief: (brief: string) => void;
   /** ⌘ or Ctrl with Enter in the brief, as the form's own press would. */
   readonly onSubmit: () => void;
 }) {
-  const editorRef = useRef<ComposerPromptEditorHandle>(null);
-  const [cursor, setCursor] = useState(brief.length);
+  const ownEditorRef = useRef<ComposerPromptEditorHandle>(null);
+  const [ownCursor, setOwnCursor] = useState(brief.length);
+  const editorRef = pictures?.editorRef ?? ownEditorRef;
+  const cursor = pictures?.cursor ?? ownCursor;
+  const setCursor = pictures?.setCursor ?? setOwnCursor;
+  const composer = pictures?.composer;
   const fields = (
     <div
       className={cn(
         "grid min-w-0 flex-1 grid-cols-1",
         room === "dialog" ? "gap-3" : "gap-1 py-1 pe-1.75",
       )}
+      {...(pictures === undefined || disabled
+        ? {}
+        : {
+            onDragOver: (event: DragEvent) => {
+              if (carriesFiles(event)) event.preventDefault();
+            },
+            onDrop: (event: DragEvent) => {
+              if (!carriesFiles(event)) return;
+              event.preventDefault();
+              pictures.add(Array.from(event.dataTransfer.files));
+            },
+          })}
     >
       <Text render={<div />} variant={room === "dialog" ? "title" : "headline"}>
         <Textarea
@@ -93,22 +184,45 @@ export function BoardTaskFields({
         cursor={cursor}
         disabled={disabled}
         editorRef={editorRef}
-        onChange={(nextValue, nextCursor) => {
+        onChange={(nextValue, nextCursor, _expanded, _adjacent, _contexts, pictureIds) => {
           setCursor(nextCursor);
-          onBrief(nextValue);
+          if (pictures === undefined) {
+            onBrief(nextValue);
+            return;
+          }
+          pictures.write(pictures.composer.sync(pictureIds, nextValue) ?? nextValue);
         }}
         onCommandKeyDown={(key, event) => {
           if (key !== "Enter" || !(event.metaKey || event.ctrlKey)) return false;
           onSubmit();
           return true;
         }}
-        onPaste={nothing}
+        onPaste={
+          pictures === undefined
+            ? nothing
+            : (event) => {
+                const files = Array.from(event.clipboardData.files);
+                if (files.length === 0) return;
+                event.preventDefault();
+                pictures.add(files);
+              }
+        }
         onRemoveTerminalContext={nothing}
         placeholder="How should it be done, and how will we know it’s done?"
         skills={NO_SKILLS}
         terminalContexts={NO_TERMINAL_CONTEXTS}
         value={brief}
+        {...(composer === undefined
+          ? {}
+          : {
+              pictures: composer.chips,
+              onOpenPicture: composer.open,
+              onRemovePicture: composer.remove,
+              onRetryPicture: composer.retry,
+              onPastePictures: composer.paste,
+            })}
       />
+      {composer?.view}
     </div>
   );
   return room === "dialog" ? (

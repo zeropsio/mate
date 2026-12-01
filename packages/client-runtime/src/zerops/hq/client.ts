@@ -51,7 +51,6 @@ import {
   AskMergeReceipt,
   AppReposGovernance,
   type HqRepoGovernance,
-  attachmentPath,
   changeQuerySuffix,
   ChangeMetadataResponse,
   ChangeCommitsResponse,
@@ -65,7 +64,6 @@ import {
   HqChange,
   HqChangeComment,
   type HqPreview,
-  type AttachmentLink,
   type ChangeLink,
   type MergeChangePin,
   type MergeRecipientPin,
@@ -143,6 +141,13 @@ import {
   type HqSlackConnectRequest,
   type HqWebhookRequest,
 } from "@t3tools/shared/hqIntake";
+import {
+  briefPictures,
+  hqPicturePath,
+  taskPictureMarkdown,
+  type HqPictureLink,
+  type TaskPicture,
+} from "@t3tools/shared/taskPictures";
 import { HqTakeOverList, HqTakeOverStarted } from "@t3tools/shared/hqTakeOver";
 import { HqChatLink } from "@t3tools/shared/hqChatLinks";
 import type { OverviewLogins } from "@t3tools/shared/mateLink";
@@ -1062,6 +1067,11 @@ export interface HqApi {
   /** A person's Put on board from a conversation (`POST /api/apps/:appId/tasks`): the task queued. */
   readonly putAppTask: (appId: string, request: HqPutTaskRequest) => Promise<HqAppTask>;
   /**
+   * A picture for a brief the person is about to put (`POST /api/apps/:appId/tasks/attachments`,
+   * its bytes with their type): where HQ keeps it, for the brief to name (`taskPictureMarkdown`).
+   */
+  readonly putTaskPicture: (appId: string, picture: Blob) => Promise<TaskPicture>;
+  /**
    * A person's plan from a conversation, all or nothing (`POST /api/apps/:appId/tasks/plan`): its
    * tasks as HQ put them, in the plan's order.
    */
@@ -1280,8 +1290,8 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<CloseChangePin>,
   ) => Promise<CloseChangeReceipt>;
-  /** A picture of a change, read as the person (`attachmentPath`). */
-  readonly changeAttachment: (link: AttachmentLink, signal?: AbortSignal) => Promise<Blob>;
+  /** A picture of a change or of a task's brief, read as the person (`hqPicturePath`). */
+  readonly picture: (link: HqPictureLink, signal?: AbortSignal) => Promise<Blob>;
   /**
    * The Mate tier, as the person (`GET /api/apps/:appId/recipe/mate`): read on demand only where
    * HQ's stream does not carry it — a Core from before it did, or one that could not read it —
@@ -1544,6 +1554,10 @@ const unreadable = (what: string) => () =>
   new HqError({ kind: "refused", code: "unreadable", message: hqDisagreesOn(what) });
 
 const readChangeMetadata = decoded(ChangeMetadataResponse, "a change's record");
+const readTaskPicture = decoded(
+  Schema.Struct({ id: Schema.String, path: Schema.String }),
+  "a task's picture",
+);
 const HqSupportExchange = Schema.Struct({ exchange: Schema.String });
 const readSupportExchange = decoded(HqSupportExchange, "a support exchange");
 const readChangeCommits = decoded(ChangeCommitsResponse, "a change's commits");
@@ -2524,9 +2538,9 @@ export function makeHqApi(input: {
       changePress(link, "ask-mate", request, decoded(AskMateReceipt, "an Ask Mate receipt")),
     closeReviewedChange: (link, request) =>
       changePress(link, "close", request, decoded(CloseChangeReceipt, "a Drop receipt")),
-    changeAttachment: async (link, signal) =>
+    picture: async (link, signal) =>
       (
-        await authorized(attachmentPath(link.appId, link.repo, link.number, link.id), {
+        await authorized(hqPicturePath(link), {
           headers: { Accept: RASTER_CONTENT_TYPES.join(", ") },
           ...(signal === undefined ? {} : { signal }),
         })
@@ -2738,6 +2752,20 @@ export function makeHqApi(input: {
         { method: "POST", body: JSON.stringify({}) },
         true,
       );
+    },
+    putTaskPicture: async (appId, picture) => {
+      const kept = await readTaskPicture(
+        await authorized(
+          `/api/apps/${encodeURIComponent(appId)}/tasks/attachments`,
+          { method: "POST", body: picture, headers: { "Content-Type": picture.type } },
+          true,
+        ),
+      );
+      // The brief names it by HQ's own path, as it answered it; one the spec's pattern does not
+      // read would never show.
+      const [named] = briefPictures(taskPictureMarkdown(1, kept.path));
+      if (named?.path !== kept.path || named.id !== kept.id) throw unreadable("a task's picture")();
+      return named;
     },
     putAppTask: async (appId, request) =>
       (

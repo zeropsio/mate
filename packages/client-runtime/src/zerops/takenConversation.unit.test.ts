@@ -1,7 +1,13 @@
 import { MessageId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { strandedTakes, takeLandsIn, takeMainOf, takenBriefTurn } from "./takenConversation.ts";
+import {
+  strandedTakes,
+  takeLandsIn,
+  takeMainOf,
+  takenBriefOf,
+  takenBriefTurn,
+} from "./takenConversation.ts";
 
 const REPOT = { id: "task-repot", title: "Repot the ferns" };
 const WRAP = { id: "task-wrap", title: "Offer gift wrapping" };
@@ -77,7 +83,7 @@ it("ZV225: A Take sends its task's brief into its Mate's main conversation itsel
   expect(
     takenBriefTurn(
       main,
-      "Repot every fern.",
+      { text: "Repot every fern.", attachments: [] },
       taken,
       MessageId.make("m-1"),
       "2026-11-28T10:00:00.000Z",
@@ -93,5 +99,33 @@ it("ZV225: A Take sends its task's brief into its Mate's main conversation itsel
       source: { kind: "board", putBy: "u-dana", title: "Repot the ferns" },
     },
     createdAt: "2026-11-28T10:00:00.000Z",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/takenConversation.ts | return picture == null ? [] : [picture]; → return picture == null ? [] : [handed[0]!];
+it("ZV404: A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task", () => {
+  const app = "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b";
+  const at = (id: string) => `/api/apps/${app}/tasks/attachments/${id}`;
+  const brief = [
+    "Repot like this:",
+    `![Picture 1](${at("9e8d7c6b-5a49-4382-b1a0-f9e8d7c6b5a4")})`,
+    `![Picture 2](${at("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")})`,
+    `![Picture 3](${at("1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")})`,
+  ].join("\n");
+  const picture = (id: string) => ({
+    type: "image" as const,
+    id,
+    name: `${id}.png`,
+    mimeType: "image/png",
+    sizeBytes: 10,
+  });
+  expect(takenBriefOf(brief, [picture("pot"), null, picture("soil")])).toEqual({
+    text: [
+      "Repot like this:",
+      "[Picture 1]",
+      "[A picture stood here; it could not be read]",
+      "[Picture 2]",
+    ].join("\n"),
+    attachments: [picture("pot"), picture("soil")],
   });
 });

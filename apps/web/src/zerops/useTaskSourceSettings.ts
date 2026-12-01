@@ -246,8 +246,12 @@ const IDLE_PUT = Atom.make<TaskWriteAction>({ kind: "idle" });
 
 /** The Board's writes to an application's tasks, each answered by the task as it stands, or `null`. */
 export interface BoardTaskWrites {
-  /** Puts work on the Board from a conversation, pressed on `card`. */
-  readonly put: (card: string, request: HqPutTaskRequest) => Promise<HqAppTask | null>;
+  /** Puts work on the Board, pressed on `card`; a New task's pictures go first (`putTask`). */
+  readonly put: (
+    card: string,
+    request: HqPutTaskRequest,
+    pictures?: ReadonlyArray<Blob>,
+  ) => Promise<HqAppTask | null>;
   /** Puts a plan on the Board from a conversation, pressed on `card`, all or nothing. */
   readonly plan: (
     card: string,
@@ -273,7 +277,7 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
   return useMemo(() => {
     if (host === null || key === null) return null;
     return {
-      put: (card, request) => host.putTask(key, card, request),
+      put: (card, request, pictures) => host.putTask(key, card, request, pictures),
       plan: (card, request) => host.planTasks(key, card, request),
       dropNeed: (taskId, neededId) => host.dropNeed(key, taskId, neededId),
       take: (taskId, mateProjectId) => host.takeTask(key, taskId, mateProjectId),

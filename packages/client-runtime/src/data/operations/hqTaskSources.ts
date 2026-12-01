@@ -42,9 +42,16 @@ export type TaskSourceWrite =
   | { readonly kind: "task-stop"; readonly taskId: string }
   /**
    * A person's Put on board from a conversation, pressed on `card` (a board ask's request id, or
-   * the composer's): HQ's answer, the task queued, goes back to the card (`putTask`).
+   * the composer's): HQ's answer, the task queued, goes back to the card (`putTask`). A New task's
+   * `pictures` are kept first, in order, each written into the brief where its label stands
+   * (`briefWithPictures`); one that is not kept puts nothing.
    */
-  | { readonly kind: "task-put"; readonly card: string; readonly request: HqPutTaskRequest }
+  | {
+      readonly kind: "task-put";
+      readonly card: string;
+      readonly request: HqPutTaskRequest;
+      readonly pictures?: ReadonlyArray<Blob>;
+    }
   /**
    * A person's plan from a conversation, pressed on `card` (a board ask's request id), all or
    * nothing: HQ's answer, the plan's tasks in order, goes back to the card (`planTasks`). The

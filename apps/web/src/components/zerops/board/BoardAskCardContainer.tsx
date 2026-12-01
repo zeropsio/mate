@@ -38,7 +38,7 @@ import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFo
 import { useReleaseStanding } from "~/zerops/useReleaseStanding";
 import { boardOf } from "../projectAutomation/taskBoard.logic";
 import { BoardAskCardView } from "./BoardAskCard";
-import { briefOverBy } from "./BoardTaskFields";
+import { briefOverBy } from "~/zerops/boardBrief";
 import { BoardPlanCardView } from "./BoardPlanCard";
 import {
   boardAnswerState,

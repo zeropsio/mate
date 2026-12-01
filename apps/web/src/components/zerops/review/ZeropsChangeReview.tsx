@@ -83,7 +83,7 @@ import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useHqPictureSource, type ChangePictureSource } from "~/zerops/useProjectedHqPicture";
+import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
@@ -1098,7 +1098,7 @@ export interface ChangeReviewViewProps {
   readonly conversationFold?: ReviewFoldState | undefined;
   readonly comments?: ChangeDiscussion | undefined;
   readonly commentable?: boolean | undefined;
-  readonly pictures?: ChangePictureSource | undefined;
+  readonly pictures?: HqPictureSource | undefined;
   readonly previewLinks?:
     | ReadonlyArray<{ readonly service: string; readonly url: string }>
     | undefined;

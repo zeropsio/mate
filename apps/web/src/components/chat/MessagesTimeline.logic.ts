@@ -59,7 +59,12 @@ import {
   type TurnPlanEntry,
   type WorkLogEntry,
 } from "../../session-logic";
-import { type ChatMessage, type ProposedPlan } from "../../types";
+import {
+  isImageAttachment,
+  type ChatImageAttachment,
+  type ChatMessage,
+  type ProposedPlan,
+} from "../../types";
 import type { ZeropsMateIdentity } from "../../zerops/mateIdentities";
 import type { FixProblem } from "../../zerops/fixRequest";
 import { isQuestionToolCall } from "~/zerops/runSteps/toolCalls";
@@ -855,6 +860,8 @@ type MessagesTimelineRowBody =
       text: string;
       /** HQ's id of the task the card is of; `null`: the conversation's own (an older server's). */
       taskId: string | null;
+      /** The pictures its brief's message carries, in order: a brief's pictures, by their labels. */
+      images: ReadonlyArray<ChatImageAttachment>;
     }
   /** A line the crew engine drew across a crewmate's chat (`crew.seam`), `words` its words. */
   | { kind: "crew-seam"; id: string; createdAt: string; seam: CrewSeam; words: string }
@@ -3282,6 +3289,7 @@ export function deriveMessagesTimelineRows(input: {
             source,
             text: taskAsk ?? "",
             taskId: taskId ?? null,
+            images: (entry.message.attachments ?? []).filter(isImageAttachment),
           };
     }
     // A request a panel sent stands as that request, never as the person's own words.
