@@ -1,5 +1,8 @@
-/** Immutable change attachments, read only while their description is drawn. */
-import { attachmentPath, type AttachmentLink } from "@t3tools/shared/hqChanges";
+/**
+ * Immutable pictures HQ keeps — a change's, read while its description is drawn, and a task's,
+ * read while its brief is drawn — each as the person.
+ */
+import { hqPicturePath, type HqPictureLink } from "@t3tools/shared/taskPictures";
 
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -9,29 +12,35 @@ import { scopeOf } from "./spec.ts";
 
 export interface HqPictureKey {
   readonly orgId: string;
-  readonly link: AttachmentLink;
+  readonly link: HqPictureLink;
 }
 
-export const pictureOwner = (link: AttachmentLink): string =>
-  JSON.stringify([link.appId, link.repo, link.number, link.id]);
+const ownerParts = (link: HqPictureLink) =>
+  "repo" in link ? [link.appId, link.repo, link.number, link.id] : [link.appId, link.id];
+
+export const pictureOwner = (link: HqPictureLink): string => JSON.stringify(ownerParts(link));
 export const pictureId = ({ orgId, link }: HqPictureKey): string =>
-  JSON.stringify([orgId, link.appId, link.repo, link.number, link.id]);
+  JSON.stringify([orgId, ...ownerParts(link)]);
 
 const decodeOwner = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Tuple([
-      Schema.String,
-      Schema.String,
-      Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-      Schema.String,
+    Schema.Union([
+      Schema.Tuple([
+        Schema.String,
+        Schema.String,
+        Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+        Schema.String,
+      ]),
+      Schema.Tuple([Schema.String, Schema.String]),
     ]),
   ),
 );
 
-export function pictureLink(owner: string): AttachmentLink | null {
+export function pictureLink(owner: string): HqPictureLink | null {
   const value = Option.getOrNull(decodeOwner(owner));
-  return value === null
-    ? null
+  if (value === null) return null;
+  return value.length === 2
+    ? { appId: value[0], id: value[1] }
     : { appId: value[0], repo: value[1], number: value[2], id: value[3] };
 }
 
@@ -48,8 +57,8 @@ export const hqPictureFamily: FamilySpec<"hqPicture"> = {
   sampled: {
     path: ({ ownerId }) => {
       const link = pictureLink(ownerId);
-      if (link === null) throw new Error("Invalid change attachment identity.");
-      return attachmentPath(link.appId, link.repo, link.number, link.id);
+      if (link === null) throw new Error("Invalid HQ picture identity.");
+      return hqPicturePath(link);
     },
     decode: (raw) => (raw instanceof Blob ? raw : null),
     freshMs: null,

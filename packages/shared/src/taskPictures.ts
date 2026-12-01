@@ -14,6 +14,7 @@
  * @module taskPictures
  */
 import { pictureLabel } from "./composerPictures.ts";
+import { attachmentPath, type AttachmentLink } from "./hqChanges.ts";
 
 /** The spec's pattern of a task picture in a brief: its application's id and its own. */
 const TASK_PICTURE =
@@ -28,9 +29,21 @@ export interface TaskPicture {
   readonly path: string;
 }
 
+/** A task picture as a reader asks HQ for it: its application's id and its own. */
+export type TaskPictureLink = Pick<TaskPicture, "appId" | "id">;
+
 /** Where HQ serves a task picture, to whoever reads the application's Board. */
 export const taskPicturePath = (appId: string, id: string): string =>
   `/api/apps/${appId}/tasks/attachments/${id}`;
+
+/** A picture HQ keeps, as a reader asks for it: a change's, or a task's (no repository). */
+export type HqPictureLink = AttachmentLink | TaskPictureLink;
+
+/** Where HQ serves a picture, to whoever reads its change or its application's Board. */
+export const hqPicturePath = (link: HqPictureLink): string =>
+  "repo" in link
+    ? attachmentPath(link.appId, link.repo, link.number, link.id)
+    : taskPicturePath(link.appId, link.id);
 
 /** A task picture as its brief names it: its markdown line. */
 export const taskPictureMarkdown = (n: number, path: string): string =>

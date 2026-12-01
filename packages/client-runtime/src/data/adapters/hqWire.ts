@@ -47,7 +47,7 @@ export function classifyHqCall(cause: unknown): StreamFault {
 
 export function makeHqWire(
   api: Pick<HqApi, "openScopeSocket"> &
-    Partial<Pick<HqApi, "changeAttachment" | "changeMetadata" | "changeCommits" | "reviewRelease">>,
+    Partial<Pick<HqApi, "picture" | "changeMetadata" | "changeCommits" | "reviewRelease">>,
 ): HqWire {
   return {
     ...(api.reviewRelease === undefined
@@ -59,12 +59,12 @@ export function makeHqWire(
               catch: classifyHqCall,
             }),
         }),
-    ...(api.changeAttachment === undefined
+    ...(api.picture === undefined
       ? {}
       : {
-          picture: (link: Parameters<HqApi["changeAttachment"]>[0]) =>
+          picture: (link: Parameters<HqApi["picture"]>[0]) =>
             Effect.tryPromise({
-              try: (signal) => api.changeAttachment!(link, signal),
+              try: (signal) => api.picture!(link, signal),
               catch: classifyHqCall,
             }),
         }),

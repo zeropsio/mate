@@ -5,16 +5,13 @@ import {
   type ReleaseReviewRequest,
 } from "../families/hqReleaseReview.ts";
 import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
-/** HQ attachment reads beside the scope socket, using each demanded scope's stream policy. */
+/** HQ picture and change reads beside the scope socket, using each demanded scope's stream policy. */
 import { changeReadId, changeReadRequest } from "../families/hqChangeRead.ts";
 import type { ChangeReadRequest } from "../families/hqChangeRead.ts";
 import { hqChangeMetadataFamily } from "../families/hqChangeMetadata.ts";
 import { hqChangeCommitsFamily } from "../families/hqChangeCommits.ts";
-import type {
-  ChangeMetadataResponse,
-  ChangeCommitsResponse,
-  AttachmentLink,
-} from "@t3tools/shared/hqChanges";
+import type { ChangeMetadataResponse, ChangeCommitsResponse } from "@t3tools/shared/hqChanges";
+import type { HqPictureLink } from "@t3tools/shared/taskPictures";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -29,7 +26,7 @@ import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 export const makeHqPictureReads = (options: {
   readonly orgId: string;
   readonly store: AccountStore;
-  readonly read: (link: AttachmentLink) => Effect.Effect<Blob, StreamFault>;
+  readonly read: (link: HqPictureLink) => Effect.Effect<Blob, StreamFault>;
   readonly releaseReview?: (
     request: ReleaseReviewRequest,
   ) => Effect.Effect<ReleaseServicePlan, StreamFault>;
@@ -118,7 +115,7 @@ export const makeHqPictureReads = (options: {
           ? releaseReviewId(options.orgId, owner)
           : isChange
             ? changeReadId(options.orgId, owner)
-            : pictureId({ orgId: options.orgId, link: link as AttachmentLink });
+            : pictureId({ orgId: options.orgId, link: link as HqPictureLink });
         if (
           !options.refresh?.has(scope) &&
           readsOfState(store.state()).fact(family, id).kind === "known"
@@ -143,7 +140,7 @@ export const makeHqPictureReads = (options: {
                 outcome: "definitive-refusal",
                 message: "HQ cannot read this change.",
               }))
-            : options.read(link as AttachmentLink);
+            : options.read(link as HqPictureLink);
         const read = request.pipe(
           Effect.flatMap((blob) =>
             Effect.gen(function* () {
