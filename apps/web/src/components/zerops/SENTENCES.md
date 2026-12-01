@@ -294,3 +294,9 @@ next: MN312
 - MN+4 — The Board shows the Preview underway for both Accept and a rebuild; breaks: the review title takes the place of the rebuild's row summary
 - MN+5 — The Board marks a failed Accept in For you as a failure on the Preview; breaks: a failed Accept reads as a failed try on the current main
 - MN+6 — The Board marks a failed rebuild as a failure on the current main; breaks: a reader is told their previously accepted Preview failed
+- MN+1 — Preview progress counts the active phase before the project loads and offers Stop only to its holder
+- MN+2 — A quiet Preview failure faces the reader and puts its failed part and Review at the Preview stop
+- MN+3 — Stage progress keeps the pill available after the last open change merges
+- MN+4 — Only a Stage failure for this Mate can turn its pill red and offer See why
+- MN+5 — A review asked of this reader keeps the Review pill over a failed build
+- MN+6 — A rebuild on today's main names and stops the accepted version even when the draft title has changed

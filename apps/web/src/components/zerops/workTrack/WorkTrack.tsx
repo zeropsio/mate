@@ -1,7 +1,7 @@
 /**
  * Where a Mate's work stands, drawn in its conversation's top bar (`workTrack`). Its pill's face
- * is the pill's Review while something waits for the reader; otherwise the mini track — a dot per
- * stop — and the furthest stop its work has reached. The pill's popover is the track: the
+ * is Review while something waits for the reader, or the current build while one is on its way
+ * or has failed. The pill's popover is the track: the
  * project's line for this Mate at its head (`ProjectLine`), then each stop in order with this
  * Mate's changes that stand there, each row the press (`StandingRows`).
  *
@@ -13,27 +13,43 @@
  */
 import type { MateStandingLine } from "@t3tools/client-runtime/zerops";
 import { ArrowUpRightIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Badge } from "../../ui/badge";
 import { Button, InlineButton } from "../../ui/button";
 import { Dot } from "../../ui/dot";
 import { Skeleton } from "../../ui/skeleton";
+import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { placeLineView } from "../system/PlaceLine.logic";
 import { ProjectLine } from "../system/ProjectLine";
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { ProjectLineView } from "../system/projectLine.logic";
 import { StandingRows } from "../ZeropsNextStepBanner";
-import type { TrackDot, TrackStop, WorkTrack, WorkTrackInput } from "./workTrack.logic";
+import type {
+  TrackBuild,
+  TrackChangeKey,
+  TrackDot,
+  TrackStop,
+  WorkTrack,
+  WorkTrackInput,
+} from "./workTrack.logic";
+
+type OpenTrackChange = (change: TrackChangeKey, from: HTMLElement) => void;
+type StopTrackBuild = (
+  change: TrackChangeKey,
+  pin: NonNullable<MateStandingLine["stop"]>,
+) => Promise<void>;
 
 /** The project as the track reads it, and the doors its popover offers (`useMateWorkTrack`). */
 export interface MateWorkTrack {
   /** `undefined` while the project's places or changes are unread. */
-  readonly project: WorkTrackInput<MateStandingLine>["project"];
+  readonly project: WorkTrackInput["project"];
   /** The project's line for this Mate; `undefined` while unread, its shape held. */
   readonly line: ProjectLineView | undefined;
-  readonly previews?: WorkTrackInput<MateStandingLine>["previews"];
+  readonly previews?: WorkTrackInput["previews"];
+  readonly previewRead?: WorkTrackInput["previewRead"];
+  readonly onStop?: StopTrackBuild | undefined;
   /** Opens the release's review. */
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }
@@ -46,7 +62,7 @@ export function TrackDots({
   dots,
   ink = "state",
 }: {
-  readonly dots: WorkTrack<unknown>["dots"];
+  readonly dots: WorkTrack["dots"];
   readonly ink?: "state" | "current";
 }) {
   return (
@@ -65,6 +81,37 @@ function TrackDotMark({ dot, ink }: { readonly dot: TrackDot; readonly ink: "sta
   return <Dot size="sm" tone={dot === "here" ? "info" : "success"} />;
 }
 
+/** Unread, the mini track holds the room of every stop a project may have. */
+const HELD_DOTS = (["draft", "preview", "stage", "production"] as const).map((id) => ({
+  id,
+  dot: "ahead" as const,
+}));
+
+/** The quiet pill's current build or, between builds, its mini track. */
+export function TrackFaceWords({ model }: { readonly model: WorkTrack }) {
+  const { face } = model;
+  if (face.kind === "building")
+    return (
+      <>
+        <Spinner aria-hidden="true" role="presentation" size="xs" />
+        {face.word}
+      </>
+    );
+  if (face.kind === "failed") return <span className="text-status-failed-text">{face.word}</span>;
+  return (
+    <>
+      <TrackDots dots={face.kind === "held" ? HELD_DOTS : model.dots} />
+      {face.kind === "reached" ? (
+        <span className="max-sm:hidden">{face.word}</span>
+      ) : (
+        <span aria-hidden="true" className="invisible max-sm:hidden">
+          Preview
+        </span>
+      )}
+    </>
+  );
+}
+
 /** The popover's track: the line at its head, then every stop with what of this Mate's is there. */
 export function WorkTrackBody({
   model,
@@ -74,17 +121,19 @@ export function WorkTrackBody({
   onOpenRow,
   onOpenChange,
   onRelease,
+  onStop,
 }: {
-  readonly model: WorkTrack<MateStandingLine>;
+  readonly model: WorkTrack;
   readonly line: ProjectLineView | undefined;
   /** What stands above the line: what waits for the reader, and its one press. */
   readonly head?: ReactNode;
   /** Work that is no draft yet, said under Draft. */
   readonly inventory?: ReactNode;
-  readonly onOpenRow: (row: MateStandingLine, from: HTMLElement) => void;
+  readonly onOpenRow: OpenTrackChange;
   /** A bead on the line: its change's review. */
   readonly onOpenChange: OpenLineChange;
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
+  readonly onStop?: StopTrackBuild | undefined;
 }) {
   return (
     <div className="flex max-h-[70dvh] min-h-0 flex-col gap-2" data-zerops-surface="work-track">
@@ -107,6 +156,18 @@ export function WorkTrackBody({
               ) : (
                 <StopHead stop={stop} />
               )}
+              {stop.builds.map((build) => (
+                <StopBuildLine
+                  build={build}
+                  key={JSON.stringify([
+                    build.change.repository,
+                    build.change.number,
+                    build.press?.verb === "Stop" ? build.press.pin.buildId : undefined,
+                  ])}
+                  onOpen={onOpenRow}
+                  onStop={onStop}
+                />
+              ))}
               {stop.rows.length === 0 ? null : <StandingRows onOpen={onOpenRow} rows={stop.rows} />}
               {stop.id === "draft" ? inventory : null}
               {stop.release === undefined ? null : (
@@ -137,13 +198,64 @@ export function WorkTrackBody({
   );
 }
 
+function StopBuildLine({
+  build,
+  onOpen,
+  onStop,
+}: {
+  readonly build: TrackBuild;
+  readonly onOpen: OpenTrackChange;
+  readonly onStop: StopTrackBuild | undefined;
+}) {
+  const [stopping, setStopping] = useState(false);
+  const { change, kind, words, press } = build;
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-3" data-zerops-track-build={kind}>
+      <div className="min-w-0 wrap-anywhere">
+        <Text render={<p />} variant={kind === "failed" ? "error" : "remark"}>
+          {words}
+        </Text>
+        {press?.verb === "Stop" && press.consequence !== undefined ? (
+          <Text render={<p />} variant="meta">
+            {press.consequence}
+          </Text>
+        ) : null}
+      </div>
+      {press === undefined ? null : press.verb === "Stop" ? (
+        <Button
+          className="flex-none"
+          disabled={onStop === undefined || stopping}
+          onClick={() => {
+            if (onStop === undefined) return;
+            setStopping(true);
+            void onStop(change, press.pin).finally(() => setStopping(false));
+          }}
+          size="sm"
+          variant="secondary"
+        >
+          {press.verb}
+        </Button>
+      ) : (
+        <Button
+          className="flex-none"
+          onClick={(event) => onOpen(change, event.currentTarget)}
+          size="sm"
+          variant="secondary"
+        >
+          {press.verb}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** A stop's heading: its name, and a place's version and address once, on the same line. */
 function StopHead({
   stop,
   preview,
 }: {
-  readonly stop: TrackStop<MateStandingLine>;
-  readonly preview?: NonNullable<TrackStop<MateStandingLine>["previews"]>[number];
+  readonly stop: TrackStop;
+  readonly preview?: NonNullable<TrackStop["previews"]>[number];
 }) {
   const view = stop.place === undefined ? undefined : placeLineView(stop.place);
   const address = preview?.address ?? view?.address;
@@ -205,7 +317,7 @@ function StopRelease({
   release,
   onRelease,
 }: {
-  readonly release: NonNullable<TrackStop<MateStandingLine>["release"]>;
+  readonly release: NonNullable<TrackStop["release"]>;
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }) {
   return (

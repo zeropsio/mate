@@ -1,11 +1,16 @@
 import {
   composerStandingStates,
   standingFixture,
+  trackPreviewBuilds,
   trackStandingStates,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { MateStandingLine } from "@t3tools/client-runtime/zerops";
+import type { HqNavigationChange, HqNavigationJob } from "@t3tools/shared/hqStream";
 
-import type { MateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
+import type {
+  MateHeaderReview,
+  ReleaseWaiting,
+} from "~/components/zerops/SidebarProjectReview.logic";
 import type { MatePreview } from "~/components/zerops/SidebarProjectSites.logic";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import type { NextReleaseView } from "~/components/zerops/system/NextRelease.logic";
@@ -123,15 +128,20 @@ export const trackPreview = (
   observation,
 });
 
-const previewVersion = (number: number, title: string) =>
+const previewVersion = (
+  number: number,
+  title: string,
+  version = 2,
+  at = "2026-12-01T10:42:00.000Z",
+) =>
   trackPreview(
     {
       kind: "version",
       has: {
         phraseKey: "preview-version",
         title,
-        version: 2,
-        at: "2026-12-01T10:42:00.000Z",
+        version,
+        at,
         change: {
           repo: "web",
           number,
@@ -142,13 +152,14 @@ const previewVersion = (number: number, title: string) =>
         },
       },
     },
-    { kind: "version", repo: "web", part: "web", number, version: 2 },
+    { kind: "version", repo: "web", part: "web", number, version },
   );
 
 function trackOf(input: {
   readonly stage?: boolean;
   readonly production?: PlaceLine | "absent";
   readonly changes?: ReadonlyArray<TrackChange>;
+  readonly stageDeploys?: NonNullable<MateWorkTrack["project"]>["stageDeploys"];
   readonly release?: NextReleaseView;
   readonly preview?: MatePreview;
   readonly line: ProjectLineView;
@@ -162,6 +173,7 @@ function trackOf(input: {
       production: production === "absent" ? undefined : production,
       productionActivatedAt: production === "absent" ? undefined : PRODUCTION_SINCE,
       changes: input.changes ?? [],
+      stageDeploys: input.stageDeploys,
       release: input.release ?? { kind: "none" },
     },
     line: input.line,
@@ -202,6 +214,66 @@ const FIVE = rows("acrossStops");
 const THREE_DRAFTS = rows("threeDrafts");
 const MANY = rows("many");
 
+function previewBuildTrack(change: HqNavigationChange, asks?: string) {
+  const { rows, mateName } = standingFixture({ label: change.title, changes: [change] });
+  const accepted = change.acceptedVersion;
+  const preview =
+    accepted === undefined
+      ? trackPreview(
+          change.previewBuild?.state === "failed"
+            ? { kind: "unpassed", failed: true, at: "2026-12-01T11:05:00.000Z" }
+            : { kind: "birth" },
+        )
+      : previewVersion(change.number, accepted.title, accepted.number, accepted.acceptedAt);
+  return {
+    review: review(rows, asks),
+    track: {
+      ...trackOf({
+        preview,
+        line: lineOf({ stage: true, work: [bead(change.number, change.title)] }),
+      }),
+      previewRead: { mateName, changes: [change] },
+      onStop: () => Promise.resolve(),
+    },
+  };
+}
+
+const STAGE_MERGE = {
+  kind: "code",
+  mateProjectId: MINE,
+  repository: "web",
+  number: 58,
+  title: trackPreviewBuilds.building.title,
+  mergeCommitSha: "b".repeat(40),
+} as const;
+const STAGE_DEPLOY = {
+  id: "stage-pick-up",
+  kind: "deploy",
+  service: "web",
+  sha: null,
+  ref: STAGE_MERGE.mergeCommitSha,
+  state: "building",
+  cause: "merge",
+  reason: null,
+  appVersionId: null,
+  processId: null,
+  requestedBy: null,
+  at: "2026-12-01T10:52:00.000Z",
+  endedAt: null,
+  supersededBy: null,
+} as const satisfies HqNavigationJob;
+
+function stageBuildTrack(job: HqNavigationJob) {
+  return {
+    review: review([]),
+    track: trackOf({
+      changes: [merged({ kind: "merged" })],
+      stageDeploys: { merged: [STAGE_MERGE], jobs: [job] },
+      line: lineOf({ stage: true, toProduction: [bead(STAGE_MERGE.number, STAGE_MERGE.title)] }),
+    }),
+  };
+}
+
 export const WORK_TRACK_STATES = {
   nothing: {
     review: review([]),
@@ -232,13 +304,26 @@ export const WORK_TRACK_STATES = {
       line: lineOf({ stage: true, work: [bead(7, "Colours", "waits")] }),
     }),
   },
-  previewFailed: {
-    review: review(ONE_DRAFT, "1 draft waits for you"),
-    track: trackOf({
-      preview: trackPreview({ kind: "unpassed", failed: true, at: "2026-12-01T11:05:00.000Z" }),
-      line: lineOf({ stage: true }),
-    }),
+  previewBuilding: previewBuildTrack(trackPreviewBuilds.building),
+  previewBuildingReader: previewBuildTrack(trackPreviewBuilds.watching),
+  previewWaiting: previewBuildTrack(trackPreviewBuilds.waiting),
+  previewRebuilding: previewBuildTrack(trackPreviewBuilds.rebuilding),
+  previewFailed: previewBuildTrack(trackPreviewBuilds.failed),
+  previewFailedReview: previewBuildTrack(
+    { ...trackPreviewBuilds.failed, asks: true },
+    "1 draft waits for you",
+  ),
+  previewFailedRelease: {
+    ...previewBuildTrack(trackPreviewBuilds.failed),
+    release: { waiting: 2, atLeast: false },
   },
+  stageDeploying: stageBuildTrack(STAGE_DEPLOY),
+  stageWaiting: stageBuildTrack({ ...STAGE_DEPLOY, state: "queued" }),
+  stageFailed: stageBuildTrack({
+    ...STAGE_DEPLOY,
+    state: "failed",
+    reason: "The Stage key expired",
+  }),
   quietWithHistory: {
     review: review(ONE_DRAFT.map((row) => ({ ...row, asks: false, button: "View" }))),
     track: trackOf({
@@ -337,5 +422,9 @@ export const WORK_TRACK_STATES = {
   },
 } satisfies Record<
   string,
-  { readonly review: ReturnType<typeof review>; readonly track: MateWorkTrack }
+  {
+    readonly review: ReturnType<typeof review>;
+    readonly track: MateWorkTrack;
+    readonly release?: ReleaseWaiting;
+  }
 >;
