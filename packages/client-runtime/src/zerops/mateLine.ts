@@ -18,6 +18,7 @@ const urgency = [
     (item) => item.standing?.change?.kind === "newer-work" && item.standing.draft?.kind === "ready",
   ],
   ["accepting", ({ standing }) => standing?.draft?.kind === "accepting"],
+  ["rebuilding", ({ standing }) => standing?.change?.kind === "rebuilding"],
   ["merging", ({ standing }) => standing?.change?.kind === "merging"],
 ] as const satisfies ReadonlyArray<readonly [string, (change: MateStanding) => boolean]>;
 
@@ -152,6 +153,7 @@ export function mateLineWords(standing: MateLineStanding, person?: string): stri
     case "newer-work":
       return "Has newer work";
     case "accepting":
+    case "rebuilding":
       return "On its way to the Preview";
     case "merging":
       return "Merging";

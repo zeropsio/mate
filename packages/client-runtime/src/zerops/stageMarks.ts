@@ -14,8 +14,18 @@
  * @module stageMarks
  */
 
+import type { HqChange } from "@t3tools/shared/hqChanges";
+
+import type { BuildState } from "./buildWords.ts";
 import type { EnvironmentServiceState } from "./groupRows.ts";
-import { jobFailed, jobInFlight } from "./hq/environments.ts";
+import {
+  jobFailed,
+  jobInFlight,
+  jobsByService,
+  type HqDeliveryEnvironment,
+  type HqJob,
+} from "./hq/environments.ts";
+import type { FlowPullRequest } from "./projectFlow.ts";
 import { isWholeSha, resolveCommit } from "./versionName.ts";
 
 /** One commit `main` has and a stop does not run, in the words it was merged under. */
@@ -43,6 +53,60 @@ function sameSha(left: string | undefined, right: string | undefined): boolean {
     isWholeSha(left) &&
     left.toLowerCase() === right.toLowerCase()
   );
+}
+
+export type ChangeStageState = Exclude<BuildState, { readonly kind: "stopped" }> & {
+  readonly job: HqJob;
+};
+
+const stagePriority = { live: 0, waiting: 1, building: 2, failed: 3 } as const;
+
+function stageJobState(job: HqJob, part: string): ChangeStageState | undefined {
+  const step = { part, phase: "build" } as const;
+  switch (job.state) {
+    case "queued":
+      return { kind: "waiting", reason: { kind: "queued" }, job };
+    case "submitting":
+    case "building":
+      return { kind: "building", step, job };
+    case "live":
+      return { kind: "live", job };
+    case "failed":
+    case "refused":
+      return { kind: "failed", step, reason: job.reason, job };
+    case "skipped":
+    case "superseded":
+    case "unresolved":
+      return undefined;
+  }
+}
+
+/** The newest matching deploy per stage service supplies the change's standing there. */
+export function changeOnStage(
+  change: Pick<HqChange, "mergedSha"> | Pick<FlowPullRequest, "mergeCommitSha">,
+  environments: ReadonlyArray<Pick<HqDeliveryEnvironment, "tier" | "jobs">> | undefined,
+): ChangeStageState | undefined {
+  const sha = "mergedSha" in change ? (change.mergedSha ?? undefined) : change.mergeCommitSha;
+  if (sha === undefined || environments === undefined) return undefined;
+  let standing: ChangeStageState | undefined;
+  for (const environment of environments) {
+    if (environment.tier !== "stage") continue;
+    const jobs = environment.jobs.filter(
+      (job): job is HqJob =>
+        job.kind === "deploy" &&
+        (sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha)),
+    );
+    for (const [part, { latest }] of jobsByService({ jobs })) {
+      const state = stageJobState(latest, part);
+      if (
+        state !== undefined &&
+        (standing === undefined || stagePriority[state.kind] > stagePriority[standing.kind])
+      ) {
+        standing = state;
+      }
+    }
+  }
+  return standing;
 }
 
 /**

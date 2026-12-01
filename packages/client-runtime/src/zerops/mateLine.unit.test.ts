@@ -9,6 +9,13 @@ import {
 } from "./standingLiterals.ts";
 import { mateStandingRows } from "./mateNextStep.ts";
 
+// witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.change?.kind === "rebuilding" → standing?.change?.kind === "rebuild-failed"
+it("ZV418: A change that is being rebuilt keeps a progress line in its Mate's menu", () => {
+  const answer = mostUrgentStanding([standing.rebuilding]);
+  expect(answer).toMatchObject({ key: "rebuilding", count: 1, asks: false });
+  expect(mateLineWords(answer!)).toBe("On its way to the Preview");
+});
+
 // witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.draft?.kind === "failed" → standing?.draft?.kind === "working"
 it("ZV288: A failed draft takes the Mate line before a ready draft", () => {
   const answer = { key: "failed", count: 1 };

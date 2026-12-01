@@ -1,4 +1,10 @@
-import type { ChangeLink, HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
+import type {
+  ChangeLink,
+  ChangeRevisionPin,
+  HqChange,
+  HqChangePress,
+  StopBuildPin,
+} from "@t3tools/shared/hqChanges";
 import { changeReference } from "./baseNote.ts";
 import type { ChangeReviewLook } from "./draftLook.ts";
 
@@ -7,11 +13,27 @@ import type { ChangeBasePress, ChangeBaseRepair } from "./standingTable.ts";
 
 export const askMateLabel = (mateName: string) => `Ask ${mateName} to merge main into it` as const;
 
+export const rebuildPreviewWords = {
+  label: "Try on today's main",
+  sentence: "Builds this version again on today's main. Merge does not need it.",
+} as const;
+
 export function askToMergeWords<Name extends string>(name: Name) {
   return {
     label: `Ask ${name} to merge` as const,
     consequence: `Puts it in ${name}'s For you.`,
   };
+}
+
+/** Stop names the accepted version for a Rebuild and the described revision for other builds. */
+export function stopPreviewBuildPin(
+  build: HqChange["previewBuild"],
+  described: ChangeRevisionPin | undefined,
+): StopBuildPin | undefined {
+  if (build === undefined) return undefined;
+  const rebuilt = build.version === undefined ? undefined : { expectedVersion: build.version };
+  const pin = build.origin === "rebuild" ? rebuilt : described;
+  return pin === undefined ? undefined : { buildId: build.id, ...pin };
 }
 
 /** Pin each offered write to the Draft, Accepted version or setup head on screen. */
@@ -51,17 +73,8 @@ function reviewWrite(
     case "try-again":
       return { kind: "resume-draft-rule" as const };
     case "stop": {
-      const build = change.previewBuild;
-      // A Rebuild keeps its own version while newer work is on screen.
-      const rebuilt = build?.version === undefined ? undefined : { expectedVersion: build.version };
-      const pin = build?.origin === "rebuild" ? rebuilt : described;
-      return build === undefined || pin === undefined
-        ? undefined
-        : {
-            kind: "stop-preview-build" as const,
-            buildId: build.id,
-            ...pin,
-          };
+      const pin = stopPreviewBuildPin(change.previewBuild, described);
+      return pin === undefined ? undefined : { kind: "stop-preview-build" as const, ...pin };
     }
     case "rebuild":
       return version === undefined ? undefined : { kind: "rebuild-version" as const, ...version };

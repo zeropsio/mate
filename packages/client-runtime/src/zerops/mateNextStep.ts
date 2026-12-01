@@ -23,8 +23,14 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { buildProgress } from "./buildProgress.ts";
 import { blockingHolds, changeReference } from "./baseNote.ts";
+import { BUILD_PHASE_WORDS, buildWords, type BuildState } from "./buildWords.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
-import { askMateLabel, askToMergeWords } from "./changeAct.ts";
+import {
+  askMateLabel,
+  askToMergeWords,
+  rebuildPreviewWords,
+  stopPreviewBuildPin,
+} from "./changeAct.ts";
 import { waitingHead, type WaitingHead } from "./waitingHead.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
@@ -201,12 +207,14 @@ export function previewStageHolder(next: HqChangeNext | null | undefined, repo: 
   return on.repo === repo ? `#${on.number}` : `${on.repo} #${on.number}`;
 }
 
+const canRebuild = `can ${rebuildPreviewWords.label.toLowerCase()}`;
+
 const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>> = {
   accept: ["accepts next", "accept next"],
   review: ["reviews next", "review next"],
   "try-again": ["can let it try again", "can let it try again"],
   "ask-mate": ["can ask its Mate to merge main", "can ask its Mate to merge main"],
-  rebuild: ["can rebuild the Preview", "can rebuild the Preview"],
+  rebuild: [canRebuild, canRebuild],
   merge: ["can merge it", "can merge it"],
   describe: ["describes it next", "describe it next"],
   "merge-main": ["merges main into it", "merge main into it"],
@@ -225,7 +233,7 @@ export function readerMoveWords(move: ReaderMove, mateName: string, merger = "a 
     case "stop":
       return "Stop";
     case "rebuild":
-      return "Rebuild Preview";
+      return rebuildPreviewWords.label;
     case "merge":
       return "Merge";
     case "ask":
@@ -325,6 +333,7 @@ export function changeLineTone(row: StandingRow | undefined): ServiceStatusToneI
   if (phrase.startsWith("merged-")) return "ok";
   if (
     phrase.startsWith("accepting-") ||
+    phrase === "rebuilding" ||
     phrase.startsWith("merging-") ||
     phrase === "sending-pending"
   )
@@ -419,15 +428,15 @@ export function mateStandingRows(
     const asks = row.tone === "asks";
     const github = change.pullRequest;
     const link = github !== undefined && isBrowsableUrl(github.url) ? github : undefined;
+    const revision = change.revision;
     const stop =
-      presses.includes("stop") &&
-      change.previewBuild?.origin === "accept" &&
-      change.revision?.head != null
-        ? {
-            buildId: change.previewBuild.id,
-            expectedHead: change.revision.head,
-            expectedText: change.revision.text,
-          }
+      presses.includes("stop") && change.previewBuild?.origin !== "work"
+        ? stopPreviewBuildPin(
+            change.previewBuild,
+            revision?.head == null
+              ? undefined
+              : { expectedHead: revision.head, expectedText: revision.text },
+          )
         : undefined;
     const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
     const readerWords = changeStandingWords(change, row, reader);
@@ -460,11 +469,7 @@ export function mateStandingRows(
       facts: typeof given === "string" && given.toLowerCase() === state?.toLowerCase() ? "" : given,
       tone: inked === "attention" ? "attention" : inked === "busy" ? "busy" : "quiet",
       asks,
-      busy:
-        crewmates !== undefined ||
-        phraseKey.startsWith("accepting-") ||
-        phraseKey.startsWith("sending-") ||
-        phraseKey.startsWith("merging-"),
+      busy: crewmates !== undefined || inked === "busy" || phraseKey.startsWith("sending-"),
       button: standingButton(row, words),
       ...(link === undefined ? {} : { github: link }),
       ...(stop === undefined ? {} : { stop }),
@@ -643,16 +648,19 @@ export function mateStandingStrip(
           : offeredButton === "Not now" && lead.waitingVersion === undefined
             ? lead.button
             : (offeredButton ?? lead.button);
+    const status = lead.phraseKey === "rebuilding" ? [lead.words.title] : [lead.title, lead.state];
     return {
-      title: [heading.asks ? heading.words : undefined, lead.title, lead.state]
+      title: [heading.asks ? heading.words : undefined, ...status]
         .filter((said) => said !== undefined)
         .join(" · "),
       heading: heading.asks ? heading : undefined,
       facts,
       button: askMate === undefined ? resolvedButton : "Review",
       consequence:
-        resolvedButton === "Stop"
-          ? STOP_PREVIEW_WORDS
+        resolvedButton === "Stop" && lead.stop !== undefined
+          ? "expectedVersion" in lead.stop
+            ? `Stops putting it on the Preview. The Preview keeps version ${lead.stop.expectedVersion}.`
+            : STOP_PREVIEW_WORDS
           : resolvedButton === askToMerge?.label
             ? askToMerge?.consequence
             : undefined,
@@ -680,14 +688,31 @@ export function mateStandingStrip(
   };
 }
 
-const phaseWords = { build: "Build", deploy: "Deploy", health: "Health check" } as const;
-
 function buildFailure(change: Pick<ChangeStandingFacts, "previewBuild">): string {
   const part = change.previewBuild?.parts?.find((result) => result.outcome === "failed");
   if (part === undefined) return "";
   return part.phase === undefined
     ? part.part
-    : `${part.part} · ${phaseWords[part.phase].toLowerCase()} failed`;
+    : `${part.part} · ${BUILD_PHASE_WORDS[part.phase].toLowerCase()} failed`;
+}
+
+function rebuildingState(change: ChangeStandingFacts, reader: StandingReader): BuildState {
+  const build = change.previewBuild;
+  if (build?.retryAt !== undefined)
+    return {
+      kind: "waiting",
+      reason: { kind: "retry", mate: reader.mateName, at: reader.clock(build.retryAt) },
+    };
+  if (build?.wait === "offline")
+    return { kind: "waiting", reason: { kind: "offline", mate: reader.mateName } };
+  if (build?.wait === "stage")
+    return {
+      kind: "waiting",
+      reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
+    };
+  if (build?.state !== "building") return { kind: "waiting", reason: { kind: "queued" } };
+  const step = buildProgress(build.steps).find((step) => step.state === "started");
+  return step === undefined ? { kind: "building" } : { kind: "building", step };
 }
 
 export function standingWords(
@@ -805,9 +830,12 @@ export function standingWords(
       const active = buildProgress(change.previewBuild?.steps).find(
         (step) => step.state === "started",
       );
-      const detail = active === undefined ? "" : `${active.part} · ${phaseWords[active.phase]}`;
+      const detail =
+        active === undefined ? "" : `${active.part} · ${BUILD_PHASE_WORDS[active.phase]}`;
       const facts =
-        active === undefined ? "" : `${active.part} · ${phaseWords[active.phase].toLowerCase()}`;
+        active === undefined
+          ? ""
+          : `${active.part} · ${BUILD_PHASE_WORDS[active.phase].toLowerCase()}`;
       return { ...accepting, detail, facts, button: "Stop" };
     }
     case "accepting-waiting-offline":
@@ -827,6 +855,15 @@ export function standingWords(
         facts,
         button: "Stop",
       };
+    }
+    case "rebuilding": {
+      const { title, detail, verb } = buildWords({
+        place: "preview",
+        origin: "rebuild",
+        title: change.acceptedVersion?.title ?? changeTitle,
+        state: rebuildingState(change, reader),
+      });
+      return { title, detail, button: verb === "Stop" && presses.includes("stop") ? verb : "View" };
     }
     case "accepting-unavailable": {
       const standing = change.standing?.draft;

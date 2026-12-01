@@ -7,6 +7,8 @@ import {
   composerStartQuestion,
   standingFixture,
 } from "./__fixtures__/mateStanding.ts";
+import { buildWords } from "./buildWords.ts";
+import { rebuildPreviewWords } from "./changeAct.ts";
 import {
   changeNextWords,
   changeStandingLine,
@@ -16,11 +18,13 @@ import {
   mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
+  readerMoveWords,
 } from "./mateNextStep.ts";
 import {
   navigationStandingLiteral,
   navigationStandingLiterals,
   mateWorkLiterals,
+  rebuildingPreviewLiteral,
   standingLiterals,
   taskStandingLiterals,
 } from "./standingLiterals.ts";
@@ -66,6 +70,57 @@ it("ZV411: The strip offers Stop for the pinned Preview build and falls back to 
   const view = standingFixture({ ...scenario, changes: [unpinned] }).strip;
   expect(view?.button).toBe("View");
   expect(view?.consequence).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | phrase === "rebuilding" || → phrase === "accepting-building" ||
+it("ZV416: A Rebuild keeps the accepted change busy and gives Stop only with HQ's offer and the build's version pin", () => {
+  const building = rebuildingPreviewLiteral;
+  const { previewBuild } = building;
+  const preview = {
+    place: "preview",
+    origin: "rebuild",
+    title: building.acceptedVersion.title,
+  } as const;
+  const rows = mateStandingRows([building], reader, "strip");
+  const { title, detail } = buildWords({
+    ...preview,
+    state: { kind: "building", step: previewBuild.steps[0] },
+  });
+  expect(rows[0]).toMatchObject({
+    phraseKey: "rebuilding",
+    kind: "change",
+    tone: "busy",
+    busy: true,
+    words: { title, detail, button: "Stop" },
+  });
+  expect(mateStandingStrip(rows, reader.mateName)).toMatchObject({
+    title,
+    button: "Stop",
+    lead: { stop: { buildId: previewBuild.id, expectedVersion: previewBuild.version } },
+  });
+
+  const retry = {
+    ...building,
+    may: ["review"] as const,
+    previewBuild: { ...previewBuild, retryAt: "2026-11-28T08:21:00Z" },
+  };
+  const retryRows = mateStandingRows([retry], reader, "strip");
+  expect(retryRows[0]?.stop).toBeUndefined();
+  expect(mateStandingStrip(retryRows, reader.mateName)).toMatchObject({ button: "View" });
+  const waiting = buildWords({
+    ...preview,
+    state: { kind: "waiting", reason: { kind: "retry", mate: reader.mateName, at: "08:21" } },
+  });
+  expect(retryRows[0]?.words).toMatchObject({ title: waiting.title, detail: waiting.detail });
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return rebuildPreviewWords.label; → return rebuildPreviewWords.sentence;
+it("ZV417: A Rebuild has the same press name and consequence wherever a reader is offered it", () => {
+  expect(readerMoveWords("rebuild", reader.mateName)).toBe("Try on today's main");
+  expect(rebuildPreviewWords).toEqual({
+    label: "Try on today's main",
+    sentence: "Builds this version again on today's main. Merge does not need it.",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `ready to merge${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `ready to merge${acceptedSuffix}` : accepted + taskWords;

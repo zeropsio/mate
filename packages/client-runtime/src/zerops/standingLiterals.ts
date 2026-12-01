@@ -229,11 +229,7 @@ export const standingLiterals = {
     acceptedVersion: noticeVersionByRule,
   },
 
-  rebuilding: {
-    standing: { draft: null, change: null },
-    may: ["review", "stop", "drop"],
-    asks: false,
-  },
+  rebuilding: change({ kind: "rebuilding" }, ["review", "stop", "drop"], false),
   unknownDraft: draft({ kind: "unknown" }, [], false),
   unknownChange: change({ kind: "unknown" }, [], false),
   question: { standing: { kind: "question" }, may: [], asks: true },
@@ -496,6 +492,16 @@ const sitesRebuild = {
   ],
   parts: [{ part: "web", stage: "web", setup: "dev", outcome: "ok" }],
 } satisfies NonNullable<HqChange["previewBuild"]>;
+
+export const rebuildingPreviewLiteral = {
+  ...sitesChange,
+  ...standingLiterals.rebuilding,
+  previewBuild: {
+    ...sitesRebuild,
+    state: "building",
+    steps: [{ part: "web", phase: "build", state: "started" }],
+  },
+} as const satisfies HqNavigationChange;
 
 const sitesNextVersion = { ...sitesVersion, version: 4 } as const;
 const sitesNextChange = {
@@ -1266,7 +1272,10 @@ export const overviewStandingLiterals = {
   ],
   newerWork: [newerWork],
   newerWorkColleague: [{ ...newerWork, ...newerDraftReader }],
-  rebuilding: [{ ...colours, ...standingLiterals.rebuilding }],
+  // The Board also reads the accepted version from HQs that still send no Rebuild standing.
+  rebuilding: [
+    { ...colours, ...standingLiterals.rebuilding, standing: { draft: null, change: null } },
+  ],
   stuckBranches: [
     { ...colours, ...standingLiterals.sendingDiverged },
     { ...layout, ...standingLiterals.baseDropped },

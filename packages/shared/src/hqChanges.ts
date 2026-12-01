@@ -377,6 +377,7 @@ export const HqAcceptedChangeStanding = Schema.Union([
     reason: Schema.Literals(["pending", "behind", "diverged"]),
   }),
   Schema.Struct({ kind: Schema.Literal("conflict"), notice: Notice }),
+  Schema.Struct({ kind: Schema.Literal("rebuilding") }),
   Schema.Struct({ kind: Schema.Literal("rebuild-failed"), notice: Notice }),
   Schema.Struct({ kind: Schema.Literals(["base-dropped", "base-first", "newer-work"]) }),
   Schema.Struct({

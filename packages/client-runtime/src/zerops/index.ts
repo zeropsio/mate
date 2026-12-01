@@ -329,7 +329,22 @@ export {
   type ListedStop,
   type StopComing,
 } from "./stopComing.ts";
-export { stageMarks, stageRead, stageStandings } from "./stageMarks.ts";
+export {
+  changeOnStage,
+  stageMarks,
+  stageRead,
+  stageStandings,
+  type ChangeStageState,
+} from "./stageMarks.ts";
+export {
+  BUILD_PHASE_WORDS,
+  buildStepWords,
+  buildWords,
+  type BuildState,
+  type BuildStep,
+  type BuildWait,
+  type BuildWordsInput,
+} from "./buildWords.ts";
 export {
   cannotTellWhatRuns,
   changesCountWords,
@@ -431,6 +446,7 @@ export {
   baseRepairWords,
   changeReviewActions,
   changeReviewReceipt,
+  rebuildPreviewWords,
   reviewChangeVersion,
   type ReviewAction,
 } from "./changeAct.ts";

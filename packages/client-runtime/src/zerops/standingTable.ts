@@ -132,6 +132,7 @@ function itemPhrase(standing: ItemStanding, build: PreviewBuildEvidence | undefi
     case "working":
     case "failed":
     case "rule-stopped":
+    case "rebuilding":
     case "conflict":
     case "base-dropped":
     case "base-first":

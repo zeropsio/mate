@@ -1,5 +1,11 @@
-next: ZV413
+next: ZV419
 
+- ZV413 — Build sentences name the place, carry its progress or reason and give its next action
+- ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
+- ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
+- ZV416 — A Rebuild keeps the accepted change busy and gives Stop only with HQ's offer and the build's version pin
+- ZV417 — A Rebuild has the same press name and consequence wherever a reader is offered it
+- ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's

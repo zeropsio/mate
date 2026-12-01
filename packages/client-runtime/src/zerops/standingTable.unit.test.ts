@@ -106,7 +106,7 @@ const phrases = {
   mergeableWithChecks: "mergeable",
   mergeableWithRule: "mergeable",
 
-  rebuilding: null,
+  rebuilding: "rebuilding",
   unknownDraft: "unknown",
   unknownChange: "unknown",
   question: "question",
@@ -127,7 +127,6 @@ const withoutTone = new Set<LiteralName>([
   "mergedAsPartOf",
   "droppedInMate",
   "droppedOnGitHub",
-  "rebuilding",
   "unknownDraft",
   "unknownChange",
   "previewUnknown",
