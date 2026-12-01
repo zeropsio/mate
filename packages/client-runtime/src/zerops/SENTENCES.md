@@ -353,7 +353,10 @@ next: ZV426
 - ZV419 — Application addresses list Production, Stage, each Preview and each running Draft in that order with the version evidence for each address.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
 - ZV421 — Stage contributes an application address only when it has a public web address.
-- ZV422 — Opening Versions without a hostname opens the first offered address in bar order.
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV+1 — Opening Versions from the side panel opens only the offered address shown there.
+- ZV+2 — Opening Versions in a conversation prefers its Draft, its working copy, then its Mate's Preview before the application default.
+- ZV+3 — Opening Versions for an application prefers offered Stage, then Production, then the first offered address in bar order.
+- ZV+4 — Opening Versions selects no address when nothing is offered.
