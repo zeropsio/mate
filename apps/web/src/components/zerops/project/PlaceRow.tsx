@@ -95,21 +95,30 @@ export function PlaceRow({
           )}
         </span>
       </div>
-      {/* On a phone its state, addresses and presses take a line of their own under the name. */}
+      {/* On a phone its presses stay on the name's line; its state and addresses wrap under it. */}
       <div
         className={cn(
-          "flex min-w-0 flex-1 gap-4 max-sm:order-last max-sm:basis-full max-sm:flex-wrap max-sm:gap-y-1",
+          "flex min-w-0 flex-1 gap-4 max-sm:contents",
           top ? "items-start" : "items-center",
         )}
       >
         {status === undefined ? null : (
-          <span className={cn("flex w-50 shrink-0 items-center max-sm:w-auto", top && "h-8")}>
+          <span
+            className={cn(
+              "flex w-50 shrink-0 items-center max-sm:order-last max-sm:w-full",
+              top && "h-8",
+            )}
+          >
             <StatusView status={status} />
           </span>
         )}
-        <span className="min-w-0 flex-1">{address}</span>
+        {address === undefined || address === null ? null : (
+          <span className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full">{address}</span>
+        )}
         {actions === undefined || actions === null ? null : (
-          <span className={cn("relative z-10 flex shrink-0 items-center gap-1", top && "h-8")}>
+          <span
+            className={cn("relative z-10 ms-auto flex shrink-0 items-center gap-1", top && "h-8")}
+          >
             {actions}
           </span>
         )}
