@@ -335,6 +335,11 @@ export type ZeropsReadResult =
       readonly rows: ReadonlyArray<ZeropsDiscoverRow>;
     };
 
+/** A stand-up zcp stopped before it touched anything: its error answer's code. */
+export interface ZeropsStandupStop {
+  readonly code: string;
+}
+
 /** zcp's failure details for identifying and describing a refused hand-over. */
 export interface ChangeRefusal {
   readonly class?: string | undefined;
@@ -388,6 +393,12 @@ export interface ZeropsOperation {
   readonly callIds: ReadonlyArray<string>;
   /** `standup` only: its call's progress as its Mate relays it; absent from an older Mate. */
   readonly standUpProgress?: StandUpProgress;
+  /**
+   * `standup` only: zcp stopped it before it touched anything (its error answer, zcp's
+   * `standupStop`), by zcp's code — `PREREQUISITE_MISSING` where something it needs is not there
+   * yet. Nothing ran, so nothing broke for its Mate to fix.
+   */
+  readonly standupStop?: ZeropsStandupStop;
   readonly target?: { readonly hostname: string };
   /** `deploy` only: a `zerops_deploy_batch` — one step per target, no single service to observe or name. */
   readonly batch?: true;

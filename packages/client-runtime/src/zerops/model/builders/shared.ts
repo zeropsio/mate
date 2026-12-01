@@ -67,6 +67,8 @@ export interface BuiltCardFields {
   readonly devServer?: ZeropsOperation["devServer"];
   /** `devServer` only: what zcp holds the service in place for, as its call said. */
   readonly standIn?: { readonly for: string };
+  /** `standup` only: zcp stopped it before it touched anything. */
+  readonly standupStop?: ZeropsOperation["standupStop"];
   /** `deploy` with the git-push strategy only: the pull request the branch lands through. */
   readonly pullRequest?: ZeropsOperationPullRequest;
   readonly resultStatus?: string;
