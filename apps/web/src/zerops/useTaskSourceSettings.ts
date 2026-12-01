@@ -33,7 +33,7 @@ import { randomUUID } from "../lib/utils";
 import { useOfficialHq } from "./accountHq";
 import { useHqDetailTarget } from "./useHqDetailTarget";
 import { onAccountLifetimeClose } from "./accountLifetime";
-import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
+import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
 
 const hosts = new WeakMap<
   AccountStore,
@@ -116,11 +116,11 @@ export function useAppTaskSource<F extends AppSetting>(
   family: F,
   appId: string | null,
 ): TaskSourceControls<F> {
-  const { host, store, key } = useAppHost(appId);
-  const read = useAtomValue(
-    store === null || key === null
-      ? UNREAD
-      : store.data.project(taskSourceSetting, { family, orgId: key.orgId, appId: key.appId }),
+  const { host, key } = useAppHost(appId);
+  const read = useProjection(
+    taskSourceSetting,
+    key === null ? null : { family, ...key },
+    UNREAD,
   ) as TaskSourceSettingValue<F>;
   useLayoutEffect(() => {
     if (host === null || key === null) return;
