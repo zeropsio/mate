@@ -147,11 +147,11 @@ function MatePreviews({
               {lines.map((line) => (
                 // Each line as tall as the row's first, so several grow down from the top.
                 <span className="group/line flex h-8 min-w-0 items-center gap-2" key={line.key}>
-                  <span className="shrink-0 text-caption text-muted-foreground">
+                  <span className="shrink-0 text-line text-muted-foreground">
                     <RealName>{line.label}</RealName>
                   </span>
                   {line.url === undefined ? (
-                    <span className="truncate text-caption text-muted-foreground" title={line.why}>
+                    <span className="truncate text-line text-muted-foreground" title={line.why}>
                       {line.why?.replace(/\.$/u, "")}
                     </span>
                   ) : (
@@ -161,12 +161,12 @@ function MatePreviews({
                     <span className="ms-2 flex shrink-0 items-center">
                       {line.status.busy === true ? (
                         // A build under way wears the Sites list's mark for it.
-                        <span className="inline-flex items-center gap-1.5 text-caption text-foreground">
+                        <span className="inline-flex items-center gap-1.5 text-line text-foreground">
                           <StepGlyph state="running" />
                           {line.status.text}
                         </span>
                       ) : (
-                        <StatusView className="text-caption" status={line.status} />
+                        <StatusView className="text-line" status={line.status} />
                       )}
                     </span>
                   )}
@@ -267,7 +267,7 @@ function PreviewAddress({ url }: { readonly url: string }) {
   return (
     <span className="flex min-w-0 items-center gap-0.5">
       <AddressLink
-        className="text-caption text-secondary-label [&>svg]:opacity-0 [&>svg]:transition-opacity group-hover/line:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 pointer-coarse:[&>svg]:opacity-100"
+        className="text-line text-secondary-label [&>svg]:opacity-0 [&>svg]:transition-opacity group-hover/line:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 pointer-coarse:[&>svg]:opacity-100"
         url={url}
       />
       <Button

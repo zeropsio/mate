@@ -74,7 +74,8 @@ function TallCard({
       </span>
       <span className="flex w-full min-w-0 flex-col items-center gap-2 pt-2">
         <span className="max-w-full truncate text-typed font-medium text-foreground">{title}</span>
-        <span className="flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5">
+        {/* Two lines' room whatever it says, cut past them: every card stands as tall as the next. */}
+        <span className="flex h-10 max-w-full flex-wrap items-baseline justify-center gap-x-1.5 overflow-hidden">
           {children}
         </span>
       </span>
@@ -143,7 +144,7 @@ function changesWaitLine(count: number): string {
  * does not already say so); `standing` (its change's standing as HQ words it: then its one line,
  * `person` naming whom it waits for); `spent` (an automated Mate's spend this month, held whole at
  * its line's end); `actions` (a verb its container needs, never an answer).
- * Its words wrap to two lines at most; cards in a row stand as tall as the tallest.
+ * Its words keep two lines' room and are cut past them, so every card is as tall as the next.
  */
 export function MateCard({
   name,
