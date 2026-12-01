@@ -1,4 +1,4 @@
-next: ZV470
+next: ZV472
 
 - ZV413 — Build sentences name the place, carry its progress or reason and give its next action
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
@@ -386,4 +386,5 @@ next: ZV470
 - ZV467 — Open uses the current conversation's panel when it can show the address. Elsewhere it opens that host in the Mate bar window.
 - ZV468 — The arrow opens the address directly in a new tab, including from a conversation.
 - ZV469 — An absent or unsupported URL offers no address destination.
-- ZV+1 — A Draft route to a running classic dev port is offered even without the same published host.
+- ZV470 — A Draft route to a running classic dev port is offered even without the same published host.
+- ZV471 — A held Draft's published address remains offered while its dev server is still reported as starting.

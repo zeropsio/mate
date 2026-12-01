@@ -11,7 +11,7 @@ import {
 } from "./appAddresses.ts";
 import { draftAddress } from "./draftAddress.ts";
 import type { AddressVersion } from "./mateAddresses.ts";
-import { standingLiterals } from "./standingLiterals.ts";
+import { sitesCopyLiterals, sitesDraftLiterals, standingLiterals } from "./standingLiterals.ts";
 
 const emptyInput: AppAddressesInput = {
   places: [],
@@ -165,7 +165,7 @@ it("ZV461: A dev address with a known nonserving or absent listener is empty.", 
   for (const devServers of [
     [],
     [{ ...webServer, url: undefined }],
-    ...["starting", "stopped", "crashed"].map((status) => [
+    ...["stopped", "crashed"].map((status) => [
       { ...webServer, status },
       { ...webServer, url: "https://dev.sprig.example.other.test" },
       { ...webServer, port: 4000, url: undefined },
@@ -197,7 +197,7 @@ it("ZV462: A dev address is unknown while its listener or serving status is unre
 });
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | ? server.port === routePort → ? server.port === routePort && server.url !== undefined
-it("ZV+1: A Draft route to a running classic dev port is offered even without the same published host.", () => {
+it("ZV470: A Draft route to a running classic dev port is offered even without the same published host.", () => {
   const change = {
     appId: "sprig",
     repo: classic.service,
@@ -271,6 +271,54 @@ it("ZV+1: A Draft route to a running classic dev port is offered even without th
       }),
     ).toMatchObject({ kind: "live", href: page });
   }
+});
+
+// witness: packages/client-runtime/src/zerops/addressAnswers.ts | status === "stopped" || status === "crashed" → status === "starting" || status === "stopped" || status === "crashed"
+it("ZV471: A held Draft's published address remains offered while its dev server is still reported as starting.", () => {
+  const { repo } = sitesDraftLiterals;
+  const change = { ...sitesDraftLiterals.change, ...standingLiterals.ready, number: 10 };
+  const host = "webpool-abcd-4002.prg1.zerops.app";
+  const url = `https://${host}`;
+  const readAt = "2026-12-01T20:06:45.361709508Z";
+  const lease = {
+    ...sitesCopyLiterals.running[0]!,
+    alias: "webpool-9",
+    pool: "webpool",
+    unverified: false,
+    devServersReadAt: readAt,
+    devServers: [{ name: "webpool", port: 3999, status: "starting", url, readAt }],
+  };
+  const input = copiesInput({ devServices: [], leases: [lease] });
+  expect(answersOf({ ...pooled, service: lease.alias, host }, input)).toBe("unknown");
+
+  const mates = input.mates.map((mate) => {
+    const { sites } = mateAddressSites({
+      ...mate,
+      routes: [],
+      hostnames: [lease.pool],
+      controlPlane: undefined,
+      pools: [lease.pool],
+      leases: [lease],
+      poolPairs: undefined,
+      repositories: [repo],
+      yourApp: { history: [change], preview: undefined, changes: undefined },
+    });
+    return { ...mate, sites };
+  });
+  const addresses = appAddresses({ ...input, mates });
+  expect(reviewAddresses(addresses, change, { draft: true }).draft).toMatchObject({
+    url,
+    answers: "unknown",
+  });
+  expect(
+    draftAddress({
+      url,
+      groupId: change.appId,
+      addresses,
+      handovers: new Map([[host, [{ change, at: Date.parse(readAt) }]]]),
+      changes: [change],
+    }),
+  ).toMatchObject({ kind: "live", href: url });
 });
 
 const birth = { role: "preview", standing: { kind: "birth" } } as const;

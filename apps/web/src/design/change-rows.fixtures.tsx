@@ -207,7 +207,7 @@ export const contactDraftAddress: AppAddress = {
   kind: "draft",
   place: "draft",
   change: { repo: "web", number: 5 },
-  answers: "serves",
+  answers: "unknown",
   tab: "Draft #5",
   line: ["Draft", "Add a contact page", "#5", "temporary"],
   versionKey: undefined,

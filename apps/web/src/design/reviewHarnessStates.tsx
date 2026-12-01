@@ -882,7 +882,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       kind: "draft",
       mate,
       change: { repo: value.change.repo, number: value.change.number },
-      answers: "serves",
+      answers: id === "B-ready" ? "unknown" : "serves",
       tab: `Draft #${value.change.number}`,
       line: ["Draft", title, `#${value.change.number}`, "temporary"],
       versionKey: undefined,

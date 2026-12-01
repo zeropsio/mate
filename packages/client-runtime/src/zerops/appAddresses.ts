@@ -2,7 +2,7 @@ import type { ZeropsLease, ZeropsMateCopies, ZeropsVersionRun } from "@t3tools/c
 import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
-import { answersOf, offered } from "./addressAnswers.ts";
+import { answersOf, knownNotServing, offered } from "./addressAnswers.ts";
 import { copyAddressesOf, type AddressCrew, type AddressInventory } from "./addressCopies.ts";
 import { runVersionSite } from "./addressRunning.ts";
 import type { ZeropsService } from "./api/service.ts";
@@ -14,7 +14,12 @@ import {
   stageAddressVersion,
   type AddressVersion,
 } from "./mateAddresses.ts";
-import { isBrowsableUrl, mateParts, type MatePartEntry } from "./mateParts.ts";
+import {
+  isBrowsableUrl,
+  mateParts,
+  poolWorkspaceServers,
+  type MatePartEntry,
+} from "./mateParts.ts";
 import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
 import { isPlatformSubdomain, type ZeropsPublicRoute } from "./publicRoutes.ts";
 import { acceptedVersionOfRun } from "./runVersion.ts";
@@ -227,7 +232,12 @@ export function mateAddressSites(mate: MateAddressFacts) {
   const drafts = yourApp?.history?.filter((change) => isMateDraft(change, projectId));
   const leasesByAlias = new Map(mate.leases?.map((lease) => [lease.alias, lease]));
   const sites = new Map<string, MateAddressSite>();
-  const add = (site: MateAddressSite, otherAddresses: MatePartEntry["otherAddresses"]) => {
+  const add = (
+    site: MateAddressSite,
+    otherAddresses: ReadonlyArray<
+      Pick<MatePartEntry["otherAddresses"][number], "url" | "routePort">
+    >,
+  ) => {
     if (sites.has(site.key)) return;
     sites.set(site.key, site);
     for (const { url, routePort } of otherAddresses) {
@@ -238,8 +248,12 @@ export function mateAddressSites(mate: MateAddressFacts) {
   for (const part of parts) {
     for (const { otherAddresses, key, service, url, routePort } of part.dev) {
       const lease = leasesByAlias.get(service);
+      const poolServers =
+        part.pooled && lease !== undefined ? poolWorkspaceServers(lease).servers : undefined;
+      const reported = poolServers?.filter(({ status }) => !knownNotServing(status));
+      const draftUrl = url ?? reported?.[0]?.url;
       const draft =
-        url === undefined
+        draftUrl === undefined
           ? undefined
           : draftAtAddress({
               drafts,
@@ -257,7 +271,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
           : {
               key,
               service,
-              url,
+              url: draftUrl,
               routePort,
               kind: "draft",
               change: draft,
@@ -265,7 +279,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
               unsaved:
                 unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
             },
-        otherAddresses,
+        reported?.filter((server) => server.url !== draftUrl) ?? otherAddresses,
       );
     }
     const stage = part.preview;

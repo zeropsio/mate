@@ -187,6 +187,25 @@ const withoutSuffix = (hostname: string, suffix: string) =>
     ? hostname.slice(0, -suffix.length)
     : hostname;
 
+/** Published URLs on a held, verified workspace. */
+export function poolWorkspaceServers(
+  lease: Pick<ZeropsLease, "state" | "unverified" | "devServers">,
+):
+  | {
+      readonly servers: ReadonlyArray<ZeropsDevServer & { readonly url: string }>;
+      readonly why?: undefined;
+    }
+  | { readonly servers?: undefined; readonly why: string } {
+  if (lease.state === "parked") return { why: "paused" };
+  if (lease.state !== "held") return { why: "not mounted" };
+  if (lease.unverified === true) return { why: "not confirmed by its pool" };
+  const servers = (lease.devServers ?? []).filter(
+    (server): server is ZeropsDevServer & { readonly url: string } =>
+      server.url !== undefined && isBrowsableUrl(server.url),
+  );
+  return { servers };
+}
+
 /**
  * Whether a workspace on a dev pool opens, and where — zcp's rule (spec-workflows §8 DP-13/25/28/34,
  * spec-mate §2.8a.3): only a lease of the newest envelope that is held, verified, and whose server
@@ -198,14 +217,10 @@ export function poolWorkspaceLink(
 ):
   | { readonly url: string; readonly why?: undefined }
   | { readonly url?: undefined; readonly why: string } {
-  if (lease.state === "parked") return { why: "paused" };
-  if (lease.state !== "held") return { why: "not mounted" };
-  if (lease.unverified === true) return { why: "not confirmed by its pool" };
-  const servers = (lease.devServers ?? []).filter(
-    (server) => server.url !== undefined && isBrowsableUrl(server.url),
-  );
+  const { servers, why } = poolWorkspaceServers(lease);
+  if (servers === undefined) return { why };
   const running = servers.find((server) => server.status === "running");
-  if (running?.url !== undefined) return { url: running.url };
+  if (running !== undefined) return { url: running.url };
   const [first] = servers.length > 0 ? servers : (lease.devServers ?? []);
   if (first === undefined) return { why: "no address yet" };
   if (first.status === "starting") return { why: "starting" };

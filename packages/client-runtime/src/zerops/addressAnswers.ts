@@ -2,8 +2,7 @@ import type { AddressPlace, Answers, AppAddress, AppAddressesInput } from "./app
 import { isBrowsableUrl } from "./mateParts.ts";
 import { devServersOf, lifecycleLeases } from "./serviceMap.ts";
 
-const knownNotServing = (status: string) =>
-  status === "starting" || status === "stopped" || status === "crashed";
+export const knownNotServing = (status: string) => status === "stopped" || status === "crashed";
 
 export function answersOf(
   {
