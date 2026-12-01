@@ -16,13 +16,13 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
  * lists its Preview and dev addresses (`mateParts`), including the running copies of open Drafts
  * from the Mate's copy feed (`useMatesLeases`), then its other addresses. A place with nothing
  * deployed is its head alone. Each address is listed once and copies from its row or its link
- * (`c`, ⌘C, or the button an address row's hover shows). An address opens in a Mate's side panel
- * (`openInMatePanel`): a Mate's in its own, a place's in one of its application's Mates' — and, from
- * the arrow its row's hover shows or a new-tab click, in a new tab.
+ * (`c`, ⌘C, or the button an address row's hover shows). Open uses the current conversation's
+ * panel or the Mate bar window. The arrow and new-tab gestures open the address directly.
  *
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
 import {
+  addressOpenTarget,
   versionRunsOf,
   type BuildProgressStep,
   type ZeropsPublicRoute,
@@ -547,19 +547,17 @@ export function SitesPanel({
   const total = sitesLinkCount(sections);
   const shown = filtering ? sitesLinkCount(visible) : total;
   const faces = new Map(mates.map((mate) => [mate.candidate.project.id, mate]));
-  // An address opens in the side panel of a Mate that knows it, as the popover closes: a Mate's in
-  // its own, a place's in one of its application's Mates'. A project with no Mate has no panel.
   const openInPanel = use(OpenInMatePanelContext);
   const placeMates = panelMates.map((mate) => mate.candidate.project.id);
   const previewOf = (
     panels: ReadonlyArray<string>,
     named: (service: string) => string,
   ): Preview | undefined =>
-    openInPanel === null || panels.length === 0
+    openInPanel === null
       ? undefined
       : (service, url) => {
           onClose();
-          openInPanel(panels, named(service), url);
+          openInPanel(groupId, panels, named(service), url);
         };
 
   const scroll = useRef<HTMLDivElement>(null);
@@ -1241,7 +1239,7 @@ function copyOnKey(event: KeyboardEvent<HTMLElement>, onCopy: () => void) {
   onCopy();
 }
 
-/** Opens an address, by its service, in a Mate's side panel. */
+/** Opens an address in the conversation panel or the Mate bar window. */
 type Preview = (service: string, url: string) => void;
 
 /**
@@ -1319,13 +1317,14 @@ function RowButtons({
   readonly done: boolean;
   readonly onCopy: () => void;
 }) {
+  const arrow = addressOpenTarget(href, null, "arrow");
   return (
     <span className="absolute top-1/2 right-2 inline-flex -translate-y-1/2 opacity-0 transition-opacity duration-150 ease-out-strong group-focus-within/link:opacity-100 group-hover/link:opacity-100 group-data-copied/link:opacity-100 pointer-coarse:opacity-100">
-      {inPanel && !done ? (
+      {inPanel && !done && arrow?.kind === "new-tab" ? (
         <Button
           aria-label={`Open ${host} in a new tab`}
           data-zerops-surface="sidebar-project-sites-new-tab"
-          render={<a href={href} rel="noreferrer" target="_blank" />}
+          render={<a href={arrow.url} rel="noreferrer" target="_blank" />}
           size="icon-xs"
           tabIndex={-1}
           variant="ghost-muted"
