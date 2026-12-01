@@ -38,6 +38,7 @@ import {
   standupStepRole,
   type ZeropsOperation,
   type ZeropsOperationPullRequest,
+  type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
 
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
@@ -2333,6 +2334,11 @@ export interface OutcomeNotDone {
   readonly word: string;
   readonly reason: string | null;
   readonly at: string;
+  /**
+   * A stand-up zcp stopped before it touched anything, by zcp's code: nothing ran, so nothing
+   * broke for its Mate to fix, and zcp's words are written for the agent, not the person.
+   */
+  readonly standupStop?: ZeropsStandupStop;
 }
 
 /**
@@ -2998,6 +3004,7 @@ export function deriveOutcome(input: {
         operation.closing?.replace(/\.$/, "") ??
         null,
       at: operation.settledAt ?? operation.anchorAt,
+      ...(operation.standupStop === undefined ? {} : { standupStop: operation.standupStop }),
     }));
 
   const outcome: OutcomeModel = {

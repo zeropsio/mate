@@ -3,7 +3,14 @@ import type { ComponentProps } from "react";
 import { ServiceBrowserScope } from "~/components/ServiceBrowserLink";
 import { TurnReport } from "~/components/chat/TurnReport";
 
-import { draftAddressReport, resolveReportAddress, twoDraftReport } from "./change-rows.fixtures";
+import {
+  brokenReport,
+  draftAddressReport,
+  resolveReportAddress,
+  standupStoppedReport,
+  standupWaitsOnSetupReport,
+  twoDraftReport,
+} from "./change-rows.fixtures";
 import { defineFlow } from "./mount";
 import states from "./turn-report.states";
 
@@ -22,5 +29,11 @@ function Report(props: ComponentProps<typeof TurnReport>) {
 export default defineFlow(states, {
   view: Report,
   frame: "conversation",
-  states: { "two-drafts": twoDraftReport, "draft-address": draftAddressReport },
+  states: {
+    "two-drafts": twoDraftReport,
+    "draft-address": draftAddressReport,
+    "standup-stopped": standupStoppedReport,
+    "standup-setup-change": standupWaitsOnSetupReport,
+    broken: brokenReport,
+  },
 });
