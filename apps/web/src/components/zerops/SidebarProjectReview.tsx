@@ -413,10 +413,11 @@ function MateWorkTag({
     setOpen(false);
     then();
   };
+  const progress = model.face.kind === "building" ? model.face.progress : undefined;
   const label = listed
     ? review.label
     : "word" in model.face
-      ? `Where this Mate's work is: ${model.face.word}`
+      ? `Where this Mate's work is: ${model.face.word}${progress === undefined ? "" : ` ${progress.number} of ${progress.total}`}`
       : "Where this Mate's work is";
   return (
     <Popover

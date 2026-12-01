@@ -319,7 +319,7 @@ it("MN328: Stage progress keeps the pill available after the last open change me
     const model = modelOf(state);
     expect(model.face.kind).toBe("building");
     expect(model.dots).toContainEqual({ id: "stage", dot: "here" });
-    expect(model.stops.find((stop) => stop.id === "stage")?.builds[0]?.press?.verb).toBe(
+    expect(model.stops.find((stop) => stop.id === "stage")?.builds[0]?.status.press).toBe(
       "See progress",
     );
   }
@@ -335,9 +335,9 @@ it("MN329: Only a Stage failure for this Mate can turn its pill red and offer Se
   const change = stageDeploys.merged[0]!;
   const build = model.stops.find((stop) => stop.id === "stage")?.builds[0];
   expect(model.face.kind).toBe("failed");
-  expect(build?.words).toContain(reason);
+  expect(build?.status.build).toMatchObject({ kind: "failed", reason });
   expect(build?.change).toMatchObject({ repository: change.repository, number: change.number });
-  expect(build?.press?.verb).toBe("See why");
+  expect(build?.status.press).toBe("See why");
   const colleague = modelOf({
     review,
     track: { ...track, project: { ...project, mine: "colleague" } },

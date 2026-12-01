@@ -16,11 +16,11 @@
  * Pure: no React, no clock.
  */
 import {
-  buildWords,
-  changeOnStage,
+  changeStatus,
   offered,
-  stopPreviewSentence,
   type AppAddress,
+  type BuildState,
+  type ChangeStatus,
   type FlowPullRequest,
   type MateStandingLine,
 } from "@t3tools/client-runtime/zerops";
@@ -81,20 +81,10 @@ export interface WorkTrackInput {
     | undefined;
 }
 
-type TrackStopPress = {
-  readonly verb: "Stop";
-  readonly pin: NonNullable<MateStandingLine["status"]["stop"]>;
-  readonly consequence: string | undefined;
-};
-
 export interface TrackBuild {
   readonly change: TrackChangeKey;
-  readonly kind: "building" | "failed";
-  readonly words: string;
-  readonly press:
-    | TrackStopPress
-    | { readonly verb: "Review" | "See progress" | "See why" }
-    | undefined;
+  readonly title: string;
+  readonly status: ChangeStatus;
 }
 
 export interface TrackStop {
@@ -117,7 +107,11 @@ export type TrackFace =
   | { readonly kind: "none" }
   /** The project's changes are unread: the pill holds its room, its word not said yet. */
   | { readonly kind: "held" }
-  | { readonly kind: "building"; readonly word: "Preview" | "Stage" }
+  | {
+      readonly kind: "building";
+      readonly word: "Preview" | "Stage";
+      readonly progress?: Extract<BuildState, { readonly kind: "building" }>["progress"];
+    }
   | { readonly kind: "failed"; readonly word: "Did not pass" }
   | { readonly kind: "reached"; readonly word: string };
 
@@ -161,47 +155,24 @@ function previewLine(preview: AppAddress): PreviewLine {
   };
 }
 
-function previewTrackBuild(row: MateStandingLine): TrackBuild | undefined {
-  const { status } = row;
-  if (status.place !== "preview" || status.build === undefined) return undefined;
-  const { stop } = status;
-  const press =
-    stop !== undefined
-      ? {
-          verb: "Stop" as const,
-          pin: stop,
-          consequence: stopPreviewSentence(
-            "expectedVersion" in stop ? stop.expectedVersion : undefined,
-          ),
-        }
-      : status.press === "Review"
-        ? { verb: status.press }
-        : undefined;
-  return {
-    change: row,
-    kind: status.kind === "failed" ? "failed" : "building",
-    words: status.sentence,
-    press,
-  };
-}
-
 function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<TrackBuild> {
   if (project?.stageDeploys === undefined) return [];
   const { jobs, merged } = project.stageDeploys;
   const environments = [{ tier: "stage", jobs }] as const;
   return merged.flatMap((change): ReadonlyArray<TrackBuild> => {
     if (change.kind !== "code" || change.mateProjectId !== project.mine) return [];
-    const state = changeOnStage(change, environments, "current");
-    if (state === undefined || state.kind === "live") return [];
-    const { line: words, verb } = buildWords({ place: "stage", title: change.title, state });
-    return [
+    const status = changeStatus(
       {
-        change,
-        kind: state.kind === "failed" ? "failed" : "building",
-        words,
-        press: verb === "See progress" || verb === "See why" ? { verb } : undefined,
+        repo: change.repository,
+        title: change.title,
+        state: "merged",
+        mergedSha: change.mergeCommitSha,
       },
-    ];
+      undefined,
+      environments,
+      "current",
+    );
+    return status.kind === "arrived" ? [] : [{ change, title: change.title, status }];
   });
 }
 
@@ -215,11 +186,12 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
   const previewBuilds: TrackBuild[] = [];
   let hasPreviewDraft = false;
   for (const row of rows) {
-    const build = previewTrackBuild(row);
-    if (build !== undefined || onPreview(row)) {
+    const { status } = row;
+    const building = status.place === "preview" && status.build !== undefined;
+    if (building || onPreview(row)) {
       hasPreviewDraft ||= row.kind === "draft";
-      if (build === undefined) previews.push(row);
-      else previewBuilds.push(build);
+      if (building) previewBuilds.push({ change: row, title: row.title, status });
+      else previews.push(row);
     } else {
       drafts.push(row);
     }
@@ -273,8 +245,8 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
     };
   });
 
-  const previewFailed = previewBuilds.some((build) => build.kind === "failed");
-  const stageFailed = stageBuilds.some((build) => build.kind === "failed");
+  const previewFailed = previewBuilds.some(({ status }) => status.kind === "failed");
+  const stageFailed = stageBuilds.some(({ status }) => status.kind === "failed");
   const active = previewFailed
     ? "preview"
     : stageFailed
@@ -288,11 +260,19 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
     active === undefined
       ? furthest(input, previews.length > 0)
       : { word: NAMES[active], at: ids.indexOf(active), here: true };
+  const previewBuild = previewBuilds.find(({ status }) => status.kind === "building")?.status.build;
   const face: TrackFace =
     previewFailed || stageFailed
       ? { kind: "failed", word: "Did not pass" }
       : active !== undefined
-        ? { kind: "building", word: NAMES[active] }
+        ? {
+            kind: "building",
+            word: NAMES[active],
+            progress:
+              active === "preview" && previewBuild?.kind === "building"
+                ? previewBuild.progress
+                : undefined,
+          }
         : project === undefined
           ? rows.length === 0 && !input.notDraftYet
             ? { kind: "none" }

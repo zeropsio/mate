@@ -35,9 +35,11 @@ export function ChangeStatusLine({
 }: {
   readonly status: ChangeStatus;
   readonly place?: "shown" | "hidden";
-  readonly subject?: string;
+  readonly subject?: string | { readonly title: string; readonly number: number };
 }) {
   const placeWord = place === "shown" ? CHANGE_PLACE_WORDS[status.place] : undefined;
+  const subjectTitle = typeof subject === "string" ? subject : subject?.title;
+  const numberLabel = typeof subject === "object" ? `#${subject.number}` : undefined;
   return (
     <span
       aria-label={status.sentence}
@@ -56,9 +58,13 @@ export function ChangeStatusLine({
               : "text-muted-foreground",
         )}
       >
-        {subject === undefined ? null : (
+        {subjectTitle === undefined ? null : (
           <>
-            <span className="text-foreground">{subject}</span> ·{" "}
+            <span className="text-foreground">{subjectTitle}</span>
+            {numberLabel === undefined ? null : (
+              <span className="text-muted-foreground"> {numberLabel}</span>
+            )}
+            {" · "}
           </>
         )}
         {placeWord === undefined ? null : (

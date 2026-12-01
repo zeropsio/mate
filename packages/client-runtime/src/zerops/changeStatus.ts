@@ -21,6 +21,12 @@ export interface StandingReader {
     | undefined;
 }
 
+export const unnamedStandingReader: StandingReader = {
+  mateName: "Its Mate",
+  person: () => undefined,
+  clock: (iso) => iso,
+};
+
 type ChangeFacts = Pick<HqChange, "repo" | "title"> & {
   readonly [
     Field in
@@ -195,13 +201,13 @@ const OPEN_WORDS: Partial<Record<StandingPhraseKey, string>> = {
 /** What this reader can see and do at the change's current place. */
 export function changeStatus(
   change: ChangeFacts,
-  reader: StandingReader,
+  reader: StandingReader = unnamedStandingReader,
   environments?: Parameters<typeof changeOnStage>[1],
+  stageScope?: Parameters<typeof changeOnStage>[2],
 ): ChangeStatus {
   const title = displayChangeTitle(change);
-  const row = standingRow(change);
   if (change.state === "merged") {
-    const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments);
+    const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments, stageScope);
     if (build === undefined) {
       return { place: "stage", kind: "arrived", short: "merged", sentence: `Merged "${title}"` };
     }
@@ -216,6 +222,7 @@ export function changeStatus(
       ...(words.verb === undefined ? {} : { press: words.verb }),
     };
   }
+  const row = standingRow(change);
   const preview = previewBuildState(change, row, reader);
   if (preview !== undefined && change.state !== "closed") {
     const { origin, state: build } = preview;

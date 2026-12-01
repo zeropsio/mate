@@ -13,7 +13,7 @@
  */
 import type { MateStandingLine } from "@t3tools/client-runtime/zerops";
 import { ArrowUpRightIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { Badge } from "../../ui/badge";
 import { Button, InlineButton } from "../../ui/button";
@@ -21,6 +21,8 @@ import { Dot } from "../../ui/dot";
 import { Skeleton } from "../../ui/skeleton";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
+import { StopPreviewBuildPress } from "../PressWithSentence";
+import { ChangeStatusLine } from "../system/ChangeStatusLine";
 import { placeLineView } from "../system/PlaceLine.logic";
 import { ProjectLine } from "../system/ProjectLine";
 import type { OpenLineChange } from "../system/ProjectLineParts";
@@ -93,8 +95,13 @@ export function TrackFaceWords({ model }: { readonly model: WorkTrack }) {
   if (face.kind === "building")
     return (
       <>
-        <Spinner aria-hidden="true" role="presentation" size="xs" />
+        <Spinner aria-hidden="true" role="presentation" size="xs" tone="busy" />
         {face.word}
+        {face.progress === undefined ? null : (
+          <span className="font-normal text-muted-foreground tabular-nums">
+            {face.progress.number}/{face.progress.total}
+          </span>
+        )}
       </>
     );
   if (face.kind === "failed") return <span className="text-status-failed-text">{face.word}</span>;
@@ -162,7 +169,7 @@ export function WorkTrackBody({
                   key={JSON.stringify([
                     build.change.repository,
                     build.change.number,
-                    build.press?.verb === "Stop" ? build.press.pin.buildId : undefined,
+                    build.status.stop?.buildId,
                   ])}
                   onOpen={onOpenRow}
                   onStop={onStop}
@@ -207,42 +214,30 @@ function StopBuildLine({
   readonly onOpen: OpenTrackChange;
   readonly onStop: StopTrackBuild | undefined;
 }) {
-  const [stopping, setStopping] = useState(false);
-  const { change, kind, words, press } = build;
+  const { change, status, title } = build;
+  const { kind, press, stop } = status;
   return (
     <div className="flex min-w-0 items-center justify-between gap-3" data-zerops-track-build={kind}>
-      <div className="min-w-0 wrap-anywhere">
-        <Text render={<p />} variant={kind === "failed" ? "error" : "remark"}>
-          {words}
-        </Text>
-        {press?.verb === "Stop" && press.consequence !== undefined ? (
-          <Text render={<p />} variant="meta">
-            {press.consequence}
-          </Text>
-        ) : null}
-      </div>
-      {press === undefined ? null : press.verb === "Stop" ? (
-        <Button
-          className="flex-none"
-          disabled={onStop === undefined || stopping}
-          onClick={() => {
-            if (onStop === undefined) return;
-            setStopping(true);
-            void onStop(change, press.pin).finally(() => setStopping(false));
-          }}
-          size="sm"
-          variant="secondary"
-        >
-          {press.verb}
-        </Button>
-      ) : (
+      <Text className="min-w-0" render={<p />} variant="remark">
+        <ChangeStatusLine
+          place="hidden"
+          status={status}
+          subject={{ title, number: change.number }}
+        />
+      </Text>
+      {stop !== undefined ? (
+        <StopPreviewBuildPress
+          pin={stop}
+          send={onStop === undefined ? undefined : () => onStop(change, stop)}
+        />
+      ) : press === undefined ? null : (
         <Button
           className="flex-none"
           onClick={(event) => onOpen(change, event.currentTarget)}
           size="sm"
           variant="secondary"
         >
-          {press.verb}
+          {press}
         </Button>
       )}
     </div>

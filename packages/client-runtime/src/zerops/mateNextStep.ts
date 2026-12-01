@@ -26,6 +26,7 @@ import {
   changeNextActor,
   changeStatus,
   previewBuildTitle,
+  unnamedStandingReader,
   previewStageHolder,
   type ChangeStatus,
   type StandingReader,
@@ -150,12 +151,6 @@ export interface ChangeStandingLine extends StandingRow {
   readonly askToMerge?: StandingWords["askToMerge"];
 }
 
-const unnamedReader: StandingReader = {
-  mateName: "Its Mate",
-  person: () => undefined,
-  clock: (iso) => iso,
-};
-
 type NextReader = Pick<StandingReader, "mateName" | "userId" | "person">;
 
 export function newerWorkTitle(next: HqChangeNext | null | undefined, reader: NextReader) {
@@ -276,7 +271,7 @@ export function previewNotYetWords(mateName: string, accept: string, work?: "dra
 /** The same row when a surface reads a change through the application flow. */
 export function flowStandingLine(
   pull: FlowPullRequest,
-  reader: StandingReader = unnamedReader,
+  reader: StandingReader = unnamedStandingReader,
 ): ChangeStandingLine | undefined {
   return changeStandingLine({ ...pull, repo: pull.repository }, reader);
 }
@@ -327,7 +322,7 @@ export function canViewChange(row: StandingRow): boolean {
 /** The same reading as the strip's list, including rows it has no reason to surface. */
 export function changeStandingLine(
   change: ChangeStandingFacts,
-  reader: StandingReader = unnamedReader,
+  reader: StandingReader = unnamedStandingReader,
 ): ChangeStandingLine | undefined {
   const row = standingRow(change);
   if (row === undefined) return undefined;

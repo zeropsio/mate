@@ -180,7 +180,7 @@ it("ZV+6: Review stands at the Draft or Preview when HQ asks this reader and sta
   expect(other.short).toContain(reader.person("mira"));
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments); → const build = changeOnStage({ mergedSha: change.previewBuild?.head ?? null }, environments);
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments, stageScope); → const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments, "all");
 it("ZV+7: A merged change reads the build and failure of its matching Stage deploy", () => {
   const mergedSha = "b".repeat(40);
   const merged = { ...building, state: "merged", mergedSha } as const;
@@ -212,6 +212,16 @@ it("ZV+7: A merged change reads the build and failure of its matching Stage depl
   expect(status).toMatchObject({ place: "stage", kind: "failed", press: "See why" });
   expect(status.short).toContain(reason);
   expect(status.short).not.toContain(job.service);
+
+  const history = {
+    ...stage,
+    jobs: [{ ...job, id: "current", sha: "c".repeat(40) }, ...failed.jobs],
+  } as const;
+  expect(changeStatus(merged, reader, [history])).toMatchObject({ kind: "failed" });
+  expect(changeStatus(merged, reader, [history], "current")).toMatchObject({
+    place: "stage",
+    kind: "arrived",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | const origin = rebuild ? "rebuild" : "accept"; → const origin = "accept" as "accept" | "rebuild";
