@@ -35,7 +35,12 @@ import { PlusIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Dialog } from "~/components/ui/dialog";
 import { PageHeader } from "~/components/ui/page-header";
-import type { BoardVerbs, BoardView } from "~/components/zerops/projectAutomation/boardView";
+import type { BoardChangeRow } from "~/components/zerops/projectAutomation/boardChanges.logic";
+import type {
+  BoardChangesView,
+  BoardVerbs,
+  BoardView,
+} from "~/components/zerops/projectAutomation/boardView";
 import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
 import type { NextReleaseInput } from "~/components/zerops/system/NextRelease";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
@@ -1203,6 +1208,71 @@ function LiveBoardPage() {
   );
 }
 
+/** One of the shop's open changes that asks Mara, as the Board's box reads it. */
+const waitingChange = (
+  number: number,
+  title: string,
+  mateProjectId: string,
+  who: string,
+  words: string,
+  move: string | undefined,
+  stuck = false,
+): BoardChangeRow => ({
+  pull: {
+    repository: "shop",
+    number,
+    title,
+    kind: "code",
+    mateProjectId,
+    url: undefined,
+    merged: false,
+    mergedAt: undefined,
+    headSha: undefined,
+    baseBranch: "main",
+    line: `shop #${String(number)}`,
+    updatedAt: ago(40),
+  },
+  who,
+  numberLabel: `#${String(number)}`,
+  words,
+  next: undefined,
+  button: "Review",
+  stuck,
+  ...(move === undefined ? {} : { move }),
+});
+/** Three of the shop's changes that ask Mara, the Board's box alone: a merge, a conflict, a Draft. */
+const WAITING_CHANGES: BoardChangesView = {
+  sections: {
+    waiting: [
+      waitingChange(47, WISHLIST.title, "p-quill", "You", "Ready to merge", "Merge it"),
+      waitingChange(
+        56,
+        "Fix the search on phones",
+        SOL.projectId,
+        "Sol",
+        "Conflicts with main",
+        undefined,
+        true,
+      ),
+      waitingChange(
+        59,
+        "Show care tips on each plant",
+        "p-lark",
+        "You",
+        "Draft ready",
+        "Accept it",
+      ),
+    ],
+    inReview: [],
+  },
+  mateOf: (projectId) => {
+    const face = faceOf(projectId);
+    return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
+  },
+  onOpenChange: nothing,
+  onReviewAll: nothing,
+};
+
 /**
  * The Board's page, a task's panel open on each kind of task, by the name `?state=` draws it under:
  * what the reader answers here or in its conversation, Takes, works, reviews; what waits for others
@@ -1235,6 +1305,22 @@ const PAGE_STATES: ReadonlyArray<{
       />
     ),
   })),
+  {
+    id: "page-waits",
+    title: "The Board's page, three changes waiting for you and nothing else",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        changes={WAITING_CHANGES}
+        open={null}
+        view={board(
+          BOARD_TASKS.filter((each) => each.state !== "waiting"),
+          "$9.12 of $50",
+          { live: BOARD_LIVE },
+        )}
+      />
+    ),
+  },
   {
     id: "page-taken-next",
     title:
@@ -1518,10 +1604,13 @@ function BoardPageAt({
   view,
   open,
   admin,
+  changes,
 }: {
   readonly view: BoardView;
   readonly open: string | null;
   readonly admin?: AutomationControls | undefined;
+  /** The open changes HQ answered, for the box's changes. */
+  readonly changes?: BoardChangesView | undefined;
 }) {
   const [selected, setSelected] = useState(open);
   const board: BoardView = { ...view, selected, onPick: setSelected };
@@ -1545,7 +1634,14 @@ function BoardPageAt({
               workingOf={working(SOL)}
             />
           }
-          list={<ProjectAutomationView admin={admin} board={board} sources={SOURCES(2)} />}
+          list={
+            <ProjectAutomationView
+              admin={admin}
+              board={board}
+              changes={changes}
+              sources={SOURCES(2)}
+            />
+          }
           onClose={() => {
             setSelected(null);
           }}

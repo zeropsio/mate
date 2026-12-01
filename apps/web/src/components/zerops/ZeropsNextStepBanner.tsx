@@ -4,21 +4,38 @@ import {
   mateStandingStrip,
   mateStartingFrom,
   mateStartQuestion,
+  waitingTone,
   type CheckoutLease,
   type MateStandingLine,
   type MateStandingStrip,
   type MateStartQuestion,
   type MateStartingFrom,
+  type WaitingTone,
 } from "@t3tools/client-runtime/zerops";
 import type { OrchestrationThreadShell, ScopedThreadRef } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { repoOfUrl } from "@t3tools/shared/hqChanges";
-import { ArrowUpRightIcon, XIcon } from "lucide-react";
-import { useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { ArrowUpRightIcon, ChevronRightIcon, ChevronUpIcon, XIcon } from "lucide-react";
+import {
+  useReducer,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
-import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { Row } from "~/components/ui/row";
+import {
+  Sheet,
+  SheetClose,
+  SheetHeader,
+  SheetPanel,
+  SheetPopup,
+  SheetTitle,
+  SheetTrigger,
+} from "~/components/ui/sheet";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -34,6 +51,7 @@ import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { writeTrouble, type ZeropsWrite } from "~/zerops/zeropsWrite";
 import { changeCardId, showAskInConversation, useAskCardsInView } from "../ask/askReveal";
 import { startAskRows, type StartAskPlace } from "../ask/startAsk.logic";
+import { ChangeGlyph } from "./board/ChangeGlyph";
 import { MateFace } from "./primitives";
 
 type OpenLine = (line: MateStandingLine, from: HTMLElement) => void;
@@ -54,17 +72,21 @@ function GitHubLink({ github }: { readonly github: NonNullable<MateStandingLine[
 
 /**
  * A change's line after its title, as every row says it: its number, where it stands in the ink of
- * its state, and what the row adds — a few facts, or its pull request on GitHub.
+ * its state, what the reader does next where it is theirs, and what the row adds — a few facts, or
+ * its pull request on GitHub.
  */
 function StandingFacts({
   row,
   facts,
   origin = "",
+  saysMove = true,
 }: {
   readonly row: MateStandingLine;
   readonly facts: MateStandingStrip["facts"];
   /** How it came to be, said by a change's one row; a row among several leaves it to the review. */
   readonly origin?: string;
+  /** Says what the reader does next (`move`): not where a press beside the words already says it. */
+  readonly saysMove?: boolean;
 }) {
   return (
     <>
@@ -77,6 +99,7 @@ function StandingFacts({
           </span>
         </>
       )}
+      {!saysMove || row.move === undefined ? null : <> · {row.move}</>}
       {origin === "" ? null : <> · {origin}</>}
       {facts === "" ? null : typeof facts === "string" ? (
         <> · {facts}</>
@@ -92,99 +115,78 @@ function StandingFacts({
 }
 
 /**
- * The same rows in the strip and the pill's list, in the Board's row: each change two lines — its
- * title whole on the first, its number and where it stands on the second — and one press at the
- * row's end, every row's on one edge. The whole row opens it too. Asking its Mate to mend a
- * conflict is a quiet press after where it stands, never a second button beside Review.
+ * The Review pill's track, a stop's changes: each change two lines, the row itself the press — its
+ * mark in the ink of what it says (`waitingTone`), its title, its number and where it stands under
+ * it with, where its change runs, the address, and a chevron at the end. No button a row: the
+ * popover's head holds the one press that reviews what asks the reader.
  */
-export function MateStandingList({
+export function StandingRows({
   rows,
   onOpen,
-  onAskMate,
   addressOf,
 }: {
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly onOpen: OpenLine;
-  readonly onAskMate?: AskMate | undefined;
   /** Where a row's change runs (the top bar's track: a Preview's address). */
   readonly addressOf?: StandingAddress | undefined;
 }) {
-  // Where some rows wait for the reader, the rest step back: the dark rows are the count.
-  const someAsk = rows.some((row) => row.asks);
   return (
-    <ul className={LIST}>
+    <ul className={ROWS}>
       {rows.map((row) => {
         const address = addressOf?.(row);
         return (
           <li
-            className={LIST_ROW}
-            data-composer-top-line=""
+            className="col-span-full grid grid-cols-subgrid"
             key={JSON.stringify([row.repository, row.number])}
           >
             <Row
-              className="row-start-1 items-center"
+              aria-label={rowName(row)}
               columns
-              data-press=""
               onClick={(event: MouseEvent<HTMLElement>) => {
                 onOpen(row, event.currentTarget);
               }}
+              onKeyDown={pressKeys}
               pressable
               render={<div />}
+              role="button"
+              tabIndex={0}
             >
-              <span className="col-start-1 grid min-w-0">
-                <span
-                  className={
-                    someAsk && !row.asks
-                      ? "truncate text-body leading-5 font-medium text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
-                      : "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
-                  }
-                >
+              <span className="col-start-1 row-start-1 flex h-5 items-center justify-center self-start">
+                <ChangeGlyph className={MARK_INK[waitingTone(row)]} />
+              </span>
+              <span className="col-start-2 row-start-1 grid min-w-0">
+                <Text truncate variant="heading">
                   {row.title}
-                </span>
-                {/* On a phone its line wraps: the press in it is never cut away. */}
-                <span className="truncate text-line leading-4.5 text-muted-foreground tabular-nums max-sm:whitespace-normal">
-                  <StandingFacts facts="" row={row} />
-                  {row.askMate === undefined || onAskMate === undefined ? null : (
-                    <>
-                      {" · "}
-                      <StandingAskLink
-                        key={row.askMate.expectedVersion}
-                        label={row.askMate.label}
-                        send={() => onAskMate(row)}
-                      />
-                    </>
-                  )}
-                </span>
-                {address === undefined ? null : (
-                  // Its own line: an address is never cut to fit where the change stands.
-                  <span className="flex min-w-0 text-line leading-4.5">
-                    <InlineButton
-                      aria-label={`Open ${address.host}`}
-                      className="min-w-0"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                      }}
-                      render={<a href={address.url} rel="noreferrer" target="_blank" />}
-                      tone="muted"
-                    >
-                      <span className="truncate">{address.host}</span>
-                      <ArrowUpRightIcon aria-hidden="true" />
-                    </InlineButton>
+                </Text>
+                {/* Where it stands keeps its words; an address after it gives way, cut at its end. */}
+                <Text className="flex min-w-0" render={<span />} variant="remark">
+                  <span className="max-w-full shrink-0 truncate">
+                    <StandingFacts facts="" row={row} />
                   </span>
-                )}
+                  {address === undefined ? null : (
+                    <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] justify-items-start">
+                      <span>&nbsp;·&nbsp;</span>
+                      <InlineButton
+                        aria-label={`Open ${address.host}`}
+                        className="max-w-full min-w-0"
+                        onClick={(event) => {
+                          // The row under it opens the change; its address opens the site.
+                          event.stopPropagation();
+                        }}
+                        render={<a href={address.url} rel="noreferrer" target="_blank" />}
+                        tone="muted"
+                      >
+                        <span className="min-w-0 truncate">{address.host}</span>
+                        <ArrowUpRightIcon aria-hidden="true" />
+                      </InlineButton>
+                    </span>
+                  )}
+                </Text>
+              </span>
+              <span className="col-start-3 row-start-1 flex justify-center self-center">
+                {CHEVRON}
               </span>
             </Row>
-            <span className={LIST_SEAT}>
-              <Button
-                onClick={(event) => {
-                  onOpen(row, event.currentTarget);
-                }}
-                size="sm"
-                variant={row.asks ? "secondary" : "ghost"}
-              >
-                {row.button}
-              </Button>
-            </span>
           </li>
         );
       })}
@@ -192,37 +194,12 @@ export function MateStandingList({
   );
 }
 
-/** The list: a row's words, and its press at its end; 2 px between rows, no rule. */
-const LIST =
-  "-mx-2 m-0 grid min-w-0 list-none grid-cols-[minmax(0,1fr)_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.75)]";
-/** A row: its press across it, its button over it; it stays lit while its press is pointed at. */
-const LIST_ROW =
-  "group/line relative col-span-full grid min-w-0 grid-cols-subgrid [&:hover>[data-press]]:bg-item-hover";
-const LIST_SEAT = "z-1 col-start-2 row-start-1 ms-3 me-2 self-center justify-self-end";
-
-/** Asking the Mate to mend what stands in the change's way: a press in the row's own line. */
-function StandingAskLink({
-  label,
-  send,
-}: {
-  readonly label: string;
-  readonly send: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <InlineButton
-      disabled={busy}
-      onClick={(event) => {
-        // The row under it opens the change; this press asks the Mate instead.
-        event.stopPropagation();
-        setBusy(true);
-        void send().finally(() => setBusy(false));
-      }}
-    >
-      {label}
-    </InlineButton>
-  );
-}
+/**
+ * A stop's rows: the mark's column, the words, the chevron's, each edge column 8 px wider for the
+ * row's own padding, so a row's ground stands 8 px past its mark and its chevron.
+ */
+const ROWS =
+  "my-0 -mx-2 grid list-none grid-cols-[24px_minmax(0,1fr)_24px] gap-x-3 gap-y-0.5 p-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.5)]";
 
 function StandingPressButton({
   label,
@@ -320,8 +297,9 @@ export function ZeropsStartStrip({
 /**
  * What stands on top of the composer (`mateStandingStrip`). One change is one row, as the Board
  * draws it: its Mate, its title over its number, state and facts, and its one press. Several are
- * headed by how many wait for the reader, with the one press that walks them all, and listed one
- * pressable line each.
+ * headed by how many wait for the reader (`waitingHead`), with the one press that reviews them,
+ * and listed one pressable line each (`StandingLines`); on a phone the head stands alone and its
+ * chevron opens the lines as a sheet, whose head also puts the strip away.
  */
 export function ZeropsNextStepStrip({
   strip,
@@ -348,8 +326,8 @@ export function ZeropsNextStepStrip({
 }) {
   const asking = strip.asking.length > 0;
   const { askMate, button, heading, lead, viewBase } = strip;
-  const more = useRef<HTMLButtonElement>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const dismiss = (
     <Tooltip>
       <TooltipTrigger
@@ -382,7 +360,14 @@ export function ZeropsNextStepStrip({
             {lead.title}
           </Text>
           <Text render={<p />} variant="remark">
-            <StandingFacts facts={strip.facts} origin={lead.origin} row={lead} />
+            <StandingFacts
+              facts={strip.facts}
+              origin={lead.origin}
+              row={lead}
+              // Where its one press is the move itself (Ask to merge, Stop, the Mate's ask), the
+              // press says it.
+              saysMove={askMate === undefined && (button === "Review" || button === "View")}
+            />
           </Text>
         </div>
         <div className="flex items-center gap-1.5">
@@ -420,57 +405,192 @@ export function ZeropsNextStepStrip({
         {dismiss}
       </section>
     );
-  return (
-    <section aria-label={strip.title} className={STRIP} data-composer-top="review">
-      <MateFace shape={shape} size={24} state={asking ? "needs" : "idle"} tint={tint} />
-      <p className="min-w-0 truncate text-line leading-4.5">
-        <span
-          className={
-            heading.asks ? "font-medium text-status-attention-text" : "font-medium text-foreground"
-          }
+  const lines = all ? strip.rows : strip.lines;
+  const hidden = all ? 0 : strip.more;
+  const open = (row: MateStandingLine, from: HTMLElement) => {
+    setSheetOpen(false);
+    onOpen(row, from);
+  };
+  // The head's one press: Review for the one change that asks, Review all for several.
+  const press = (size: "xs" | "md") => {
+    const [first] = strip.asking;
+    if (heading.press === "review" && first !== undefined)
+      return (
+        <Button onClick={(event) => open(first, event.currentTarget)} size={size} variant="primary">
+          Review
+        </Button>
+      );
+    if (heading.press === "review-all" && onReviewAll !== undefined)
+      return (
+        <Button
+          onClick={(event) => {
+            setSheetOpen(false);
+            onReviewAll(strip.asking, event.currentTarget);
+          }}
+          size={size}
+          variant="primary"
         >
-          {heading.words}
-        </span>
-        <span className="text-muted-foreground tabular-nums"> · {heading.count}</span>
-      </p>
-      <div className="flex items-center gap-1.5">
-        {strip.reviewAll && onReviewAll !== undefined ? (
-          <Button
-            onClick={(event) => onReviewAll(strip.asking, event.currentTarget)}
-            size="xs"
-            variant="secondary"
+          {REVIEW_ALL_LABEL}
+        </Button>
+      );
+    return null;
+  };
+  const headPress = press("xs");
+  const sheetPress = press("md");
+  return (
+    <section aria-label={strip.title} className={STRIP_LINES} data-composer-top="review">
+      <MateFace shape={shape} size={24} state={asking ? "needs" : "idle"} tint={tint} />
+      <Text render={<p />} truncate variant="heading">
+        {heading.words}
+      </Text>
+      <span className="flex items-center">{headPress}</span>
+      <span className="flex max-sm:hidden">{dismiss}</span>
+      {/* On a phone the strip is its head alone: its rows open as a sheet from the foot. */}
+      <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
+        <span className="flex sm:hidden">
+          <SheetTrigger
+            render={<Button aria-label="Show the changes" size="icon-xs" variant="ghost" />}
           >
-            {REVIEW_ALL_LABEL}
-          </Button>
+            <ChevronUpIcon />
+          </SheetTrigger>
+        </span>
+        <SheetPopup data-composer-top="review-sheet" showCloseButton={false} side="bottom">
+          <SheetHeader>
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <SheetTitle>{heading.words}</SheetTitle>
+              </div>
+              <Button
+                onClick={() => {
+                  setSheetOpen(false);
+                  onDismiss?.();
+                }}
+                size="sm"
+                variant="ghost-muted"
+              >
+                Put away
+              </Button>
+              <SheetClose render={<Button aria-label="Close" size="icon-md" variant="ghost" />}>
+                <XIcon />
+              </SheetClose>
+            </div>
+          </SheetHeader>
+          <SheetPanel>
+            <div className={SHEET_LINES}>
+              <StandingLines onOpen={open} rows={strip.rows} />
+            </div>
+            {sheetPress === null ? null : <div className="grid">{sheetPress}</div>}
+          </SheetPanel>
+        </SheetPopup>
+      </Sheet>
+      <div className="col-span-full grid grid-cols-subgrid pt-1 max-sm:hidden">
+        <StandingLines onOpen={onOpen} rows={lines} />
+        {hidden > 0 ? (
+          <Text className="col-start-2 col-end-4 pt-0.5" render={<div />} variant="remark">
+            <InlineButton onClick={() => setAll(true)} tone="muted">
+              Show {hidden} more
+            </InlineButton>
+          </Text>
         ) : null}
       </div>
-      {dismiss}
-      <div className="col-start-2 col-end-4 min-w-0">
-        <MateStandingList rows={strip.lines} onAskMate={onAskMate} onOpen={onOpen} />
-      </div>
-      {strip.more > 0 ? (
-        <div className="col-start-2 -ms-2 justify-self-start">
-          <Popover onOpenChange={setMoreOpen} open={moreOpen}>
-            <PopoverTrigger render={<Button ref={more} size="xs" variant="ghost" />}>
-              + {strip.more} more
-            </PopoverTrigger>
-            <PopoverPopup align="start" padding="compact" width="xl">
-              <PopoverTitle className="sr-only">{strip.title}</PopoverTitle>
-              <MateStandingList
-                rows={strip.rows}
-                onAskMate={onAskMate}
-                onOpen={(line, from) => {
-                  setMoreOpen(false);
-                  onOpen(line, more.current ?? from);
-                }}
-              />
-            </PopoverPopup>
-          </Popover>
-        </div>
-      ) : null}
     </section>
   );
 }
+
+/** Enter and Space press a row that is a press of its own, as a button's would. */
+function pressKeys(event: KeyboardEvent<HTMLElement>) {
+  if (event.target !== event.currentTarget) return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    event.currentTarget.click();
+  }
+}
+
+/** A row's name to a screen reader: its title, number and where it stands. */
+function rowName(row: MateStandingLine): string {
+  return [row.title, `#${String(row.number)}`, row.state]
+    .filter((said) => said !== undefined)
+    .join(", ");
+}
+
+/** The end of a row that is itself the press: a quiet chevron. */
+const CHEVRON = (
+  <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" strokeWidth={1.5} />
+);
+
+/** A change's mark in the ink of what its row says (`waitingTone`). */
+const MARK_INK: Readonly<Record<WaitingTone, string>> = {
+  blocks: "text-status-attention",
+  asks: "text-foreground",
+  moves: "text-status-busy",
+  waits: "text-muted-foreground",
+};
+
+/**
+ * The strip's changes, one line each: the change's mark, its title with the room a button took,
+ * its number and where it stands at the line's end (amber only for what blocks), and a chevron:
+ * the whole line opens its review, which offers every press the change has (asking its Mate to
+ * merge main into it among them). On a phone, where one line cannot hold both, where it stands
+ * goes under the title.
+ */
+function StandingLines({
+  rows,
+  onOpen,
+}: {
+  readonly rows: ReadonlyArray<MateStandingLine>;
+  readonly onOpen: OpenLine;
+}) {
+  return (
+    <ul className={LINES}>
+      {rows.map((row) => (
+        <li
+          className="col-span-full grid grid-cols-subgrid"
+          key={JSON.stringify([row.repository, row.number])}
+        >
+          <Row
+            aria-label={rowName(row)}
+            columns
+            data-composer-top-line=""
+            onClick={(event: MouseEvent<HTMLElement>) => {
+              onOpen(row, event.currentTarget);
+            }}
+            onKeyDown={pressKeys}
+            pressable
+            render={<div />}
+            role="button"
+            tabIndex={0}
+          >
+            <span className="col-start-1 row-start-1 flex h-5 items-center justify-center self-start">
+              <ChangeGlyph className={MARK_INK[waitingTone(row)]} />
+            </span>
+            <span className="col-start-2 col-end-4 row-start-1 flex min-w-0 items-center gap-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-0">
+              <Text className="min-w-0 flex-1" truncate variant="heading">
+                {row.title}
+              </Text>
+              <Text className="shrink-0" variant="meta">
+                <StandingFacts facts="" row={row} />
+              </Text>
+            </span>
+            <span className="col-start-4 row-start-1 flex justify-center self-center">
+              {CHEVRON}
+            </span>
+          </Row>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The strip's lines: a grid of the strip's own columns (`subgrid`), each line's ground 8 px past
+ * its cells, 2 px between lines.
+ */
+const LINES =
+  "col-span-full my-0 -mx-2 grid list-none grid-cols-subgrid gap-y-0.5 p-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.5)]";
+
+/** The phone's sheet: the lines' columns without the Mate's face, on the sheet's padding. */
+const SHEET_LINES =
+  "grid grid-cols-[16px_minmax(0,1fr)_auto_16px] gap-x-3 [&_[data-slot=row]]:py-2";
 
 /**
  * The strip on the composer's top: the Mate in a 28 px column, its words, its presses, and the
@@ -478,6 +598,9 @@ export function ZeropsNextStepStrip({
  */
 const STRIP =
   "grid grid-cols-[28px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 border-rule border-b pt-3 pe-2.5 pb-2.5 ps-4";
+/** Several changes: the head's line and the changes' lines in one grid, the close's column last. */
+const STRIP_LINES =
+  "grid grid-cols-[28px_minmax(0,1fr)_auto_24px] items-center gap-x-3 border-rule border-b pt-3 pe-2.5 pb-2 ps-4 max-sm:pb-2.5";
 
 const stopRefusals: Readonly<Record<string, string>> = {
   revision_moved: "The draft changed before it could be stopped.",

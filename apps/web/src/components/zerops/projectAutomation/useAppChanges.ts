@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
-import { flowChange } from "@t3tools/client-runtime/zerops";
+import { flowChange, nameUnderApp } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -31,6 +31,10 @@ export function useAppChanges(
     menuTreeAtom,
     (tree) => tree.groups.find(({ id }) => id === groupId)?.members,
   );
+  const appName = useAtomValue(
+    menuTreeAtom,
+    (tree) => tree.groups.find(({ id }) => id === groupId)?.name,
+  );
   const mateOf = useMemo(() => {
     const mates = new Map(
       members?.flatMap((member) => {
@@ -41,7 +45,9 @@ export function useAppChanges(
           [
             member.projectId,
             {
-              name: face?.name ?? member.placement.name ?? "Mate",
+              // Until its face is read: its project's name under the application, which a
+              // face's name is, so the row never names the Mate two ways while it loads.
+              name: face?.name ?? (nameUnderApp(member.placement.name ?? "", appName) || "Mate"),
               tint: face?.tint,
               shape: face?.shape,
               mine: member.placement.person?.mine,
@@ -52,12 +58,16 @@ export function useAppChanges(
       }),
     );
     return (projectId: string) => mates.get(projectId);
-  }, [faceOf, members]);
+  }, [appName, faceOf, members]);
   const changes = detail.changes;
   const sections = useMemo(
     () =>
       overviewSections({
-        changes: applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
+        // Not before the application's Mates are read: a row names its Mate, never rewrites it.
+        changes:
+          members === undefined
+            ? undefined
+            : applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
         mateOf,
         reader: {
           userId: user?.id,
@@ -65,7 +75,7 @@ export function useAppChanges(
           clock: (at) => formatShortTimestamp(at, timestampFormat),
         },
       }),
-    [address, changes, mateOf, person, timestampFormat, user?.id],
+    [address, changes, mateOf, members, person, timestampFormat, user?.id],
   );
   return { sections, mateOf };
 }

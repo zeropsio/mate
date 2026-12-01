@@ -16,7 +16,6 @@ import {
   mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
-  type MateStandingLine,
 } from "./mateNextStep.ts";
 import {
   navigationStandingLiteral,
@@ -25,7 +24,8 @@ import {
   standingLiterals,
   taskStandingLiterals,
 } from "./standingLiterals.ts";
-import { standingRow } from "./standingTable.ts";
+import { readerMove, standingRow } from "./standingTable.ts";
+import { waitingHead, waitingTone } from "./waitingHead.ts";
 
 const reader = {
   mateName: "Theo",
@@ -298,7 +298,6 @@ it("ZV233: The composer shows HQ's visible standing for each change and clears t
         [change.number, hq?.phraseKey, change.asks || mayDecide || kept ? "Review" : "View"],
       ]);
       expect(strip?.asking.length, change.title).toBe(Number(change.asks));
-      expect(strip?.reviewAll, change.title).toBe(false);
     }
     const unread = navigationStandingLiteral(change.number, change.title, {
       standing: { draft: null, change: null },
@@ -336,75 +335,33 @@ it("ZV361: The strip of one conflicting change offers Review both while its auth
   expect(after).toMatchObject({ askMate: undefined, button: "Review" });
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | count: rows.length, asks: asking.length > 0 → count: asking.length, asks: asking.length > 0
-it("ZV235: The strip counts both of Theo's drafts, gives each a button and offers Review all only when both ask", () => {
-  const waiting = standingFixture(composerStandingStates["S-theo"]!).strip;
-  const settled = standingFixture(composerStandingStates["S-theo-after"]!).strip;
-  expect(waiting?.heading?.count).toBe(2);
-  expect(settled?.heading?.count).toBe(2);
-  expect(waiting?.lines.map((row) => [row.number, row.button])).toEqual([
-    [2, "Review"],
-    [1, "View"],
-  ]);
-  expect(waiting?.asking.map((row) => row.number)).toEqual([2]);
-  expect(waiting?.reviewAll).toBe(false);
-  expect(settled?.lines.map((row) => [row.number, row.button])).toEqual([
-    [2, "Review"],
-    [1, "Review"],
-  ]);
-  expect(settled?.asking.map((row) => row.number)).toEqual([2, 1]);
-  expect(settled?.reviewAll).toBe(true);
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts |       ? { words: WAITING_FOR_YOU, count: asking.length, asks: true } →       ? { words: WAITING_FOR_YOU, count: rows.length, asks: true }
-it("ZV359: The strip heads several changes by how many wait for the reader, and by whose they are where none does; breaks: three open changes read as three waiting for you", () => {
-  const changeView = {
-    repository: "web",
-    number: 1,
-    title: "Layout",
-    kind: "change",
-    phraseKey: "mergeable",
-    state: undefined,
-    origin: "",
-    facts: "",
-    tone: "quiet",
-    asks: false,
-    busy: false,
-    button: "View",
-    words: { title: "Layout", detail: "" },
-  } as const satisfies MateStandingLine;
-  const anotherView = {
-    ...changeView,
-    number: 2,
-    title: "Spacing",
-    words: { title: "Spacing", detail: "" },
-  };
-  const changeAsk = {
-    ...changeView,
-    number: 3,
-    title: "Footer",
-    asks: true,
-    button: "Review",
-    words: { title: "Footer is ready", detail: "" },
-  } as const satisfies MateStandingLine;
-  const draftAsk = {
-    ...changeAsk,
-    number: 4,
-    title: "Colours",
-    kind: "draft",
-    phraseKey: "ready",
-    words: { title: "Colours is ready", detail: "" },
-  } as const satisfies MateStandingLine;
-  for (const [rows, count, asks] of [
-    [[changeAsk, changeView, anotherView], 1, true],
-    [[draftAsk, changeAsk, changeView], 2, true],
-    [[changeView, anotherView], 2, false],
+// witness: packages/client-runtime/src/zerops/waitingHead.ts | const count = asking.length; → const count = things.length;
+it("ZV402: The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, Review all for several and no head press for a question, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft", () => {
+  const draftAsks = { kind: "draft", asks: true, busy: false } as const;
+  const changeAsks = { kind: "change", asks: true, busy: false } as const;
+  const moving = { kind: "change", asks: false, busy: true } as const;
+  const waits = { kind: "change", asks: false, busy: false } as const;
+  const question = { kind: "other", asks: true, busy: false } as const;
+  for (const [things, head] of [
+    [[draftAsks], { count: 1, asks: true, press: "review" }],
+    [[draftAsks, changeAsks, moving, moving], { count: 2, asks: true, press: "review-all" }],
+    [[changeAsks, moving, waits], { count: 1, asks: true, press: "review" }],
+    [[question, changeAsks], { count: 2, asks: true, press: undefined }],
+    [[moving, moving, waits], { count: 3, asks: false, press: undefined }],
   ] as const) {
-    expect(mateStandingStrip(rows, reader.mateName)).toMatchObject({
-      heading: { count, asks },
-      lines: rows,
-    });
+    expect(waitingHead(things)).toMatchObject(head);
   }
+  expect(
+    (
+      [
+        { tone: "attention", asks: true, busy: false },
+        { tone: "attention", asks: false, busy: false },
+        { tone: "quiet", asks: true, busy: false },
+        { tone: "busy", asks: false, busy: true },
+        { tone: "quiet", asks: false, busy: false },
+      ] as const
+    ).map(waitingTone),
+  ).toEqual(["blocks", "blocks", "asks", "moves", "waits"]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const notice = changeNoticeWords(row.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
@@ -422,4 +379,30 @@ it("ZV400: A failed Preview in the composer strip distinguishes a waiting notice
   expect(taken.strip?.facts).toContain(waiting.mateName);
   expect(without.strip?.facts).not.toContain(waiting.mateName);
   expect(detail).not.toBe(taken.strip?.facts);
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (change.asks !== true) return undefined; → if (change.asks === true) return undefined;
+it("ZV403: The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step", () => {
+  const me = "dana";
+  for (const [change, move] of [
+    [
+      { next: { who: [me], move: "merge" }, may: ["review", "accept", "drop"], asks: true },
+      "merge",
+    ],
+    [
+      { next: { who: [me], move: "review" }, may: ["review", "merge", "drop"], asks: true },
+      "merge",
+    ],
+    [{ may: ["review", "accept", "drop"], asks: true }, "accept"],
+    [{ may: ["review", "ask-mate", "drop"], asks: true }, "ask-mate"],
+    [{ may: ["review", "not-now", "drop"], asks: true }, undefined],
+    [{ next: { who: ["sam"], move: "accept" }, may: ["review"], asks: false }, undefined],
+    [
+      { next: { who: "mate", move: "merge-main" }, may: ["review", "drop"], asks: false },
+      undefined,
+    ],
+    [{ may: ["review", "accept", "drop"], asks: false }, undefined],
+  ] as const) {
+    expect(readerMove(change, me)).toBe(move);
+  }
 });

@@ -94,7 +94,7 @@ it("MN212: A combination counts as one draft in the strip and pill even when HQ 
   expect(pill?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
   expect(strip?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
   expect(strip?.asking.map(({ number }) => number)).toEqual([combinedDraft.number]);
-  expect(strip).toMatchObject({ more: 0, reviewAll: false });
+  expect(strip).toMatchObject({ more: 0 });
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return waiting.length || undefined; → return new Set(waiting.map(({ pull }) => pull.mateProjectId)).size || undefined;

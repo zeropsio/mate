@@ -154,6 +154,7 @@ export {
   changeLineTone,
   changeNextActor,
   changeNextWords,
+  readerMoveWords,
   changeNoticeWords,
   changeStandingLine,
   changeStandingWords,
@@ -169,7 +170,6 @@ export {
   previewNotYetWords,
   previewStageHolder,
   standingWords,
-  WAITING_FOR_YOU,
   type ChangeStandingLine,
   type StandingReader,
   type MateStandingLine,
@@ -177,6 +177,14 @@ export {
   type MateStartQuestion,
   type MateStartingFrom,
 } from "./mateNextStep.ts";
+export {
+  waitingHead,
+  waitingTone,
+  type WaitingHead,
+  type WaitingPress,
+  type WaitingThing,
+  type WaitingTone,
+} from "./waitingHead.ts";
 export {
   draftChatWorking,
   mateWorkLine,

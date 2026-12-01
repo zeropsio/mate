@@ -3,10 +3,12 @@ import {
   changeNextWords,
   changeNoticeWords,
   flowStandingLine,
+  readerMoveWords,
   type ChangeStandingLine,
   type FlowPullRequest,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
+import { readerMove } from "@t3tools/client-runtime/zerops/standingTable";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
@@ -18,6 +20,8 @@ export interface BoardChangeRow {
   readonly words: string | undefined;
   /** HQ names the next move in review. */
   readonly next: string | undefined;
+  /** What the reader does next on it (`readerMove`), after where it stands: "Merge it". */
+  readonly move?: string;
   /** The reader's one press, in the box only: in review the move is someone else's. */
   readonly button: ChangeStandingLine["button"];
   /**
@@ -89,6 +93,7 @@ export function overviewSections(input: {
             : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
       const words = line.namedAsk ?? line.state;
       const notice = changeNoticeWords(line.notice, reader.mateName);
+      const move = readerMove(pull, reader.userId);
       const row: BoardChangeRow = {
         pull,
         who,
@@ -100,6 +105,8 @@ export function overviewSections(input: {
           : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
         stuck: changeLineTone(line) === "attention",
+        // Mid-sentence, a Mate not read yet is "its Mate": "Ask its Mate to merge main into it".
+        ...(move === undefined ? {} : { move: readerMoveWords(move, mate?.name ?? "its Mate") }),
       };
       if (asks) waiting.push(row);
       else if (accepted) open.push(row);

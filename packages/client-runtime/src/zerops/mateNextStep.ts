@@ -25,24 +25,23 @@ import { buildProgress } from "./buildProgress.ts";
 import { blockingHolds, changeReference } from "./baseNote.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
 import { askMateLabel } from "./changeAct.ts";
+import { waitingHead, type WaitingHead } from "./waitingHead.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
   changeNumberLabel,
   notMergedReasonWords,
+  readerMove,
   standingRow,
+  type ReaderMove,
   type StandingPhraseKey,
   type StandingRow,
 } from "./standingTable.ts";
 
-/** How many of its waiting changes the strip lists, each with its own Review. */
 /**
- * How many changes the strip lists before it folds the rest behind "+ n more": five, and then the
- * first four, so the fold never hides one row at the cost of a line of its own.
+ * How many changes the strip lists before it folds the rest behind "Show n more": five, and then
+ * the first four, so the fold never hides one row at the cost of a line of its own.
  */
 const MATE_NEXT_STEP_LINES = 5;
-
-/** What heads the things that wait on the reader, on the Board's box and in a conversation. */
-export const WAITING_FOR_YOU = "Waiting for you";
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
 type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
@@ -99,6 +98,8 @@ export interface MateStandingLine {
   readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
   readonly waitingVersion?: number;
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
+  /** What the reader does next on it (`readerMove`), in their words: "Accept it". */
+  readonly move?: string;
   readonly words: StandingWords;
 }
 
@@ -202,6 +203,30 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
   "merge-main": ["merges main into it", "merge main into it"],
   "build-preview": ["builds it on the Preview", "build it on the Preview"],
 };
+
+/** The reader's own next move (`readerMove`), said to them after where the change stands. */
+export function readerMoveWords(move: ReaderMove, mateName: string): string {
+  switch (move) {
+    case "accept":
+      return "Accept it";
+    case "accept-merge":
+      return "Accept and merge it";
+    case "try-again":
+      return "Let it try again";
+    case "stop":
+      return "Stop it";
+    case "rebuild":
+      return "Rebuild the Preview";
+    case "merge":
+      return "Merge it";
+    case "ask":
+      return "Ask a merger";
+    case "take-back":
+      return "Take your ask back";
+    case "ask-mate":
+      return askMateLabel(mateName);
+  }
+}
 
 function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -406,6 +431,7 @@ export function mateStandingRows(
     const state = said === undefined ? undefined : said.charAt(0).toUpperCase() + said.slice(1);
     const given = words.facts ?? words.detail;
     const inked = changeLineTone(row);
+    const move = readerMove(change, reader.userId);
     const line: MateStandingLine = {
       repository: change.repo,
       number: change.number,
@@ -435,6 +461,7 @@ export function mateStandingRows(
           }
         : {}),
       ...(waitingVersion === undefined ? {} : { waitingVersion }),
+      ...(move === undefined ? {} : { move: readerMoveWords(move, reader.mateName) }),
       ...(viewBase === undefined
         ? {}
         : {
@@ -468,10 +495,8 @@ export function mateStandingRows(
 export type MateStandingStrip = {
   /** Its name to a screen reader: the one change and its state, or the heading and its count. */
   readonly title: string;
-  /** Several changes: what heads them. One change: none, the row says it all. */
-  readonly heading:
-    | { readonly words: string; readonly count: number; readonly asks: boolean }
-    | undefined;
+  /** Several changes: what heads them (`waitingHead`). One change: none, the row says it all. */
+  readonly heading: WaitingHead | undefined;
   /** One change: what its row adds after its state, and that its Mate was told where it was. */
   readonly facts: StandingDetail;
   readonly button?: StripButton | undefined;
@@ -482,7 +507,6 @@ export type MateStandingStrip = {
   readonly lines: ReadonlyArray<MateStandingLine>;
   readonly more: number;
   readonly asking: ReadonlyArray<MateStandingLine>;
-  readonly reviewAll: boolean;
 };
 
 export function mateStartQuestion(
@@ -595,20 +619,14 @@ export function mateStandingStrip(
       lines: [],
       more: 0,
       asking,
-      reviewAll: false,
     };
   }
 
-  const describedDrafts = rows.every((row) => row.kind === "draft" && row.phraseKey !== "working");
-  const heading = describedDrafts
-    ? { words: `${mateName}'s drafts`, count: rows.length, asks: asking.length > 0 }
-    : asking.length > 0
-      ? { words: WAITING_FOR_YOU, count: asking.length, asks: true }
-      : { words: `${mateName}'s changes`, count: rows.length, asks: false };
+  const heading = waitingHead(rows, mateName);
   const lines =
     rows.length <= MATE_NEXT_STEP_LINES ? rows : rows.slice(0, MATE_NEXT_STEP_LINES - 1);
   return {
-    title: `${heading.words} · ${String(heading.count)}`,
+    title: heading.words,
     heading,
     facts: "",
     lead,
@@ -616,7 +634,6 @@ export function mateStandingStrip(
     lines,
     more: rows.length - lines.length,
     asking,
-    reviewAll: asking.length > 1,
   };
 }
 

@@ -6,11 +6,7 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import {
-  mateWorkLine,
-  WAITING_FOR_YOU,
-  type MateStandingLine,
-} from "@t3tools/client-runtime/zerops";
+import { mateWorkLine, waitingHead, type MateStandingLine } from "@t3tools/client-runtime/zerops";
 import { ArrowUpRightIcon, RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
@@ -399,6 +395,7 @@ function MateWorkTag({
   });
   const rows = review?.rows ?? [];
   const asking = rows.filter((row) => row.asks);
+  const head = waitingHead(rows);
   const inventory = review?.inventory;
   /** A press in the popover opens a review: it takes the focus, and the popover closes. */
   const opening = (then: () => void) => {
@@ -465,29 +462,30 @@ function MateWorkTag({
       >
         <WorkTrackBody
           head={
-            asking.length < 2 ? undefined : (
-              // The head where several wait for the reader: the strip's own words and press.
-              <div className="flex min-w-0 items-center justify-between gap-3 px-1">
-                <p className="min-w-0 truncate text-line leading-4.5">
-                  <span className="font-medium text-status-attention-text">{WAITING_FOR_YOU}</span>
-                  <span className="text-muted-foreground tabular-nums"> · {asking.length}</span>
-                </p>
-                <Button
-                  onClick={() => {
-                    const [lead] = asking;
-                    if (lead === undefined) return;
-                    opening(() =>
-                      openReview(target(lead), {
-                        from: button.current,
-                        queue: asking.map(target),
-                      }),
-                    );
-                  }}
-                  size="xs"
-                  variant="secondary"
-                >
-                  {REVIEW_ALL_LABEL}
-                </Button>
+            !head.asks ? undefined : (
+              // What waits for the reader (`waitingHead`), and the one press that reviews it.
+              <div className="flex min-w-0 items-center justify-between gap-3">
+                <Text render={<p />} truncate variant="heading">
+                  {head.words}
+                </Text>
+                {head.press === undefined ? null : (
+                  <Button
+                    onClick={() => {
+                      const [lead] = asking;
+                      if (lead === undefined) return;
+                      opening(() =>
+                        openReview(target(lead), {
+                          from: button.current,
+                          ...(head.press === "review-all" ? { queue: asking.map(target) } : {}),
+                        }),
+                      );
+                    }}
+                    size="xs"
+                    variant="primary"
+                  >
+                    {head.press === "review-all" ? REVIEW_ALL_LABEL : "Review"}
+                  </Button>
+                )}
               </div>
             )
           }
