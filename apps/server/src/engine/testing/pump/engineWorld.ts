@@ -186,7 +186,9 @@ export const makeEngineWorld = (options: WorldOptions) =>
       Layer.succeed(
         MessagePictures,
         MessagePictures.of({
-          claim: (_conversation, attachments) => Effect.succeed(attachments),
+          // A picture's bytes it would store go nowhere here.
+          claim: (_conversation, attachments) =>
+            Effect.succeed(attachments.flatMap((each) => ("dataUrl" in each ? [] : [each]))),
           release: () => Effect.void,
         }),
       ),

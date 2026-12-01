@@ -125,6 +125,18 @@ export function briefParts(brief: string): ReadonlyArray<BriefPart> {
   return parts;
 }
 
+/**
+ * A picture a task's brief names, as HQ answered a Mate for it (`GET /api/mate/tasks/attachments/
+ * :id`): its bytes and their type; `gone`, HQ has none of that id for this Mate's application;
+ * `too-large`, past what a turn takes of one picture (`PROVIDER_SEND_TURN_MAX_IMAGE_BYTES`), left
+ * unread; `unreachable`, no answer HQ gave.
+ */
+export type TaskPictureFetch =
+  | { readonly kind: "read"; readonly bytes: Uint8Array; readonly mimeType: string }
+  | { readonly kind: "gone" }
+  | { readonly kind: "too-large" }
+  | { readonly kind: "unreachable" };
+
 /** Whether the agent is given a picture of its brief: given, gone from HQ, or not read now. */
 export type BriefPictureRead = "given" | "gone" | "unread";
 

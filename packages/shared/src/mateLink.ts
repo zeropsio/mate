@@ -139,7 +139,7 @@ export const OverviewIdentity = Schema.Struct({
   /**
    * That it takes a task a person put on the Board, by its protocol (`MATE_BOARD_PROTOCOL`): 1, one
    * put from a conversation; 2, also one put on the Board directly; 3, it also tells a taken task's
-   * start. Absent: HQ hands it none.
+   * start; 4, it also shows its agent the pictures a brief names. Absent: HQ hands it none.
    */
   board: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
 });

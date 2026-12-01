@@ -5,3 +5,4 @@ next: RH6
 - RH3 — Repeated process updates, other services and other actions add no own-container log line
 - RH4 — On hand-over every personal login still present or marked on the project and not signed in by the new owner, including a credential without a recorded signer, is signed out once; the new owner's login, project tokens, API keys and an absent login remain
 - RH5 — An owner change while the Mate is stopped signs out an inherited personal login once HQ names the new owner and supplies its signers after boot
+- RH+1 — An automated Mate's task turn carries each picture its brief names that HQ answered and a provider reads, numbered where it stood, says a picture HQ no longer has gone and one too large or of another type unread, and is not taken while HQ leaves a picture unanswered; breaks: a task is worked blind while HQ is away, or the agent's picture n is another picture
