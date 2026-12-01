@@ -29,7 +29,6 @@ export type ProductionBox =
 export const PUBLISHED_OUTSIDE = "Published outside Zerops";
 export const NOT_RELEASED_YET = "Not released yet";
 export const NOTHING_TO_RELEASE = "Nothing to release";
-export const NO_ADDRESS_YET = "No address yet";
 export const PUBLISH_LIVE = "Publish live";
 export const REVIEW_CHANGES = "Review changes";
 export const CHANGE_PRODUCTION = "Change Production";

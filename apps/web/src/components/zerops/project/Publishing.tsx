@@ -42,7 +42,7 @@ import { hostOf, placeLineAddress } from "../system/PlaceLine.logic";
 import { environmentTitle } from "../place/place.logic";
 import { StopLine } from "../ZeropsGroupDetail";
 import { BranchPreviews } from "./BranchPreviews";
-import { AddressLink, ManageAddresses, PlaceRow, useManageAddresses } from "./PlaceRow";
+import { ManageAddresses, PlaceRow, useManageAddresses } from "./PlaceRow";
 import {
   ALREADY_LIVE_ELSEWHERE,
   OutsideProductionForm,
@@ -54,7 +54,6 @@ import { PAGE_GROUP } from "./pageLayout";
 import {
   ADD_STAGE,
   CHANGE_PRODUCTION,
-  NO_ADDRESS_YET,
   productionFace,
   PUBLISH_LIVE,
   REVIEW_CHANGES,
@@ -149,16 +148,18 @@ export function Publishing<T>({
   const stageCard = (line: PlaceLineData, key: string, projectId: string | undefined) => (
     <PlaceCard key={key} place="stage">
       <PlaceRow
-        address={
-          line.nothingDeployed === true || line.addresses.length === 0 ? (
-            <Quiet>{NO_ADDRESS_YET}</Quiet>
-          ) : (
-            <AddressLines addresses={line.addresses} />
-          )
-        }
         actions={
-          projectId === undefined ? undefined : (
-            <ManageAddresses groupId={groupId} name={line.name} projectId={projectId} />
+          line.nothingDeployed === true || line.addresses.length === 0 ? (
+            projectId === undefined ? undefined : (
+              <ManageAddresses groupId={groupId} name={line.name} projectId={projectId} />
+            )
+          ) : (
+            <VisitSplit
+              addresses={line.addresses}
+              groupId={groupId}
+              name={stageName(line.name)}
+              projectId={projectId}
+            />
           )
         }
         groupId={groupId}
@@ -397,32 +398,12 @@ function PlaceCard({ place, children }: { readonly place: string; readonly child
   );
 }
 
-/** Quiet words in a row's address column: "No address yet". */
-function Quiet({ children }: { readonly children: ReactNode }) {
-  return <Text variant="remark">{children}</Text>;
-}
-
 /** A note a place's card says under it, outside the card. */
 function Note({ children }: { readonly children: ReactNode }) {
   return (
     <Text className="-mt-1.5 px-1" render={<p />} variant="remark">
       {children}
     </Text>
-  );
-}
-
-/** Each address of a place on its own line: its host, opening in a new tab. */
-export function AddressLines({
-  addresses,
-}: {
-  readonly addresses: ReadonlyArray<GroupFlowAddress>;
-}) {
-  return (
-    <span className="flex min-w-0 flex-col gap-1">
-      {addresses.map((address) => (
-        <AddressLink key={address.url} url={address.url} />
-      ))}
-    </span>
   );
 }
 
