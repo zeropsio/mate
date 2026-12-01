@@ -86,7 +86,7 @@ it("ZV370: A failed Preview check keeps the source diagnostic so distinct failur
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | answer?.code === "PREREQUISITE_MISSING" && → answer?.code === "UNKNOWN" &&
-it("ZV405: A describe call's required work build is ordinary progress", () => {
+it("ZV+1: A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build", () => {
   const refusal = (error: string, action = "describe-change") =>
     refusedChangeOfCall({
       toolName: "zerops_workflow",
@@ -110,6 +110,12 @@ it("ZV219: A conversation's own changes are each one its runs pushed or a finish
       callEntry("c", "close-change", "completed", answer(7, "api")),
     ]),
   ]).toEqual(["site#7"]);
+  expect(
+    changesLeftIn(
+      [callEntry("a", "open-change", "completed", answer(7))],
+      "2026-11-27T22:32:00.000Z",
+    ).size,
+  ).toBe(0);
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isHandoverCall(call)) return undefined; → if (!isHandoverCall(call)) return undefined;

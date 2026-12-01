@@ -4,6 +4,7 @@ import {
   mateStandingStrip,
   mateStartingFrom,
   mateStartQuestion,
+  startCandidateStanding,
   waitingTone,
   type CheckoutLease,
   type MateStandingLine,
@@ -619,6 +620,7 @@ export function useZeropsNextStepStrip(
     readonly ask: StartAskPlace | undefined;
     readonly mayAnswer: boolean;
     readonly lease: CheckoutLease | undefined;
+    readonly handed: ReadonlySet<string>;
     readonly clock: (iso: string) => string;
   },
   watching: boolean,
@@ -687,16 +689,25 @@ export function useZeropsNextStepStrip(
     }
     const lease = start.lease;
     const origin = lease?.repo === undefined ? null : repoOfUrl(lease.repo);
-    if (lease?.start !== undefined && origin !== null && origin.appId === groupId) {
+    if (
+      lease?.start !== undefined &&
+      lease.branch !== null &&
+      origin !== null &&
+      origin.appId === groupId &&
+      detail !== undefined
+    ) {
       const repo = origin.repo;
-      const hasChange = detail?.some((row) => row.repo === repo && row.branch === lease.branch);
+      const inRepo = detail.filter((row) => row.repo === repo);
+      const hasChange = inRepo.some(
+        (row) => row.branch === lease.branch || start.handed.has(`${repo}#${String(row.number)}`),
+      );
       const from = mateStartingFrom(
         lease.start,
         hasChange,
         (pin) => {
           const number = typeof pin === "number" ? pin : pin.number;
           const current = changes?.find((row) => row.repo === repo && row.number === number);
-          const found = detail?.find((row) => row.repo === repo && row.number === number);
+          const found = inRepo.find((row) => row.number === number);
           if (typeof pin === "number") return found ?? current;
           const latest = current?.acceptedVersion ?? found?.acceptedVersion;
           const version =
@@ -706,6 +717,8 @@ export function useZeropsNextStepStrip(
           return version ?? found ?? current;
         },
         start.clock,
+        (number) =>
+          startCandidateStanding(inRepo.find((row) => row.number === number)).kind === "accepted",
       );
       if (from !== undefined)
         return <ZeropsStartStrip shape={mate.shape} step={from} tint={mate.tint} />;

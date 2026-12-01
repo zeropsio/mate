@@ -233,8 +233,13 @@ const NO_CHANGES: ReadonlySet<string> = new Set();
  * carried, and each Draft zcp's handover named (`handedChangeOfCall`). A conversation places their
  * landings, whether or not a message of it names them.
  */
-export function changesLeftIn(entries: ReadonlyArray<ZeropsTimelineEntry>): ReadonlySet<string> {
+export function changesLeftIn(
+  entries: ReadonlyArray<ZeropsTimelineEntry>,
+  acquiredAt?: string,
+): ReadonlySet<string> {
+  const since = acquiredAt === undefined ? undefined : Date.parse(acquiredAt);
   const left = entries.flatMap((entry) => {
+    if (since !== undefined && Date.parse(entry.anchorAt) < since) return [];
     const change =
       entry.kind === "operation"
         ? entry.operation.pullRequest

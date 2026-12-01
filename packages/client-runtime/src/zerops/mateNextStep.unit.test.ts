@@ -184,6 +184,11 @@ it("ZV334: The composer shows where a lease started only when HQ confirms the br
     }
   }
   expect(mateStartingFrom(undefined, false, readChange, reader.clock)).toBeUndefined();
+  const excluded = composerLeaseStarts["S-start-without"];
+  expect(mateStartingFrom(excluded, false, readChange, reader.clock, () => false)).toEqual({
+    kind: "main",
+    title: "Starting from main.",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`, → stopped: "You stopped it.",

@@ -550,6 +550,7 @@ export function mateStartingFrom(
     pin: ChangeStartVersion | number,
   ) => { readonly title: string; readonly acceptedAt?: string | undefined } | undefined,
   clock: StandingReader["clock"],
+  stillOpen: (number: number) => boolean = () => true,
 ) {
   if (start === undefined || hasChange !== false) return undefined;
   if (start.base !== undefined) {
@@ -559,10 +560,9 @@ export function mateStartingFrom(
     const accepted = found?.acceptedAt === undefined ? "" : `, accepted ${clock(found.acceptedAt)}`;
     return { kind: "base", title: `Starting from ${label}${accepted}.` } as const;
   }
-  if (start.without.length > 0) {
-    const leftOut = start.without.map((number) =>
-      changeReference(number, () => change(number)?.title),
-    );
+  const without = start.without.filter(stillOpen);
+  if (without.length > 0) {
+    const leftOut = without.map((number) => changeReference(number, () => change(number)?.title));
     return {
       kind: "without",
       title: `Starting from main. This work leaves out ${new Intl.ListFormat("en").format(leftOut)}.`,

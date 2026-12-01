@@ -161,6 +161,7 @@ import {
   keptZeropsThreadModel,
 } from "./chat/conversationDerivations";
 import { isLatestTurnSettled } from "@t3tools/shared/orchestrationTiming";
+import { changesLeftIn } from "@t3tools/client-runtime/zerops/model";
 import { type LegendListRef } from "@legendapp/list/react";
 import {
   getAnchoredTurnMetrics,
@@ -4340,6 +4341,11 @@ function ConversationView(props: ChatViewProps) {
     }),
     [mateStanding.hqLive, mateStanding.changes, mateStanding.person, startUnavailable],
   );
+  const leaseStartedAt = activeThread?.lease?.acquiredAt;
+  const startHandovers = useMemo(
+    () => changesLeftIn(zeropsThreadModel.entries, leaseStartedAt),
+    [leaseStartedAt, zeropsThreadModel.entries],
+  );
   const nextStepStrip = useZeropsNextStepStrip(
     activeThreadRef,
     {
@@ -4351,7 +4357,11 @@ function ConversationView(props: ChatViewProps) {
       pendingAsk: activeThreadShell?.pendingAsk,
       ask: activeStart,
       mayAnswer: startUnavailable === undefined,
-      lease: mateLeases[0],
+      lease:
+        watching || leaseStartedAt === undefined || admissionOwner?.isViewer !== true
+          ? undefined
+          : mateLeases[0],
+      handed: startHandovers,
       clock: (iso) => formatShortTimestamp(iso, timestampFormat),
     },
     watching,
