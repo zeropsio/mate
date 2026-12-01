@@ -69,7 +69,6 @@ that repository, or from GitHub.
   list) is one implementation chosen in one wiring place. The same holds for every part we do not
   own or may replace: the Zerops API, object storage, Git, a provider, the clock. No consumer
   imports a source directly. No interface where nothing is swapped or faked.
-- **Two surfaces that state one fact:** find the second and delete it. Never keep copies in sync.
 
 ## 3. The change itself
 
@@ -86,14 +85,10 @@ that repository, or from GitHub.
   cache or a polling loop it is never automatic and never proposed as a solution; at most a
   maintainer is told it exists as a conscious last-resort hack. Where the source a behaviour needs
   is missing, it is a gap: the rule above.
-- **The smallest thing that is correct.** The smallest model that makes correct behaviour
-  unsurprising; no machinery without a concrete constraint. Prefer deleting and simplifying on
-  existing foundations. Each new mechanism (abstraction, flag, cache, timer, retry layer) is
-  justified in one line of the commit message. Current requirements only; remove shallow wrappers
+- **The smallest thing that is correct.** Solve the problem at its source and simplify on existing
+  foundations. Add a mechanism (abstraction, flag, cache, timer, retry layer) only for a current,
+  concrete constraint and name it in one line of the commit message. Remove shallow wrappers
   that add caller knowledge.
-- **Fewer parts, not more layers.** A problem is solved by finding its essence and removing it at
-  the source, never by a layer added on top of what came before; every part that is not there cannot
-  break. The result is simple enough to state plainly: what works, how and why.
 - **Delete, don't disable.** No commented-out code, no "just in case" flag, no shim. Stale code,
   docs and rules are deleted, never shortened, marked superseded or kept for reference: history is
   git.
@@ -134,29 +129,25 @@ each break is caught once, at the cheapest level that can see it.
 - **Three layers of verification.** The author exercises the changed behaviour once at the end of
   the work and writes what was seen. The gate holds the whole change. Live journeys run after a
   release and nightly; their result holds nothing.
-- **A refusal is not routed around.** No other identity, credential, organisation or target than
-  the task gave: stop the dependent step and ask.
-- **When something that is not your code fails** (accounts, APIs, credentials, infrastructure,
-  tools), classify by evidence, then act. Before each attempt write "hypothesis: … / test: …" on
-  one line. Never repeat an identical action expecting a different result, except class B.
-  - **A — yours** (something you started, or a wrong path, ID or variable in your command): fix and
-    continue; each attempt changes something.
-  - **B — transient** (timeout, 5xx, 429, "at capacity", connection reset, DNS SERVFAIL): same
-    action up to three times, pausing ~10 s, 30 s, 90 s; still failing → D.
+- **A refusal is not routed around.** Use the identity, credential, organisation, infrastructure
+  and target authorised for the task. Stop the dependent step and ask.
+- **Account, API, credential, infrastructure or tool failure.** Classify by evidence.
+  - **A — yours** (something you started, or a wrong path, ID or variable): fix and continue.
+  - **B — transient** (timeout, 5xx, 429, "at capacity", connection reset, DNS SERVFAIL): report
+    a blocking failure as D.
   - **C — refused** (401/403, 404, 409, 422, "not found", "permission denied", missing credential):
-    read the whole error body, name the account, credential and target in use (never a secret's
-    value), confirm with one read-only call. Your mistake → A; otherwise → D.
+    use the full error body and one read-only call to confirm the account, credential and target.
+    If the setup is yours to fix use A, otherwise D.
   - **Unknown:** at most three distinct hypotheses, each tested once by the cheapest read-only probe.
-  - **D — park:** stop only dependent steps, finish every independent one, end with
+  - **D — park:** stop the dependent steps, finish independent work and report
     `BLOCKED: <step> — <exact error> — <class> — tried: <hypotheses> — need: <one concrete
-    question>`. Whatever this section forbids, and substitute infrastructure, is never worked
-    around: it goes to D.
+    question>`.
 
 ## 6. Knowledge and secrets
 
-- **Knowledge has one home.** Each `AGENTS.md` is the repository's one map of homes, never a cache
-  of facts and never one of several indexes. A change updates the home it touches in the same
-  commit. Reasons and reversals are the commit message.
+- **Knowledge has one home.** Each `AGENTS.md` is the repository's one map of homes. State each
+  fact once in the fewest words that make it clear. Update its home in the same commit, with
+  reasons and reversals in the commit message.
 - **A line is written outside code only when code and tests cannot say it and a named reader acts
   on it:** a contract between separately released parts; which system owns a fact or a decision,
   and why; a trust boundary; a term; a fact about a platform we do not own; steps a person
@@ -173,7 +164,6 @@ each break is caught once, at the cheapest level that can see it.
   plans are never committed, and there is no archive.
 - **A document points to another repository's document, never to its code;** to its own code only
   by a path a check holds.
-- **Each fact is said once**, in the fewest words that leave a reader certain.
 - **Platform facts** come from the Zerops documentation or a live check, never from memory.
 - **English** in code, comments, docs and commit messages.
 - **References work from any checkout.** Never a path that leaves the repository, a home directory

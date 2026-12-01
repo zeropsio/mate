@@ -1,10 +1,9 @@
 # Testing rules
 
-Part of the [engineering rules](engineering-rules.md) (§4), shared by `zeropsio/mate`,
-`zeropsio/zcp` and `zeropsio/mate-hq`, and binding exactly as they do. Which suites run, and when,
-is each repository's own decision; its `AGENTS.md` says, and its own testing doc maps these rules
-to its fixtures, checks and live program. Read this file before adding, changing, removing or
-running a test, a recording or test machinery.
+Part of the [engineering rules](engineering-rules.md) (§4) for `zeropsio/mate`, `zeropsio/zcp`
+and `zeropsio/mate-hq`. Each repository's testing guide maps these rules to its fixtures, checks
+and live program. Read this file before adding, changing, removing or running a test, a recording
+or test machinery.
 
 - **A test is a sentence.** A unit is a package whose `SENTENCES.md` lists `<id> — <sentence>`
   lines: product sentences, or wire, persistence or security invariants. One test per id, every

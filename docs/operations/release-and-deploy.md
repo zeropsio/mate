@@ -2,9 +2,8 @@
 
 How mate reaches users. Each step names the file that owns its detail.
 
-- **CI.** CI runs lint/format, typecheck, build and T1 on `main`, `kh-bisect/**` and pull requests
-  (a newer push cancels older runs except on `main`). Other test suites and test machinery run only
-  on a manual dispatch of CI or through a `kh-bisect/**` manifest naming them.
+- **CI.** Run suites beyond T1 and test machinery by manually dispatching CI or selecting the
+  suites in a manifest as described in the [CI workflow](../../.github/workflows/ci.yml).
 - **Landing.** `node scripts/land.ts` lands the commit checked out when it starts on `main`.
   First, without the lock, it fetches, rebases onto `origin/main`, checks the sentence delta and
   that `.mate-hq-ref` is on mate-hq's `main`, numbers the branch's sentences and runs
@@ -45,10 +44,9 @@ How mate reaches users. Each step names the file that owns its detail.
   `nothing to release` when no web build input changed. Configure the production web service's
   Zerops pipeline trigger to **New Tag** with regex `^web-v` and setup `prod`. Keep `main` releasable;
   never break signing in with a Zerops account.
-- **Staging web.** `zerops.yml`'s `staging` setup builds a test target's web (alfa, the standing
-  test environments `env-N`) against that target's HQ, named by the web service's variable
-  `MATE_HQ_URL` (`VITE_HQ_ORIGIN`); Mates born from it pin `T3CODE_ZEROPS_HQ_ORIGIN` to that HQ. It
-  runs at its service's `zeropsSubdomain`; the build refuses a service without either. Deploy it
+- **Staging web.** `zerops.yml`'s `staging` setup builds a test target's web against that target's
+  HQ. Set the web service's `MATE_HQ_URL` (`VITE_HQ_ORIGIN`) to that HQ's URL. Mates born from it
+  pin `T3CODE_ZEROPS_HQ_ORIGIN` to that HQ. The web runs at the service's `zeropsSubdomain`. Deploy it
   from a checkout with `zcli push -P <project id> -S <web id> --setup staging`. From a linked
   worktree add `--workspace-state clean` (zcli's default state writes a temporary index into
   `.git`, which is a file there); it pushes `HEAD`.
