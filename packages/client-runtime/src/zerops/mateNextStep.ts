@@ -31,12 +31,7 @@ import {
   type StandingReader,
 } from "./changeStatus.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
-import {
-  askMateLabel,
-  askToMergeWords,
-  rebuildPreviewWords,
-  stopPreviewSentence,
-} from "./changeAct.ts";
+import { askMateLabel, askToMergeWords, rebuildPreviewWords } from "./changeAct.ts";
 import { waitingHead, type WaitingHead } from "./waitingHead.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
@@ -78,13 +73,6 @@ interface StandingWords {
    * itself (the Board's), or one among several, says this much.
    */
   readonly state?: string;
-  /** How it came to be, after where it stands: "accepted by rule · task from GitHub issue #12". */
-  readonly origin?: string;
-  /**
-   * What a row adds after its state: never the change's title, nor what the state already says.
-   * Absent: its `detail`.
-   */
-  readonly facts?: StandingDetail;
   readonly listDetail?: string;
   readonly button?: StripButton | null;
   readonly askToMerge?: AskToMerge;
@@ -103,16 +91,11 @@ export interface MateStandingLine {
    * draft it is, else its short state; `undefined` where HQ says nothing more than its title.
    */
   readonly state: string | undefined;
-  /** How it came to be, where its one row says so after its state; empty: nothing. */
-  readonly origin: string;
-  /** What the row adds after its state (`StandingWords.facts`); empty: nothing. */
-  readonly facts: StandingDetail;
   /** The ink its state is said in (`changeLineTone`): trouble, on its way, or quiet. */
   readonly tone: "attention" | "busy" | "quiet";
   readonly asks: boolean;
   readonly busy: boolean;
   readonly button: RowButton;
-  readonly github?: GitHubLink;
   readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
   readonly waitingVersion?: number;
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
@@ -429,7 +412,6 @@ export function mateStandingRows(
       words.summary ??
       (words.title === title ? undefined : words.title);
     const state = said === undefined ? undefined : said.charAt(0).toUpperCase() + said.slice(1);
-    const given = words.facts ?? words.detail;
     const inked = changeLineTone(row);
     const move = readerMove(change, reader.userId);
     const line: MateStandingLine = {
@@ -440,14 +422,10 @@ export function mateStandingRows(
       phraseKey,
       status,
       state,
-      origin: words.origin ?? "",
-      // A fact that only repeats the state is not said twice.
-      facts: typeof given === "string" && given.toLowerCase() === state?.toLowerCase() ? "" : given,
       tone: inked === "attention" ? "attention" : inked === "busy" ? "busy" : "quiet",
       asks,
       busy: crewmates !== undefined || inked === "busy" || phraseKey.startsWith("sending-"),
       button: standingButton(row, words),
-      ...(link === undefined ? {} : { github: link }),
       ...(presses.includes("ask-mate") && change.acceptedVersion !== undefined
         ? {
             askMate: {
@@ -492,7 +470,7 @@ export function mateStandingRows(
 
 /**
  * What stands on top of a Mate's composer: its changes that ask someone, are on their way, or are in
- * trouble. One change is one row: its title, then its number, state and facts (`facts`), and its
+ * trouble. One change is one row: its title and number, then its status, and its
  * one press (`button`). The heading says how many wait for the reader, including one. Several
  * rows have a heading even when none asks, then one line each (`lines`), the rest behind `more`.
  */
@@ -501,10 +479,8 @@ export type MateStandingStrip = {
   readonly title: string;
   /** What heads the list (`waitingHead`), also shown for a single row that asks the reader. */
   readonly heading: WaitingHead | undefined;
-  /** One change: what its row adds after its state, and that its Mate was told where it was. */
-  readonly facts: StandingDetail;
   readonly button?: StripButton | undefined;
-  readonly consequence?: string | undefined;
+  readonly sentence?: string | undefined;
   readonly askMate?: MateStandingLine["askMate"];
   readonly viewBase?: MateStandingLine["viewBase"];
   readonly lead: MateStandingLine;
@@ -578,12 +554,6 @@ export function mateStartingFrom(
 
 export type MateStartingFrom = NonNullable<ReturnType<typeof mateStartingFrom>>;
 
-/** Why a change was not merged, as a row's fact: the review's sentence in the line's own case. */
-function notMergedFact(phrase: StandingPhraseKey) {
-  const words = notMergedReasonWords(phrase)?.replace(/\.$/, "") ?? "";
-  return words.startsWith("GitHub") ? words : words.charAt(0).toLowerCase() + words.slice(1);
-}
-
 export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: string) {
   switch (notice) {
     case "waiting":
@@ -593,6 +563,14 @@ export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: 
     default:
       return undefined;
   }
+}
+
+/** A visible result card takes over the strip's row, except for its Ask Mate offer. */
+export function mateStandingRowsOutsideCards(
+  rows: ReadonlyArray<MateStandingLine>,
+  cardInView: (row: MateStandingLine) => boolean,
+): ReadonlyArray<MateStandingLine> {
+  return rows.filter((row) => row.askMate !== undefined || !cardInView(row));
 }
 
 export function mateStandingStrip(
@@ -608,7 +586,6 @@ export function mateStandingStrip(
     const { button, askToMerge } = lead.words;
     const {
       askMate,
-      facts,
       status: { stop },
     } = lead;
     const viewBase = askMate === undefined ? lead.viewBase : undefined;
@@ -621,20 +598,11 @@ export function mateStandingStrip(
           : offeredButton === "Not now" && lead.waitingVersion === undefined
             ? lead.button
             : (offeredButton ?? lead.button);
-    const status = lead.phraseKey === "rebuilding" ? [lead.words.title] : [lead.title, lead.state];
     return {
-      title: [heading.asks ? heading.words : undefined, ...status]
-        .filter((said) => said !== undefined)
-        .join(" · "),
+      title: heading.asks ? `${heading.words} · ${lead.status.sentence}` : lead.status.sentence,
       heading: heading.asks ? heading : undefined,
-      facts,
       button: askMate === undefined ? resolvedButton : "Review",
-      consequence:
-        resolvedButton === "Stop" && stop !== undefined
-          ? stopPreviewSentence("expectedVersion" in stop ? stop.expectedVersion : undefined)
-          : resolvedButton === askToMerge?.label
-            ? askToMerge?.consequence
-            : undefined,
+      sentence: resolvedButton === askToMerge?.label ? askToMerge?.consequence : undefined,
       askMate,
       viewBase,
       lead,
@@ -650,7 +618,6 @@ export function mateStandingStrip(
   return {
     title: heading.words,
     heading,
-    facts: "",
     lead,
     rows: visible,
     lines,
@@ -687,7 +654,6 @@ export function standingWords(
       title,
       detail: changeTitle,
       summary: title,
-      facts: crewmates.length > 0 ? "" : (changeNextWords(change, context.reader) ?? ""),
     };
   }
 
@@ -721,9 +687,6 @@ export function standingWords(
       title: `New work since ${authorInSentence} accepted ${label}`,
       detail: `The change still has the version ${authorInSentence} accepted`,
       summary: HAS_NEWER_WORK,
-      facts:
-        changeNextWords(change, reader) ??
-        `the change still has the version ${authorInSentence} accepted`,
     };
   }
 
@@ -741,28 +704,25 @@ export function standingWords(
             : "";
       const facts = [standing, next].filter(Boolean).join(" · ");
       const detail = [changeTitle, facts].filter(Boolean).join(" · ");
-      return { title, detail, facts, ...(surface === "strip" ? { summary: title } : {}) };
+      return { title, detail, ...(surface === "strip" ? { summary: title } : {}) };
     }
     case "ready-after-failure":
       return {
         title: "Draft ready",
         detail: `${changeTitle} · changed since it did not pass`,
         summary: "changed since it did not pass",
-        facts: "",
       };
     case "ready-stopped":
       return {
         title: "Draft ready",
         detail: `${changeTitle} · ${readerWords.stopped}`,
         summary: "stopped",
-        facts: "",
       };
     case "ready-could-not-build":
       return {
         title: "Draft ready",
         detail: `${changeTitle} · ${mateName} could not put it on the Preview`,
         summary: "could not go on the Preview",
-        facts: "",
       };
     case "accepting-already-built":
     case "accepting-building":
@@ -773,7 +733,6 @@ export function standingWords(
       return {
         ...accepting,
         detail: short,
-        facts: short,
         button: "Stop",
       };
     }
@@ -802,7 +761,6 @@ export function standingWords(
         title: `Automatic accept stopped for ${label}`,
         detail: change.previewBuild?.state === "failed" ? "It did not pass on the Preview." : "",
         summary: "automatic accept stopped",
-        facts: change.previewBuild?.state === "failed" ? "it did not pass on the Preview" : "",
         button: "Review",
       };
     case "blocked-base-not-accepted":
@@ -817,7 +775,6 @@ export function standingWords(
         title: `${label} is built on ${base}, which was dropped`,
         detail: "",
         summary: "its base was dropped",
-        facts: `built on ${base}`,
       };
     case "blocked-holds-other-work": {
       const [number] = blockingHolds(change.holds);
@@ -831,7 +788,6 @@ export function standingWords(
         title: `${label} contains ${heldBy === undefined ? held : `${heldBy}'s ${held}`}`,
         detail: "It was not started from it",
         summary: `contains ${held}`,
-        facts: "not started from it",
       };
     }
     case "base-first":
@@ -841,7 +797,6 @@ export function standingWords(
         title: `${label} merges when ready`,
         detail: `Waiting for ${base} to merge`,
         summary: `waits for ${base} to merge`,
-        facts: "",
         button: "Not now",
       };
     case "sending-pending":
@@ -849,7 +804,6 @@ export function standingWords(
         ...preview,
         detail: "GitHub does not have this version yet",
         summary: "on its way to GitHub",
-        facts: "",
       };
     case "sending-behind":
       return {
@@ -859,14 +813,12 @@ export function standingWords(
             ? "GitHub still has the earlier version"
             : { github, after: " still has the earlier version" },
         summary: "GitHub has an earlier version",
-        facts: pr(),
       };
     case "sending-diverged":
       return {
         ...preview,
         detail: "The version on GitHub differs",
         summary: "differs from GitHub",
-        facts: "",
       };
     case "mergeable": {
       const modeKey =
@@ -876,7 +828,6 @@ export function standingWords(
       const acceptedSuffix = mode === undefined ? "" : ` · ${mode}`;
       const task = taskWords === undefined ? "" : ` · ${taskWords}`;
       const summary = `ready to merge${acceptedSuffix}${task}`;
-      const origin = [mode, taskWords].filter(Boolean).join(" · ");
       const titleDetail = `${changeTitle}${acceptedSuffix}${task}`;
       const recipient = change.asked?.userId;
       const mayMerge = presses.includes("merge");
@@ -888,8 +839,6 @@ export function standingWords(
           detail: `${mode ?? "It is a change now"} · ${merger} can merge it${task}`,
           summary,
           state: "ready to merge",
-          origin,
-          facts: `${merger} can merge it`,
           button: askToMerge?.label ?? "View",
           ...(askToMerge === undefined ? {} : { askToMerge }),
         };
@@ -901,7 +850,6 @@ export function standingWords(
           title: `${namedAsk} ${label}`,
           detail: titleDetail,
           summary,
-          facts: origin,
           namedAsk,
         };
       }
@@ -911,8 +859,6 @@ export function standingWords(
           detail: `${accepted}Waits for ${merger}${task}`,
           summary: `waits for ${merger}${task}`,
           state: `waits for ${merger}`,
-          origin: taskWords ?? "",
-          facts: mode ?? "",
           button: "View",
         };
       }
@@ -932,9 +878,6 @@ export function standingWords(
             : pr(`${accepted}${checkWords}${task}`),
         summary,
         state: "ready to merge",
-        origin,
-        // The row says ready to merge, by which rule and for which task, and adds GitHub's.
-        facts: someoneElses || github === undefined ? "" : pr(checkWords),
       };
     }
     case "github-wait-checks": {
@@ -965,13 +908,7 @@ export function standingWords(
       };
     case "merge-waits-checks":
     case "merge-waits-review": {
-      const checksRunning = change.pullRequest?.checks === "pending";
-      const statusDetail =
-        phrase === "merge-waits-review"
-          ? "Waiting for a GitHub review"
-          : checksRunning
-            ? "Checks running"
-            : "Waiting for GitHub checks";
+      const statusDetail = capital((context.status ?? changeStatus(change, reader)).short);
       return {
         title: `${label} merges when ready`,
         detail: pr(statusDetail),
@@ -991,7 +928,6 @@ export function standingWords(
         title: `${label} was not merged`,
         detail: [notMergedReasonWords(phrase), notice].filter(Boolean).join(" · "),
         summary: "was not merged",
-        facts: [notMergedFact(phrase), notice].filter(Boolean).join(" · "),
         button: "Review",
       };
     case "conflict": {
@@ -1009,7 +945,7 @@ export function standingWords(
     }
     case "preview-not-yet": {
       const words = previewNotYetWords(mateName, readerWords.accept);
-      return { ...words, summary: words.title, facts: "", listDetail: words.detail };
+      return { ...words, summary: words.title, listDetail: words.detail };
     }
     case "newer-work": {
       const time =
@@ -1018,7 +954,6 @@ export function standingWords(
         ...preview,
         detail: `${newerWorkTitle(change.next, reader)}${time === "" ? "" : ` · you see the version accepted at ${time}`}`,
         summary: HAS_NEWER_WORK,
-        facts: time === "" ? "" : `you see the version accepted at ${time}`,
       };
     }
     case "merging-claimed":
@@ -1027,7 +962,6 @@ export function standingWords(
         title: `Merging ${label}`,
         detail: phrase === "merging-unknown" ? "Waiting for GitHub's answer" : "",
         summary: "merging",
-        facts: phrase === "merging-unknown" ? "waiting for GitHub's answer" : "",
         button: null,
       };
     case "merged-in-mate":

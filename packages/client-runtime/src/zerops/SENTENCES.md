@@ -326,7 +326,6 @@ next: ZV476
 - ZV396 — A personal credential without a signer opens the normal provider sign-in, while a recorded credential still requires confirmation to replace
 - ZV397 — A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice
 - ZV398 — A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change
-- ZV400 — A failed Preview in the composer strip distinguishes a waiting notice and a taken notice from no notice
 - ZV401 — A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected
 - ZV402 — The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, Review all for several and no head press for a question, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft
 - ZV403 — The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step
@@ -396,3 +395,4 @@ next: ZV476
 - ZV+6 — Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move
 - ZV+7 — A merged change reads the build and failure of its matching Stage deploy
 - ZV+8 — A Try reports the accepted version's title, uses different build words and pins Stop to that version
+- ZV+9 — A Preview build with Stop gives way to its visible card and the strip keeps Ask Mate

@@ -14,6 +14,7 @@ import {
   changeStandingWords,
   changeWaitsOnViewer,
   mateStandingRows,
+  mateStandingRowsOutsideCards,
   mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
@@ -65,42 +66,37 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
   const asked = { userId: "ada", at: change.updatedAt };
   const ready = "ready to merge · Accepted by your setting";
   const cases = [
-    ["author on the Preview", author, "dana", ready, ""],
+    ["author on the Preview", author, "dana", ready],
     [
       "author with passing checks",
       { ...author, pullRequest: { ...openPr, checks: "passing" } },
       "dana",
       ready,
-      { github, after: " · checks passing" },
     ],
     [
       "author with failed checks",
       { ...author, pullRequest: { ...openPr, checks: "failing" } },
       "dana",
       ready,
-      { github, after: " · checks failed" },
     ],
     [
       "colleague who may merge",
       { ...author, asks: false, may: standingLiterals.mergeableOtherMerger.may },
       "ada",
       "ready to merge",
-      "",
     ],
     [
       "review-only colleague",
       { ...author, asks: false, may: standingLiterals.mergeableReader.may },
       "ada",
       "ready to merge",
-      "a merger can merge it",
     ],
-    ["asked merger", { ...author, asked }, "ada", "ready to merge", ""],
+    ["asked merger", { ...author, asked }, "ada", "ready to merge"],
     [
       "author waiting for a merger",
       { ...author, ...standingLiterals.mergeableAuthorHasAsked, asked },
       "dana",
       "waits for Ada",
-      "Accepted by your setting",
     ],
     [
       "author who can ask a merger",
@@ -113,17 +109,15 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
       },
       "dana",
       ready,
-      "Ada can merge it",
     ],
     [
       "author who accepted manually",
       { ...author, acceptedVersion: personVersion },
       "dana",
       "ready to merge",
-      "",
     ],
   ] as const;
-  for (const [name, facts, userId, summary, detail] of cases) {
+  for (const [name, facts, userId, summary] of cases) {
     const viewer = { ...reader, userId, person: (id: string) => (id === "ada" ? "Ada" : "Dana") };
     for (const [taskFacts, suffix] of [
       [{}, ""],
@@ -132,19 +126,6 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
       const row = { ...facts, ...taskFacts };
       const description = `${name} ${suffix.length === 0 ? "without" : "with"} a task`;
       expect(changeStandingLine(row, viewer)?.words, description).toBe(summary + suffix);
-      // The strip's row says the task once: after its state, or beside whom it asks.
-      const strip = mateStandingStrip(mateStandingRows([row], viewer), viewer.mateName);
-      const added = strip?.facts;
-      const said = [
-        strip?.lead.state,
-        strip?.lead.origin,
-        typeof added === "string" ? added : added?.after,
-      ].join(" ");
-      expect(said.split("task from GitHub issue #12").length - 1, description).toBe(
-        suffix.length === 0 ? 0 : 1,
-      );
-      if (typeof detail !== "string") expect(added, description).toMatchObject(detail);
-      else if (!said.includes("asks you")) expect(added, description).toBe(detail);
     }
   }
 });
@@ -399,21 +380,16 @@ it("ZV408: The strip keeps HQ's waiting total and Review all queue while a resul
   expect(strip?.more).toBe(0);
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const notice = changeNoticeWords(row.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
-it("ZV400: A failed Preview in the composer strip distinguishes a waiting notice and a taken notice from no notice", () => {
-  const waiting = standingFixture(composerStandingStates["S-failed-waiting"]!);
-  const taken = standingFixture(composerStandingStates["S-failed"]!);
-  const scenario = composerStandingStates["S-failed"]!;
-  const change = scenario.changes[0]!;
-  const without = standingFixture({
-    ...scenario,
-    changes: [{ ...change, ...standingLiterals.failed }],
-  });
-  const detail = waiting.strip?.facts;
-  expect(detail).toContain(waiting.mateName);
-  expect(taken.strip?.facts).toContain(waiting.mateName);
-  expect(without.strip?.facts).not.toContain(waiting.mateName);
-  expect(detail).not.toBe(taken.strip?.facts);
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.askMate !== undefined || !cardInView(row) → row.askMate !== undefined || row.busy || !cardInView(row)
+it("ZV+9: A Preview build with Stop gives way to its visible card and the strip keeps Ask Mate", () => {
+  const building = standingFixture(composerStandingStates["S-accepting"]!);
+  const conflict = standingFixture(composerStandingStates["S-conflict"]!);
+  expect(building.rows[0]?.status.stop).toBeDefined();
+  expect(conflict.rows[0]?.askMate).toBeDefined();
+  const inView = mateStandingRowsOutsideCards(building.rows, () => true);
+  expect(mateStandingStrip(building.rows, building.mateName, inView)).toBeUndefined();
+  expect(mateStandingRowsOutsideCards(building.rows, () => false)).toEqual(building.rows);
+  expect(mateStandingRowsOutsideCards(conflict.rows, () => true)).toEqual(conflict.rows);
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | if (change.asks !== true) return undefined; → if (change.asks === true) return undefined;

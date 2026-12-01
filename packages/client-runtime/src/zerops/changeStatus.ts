@@ -185,8 +185,7 @@ const OPEN_WORDS: Partial<Record<StandingPhraseKey, string>> = {
   "sending-behind": "GitHub has an earlier version",
   "github-wait-checks": "waits for GitHub's checks",
   "github-wait-review": "needs a review on GitHub",
-  "merge-waits-checks": "waits for GitHub's checks",
-  "merge-waits-review": "waits for a GitHub review",
+  "merge-waits-review": "waiting for a GitHub review",
   "merge-waits-base": "waits for its base to merge",
   "merging-claimed": "merging",
   "merging-unknown": "waits for GitHub's answer",
@@ -267,10 +266,17 @@ export function changeStatus(
     !asks && phrase === "mergeable" && change.next?.move === "merge"
       ? changeNextActor(change.next, reader)?.name
       : undefined;
+  const checks =
+    phrase === "merge-waits-checks"
+      ? change.pullRequest?.checks === "pending"
+        ? "checks running"
+        : "waiting for GitHub checks"
+      : undefined;
   const short =
     kind === "stopped"
       ? "dropped"
       : (stuck ??
+        checks ??
         (phrase == null ? undefined : OPEN_WORDS[phrase]) ??
         (place === "draft"
           ? "ready"

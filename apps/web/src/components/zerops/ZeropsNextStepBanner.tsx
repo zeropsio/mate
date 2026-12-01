@@ -1,6 +1,7 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   changeReviewReceipt,
+  mateStandingRowsOutsideCards,
   mateStandingStrip,
   mateStartingFrom,
   mateStartQuestion,
@@ -37,12 +38,10 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "~/components/ui/sheet";
-import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { toastManager } from "~/lib/toasts";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
-import { pullRequestName } from "~/zerops/automatedMate.logic";
 import { dismissComposerReview, dismissedComposerReview } from "~/zerops/composerReviewDismissal";
 import { useOpenReview } from "~/zerops/review";
 import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
@@ -54,37 +53,13 @@ import { writeTrouble } from "~/zerops/zeropsWrite";
 import { changeCardId, showAskInConversation, useAskCardsInView } from "../ask/askReveal";
 import { startAskRows, type StartAskPlace } from "../ask/startAsk.logic";
 import { ChangeGlyph } from "./board/ChangeGlyph";
+import { PressWithSentence, StopPreviewBuildPress } from "./PressWithSentence";
 import { MateFace } from "./primitives";
+import { ChangeStatusLine } from "./system/ChangeStatusLine";
 
 type OpenLine = (line: MateStandingLine, from: HTMLElement) => void;
 type AskMate = (row: MateStandingLine) => Promise<void>;
-function GitHubLink({ github }: { readonly github: NonNullable<MateStandingLine["github"]> }) {
-  return (
-    // A quiet fact that opens what it names: the line's state keeps the eye.
-    <InlineButton render={<a href={github.url} rel="noreferrer" target="_blank" />} tone="muted">
-      {pullRequestName(github)} on GitHub
-    </InlineButton>
-  );
-}
-
-/**
- * A change's line after its title, as every row says it: its number, where it stands in the ink of
- * its state, what the reader does next where it is theirs, and what the row adds — a few facts, or
- * its pull request on GitHub.
- */
-function StandingFacts({
-  row,
-  facts,
-  origin = "",
-  saysMove = true,
-}: {
-  readonly row: MateStandingLine;
-  readonly facts: MateStandingStrip["facts"];
-  /** How it came to be, said by a change's one row; a row among several leaves it to the review. */
-  readonly origin?: string;
-  /** Says what the reader does next (`move`): not where a press beside the words already says it. */
-  readonly saysMove?: boolean;
-}) {
+function StandingRowWords({ row }: { readonly row: MateStandingLine }) {
   return (
     <>
       <span className="tabular-nums">#{row.number}</span>
@@ -96,17 +71,7 @@ function StandingFacts({
           </span>
         </>
       )}
-      {!saysMove || row.move === undefined ? null : <> · {row.move}</>}
-      {origin === "" ? null : <> · {origin}</>}
-      {facts === "" ? null : typeof facts === "string" ? (
-        <> · {facts}</>
-      ) : (
-        <>
-          {" · "}
-          <GitHubLink github={facts.github} />
-          {facts.after}
-        </>
-      )}
+      {row.move === undefined ? null : <> · {row.move}</>}
     </>
   );
 }
@@ -151,7 +116,7 @@ export function StandingRows({
                 </Text>
                 <Text className="flex min-w-0" render={<span />} variant="remark">
                   <span className="max-w-full shrink-0 truncate">
-                    <StandingFacts facts="" row={row} />
+                    <StandingRowWords row={row} />
                   </span>
                 </Text>
               </span>
@@ -268,7 +233,7 @@ export function ZeropsStartStrip({
 
 /**
  * What stands on top of the composer (`mateStandingStrip`). One change is one row, as the Board
- * draws it: its Mate, its title over its number, state and facts, and its one press. The heading
+ * draws it: its Mate, its numbered title over its status, and its press. The heading
  * says how many wait for the reader (`waitingHead`). Several rows have one press that reviews them,
  * and listed one pressable line each (`StandingLines`); on a phone the head stands alone and its
  * chevron opens the lines as a sheet, whose head also puts the strip away.
@@ -298,6 +263,7 @@ export function ZeropsNextStepStrip({
 }) {
   const asking = strip.asking.length > 0;
   const { askMate, button, heading, lead, viewBase } = strip;
+  const stop = lead.status.stop;
   const [all, setAll] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const dismiss = (
@@ -320,13 +286,7 @@ export function ZeropsNextStepStrip({
   if (heading === undefined || strip.lines.length === 0)
     return (
       <section aria-label={strip.title} className={STRIP} data-composer-top="review">
-        {lead.busy ? (
-          <span className="grid size-6 place-items-center text-status-busy">
-            <Spinner aria-hidden="true" role="presentation" size="md" />
-          </span>
-        ) : (
-          <MateFace shape={shape} size={24} state={asking ? "needs" : "idle"} tint={tint} />
-        )}
+        <MateFace shape={shape} size={24} state={asking ? "needs" : "idle"} tint={tint} />
         <div className="min-w-0">
           {heading === undefined ? null : (
             <Text render={<p />} variant="remark">
@@ -334,23 +294,12 @@ export function ZeropsNextStepStrip({
             </Text>
           )}
           <Text render={<p />} truncate variant="heading">
-            {lead.title}
+            {lead.title}{" "}
+            <span className="font-normal text-muted-foreground tabular-nums">#{lead.number}</span>
           </Text>
           <Text render={<p />} variant="remark">
-            <StandingFacts
-              facts={strip.facts}
-              origin={lead.origin}
-              row={lead}
-              // Where its one press is the move itself, the
-              // press says it.
-              saysMove={askMate === undefined && (button === "Review" || button === "View")}
-            />
+            <ChangeStatusLine status={lead.status} />
           </Text>
-          {strip.consequence === undefined ? null : (
-            <Text render={<p />} variant="remark">
-              {strip.consequence}
-            </Text>
-          )}
         </div>
         <div className="flex items-center gap-1.5">
           {askMate === undefined ? null : (
@@ -360,10 +309,10 @@ export function ZeropsNextStepStrip({
               send={onAskMate === undefined ? undefined : () => onAskMate(lead)}
             />
           )}
-          {button === "Stop" ? (
-            <StandingPressButton
-              key={lead.status.stop?.buildId}
-              label="Stop"
+          {button === "Stop" && stop !== undefined ? (
+            <StopPreviewBuildPress
+              key={stop.buildId}
+              pin={stop}
               send={onStop === undefined ? undefined : () => onStop(lead)}
             />
           ) : button === "Not now" ? (
@@ -372,16 +321,15 @@ export function ZeropsNextStepStrip({
               send={onNotNow === undefined ? undefined : (retryOf) => onNotNow(lead, retryOf)}
             />
           ) : button === undefined ? null : (
-            <Button
+            <PressWithSentence
+              label={viewBase?.label ?? button}
               onClick={(event) => {
                 onOpen(lead, event.currentTarget, viewBase?.number);
               }}
-              size="xs"
-              // What asks the reader is a press with an edge; a look at what asks nothing is quiet.
-              variant={asking || lead.words.askToMerge !== undefined ? "secondary" : "ghost"}
-            >
-              {viewBase?.label ?? button}
-            </Button>
+              sentence={strip.sentence}
+              size="sm"
+              variant={button === "Review" && lead.status.kind === "asks" ? "primary" : "secondary"}
+            />
           )}
         </div>
         {dismiss}
@@ -550,7 +498,7 @@ function StandingLines({
                 {row.title}
               </Text>
               <Text className="shrink-0" variant="meta">
-                <StandingFacts facts="" row={row} />
+                <StandingRowWords row={row} />
               </Text>
             </span>
             <span className="col-start-4 row-start-1 flex justify-center self-center">
@@ -612,19 +560,11 @@ export function useZeropsNextStepStrip(
       ? []
       : standingRows.map(({ repository, number }) => changeCardId({ groupId, repository, number })),
   );
-  // A change whose box is in view is reviewed there: its row gives way, unless it offers what the
-  // box doesn't (a build to stop, the Mate to ask).
   const rows =
     watching || groupId === undefined
       ? standingRows
-      : standingRows.filter(
-          (row) =>
-            !boxesInView.has(
-              changeCardId({ groupId, repository: row.repository, number: row.number }),
-            ) ||
-            row.busy ||
-            row.status.stop !== undefined ||
-            row.askMate !== undefined,
+      : mateStandingRowsOutsideCards(standingRows, ({ repository, number }) =>
+          boxesInView.has(changeCardId({ groupId, repository, number })),
         );
   if (mate !== undefined) {
     const ask = start.ask;

@@ -156,7 +156,7 @@ it("ZV329: The strip names up to two active crewmates on the Draft they joined a
   expect(summary).toContain("+1");
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return { title, detail, facts, ...(surface === "strip" ? { summary: title } : {}) }; → return { title, detail, facts };
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return { title, detail, ...(surface === "strip" ? { summary: title } : {}) }; → return { title, detail };
 it("ZV362: A strip row's words come from the standing's words whatever rows stand beside it, and only rows that ask are counted for you", () => {
   const firstVersion = composerStandingStates["S-first"]!.changes[0]!;
   const built = composerStandingStates["S-built"]!.changes[0]!;

@@ -108,10 +108,10 @@ it("RV30: Review names the recipient of each merge ask, including when another p
     clock: () => "08:15",
   };
   const strip = mateStandingStrip(mateStandingRows([unread], reader), reader.mateName);
-  expect(strip?.consequence).toBeDefined();
+  expect(strip?.sentence).toBeDefined();
   expect(sheet(unread).writes.find(({ press }) => press === "ask")).toMatchObject({
     label: strip?.button,
-    sentence: strip?.consequence,
+    sentence: strip?.sentence,
     write: { userId: "unread-merger", expectedVersion: accepted.acceptedVersion.number },
   });
 });
@@ -591,7 +591,7 @@ const mergeWaitsChange = (checks?: "pending"): HqChange => {
   };
 };
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const checksRunning = change.pullRequest?.checks === "pending"; → const checksRunning = (change.pullRequest?.checks ?? "pending") === "pending";
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | change.pullRequest?.checks === "pending" → (change.pullRequest?.checks ?? "pending") === "pending"
 it("RV21: The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read", () => {
   for (const [checks, expected] of [
     ["pending", "Checks running"],
@@ -617,7 +617,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
     });
 
     expect([line?.words.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
-    expect(typeof line?.facts === "string" ? line.facts : line?.facts.after).toBe(` · ${expected}`);
+    expect(line?.status.short).toBe(expected.charAt(0).toLowerCase() + expected.slice(1));
   }
 });
 
