@@ -50,6 +50,7 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Separator } from "~/components/ui/separator";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -159,7 +160,9 @@ function WrongLine({ row, mate }: { readonly row: ResultRow; readonly mate: Mate
 
 /** What runs because of the run, where no box carries its way in: a plain grey line. */
 function RunsLine({ row }: { readonly row: ResultRow }) {
-  const said = rowSaid(row);
+  const busy = row.tone === "busy";
+  const said =
+    busy && row.sub?.kind === "text" ? `${rowSaid(row)} · ${row.sub.text}` : rowSaid(row);
   return (
     <Text
       className="flex min-w-0 items-start gap-2"
@@ -167,9 +170,15 @@ function RunsLine({ row }: { readonly row: ResultRow }) {
       render={<p />}
       variant="voice"
     >
-      {/* Its state as a colour: green runs, grey rests. */}
+      {/* Its state as a colour: green runs, grey rests. A spinner marks work in progress. */}
       <LineMark>
-        <Dot tone={row.tone === "ok" ? "success" : "neutral"} />
+        {busy ? (
+          <span className="flex text-status-busy-text">
+            <Spinner />
+          </span>
+        ) : (
+          <Dot tone={row.tone === "ok" ? "success" : "neutral"} />
+        )}
       </LineMark>
       <span className="min-w-0 wrap-break-word">
         <span className="font-medium text-foreground">{row.title}</span>
@@ -227,6 +236,18 @@ function ResultBox({
   const standing = [row.words, preview?.words === DEV_SERVER_RUNS ? null : preview?.words]
     .filter((part) => part != null)
     .join(" · ");
+  const standingInk =
+    row.tone === "failed"
+      ? "text-status-failed-text"
+      : row.tone === "busy"
+        ? "text-status-busy-text"
+        : "text-muted-foreground";
+  const spinner =
+    row.tone === "busy" ? (
+      <span className={cn("flex shrink-0", standingInk)}>
+        <Spinner aria-hidden="true" size="sm" />
+      </span>
+    ) : null;
   return (
     <div data-result-box={row.mark} ref={inView}>
       <div
@@ -246,10 +267,10 @@ function ResultBox({
               render={<p />}
               variant="headline"
             >
-              <ChangeGlyph className="text-muted-foreground" />
+              {spinner ?? <ChangeGlyph className={standingInk} />}
               <span className="shrink-0">{change.numberLabel}</span>
               {standing === "" ? null : (
-                <span className="min-w-0 font-normal text-muted-foreground">{standing}</span>
+                <span className={cn("min-w-0 font-normal", standingInk)}>{standing}</span>
               )}
             </Text>
           ) : (
@@ -259,8 +280,10 @@ function ResultBox({
           )}
           {untitled && change !== undefined ? null : sub === null || sub === "" ? null : (
             <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
-              {change === undefined ? null : <ChangeGlyph className="size-3.5" />}
-              <span className="min-w-0">{sub}</span>
+              {change === undefined
+                ? null
+                : (spinner ?? <ChangeGlyph className={cn("size-3.5", standingInk)} />)}
+              <span className={cn("min-w-0", standingInk)}>{sub}</span>
             </Text>
           )}
           {row.sub?.kind !== "text" ? null : (
