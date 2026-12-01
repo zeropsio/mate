@@ -111,7 +111,7 @@ it('MN292: A dev server that only runs, with no address to open, is not told as 
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | if (item.standupStop !== undefined) return → if (item.standupStop === undefined) return
-it("MN+1: A stand-up zcp stopped before it touched anything offers no fix to its Mate, while what did not go through after it ran still does; breaks: the person is told to ask the Mate to fix a setup it just said only they can unblock", () => {
+it("MN294: A stand-up zcp stopped before it touched anything offers no fix to its Mate, while what did not go through after it ran still does; breaks: the person is told to ask the Mate to fix a setup it just said only they can unblock", () => {
   const stopped = standupStoppedReport.props;
   expect(resultRows(stopped.outcome, stopped.facts).map((row) => row.action)).toEqual([null]);
   const broken = brokenReport.props;
@@ -124,7 +124,7 @@ it("MN+1: A stand-up zcp stopped before it touched anything offers no fix to its
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | .filter((change) => change.repo === RECIPE_REPO) → .filter((change) => change.repo !== RECIPE_REPO)
-it("MN+2: A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on", () => {
+it("MN295: A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on", () => {
   const waits = standupWaitsOnSetupReport.props;
   expect(resultRows(waits.outcome, waits.facts).map((row) => row.action)).toMatchObject([
     {

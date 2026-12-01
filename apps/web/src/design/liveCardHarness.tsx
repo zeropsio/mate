@@ -39,6 +39,7 @@
  *   that Mate's row, its answer framed as said to that Mate once the run ends; `mate-sent` the person's run that asks another Mate, its call naming whom,
  *   then the quiet line its answer is awaited on; `mate-answer` that ask settled above, and the
  *   answer's row opening the run it woke;
+ * - `?script=setup-stopped` a new Mate's stand-up zcp stopped before it touched anything;
  * - `?script=failures` a run holding failures nothing undid — a listing that
  *   matched nothing, a job the Mate stopped, one that reported it failed —
  *   which stand red while it runs and quiet once it ended well (K9);
@@ -210,6 +211,8 @@ type Item =
       readonly services?: ReadonlyArray<BatchService>;
       /** Where what it deployed answers, once it is out. */
       readonly address?: string;
+      /** A stand-up zcp stopped before it touched anything: its error answer, as zcp sent it. */
+      readonly stop?: { readonly code: string; readonly error: string };
     }
   | {
       readonly id: string;
@@ -448,6 +451,34 @@ const STALE: Run = {
   write: 7,
   end: 8.5,
   answer: "Fixed the page; the build passes.",
+};
+
+/**
+ * A new Mate's first stand-up, stopped before it touched anything: the project's setup files are not
+ * merged yet. zcp's words are the agent's; the result says it in the person's.
+ */
+const SETUP_STOPPED: Run = {
+  ask: "Stand up development of the project.",
+  items: [
+    {
+      id: "u1",
+      kind: "standup",
+      start: 0.5,
+      returns: 2,
+      end: 2,
+      subject: "development",
+      stages: [],
+      stop: {
+        code: "PREREQUISITE_MISSING",
+        error:
+          "group has no 0 — AI Agent/import.yaml on main: the project's recipe is not merged yet, so there is nothing to stand up from.",
+      },
+    },
+  ],
+  write: 2.5,
+  end: 4,
+  answer:
+    "I couldn't set up development yet: the project's setup files aren't merged, so there is nothing to set it up from.",
 };
 
 const BAND: Run = {
@@ -1424,6 +1455,7 @@ const RUN: Run =
     ten: TEN,
     send: SEND,
     failures: FAILURES,
+    "setup-stopped": SETUP_STOPPED,
     "mate-ask": MATE_ASK,
     "mate-sent": MATE_SENT,
     "mate-answer": { ...MATE_ANSWER, before: messageMateBefore },
@@ -1646,7 +1678,10 @@ function operationEntry(
         }));
   const subject = item.kind === "browser" ? item.page : item.subject;
   const services = item.kind === "deploy" ? item.services : undefined;
-  const broke = settled && services?.some((service) => service.fails !== undefined) === true;
+  const stopped = item.kind === "standup" && settled ? item.stop : undefined;
+  const broke =
+    stopped !== undefined ||
+    (settled && services?.some((service) => service.fails !== undefined) === true);
   const operation: ZeropsOperation = {
     key: `op:${item.id}`,
     kind: item.kind,
@@ -1703,6 +1738,9 @@ function operationEntry(
     target: { hostname: item.kind === "browser" ? "appdev" : subject },
     hasResult: returned,
     ...(item.kind === "deploy" && settled ? { version: { id: "v-12", name: "v0.1.2" } } : {}),
+    ...(stopped === undefined
+      ? {}
+      : { explanation: { reason: stopped.error }, standupStop: { code: stopped.code } }),
   };
   return {
     id: `zerops:op:${item.id}`,
