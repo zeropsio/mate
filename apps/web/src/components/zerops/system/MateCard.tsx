@@ -37,7 +37,13 @@ export function MateCards({ children }: { readonly children: ReactNode }) {
 }
 
 /** A compact card's columns: the face, its words, what stands at its first line's end. */
-const CARD_GRID = "grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5";
+const CARD_GRID = "grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5";
+/**
+ * A compact card's room: its two lines and the 6 px between them stand 14 px inside its edge, and
+ * a door at the first line's end, 28 px tall on a 20 px line, 10 px from the card's top and its
+ * end alike. In a row a taller neighbour stretched, its words stand in the card's middle.
+ */
+const CARD_ROOM = "flex-1 content-center py-3.5 ps-4";
 
 /**
  * One compact card on the card's own three columns: the face over both lines, the name and when
@@ -68,7 +74,7 @@ function CompactCard({
   const body = (
     <>
       <span
-        className="relative col-start-1 row-span-2 row-start-1 flex *:data-[zerops-primitive=mate-face]:size-10 [&_[data-zerops-surface=sidebar-mate-owner]]:size-4.5 [&_[data-zerops-surface=sidebar-mate-owner]]:text-4xs"
+        className="relative col-start-1 row-span-2 row-start-1 flex self-center *:data-[zerops-primitive=mate-face]:size-10 [&_[data-zerops-surface=sidebar-mate-owner]]:size-4.5 [&_[data-zerops-surface=sidebar-mate-owner]]:text-4xs"
         data-face=""
       >
         {face}
@@ -86,7 +92,7 @@ function CompactCard({
           </Text>
         )}
       </span>
-      <span className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-baseline gap-1.5 pe-1.5">
+      <span className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-baseline gap-1.5 pe-2">
         {children}
       </span>
     </>
@@ -96,7 +102,7 @@ function CompactCard({
   return (
     // The kit's well is the card's ground; the press lights it from inside, edge to edge.
     <Card data-zerops-surface={surface} variant="well">
-      <div className={cn(CARD_GRID, "py-3 ps-3.5 pe-2")}>
+      <div className={cn(CARD_GRID, CARD_ROOM, "pe-2.5")}>
         {press === undefined ? (
           <div className={bodyClass}>{body}</div>
         ) : (
@@ -329,10 +335,10 @@ export function AddMateCard({
         onClick={onAdd}
         variant="bare"
       >
-        <span className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] content-start gap-x-3 gap-y-0.5 rounded-card py-3 ps-3.5 pe-3.5 text-start outline-1 -outline-offset-1 outline-foreground/16 outline-dashed transition-colors duration-150 ease-out-strong group-enabled/add:group-hover/add:bg-item-hover">
+        <span className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] content-center gap-x-3 gap-y-1.5 rounded-card px-4 py-3.5 text-start outline-1 -outline-offset-1 outline-foreground/16 outline-dashed transition-colors duration-150 ease-out-strong group-enabled/add:group-hover/add:bg-item-hover">
           <span
             aria-hidden="true"
-            className="row-span-2 flex size-10 items-center justify-center rounded-full bg-foreground/4 text-muted-foreground group-disabled/add:opacity-55 *:size-5"
+            className="row-span-2 flex size-10 items-center justify-center self-center rounded-full bg-foreground/4 text-muted-foreground group-disabled/add:opacity-55 *:size-5"
           >
             <PlusIcon />
           </span>
