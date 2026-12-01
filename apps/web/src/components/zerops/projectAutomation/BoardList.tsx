@@ -95,20 +95,17 @@ export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | unde
 }
 
 /** A row's line under its title: its parts one after another, each state in its own ink. */
-export function LineWords({
+function LineWords({
   parts,
   wraps = false,
 }: {
   readonly parts: ReadonlyArray<LinePart>;
-  /**
-   * A question runs to two lines; every other line is cut to one, or on a phone to two
-   * (`phone`), where a narrow row would cut where it stands.
-   */
-  readonly wraps?: boolean | "phone" | undefined;
+  /** A question runs to two lines; every other line is cut to one. */
+  readonly wraps?: boolean | undefined;
 }) {
   return (
     <span
-      className={wraps === true ? QUESTION : wraps === "phone" ? META_PHONE : META}
+      className={wraps === true ? QUESTION : META}
       role={parts.some((part) => part.tone === "failed") ? "alert" : undefined}
     >
       {parts.map((part, at) => (
@@ -129,7 +126,7 @@ export function LineWords({
 }
 
 /** How long ago, at a row's end while no press is due there. */
-export function Age({ age }: { readonly age: string }) {
+function Age({ age }: { readonly age: string }) {
   return age === "" ? null : <span className={AGE}>{age}</span>;
 }
 
@@ -967,7 +964,6 @@ const TEXT = "col-start-2 row-start-1 grid min-w-0";
 const TITLE =
   "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
-const META_PHONE = `${META} max-sm:line-clamp-2 max-sm:whitespace-normal`;
 /** A Mate's question under its task: two lines at most, its words whole where they fit. */
 const QUESTION =
   "line-clamp-2 text-line leading-4.5 text-muted-foreground [text-wrap-style:pretty]";
@@ -1020,5 +1016,4 @@ export const BOARD_ROW = {
   meta: META,
   seat: SEAT,
   lane: LANE,
-  line: LINE,
 } as const;

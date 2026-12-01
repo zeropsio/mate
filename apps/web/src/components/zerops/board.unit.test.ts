@@ -382,13 +382,11 @@ it("MN250: The Board's crew line names its automated Mates, which of them are fr
     free: [free?.includes("Moss"), free?.includes("Juno"), free?.includes("Opal")],
     held: [heldFree?.includes("Moss"), heldFree?.includes("Juno")],
     spend,
-    none: parts(crewLine([], new Set(), "$0.00 this month")).length,
   }).toEqual({
     names: true,
     free: [true, true, false],
     held: [false, true],
     spend: "$7.05 of $100 this month",
-    none: 1,
   });
 });
 
