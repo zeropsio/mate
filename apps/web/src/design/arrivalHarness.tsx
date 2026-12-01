@@ -78,14 +78,20 @@ import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMat
 import { MateLinkLineView, MateLinkProcessesView } from "~/components/zerops/MateLinkLine";
 import { MateEmptyStateView, type MateEmptyComing } from "~/components/zerops/ZeropsMateEmptyState";
 import type { Spoken } from "~/components/zerops/MateLinkLine";
-import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
+import { mateArrivalNotice, mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { type ArrivalService, type ArrivalStepInput } from "~/zerops/mateArrival";
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 import {
+  mateArrival,
   operationFailureDetails,
   type MateComing,
+  type MateComingInput,
   type SharedBirth,
 } from "@t3tools/client-runtime/data";
+import type { MateLink } from "@t3tools/client-runtime/zerops/environments";
+import { mateEntryVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
+import type { HqMateEntry } from "@t3tools/shared/hqStream";
+import { NO_CONTAINER_LINE } from "~/components/zerops/ZeropsProjectRow.logic";
 import { FailureDetails } from "~/components/ui/failure";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
@@ -260,6 +266,8 @@ interface HarnessState {
    * (`PersonaAskHero`); while it sets up, its first message (`PersonaAsk`).
    */
   readonly persona?: "asked" | "saving" | "answered" | "failed";
+  /** A moment of a birth: the page's decision fed what the birth has handed it by then. */
+  readonly birth?: BirthMomentId;
 }
 
 // Every source-backed recovery/refusal copy branch joins the same production composition.
@@ -367,6 +375,191 @@ const recoveryFixtures: ReadonlyArray<readonly [string, MateRecovery]> = [
     },
   ],
 ];
+/**
+ * A new Mate's own page while HQ's birth of it runs, fed the facts a birth hands it in the order
+ * they arrive: HQ's steps before the person's entry is granted, then after; the service being made
+ * before the project lists it; the container starting; the hello; the link. Each moment runs the
+ * page's own decision (`mateArrival`) over them and draws its answer as `ZeropsMateComingPage`
+ * composes its view, so a verdict it draws mid-birth shows here as it would on the page. *Play a
+ * birth* steps through them in order.
+ */
+interface BirthMoment {
+  readonly label: string;
+  /** HQ's open birth of it; absent once its hello ended it. */
+  readonly birth: Pick<SharedBirth, "progress"> | undefined;
+  /** Its project as the listing reads it, once it holds it. */
+  readonly candidate: MateComingInput["candidate"];
+  /** HQ's entry for the person (`person.entry`); absent while unread. */
+  readonly entry: HqMateEntry | undefined;
+  readonly link: MateLink;
+}
+
+const BIRTH_AT = Date.now() - 23_000;
+const UNLINKED: MateLink = {
+  key: undefined,
+  environmentId: undefined,
+  reachability: null,
+  failuresSinceConnect: 0,
+  errorsSinceConnect: 0,
+  answered: false,
+};
+const hqStep = (phase: "creating-project" | "project-created") => ({
+  progress: { phase, next: { kind: "wait", for: "hq" }, reason: null } as const,
+});
+const NO_CONTAINER = { group: "unavailable", missingContainer: true } as const;
+
+const BIRTH_MOMENTS = {
+  "birth-hq-steps": {
+    label: "HQ creates its project; the listing does not hold it yet",
+    birth: hqStep("creating-project"),
+    candidate: undefined,
+    entry: undefined,
+    link: UNLINKED,
+  },
+  "birth-entry-not-granted": {
+    label: "Its project is listed with no container; the person's entry is not granted yet",
+    birth: hqStep("project-created"),
+    candidate: NO_CONTAINER,
+    entry: "none",
+    link: UNLINKED,
+  },
+  "birth-entry-granted": {
+    label: "HQ granted the person's access; HQ still runs its steps",
+    birth: hqStep("project-created"),
+    candidate: NO_CONTAINER,
+    entry: "operates",
+    link: UNLINKED,
+  },
+  "birth-service-pending": {
+    label: "HQ's import is accepted; the project lists no Mate service yet",
+    birth: {
+      progress: { phase: "import-accepted", next: { kind: "wait", for: "service" }, reason: null },
+    },
+    candidate: NO_CONTAINER,
+    entry: "operates",
+    link: UNLINKED,
+  },
+  "birth-container-starting": {
+    label: "Its container is listed and starting",
+    birth: {
+      progress: {
+        phase: "container-starting",
+        next: { kind: "wait", for: "container" },
+        reason: null,
+      },
+    },
+    candidate: { group: "provisioning", service: { status: "CREATING" } },
+    entry: "operates",
+    link: UNLINKED,
+  },
+  "birth-hello": {
+    label: "Its container runs; its link waits for the Mate's hello",
+    birth: {
+      progress: { phase: "container-starting", next: { kind: "wait", for: "hello" }, reason: null },
+    },
+    candidate: { group: "ready", service: { status: "ACTIVE" } },
+    entry: "operates",
+    link: {
+      ...UNLINKED,
+      key: "acme-docs:wren",
+      reachability: { kind: "connecting", waitingOn: "mate-link" },
+    },
+  },
+  "birth-linked": {
+    label: "Its hello ended the birth; its conversation's environment is linked",
+    birth: undefined,
+    candidate: { group: "connected", service: { status: "ACTIVE" } },
+    entry: "operates",
+    link: {
+      ...UNLINKED,
+      key: "acme-docs:wren",
+      environmentId: EnvironmentId.make("acme-docs-wren"),
+      reachability: { kind: "ready", notice: null },
+      answered: true,
+    },
+  },
+} satisfies Record<string, BirthMoment>;
+
+type BirthMomentId = keyof typeof BIRTH_MOMENTS;
+const BIRTH_ORDER = Object.keys(BIRTH_MOMENTS) as ReadonlyArray<BirthMomentId>;
+/** One moment of *Play a birth*: long enough to read, short enough to catch what flashes. */
+const BIRTH_STEP_MS = 1_600;
+
+/** The page's press from HQ's open birth (`ZeropsMateComingPage`'s `hqRun`). */
+function birthPressOf(birth: BirthMoment["birth"]): MateComingInput["press"] {
+  const next = birth?.progress.next;
+  return next?.kind === "wait" && next.for === "hq"
+    ? { container: true, startedAt: BIRTH_AT }
+    : undefined;
+}
+
+function birthProgress(moment: BirthMoment, nowMs: number): ArrivalProgress {
+  const service = moment.candidate?.service;
+  return deriveBirthProgress(
+    {
+      project:
+        moment.candidate === undefined
+          ? undefined
+          : { status: "ACTIVE", createdAt: new Date(BIRTH_AT).toISOString() },
+      container:
+        service === undefined
+          ? undefined
+          : { serviceId: "zcp", status: service.status, hasOrigin: service.status === "ACTIVE" },
+      processes: [],
+      health: undefined,
+      connection: moment.link.reachability?.kind === "connecting" ? "connecting" : "none",
+      requestedAt: new Date(BIRTH_AT).toISOString(),
+    },
+    nowMs,
+  );
+}
+
+/** What the page draws for one moment of a birth, as `ZeropsMateComingPage` composes its view. */
+function birthComing(
+  id: BirthMomentId,
+  mate: ZeropsMateIdentity,
+  nowMs: number,
+): MateEmptyComing | null {
+  const moment: BirthMoment = BIRTH_MOMENTS[id];
+  const progress = birthProgress(moment, nowMs);
+  const { page, arrival } = mateArrival({
+    press: birthPressOf(moment.birth),
+    candidate: moment.candidate,
+    nowMs,
+    link: moment.link,
+    listedOnly: mateEntryVisibility(moment.entry) === "listed",
+    // The page keeps the birth's clock while it stands (`setupClock`): it came up here.
+    cameUp: true,
+  });
+  const projects = (
+    <Button size="md" variant="primary">
+      Go to projects
+    </Button>
+  );
+  if (page === undefined) return null;
+  if (arrival !== undefined)
+    return {
+      kind: arrival.kind,
+      sentence: mateArrivalNotice({ coming: arrival, progress }).secondary,
+      below: <ComingBelow coming={arrival} mate={mate} nowMs={nowMs} progress={progress} />,
+    };
+  if (page.kind === "no-container")
+    return { kind: "unreachable", face: "sleep", headline: NO_CONTAINER_LINE, below: projects };
+  const voice = mateNoticeVoice({
+    reachability: page.kind === "coming" || page.kind === "up" ? null : page.reachability,
+    conversationShown: false,
+    nowMs,
+    mateName: mate.name,
+  });
+  return {
+    kind: page.kind === "unreachable" ? "unreachable" : "reaching",
+    face: "sleep",
+    headline: voice.surface === "none" ? undefined : voice.headline,
+    sentence: voice.surface === "none" ? undefined : voice.secondary,
+    below: projects,
+  };
+}
+
 const voiceFixture = (
   id: string,
   reachability: Reachability | null,
@@ -484,6 +677,13 @@ const STATES: ReadonlyArray<HarnessState> = [
     phase: "sign-in",
     coming: "coming-new",
   },
+  ...BIRTH_ORDER.map((birth, at): HarnessState => ({
+    id: birth,
+    label: `1 Birth ${at + 1}/${BIRTH_ORDER.length} · ${BIRTH_MOMENTS[birth].label}`,
+    mate: { ...WREN, connected: false },
+    phase: null,
+    birth,
+  })),
   {
     id: "connecting",
     label: "0 Opening · the first 1.5 s: the face and the name, nothing said",
@@ -962,6 +1162,7 @@ const WAITING_CLEANUP: SharedBirth = {
 };
 
 function comingOf(state: HarnessState, nowMs: number): MateEmptyComing | null {
+  if (state.birth !== undefined) return birthComing(state.birth, state.mate, nowMs);
   if (state.id === "refused" || state.id === "cleanup-waiting") {
     // The stage as `SharedBirthStage` composes it, its actions without the Mate's action hook.
     const birth = state.id === "refused" ? REFUSED_BIRTH : WAITING_CLEANUP;
@@ -1488,6 +1689,10 @@ function Harness() {
     setCurrent("coming");
     window.setTimeout(() => setCurrent("signin"), 2300);
   };
+  const playBirth = () =>
+    BIRTH_ORDER.forEach((birth, at) =>
+      window.setTimeout(() => setCurrent(birth), at * BIRTH_STEP_MS),
+    );
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
       {/* The kit lists the states above its frame. */}
@@ -1499,9 +1704,12 @@ function Harness() {
           <p className="pb-1 text-muted-foreground text-caption">
             A Mate's arrival — Direction A, sign-in S1
           </p>
-          <div className="pb-2">
+          <div className="flex gap-2 pb-2">
             <Button onClick={play} size="sm" variant="secondary">
               Play the arrival
+            </Button>
+            <Button onClick={playBirth} size="sm" variant="secondary">
+              Play a birth
             </Button>
           </div>
           {STATES.map((candidate) => (
