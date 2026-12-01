@@ -1215,6 +1215,7 @@ const waitingChange = (
   mateProjectId: string,
   who: string,
   words: string,
+  move: string | undefined,
   stuck = false,
 ): BoardChangeRow => ({
   pull: {
@@ -1237,21 +1238,30 @@ const waitingChange = (
   next: undefined,
   button: "Review",
   stuck,
+  ...(move === undefined ? {} : { move }),
 });
 /** Three of the shop's changes that ask Mara, the Board's box alone: a merge, a conflict, a Draft. */
 const WAITING_CHANGES: BoardChangesView = {
   sections: {
     waiting: [
-      waitingChange(47, WISHLIST.title, "p-quill", "You", "Ready to merge"),
+      waitingChange(47, WISHLIST.title, "p-quill", "You", "Ready to merge", "Merge it"),
       waitingChange(
         56,
         "Fix the search on phones",
         SOL.projectId,
         "Sol",
         "Conflicts with main",
+        undefined,
         true,
       ),
-      waitingChange(59, "Show care tips on each plant", "p-lark", "You", "Draft ready"),
+      waitingChange(
+        59,
+        "Show care tips on each plant",
+        "p-lark",
+        "You",
+        "Draft ready",
+        "Accept it",
+      ),
     ],
     inReview: [],
   },

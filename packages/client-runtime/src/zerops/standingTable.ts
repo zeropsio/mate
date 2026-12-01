@@ -2,6 +2,7 @@ import type {
   HqAcceptedChangeStanding,
   HqChange,
   HqChangeNotice,
+  HqChangeNext,
   HqChangePress,
   HqChangeStanding,
   HqDraftStanding,
@@ -253,6 +254,51 @@ const ENDED_PHRASES: ReadonlySet<string> = new Set([
 /** Whether a row's phrase says its change ended: merged, or dropped in Mate or on GitHub. */
 export function standingEnded(row: Pick<StandingRow, "phraseKey"> | undefined): boolean {
   return row?.phraseKey != null && ENDED_PHRASES.has(row.phraseKey);
+}
+
+/** The presses that are a reader's next move on a change: never a look, a drop or Not now. */
+const READER_MOVES = [
+  "accept",
+  "accept-merge",
+  "try-again",
+  "stop",
+  "rebuild",
+  "merge",
+  "ask",
+  "take-back",
+  "ask-mate",
+] as const satisfies ReadonlyArray<HqChangePress>;
+export type ReaderMove = (typeof READER_MOVES)[number];
+
+function isReaderMove(move: string): move is ReaderMove {
+  return (READER_MOVES as ReadonlyArray<string>).includes(move);
+}
+
+/**
+ * What the reader does next on a change, said after where it stands: the press HQ names them for
+ * next; else, where the change asks them, the first press they may make that moves it on.
+ */
+export function readerMove(
+  change: {
+    readonly next?: HqChangeNext | null | undefined;
+    readonly may?: ReadonlyArray<HqChangePress> | undefined;
+    readonly asks?: boolean | undefined;
+  },
+  userId: string | undefined,
+): ReaderMove | undefined {
+  const who = change.next?.who;
+  const move = change.next?.move;
+  if (
+    userId !== undefined &&
+    typeof who === "object" &&
+    who !== null &&
+    who.includes(userId) &&
+    move !== undefined &&
+    isReaderMove(move)
+  )
+    return move;
+  if (change.asks !== true) return undefined;
+  return change.may?.find(isReaderMove);
 }
 
 /** The displayed Draft takes the row when HQ's answer has both sides. */

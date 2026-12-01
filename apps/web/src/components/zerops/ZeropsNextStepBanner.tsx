@@ -72,17 +72,21 @@ function GitHubLink({ github }: { readonly github: NonNullable<MateStandingLine[
 
 /**
  * A change's line after its title, as every row says it: its number, where it stands in the ink of
- * its state, and what the row adds — a few facts, or its pull request on GitHub.
+ * its state, what the reader does next where it is theirs, and what the row adds — a few facts, or
+ * its pull request on GitHub.
  */
 function StandingFacts({
   row,
   facts,
   origin = "",
+  saysMove = true,
 }: {
   readonly row: MateStandingLine;
   readonly facts: MateStandingStrip["facts"];
   /** How it came to be, said by a change's one row; a row among several leaves it to the review. */
   readonly origin?: string;
+  /** Says what the reader does next (`move`): not where a press beside the words already says it. */
+  readonly saysMove?: boolean;
 }) {
   return (
     <>
@@ -95,6 +99,7 @@ function StandingFacts({
           </span>
         </>
       )}
+      {!saysMove || row.move === undefined ? null : <> · {row.move}</>}
       {origin === "" ? null : <> · {origin}</>}
       {facts === "" ? null : typeof facts === "string" ? (
         <> · {facts}</>
@@ -355,7 +360,14 @@ export function ZeropsNextStepStrip({
             {lead.title}
           </Text>
           <Text render={<p />} variant="remark">
-            <StandingFacts facts={strip.facts} origin={lead.origin} row={lead} />
+            <StandingFacts
+              facts={strip.facts}
+              origin={lead.origin}
+              row={lead}
+              // Where its one press is the move itself (Ask to merge, Stop, the Mate's ask), the
+              // press says it.
+              saysMove={askMate === undefined && (button === "Review" || button === "View")}
+            />
           </Text>
         </div>
         <div className="flex items-center gap-1.5">

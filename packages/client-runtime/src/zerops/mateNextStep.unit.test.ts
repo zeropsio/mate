@@ -24,7 +24,7 @@ import {
   standingLiterals,
   taskStandingLiterals,
 } from "./standingLiterals.ts";
-import { standingRow } from "./standingTable.ts";
+import { readerMove, standingRow } from "./standingTable.ts";
 import { waitingHead, waitingTone } from "./waitingHead.ts";
 
 const reader = {
@@ -379,4 +379,30 @@ it("ZV400: A failed Preview in the composer strip distinguishes a waiting notice
   expect(taken.strip?.facts).toContain(waiting.mateName);
   expect(without.strip?.facts).not.toContain(waiting.mateName);
   expect(detail).not.toBe(taken.strip?.facts);
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (change.asks !== true) return undefined; → if (change.asks === true) return undefined;
+it("ZV+2: The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step", () => {
+  const me = "dana";
+  for (const [change, move] of [
+    [
+      { next: { who: [me], move: "merge" }, may: ["review", "accept", "drop"], asks: true },
+      "merge",
+    ],
+    [
+      { next: { who: [me], move: "review" }, may: ["review", "merge", "drop"], asks: true },
+      "merge",
+    ],
+    [{ may: ["review", "accept", "drop"], asks: true }, "accept"],
+    [{ may: ["review", "ask-mate", "drop"], asks: true }, "ask-mate"],
+    [{ may: ["review", "not-now", "drop"], asks: true }, undefined],
+    [{ next: { who: ["sam"], move: "accept" }, may: ["review"], asks: false }, undefined],
+    [
+      { next: { who: "mate", move: "merge-main" }, may: ["review", "drop"], asks: false },
+      undefined,
+    ],
+    [{ may: ["review", "accept", "drop"], asks: false }, undefined],
+  ] as const) {
+    expect(readerMove(change, me)).toBe(move);
+  }
 });

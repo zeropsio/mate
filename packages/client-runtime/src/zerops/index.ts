@@ -154,6 +154,7 @@ export {
   changeLineTone,
   changeNextActor,
   changeNextWords,
+  readerMoveWords,
   changeNoticeWords,
   changeStandingLine,
   changeStandingWords,

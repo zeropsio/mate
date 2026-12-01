@@ -1042,8 +1042,9 @@ export function rowLine(
 /**
  * The line under a change's title, as every surface that lists a change says it: who (`who`), its
  * number, and where it stands in HQ's words — a change that is stuck (a conflict, a failed build)
- * in the attention ink. In review, who moves next in place of where it stands, where HQ's
- * standing says it is someone else's move: "Karlos · Draft #8 · Accepts next".
+ * in the attention ink, then what the reader does next where it is theirs: "You · #8 · Draft
+ * ready · Accept it". In review, who moves next in place of where it stands, where HQ's standing
+ * says it is someone else's move: "Karlos · Draft #8 · Accepts next".
  */
 export function changeLine(change: BoardChangeRow): ReadonlyArray<LinePart> {
   const { who } = change;
@@ -1055,7 +1056,7 @@ export function changeLine(change: BoardChangeRow): ReadonlyArray<LinePart> {
     ...(standing === null
       ? []
       : [{ text: standing, ...(change.stuck ? { tone: "attention" as const } : {}) }]),
-    ...parts(change.next ?? null),
+    ...parts(change.move, change.next ?? null),
   ];
 }
 

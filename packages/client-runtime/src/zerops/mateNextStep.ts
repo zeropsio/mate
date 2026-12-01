@@ -30,7 +30,9 @@ import { isBrowsableUrl } from "./mateParts.ts";
 import {
   changeNumberLabel,
   notMergedReasonWords,
+  readerMove,
   standingRow,
+  type ReaderMove,
   type StandingPhraseKey,
   type StandingRow,
 } from "./standingTable.ts";
@@ -96,6 +98,8 @@ export interface MateStandingLine {
   readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
   readonly waitingVersion?: number;
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
+  /** What the reader does next on it (`readerMove`), in their words: "Accept it". */
+  readonly move?: string;
   readonly words: StandingWords;
 }
 
@@ -199,6 +203,30 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
   "merge-main": ["merges main into it", "merge main into it"],
   "build-preview": ["builds it on the Preview", "build it on the Preview"],
 };
+
+/** The reader's own next move (`readerMove`), said to them after where the change stands. */
+export function readerMoveWords(move: ReaderMove, mateName: string): string {
+  switch (move) {
+    case "accept":
+      return "Accept it";
+    case "accept-merge":
+      return "Accept and merge it";
+    case "try-again":
+      return "Let it try again";
+    case "stop":
+      return "Stop it";
+    case "rebuild":
+      return "Rebuild the Preview";
+    case "merge":
+      return "Merge it";
+    case "ask":
+      return "Ask a merger";
+    case "take-back":
+      return "Take your ask back";
+    case "ask-mate":
+      return askMateLabel(mateName);
+  }
+}
 
 function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -403,6 +431,7 @@ export function mateStandingRows(
     const state = said === undefined ? undefined : said.charAt(0).toUpperCase() + said.slice(1);
     const given = words.facts ?? words.detail;
     const inked = changeLineTone(row);
+    const move = readerMove(change, reader.userId);
     const line: MateStandingLine = {
       repository: change.repo,
       number: change.number,
@@ -432,6 +461,7 @@ export function mateStandingRows(
           }
         : {}),
       ...(waitingVersion === undefined ? {} : { waitingVersion }),
+      ...(move === undefined ? {} : { move: readerMoveWords(move, reader.mateName) }),
       ...(viewBase === undefined
         ? {}
         : {
