@@ -1874,13 +1874,16 @@ function buildPartLine({ steps, result }: PreviewBuildPart): ReadonlyArray<Build
     const words = `${phase}${state}${reason}`;
     return [{ words: words.charAt(0).toUpperCase() + words.slice(1), tone: "failed" }];
   }
-  // While it runs, the steps it has not reached are not said.
-  const reached = steps.filter(({ state }) => state !== "queued");
-  if (reached.length === 0) return [{ words: "Not started", tone: "quiet" }];
-  return reached.map(({ phase, state }) => ({
-    words: `${BUILD_PHASE_WORDS[phase]} ${BUILD_STEP_WORDS[state]}`,
-    tone: state === "failed" ? "failed" : state === "started" ? "busy" : "quiet",
-  }));
+  const reached = steps.flatMap(({ phase, state }): ReadonlyArray<BuildLinePart> => {
+    if (state === "queued") return [];
+    return [
+      {
+        words: `${BUILD_PHASE_WORDS[phase]} ${BUILD_STEP_WORDS[state]}`,
+        tone: state === "failed" ? "failed" : state === "started" ? "busy" : "quiet",
+      },
+    ];
+  });
+  return reached.length === 0 ? [{ words: "Not started", tone: "quiet" }] : reached;
 }
 
 const BUILD_STEP_WORDS = {
@@ -1889,5 +1892,4 @@ const BUILD_STEP_WORDS = {
   failed: "failed",
   stopped: "stopped",
   unfinished: "did not finish",
-  queued: "not reached",
 } as const;

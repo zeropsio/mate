@@ -3113,7 +3113,7 @@ export function turnsThatCame(
  * the server has begun it: the run is the Mate reading it, however long it
  * thinks before a word shows. One sent into a running turn is read at the
  * Mate's next step — once something of its turn came after it. A message the
- * provider has not reached yet is only sent. One no run took, with a run
+ * provider still has to read is only sent. One no run took, with a run
  * after it, says nothing: the Mate moved on without it, and "not read yet"
  * would promise a next step that never comes. One whose own run came (`turnsThatCame`) was
  * read, however that run ended — a Stop before a word draws no turn, yet the Mate had it.

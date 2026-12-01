@@ -20,6 +20,7 @@ export default defineFlow(states, {
     preview: open(WORK_TRACK_STATES.preview),
     "first-preview": open(WORK_TRACK_STATES.firstPreview),
     "preview-building": open(WORK_TRACK_STATES.previewBuilding),
+    "preview-checking": open(WORK_TRACK_STATES.previewChecking),
     "preview-building-reader": open(WORK_TRACK_STATES.previewBuildingReader),
     "preview-waiting": open(WORK_TRACK_STATES.previewWaiting),
     "preview-rebuilding": open(WORK_TRACK_STATES.previewRebuilding),

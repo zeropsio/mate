@@ -27,6 +27,7 @@ import {
   changeLineTone,
   changeStandingLine,
   previewStageHolder,
+  waitingForPreviewStage,
   type BuildState,
   type ChangeStandingLine,
   type StandingReader,
@@ -544,7 +545,7 @@ function resultPreviewWords(
         draft?.kind === "accepting" && draft.reason === "unavailable"
           ? draft.retryAt
           : build?.retryAt;
-      if (retryAt !== undefined || phraseKey === "accepting-unavailable") {
+      if (phraseKey === "accepting-unavailable") {
         state = {
           kind: "waiting",
           reason: {
@@ -555,11 +556,14 @@ function resultPreviewWords(
         };
       } else if (phraseKey === "accepting-waiting-offline" || build?.wait === "offline") {
         state = { kind: "waiting", reason: { kind: "offline", mate: reader.mateName } };
-      } else if (phraseKey === "accepting-waiting-stage" || build?.wait === "stage") {
-        state = {
-          kind: "waiting",
-          reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
-        };
+      } else if (
+        phraseKey === "accepting-waiting-stage" ||
+        build?.wait === "stage" ||
+        build?.reason === "stage_unavailable" ||
+        build?.retryAt !== undefined
+      ) {
+        const holder = previewStageHolder(change.next, change.repo);
+        state = waitingForPreviewStage(build, reader.mateName, holder, reader.clock);
       } else if (build?.state === "queued" || (rebuild && build?.state !== "building")) {
         state = { kind: "waiting", reason: { kind: "queued" } };
       } else {

@@ -305,6 +305,7 @@ export const WORK_TRACK_STATES = {
     }),
   },
   previewBuilding: previewBuildTrack(trackPreviewBuilds.building),
+  previewChecking: previewBuildTrack(trackPreviewBuilds.checking),
   previewBuildingReader: previewBuildTrack(trackPreviewBuilds.watching),
   previewWaiting: previewBuildTrack(trackPreviewBuilds.waiting),
   previewRebuilding: previewBuildTrack(trackPreviewBuilds.rebuilding),

@@ -626,10 +626,10 @@ const acceptingStageChange = (
   };
 };
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | reason: { kind: "held", change: previewStageHolder(change.next, change.repo) }, → reason: { kind: "held" },
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return accepting(waitingForPreviewStage(build, mateName, holder, reader.clock)); → return accepting(waitingForPreviewStage(build, mateName, undefined, reader.clock));
 it("RV19: A Draft held by a stage lock says that another build has the Preview stage it waits to become free; breaks: two Drafts on one stage both read as moving", () => {
   const change: HqChange = {
-    ...acceptingStageChange("stage_lock"),
+    ...acceptingStageChange("stage_lock", "2026-11-30T08:21:00Z"),
     next: { move: "wait-stage", who: null, on: { repo: "web", number: 4 } },
   };
   const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
@@ -655,7 +655,7 @@ it("RV19: A Draft held by a stage lock says that another build has the Preview s
   });
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return retryingPreview(build?.retryAt); → return retryingPreview(undefined);
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return accepting(waitingForPreviewStage(build, mateName, holder, reader.clock)); → return accepting(waitingForPreviewStage(build, mateName, holder, () => undefined));
 it("RV20: A Draft whose Preview stage did not answer says so and names when its Mate tries again; breaks: a stage outage is mistaken for another build holding the stage", () => {
   const retryAt = new Date(2026, 10, 30, 8, 21).toISOString();
   const change = acceptingStageChange("stage_unavailable", retryAt);

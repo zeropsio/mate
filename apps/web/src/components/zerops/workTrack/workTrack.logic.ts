@@ -16,12 +16,13 @@
  * Pure: no React, no clock.
  */
 import {
-  BUILD_PHASE_WORDS,
   buildProgress,
   buildWords,
   changeOnStage,
   mateStandingStrip,
+  previewBuildInProgress,
   previewStageHolder,
+  waitingForPreviewStage,
   type BuildState,
   type FlowPullRequest,
   type MateStandingLine,
@@ -201,16 +202,6 @@ function previewLine({ key, standing, host, url }: MatePreview): PreviewLine {
   };
 }
 
-const BUILD_PHASES = Object.keys(BUILD_PHASE_WORDS);
-
-function previewBuilding(build: HqNavigationChange["previewBuild"]): BuildState {
-  const step = buildProgress(build?.steps).find((step) => step.state === "started");
-  if (step === undefined) return { kind: "building" };
-  // HQ reports only phases that started. The ordinal and total are for the current part.
-  const progress = { number: BUILD_PHASES.indexOf(step.phase) + 1, total: BUILD_PHASES.length };
-  return { kind: "building", step, progress };
-}
-
 const previewRetry = (mate: string, retryAt: string | undefined): BuildState => ({
   kind: "waiting",
   reason:
@@ -226,17 +217,21 @@ function previewBuildState(
 ): BuildState | undefined {
   const build = change.previewBuild;
   const draft = change.standing?.draft;
+  const stageWait = () =>
+    waitingForPreviewStage(
+      build,
+      mateName,
+      previewStageHolder(change.next, change.repo),
+      addressTime,
+    );
   switch (row.phraseKey) {
     case "accepting-already-built":
     case "accepting-building":
-      return previewBuilding(build);
+      return previewBuildInProgress(build?.steps);
     case "accepting-waiting-offline":
       return { kind: "waiting", reason: { kind: "offline", mate: mateName } };
     case "accepting-waiting-stage":
-      return {
-        kind: "waiting",
-        reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
-      };
+      return stageWait();
     case "accepting-unavailable":
       return previewRetry(
         mateName,
@@ -245,16 +240,16 @@ function previewBuildState(
           : build?.retryAt,
       );
     case "rebuilding":
-      if (build?.retryAt !== undefined) return previewRetry(mateName, build.retryAt);
       if (build?.wait === "offline")
         return { kind: "waiting", reason: { kind: "offline", mate: mateName } };
-      if (build?.wait === "stage")
-        return {
-          kind: "waiting",
-          reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
-        };
+      if (
+        build?.wait === "stage" ||
+        build?.reason === "stage_unavailable" ||
+        build?.retryAt !== undefined
+      )
+        return stageWait();
       return build?.state === "building"
-        ? previewBuilding(build)
+        ? previewBuildInProgress(build.steps)
         : { kind: "waiting", reason: { kind: "queued" } };
     case "rule-stopped":
     case "failed":

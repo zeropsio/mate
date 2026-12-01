@@ -314,8 +314,8 @@ function modelOf({ review, track }: HeaderState) {
 const headerOf = (state: HeaderState) =>
   renderToStaticMarkup(createElement(HeaderReviewDoor, { groupId: "app", ...state }));
 
-// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | return { kind: "building", step, progress }; → return { kind: "building", step };
-it("MN+1: Preview progress counts the active phase before the project loads and offers Stop only to its holder", () => {
+// witness: packages/client-runtime/src/zerops/buildProgress.ts | const plan = previewPartPhases(reports.filter(({ part }) => part === active.part)); → const plan = phases;
+it("MN+1: Preview progress counts the phases of the part even when it only checks and offers Stop only to its holder", () => {
   const { review, track } = WORK_TRACK_STATES.previewBuilding;
   const model = modelOf({ review, track: { ...track, project: undefined } });
   expect(model.face.kind).toBe("building");
@@ -323,6 +323,10 @@ it("MN+1: Preview progress counts the active phase before the project loads and 
   expect(preview.rows).toHaveLength(0);
   expect(preview.builds).toHaveLength(1);
   expect(preview.builds[0]?.words).toContain("2 of 3");
+  const check = modelOf(WORK_TRACK_STATES.previewChecking).stops.find(
+    (stop) => stop.id === "preview",
+  );
+  expect(check?.builds[0]?.words).toContain("1 of 1");
   expect(preview.builds[0]?.press).toMatchObject({ verb: "Stop", pin: review?.rows[0]?.stop });
   expect(
     modelOf(WORK_TRACK_STATES.previewBuildingReader).stops.find((stop) => stop.id === "preview")

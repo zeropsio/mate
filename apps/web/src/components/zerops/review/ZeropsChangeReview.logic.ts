@@ -16,10 +16,12 @@ import {
   historyAge,
   newerWorkTitle,
   previewNotYetWords,
+  previewPartPhases,
   previewStageHolder,
   readerMoveWords,
   rebuildPreviewWords,
   standingWords,
+  waitingForPreviewStage,
   type AcceptedRunVersion,
   type BuildState,
   type ReleaseStanding,
@@ -229,8 +231,6 @@ interface StandingWords {
   readonly tone?: "asks" | "attention" | "failed" | "busy" | "done" | "quiet";
 }
 
-type BuildPhase = PreviewBuildPart["steps"][number]["phase"];
-const BUILD_PHASES = Object.keys(BUILD_PHASE_WORDS) as BuildPhase[];
 const MAIN_MOVED_NOTE = "Main has changed since this was built.";
 
 export function failedParts(parts: ReadonlyArray<PreviewBuildPart>): string {
@@ -252,10 +252,8 @@ function reviewPreviewProgress(
   since: string | undefined,
 ) {
   const timelines = parts.flatMap(({ name, steps, result }) => {
-    const first = steps[0];
-    if (first === undefined) return [];
-    // A reused Preview can start at Health check. Only it and later phases belong to this run.
-    const remaining = BUILD_PHASES.slice(BUILD_PHASES.indexOf(first.phase));
+    const remaining = previewPartPhases(steps);
+    if (remaining.length === 0) return [];
     const timeline = remaining.map((phase): ProcessStep => {
       const step = { id: `${name}:${phase}`, label: `${name} · ${BUILD_PHASE_WORDS[phase]}` };
       const reported = steps.find((report) => report.phase === phase)?.state;
@@ -503,13 +501,8 @@ export function changeSheetVerdict(
     case "accepting-waiting-offline":
       return accepting({ kind: "waiting", reason: { kind: "offline", mate: mateName } });
     case "accepting-waiting-stage": {
-      if (build?.reason === "stage_lock") {
-        return accepting({
-          kind: "waiting",
-          reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
-        });
-      }
-      return retryingPreview(build?.retryAt);
+      const holder = previewStageHolder(change.next, change.repo);
+      return accepting(waitingForPreviewStage(build, mateName, holder, reader.clock));
     }
     case "accepting-unavailable":
       return retryingPreview(

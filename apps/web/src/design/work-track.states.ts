@@ -7,6 +7,7 @@ export default {
     { id: "preview", label: "One on the Preview" },
     { id: "first-preview", label: "First version built on the Preview" },
     { id: "preview-building", label: "Putting a draft on the Preview" },
+    { id: "preview-checking", label: "Checking the Preview already built" },
     { id: "preview-building-reader", label: "Watching a draft go on the Preview" },
     { id: "preview-waiting", label: "Waiting to retry the Preview" },
     { id: "preview-rebuilding", label: "Trying an accepted version on today's main" },

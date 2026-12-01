@@ -16,7 +16,6 @@
  */
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import {
-  BUILD_PHASE_WORDS,
   buildProgress,
   buildWords,
   changeOnStage,
@@ -24,7 +23,9 @@ import {
   displayChangeTitle,
   isPlatformSubdomain,
   placeAddresses,
+  previewBuildInProgress,
   previewStageHolder,
+  waitingForPreviewStage,
   acceptedVersionOfRun,
   runVersionOffer,
   type AcceptedRunVersion,
@@ -596,39 +597,23 @@ function previewProgress(
   };
 }
 
-const previewPhases = Object.keys(BUILD_PHASE_WORDS);
-
 function previewProgressState(
   build: PreviewBuild,
   change: Pick<HqChange, "next" | "standing">,
   mate: string,
 ): BuildState | undefined {
   if (build.state === "queued" || build.state === "building") {
-    if (build.retryAt !== undefined || build.reason === "stage_unavailable") {
-      const at = addressTime(build.retryAt);
-      return {
-        kind: "waiting",
-        reason: { kind: "retry", mate, ...(at === undefined ? {} : { at }) },
-      };
-    }
     if (build.wait === "offline") return { kind: "waiting", reason: { kind: "offline", mate } };
-    if (build.wait === "stage") {
-      return {
-        kind: "waiting",
-        reason: { kind: "held", change: previewStageHolder(change.next, build.repo) },
-      };
+    if (
+      build.wait === "stage" ||
+      build.reason === "stage_unavailable" ||
+      build.retryAt !== undefined
+    ) {
+      const holder = previewStageHolder(change.next, build.repo);
+      return waitingForPreviewStage(build, mate, holder, addressTime);
     }
     if (build.state === "queued") return { kind: "waiting", reason: { kind: "queued" } };
-    const steps = buildProgress(build.steps);
-    const step = steps.find(({ state }) => state === "started");
-    if (step === undefined) return { kind: "building" };
-    // The count is for the named part. A reused deployment only reports health checks.
-    const phases = steps.every(({ phase }) => phase === "health") ? ["health"] : previewPhases;
-    return {
-      kind: "building",
-      step: { part: step.part, phase: step.phase },
-      progress: { number: phases.indexOf(step.phase) + 1, total: phases.length },
-    };
+    return previewBuildInProgress(build.steps);
   }
   if (build.state === "failed") {
     const result = build.parts?.find(({ outcome }) => outcome === "failed");

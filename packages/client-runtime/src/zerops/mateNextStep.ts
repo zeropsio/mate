@@ -21,7 +21,7 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
-import { buildProgress } from "./buildProgress.ts";
+import { buildProgress, waitingForPreviewStage } from "./buildProgress.ts";
 import { blockingHolds, changeReference } from "./baseNote.ts";
 import { BUILD_PHASE_WORDS, buildWords, type BuildState } from "./buildWords.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
@@ -698,18 +698,16 @@ function buildFailure(change: Pick<ChangeStandingFacts, "previewBuild">): string
 
 function rebuildingState(change: ChangeStandingFacts, reader: StandingReader): BuildState {
   const build = change.previewBuild;
-  if (build?.retryAt !== undefined)
-    return {
-      kind: "waiting",
-      reason: { kind: "retry", mate: reader.mateName, at: reader.clock(build.retryAt) },
-    };
   if (build?.wait === "offline")
     return { kind: "waiting", reason: { kind: "offline", mate: reader.mateName } };
-  if (build?.wait === "stage")
-    return {
-      kind: "waiting",
-      reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
-    };
+  if (
+    build?.wait === "stage" ||
+    build?.reason === "stage_unavailable" ||
+    build?.retryAt !== undefined
+  ) {
+    const holder = previewStageHolder(change.next, change.repo);
+    return waitingForPreviewStage(build, reader.mateName, holder, reader.clock);
+  }
   if (build?.state !== "building") return { kind: "waiting", reason: { kind: "queued" } };
   const step = buildProgress(build.steps).find((step) => step.state === "started");
   return step === undefined ? { kind: "building" } : { kind: "building", step };

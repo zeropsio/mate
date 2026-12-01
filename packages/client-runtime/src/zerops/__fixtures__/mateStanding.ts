@@ -385,6 +385,14 @@ const trackBuilding = {
 /** The HQ Preview evidence for Wren's track. */
 export const trackPreviewBuilds = {
   building: trackBuilding,
+  checking: {
+    ...trackBuilding,
+    previewBuild: {
+      ...trackBuilding.previewBuild,
+      alreadyBuilt: true,
+      steps: acceptingAlreadyBuiltLiteral.previewBuild.steps,
+    },
+  },
   watching: { ...trackBuilding, ...hq.acceptingBuildingReader },
   waiting: {
     ...trackBuilding,
