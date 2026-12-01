@@ -103,7 +103,9 @@ import {
   PlaceAccessSummary,
   ProjectAccessTable,
 } from "./ProjectAccessTable";
+import { Settings2Icon } from "lucide-react";
 import { Button, InlineButton } from "../../ui/button";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { Skeleton } from "../../ui/skeleton";
 import { SetupRow } from "../project/SetupCard";
 import { peopleSummary } from "../project/projectSetup.logic";
@@ -669,9 +671,25 @@ export function ProjectPeopleRowView({
       action={
         // Whoever cannot change it reads it, as Merging's row offers: *View*, never a *Manage*
         // that opens on a table they may not touch.
-        <Button onClick={(event) => onManage(event.currentTarget)} size="sm" variant="secondary">
-          {view.kind === "table" && !view.editable ? "View access" : "Manage access"}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={
+                  view.kind === "table" && !view.editable ? "View access" : "Manage access"
+                }
+                onClick={(event) => onManage(event.currentTarget)}
+                size="icon-sm"
+                variant="ghost"
+              />
+            }
+          >
+            <Settings2Icon aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipPopup side="top">
+            {view.kind === "table" && !view.editable ? "View access" : "Manage access"}
+          </TooltipPopup>
+        </Tooltip>
       }
       busy={view.kind === "reading"}
       label="Who has access to the project"
