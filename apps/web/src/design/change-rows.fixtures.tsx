@@ -89,6 +89,70 @@ export const askMergeReport = {
   },
 } satisfies ComponentProps<typeof TurnReport>;
 
+function previewBuildReport(key: string, change: HqNavigationChange) {
+  return {
+    ...askMergeReport,
+    outcome: {
+      ...askMergeReport.outcome,
+      key: `outcome:${key}`,
+      turnKey: key,
+      changes: [{ repository: change.repo, number: change.number }],
+    },
+    facts: {
+      changes: { ...askMergeReport.facts.changes, rows: [change] },
+    },
+  } satisfies ComponentProps<typeof TurnReport>;
+}
+
+const previewChange = { ...DRAFTS[0]!, title: "Colours" };
+const previewBuild = {
+  id: "preview-colours",
+  repo: previewChange.repo,
+  number: previewChange.number,
+  head: "a".repeat(40),
+  at: previewChange.updatedAt,
+};
+
+export const previewBuildingReport = previewBuildReport("preview-building", {
+  ...previewChange,
+  standing: { draft: null, change: { kind: "rebuilding" } },
+  may: ["review", "stop", "drop"],
+  asks: false,
+  acceptedVersion: {
+    number: 1,
+    title: previewChange.title,
+    head: previewBuild.head,
+    acceptedAt: minutesAgo(21),
+  },
+  previewBuild: {
+    ...previewBuild,
+    origin: "rebuild",
+    version: 1,
+    state: "building",
+    steps: [{ part: "web", phase: "build", state: "started" }],
+  },
+});
+
+export const previewFailedReport = previewBuildReport("preview-failed", {
+  ...previewChange,
+  standing: { draft: { kind: "failed", notice: "taken" }, change: null },
+  previewBuild: {
+    ...previewBuild,
+    origin: "accept",
+    state: "failed",
+    parts: [
+      {
+        part: "web",
+        setup: "web",
+        stage: "web.example.test",
+        outcome: "failed",
+        phase: "deploy",
+        reason: "The service did not start",
+      },
+    ],
+  },
+});
+
 const automaticAccept = automaticChangeRecords.accepted;
 const acceptedNavigation = {
   ...readyDraft,
