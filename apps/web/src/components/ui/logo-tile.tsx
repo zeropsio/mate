@@ -14,7 +14,8 @@ import { cn } from "~/lib/utils";
  * line, flat; `xl` (56 px, the card's corner) the mark that heads a place's empty or waiting state
  * (the Mac panel's laptop), raised the same way. The mark inside takes the size its tile gives
  * it: an icon or a logo 16, 18, 14 or 28 px, letters in the tile's own type. `ground="menu"` is the tile on the menu's ground: flat, in the
- * menu's tint and its muted ink. Decorative: the name beside it says what it is.
+ * menu's tint and its muted ink; `ground="flat"` the card's tile without its hairline and shadow,
+ * for a mark that heads a card already bordered (the project page's places). Decorative: the name beside it says what it is.
  */
 const logoTileVariants = cva(
   "flex shrink-0 items-center justify-center rounded-control leading-none font-semibold [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -30,6 +31,7 @@ const logoTileVariants = cva(
       ground: {
         card: "bg-accent text-foreground",
         menu: "bg-sidebar-foreground/6 text-sidebar-muted-foreground",
+        flat: "bg-accent text-foreground",
       },
     },
     compoundVariants: [

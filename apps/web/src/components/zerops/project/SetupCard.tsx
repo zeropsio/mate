@@ -47,7 +47,7 @@ export function SetupRow({
       <SectionHeader
         action={part ? undefined : drawnAction}
         level={part ? 3 : 2}
-        size={part ? "panel" : "page"}
+        size={part ? "panel" : "lead"}
         title={label}
       />
       {empty ? (

@@ -66,7 +66,7 @@ function Previews({
   return (
     <Card className="overflow-hidden" data-zerops-surface="project-branch-previews">
       <div className="flex min-h-14 items-center gap-3 p-3">
-        <LogoTile>
+        <LogoTile ground="flat">
           <GitBranchIcon />
         </LogoTile>
         <Text className="flex-1" variant="heading">

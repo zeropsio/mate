@@ -87,7 +87,7 @@ export function ProjectMergingRow({
                     editable === false && !hasDraftModes ? "View merging" : "Manage merging"
                   }
                   onClick={(event) => onManage(event.currentTarget)}
-                  size="icon-sm"
+                  size="icon-md"
                   variant="ghost"
                 />
               }

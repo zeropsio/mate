@@ -679,7 +679,7 @@ export function ProjectPeopleRowView({
                   view.kind === "table" && !view.editable ? "View access" : "Manage access"
                 }
                 onClick={(event) => onManage(event.currentTarget)}
-                size="icon-sm"
+                size="icon-md"
                 variant="ghost"
               />
             }

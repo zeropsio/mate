@@ -22,7 +22,7 @@ import type { EnvironmentSlotRow, GroupFlowAddress } from "@t3tools/client-runti
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { CopyButton } from "~/components/ui/copy-button";
-import { Group } from "~/components/ui/group";
+import { Group, GroupSeparator } from "~/components/ui/group";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { RealName } from "~/components/ui/real-name";
 import { SectionHeader } from "~/components/ui/section";
@@ -368,7 +368,7 @@ export function Publishing<T>({
       className={PAGE_GROUP}
       data-zerops-surface="project-publishing"
     >
-      <SectionHeader id="pp-publishing" title="Publishing" />
+      <SectionHeader id="pp-publishing" size="lead" title="Publishing" />
       <div className="grid gap-3">
         {cards}
         <BranchPreviews groupId={groupId} />
@@ -445,6 +445,7 @@ function VisitSplit({
   return (
     <Group>
       {visit}
+      <GroupSeparator />
       <AddressesMenu addresses={addresses} manage={manage} name={name} />
     </Group>
   );

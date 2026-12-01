@@ -248,7 +248,7 @@ export function ProjectPageBody<T>({
             props={props}
           />
           <section aria-labelledby="pp-access" className="grid min-w-0 gap-4">
-            <SectionHeader id="pp-access" title="Access" />
+            <SectionHeader id="pp-access" size="lead" title="Access" />
             {setUp.access}
           </section>
           {setUp.code}
@@ -330,6 +330,7 @@ function ProjectMates<T>({
   return (
     <section aria-labelledby="pp-mates" className="grid min-w-0 gap-6" data-zerops-step="mates">
       <SectionHeader
+        size="lead"
         action={
           <AddMateMenu
             addMate={addMateHidden ? undefined : { onAdd: onAddMate, why: addMateWhy }}

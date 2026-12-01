@@ -62,7 +62,11 @@ export function PlaceRow({
       data-zerops-place-row=""
     >
       <div className={cn("flex w-45 shrink-0 items-center gap-3", top && "h-8")}>
-        {lead ?? <LogoTile aria-hidden="true">{icon}</LogoTile>}
+        {lead ?? (
+          <LogoTile aria-hidden="true" ground="flat">
+            {icon}
+          </LogoTile>
+        )}
         <span className="flex min-w-0 items-baseline gap-1">
           {opens ? (
             <Link

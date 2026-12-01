@@ -32,7 +32,7 @@ export const NOTHING_TO_RELEASE = "Nothing to release";
 export const PUBLISH_LIVE = "Publish live";
 export const REVIEW_CHANGES = "Review changes";
 export const CHANGE_PRODUCTION = "Change Production";
-export const ADD_STAGE = "Add stage";
+export const ADD_STAGE = "Add staging";
 export const STAGING_NOT_SET_UP = "Not set up";
 
 const TONE: Record<PlaceLine["dot"], PublishTone> = {

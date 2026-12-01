@@ -36,9 +36,10 @@ interface SectionHeaderProps extends Omit<
   /**
    * `page` heads a page's section, in the foreground; `panel` is the quiet label over a group
    * inside a surface (a card, a side panel, the menu, a sheet's parts): 14 px, medium, muted, its
-   * count after " · ".
+   * count after " · "; `lead` heads the top parts of a page made of a few large parts (the
+   * project page's Publishing, Mates, Access): `page` a type step up, 16 px.
    */
-  readonly size?: "page" | "panel" | undefined;
+  readonly size?: "page" | "panel" | "lead" | undefined;
   /**
    * The heading opens and shuts the `Collapsible` it stands in: its words and count are the
    * press, led by a chevron that turns as it opens; the action stays its own press.
@@ -68,6 +69,7 @@ function SectionHeader({
 }: SectionHeaderProps) {
   const Heading = level === 2 ? "h2" : "h3";
   const panel = size === "panel";
+  const pageType = size === "lead" ? "text-typed leading-6" : "text-[15px] leading-5";
   const lined = line !== undefined && line !== null;
   const counted = count !== undefined && count !== null;
   // Plain words end in an ellipsis; a flex box itself only clips them.
@@ -93,7 +95,7 @@ function SectionHeader({
     <Heading
       className={cn(
         "m-0 -mx-2 flex min-w-0 flex-1 text-foreground",
-        panel ? "text-body font-medium" : "text-[15px] font-semibold leading-5",
+        panel ? "text-body font-medium" : cn("font-semibold", pageType),
       )}
       id={id}
     >
@@ -110,7 +112,10 @@ function SectionHeader({
       className={
         panel
           ? "m-0 min-w-0 truncate text-body font-medium text-muted-foreground"
-          : "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-[15px] text-foreground leading-5"
+          : cn(
+              "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-foreground",
+              pageType,
+            )
       }
       id={id}
     >
