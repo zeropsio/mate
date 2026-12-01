@@ -267,8 +267,8 @@ export function ZeropsStartStrip({
 
 /**
  * What stands on top of the composer (`mateStandingStrip`). One change is one row, as the Board
- * draws it: its Mate, its title over its number, state and facts, and its one press. Several are
- * headed by how many wait for the reader (`waitingHead`), with the one press that reviews them,
+ * draws it: its Mate, its title over its number, state and facts, and its one press. The heading
+ * says how many wait for the reader (`waitingHead`). Several rows have one press that reviews them,
  * and listed one pressable line each (`StandingLines`); on a phone the head stands alone and its
  * chevron opens the lines as a sheet, whose head also puts the strip away.
  */
@@ -316,7 +316,7 @@ export function ZeropsNextStepStrip({
       <TooltipPopup>Put away</TooltipPopup>
     </Tooltip>
   );
-  if (heading === undefined)
+  if (heading === undefined || strip.lines.length === 0)
     return (
       <section aria-label={strip.title} className={STRIP} data-composer-top="review">
         {lead.busy ? (
@@ -327,6 +327,11 @@ export function ZeropsNextStepStrip({
           <MateFace shape={shape} size={24} state={asking ? "needs" : "idle"} tint={tint} />
         )}
         <div className="min-w-0">
+          {heading === undefined ? null : (
+            <Text render={<p />} variant="remark">
+              {heading.words}
+            </Text>
+          )}
           <Text render={<p />} truncate variant="heading">
             {lead.title}
           </Text>

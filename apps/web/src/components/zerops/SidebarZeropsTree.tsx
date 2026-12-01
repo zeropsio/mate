@@ -125,7 +125,6 @@ import {
   mateSignInNeeded,
 } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
-import { deployActivatedAt } from "@t3tools/client-runtime/zerops/flow";
 import type { KnownAffordance } from "@t3tools/client-runtime/zerops/knowledge";
 import type { CandidatesNotice } from "@t3tools/client-runtime/zerops/projections";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -252,6 +251,7 @@ import {
   type SidebarCrewRead,
 } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput, type SitesMate } from "./SidebarProjectSites";
+import { placeActivatedAt } from "./system/applicationPlaces.logic";
 import {
   menuStandingItem,
   crewTaskReviewItem,
@@ -1568,10 +1568,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const stageChips = stages.map(({ stop, serving }) =>
       drawnChip(stageStopChip({ stop, serving, releases })),
     );
-    const stopDeployedAt = (projectId: string) => {
-      const activated = deployActivatedAt(stopDeployments(projectId));
-      return activated ?? stopItem(projectId)?.services?.deployedAt;
-    };
+    const stopDeployedAt = (projectId: string) =>
+      placeActivatedAt(stopDeployments(projectId), stopItem(projectId)?.services?.deployedAt);
     const openStop = (projectId: string) => {
       const declared = flow?.environments.get(projectId);
       return declared === undefined || flow?.onOpenStop === undefined

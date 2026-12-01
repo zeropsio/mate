@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ReviewTry } from "./ZeropsReviewSurface.tsx";
+import { CHANGE_KIT_STATES, ChangeKitState } from "~/design/reviewHarnessStates";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
 import { mateStandingRows, mateStandingStrip } from "@t3tools/client-runtime/zerops";
@@ -20,12 +20,7 @@ import {
   reviewGithubRecovery,
   reviewProduction,
 } from "./ZeropsChangeReview.logic.ts";
-import {
-  crewLandCommand,
-  descriptionPicture,
-  releaseChangeRows,
-  reviewTryRow,
-} from "./ZeropsReview.logic.ts";
+import { crewLandCommand, descriptionPicture, releaseChangeRows } from "./ZeropsReview.logic.ts";
 
 const reviewNames = new Map([
   ["dana", "Dana"],
@@ -758,27 +753,21 @@ it("RV26: Review shows GitHub's aggregate on the accepted version, and sends mai
   });
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsReviewSurface.tsx | {reviewTryRow(builds, draft.kind === "openable").map((item) => → {reviewTryRow(builds, draft.kind !== "openable").map((item) =>
+const renderChangeState = (id: string) =>
+  renderToStaticMarkup(
+    createElement(ChangeKitState, { state: CHANGE_KIT_STATES.find((state) => state.id === id)! }),
+  );
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | {props.onOpenDraft === undefined ? null : ( → {props.onOpenDraft !== undefined ? null : (
 it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {
-  const copy = { kind: "service", hostname: "webdev", branch: "feature" } as const;
-  const openable = renderToStaticMarkup(
-    createElement(ReviewTry, {
-      draft: { kind: "openable", copy },
-      mateName: "Nova",
-      onOpenDraft: () => {},
-    }),
-  );
-  expect(openable).toContain("<button");
-  expect(openable).not.toContain("<a ");
-  const unavailable = renderToStaticMarkup(
-    createElement(ReviewTry, {
-      draft: { kind: "unavailable", why: "none" },
-      mateName: "Nova",
-      onOpenDraft: () => {},
-    }),
-  );
-  expect(unavailable).not.toContain("<button");
-  expect(unavailable).not.toContain("<a ");
+  const draftPresses = (markup: string) =>
+    markup.match(
+      /<(?:a|button)\b[^>]*>(?:(?!<\/(?:a|button)>)[\s\S])*?Open the Draft&#x27;s site<\/(?:a|button)>/gu,
+    ) ?? [];
+  expect(draftPresses(renderChangeState("B-ready"))).toEqual([
+    expect.stringMatching(/^<button\b/u),
+  ]);
+  expect(draftPresses(renderChangeState("B-dropped-draft"))).toEqual([]);
 });
 
 const hq = "https://hq.bakery.test";
@@ -882,16 +871,12 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key));
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | builds.length === 0 → builds.length < 0
-it(`RV15: "Try it" holds a Your app press for each address the app answers at, or while it answers at none the line naming it in that press's slot, then Open the Draft's site while the draft can open; breaks: the line says no address under a working Open the Draft's site as if the draft could not open, or a press stands that cannot act`, () => {
-  const stage = { service: "webstage", url: "https://webstage.example.app" };
-  expect({
-    noAddressDraft: reviewTryRow([], true).map((item) => item.kind),
-    noAddress: reviewTryRow([], false).map((item) => item.kind),
-    addressDraft: reviewTryRow([stage], true).map((item) => item.kind),
-  }).toEqual({
-    noAddressDraft: ["app-missing", "draft"],
-    noAddress: ["app-missing"],
-    addressDraft: ["app", "draft"],
-  });
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | render={<a href={part.url} rel="noreferrer" target="_blank" />} → render={<a rel="noreferrer" target="_blank" />}
+it("RV15: The review names a running Preview as a link to its address and keeps the Draft press when no Preview is available", () => {
+  expect(renderChangeState("B-first")).toMatch(
+    /<a\b[^>]*href="https:\/\/preview\.sprig\.example"[^>]*>Open Preview<\/a>/u,
+  );
+  const draft = renderChangeState("B-ready");
+  expect(draft).not.toContain(">Open Preview<");
+  expect(draft).toContain("Open the Draft&#x27;s site</button>");
 });

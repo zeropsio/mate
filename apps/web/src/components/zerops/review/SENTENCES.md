@@ -9,7 +9,7 @@ next: RV32
 - RV8 — A creation HQ refused is said as HQ's refusal in HQ's words, and one Zerops failed as Zerops'; breaks: the release sheet blames Zerops for HQ's decision and the person looks for the fault in the wrong place.
 - RV13 — A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.
 - RV14 — Before approval production shows only the reviewed service plan, and after approval the creation step follows HQ's release receipt
-- RV15 — "Try it" holds a Your app press for each address the app answers at, or while it answers at none the line naming it in that press's slot, then Open the Draft's site while the draft can open; breaks: the line says no address under a working Open the Draft's site as if the draft could not open, or a press stands that cannot act
+- RV15 — The review names a running Preview as a link to its address and keeps the Draft press when no Preview is available
 - RV16 — The sheet's body names who can merge a ready draft and whether the Mate was told of a failure
 - RV17 — A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told
 - RV18 — Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat

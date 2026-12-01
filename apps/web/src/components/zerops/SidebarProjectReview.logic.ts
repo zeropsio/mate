@@ -1,5 +1,5 @@
 /**
- * What waits for a review in a project, as its row's tags say it: *Review* (one item, opened at
+ * What waits for a review in a project, as its row's tags say it: *Review 1* (one item, opened at
  * once), *Review N* (a popover of them), *Release* (what waits for production).
  */
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -237,7 +237,7 @@ export function reviewTagOf(
   return {
     word: quiet ? (items.length === 1 ? "Change" : "Changes") : REVIEW_LABEL,
     quiet,
-    count: countPast(counted),
+    count: quiet ? countPast(counted) : counted,
     counted,
     label: quiet
       ? only !== undefined && items.length === 1

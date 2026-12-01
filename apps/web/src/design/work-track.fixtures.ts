@@ -40,6 +40,7 @@ const PRODUCTION: PlaceLine = {
   addresses: [{ service: "web", url: "https://plantshop.example" }],
 };
 const PRODUCTION_RUNS_STAGE: PlaceLine = { ...PRODUCTION, words: ["Running", "v0.4.2"] };
+const PRODUCTION_SINCE = "2026-12-01T07:15:00.000Z";
 
 const RELEASE_READY: NextReleaseView = {
   kind: "ready",
@@ -159,6 +160,7 @@ function trackOf(input: {
       mine: MINE,
       stage: stage ? STAGE : undefined,
       production: production === "absent" ? undefined : production,
+      productionActivatedAt: production === "absent" ? undefined : PRODUCTION_SINCE,
       changes: input.changes ?? [],
       release: input.release ?? { kind: "none" },
     },

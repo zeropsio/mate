@@ -32,6 +32,8 @@ interface ApplicationPlaces {
   readonly groupName: string | undefined;
   /** Production first, then each stage: each a `PlaceLine`'s `line`. Empty while unread. */
   readonly places: ReadonlyArray<PlaceLine>;
+  /** Production's activation time as its Sites address shows it. */
+  readonly productionActivatedAt: string | undefined;
   /** When Production took the version it serves. */
   readonly productionSince: string | undefined;
   /** Whether the account has the app's group, including an app with no members to draw. */
@@ -74,6 +76,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   return {
     groupName: entry?.group.name,
     places: said?.places ?? NO_PLACES,
+    productionActivatedAt: said?.productionActivatedAt,
     productionSince: said?.productionSince,
     groupRead: groupKnown
       ? entry !== undefined || inventory.undrawn.includes(groupId)

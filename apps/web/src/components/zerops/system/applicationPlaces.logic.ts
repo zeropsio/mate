@@ -66,6 +66,14 @@ type PlacesEntry<T extends PlaceItem> = Pick<ProjectsFlowGroup<T>, "flow" | "sto
 const UNKNOWN: StopServing = { kind: "unknown" };
 const NO_UNTOLD: ReadonlyArray<string> = [];
 
+/** A place's address carries its running deploy's activation time when available. */
+export function placeActivatedAt(
+  deployment: Shown<Deployment> | undefined,
+  servicesDeployedAt: string | undefined,
+): string | undefined {
+  return deployActivatedAt(deployment) ?? servicesDeployedAt;
+}
+
 /**
  * Every place of an application as the menu's chips say it: production's chip, each stage's, the
  * services the platform marks failed by place, addresses being published, the release a roll back
@@ -114,14 +122,12 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
   const { production } = entry.flow;
   const prodStop = "stop" in production ? production.stop : undefined;
   const prodItem = itemOf(prodStop?.id);
+  const prodDeployment = prodStop === undefined ? undefined : deploymentsOf(prodStop.id);
   const prodServing = servingOf(prodItem);
   const chip = drawnChip(
     productionChip({
       production,
-      building: productionBuilding(
-        production.kind,
-        prodStop === undefined ? undefined : buildingOf(deploymentsOf(prodStop.id)),
-      ),
+      building: productionBuilding(production.kind, buildingOf(prodDeployment)),
       waiting: entry.flow.main.notLive,
       waitingAtLeast: entry.flow.main.notLiveAtLeast,
       changeCount: entry.flow.main.changeCount,
@@ -144,13 +150,8 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
   }
   // Production runs its release since the newest of its services went live: one service's own
   // deploy can be months older than a release that left it alone.
-  const since =
-    prodStop === undefined
-      ? undefined
-      : newestOf(
-          deployActivatedAt(deploymentsOf(prodStop.id)) ?? undefined,
-          prodItem?.services?.deployedAt,
-        );
+  const productionActivatedAt = placeActivatedAt(prodDeployment, prodItem?.services?.deployedAt);
+  const since = newestOf(productionActivatedAt, prodItem?.services?.deployedAt);
   // The release on its way, where it is a roll back: production's line says what it goes back to.
   const rollsBackTo = chip?.rollsBackTo;
   return {
@@ -161,6 +162,7 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
     down,
     addressPending,
     rollsBackTo,
+    productionActivatedAt,
     since,
     prodItem,
     prodStop,
@@ -216,6 +218,7 @@ export function applicationPlaces<T extends PlaceItem>(input: {
   readonly nowMs: number;
 }): {
   readonly places: ReadonlyArray<PlaceLine>;
+  readonly productionActivatedAt: string | undefined;
   readonly productionSince: string | undefined;
   readonly ready: CardReady | undefined;
   readonly onStage: boolean | undefined;
@@ -236,6 +239,7 @@ export function applicationPlaces<T extends PlaceItem>(input: {
       ...lines.filter((line) => line.kind === "production"),
       ...lines.filter((line) => line.kind === "stage"),
     ],
+    productionActivatedAt: facts.productionActivatedAt,
     productionSince: facts.since,
     ready: cardReady(input.entry.flow),
     onStage: applicationStage(input.read)?.runsRelease,

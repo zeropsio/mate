@@ -1,5 +1,5 @@
 /**
- * A project's row says what waits on a review as tags at its end: *Review* opens the one item at
+ * A project's row says what waits on a review as tags at its end: *Review 1* opens the one item at
  * once, *Review N* a popover of them, oldest first — with *Review all* where two or more are the
  * person's to review, which steps through them in one review; *Release* opens the release review.
  *
@@ -186,8 +186,7 @@ export function ProjectReviewTags({
   );
   if (read === undefined && offer.shown === undefined) return null;
   const tags = (
-    // One solid pill, a door per half — Review, then Release, each with its count where more than
-    // one waits (the owner's pick, direction B, 2026-10-13), arriving with a small rise, once.
+    // One solid pill, a door per half — Review, then Release, arriving with a small rise, once.
     // Only changes that wait on the people who merge stand behind it: the door asks nothing, so it
     // drops the blue for the card's quiet ground in a hairline.
     <span

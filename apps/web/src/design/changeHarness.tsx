@@ -5,7 +5,8 @@
  * Served by the dev server at `/design-change.html`. It renders the real review with made-up
  * reads and no session, so there is no door to get through and nothing live to disturb.
  * `?review=<id>` shows one state alone, `?review=all` every one (the default); `?theme=dark` the
- * dark palette. The page's states are `page`, `page-settle` and `page-reading`; `settle` is the
+ * dark palette. `?review=draft` shows the current review alongside the Draft panes.
+ * The page's states are `page`, `page-settle` and `page-reading`; `settle` is the
  * dialog's reads landing late, to set its first frame against its settled one. `?release=<id>`
  * opens the release's sheet in that state (`open` the plain one, `journey` reading to live,
  * `reading-play` its wait for HQ's plan through time), its change rows stepping into each change's
@@ -42,14 +43,15 @@ import {
 import { NOW } from "./time.fixtures";
 import "../index.css";
 
-const STATE = new URLSearchParams(location.search).get("state");
+const SEARCH = new URLSearchParams(location.search);
+const STATE = SEARCH.get("state");
 /** `?review=<id>` shows one review state alone; `?review=all` every one. */
-const REVIEW = new URLSearchParams(location.search).get("review") ?? "all";
+const REVIEW = SEARCH.get("review") ?? "all";
 /**
  * `?release=<id>`: the release's dialog open as the page loads, in that state of it
  * (`RELEASE_SHEETS`); `open` is the plain release, `journey` one from reading to live.
  */
-const RELEASE = new URLSearchParams(location.search).get("release");
+const RELEASE = SEARCH.get("release");
 const RELEASE_STATE =
   RELEASE === null
     ? undefined
@@ -64,7 +66,7 @@ const RELEASE_STATE =
  * `?sheet=change`: the change's sheet open as the page loads; `?sheet=<id>`, one of the review's
  * states standing in the sheet's frame.
  */
-const SHEET = new URLSearchParams(location.search).get("sheet");
+const SHEET = SEARCH.get("sheet");
 const SHEET_OPEN = SHEET !== null;
 
 function Harness() {
@@ -82,7 +84,11 @@ function Harness() {
         openAtStart={SHEET_OPEN}
         state={SHEET === null || SHEET === "change" ? undefined : SHEET}
       />
-      <ReleaseDialogTry openAtStart={RELEASE_STATE !== undefined} state={RELEASE_STATE} />
+      <ReleaseDialogTry
+        openAtStart={RELEASE_STATE !== undefined}
+        search={SEARCH}
+        state={RELEASE_STATE}
+      />
       {shown.map((entry) =>
         entry.page === true ? (
           <ReviewPageStage key={entry.id} label={entry.label}>

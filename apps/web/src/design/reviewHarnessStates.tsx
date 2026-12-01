@@ -55,7 +55,6 @@ import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPan
 import type { MatePreview } from "~/components/zerops/SidebarProjectSites.logic";
 import { RunVersionDialog, type RunVersionLabel } from "~/components/zerops/RunVersionDialog";
 import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { ReviewTry } from "~/components/zerops/review/ZeropsReviewSurface";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 import {
   ReleaseReadingView,
@@ -109,8 +108,8 @@ const noop = () => {};
 export function DraftLookStage() {
   const copy = { kind: "service", hostname: "appdev", branch: "feature" } as const;
   const look = { kind: "openable", copy } as const;
-  const title = "Clearer copy on the admin sign-in";
-  const mate = "Nova";
+  const title = "Colours";
+  const mate = "Wren";
   const frame = new URL("/draft-frame-fixture.html", window.location.href).href;
   const panes: ReadonlyArray<readonly [DraftLook, DraftPaneState]> = [
     [
@@ -127,27 +126,15 @@ export function DraftLookStage() {
     [{ kind: "dropped" }, { kind: "showing", copy, url: frame }],
   ];
   return (
-    <div className="grid h-screen grid-cols-5 grid-rows-2 gap-3 bg-muted p-3">
-      <div className="overflow-auto border bg-background p-4">
-        <h1 className="mb-6 font-semibold">{title}</h1>
-        {(
-          [
-            look,
-            { ...look, state: "stopped" },
-            { ...look, state: "unknown" },
-            { kind: "unavailable", why: "unreported" },
-            { kind: "unavailable", why: "none" },
-            { kind: "unavailable", why: "mate-gone" },
-          ] as const
-        ).map((draft) => (
-          <ReviewTry draft={draft} key={JSON.stringify(draft)} mateName={mate} onOpenDraft={noop} />
-        ))}
+    <div className="grid min-h-dvh gap-3 bg-muted p-3 sm:grid-cols-2 lg:grid-cols-5 lg:grid-rows-3">
+      <div className="min-w-0 sm:col-span-2 lg:row-span-3">
+        <ChangeKitState state={DRAFT_WITH_PREVIEW} />
       </div>
       {panes.map(([draft, state]) => (
-        <div className="overflow-hidden border" key={JSON.stringify([draft, state])}>
+        <div className="min-h-36 overflow-hidden border" key={JSON.stringify([draft, state])}>
           <DraftPaneView
             title={title}
-            number={8}
+            number={KIT_LINK.number}
             face={draftPaneFace(draft, state, mate)}
             onReload={noop}
             onRetry={noop}
@@ -341,6 +328,11 @@ type ChangeKitStateEntry = {
 };
 
 const B = standingLiterals;
+const DRAFT_WITH_PREVIEW = {
+  id: "B-first",
+  label: "First version ready",
+  answer: B.readyFirstVersion,
+} satisfies ChangeKitStateEntry;
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Draft ready", answer: B.ready },
   { id: "B-ready-github", label: "Draft ready for GitHub", answer: B.readyAcceptFirst },
@@ -355,7 +347,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     answer: B.ready,
     chatWorking: true,
   },
-  { id: "B-first", label: "First version ready", answer: B.readyFirstVersion },
+  DRAFT_WITH_PREVIEW,
   {
     id: "B-built-while-working",
     label: "Draft built while working",
@@ -2859,7 +2851,6 @@ function useReleaseJourney(kind: "creates" | "fails" | "plain"): ReleaseSheet["p
   };
 }
 
-const PLAY = new URLSearchParams(location.search);
 /** `&at=<seconds>`: the wait held at that moment, for a still look. */
 const PLAY_AT = { "0": "started", "4": "working", "20": "late", "45": "expired" } as const;
 
@@ -2870,11 +2861,11 @@ const PLAY_AT = { "0": "started", "4": "working", "20": "late", "45": "expired" 
  * `&creates` with a service to create first; `&fails=<seconds>` has HQ answer that it could not.
  * Try again starts the wait, and the answer's time, anew. `&at=0|4|20|45|landed` holds one moment.
  */
-function useReadingPlay(on: boolean): ReleaseSheet["props"] {
-  const one = PLAY.get("services") === "1";
-  const lands = PLAY.get("lands");
-  const fails = PLAY.get("fails");
-  const at = PLAY.get("at");
+function useReadingPlay(on: boolean, search: URLSearchParams): ReleaseSheet["props"] {
+  const one = search.get("services") === "1";
+  const lands = search.get("lands");
+  const fails = search.get("fails");
+  const at = search.get("at");
   const [round, setRound] = useState(0);
   const [answer, setAnswer] = useState<{
     readonly of: number;
@@ -2910,7 +2901,7 @@ function useReadingPlay(on: boolean): ReleaseSheet["props"] {
     return {
       over: {
         ...base,
-        servicePlan: PLAY.has("creates")
+        servicePlan: search.has("creates")
           ? { ...plan, operations: [CREATE_DB, ...plan.operations] }
           : plan,
       },
@@ -2940,9 +2931,11 @@ function useReadingPlay(on: boolean): ReleaseSheet["props"] {
 /** The harness's release and the change a row steps into. */
 function ReleaseTrySteps({
   onClose,
+  search,
   state,
 }: {
   readonly onClose: () => void;
+  readonly search: URLSearchParams;
   /** A sheet's id (`RELEASE_SHEETS`), or a journey (`useReleaseJourney`): reading to its end. */
   readonly state: string;
 }) {
@@ -2953,7 +2946,7 @@ function ReleaseTrySteps({
     state === "journey-fails" ? "fails" : state === "journey-plain" ? "plain" : "creates",
   );
   const onJourney = state.startsWith("journey");
-  const play = useReadingPlay(state === "reading-play");
+  const play = useReadingPlay(state === "reading-play", search);
   const found = RELEASE_SHEETS.find((entry) => entry.id === state);
   const { onRelease, ...lived } = journey;
   const sheet: ReleaseSheet["props"] = onJourney
@@ -3004,9 +2997,11 @@ function ReleaseTrySteps({
  */
 export function ReleaseDialogTry({
   openAtStart,
+  search,
   state = "release",
 }: {
   readonly openAtStart: boolean;
+  readonly search: URLSearchParams;
   readonly state?: string | undefined;
 }) {
   const [from, setFrom] = useState<HTMLElement | null>(null);
@@ -3033,7 +3028,7 @@ export function ReleaseDialogTry({
         onOpenChange={setOpen}
         open={open}
       >
-        <ReleaseTrySteps onClose={close} state={state} />
+        <ReleaseTrySteps onClose={close} search={search} state={state} />
       </ZeropsReviewDialog>
     </div>
   );

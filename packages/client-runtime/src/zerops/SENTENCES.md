@@ -1,4 +1,4 @@
-next: ZV412
+next: ZV413
 
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
@@ -343,3 +343,4 @@ next: ZV412
 - ZV409 — The Mate menu counts every draft and change HQ asks the reader to review; breaks: a ready draft hides an accepted change that also waits for them
 - ZV410 — A failed Preview build leaves one chat fact at its recorded time when HQ replays the build.
 - ZV411 — The strip offers Stop for the pinned Preview build and falls back to View without a pin.
+- ZV412 — A single Draft that asks the reader keeps its count above its own strip press

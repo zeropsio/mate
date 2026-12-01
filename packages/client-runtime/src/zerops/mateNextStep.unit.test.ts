@@ -387,6 +387,16 @@ it("ZV402: The list of what waits for the reader counts only the things that ask
   ).toEqual(["blocks", "blocks", "asks", "moves", "waits"]);
 });
 
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | heading: heading.asks ? heading : undefined, → heading: undefined,
+it("ZV412: A single Draft that asks the reader keeps its count above its own strip press", () => {
+  const { strip } = standingFixture(composerStandingStates["S-ready"]!);
+  expect(strip).toMatchObject({ heading: { count: 1, asks: true }, more: 0, lines: [] });
+  expect(strip?.button).toBeDefined();
+  expect(
+    standingFixture(composerStandingStates["S-mergeable-colleague"]!).strip?.heading,
+  ).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const heading = waitingHead(rows, mateName); → const heading = waitingHead(visible, mateName);
 it("ZV408: The strip keeps HQ's waiting total and Review all queue while a result card hides its row; breaks: scrolling to a result card subtracts its draft from the strip count", () => {
   const { rows, mateName } = standingFixture(composerStandingStates["S-theo-after"]!);

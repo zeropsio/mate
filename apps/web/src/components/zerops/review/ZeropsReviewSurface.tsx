@@ -1,5 +1,3 @@
-import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { draftAbsentLine, draftStateLine } from "@t3tools/client-runtime/zerops/partLook";
 import { isField } from "./ZeropsReview.logic";
 /**
  * The review, drawn: every read already done and handed in, so a harness and a test can show
@@ -25,7 +23,6 @@ import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
   ArrowLeftIcon,
-  ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -72,17 +69,14 @@ import { InPhoneBar } from "../system/PhoneBar";
 
 import { ZeropsDeployAnswer, type DeployWhereRow } from "../ZeropsDeployAnswer";
 import {
-  APP_ADDRESS_MISSING,
   changeFileLetter,
   diffFold,
   pressesPrimary,
-  reviewTryRow,
   type ReleaseChangeRow,
   type ReviewFrame,
   type ReviewKind,
 } from "./ZeropsReview.logic";
 import { Loading } from "~/components/ui/loading";
-import { Text } from "~/components/ui/text";
 import { DiffStat } from "~/components/ui/diff-stat";
 import { List } from "~/components/ui/list";
 import { SectionHeader } from "~/components/ui/section";
@@ -933,69 +927,6 @@ export function useReviewFold(initiallyOpen = false): ReviewFoldState & {
       setOpen(true);
     },
   };
-}
-
-const NO_PREVIEW_LINKS: ReadonlyArray<{ readonly service: string; readonly url: string }> = [];
-
-/** "Try it": the app's stage and, while the change is open, its draft. */
-export function ReviewTry({
-  draft,
-  mateName,
-  onOpenDraft,
-  builds = NO_PREVIEW_LINKS,
-}: {
-  readonly draft: DraftLook;
-  /** The change's Mate, as the review names it. */
-  readonly mateName: string;
-  readonly onOpenDraft: (() => void) | undefined;
-  readonly builds?:
-    | ReadonlyArray<{
-        readonly service: string;
-        readonly url: string;
-      }>
-    | undefined;
-}) {
-  return (
-    <ReviewSection title="Try it">
-      <div className="flex flex-wrap items-center gap-2">
-        {reviewTryRow(builds, draft.kind === "openable").map((item) =>
-          item.kind === "app" ? (
-            <Button
-              className="max-w-full"
-              key={`${item.service}:${item.url}`}
-              render={<a href={item.url} rel="noreferrer" target="_blank" />}
-              size="sm"
-              title={item.url}
-              variant="secondary"
-            >
-              <GlobeIcon aria-hidden="true" />
-              <span className="flex-none font-medium">Your app</span>
-              <ArrowUpRightIcon aria-hidden="true" />
-            </Button>
-          ) : item.kind === "app-missing" ? (
-            // The press's slot, at its height: the row keeps its place when the address comes.
-            <Text className="flex min-h-7 items-center" key="app-missing" variant="description">
-              {APP_ADDRESS_MISSING}
-            </Text>
-          ) : (
-            <Button key="draft" size="sm" variant="secondary" onClick={onOpenDraft}>
-              <GlobeIcon aria-hidden="true" />
-              Open the Draft's site
-            </Button>
-          ),
-        )}
-      </div>
-      {draft.kind !== "openable" ? (
-        <Text className="mt-1.5" render={<p />} variant="description">
-          {draftAbsentLine(draft, mateName)}
-        </Text>
-      ) : draftStateLine(draft.state) !== undefined ? (
-        <Text className="mt-1.5" render={<p />} variant="description">
-          Draft: {draftStateLine(draft.state)}
-        </Text>
-      ) : null}
-    </ReviewSection>
-  );
 }
 
 /**

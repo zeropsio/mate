@@ -1,4 +1,4 @@
-import { mateStandingRows } from "@t3tools/client-runtime/zerops";
+import { deployedVersion, mateStandingRows } from "@t3tools/client-runtime/zerops";
 import {
   navigationStandingLiteral,
   standingLiterals,
@@ -12,6 +12,8 @@ import { formatShortTimestamp } from "~/timestampFormat";
 import type { PlaceLine } from "./projects/projectCard.logic";
 import { HeaderReviewDoor } from "./SidebarProjectReview";
 import { mateHeaderReview } from "./SidebarProjectReview.logic";
+import { placeActivatedAt } from "./system/applicationPlaces.logic";
+import { WorkTrackBody } from "./workTrack/WorkTrack";
 import { workTrack, type TrackChange } from "./workTrack/workTrack.logic";
 
 const stage: PlaceLine = {
@@ -245,4 +247,43 @@ it("MN301: The Preview address names the version actually running there, includi
       { title, words, address: { host, url: `https://${host}` } },
     ]);
   }
+});
+
+// witness: apps/web/src/components/zerops/workTrack/WorkTrack.tsx | : stop.activationTime; → : view?.facts.join(" · ");
+it("MN309: The track's Production address keeps the active release and its activation time on one line", () => {
+  const { review, track } = WORK_TRACK_STATES.five;
+  const activatedAt = "2026-12-01T07:15:00.000Z";
+  const laterServiceDeploy = "2026-12-01T08:30:00.000Z";
+  const sitesTime = placeActivatedAt(
+    {
+      state: "known",
+      value: { kind: "running", activatedAt, version: deployedVersion("v0.4.1") },
+      asOf: { ordinal: 1, atMs: Date.parse(activatedAt) },
+      coverage: "complete",
+      freshness: { kind: "live" },
+    },
+    laterServiceDeploy,
+  );
+  expect(sitesTime).toBe(activatedAt);
+  expect(placeActivatedAt(undefined, laterServiceDeploy)).toBe(laterServiceDeploy);
+  const model = workTrack({
+    rows: review?.rows ?? [],
+    notDraftYet: false,
+    project: track.project,
+    previews: track.previews,
+  });
+  const markup = renderToStaticMarkup(
+    createElement(WorkTrackBody, {
+      model,
+      line: track.line,
+      onOpenRow: () => {},
+      onOpenChange: () => {},
+      onRelease: track.onRelease,
+    }),
+  );
+  const production = markup.match(/data-zerops-track-stop="production"[^>]*>(.*?)<\/li>/u)?.[1];
+  const clock = formatShortTimestamp(activatedAt, "24-hour").padStart(5, "0");
+  expect(production).toContain(">· v0.4.1<");
+  expect(production).toContain(`>· ${clock}<`);
+  expect(production).toContain('href="https://plantshop.example"');
 });

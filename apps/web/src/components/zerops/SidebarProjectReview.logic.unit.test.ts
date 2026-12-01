@@ -11,8 +11,10 @@ import {
   mateWorkLiterals,
   menuStandingLiterals,
   navigationOfOverviewLiteral,
+  navigationStandingLiteral,
   navigationStandingLiterals,
   overviewStandingLiterals,
+  standingLiterals,
   theoStandingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
@@ -22,6 +24,8 @@ import {
   applicationChangeStandings,
   applicationWaitingCount,
   mateHeaderReview,
+  menuStandingItem,
+  reviewTagOf,
 } from "./SidebarProjectReview.logic";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
 
@@ -120,6 +124,31 @@ it("MN214: The application's menu counts the changes that ask the reader across 
     );
   }
   expect(applicationWaitingCount(undefined)).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | count: quiet ? countPast(counted) : counted, → count: countPast(counted),
+it("MN310: The menu's Review tag shows one when exactly one change asks the reader, even with other work listed", () => {
+  const changes = [
+    navigationStandingLiteral(31, "Sort the ports", standingLiterals.mergeableOtherMerger),
+    navigationStandingLiteral(32, "Redraw the map legend", standingLiterals.mergeableMergerAsked),
+  ];
+  const items = changes.flatMap((change) => {
+    const item = menuStandingItem({
+      change,
+      among: changes,
+      groupId: "harbor",
+      by: undefined,
+      reader: { ...reader, userId: "ada" },
+    });
+    return item === undefined ? [] : [item];
+  });
+  expect(reviewTagOf(items, "Harbor")).toMatchObject({
+    word: "Review",
+    count: 1,
+    listed: [{ title: "Redraw the map legend" }, { title: "Sort the ports" }],
+  });
+  const quiet = items.filter((item) => !item.asks);
+  expect(reviewTagOf(quiet, "Harbor")).toMatchObject({ quiet: true, count: undefined });
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | ({ standing }) => standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work", → ({ standing, asks }) => asks === true && standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work",

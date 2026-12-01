@@ -513,13 +513,13 @@ export function mateStandingRows(
 /**
  * What stands on top of a Mate's composer: its changes that ask someone, are on their way, or are in
  * trouble. One change is one row: its title, then its number, state and facts (`facts`), and its
- * one press (`button`). Several are headed (`heading`) by their described Draft count or how
- * many wait for the reader, then listed one line each (`lines`), the rest behind `more`.
+ * one press (`button`). The heading says how many wait for the reader, including one. Several
+ * rows have a heading even when none asks, then one line each (`lines`), the rest behind `more`.
  */
 export type MateStandingStrip = {
   /** Its name to a screen reader: the one change and its state, or the heading and its count. */
   readonly title: string;
-  /** Several changes: what heads them (`waitingHead`). One change: none, the row says it all. */
+  /** What heads the list (`waitingHead`), also shown for a single row that asks the reader. */
   readonly heading: WaitingHead | undefined;
   /** One change: what its row adds after its state, and that its Mate was told where it was. */
   readonly facts: StandingDetail;
@@ -629,6 +629,7 @@ export function mateStandingStrip(
   const [lead] = visible;
   if (lead === undefined) return undefined;
   const asking = rows.filter((row) => row.asks);
+  const heading = waitingHead(rows, mateName);
   if (visible.length === 1 && asking.length <= Number(lead.asks)) {
     const { button, askToMerge } = lead.words;
     const { askMate, facts } = lead;
@@ -643,8 +644,10 @@ export function mateStandingStrip(
             ? lead.button
             : (offeredButton ?? lead.button);
     return {
-      title: [lead.title, lead.state].filter((said) => said !== undefined).join(" · "),
-      heading: undefined,
+      title: [heading.asks ? heading.words : undefined, lead.title, lead.state]
+        .filter((said) => said !== undefined)
+        .join(" · "),
+      heading: heading.asks ? heading : undefined,
       facts,
       button: askMate === undefined ? resolvedButton : "Review",
       consequence:
@@ -663,7 +666,6 @@ export function mateStandingStrip(
     };
   }
 
-  const heading = waitingHead(rows, mateName);
   const lines =
     visible.length <= MATE_NEXT_STEP_LINES ? visible : visible.slice(0, MATE_NEXT_STEP_LINES - 1);
   return {

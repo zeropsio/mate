@@ -26,7 +26,9 @@ export function useMateWorkTrack(
   /** Some of its changes wait on the reader: their beads wear the ring. */
   waits: boolean,
 ): MateWorkTrack {
-  const { places, next, groupFlow, flow } = useApplicationPlaces(mate?.groupId ?? "");
+  const { places, next, groupFlow, flow, productionActivatedAt } = useApplicationPlaces(
+    mate?.groupId ?? "",
+  );
   const previews = useMatePreviews(mate);
   const projectId = mate?.projectId;
   const tint = mate?.tint;
@@ -51,11 +53,12 @@ export function useMateWorkTrack(
           groupFlow.production.kind === "absent"
             ? undefined
             : places.find((place) => place.kind === "production"),
+        productionActivatedAt,
         changes,
         release: next === null ? ({ kind: "none" } as const) : nextReleaseView(next),
       },
     };
-  }, [flow, groupFlow, next, places, projectId, tint, waits]);
+  }, [flow, groupFlow, next, places, productionActivatedAt, projectId, tint, waits]);
   const onRelease = next?.release.onReview;
   return useMemo(
     () => ({
