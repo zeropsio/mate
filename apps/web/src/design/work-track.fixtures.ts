@@ -6,6 +6,7 @@ import {
 import type { MateStandingLine } from "@t3tools/client-runtime/zerops";
 
 import type { MateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
+import type { MatePreview } from "~/components/zerops/SidebarProjectSites.logic";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import type { NextReleaseView } from "~/components/zerops/system/NextRelease.logic";
 import type {
@@ -25,7 +26,7 @@ const STAGE: PlaceLine = {
   kind: "stage",
   name: "stage",
   dot: "running",
-  words: ["Running", "v0.4.2"],
+  words: ["Typography · merged 08:15"],
   trouble: false,
   addresses: [{ service: "web", url: "https://web-stage.plantshop.example" }],
 };
@@ -105,20 +106,54 @@ function lineOf(input: {
 
 const PREVIEW_HOST = "preview-web.plantshop.example";
 
+export const trackPreview = (
+  standing: MatePreview["standing"],
+  observation?: MatePreview["observation"],
+  host = PREVIEW_HOST,
+): MatePreview => ({
+  key: host,
+  kind: "preview",
+  label: "Preview",
+  service: "web",
+  host,
+  url: `https://${host}`,
+  why: undefined,
+  standing,
+  observation,
+});
+
+const previewVersion = (number: number, title: string) =>
+  trackPreview(
+    {
+      kind: "version",
+      has: {
+        phraseKey: "preview-version",
+        title,
+        version: 2,
+        at: "2026-12-01T10:42:00.000Z",
+        change: {
+          repo: "web",
+          number,
+          disposition: "not-merged",
+          mainMoved: false,
+          earlierVersions: true,
+          build: undefined,
+        },
+      },
+    },
+    { kind: "version", repo: "web", part: "web", number, version: 2 },
+  );
+
 function trackOf(input: {
   readonly stage?: boolean;
   readonly production?: PlaceLine | "absent";
   readonly changes?: ReadonlyArray<TrackChange>;
   readonly release?: NextReleaseView;
-  /** The change the Preview runs, by its number. */
-  readonly onPreview?: number;
-  readonly workOnPreview?: number;
-  readonly previewHost?: string;
+  readonly preview?: MatePreview;
   readonly line: ProjectLineView;
 }): MateWorkTrack {
   const stage = input.stage ?? true;
   const production = input.production ?? PRODUCTION;
-  const previewHost = input.previewHost ?? PREVIEW_HOST;
   return {
     project: {
       mine: MINE,
@@ -128,27 +163,28 @@ function trackOf(input: {
       release: input.release ?? { kind: "none" },
     },
     line: input.line,
-    previewOf: (row) =>
-      row.number === input.onPreview
-        ? { host: previewHost, url: `https://${previewHost}` }
-        : undefined,
-    workOnPreview: (row) => row.number === input.workOnPreview,
+    previews: input.preview === undefined ? [] : [input.preview],
     onRelease: () => {},
   };
 }
 
 /** Wren's Review pill over its rows, as the bar reads it: none while it has made nothing. */
-function review(rows: ReadonlyArray<MateStandingLine>): MateHeaderReview | undefined {
+function review(
+  rows: ReadonlyArray<MateStandingLine>,
+  words?: string,
+): MateHeaderReview | undefined {
   if (rows.length === 0) return undefined;
-  const asking = rows.filter((row) => row.asks).length;
-  const counted = asking === 0 ? rows.length : asking;
+  const asks = rows.filter((row) => row.asks);
+  const quiet = words === undefined;
+  const count = quiet ? rows.length : asks.length;
   return {
     rows,
     inventory: undefined,
-    word: asking === 0 ? "View" : "Review",
-    quiet: asking === 0,
-    count: counted > 1 ? counted : undefined,
-    label: rows.length > 1 ? "Review Wren's drafts and changes" : `Review ${rows[0]?.title ?? ""}`,
+    word: quiet ? "View" : "Review",
+    quiet,
+    count: quiet && count === 1 ? undefined : count,
+    label: words ?? "View Wren's work",
+    waiting: words === undefined ? undefined : { words, queue: asks.length > 1 ? asks : [] },
   };
 }
 
@@ -170,31 +206,49 @@ export const WORK_TRACK_STATES = {
     track: trackOf({ line: lineOf({ stage: true }) }),
   },
   draft: {
-    review: review(ONE_DRAFT),
+    review: review(ONE_DRAFT, "1 draft waits for you"),
     track: trackOf({
+      preview: trackPreview({ kind: "birth" }),
       line: lineOf({ stage: true, work: [bead(58, "Offer pick-up at the greenhouse", "work")] }),
     }),
   },
   preview: {
-    review: review(ONE_PREVIEW),
+    review: review(ONE_PREVIEW, "1 change waits for you"),
     track: trackOf({
-      onPreview: 58,
+      preview: previewVersion(58, "Offer pick-up at the greenhouse"),
       line: lineOf({ stage: true, work: [bead(58, "Offer pick-up at the greenhouse", "waits")] }),
     }),
   },
   firstPreview: {
-    review: review(FIRST_PREVIEW),
+    review: review(FIRST_PREVIEW, "1 draft waits for you"),
     track: trackOf({
-      workOnPreview: 7,
-      onPreview: 7,
-      previewHost: "preview.sprig.example",
+      preview: trackPreview(
+        { kind: "work", title: "Colours" },
+        { kind: "work", repo: FIRST_PREVIEW[0]!.repository, part: "web", number: 7 },
+        "preview.sprig.example",
+      ),
       line: lineOf({ stage: true, work: [bead(7, "Colours", "waits")] }),
     }),
   },
-  five: {
-    review: review(FIVE),
+  previewFailed: {
+    review: review(ONE_DRAFT, "1 draft waits for you"),
     track: trackOf({
-      onPreview: 59,
+      preview: trackPreview({ kind: "unpassed", failed: true, at: "2026-12-01T11:05:00.000Z" }),
+      line: lineOf({ stage: true }),
+    }),
+  },
+  quietWithHistory: {
+    review: review(ONE_DRAFT.map((row) => ({ ...row, asks: false, button: "View" }))),
+    track: trackOf({
+      preview: previewVersion(56, "Show opening hours"),
+      changes: [merged({ kind: "released", tag: "v0.4.1", live: true })],
+      line: lineOf({ stage: true }),
+    }),
+  },
+  five: {
+    review: review(FIVE, "1 draft and 1 change wait for you"),
+    track: trackOf({
+      preview: previewVersion(59, "Send a reminder to water"),
       changes: [merged({ kind: "on-stage" }), merged({ kind: "on-stage" }, "colleague")],
       release: RELEASE_READY,
       line: lineOf({
@@ -224,9 +278,9 @@ export const WORK_TRACK_STATES = {
     }),
   },
   many: {
-    review: review(MANY),
+    review: review(MANY, "2 drafts and 2 changes wait for you"),
     track: trackOf({
-      onPreview: 65,
+      preview: previewVersion(65, "Send a reminder to water"),
       changes: [
         merged({ kind: "on-stage" }),
         merged({ kind: "on-stage" }),
@@ -276,7 +330,7 @@ export const WORK_TRACK_STATES = {
     }),
   },
   unread: {
-    review: review(ONE_DRAFT),
+    review: review(ONE_DRAFT, "1 draft waits for you"),
     track: { ...trackOf({ line: lineOf({ stage: true }) }), project: undefined, line: undefined },
   },
 } satisfies Record<

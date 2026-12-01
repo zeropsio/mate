@@ -661,7 +661,9 @@ export interface ChipMenuStop {
   readonly version: string | undefined;
   /** The running Stage commit identifies its change in Sites. */
   readonly stageCommit?: string | undefined;
-  readonly stageService?: string | undefined;
+  /** The running Production release's activation time. */
+  readonly deployedAt?: string | undefined;
+  readonly outside?: true;
   readonly dot: ChipDot;
   readonly word: string;
   readonly tone: "muted" | "amber" | "red";
@@ -872,6 +874,7 @@ export function productionMenu(input: {
   /** The services the platform marks failed, while down. */
   readonly down: ReadonlyArray<string>;
   readonly routes: ReadonlyArray<ZeropsPublicRoute>;
+  readonly deployedAt?: string | undefined;
   readonly nowMs: number;
   readonly environmentId?: string | undefined;
   readonly git?: ChipMenuStop["git"];
@@ -901,6 +904,7 @@ export function productionMenu(input: {
         projectId: input.projectId,
         name: "production",
         version: chip.version,
+        deployedAt: input.deployedAt,
         dot: chipDot(chip),
         word: mainWord(chip),
         tone: MENU_TONE[chip.state],
@@ -925,6 +929,7 @@ export function outsideProductionMenu(address: string): ChipMenuModel {
         projectId: undefined,
         name: "production",
         version: undefined,
+        outside: true,
         dot: "off",
         word: OUTSIDE_MATE,
         tone: "muted",
@@ -989,7 +994,6 @@ export function stageMenu(input: {
       name: stage.name,
       version: undefined,
       stageCommit: stop.state === "deploying" ? undefined : stop.version?.sha,
-      stageService: service,
       routes: stage.routes,
     };
     // Its own import still runs: said as the stages being created are, whatever runs there.

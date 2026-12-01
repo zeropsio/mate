@@ -11,14 +11,15 @@
  *   release (`nextReleaseView`).
  * - A stop the project does not have (no stage, no production yet) is not a stop of the track.
  * - The face: the furthest stop reached, live over on stage over merged over Preview over Draft
- *   over work that is no draft yet; none where this Mate has made nothing; held while the project's changes are unread, so the
- *   word never stands and then moves on.
+ *   over work that is no draft yet, with open work taking precedence over a past result.
  *
  * Pure: no React, no clock.
  */
 import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
+import { formatShortTimestamp } from "~/timestampFormat";
 import type { CardChange, PlaceLine } from "../projects/projectCard.logic";
+import { isPreviewOf, type MatePreview } from "../SidebarProjectSites.logic";
 import type { NextReleaseView } from "../system/NextRelease.logic";
 import { placeLineView } from "../system/PlaceLine.logic";
 import { mergedNotLive } from "../system/projectLine.logic";
@@ -29,7 +30,9 @@ export type TrackStopId = "draft" | "preview" | "stage" | "production";
 export type TrackDot = "passed" | "here" | "ahead";
 
 /** What the track reads of a row: whether a version of it is accepted. */
-type TrackRow = { readonly kind: "draft" | "change" };
+type TrackRow = Pick<FlowPullRequest, "repository" | "number"> & {
+  readonly kind: "draft" | "change";
+};
 
 /** What the track reads of one of the project's changes (`pageChanges`). */
 export type TrackChange = Pick<CardChange, "open" | "where"> & {
@@ -39,8 +42,8 @@ export type TrackChange = Pick<CardChange, "open" | "where"> & {
 export interface WorkTrackInput<Row extends TrackRow> {
   /** This Mate's open changes, as its pill lists them. */
   readonly rows: ReadonlyArray<Row>;
-  /** A Draft can already run here before any version of it is accepted. */
-  readonly workOnPreview?: ((row: Row) => boolean) | undefined;
+  /** The Preview's parts and what runs on them, as Sites reads them. */
+  readonly previews?: ReadonlyArray<MatePreview> | undefined;
   /** It has work that is no draft yet (its pill's inventory): it stands before Draft. */
   readonly notDraftYet: boolean;
   /** The project as its line reads it; `undefined` while its places or changes are unread. */
@@ -67,6 +70,7 @@ export interface TrackStop<Row> {
   readonly rows: ReadonlyArray<Row>;
   /** A place's own line, Stage's and Production's: what it runs, its address. */
   readonly place?: PlaceLine | undefined;
+  readonly previews?: ReadonlyArray<PreviewLine> | undefined;
   /** What production does not run yet, or the release on its way, and its one press. */
   readonly release?: { readonly words: string; readonly verb: string | undefined } | undefined;
   /** Said where nothing of this Mate's stands here and the stop says nothing else. */
@@ -96,9 +100,8 @@ const NAMES: Readonly<Record<TrackStopId, string>> = {
   production: "Production",
 };
 
-const QUIET: Readonly<Record<TrackStopId, string>> = {
+const QUIET: Readonly<Partial<Record<TrackStopId, string>>> = {
   draft: "No drafts",
-  preview: "Nothing on the Preview",
   stage: "Nothing on stage yet",
   production: "Nothing live yet",
 };
@@ -106,9 +109,54 @@ const QUIET: Readonly<Record<TrackStopId, string>> = {
 /** The furthest any of this Mate's work went: where it stands, and how far along the stops. */
 type Reached = { readonly word: string; readonly at: number; readonly here: boolean };
 
+interface PreviewLine {
+  readonly key: string;
+  readonly title: string | undefined;
+  readonly words: string | undefined;
+  readonly address: { readonly host: string; readonly url: string } | undefined;
+}
+
+function previewLine({ key, standing, host, url }: MatePreview): PreviewLine {
+  const clock = (at: string) => formatShortTimestamp(at, "24-hour");
+  let title: string | undefined;
+  let words: ReadonlyArray<string | undefined> = [];
+  switch (standing.kind) {
+    case "version": {
+      const { has } = standing;
+      if (has !== undefined) {
+        title = has.title;
+        words = [
+          `version ${String(has.version)}`,
+          has.at === undefined ? undefined : `accepted ${clock(has.at)}`,
+        ];
+      }
+      break;
+    }
+    case "work":
+      title = standing.title;
+      words = ["built while working", "not accepted"];
+      break;
+    case "birth":
+      words = ["nothing accepted yet"];
+      break;
+    case "unpassed":
+      if (standing.failed)
+        words = ["did not pass", standing.at === undefined ? undefined : clock(standing.at)];
+      break;
+  }
+  return {
+    key,
+    title,
+    words: words.length === 0 ? undefined : words.filter(Boolean).join(" · "),
+    address: host === undefined || url === undefined ? undefined : { host, url },
+  };
+}
+
 export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): WorkTrack<Row> {
-  const { rows, project } = input;
-  const onPreview = (row: Row) => row.kind === "change" || input.workOnPreview?.(row) === true;
+  const { rows, project, previews: placed = [] } = input;
+  const onPreview = (row: Row) =>
+    row.kind === "change" ||
+    placed.some((preview) => isPreviewOf(preview, row.repository, row.number));
   const drafts = rows.filter((row) => !onPreview(row));
   const previews = rows.filter(onPreview);
   const ids: TrackStopId[] = ["draft", "preview"];
@@ -151,6 +199,7 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
       name: NAMES[id],
       rows: here,
       ...(place === undefined ? {} : { place }),
+      ...(id === "preview" ? { previews: placed.map(previewLine) } : {}),
       ...(said === undefined ? {} : { release: said }),
       quiet: empty ? QUIET[id] : undefined,
     };
@@ -180,13 +229,15 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
 }
 
 /**
- * The furthest stop this Mate's work has reached. A merged change the stage does not run yet has
- * passed Preview and stands before the stage: it reaches the stage's place without standing there.
+ * The furthest stop of this Mate's open work, or where its finished work reached once it closes.
  */
 function furthest<Row extends TrackRow>(
   { rows, project, notDraftYet }: WorkTrackInput<Row>,
   onPreview: boolean,
 ): Reached | undefined {
+  if (onPreview) return { word: "Preview", at: 1, here: true };
+  if (rows.length > 0) return { word: "Draft", at: 0, here: true };
+  if (notDraftYet) return { word: "Not a draft yet", at: 0, here: false };
   const mine = (project?.changes ?? []).filter(
     (change) => change.pull.mateProjectId === project?.mine && change.pull.kind === "code",
   );
@@ -198,8 +249,5 @@ function furthest<Row extends TrackRow>(
     return { word: "On stage", at: stageAt, here: true };
   if (mine.some((change) => !change.open && change.where !== undefined))
     return { word: "Merged", at: stageAt ?? productionAt, here: false };
-  if (onPreview) return { word: "Preview", at: 1, here: true };
-  if (rows.length > 0) return { word: "Draft", at: 0, here: true };
-  if (notDraftYet) return { word: "Not a draft yet", at: 0, here: false };
   return undefined;
 }

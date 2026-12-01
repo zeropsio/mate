@@ -53,6 +53,21 @@ it("ZV399: The composer strip names the Preview stage holder from HQ's next move
   expect(standingFixture({ ...scenario, changes: [withoutHolder] }).strip?.facts).toBe("");
 });
 
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | offeredButton === "Stop" && lead.stop === undefined → offeredButton === "Stop" && lead.stop !== undefined
+it("ZV411: The strip offers Stop for the pinned Preview build and falls back to View without a pin.", () => {
+  const scenario = composerStandingStates["S-accepting"]!;
+  const change = scenario.changes[0]!;
+  expect(standingFixture(scenario).strip).toMatchObject({
+    button: "Stop",
+    consequence: "Stops putting it on the Preview. The draft stays.",
+    lead: { stop: { buildId: change.previewBuild!.id, expectedHead: change.revision!.head } },
+  });
+  const { revision: _revision, ...unpinned } = change;
+  const view = standingFixture({ ...scenario, changes: [unpinned] }).strip;
+  expect(view?.button).toBe("View");
+  expect(view?.consequence).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `ready to merge${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `ready to merge${acceptedSuffix}` : accepted + taskWords;
 it("ZV365: A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from", () => {
   const { task, pullRequest: _pullRequest, ...change } = taskStandingLiterals.mergeableMerger;
@@ -61,7 +76,7 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
   const github = { number: 25, url: "https://github.example/postcards/web/pull/25" };
   const openPr = { ...github, state: "open" } as const;
   const asked = { userId: "ada", at: change.updatedAt };
-  const ready = "ready to merge · accepted by rule";
+  const ready = "ready to merge · Accepted by your setting";
   const cases = [
     ["author on the Preview", author, "dana", ready, ""],
     [
@@ -82,23 +97,23 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
       "colleague who may merge",
       { ...author, asks: false, may: standingLiterals.mergeableOtherMerger.may },
       "ada",
-      ready,
+      "ready to merge",
       "",
     ],
     [
       "review-only colleague",
       { ...author, asks: false, may: standingLiterals.mergeableReader.may },
       "ada",
-      ready,
+      "ready to merge",
       "a merger can merge it",
     ],
-    ["asked merger", { ...author, asked }, "ada", ready, "accepted by rule"],
+    ["asked merger", { ...author, asked }, "ada", "ready to merge", ""],
     [
       "author waiting for a merger",
       { ...author, ...standingLiterals.mergeableAuthorHasAsked, asked },
       "dana",
       "waits for Ada",
-      "accepted by rule",
+      "Accepted by your setting",
     ],
     [
       "author who can ask a merger",
@@ -349,7 +364,10 @@ it("ZV402: The list of what waits for the reader counts only the things that ask
   const question = { kind: "other", asks: true, busy: false } as const;
   for (const [things, head] of [
     [[draftAsks], { count: 1, asks: true, press: "review" }],
-    [[draftAsks, changeAsks, moving, moving], { count: 2, asks: true, press: "review-all" }],
+    [
+      [draftAsks, changeAsks, moving, moving],
+      { count: 2, words: "1 draft and 1 change wait for you", asks: true, press: "review-all" },
+    ],
     [[changeAsks, moving, waits], { count: 1, asks: true, press: "review" }],
     [[question, changeAsks], { count: 2, asks: true, press: undefined }],
     [[moving, moving, waits], { count: 3, asks: false, press: undefined }],
@@ -367,6 +385,21 @@ it("ZV402: The list of what waits for the reader counts only the things that ask
       ] as const
     ).map(waitingTone),
   ).toEqual(["blocks", "blocks", "asks", "moves", "waits"]);
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const heading = waitingHead(rows, mateName); → const heading = waitingHead(visible, mateName);
+it("ZV408: The strip keeps HQ's waiting total and Review all queue while a result card hides its row; breaks: scrolling to a result card subtracts its draft from the strip count", () => {
+  const { rows, mateName } = standingFixture(composerStandingStates["S-theo-after"]!);
+  const visible = rows.slice(0, 1);
+  const strip = mateStandingStrip(rows, mateName, visible);
+  expect(strip?.heading).toMatchObject({
+    count: 2,
+    words: "2 drafts wait for you",
+    press: "review-all",
+  });
+  expect(strip?.asking.map(({ number }) => number)).toEqual(rows.map(({ number }) => number));
+  expect(strip?.lines).toEqual(visible);
+  expect(strip?.more).toBe(0);
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const notice = changeNoticeWords(row.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);

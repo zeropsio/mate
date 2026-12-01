@@ -1,4 +1,5 @@
 import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
+import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
@@ -55,6 +56,81 @@ export const twoDraftReport = {
     },
   },
   onOpenImage: nothing,
+} satisfies ComponentProps<typeof TurnReport>;
+
+const askChange = {
+  ...DRAFTS[0]!,
+  standing: { draft: null, change: { kind: "mergeable" } },
+  may: ["review", "ask", "drop"],
+  asks: false,
+  next: { move: "merge", who: "mergers" },
+  mergeCandidates: ["ada"],
+} satisfies HqNavigationChange;
+
+export const askMergeReport = {
+  ...twoDraftReport,
+  outcome: {
+    ...twoDraftReport.outcome,
+    key: "outcome:ask-to-merge",
+    turnKey: "ask-to-merge",
+    changes: [{ repository: askChange.repo, number: askChange.number }],
+  },
+  facts: {
+    changes: {
+      groupId: "project",
+      rows: [askChange],
+      reader: {
+        mateName: "Wren",
+        userId: "dana",
+        person: (id) => (id === "ada" ? "Ada K." : undefined),
+        clock: (at) => at,
+      },
+    },
+  },
+} satisfies ComponentProps<typeof TurnReport>;
+
+const automaticAccept = automaticChangeRecords.accepted;
+const acceptedNavigation = {
+  ...readyDraft,
+  title: automaticAccept.title,
+  number: automaticAccept.number,
+  updatedAt: automaticAccept.updatedAt,
+  standing: automaticAccept.standing,
+  acceptedVersion: automaticAccept.acceptedVersion,
+  may: automaticAccept.may,
+} satisfies HqNavigationChange;
+
+export const acceptedBySettingReport = {
+  ...askMergeReport,
+  outcome: {
+    ...askMergeReport.outcome,
+    key: "outcome:accepted-by-setting",
+    turnKey: "accepted-by-setting",
+    changes: [{ repository: acceptedNavigation.repo, number: acceptedNavigation.number }],
+  },
+  facts: {
+    changes: {
+      ...askMergeReport.facts.changes,
+      rows: [acceptedNavigation],
+      ended: [automaticAccept],
+    },
+  },
+} satisfies ComponentProps<typeof TurnReport>;
+
+export const mergedAutomaticallyReport = {
+  ...acceptedBySettingReport,
+  outcome: {
+    ...acceptedBySettingReport.outcome,
+    key: "outcome:merged-automatically",
+    turnKey: "merged-automatically",
+  },
+  facts: {
+    changes: {
+      ...acceptedBySettingReport.facts.changes,
+      rows: [],
+      ended: [automaticChangeRecords.merged],
+    },
+  },
 } satisfies ComponentProps<typeof TurnReport>;
 
 export const draftAddressUrl = "https://apppool-9abc-4001.prg1.example.app/contact";

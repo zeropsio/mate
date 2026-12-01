@@ -1,4 +1,4 @@
-next: ZV406
+next: ZV412
 
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
@@ -30,8 +30,8 @@ next: ZV406
 - ZV27 — The change the recipe waits in is the open recipe proposal opened first; a code change or another change to the recipe is never it
 - ZV28 — No change is known to hold the recipe before the forge has answered for the project
 - ZV29 — A project's Mates are its listed Mates in the listing's order, then those still coming up that the listing does not hold yet, each once; its stage and production are not Mates
-- ZV31 — A Mate's addresses list its workspace Preview before stages and production, and addresses with no role last
-- ZV32 — A Mate's paired half is a stage, except in a project that is itself production
+- ZV31 — A Mate's addresses list Draft, Preview, Stage and Production in order, and addresses with no role last
+- ZV32 — A Mate's paired build is Preview unless its project is itself Stage or Production
 - ZV33 — A service's address is its first route: another port of the same service is not another address
 - ZV34 — Two stage or production projects of one application keep their sites apart by their project's name; a single one's sites are keyed by their role
 - ZV35 — One address is listed once, whoever names it
@@ -40,6 +40,8 @@ next: ZV406
 - ZV38 — A Mate's addresses reach only its own application's stage and production projects, never another application's or another Mate's dev
 - ZV39 — While the account does not hold the Mate's own project, its addresses wait and name no environment
 - ZV40 — A stage or production project whose services are not read yet is left out, and the addresses are said to wait
+- ZV406 — Stage names the merge it is serving even after a newer merge
+- ZV407 — A leased Draft address names only the change on its checked-out branch
 - ZV41 — A link previews the service one of whose routes has its host, whatever its path, port or scheme
 - ZV42 — A link with credentials, outside HTTP or to a host no route has is never previewed, nor any link before the services are read
 - ZV59 — A member works on an application where every place it runs gives them full access and only looks where every place is read only, their organization role counting where no grant says otherwise; places that differ or shut them out are neither
@@ -221,7 +223,7 @@ next: ZV406
 - ZV282 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
 - ZV283 — A named ask has one shared key and wording for its author, its recipient and other readers; breaks: a teammate misses an ask or is told to merge work assigned to someone else.
 - ZV284 — A later Acceptance, a replaced ask and a second refused Merge each introduce one fact key; breaks: another action on the same change is swallowed or a replay makes another row.
-- ZV285 — A version HQ says the rule accepted uses a rule phrase on its own key for each reader in every state of the change, as an automatic Merge does on its key; breaks: the chat credits a person once the change merges or the page reloads, or names the rule for a version a person accepted.
+- ZV285 — Personal automatic Accept names the setting for its author and rule attribution belongs to an automated Mate; an automatic Merge keeps its own key after replay.
 - ZV286 — A refused automatic Merge has a shared key and reason while HQ names who it waits on; breaks: another eligible merger is addressed or an unknown reason loses the notice.
 - ZV287 — Every reader sees a pull request open and update for published Accepted versions; breaks: the chat claims GitHub has code that was accepted on the Preview but is still sending.
 - ZV288 — A failed draft takes the Mate line before a ready draft
@@ -337,3 +339,7 @@ next: ZV406
 - ZV402 — The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, Review all for several and no head press for a question, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft
 - ZV403 — The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step
 - ZV404 — A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task
+- ZV408 — The strip keeps HQ's waiting total and Review all queue while a result card hides its row; breaks: scrolling to a result card subtracts its draft from the strip count
+- ZV409 — The Mate menu counts every draft and change HQ asks the reader to review; breaks: a ready draft hides an accepted change that also waits for them
+- ZV410 — A failed Preview build leaves one chat fact at its recorded time when HQ replays the build.
+- ZV411 — The strip offers Stop for the pinned Preview build and falls back to View without a pin.

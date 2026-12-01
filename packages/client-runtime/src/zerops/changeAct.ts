@@ -7,6 +7,13 @@ import type { ChangeBasePress, ChangeBaseRepair } from "./standingTable.ts";
 
 export const askMateLabel = (mateName: string) => `Ask ${mateName} to merge main into it` as const;
 
+export function askToMergeWords<Name extends string>(name: Name) {
+  return {
+    label: `Ask ${name} to merge` as const,
+    consequence: `Puts it in ${name}'s For you.`,
+  };
+}
+
 /** Pin each offered write to the Draft, Accepted version or setup head on screen. */
 function reviewWrite(
   press: HqChangePress,

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ReviewTry } from "./ZeropsReviewSurface.tsx";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import { mateStandingRows } from "@t3tools/client-runtime/zerops";
+import { mateStandingRows, mateStandingStrip } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import {
@@ -13,11 +13,12 @@ import {
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import type { MatePreview } from "../SidebarProjectSites.logic.ts";
 import {
   changeSheetVerdict,
   reviewGithubCheck,
   reviewGithubRecovery,
-  reviewLiveRelease,
+  reviewProduction,
 } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
@@ -25,6 +26,161 @@ import {
   releaseChangeRows,
   reviewTryRow,
 } from "./ZeropsReview.logic.ts";
+
+const reviewNames = new Map([
+  ["dana", "Dana"],
+  ["ada", "Ada K."],
+  ["sam", "Sam R."],
+]);
+const reviewContext = {
+  canViewBase: false,
+  conflictCount: 0,
+  mateName: "Wren",
+  nameOf: (userId: string) => reviewNames.get(userId),
+  now: Date.parse("2026-11-29T08:15:00Z"),
+  parts: [],
+  viewerId: "dana",
+};
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | if (!look.draft && look.version === undefined) return []; → if (look.version === undefined) return [];
+it("RV28: Review opens the Preview of the draft or accepted version shown, including a build made while working", () => {
+  const { accepted } = changeNoticeLiterals;
+  const draft = {
+    ...accepted,
+    revision: { state: "ready", head: accepted.head, text: "described-draft" },
+  } as const satisfies HqChange;
+  const place = (observation: HqPreview, service: string, url?: string): MatePreview => ({
+    kind: "preview",
+    key: service,
+    host: service,
+    service,
+    label: "Preview",
+    why: undefined,
+    observation,
+    standing: { kind: "unknown" },
+    url,
+  });
+  const work = { ...standingLiterals.previewWork, number: accepted.number };
+  const version = {
+    ...standingLiterals.previewVersion,
+    number: accepted.number,
+    version: accepted.acceptedVersion.number,
+  };
+  const workUrl = "https://work.example";
+  const previewUrl = "https://preview.example";
+  const sitesPreviews = [
+    place(work, "work", workUrl),
+    place(version, "preview", previewUrl),
+    place({ ...work, repo: "other" }, "other-repo", "https://other.example"),
+    place({ ...work, number: work.number + 1 }, "other-change", "https://other-change.example"),
+    place({ ...version, version: version.version + 1 }, "newer", "https://newer.example"),
+    place({ ...work, kind: "unpassed" }, "failed", "https://failed.example"),
+    place(work, "private"),
+  ];
+  for (const standing of [
+    standingLiterals.readyFirstVersion,
+    standingLiterals.readyBuiltWhileWorking,
+  ]) {
+    const change = { ...draft, ...standing };
+    const look = changeReviewLook(change, undefined);
+    const early = changeSheetVerdict(change, look, reviewContext);
+    const resolved = changeSheetVerdict(change, look, { ...reviewContext, sitesPreviews });
+    expect(early.previewLinks).toEqual([]);
+    expect(resolved.previewLinks).toEqual([{ service: "work", url: workUrl }]);
+    expect(resolved.whySaid).toBe(true);
+    expect(resolved.body).not.toBe(early.body);
+  }
+  const selected = changeReviewLook(draft, version.version);
+  const resolved = changeSheetVerdict(draft, selected, { ...reviewContext, sitesPreviews });
+  expect(resolved.previewLinks).toEqual([{ service: "preview", url: previewUrl }]);
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const github = change.mergeRoute?.via === "github"; → const github = change.pullRequest !== undefined;
+it("RV29: Review tells where each acceptance sends the offered revision before GitHub has a pull request", () => {
+  const { accepted } = changeNoticeLiterals;
+  const revision = { state: "ready", head: accepted.head, text: "described-draft" } as const;
+  const draft = { ...accepted, ...standingLiterals.readyAcceptFirst, revision };
+  const sheet = (change: HqChange) =>
+    changeSheetVerdict(change, changeReviewLook(change, undefined), reviewContext);
+  const internal = sheet(draft).writes;
+  const github = sheet({ ...draft, mergeRoute: { via: "github" } }).writes;
+  const automatic = sheet({ ...draft, ...standingLiterals.readyMergeFirst });
+  expect(internal.map(({ press }) => press)).toEqual(["accept", "accept-merge", "drop"]);
+  expect(internal.every(({ sentence }) => sentence !== undefined)).toBe(true);
+  expect(internal[0]?.sentence).toContain(reviewContext.mateName);
+  expect(github[0]?.sentence).not.toBe(internal[0]?.sentence);
+  expect(github[0]?.write).toEqual(internal[0]?.write);
+  expect(automatic.firstAccept).toBe("accept-merge");
+  expect(automatic.writes.map(({ write }) => write)).toEqual([
+    expect.objectContaining({ expectedHead: revision.head, wish: "merge" }),
+    expect.objectContaining({ expectedHead: revision.head, wish: "change" }),
+    expect.objectContaining({ kind: "close-reviewed-change" }),
+  ]);
+  expect(automatic.writes[1]?.sentence).not.toBe(internal[0]?.sentence);
+  expect(automatic.writes[0]?.sentence).toBe(internal[1]?.sentence);
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | nameOf(action.write.userId) → nameOf(action.write.link.repo)
+it("RV30: Review names the recipient of each merge ask, including when another person has already been asked", () => {
+  const { accepted } = changeNoticeLiterals;
+  const sheet = (change: HqChange) =>
+    changeSheetVerdict(change, changeReviewLook(change, undefined), reviewContext);
+  const change = {
+    ...accepted,
+    ...standingLiterals.mergeableAuthorMayAsk,
+    mergeCandidates: ["ada", "sam"],
+  };
+  const asked = {
+    ...change,
+    ...standingLiterals.mergeableAuthorHasAsked,
+    asked: { userId: "ada", at: accepted.updatedAt },
+  };
+  for (const [value, recipients] of [
+    [change, ["ada", "sam"]],
+    [asked, ["sam"]],
+  ] as const) {
+    const asks = sheet(value).writes.filter(({ press }) => press === "ask");
+    expect(asks.map(({ write }) => write)).toEqual(
+      recipients.map((userId) =>
+        expect.objectContaining({ userId, expectedVersion: accepted.acceptedVersion.number }),
+      ),
+    );
+    for (const [index, userId] of recipients.entries()) {
+      expect(asks[index]?.label).toContain(reviewNames.get(userId)!);
+      expect(asks[index]?.sentence).toContain(reviewNames.get(userId)!);
+    }
+  }
+  const unread = { ...change, hasHead: true, mergeCandidates: ["unread-merger"] };
+  const reader = {
+    mateName: reviewContext.mateName,
+    userId: reviewContext.viewerId,
+    person: reviewContext.nameOf,
+    clock: () => "08:15",
+  };
+  const strip = mateStandingStrip(mateStandingRows([unread], reader), reader.mateName);
+  expect(strip?.consequence).toBeDefined();
+  expect(sheet(unread).writes.find(({ press }) => press === "ask")).toMatchObject({
+    label: strip?.button,
+    sentence: strip?.consequence,
+    write: { userId: "unread-merger", expectedVersion: accepted.acceptedVersion.number },
+  });
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | change.authorUserId === null → change.authorUserId !== null
+it("RV31: Review credits a person's setting to that person and attributes only an automated Mate's acceptance to a rule", () => {
+  const value = changeNoticeLiterals.acceptedByRule;
+  const { authorUserId: _unread, ...unknownAuthor } = value;
+  const status = (change: HqChange, viewerId: string) =>
+    changeSheetVerdict(change, changeReviewLook(change, undefined), {
+      ...reviewContext,
+      viewerId,
+    }).statusDetail;
+  const automaton = status({ ...value, authorUserId: null }, "ada");
+  expect(status(value, "dana")).toContain("your setting");
+  expect(status(value, "ada")).toContain("Dana");
+  expect(automaton).toContain("by rule");
+  expect(status(unknownAuthor, "ada")).not.toBe(automaton);
+});
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | liveTags.has(release.tag) → liveTags.size > 0
 it("RV27: Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live", () => {
@@ -40,9 +196,13 @@ it("RV27: Review names a live release only when its own recorded history contain
     { tag: "v0.1.0", history },
   ];
   const live = new Set(["v0.1.0"]);
-  expect(reviewLiveRelease(change, undefined, live)).toBeUndefined();
-  expect(reviewLiveRelease(change, releases, live)).toBe("v0.1.0");
-  expect(reviewLiveRelease({ ...change, repo: "other" }, releases, live)).toBeUndefined();
+  expect(reviewProduction(change, undefined, live, undefined, false)).toBeUndefined();
+  expect(reviewProduction(change, undefined, live, "live", false)).toBe("live");
+  expect(reviewProduction(change, undefined, live, "merged", false)).toBeUndefined();
+  expect(reviewProduction(change, releases, live, "waiting", false)).toEqual({ liveTag: "v0.1.0" });
+  expect(reviewProduction({ ...change, repo: "other" }, releases, live, "waiting", false)).toBe(
+    "release",
+  );
   const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
     canViewBase: false,
     conflictCount: 0,
@@ -52,7 +212,7 @@ it("RV27: Review names a live release only when its own recorded history contain
     now: Date.parse(change.updatedAt),
     parts: [],
   });
-  expect(verdict.body).toBe("Live in v0.1.0.");
+  expect(verdict.body).toContain("v0.1.0");
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const canMerge = readerWords.isAuthor && mayMerge === true; → const canMerge = readerWords.isAuthor && mayMerge === false;
@@ -114,25 +274,25 @@ it("RV16: The sheet's body names who can merge a ready draft and whether the Mat
       label: "ready, may merge",
       change: { ...base, ...standingLiterals.ready },
       mayMerge: true,
-      body: "Accept puts this version on the Preview. If it passes there, it becomes a change you can merge.",
+      body: "You can merge it once it passes.",
     },
     {
       label: "ready, limited to two named mergers",
       change: { ...base, ...standingLiterals.ready, mergeCandidates: ["ada", "sam"] },
       mayMerge: false,
-      body: "Accept puts this version on the Preview. If it passes there, it becomes a change Ada K. or Sam R. can merge.",
+      body: "Ada K. or Sam R. can merge it once it passes.",
     },
     {
       label: "ready, merger unnamed",
       change: { ...base, ...standingLiterals.ready },
       mayMerge: false,
-      body: "Accept puts this version on the Preview. If it passes there, it becomes a change a merger can merge.",
+      body: "A merger can merge it once it passes.",
     },
     {
       label: "ready on GitHub",
       change: { ...base, ...standingLiterals.readyAcceptFirst, mergeRoute: { via: "github" } },
       mayMerge: true,
-      body: "Accept puts this version on the Preview. If it passes there, it becomes a change and Mate opens its PR on GitHub.",
+      body: "",
     },
     {
       label: "failed, Mate told",
@@ -215,6 +375,14 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offeri
   expect(
     verdicts.map((verdict) => verdict.writes.some(({ press }) => press === "ask-mate")),
   ).toEqual([false, false, true, false]);
+  expect(released?.writes.find(({ press }) => press === "ask-mate")).toMatchObject({
+    label: expect.stringContaining(mateName),
+    sentence: expect.stringContaining(mateName),
+    write: {
+      kind: "ask-mate",
+      link: { appId: accepted.appId, repo: accepted.repo, number: accepted.number },
+    },
+  });
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | number > change.number, → number < change.number,
@@ -347,6 +515,24 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
     });
     expect({ title: verdict.title, notes: verdict.notes }, label).toEqual({ title, notes });
   }
+  const rebuildable = { ...changeNoticeLiterals.accepted, ...standingLiterals.mergeableMainMoved };
+  const { writes } = changeSheetVerdict(
+    rebuildable,
+    changeReviewLook(rebuildable, undefined),
+    reviewContext,
+  );
+  const [rebuild, merge] = writes;
+  expect(rebuild).toMatchObject({
+    press: "rebuild",
+    sentence: expect.any(String),
+    write: expect.objectContaining({ kind: "rebuild-version" }),
+  });
+  expect(merge).toMatchObject({
+    press: "merge",
+    sentence: expect.any(String),
+    write: expect.objectContaining({ kind: "merge-reviewed-change" }),
+  });
+  expect(rebuild?.sentence).not.toBe(merge?.sentence);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | chatWorking: firstAccept === undefined ? undefined : readerWords.chatWorking, → chatWorking: firstAccept !== "accept" ? undefined : readerWords.chatWorking,
@@ -391,16 +577,16 @@ it("RV18: Wherever the sheet offers an Accept press on a Draft whose chat works 
     });
   const colleague = { ...standingLiterals.ready, asks: false, may: [] } as const;
   const rows = [
-    ["ready", standingLiterals.ready, "dana", "Accept", sentence],
-    ["first version", standingLiterals.readyFirstVersion, "dana", "Accept", sentence],
-    ["built while working", standingLiterals.readyBuiltWhileWorking, "dana", "Accept", sentence],
-    ["after a failure", standingLiterals.readyAfterFailure, "dana", "Accept", sentence],
-    ["could not build", standingLiterals.readyCouldNotBuild, "dana", "Accept", sentence],
-    ["failed", standingLiterals.failed, "dana", "Accept again", sentence],
-    ["newer work described", standingLiterals.newerWorkAuthor, "dana", "Accept", sentence],
-    ["rule stopped", standingLiterals.ruleStopped, "dana", "Accept", sentence],
-    ["accept and merge first", standingLiterals.readyMergeFirst, "dana", "Accept only", sentence],
-    ["a merger who may Accept", standingLiterals.ready, "ada", "Accept", sentence],
+    ["ready", standingLiterals.ready, "dana", "accept", sentence],
+    ["first version", standingLiterals.readyFirstVersion, "dana", "accept", sentence],
+    ["built while working", standingLiterals.readyBuiltWhileWorking, "dana", "accept", sentence],
+    ["after a failure", standingLiterals.readyAfterFailure, "dana", "accept", sentence],
+    ["could not build", standingLiterals.readyCouldNotBuild, "dana", "accept", sentence],
+    ["failed", standingLiterals.failed, "dana", "accept", sentence],
+    ["newer work described", standingLiterals.newerWorkAuthor, "dana", "accept", sentence],
+    ["rule stopped", standingLiterals.ruleStopped, "dana", "accept", sentence],
+    ["accept and merge first", standingLiterals.readyMergeFirst, "dana", "accept-merge", sentence],
+    ["a merger who may Accept", standingLiterals.ready, "ada", "accept", sentence],
     ["a colleague with no Accept", colleague, "ada", undefined, undefined],
     ["undescribed", standingLiterals.working, "dana", undefined, undefined],
   ] as const;
@@ -408,7 +594,7 @@ it("RV18: Wherever the sheet offers an Accept press on a Draft whose chat works 
     const change: HqChange = { ...base, ...answer };
     const { chatWorking, ...withIt } = verdictOf(change, viewerId, true);
     const { chatWorking: resting, ...without } = verdictOf(change, viewerId, undefined);
-    expect(withIt.firstAccept === undefined ? undefined : withIt.acceptLabel, label).toBe(press);
+    expect(withIt.firstAccept, label).toBe(press);
     expect(chatWorking, label).toBe(expected);
     expect(resting, label).toBeUndefined();
     expect(withIt, label).toEqual(without);
@@ -475,6 +661,14 @@ it("RV19: A Draft held by a stage lock says that another build has the Preview s
     title: "On its way to the Preview",
     body: "Another build is using the Preview stage. This Draft waits for that stage to be free.",
     whySaid: true,
+  });
+  expect(verdict.writes[0]).toMatchObject({
+    press: "stop",
+    sentence: expect.any(String),
+    write: expect.objectContaining({
+      kind: "stop-preview-build",
+      buildId: change.previewBuild?.id,
+    }),
   });
 });
 

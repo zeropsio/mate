@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { mateDot, mostUrgentStanding } from "./mateLine.ts";
+import { mateDot, mateLineWords, mostUrgentStanding } from "./mateLine.ts";
 import {
   menuStandingLiterals,
   overviewStandingLiterals,
@@ -195,7 +195,18 @@ it("ZV320: Newer work gives amber to the author HQ asks and stays quiet for a co
   expect(mateDot(mostUrgentStanding([standing.newerWorkAuthor]), false)).toBe("attention");
   const colleague = mostUrgentStanding([menuStandingLiterals.colleague.newerWork]);
   expect(colleague?.key).toBe("newer-work");
+  expect(mateLineWords(colleague!)).toBe("Has newer work");
   expect(mateDot(colleague, false)).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts | if (standing.waitingWords !== undefined) return standing.waitingWords; → if (standing.waitingWords !== undefined && standing.count > 1) return standing.waitingWords;
+it("ZV409: The Mate menu counts every draft and change HQ asks the reader to review; breaks: a ready draft hides an accepted change that also waits for them", () => {
+  const line = mostUrgentStanding([
+    standing.ready,
+    standing.mergeableAuthor,
+    standing.mergeableOtherMerger,
+  ]);
+  expect(mateLineWords(line!)).toBe("1 draft and 1 change wait for you");
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | return unseen ? "unread" : undefined; → return unseen && standing === undefined ? "unread" : undefined;

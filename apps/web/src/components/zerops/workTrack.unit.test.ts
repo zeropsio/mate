@@ -7,6 +7,8 @@ import { expect, it } from "vite-plus/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { trackPreview, WORK_TRACK_STATES } from "~/design/work-track.fixtures";
+import { formatShortTimestamp } from "~/timestampFormat";
 import type { PlaceLine } from "./projects/projectCard.logic";
 import { HeaderReviewDoor } from "./SidebarProjectReview";
 import { mateHeaderReview } from "./SidebarProjectReview.logic";
@@ -28,8 +30,8 @@ const production: PlaceLine = {
   name: "prod",
   words: ["Running", "v0.4.1"],
 };
-const draft = (number: number) => ({ number, kind: "draft" as const });
-const accepted = (number: number) => ({ number, kind: "change" as const });
+const draft = (number: number) => ({ repository: "web", number, kind: "draft" as const });
+const accepted = (number: number) => ({ repository: "web", number, kind: "change" as const });
 const landed = (where: TrackChange["where"], mateProjectId = "wren"): TrackChange => ({
   open: false,
   where,
@@ -51,7 +53,6 @@ it("MN298: The header hides the work pill for seed-only or undescribed work and 
   const track = {
     project: project([landed({ kind: "on-stage" })]),
     line: undefined,
-    previewOf: () => undefined,
     onRelease: undefined,
   };
   const header = (review: ReturnType<typeof mateHeaderReview>) =>
@@ -69,8 +70,8 @@ it("MN298: The header hides the work pill for seed-only or undescribed work and 
   expect(header(mateHeaderReview(quiet, "Wren"))).toContain(">View<");
 });
 
-// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (mine.some((change) => change.where?.kind === "released" && change.where.live)) → if (mine.some((change) => change.where?.kind === "released" && !change.where.live))
-it("MN297: A Mate's track lists each open change under its stop, a Draft under Draft until it runs on Preview, and an accepted change under Preview, counts what production does not run on the last stop before it, and names the furthest stop its work reached; breaks: a Mate whose work is live reads On stage, or the Preview says it is empty while a Draft runs there", () => {
+// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (rows.length > 0) return { word: "Draft", at: 0, here: true }; → if (rows.length > 0 && project?.changes.length === 0) return { word: "Draft", at: 0, here: true };
+it("MN297: The track shows open work before past results, places Drafts running on the Preview there, and counts merged changes that still wait for production; breaks: a release takes the place of an open Draft", () => {
   const cases = [
     {
       input: { rows: [draft(3), draft(2), draft(1)], notDraftYet: false, project: project([]) },
@@ -87,7 +88,12 @@ it("MN297: A Mate's track lists each open change under its stop, a Draft under D
     {
       input: {
         rows: [draft(9), draft(8)],
-        workOnPreview: (row: { readonly number: number }) => row.number === 8,
+        previews: [
+          trackPreview(
+            { kind: "work", title: "Labels" },
+            { kind: "work", repo: "web", part: "web", number: 8 },
+          ),
+        ],
         notDraftYet: false,
         project: project([]),
       },
@@ -108,7 +114,7 @@ it("MN297: A Mate's track lists each open change under its stop, a Draft under D
         project: project([landed({ kind: "on-stage" }), landed({ kind: "on-stage" }, "moss")]),
       },
       expected: {
-        face: { kind: "reached", word: "On stage" },
+        face: { kind: "reached", word: "Preview" },
         stops: [
           ["draft", [9], undefined],
           ["preview", [8], undefined],
@@ -127,11 +133,27 @@ it("MN297: A Mate's track lists each open change under its stop, a Draft under D
         ]),
       },
       expected: {
-        face: { kind: "reached", word: "Live" },
+        face: { kind: "reached", word: "Preview" },
         stops: [
           ["draft", [], undefined],
           ["preview", [8], undefined],
           ["stage", [], { words: "1 merged since v0.4.1", verb: "Review release" }],
+          ["production", [], undefined],
+        ],
+      },
+    },
+    {
+      input: {
+        rows: [draft(10)],
+        notDraftYet: false,
+        project: project([landed({ kind: "released", tag: "v0.4.1", live: true })]),
+      },
+      expected: {
+        face: { kind: "reached", word: "Draft" },
+        stops: [
+          ["draft", [10], undefined],
+          ["preview", [], undefined],
+          ["stage", [], undefined],
           ["production", [], undefined],
         ],
       },
@@ -184,5 +206,43 @@ it("MN297: A Mate's track lists each open change under its stop, a Draft under D
       face: track.face,
       stops: track.stops.map((stop) => [stop.id, stop.rows.map((row) => row.number), stop.release]),
     }).toEqual(expected);
+  }
+});
+
+// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | `version ${String(has.version)}`, → `version ${String(has.change.number)}`,
+it("MN301: The Preview address names the version actually running there, including work before Accept and a failed deployment; breaks: a released change's running version is replaced by the number of the change", () => {
+  const states = WORK_TRACK_STATES;
+  const clock = (at: string) => formatShortTimestamp(at, "24-hour");
+  for (const [state, title, words, host] of [
+    [states.draft, undefined, "nothing accepted yet", "preview-web.plantshop.example"],
+    [states.firstPreview, "Colours", "built while working · not accepted", "preview.sprig.example"],
+    [
+      states.preview,
+      "Offer pick-up at the greenhouse",
+      `version 2 · accepted ${clock("2026-12-01T10:42:00.000Z")}`,
+      "preview-web.plantshop.example",
+    ],
+    [
+      states.quietWithHistory,
+      "Show opening hours",
+      `version 2 · accepted ${clock("2026-12-01T10:42:00.000Z")}`,
+      "preview-web.plantshop.example",
+    ],
+    [
+      states.previewFailed,
+      undefined,
+      `did not pass · ${clock("2026-12-01T11:05:00.000Z")}`,
+      "preview-web.plantshop.example",
+    ],
+  ] as const) {
+    const track = workTrack({
+      rows: state.review?.rows ?? [],
+      notDraftYet: false,
+      project: state.track.project,
+      previews: state.track.previews,
+    });
+    expect(track.stops.find((stop) => stop.id === "preview")?.previews).toMatchObject([
+      { title, words, address: { host, url: `https://${host}` } },
+    ]);
   }
 });

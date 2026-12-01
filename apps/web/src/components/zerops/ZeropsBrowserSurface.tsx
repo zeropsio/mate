@@ -6,7 +6,6 @@
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
-import { useMateAddresses } from "~/zerops/useMateAddresses";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import type { MateAddress } from "@t3tools/client-runtime/zerops/mateAddresses";
@@ -43,22 +42,46 @@ export function BrowserSites({
             <MicroLabel>{group.title}</MicroLabel>
           </h3>
           <ul className="col-span-full grid grid-cols-subgrid">
-            {group.rows.map(({ address, name }) => (
+            {group.rows.map(({ address, name, version }) => (
               <li
                 className="col-span-full grid grid-cols-subgrid items-center rounded-control hover:bg-item-hover"
                 data-mate-address={address.service}
                 key={address.url}
               >
                 <Button
-                  className="col-span-2 grid grid-cols-subgrid items-baseline"
+                  className={cn(
+                    "col-span-2 grid grid-cols-subgrid items-baseline",
+                    version !== undefined && "h-auto",
+                  )}
                   onAuxClick={(event) => openMateAddress(threadRef, address, event)}
                   onClick={(event) => openMateAddress(threadRef, address, event)}
                   variant="ghost"
                 >
-                  <span className="text-start text-body text-foreground">{name}</span>
-                  <Text className="text-start" truncate variant="note">
+                  <span
+                    className={cn(
+                      "text-start text-body text-foreground",
+                      version !== undefined && "mt-1.5",
+                    )}
+                  >
+                    {name}
+                  </span>
+                  <Text
+                    className={cn("text-start", version !== undefined && "mt-1.5")}
+                    truncate
+                    variant="note"
+                  >
                     {address.host}
                   </Text>
+                  {version === undefined ? null : (
+                    <Text
+                      className="col-span-2 mt-0.5 mb-1.5 text-start"
+                      title={version}
+                      truncate
+                      variant="note"
+                    >
+                      {version}
+                    </Text>
+                  )}
                 </Button>
                 <MateAddressExternalLink address={address} className="me-1" />
               </li>
@@ -71,11 +94,12 @@ export function BrowserSites({
 }
 
 export function ZeropsBrowserSurface({
+  addresses,
   threadRef,
 }: {
+  readonly addresses: ReadonlyArray<MateAddress>;
   readonly threadRef: ScopedThreadRef | null;
 }) {
-  const { addresses } = useMateAddresses(threadRef?.environmentId ?? null);
   if (threadRef === null) return null;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" data-zerops-browser-surface>

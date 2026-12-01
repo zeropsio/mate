@@ -44,10 +44,9 @@ export function draftPane(state: DraftPaneState, event: DraftPaneEvent): DraftPa
 
 /**
  * What the pane draws: the Draft's frame, or the line said in its place, never neither; whether
- * the draft is still not in the app, zcp's state line, and the presses it offers.
+ * zcp's state line, and the presses it offers.
  */
 export interface DraftPaneFace {
-  readonly notInApp: boolean;
   readonly stateLine: string | undefined;
   readonly frame: string | undefined;
   readonly line: string | undefined;
@@ -67,7 +66,6 @@ export function draftPaneFace(
 ): DraftPaneFace {
   if (look.kind !== "openable")
     return {
-      notInApp: look.kind === "unavailable",
       stateLine: undefined,
       frame: undefined,
       line: draftAbsentLine(look, mateName),
@@ -76,7 +74,6 @@ export function draftPaneFace(
       ...(look.kind === "accepted" && acceptedVersion !== undefined ? { acceptedVersion } : {}),
     };
   const face = (line: string | undefined, frame?: string) => ({
-    notInApp: true,
     stateLine: draftStateLine(look.state),
     frame,
     line,
@@ -105,7 +102,6 @@ export function draftPaneFace(
 /** The pane over a change neither of HQ's lists holds: HQ's own read of it. */
 export function unheldDraftFace(read: LinkedChangeState): DraftPaneFace {
   return {
-    notInApp: false,
     stateLine: undefined,
     frame: undefined,
     line:
@@ -119,7 +115,7 @@ export function unheldDraftFace(read: LinkedChangeState): DraftPaneFace {
   };
 }
 
-/** When the draft is accepted, its pane can open Your app at the first stage of its part. */
+/** When the draft is accepted, its pane can open the part's Preview. */
 export function draftPaneHandover(
   look: DraftLook,
   app: PartLook["app"],

@@ -24,27 +24,34 @@ import {
   placeAddresses,
   acceptedVersionOfRun,
   runVersionOffer,
-  sameCommit,
   type AcceptedRunVersion,
   type RunVersionOffer,
   type BuildProgressStep,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
-import { draftDisposition, draftLook } from "@t3tools/client-runtime/zerops/draftLook";
+import {
+  addressRoleTitle,
+  draftAtAddress,
+  isMateDraft,
+  stageAddressVersion,
+  type AddressVersion,
+} from "@t3tools/client-runtime/zerops/mateAddresses";
 import {
   mateParts,
   type MatePart,
   type MatePartEntry,
 } from "@t3tools/client-runtime/zerops/mateParts";
 import type { PoolPair } from "@t3tools/client-runtime/zerops/servicePairs";
-import { classicCopyRead, type mateCopiesRead } from "@t3tools/client-runtime/zerops/serviceMap";
-import { yourAppHas, type YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
-import { resolveCommit } from "@t3tools/client-runtime/zerops/versionName";
+import type { mateCopiesRead } from "@t3tools/client-runtime/zerops/serviceMap";
+import {
+  previewAtAddress,
+  type PreviewAtAddress,
+  type YourAppRead,
+} from "@t3tools/client-runtime/zerops/yourAppHas";
 import { baseNoteWords } from "@t3tools/client-runtime/zerops";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsLease, ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
 import {
   chipFace,
@@ -56,6 +63,8 @@ import {
 } from "./SidebarProductionChip.logic";
 import type { HeadingLanding, HeadingLineInput } from "./SidebarHeadingLine.logic";
 import { routeMenuEntries } from "./ZeropsPublicRoutes.logic";
+
+export { stageVersionChange } from "@t3tools/client-runtime/zerops/mateAddresses";
 
 /** The tag's ink: red while production is down, amber for trouble, busy while moving, ok once landed. */
 export type SitesTone = "red" | "amber" | "busy" | "ok";
@@ -254,17 +263,10 @@ export interface SitesLink {
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
 type ActiveVersion = { readonly id?: string; readonly activationDate?: string | null };
-type PlacedVersion = ReturnType<typeof yourAppHas>;
-type SitesPreview =
-  | {
-      readonly kind: "version";
-      readonly has: PlacedVersion;
-      readonly rebuiltAt?: string;
-      readonly note?: string;
-    }
-  | { readonly kind: "work"; readonly title: string | undefined }
-  | { readonly kind: "unpassed"; readonly failed?: true; readonly at?: string }
-  | { readonly kind: "birth" | "unknown" };
+type SitesPreview = PreviewAtAddress & {
+  readonly rebuiltAt?: string;
+  readonly note?: string;
+};
 
 interface SitesAddress {
   readonly key: string;
@@ -281,7 +283,12 @@ interface SitesAddress {
 export type SitesService = SitesAddress &
   (
     | { readonly kind: "service" }
-    | { readonly kind: "draft"; readonly change: HqChange; readonly unsaved: boolean }
+    | {
+        readonly kind: "draft";
+        readonly change: HqChange;
+        readonly version: Extract<AddressVersion, { role: "draft" }>;
+        readonly unsaved: boolean;
+      }
     | {
         readonly kind: "running-version";
         readonly run: ZeropsVersionRun;
@@ -359,11 +366,6 @@ export interface SitesMateFacts {
   readonly activeVersions?: ReadonlyMap<string, ActiveVersion>;
 }
 
-const isMateDraft = (change: HqChange, projectId: string): boolean =>
-  change.mateProjectId === projectId &&
-  change.repo !== RECIPE_REPO &&
-  draftDisposition(change) === "open";
-
 /**
  * Sites needs copies for pool parts and to identify the classic dev service serving an open Draft.
  */
@@ -416,7 +418,14 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
       const draft =
         entry.url === undefined
           ? undefined
-          : drafts?.find((change) => servesDraft(mate, part, entry.service, lease, change));
+          : draftAtAddress({
+              drafts,
+              service: entry.service,
+              pooled: part.pooled,
+              lease,
+              repositories: mate.repositories,
+              copies: mate.copies,
+            });
       if ((part.pooled || routes === undefined) && draft === undefined) continue;
       const unsaved = lease?.unsaved;
       add(
@@ -425,7 +434,8 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
               ...entry,
               kind: "draft",
               change: draft,
-              label: "Draft",
+              label: addressRoleTitle.draft,
+              version: { role: "draft", title: displayChangeTitle(draft), number: draft.number },
               unsaved:
                 unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
             }
@@ -436,11 +446,12 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
     const stage = part.preview;
     if (stage === undefined || routes === undefined) continue;
     const observed = yourApp?.preview?.find((answer) => answer.part === stage.service);
-    const activeVersion = mate.activeVersions?.get(stage.service);
-    const unpassed =
-      observed?.kind === "unpassed" && activeVersion?.id !== undefined
-        ? unpassedBuild(yourApp, mate.projectId, observed, activeVersion.id)
-        : undefined;
+    const { standing, failedBuild } = previewAtAddress({
+      read: yourApp,
+      preview: observed,
+      projectId: mate.projectId,
+      activeVersion: mate.activeVersions?.get(stage.service),
+    });
     const active =
       observed === undefined
         ? undefined
@@ -453,7 +464,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
           );
     if (active !== undefined) shownBuilds.add(active.id);
     const stopped =
-      observed?.kind === "unpassed" && unpassed === undefined
+      observed?.kind === "unpassed" && failedBuild === undefined
         ? (yourApp?.changes ?? yourApp?.history ?? [])
             .filter(ofThisMate)
             .map(({ previewBuild }) => previewBuild)
@@ -464,22 +475,15 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
                 build.steps?.some(({ part }) => part === stage.service),
             )
         : undefined;
-    const build = active ?? unpassed?.build ?? stopped;
-    const failedAt =
-      unpassed === undefined ? undefined : (unpassed.at ?? activeVersion?.activationDate);
+    const build = active ?? failedBuild ?? stopped;
     const { otherAddresses, ...entry } = stage;
     add(
       {
         ...entry,
         kind: "preview",
-        label: "Preview",
+        label: addressRoleTitle.preview,
         observation: observed,
-        standing: previewStanding(
-          observed,
-          mate,
-          unpassed?.build.state === "failed",
-          failedAt ?? undefined,
-        ),
+        standing: previewStanding(standing, yourApp, stage.service),
         ...(build === undefined
           ? {}
           : {
@@ -521,105 +525,38 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
   };
 }
 
-/** Match a running address to HQ's recorded Draft branch and repository via the copy owner. */
-function servesDraft(
-  mate: SitesMateFacts,
-  part: MatePart,
-  service: string,
-  lease: ZeropsLease | undefined,
-  change: HqChange,
-): boolean {
-  const repository = mate.repositories?.find((repo) => repo.name === change.repo);
-  return (
-    draftLook({
-      disposition: "open",
-      mateGone: change.mateGone === true,
-      branch: change.branch,
-      repositoryUrl: repository?.url,
-      repositoryRemote: repository?.remote?.url ?? repository?.follows,
-      leases: lease === undefined ? [] : [lease],
-      classic:
-        !part.pooled && service === change.repo
-          ? { hostname: service, ...classicCopyRead(service, mate.copies) }
-          : null,
-    }).kind === "openable"
-  );
-}
-
-function unpassedBuild(
-  read: YourAppRead | undefined,
-  mateProjectId: string,
-  preview: HqPreview,
-  activeVersionId: string,
-) {
-  for (const change of [...(read?.changes ?? []), ...(read?.history ?? [])]) {
-    const build = change.previewBuild;
-    if (
-      change.mateProjectId !== mateProjectId ||
-      build?.repo !== preview.repo ||
-      build.state !== "failed"
-    )
-      continue;
-    const part = build.parts?.find(
-      (part) => part.part === preview.part && part.appVersionId === activeVersionId,
-    );
-    if (part !== undefined) return { build, at: part.probe?.at };
-  }
-}
-
 function previewStanding(
-  preview: HqPreview | undefined,
-  { projectId, yourApp }: Pick<SitesMateFacts, "projectId" | "yourApp">,
-  failed: boolean,
-  failedAt: string | undefined,
+  standing: PreviewAtAddress,
+  read: YourAppRead | undefined,
+  service: string,
 ): SitesPreview {
-  if (preview?.kind === "version") {
-    const has =
-      yourApp === undefined
-        ? undefined
-        : yourAppHas({ ...yourApp, mateProjectId: projectId, part: preview.part });
-    const build = has?.change.build;
-    const part = build?.parts?.find(({ part }) => part === preview.part);
-    const at = part?.probe?.at ?? build?.at;
-    const rebuiltAt =
-      build?.origin === "rebuild" &&
-      build.state === "passed" &&
-      part?.outcome === "ok" &&
-      at !== undefined &&
-      has?.at !== undefined &&
-      Date.parse(at) > Date.parse(has.at)
-        ? at
-        : undefined;
-    const note =
-      has?.change.notes === undefined
-        ? undefined
-        : baseNoteWords(has.change.notes, (number) => {
-            const matches = (change: Pick<HqChange, "repo" | "number">) =>
-              change.repo === preview.repo && change.number === number;
-            return (yourApp?.changes?.find(matches) ?? yourApp?.history?.find(matches))?.title;
-          });
-    return {
-      kind: "version",
-      has,
-      ...(rebuiltAt === undefined ? {} : { rebuiltAt }),
-      ...(note === undefined ? {} : { note }),
-    };
-  }
-  if (preview?.kind === "work") {
-    const matches = (change: Pick<HqChange, "mateProjectId" | "repo" | "number">) =>
-      change.mateProjectId === projectId &&
-      change.repo === preview.repo &&
-      change.number === preview.number;
-    const change = yourApp?.changes?.find(matches) ?? yourApp?.history?.find(matches);
-    return { kind: "work", title: change?.title };
-  }
-  if (preview?.kind === "unpassed")
-    return {
-      kind: "unpassed",
-      ...(failed ? { failed: true } : {}),
-      ...(failedAt === undefined ? {} : { at: failedAt }),
-    };
-  return { kind: preview?.kind ?? "unknown" };
+  if (standing.kind !== "version" || standing.has === undefined) return standing;
+  const { has } = standing;
+  const build = has.change.build;
+  const part = build?.parts?.find(({ part }) => part === service);
+  const at = part?.probe?.at ?? build?.at;
+  const rebuiltAt =
+    build?.origin === "rebuild" &&
+    build.state === "passed" &&
+    part?.outcome === "ok" &&
+    at !== undefined &&
+    has.at !== undefined &&
+    Date.parse(at) > Date.parse(has.at)
+      ? at
+      : undefined;
+  const note =
+    has.change.notes === undefined
+      ? undefined
+      : baseNoteWords(has.change.notes, (number) => {
+          const matches = (change: Pick<HqChange, "repo" | "number">) =>
+            change.repo === has.change.repo && change.number === number;
+          return (read?.changes?.find(matches) ?? read?.history?.find(matches))?.title;
+        });
+  return {
+    ...standing,
+    ...(rebuiltAt === undefined ? {} : { rebuiltAt }),
+    ...(note === undefined ? {} : { note }),
+  };
 }
 
 /** An ordinary dev service with no web address. */
@@ -660,30 +597,6 @@ const placeLinks = (routes: ReadonlyArray<ZeropsPublicRoute>): ReadonlyArray<Sit
     })),
   );
 
-/** The merged change whose commit a Stage runs. */
-export function stageVersionChange(
-  commit: string | undefined,
-  changes: ReadonlyArray<HqChange> | undefined,
-): HqChange | undefined {
-  if (commit === undefined || changes === undefined) return undefined;
-  const sha = resolveCommit(
-    commit,
-    changes.map((change) => change.mergedSha ?? undefined),
-  );
-  return changes.find((change) => sameCommit(sha, change.mergedSha ?? undefined));
-}
-
-function stageVersionTitle(
-  stop: ChipMenuStop,
-  routes: ReadonlyArray<ZeropsPublicRoute>,
-  changes: ReadonlyArray<HqChange> | undefined,
-): string | undefined {
-  const change = stageVersionChange(stop.stageCommit, changes);
-  return change === undefined
-    ? (routes[0]?.service ?? stop.stageService)
-    : displayChangeTitle(change);
-}
-
 /** One section of the popover: a place with its state, or a Mate. */
 export type SitesSection =
   | {
@@ -691,7 +604,7 @@ export type SitesSection =
       readonly key: string;
       readonly title: string;
       readonly place: "production" | "stage";
-      readonly version: string | undefined;
+      readonly version: Extract<AddressVersion, { role: "stage" | "production" }> | undefined;
       /**
        * Nothing is deployed there: one quiet row, its title and its state word — no address, no
        * domain or address offer, nothing to manage yet.
@@ -753,9 +666,16 @@ export function sitesRows(input: {
         title: kind === "production" ? "Production" : placeTitle(stop.name),
         place: kind,
         version:
-          kind === "stage" && stop.git === undefined && !quiet
-            ? stageVersionTitle(stop, routes, input.stageChanges)
-            : stop.version,
+          stop.git !== undefined || quiet || links.length === 0
+            ? undefined
+            : kind === "stage"
+              ? stageAddressVersion(stop.stageCommit, input.stageChanges)
+              : {
+                  role: "production",
+                  ...(stop.version === undefined ? {} : { release: stop.version }),
+                  ...(stop.deployedAt === undefined ? {} : { at: stop.deployedAt }),
+                  ...(stop.outside === true ? { outside: true } : {}),
+                },
         quiet,
         stop,
         links,

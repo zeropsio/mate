@@ -19,6 +19,8 @@ export default defineFlow(states, {
     draft: open(WORK_TRACK_STATES.draft),
     preview: open(WORK_TRACK_STATES.preview),
     "first-preview": open(WORK_TRACK_STATES.firstPreview),
+    "preview-failed": open(WORK_TRACK_STATES.previewFailed),
+    "quiet-with-history": open(WORK_TRACK_STATES.quietWithHistory),
     five: open(WORK_TRACK_STATES.five),
     "three-drafts": open(WORK_TRACK_STATES.threeDrafts),
     many: open(WORK_TRACK_STATES.many),

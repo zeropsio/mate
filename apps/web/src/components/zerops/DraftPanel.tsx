@@ -17,6 +17,7 @@ import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
 import { useDraftChange, useMatePreviews } from "./review/reviewReads";
+import { addressVersionLine } from "./browserSites.logic";
 import {
   draftPane,
   draftPaneFace,
@@ -35,18 +36,25 @@ type DraftSurface = Extract<RightPanelSurface, { kind: "draft" }>;
 /** The pane's display is also used by the design flow for each state. */
 export function DraftPaneView({
   title,
+  number,
   face,
   onReload,
   onRetry,
   onViewAccepted,
 }: {
-  readonly title: string;
+  readonly title?: string;
+  readonly number: number;
   readonly face: DraftPaneFace;
   readonly onReload: () => void;
   readonly onRetry: () => void;
   readonly onViewAccepted?: (version: number, from: HTMLElement) => void;
 }) {
   const frame = face.frame;
+  const heading = addressVersionLine({
+    role: "draft",
+    number,
+    ...(title === undefined ? {} : { title }),
+  });
   const acceptedVersion = face.acceptedVersion;
   const sandbox =
     "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" +
@@ -56,17 +64,15 @@ export function DraftPaneView({
       ? " allow-same-origin"
       : "");
   return (
-    <section className="flex h-full min-h-0 flex-col bg-background" aria-label={`Draft ${title}`}>
+    <section className="flex h-full min-h-0 flex-col bg-background" aria-label={heading}>
       <PanelBar>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-caption">
-            Draft · {title}
-            {face.notInApp ? " · not in your app yet" : null}
-          </div>
-          {face.notInApp ? (
-            <Text variant="description">
-              Only you see this, here in Mate.
-              {face.stateLine === undefined ? null : ` ${face.stateLine}`}
+          <Text data-address-version-line="" title={heading} truncate variant="note">
+            {heading}
+          </Text>
+          {face.stateLine !== undefined ? (
+            <Text render={<div />} variant="description">
+              {face.stateLine}
             </Text>
           ) : null}
         </div>
@@ -82,7 +88,7 @@ export function DraftPaneView({
       </PanelBar>
       {frame !== undefined ? (
         <iframe
-          title={`Draft · ${title}`}
+          title={heading}
           src={frame}
           className="min-h-0 w-full flex-1 border-0 bg-background"
           sandbox={sandbox}
@@ -194,6 +200,7 @@ function LoadedDraft({
   return (
     <DraftPaneView
       title={displayChangeTitle(pull)}
+      number={pull.number}
       face={draftPaneFace(draft, state, mateName, acceptedVersion)}
       onViewAccepted={(version, from) => {
         openReview(
@@ -230,7 +237,7 @@ function DraftPanel({
   if (pull === undefined)
     return (
       <DraftPaneView
-        title="Draft"
+        number={surface.number}
         face={unheldDraftFace(read)}
         onReload={() => {}}
         onRetry={() => {}}

@@ -16,7 +16,7 @@ import {
 import type { OrchestrationThreadShell, ScopedThreadRef } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { repoOfUrl } from "@t3tools/shared/hqChanges";
-import { ArrowUpRightIcon, ChevronRightIcon, ChevronUpIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import {
   useReducer,
   useRef,
@@ -57,11 +57,6 @@ import { MateFace } from "./primitives";
 
 type OpenLine = (line: MateStandingLine, from: HTMLElement) => void;
 type AskMate = (row: MateStandingLine) => Promise<void>;
-/** The address a row's change runs at, said after where it stands; none, nothing said. */
-export type StandingAddress = (
-  row: Pick<MateStandingLine, "repository" | "number">,
-) => { readonly host: string; readonly url: string } | undefined;
-
 function GitHubLink({ github }: { readonly github: NonNullable<MateStandingLine["github"]> }) {
   return (
     // A quiet fact that opens what it names: the line's state keeps the eye.
@@ -117,24 +112,18 @@ function StandingFacts({
 
 /**
  * The Review pill's track, a stop's changes: each change two lines, the row itself the press — its
- * mark in the ink of what it says (`waitingTone`), its title, its number and where it stands under
- * it with, where its change runs, the address, and a chevron at the end. No button a row: the
- * popover's head holds the one press that reviews what asks the reader.
+ * mark in the ink of what it says (`waitingTone`), its title, its number and where it stands.
  */
 export function StandingRows({
   rows,
   onOpen,
-  addressOf,
 }: {
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly onOpen: OpenLine;
-  /** Where a row's change runs (the top bar's track: a Preview's address). */
-  readonly addressOf?: StandingAddress | undefined;
 }) {
   return (
     <ul className={ROWS}>
       {rows.map((row) => {
-        const address = addressOf?.(row);
         return (
           <li
             className="col-span-full grid grid-cols-subgrid"
@@ -159,29 +148,10 @@ export function StandingRows({
                 <Text truncate variant="heading">
                   {row.title}
                 </Text>
-                {/* Where it stands keeps its words; an address after it gives way, cut at its end. */}
                 <Text className="flex min-w-0" render={<span />} variant="remark">
                   <span className="max-w-full shrink-0 truncate">
                     <StandingFacts facts="" row={row} />
                   </span>
-                  {address === undefined ? null : (
-                    <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] justify-items-start">
-                      <span>&nbsp;·&nbsp;</span>
-                      <InlineButton
-                        aria-label={`Open ${address.host}`}
-                        className="max-w-full min-w-0"
-                        onClick={(event) => {
-                          // The row under it opens the change; its address opens the site.
-                          event.stopPropagation();
-                        }}
-                        render={<a href={address.url} rel="noreferrer" target="_blank" />}
-                        tone="muted"
-                      >
-                        <span className="min-w-0 truncate">{address.host}</span>
-                        <ArrowUpRightIcon aria-hidden="true" />
-                      </InlineButton>
-                    </span>
-                  )}
                 </Text>
               </span>
               <span className="col-start-3 row-start-1 flex justify-center self-center">
@@ -365,11 +335,16 @@ export function ZeropsNextStepStrip({
               facts={strip.facts}
               origin={lead.origin}
               row={lead}
-              // Where its one press is the move itself (Ask to merge, Stop, the Mate's ask), the
+              // Where its one press is the move itself, the
               // press says it.
               saysMove={askMate === undefined && (button === "Review" || button === "View")}
             />
           </Text>
+          {strip.consequence === undefined ? null : (
+            <Text render={<p />} variant="remark">
+              {strip.consequence}
+            </Text>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           {askMate === undefined ? null : (
@@ -397,7 +372,7 @@ export function ZeropsNextStepStrip({
               }}
               size="xs"
               // What asks the reader is a press with an edge; a look at what asks nothing is quiet.
-              variant={asking || button === "Ask to merge" ? "secondary" : "ghost"}
+              variant={asking || lead.words.askToMerge !== undefined ? "secondary" : "ghost"}
             >
               {viewBase?.label ?? button}
             </Button>
@@ -732,7 +707,7 @@ export function useZeropsNextStepStrip(
   )
     return null;
 
-  const strip = mateStandingStrip(rows, mate.name);
+  const strip = mateStandingStrip(standingRows, mate.name, rows);
   if (strip === undefined) return null;
   const threadKey = scopedThreadKey(threadRef);
   const key = JSON.stringify([

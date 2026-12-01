@@ -32,11 +32,14 @@ export type WaitingTone = "blocks" | "asks" | "moves" | "waits";
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
-function nounOf(things: ReadonlyArray<WaitingThing>, count: number): string | undefined {
+function workCount(things: ReadonlyArray<WaitingThing>, adjective = ""): string | undefined {
+  const drafts = things.filter((thing) => thing.kind === "draft").length;
+  const changes = things.length - drafts;
   if (things.some((thing) => thing.kind === "other")) return undefined;
-  return things.every((thing) => thing.kind === "draft")
-    ? plural(count, "draft", "drafts")
-    : plural(count, "change", "changes");
+  const draftWords = `${String(drafts)} ${adjective}${plural(drafts, "draft", "drafts")}`;
+  const changeWords = `${String(changes)} ${adjective}${plural(changes, "change", "changes")}`;
+  if (drafts === 0) return changeWords;
+  return changes === 0 ? draftWords : `${draftWords} and ${changeWords}`;
 }
 
 /**
@@ -48,22 +51,24 @@ export function waitingHead(things: ReadonlyArray<WaitingThing>, mateName?: stri
   const asking = things.filter((thing) => thing.asks);
   const count = asking.length;
   if (count > 0) {
-    const noun = nounOf(asking, count);
     const reviewed = asking.filter((thing) => thing.kind !== "other").length;
     return {
-      words: `${String(count)}${noun === undefined ? "" : ` ${noun}`} ${plural(count, "waits", "wait")} for you`,
+      words: `${workCount(asking) ?? String(count)} ${plural(count, "waits", "wait")} for you`,
       count,
       asks: true,
       press: reviewed > 1 ? "review-all" : reviewed === 1 && count === 1 ? "review" : undefined,
     };
   }
   const all = things.length;
-  const noun = nounOf(things, all) ?? plural(all, "thing", "things");
-  const words = things.every((thing) => thing.busy)
-    ? `${String(all)} ${noun} on ${plural(all, "its", "their")} way`
+  const busy = things.every((thing) => thing.busy);
+  const adjective = !busy && mateName === undefined ? "open " : "";
+  const work =
+    workCount(things, adjective) ?? `${String(all)} ${adjective}${plural(all, "thing", "things")}`;
+  const words = busy
+    ? `${work} on ${plural(all, "its", "their")} way`
     : mateName === undefined
-      ? `${String(all)} open ${noun}`
-      : `${mateName}'s ${String(all)} ${noun}`;
+      ? work
+      : `${mateName}'s ${work}`;
   return { words, count: all, asks: false, press: undefined };
 }
 

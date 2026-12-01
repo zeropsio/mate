@@ -22,7 +22,7 @@
  * - **Several addresses**: a dev service answering on several ports, or a workspace running several
  *   dev servers, is one entry: on the port its preview opens where it has that port (a workspace,
  *   the server `poolWorkspaceLink` opens), else its lowest. Sites can list its other addresses too.
- * - **Stage**: the stage half's first route, labelled "stage"; one with no public address says
+ * - **Preview**: the stage half's first route; one with no public address says
  *   so, muted, so a part that serves no page (a runner) still stands.
  *
  * Pure: no network, no clock, no platform globals.

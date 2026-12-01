@@ -1,5 +1,6 @@
 import type { FlowPullRequest } from "./projectFlow.ts";
 import { standingRow } from "./standingTable.ts";
+import { waitingHead } from "./waitingHead.ts";
 
 type MateStanding = Pick<FlowPullRequest, "standing" | "may" | "asks" | "next">;
 
@@ -33,6 +34,7 @@ type Waiting =
 type Standing<T> = T & {
   readonly count: number;
   readonly asks: boolean;
+  readonly waitingWords?: string;
 };
 
 type MarkedStanding = Standing<{ readonly key: (typeof urgency)[number][0] } | Waiting>;
@@ -92,13 +94,28 @@ export function mostUrgentStanding(
   if (quiet) return undefined;
   const answers = changes.filter((change) => standingRow(change) !== undefined);
   const dotStanding = markedStanding(answers);
-  if (dotStanding?.key === "failed" && dotStanding.asks) return dotStanding;
   const asking = answers.filter((change) => change.asks === true);
+  const waiting =
+    asking.length > 1
+      ? {
+          waitingWords: waitingHead(
+            asking.map((change) => ({
+              kind: standingRow(change)?.workKind ?? "other",
+              asks: true,
+              busy: false,
+            })),
+          ).words,
+        }
+      : {};
+  if (dotStanding?.key === "failed" && dotStanding.asks) return { ...dotStanding, ...waiting };
   const failure = firstStanding(asking, failureUrgency);
-  if (failure !== undefined) return { ...failure, dotStanding };
-  if (dotStanding?.asks !== false) return dotStanding;
+  if (failure !== undefined) return { ...failure, ...waiting, dotStanding };
+  if (dotStanding === undefined) return undefined;
+  if (dotStanding.asks) return { ...dotStanding, ...waiting };
   const askedStanding = firstStanding(asking, urgency);
-  return askedStanding === undefined ? dotStanding : { ...dotStanding, askedStanding };
+  return askedStanding === undefined
+    ? dotStanding
+    : { ...dotStanding, askedStanding: { ...askedStanding, ...waiting } };
 }
 
 const needsADot = new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]);
@@ -112,6 +129,7 @@ export function mateDot(standing: MateLineStanding | undefined, unseen: boolean)
 
 /** The menu and the application overview say the same standing in the same words. */
 export function mateLineWords(standing: MateLineStanding, person?: string): string {
+  if (standing.waitingWords !== undefined) return standing.waitingWords;
   switch (standing.key) {
     case "failed":
       return "Did not pass on the Preview";
@@ -122,9 +140,7 @@ export function mateLineWords(standing: MateLineStanding, person?: string): stri
     case "rebuild-failed":
       return "Did not pass on the current main";
     case "ready":
-      return standing.count === 1
-        ? "Draft ready"
-        : `${String(standing.count)} drafts ${standing.asks ? "for you" : "ready"}`;
+      return standing.count === 1 ? "Draft ready" : `${String(standing.count)} drafts ready`;
     case "mergeable":
       return standing.count === 1
         ? "Ready to merge"
@@ -134,7 +150,7 @@ export function mateLineWords(standing: MateLineStanding, person?: string): stri
     case "blocked":
       return standing.asks ? "Needs you" : "Draft blocked";
     case "newer-work":
-      return "New version ready";
+      return "Has newer work";
     case "accepting":
       return "On its way to the Preview";
     case "merging":

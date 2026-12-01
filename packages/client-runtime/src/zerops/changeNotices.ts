@@ -1,6 +1,6 @@
 import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import { standingRow } from "./standingTable.ts";
+import { acceptanceMode, standingRow } from "./standingTable.ts";
 
 type MergeHint =
   | { readonly kind: "ready" }
@@ -23,6 +23,7 @@ type NoticePhrase =
   | { readonly phraseKey: "accepted"; readonly mergeHint?: MergeHint | undefined }
   | { readonly phraseKey: "version-accepted"; readonly version: number }
   | { readonly phraseKey: "accepted-by-your-setting" | "accepted-by-rule" }
+  | { readonly phraseKey: "preview-failed"; readonly buildId: string }
   | {
       readonly phraseKey: "asked-by-you" | "asks-you" | "asked-by-person";
       readonly authorId: string | null;
@@ -33,13 +34,10 @@ type NoticePhrase =
       readonly pullNumber: number;
     }
   | {
-      readonly phraseKey:
-        | "merged-by-you"
-        | "merged-by-rule"
-        | "merged-in-mate"
-        | "merged-on-github"
-        | "dropped-in-mate";
+      readonly phraseKey: "merged-by-you" | "merged-by-rule" | "merged-in-mate";
     }
+  | { readonly phraseKey: "merged-on-github"; readonly personId?: string | undefined }
+  | { readonly phraseKey: "dropped-in-mate" }
   | {
       readonly phraseKey: "merged-as-part-of";
       readonly landing?:
@@ -111,13 +109,22 @@ export function changeNoticeRows(
     if (!standing || standing.draft?.kind === "unknown" || standing.change?.kind === "unknown")
       continue;
     const accepted = standing.change;
+    const build = change.previewBuild;
+    if (build?.state === "failed") {
+      put(`preview-failed:${build.id}`, build.at, {
+        phraseKey: "preview-failed",
+        buildId: build.id,
+      });
+    }
 
     const versions = [...(change.versions ?? []), ...(acceptedVersion ? [acceptedVersion] : [])];
     for (const version of versions) {
       const current = acceptedVersion?.number === version.number;
       let phrase: NoticePhrase = { phraseKey: "version-accepted", version: version.number };
-      if (version.byRule === true) {
-        phrase = { phraseKey: author ? "accepted-by-your-setting" : "accepted-by-rule" };
+      const mode =
+        version.byRule === true ? acceptanceMode(change.authorUserId, readerId) : undefined;
+      if (mode !== undefined) {
+        phrase = { phraseKey: mode };
       } else if (version.number === 1) {
         phrase = { phraseKey: "accepted", mergeHint: current ? mergeHintFor(change) : undefined };
       }
@@ -177,7 +184,10 @@ export function changeNoticeRows(
     const mergedAt = change.mergedAt ?? change.closedAt;
     if (accepted?.kind === "merged" && mergedAt !== null) {
       if (accepted.reason === "on GitHub") {
-        put("merged", mergedAt, { phraseKey: "merged-on-github" });
+        put("merged", mergedAt, {
+          phraseKey: "merged-on-github",
+          ...(merge?.state === "merged" ? { personId: merge.by } : {}),
+        });
       } else if (accepted.reason === "as part of") {
         const number = change.landedWith;
         const landing =

@@ -1,6 +1,6 @@
+import type { MateAddress } from "@t3tools/client-runtime/zerops/mateAddresses";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { serviceForPreview } from "@t3tools/client-runtime/zerops/serviceBrowserPolicy";
-import { isStageHostname } from "@t3tools/client-runtime/zerops/servicePairs";
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -17,42 +17,13 @@ import { PanelBar } from "./ui/panel-bar";
 import { Button, InlineButton } from "./ui/button";
 import { Text } from "~/components/ui/text";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import type { YourAppHas } from "@t3tools/client-runtime/zerops/yourAppHas";
-import { YourAppVersionWords } from "./zerops/YourAppVersionWords";
 import { previewFrameSandbox, previewKey } from "~/zerops/previewFrame";
 import { previewWindowLocation } from "./zerops/previewWindow/previewWindow.logic";
-
-/** The conversation's application, whose stage's pane is Your app. */
-export interface YourAppOf {
-  /** The application's name, as HQ names it; absent unread. */
-  readonly name: string | undefined;
-  /** What each stage has, by its hostname (`useYourAppHas`); a stage missing here says nothing. */
-  readonly has: ReadonlyMap<string, YourAppHas>;
-}
+import { addressForSite } from "./zerops/browserSites.logic";
+import { AddressVersionWords } from "./zerops/YourAppVersionWords";
 
 /**
- * Your app's header, in the chat script's words: "guestbook · Add a guestbook page · accepted
- * 08:15 · version 3", never its host or its container. The title gives way, then the
- * time, never the app or the version: a cut version names none.
- */
-function YourAppWords({
-  name,
-  has,
-}: {
-  readonly name: string | undefined;
-  readonly has: YourAppHas | undefined;
-}) {
-  return (
-    <Text className="flex min-w-0 flex-1" data-your-app-header="" render={<span />} variant="note">
-      <span className="flex-none text-foreground">{name ?? "Your app"}</span>
-      <YourAppVersionWords has={has} />
-    </Text>
-  );
-}
-
-/**
- * Your app's link, copied whole: the address its person sends. Its mark alone, as Sites' copy is,
- * so the header keeps room for what the app has.
+ * The Preview's link, copied whole. Its mark keeps room for the version line.
  */
 function CopyLink({ url }: { readonly url: string }) {
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "link" });
@@ -113,13 +84,12 @@ function ServiceBrowserPanel({
   service,
   url,
   deployedVersion,
-  yourApp,
+  address,
   viewGroupId,
 }: {
   service: string;
   url: string;
-  /** Set where this pane is Your app: its header says the app, never the host. */
-  yourApp?: YourAppOf | undefined;
+  address?: MateAddress | undefined;
   /** The application of the site, where it has a window with Mate's bar. */
   viewGroupId?: string | undefined;
   /** {@link deployedVersionKey} of the service; a change reloads the page. */
@@ -130,6 +100,7 @@ function ServiceBrowserPanel({
   const version = nextHeldVersion(heldVersion, deployedVersion);
   if (version !== heldVersion) setHeldVersion(version);
   if (!isBrowsableUrl(url)) return null;
+  const role = address?.role;
   return (
     <section
       className="flex h-full min-h-0 flex-col bg-background"
@@ -137,61 +108,65 @@ function ServiceBrowserPanel({
     >
       {/* The panel's one row above the page: where it is, reload, and the way out to a tab. */}
       <PanelBar data-site-address-row>
-        <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-        {yourApp === undefined ? (
-          <span className="flex min-w-0 flex-1 text-caption">
-            <InlineButton
-              tone="muted"
-              className="max-w-full"
-              render={<a href={url} target="_blank" rel="noreferrer" />}
-            >
-              <span className="truncate font-normal">
-                {url.replace(/^https?:\/\//u, "").replace(/\/$/u, "")}
-              </span>
-            </InlineButton>
-          </span>
+        {role === undefined ? (
+          <>
+            <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="flex min-w-0 flex-1 text-caption">
+              <InlineButton
+                tone="muted"
+                className="max-w-full"
+                render={<a href={url} target="_blank" rel="noreferrer" />}
+              >
+                <span className="truncate font-normal">
+                  {url.replace(/^https?:\/\//u, "").replace(/\/$/u, "")}
+                </span>
+              </InlineButton>
+            </span>
+          </>
         ) : (
-          <YourAppWords has={yourApp.has.get(service)} name={yourApp.name} />
+          <AddressVersionWords role={role} version={address?.version} />
         )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Reload ${service}`}
-          onClick={() => setRevision((value) => value + 1)}
-        >
-          <RotateCwIcon />
-        </Button>
-        {/* The one control that survives a frame the site refused to draw, so
-            it says what it is rather than making a person hover an icon over a
-            blank page to find out. */}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="shrink-0 text-muted-foreground"
-          title="Browsers block most cookies here, so sign-ins and carts need a new tab."
-          render={<a href={url} target="_blank" rel="noreferrer" />}
-        >
-          <ExternalLinkIcon />
-          Open in new tab
-        </Button>
-        {viewGroupId === undefined ? null : (
+        <div className="flex shrink-0 items-center">
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Open with Mate bar"
-            title="Open with Mate bar"
-            render={
-              <Link
-                {...previewWindowLocation(viewGroupId, new URL(url).hostname)}
-                target="_blank"
-                rel="noreferrer"
-              />
-            }
+            aria-label={`Reload ${service}`}
+            onClick={() => setRevision((value) => value + 1)}
           >
-            <AppWindowIcon />
+            <RotateCwIcon />
           </Button>
-        )}
-        {yourApp === undefined ? null : <CopyLink url={url} />}
+          {/* The one control that survives a frame the site refused to draw, so
+              it says what it is rather than making a person hover an icon over a
+              blank page to find out. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="shrink-0 text-muted-foreground"
+            title="Browsers block most cookies here, so sign-ins and carts need a new tab."
+            render={<a href={url} target="_blank" rel="noreferrer" />}
+          >
+            <ExternalLinkIcon />
+            Open in new tab
+          </Button>
+          {viewGroupId === undefined ? null : (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Open with Mate bar"
+              title="Open with Mate bar"
+              render={
+                <Link
+                  {...previewWindowLocation(viewGroupId, new URL(url).hostname)}
+                  target="_blank"
+                  rel="noreferrer"
+                />
+              }
+            >
+              <AppWindowIcon />
+            </Button>
+          )}
+          {role === "preview" ? <CopyLink url={url} /> : null}
+        </div>
       </PanelBar>
       <iframe
         key={previewKey(version, revision)}
@@ -205,7 +180,7 @@ function ServiceBrowserPanel({
   );
 }
 
-const NO_ADDRESSES: ReadonlyArray<{ readonly url: string }> = [];
+const NO_ADDRESSES: ReadonlyArray<MateAddress> = [];
 
 const hostnameOf = (href: string): string | null => {
   try {
@@ -222,18 +197,15 @@ export function ServiceBrowserPanels({
   services,
   addresses = NO_ADDRESSES,
   addressesKnown = true,
-  yourApp,
   viewGroupId,
 }: {
   surfaces: RightPanelSurface[];
   activeSurfaceId: string | null;
   services: readonly ZeropsTopologyService[] | undefined;
-  /** The Mate's addresses outside its own project — its group's stage and production. */
-  addresses?: ReadonlyArray<{ readonly url: string }>;
+  /** The Mate's list of addresses, including its application's places. */
+  addresses?: ReadonlyArray<MateAddress>;
   /** Whether the account has read every project those addresses come from. */
   addressesKnown?: boolean;
-  /** The conversation's Mate and its application, whose stage's pane is Your app. */
-  yourApp?: YourAppOf | undefined;
   viewGroupId?: string | undefined;
 }) {
   return surfaces.map((surface) => {
@@ -255,8 +227,7 @@ export function ServiceBrowserPanels({
             service={surface.service}
             url={surface.url}
             viewGroupId={viewGroupId}
-            // A stage half is Your app, as its tab says (`RightPanelTabs`).
-            yourApp={isStageHostname(surface.service) ? yourApp : undefined}
+            address={addressForSite(addresses, surface.url)}
             deployedVersion={
               owner === null
                 ? undefined

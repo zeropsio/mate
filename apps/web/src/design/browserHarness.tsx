@@ -1,31 +1,40 @@
 /**
  * The Browser tab in the right panel as the app lays it out at the owner's size: 1786 wide, the
  * left menu at 435 (`?menu=` for another), the panel at its default 540 beside the conversation.
- * `?tab=list` (the default) shows the sites list; `?tab=site` an open site's tab; `?tab=app` the
- * stage's tab, Your app, named by the application with the change it has; `?max=1` the
- * panel expanded over the conversation. `?theme=dark` for dark.
+ * The Sites button and Browser list open the same tabs. Each Preview standing can be opened
+ * directly with `?state=`; Arrival starts without the standing and supplies it on press.
  *
- * The real `BrowserSites` and `ServiceBrowserPanels` in the real
- * `RightPanelTabs`, over nextstore's invented sites. Served by the dev server at
- * `/design-browser.html`. Fixtures only: nothing here ships, and no route imports this module.
+ * Served by the dev server at `/design-browser.html`.
  */
+import {
+  sitesCopyLiterals,
+  sitesDraftLiterals,
+  sitesStandingLiterals,
+} from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import { mateAddresses, type MateAddressInput } from "@t3tools/client-runtime/zerops/mateAddresses";
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { ServiceBrowserPanels } from "~/components/ServiceBrowserPanel";
+import { MateSitesMenu } from "~/components/chat/ChatHeaderLinks";
+import { Button } from "~/components/ui/button";
 import { BrowserSites } from "~/components/zerops/ZeropsBrowserSurface";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
-import type { RightPanelSurface } from "~/rightPanelStore";
-import { mateAddresses } from "@t3tools/client-runtime/zerops/mateAddresses";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import "../index.css";
 import previewPage from "./browser-preview.htm?url&no-inline";
-import { minutesAgo } from "./time.fixtures";
 
 const params = new URLSearchParams(location.search);
-const TAB = params.get("tab") ?? "list";
+const STATE = params.get("state") ?? "list";
 const MENU = Number(params.get("menu") ?? 435);
 const MAXIMIZED = params.get("max") === "1";
 const noop = () => {};
@@ -49,65 +58,110 @@ const service = (hostname: string): ZeropsTopologyService => ({
   routes: [{ url: url(hostname), host: preview.host, port: 8000 }],
 });
 
-const SERVICES = [
-  service("medusadev"),
-  service("medusastage"),
-  service("nextstoredev"),
-  service("nextstorestage"),
-  service("mailpit"),
-];
+const standing = (() => {
+  switch (STATE) {
+    case "work":
+      return sitesStandingLiterals.work;
+    case "birth":
+      return sitesStandingLiterals.birth;
+    case "failed":
+      return sitesStandingLiterals.unpassed;
+    case "unknown":
+      return sitesStandingLiterals.unknown;
+    default:
+      return sitesStandingLiterals.version;
+  }
+})();
 
-const ADDRESSES = mateAddresses({
-  services: SERVICES,
+const SERVICES = [service(standing.preview.part), service("mailpit")];
+const INPUT = {
+  services: [
+    {
+      ...SERVICES[0]!,
+      activeVersion: {
+        id: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]!.appVersionId,
+      },
+    },
+    SERVICES[1]!,
+  ],
+  leases: sitesCopyLiterals.running.map((lease) => ({
+    ...lease,
+    devServers: lease.devServers.map((server) => ({ ...server, url: url(lease.alias) })),
+  })),
+  poolPairs: [{ pool: "dev", stages: [{ hostname: standing.preview.part }] }],
+  mate: {
+    projectId: standing.change.mateProjectId!,
+    preview: {
+      preview: [standing.preview],
+      changes: [standing.change],
+      history: [sitesDraftLiterals.change],
+    },
+    repositories: [sitesDraftLiterals.repo],
+    copies: undefined,
+  },
   environments: [
     {
+      projectId: "p-stage",
+      name: "Stage",
+      role: "stage",
+      routes: [
+        {
+          service: "web",
+          url: url("stage"),
+          version: { role: "stage", title: "Show notes by tag", at: "2026-11-28T08:18:00+01:00" },
+        },
+      ],
+    },
+    {
       projectId: "p-prod",
-      name: "nextstore production",
+      name: "Production",
       role: "prod",
       routes: [
-        { service: "medusa", url: url("medusa-production") },
-        { service: "nextstore", url: url("nextstore-production") },
+        {
+          service: "web",
+          url: url("production"),
+          version: { role: "production", release: "v1.4.0", at: "2026-11-28T08:24:00+01:00" },
+        },
       ],
     },
   ],
+} satisfies MateAddressInput;
+const ADDRESSES = mateAddresses(INPUT);
+const UNREAD = mateAddresses({
+  ...INPUT,
+  mate: { ...INPUT.mate, preview: { preview: undefined, changes: undefined, history: undefined } },
 });
 
-const SITE = ADDRESSES.find((address) => address.service === "nextstore production")!;
-const SURFACES: RightPanelSurface[] = [
-  { id: "browser", kind: "browser" },
-  { id: `service:${SITE.service}`, kind: "browser", service: SITE.service, url: SITE.url },
-  {
-    id: "service:nextstorestage",
-    kind: "browser",
-    service: "nextstorestage",
-    url: url("nextstorestage"),
-  },
-];
-const YOUR_APP = {
-  name: "nextstore",
-  has: new Map([
-    [
-      "nextstorestage",
-      {
-        phraseKey: "preview-version" as const,
-        title: "Show how many people signed the guestbook",
-        at: minutesAgo(38),
-        version: 3,
-      },
-    ],
-  ]),
-};
+const panel = useRightPanelStore.getState();
+panel.open(THREAD_REF, "browser");
+const startRole = ["work", "birth", "failed", "unknown", "arriving"].includes(STATE)
+  ? "preview"
+  : STATE;
+const initialSite = ADDRESSES.find((address) => address.role === startRole);
+if (initialSite !== undefined) panel.openService(THREAD_REF, initialSite.service, initialSite.url);
 
 function Harness() {
-  const [active, setActive] = useState(
-    TAB === "site" ? SURFACES[1]!.id : TAB === "app" ? SURFACES[2]!.id : "browser",
+  const [read, setRead] = useState(STATE !== "arriving");
+  const addresses = read ? ADDRESSES : UNREAD;
+  const { activeSurfaceId, surfaces } = useRightPanelStore((state) =>
+    selectThreadRightPanelState(state.byThreadKey, THREAD_REF),
   );
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
-      <div className="min-w-0 flex-1" />
+      <div className="min-w-0 flex-1">
+        <div className="@container/header-actions flex justify-end gap-2 p-2" data-chat-header="">
+          {read ? null : (
+            <Button data-read-versions="" onClick={() => setRead(true)}>
+              Read versions
+            </Button>
+          )}
+          <MateSitesMenu addresses={addresses} threadRef={THREAD_REF} />
+        </div>
+      </div>
       <RightPanelTabs
-        activeSurfaceId={active}
+        activeSurfaceId={activeSurfaceId}
+        addresses={addresses}
         availability={resolveRightPanelAvailability({
           projectOpen: true,
           gitRepo: true,
@@ -120,7 +174,7 @@ function Harness() {
         liveAgentCount={0}
         maximized={MAXIMIZED}
         mode="inline"
-        onActivate={(surface) => setActive(surface.id)}
+        onActivate={(surface) => panel.activateSurface(THREAD_REF, surface.id)}
         onAdd={noop}
         onAddTerminal={noop}
         onCloseAllSurfaces={noop}
@@ -129,34 +183,38 @@ function Harness() {
         onCloseSurfacesToRight={noop}
         onCopyFilePath={noop}
         pendingSurfaceIds={new Set()}
-        surfaces={SURFACES}
+        surfaces={surfaces}
         terminalLabelsById={new Map()}
         widthStorageKey="mate:design-browser:panel-width"
       >
-        {active === "browser" ? (
+        {activeSurfaceId === "browser" ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="px-4 pt-4 pb-6">
-              <BrowserSites addresses={ADDRESSES} threadRef={THREAD_REF} />
+              <BrowserSites addresses={addresses} threadRef={THREAD_REF} />
             </div>
           </div>
         ) : null}
         <ServiceBrowserPanels
-          activeSurfaceId={active}
-          addresses={ADDRESSES}
+          activeSurfaceId={activeSurfaceId}
+          addresses={addresses}
           services={SERVICES}
-          surfaces={SURFACES}
-          yourApp={YOUR_APP}
+          surfaces={surfaces}
+          viewGroupId="application"
         />
       </RightPanelTabs>
     </div>
   );
 }
 
+const router = createRouter({
+  routeTree: createRootRoute({ component: Harness }),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
 const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <Harness />
+      <RouterProvider router={router} />
     </StrictMode>,
   );
 }

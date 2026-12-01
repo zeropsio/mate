@@ -261,12 +261,14 @@ function versionFixture(
   leases: ReadonlyArray<ZeropsLease>,
   {
     includeProduction = false,
+    outsideProduction = false,
     activeVersionId,
     runs,
     listAllDrafts = false,
     routesUnread = false,
   }: {
     readonly includeProduction?: boolean;
+    readonly outsideProduction?: boolean;
     readonly activeVersionId?: string | undefined;
     readonly runs?: ReadonlyArray<ZeropsVersionRun>;
     readonly listAllDrafts?: boolean;
@@ -361,13 +363,15 @@ function versionFixture(
           }),
         ],
       }),
-      ...(includeProduction
+      ...(includeProduction || outsideProduction
         ? {
             production: () => ({
               stops: [
                 stop({
                   name: PRODUCTION.name,
-                  projectId: PRODUCTION.id,
+                  ...(outsideProduction
+                    ? { projectId: undefined, outside: true, dot: "off" }
+                    : { projectId: PRODUCTION.id, version: "v1.4.0", deployedAt: VERSION_AT }),
                   routes: [route("web", PRODUCTION.host)],
                 }),
               ],
@@ -772,6 +776,9 @@ export const sitesFixtures = {
   }),
   "D-all": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
     includeProduction: true,
+  }),
+  "D-outside": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
+    outsideProduction: true,
   }),
   "D-unread-routes": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
     routesUnread: true,

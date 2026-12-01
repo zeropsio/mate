@@ -209,7 +209,6 @@ import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { RightPanelTabs } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { ServiceBrowserPanels } from "./ServiceBrowserPanel";
-import { useYourAppHas } from "./zerops/useYourAppHas";
 import { DraftPanels } from "./zerops/DraftPanel";
 import { MateTaskBar } from "./zerops/MateTaskCard";
 import { useMateAddresses } from "../zerops/useMateAddresses";
@@ -3075,7 +3074,7 @@ function ConversationView(props: ChatViewProps) {
     (href: string) => resolveChangeLink(href) ?? resolveExpressDesign(href),
     [resolveChangeLink, resolveExpressDesign],
   );
-  // A draft's address the Mate wrote opens its draft, or Your app once the draft is gone.
+  // A Draft address the Mate wrote opens its Draft, or the Preview after acceptance.
   const resolveDraftAddress = useDraftAddresses(activeThreadRef, drawnRightPanel.draws);
   const editPictureInExpress = useEditPictureInExpress(activeThreadRef, expressDrawn);
   // A picture ask's answer: its pictures into the composer, sent with the words that say what
@@ -3130,23 +3129,7 @@ function ConversationView(props: ChatViewProps) {
     activeThreadEnvironmentId === null
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
-  // A stage's pane is Your app of the Mate's application: its header names the app.
-  const yourAppMate = chromeMate?.kind === "mate" ? chromeMate.mate : undefined;
-  const yourAppName = yourAppMate?.project;
-  const yourAppProjectId = yourAppMate?.projectId;
-  const yourAppGroupId = yourAppMate?.groupId;
-  const yourAppMateParts = useMemo(
-    () =>
-      yourAppProjectId === undefined || yourAppGroupId === undefined
-        ? undefined
-        : { projectId: yourAppProjectId, groupId: yourAppGroupId },
-    [yourAppProjectId, yourAppGroupId],
-  );
-  const yourAppHas = useYourAppHas(yourAppMateParts);
-  const yourApp = useMemo(
-    () => (yourAppMateParts === undefined ? undefined : { name: yourAppName, has: yourAppHas }),
-    [yourAppMateParts, yourAppName, yourAppHas],
-  );
+  const viewGroupId = chromeMate?.kind === "mate" ? chromeMate.mate.groupId : undefined;
   const zeropsChrome = resolveZeropsChatChrome(activeThreadRef, {
     topology: zeropsTopology,
     agentAuth: zeropsAgentAuth,
@@ -7191,7 +7174,12 @@ function ConversationView(props: ChatViewProps) {
                 />
               );
             case "browser":
-              return <ZeropsBrowserSurface threadRef={zeropsChrome.threadRef} />;
+              return (
+                <ZeropsBrowserSurface
+                  addresses={mateAddresses.addresses}
+                  threadRef={zeropsChrome.threadRef}
+                />
+              );
             case "mac":
               return <ZeropsMacSurface threadRef={zeropsChrome.threadRef} />;
             case "data":
@@ -7996,6 +7984,7 @@ function ConversationView(props: ChatViewProps) {
 
       {!shouldUseRightPanelSheet && rightPanelOpen && activeThreadRef ? (
         <RightPanelTabs
+          addresses={mateAddresses.addresses}
           mode="inline"
           widthStorageKey={`t3code:preview-panel-width:${activeThreadKey}`}
           {...(rightPanelDefaultWidth === undefined
@@ -8034,14 +8023,14 @@ function ConversationView(props: ChatViewProps) {
             services={zeropsTopology?.services}
             addresses={mateAddresses.addresses}
             addressesKnown={mateAddresses.known}
-            yourApp={yourApp}
-            viewGroupId={yourAppGroupId}
+            viewGroupId={viewGroupId}
           />
         </RightPanelTabs>
       ) : null}
       {shouldUseRightPanelSheet && rightPanelOpen && activeThreadRef ? (
         <RightPanelSheet open onClose={closePreviewPanel}>
           <RightPanelTabs
+            addresses={mateAddresses.addresses}
             mode="sheet"
             // Same effective inset as the closed-state titlebar controls
             // (pr-3 in the tab bar plus this pixel equals the absolute
@@ -8097,8 +8086,7 @@ function ConversationView(props: ChatViewProps) {
               services={zeropsTopology?.services}
               addresses={mateAddresses.addresses}
               addressesKnown={mateAddresses.known}
-              yourApp={yourApp}
-              viewGroupId={yourAppGroupId}
+              viewGroupId={viewGroupId}
             />
           </RightPanelTabs>
         </RightPanelSheet>

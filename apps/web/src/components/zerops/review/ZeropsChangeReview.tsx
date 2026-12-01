@@ -14,7 +14,6 @@ import {
   changeReadoutOfRecord,
   displayChangeTitle,
   draftChatWorking,
-  askMateLabel,
   acceptedVersionOfRun,
   isVersionRun,
   runDialog,
@@ -52,7 +51,16 @@ import {
   type ChangeMetadataResponse,
 } from "@t3tools/shared/hqChanges";
 import { Link, useParams, useRouter } from "@tanstack/react-router";
-import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
@@ -84,6 +92,7 @@ import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
+import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
@@ -104,7 +113,7 @@ import { mirrorDivergedSince } from "../gitMirror.logic";
 import { draftOpening } from "~/zerops/draftOpening";
 import { panelDraws } from "../watcherPanel.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
-import { isPreviewOf } from "../SidebarProjectSites.logic";
+import type { MatePreview } from "../SidebarProjectSites.logic";
 import { useMatePreviews as useSitesPreviews } from "../useYourAppHas";
 import { useChangeReviewRead, useMatePreviews, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
@@ -115,10 +124,10 @@ import {
   changeSheetVerdict,
   reviewGithubCheck,
   reviewGithubRecovery,
+  reviewProduction,
   reviewRunTarget,
   versionTime,
   type ChangeReviewDelivery,
-  reviewLiveRelease,
   type RelatedChange,
 } from "./ZeropsChangeReview.logic";
 import type { ReviewFrame } from "./ZeropsReview.logic";
@@ -341,22 +350,9 @@ function AdmittedChangeReview({
     groupId: change.appId,
     projectId: change.mateProjectId,
   });
-  const previewLinks = sitesPreviews.flatMap((part) =>
-    part.url !== undefined && isPreviewOf(part, change.repo, change.number, look.version?.number)
-      ? [{ service: part.service, url: part.url }]
-      : [],
-  );
   const previewVersions = preview.map(({ version }) => version);
   const environments = useAppsEnvironments([change.appId])[change.appId];
-  const liveTag = reviewLiveRelease(
-    change,
-    releases,
-    new Set(
-      environments?.environments?.flatMap(({ release }) =>
-        release?.landed === true ? [release.tag] : [],
-      ),
-    ),
-  );
+  const releaseStanding = useChangeReleaseStanding(change.appId);
   const delivery = {
     stageBuilding:
       change.mergedSha !== null &&
@@ -369,14 +365,17 @@ function AdmittedChangeReview({
               (job.sha === change.mergedSha || job.ref === change.mergedSha),
           ),
       ) === true,
-    production:
-      liveTag !== undefined
-        ? { liveTag }
-        : environments?.outside !== undefined
-          ? ("outside" as const)
-          : environments?.environments?.some(({ tier }) => tier === "production")
-            ? ("release" as const)
-            : undefined,
+    production: reviewProduction(
+      change,
+      releases,
+      new Set(
+        environments?.environments?.flatMap(({ release }) =>
+          release?.landed === true ? [release.tag] : [],
+        ),
+      ),
+      releaseStanding({ repository: change.repo, number: change.number }),
+      environments?.outside !== undefined,
+    ),
   };
 
   const commitsFold = useReviewFold();
@@ -583,9 +582,9 @@ function AdmittedChangeReview({
       onSelect={onSelect}
       operation={operation}
       pictures={pictures}
-      previewLinks={previewLinks}
       previews={previews}
       previewVersions={previewVersions}
+      sitesPreviews={sitesPreviews}
       queue={queueLine}
       selectedVersion={version}
       versionRuns={versionRuns.controls}
@@ -1012,13 +1011,13 @@ function VersionRunPresses({
                 size="sm"
                 variant="secondary"
               >
-                Open running version{offer.addresses.length === 1 ? "" : ` · ${alias}`}
+                Open{offer.addresses.length === 1 ? "" : ` · ${alias}`}
               </Button>,
             ],
       )}
       {offer.stop === null ? null : (
         <Button size="sm" variant="destructive" onClick={controls.stop.bind(null, offer.stop)}>
-          Stop version run
+          Stop it
         </Button>
       )}
     </>
@@ -1139,9 +1138,7 @@ export interface ChangeReviewViewProps {
   readonly commentable?: boolean | undefined;
   readonly mirrorPaused?: boolean | undefined;
   readonly pictures?: HqPictureSource | undefined;
-  readonly previewLinks?:
-    | ReadonlyArray<{ readonly service: string; readonly url: string }>
-    | undefined;
+  readonly sitesPreviews?: ReadonlyArray<MatePreview> | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
   readonly previews?: ReadonlyArray<HqPreview> | undefined;
   readonly versionsPager?: ReactNode;
@@ -1177,6 +1174,7 @@ export interface ChangeReviewViewProps {
 const NAME_UNKNOWN = () => undefined;
 const DIFF_READING = () => ({ kind: "reading" }) as const;
 const NO_COMMITS = { kind: "reading" } as const;
+type OfferedWrite = ReturnType<typeof changeSheetVerdict>["writes"][number];
 
 export function ChangeReviewView({
   detail,
@@ -1187,7 +1185,7 @@ export function ChangeReviewView({
 }: ChangeReviewViewProps) {
   const clock = useNowMs(props.now === undefined && detail !== undefined);
   const now = props.now ?? clock;
-  const [confirmation, setConfirmation] = useState<WriteAction | null>(null);
+  const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
   const [baseRefusal, setBaseRefusal] = useState<string>();
   const description = useReviewFold(true);
@@ -1269,11 +1267,12 @@ export function ChangeReviewView({
     parts,
     previews: props.previews,
     relatedChange: props.relatedChange,
+    sitesPreviews: props.sitesPreviews,
     viewerId: props.viewerId,
     watching: props.watching,
     writeRefused: refused !== undefined,
   });
-  const { acceptLabel, basePresses, firstAccept, writes } = copy;
+  const { basePresses, firstAccept, previewLinks, writes } = copy;
   const moved = props.operation?.moved === true;
   // A sheet that moved says only that: the notes are of the standing it no longer names.
   const standingNotes = moved ? [] : copy.notes;
@@ -1289,8 +1288,6 @@ export function ChangeReviewView({
     offeredDrop === undefined
       ? undefined
       : (confirmation ?? (initialConfirm ? offeredDrop : undefined));
-  const droppingDraft =
-    drop?.write.kind === "close-reviewed-change" && "expectedText" in drop.write;
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
   const pr = change.pullRequest;
@@ -1301,7 +1298,6 @@ export function ChangeReviewView({
         {pullRequestName(pr)} on GitHub
       </InlineButton>
     );
-  const previewLinks = props.previewLinks ?? [];
   const writeDisabled = props.operation?.blocked === true;
   const selected = props.selectedVersion;
   const latest =
@@ -1369,8 +1365,6 @@ export function ChangeReviewView({
           : copy.body,
         fix: undefined,
       }}
-      // Where all is well the state and the press say it. The why is said for trouble, and for
-      // what ended, where no press is left to say what comes next (a merge's way to production).
       whySaid={
         moved ||
         (copy.body.length > 0 &&
@@ -1425,8 +1419,7 @@ export function ChangeReviewView({
             <AlertTitle>Drop “{look.title}”?</AlertTitle>
             <AlertDescription>
               <p>
-                {droppingDraft ? "The draft ends." : "The change ends for everyone."} Its branch
-                stays in {mateName}'s code.
+                {drop.sentence}
                 {pr?.state === "open" ? <> {github} closes.</> : null}
               </p>
             </AlertDescription>
@@ -1440,7 +1433,7 @@ export function ChangeReviewView({
                   pressWrite(drop);
                 }}
               >
-                Drop it
+                {drop.label}
               </Button>
               <Button
                 variant="ghost"
@@ -1456,15 +1449,12 @@ export function ChangeReviewView({
         ) : (
           <>
             {offeredDrop === undefined ? null : (
-              // The quiet press on the foot's edge, as every review's foot has it.
-              <Button
-                className="-ms-3 me-auto"
+              <ReviewWritePress
+                action={offeredDrop}
                 disabled={writeDisabled}
                 onClick={() => setConfirmation(offeredDrop)}
                 variant="ghost"
-              >
-                {actionWords(offeredDrop, change, nameOf, mateName, acceptLabel)}
-              </Button>
+              />
             )}
             {githubRecovery === undefined ? null : (
               <Button
@@ -1519,8 +1509,8 @@ export function ChangeReviewView({
               // The one press stands last, on the foot's far edge.
               .toSorted((left, right) => Number(leads(left)) - Number(leads(right)))
               .map((action) => (
-                <Button
-                  className="first:ms-auto"
+                <ReviewWritePress
+                  action={action}
                   disabled={writeDisabled}
                   key={
                     action.write.kind === "ask-version-merge"
@@ -1529,9 +1519,7 @@ export function ChangeReviewView({
                   }
                   onClick={() => pressWrite(action)}
                   variant={leads(action) ? "primary" : "secondary"}
-                >
-                  {actionWords(action, change, nameOf, mateName, acceptLabel)}
-                </Button>
+                />
               ))}
             {refused === undefined ? null : (
               <ReviewFailed
@@ -1737,42 +1725,39 @@ function VersionList({
   );
 }
 
-function actionWords(
-  action: WriteAction,
-  change: HqChange,
-  nameOf: NonNullable<ChangeReviewViewProps["nameOf"]>,
-  mateName: string,
-  acceptLabel: string,
-): string {
-  switch (action.press) {
-    case "accept":
-      return acceptLabel;
-    case "accept-merge":
-      return "Accept and merge";
-    case "not-now":
-      return "Not now";
-    case "try-again":
-      return "Let it try again";
-    case "stop":
-      return "Stop";
-    case "rebuild":
-      return "Rebuild Preview";
-    case "merge":
-      return "Merge";
-    case "ask": {
-      const name =
-        action.write.kind === "ask-version-merge" ? nameOf(action.write.userId) : undefined;
-      if (change.asked !== undefined)
-        return name === undefined ? "Ask another person" : `Ask ${name} instead`;
-      return name === undefined ? "Ask to merge" : `Ask ${name} to merge`;
-    }
-    case "take-back":
-      return "Take it back";
-    case "ask-mate":
-      return askMateLabel(mateName);
-    case "drop":
-      return "Drop it";
-  }
+function ReviewWritePress({
+  action,
+  disabled,
+  onClick,
+  variant,
+}: {
+  readonly action: OfferedWrite;
+  readonly disabled: boolean;
+  readonly onClick: () => void;
+  readonly variant: "ghost" | "primary" | "secondary";
+}) {
+  const description = useId();
+  const quiet = variant === "ghost";
+  return (
+    <div
+      className={`flex max-w-full min-w-0 flex-col gap-1 self-start ${quiet ? "me-auto items-start" : "first:ms-auto items-end text-end"}`}
+    >
+      {action.sentence === undefined ? null : (
+        <Text className="max-w-38" id={description} render={<p />} variant="remark">
+          {action.sentence}
+        </Text>
+      )}
+      <Button
+        aria-describedby={action.sentence === undefined ? undefined : description}
+        className={quiet ? "-ms-3" : "max-w-full whitespace-normal text-end"}
+        disabled={disabled}
+        onClick={onClick}
+        variant={variant}
+      >
+        {action.label}
+      </Button>
+    </div>
+  );
 }
 
 /**
