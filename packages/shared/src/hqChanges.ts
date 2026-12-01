@@ -436,6 +436,30 @@ const HqChangePresses = Schema.Array(Schema.String).pipe(
   ),
 );
 
+const HqChangeNext = Schema.Struct({
+  who: Schema.NullOr(
+    Schema.Union([Schema.Array(Schema.String), Schema.Literals(["mate", "mergers"])]),
+  ),
+  move: Schema.Union([
+    HqChangePress,
+    Schema.Literals([
+      "describe",
+      "merge-main",
+      "build-preview",
+      "wait-mate",
+      "wait-stage",
+      "wait-build",
+      "wait-base",
+      "wait-checks",
+      "wait-review",
+      "wait-github",
+      "wait-merge",
+    ]),
+  ]),
+  on: Schema.optionalKey(Schema.Struct({ repo: RepoName, number: ChangeNumber })),
+});
+export type HqChangeNext = typeof HqChangeNext.Type;
+
 // Shared with the compact navigation view.
 export const HqChangeLifecycleFields = {
   base: Schema.optionalKey(
@@ -464,6 +488,7 @@ export const HqChangeLifecycleFields = {
   standing: HqChangeStanding,
   may: HqChangePresses,
   asks: Schema.Boolean,
+  next: Schema.optionalKey(Schema.NullOr(HqChangeNext)),
 };
 
 export function withoutUnknownStandingOffers<
@@ -471,10 +496,11 @@ export function withoutUnknownStandingOffers<
     readonly standing?: HqChangeStanding;
     readonly may?: ReadonlyArray<HqChangePress>;
     readonly asks?: boolean;
+    readonly next?: HqChangeNext | null;
   },
 >(change: T): T {
   return change.standing?.draft?.kind === "unknown" || change.standing?.change?.kind === "unknown"
-    ? { ...change, may: [], asks: false }
+    ? { ...change, may: [], asks: false, ...("next" in change ? { next: null } : {}) }
     : change;
 }
 

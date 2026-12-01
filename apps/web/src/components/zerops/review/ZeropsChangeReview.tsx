@@ -446,7 +446,6 @@ function AdmittedChangeReview({
       frame={frame}
       hqAddress={hqAddress}
       mateName={mateName}
-      mateOwnerId={mateOwner?.userId}
       mayMerge={offers?.merge}
       chatWorking={chatWorking}
       modeHintLink={
@@ -1067,7 +1066,6 @@ export interface ChangeReviewViewProps {
   readonly titleId?: string | undefined;
   readonly selectedVersion?: number | undefined;
   readonly mateName?: string | undefined;
-  readonly mateOwnerId?: string | undefined;
   readonly mayMerge?: boolean | undefined;
   /** The chat that holds the Draft works now; absent where nothing proves it. */
   readonly chatWorking?: true | undefined;
@@ -1212,7 +1210,6 @@ export function ChangeReviewView({
     conflictCount: detail.review.conflictPaths.length,
     delivery: props.delivery,
     mateName,
-    mateOwnerId: props.mateOwnerId,
     mayMerge: props.mayMerge,
     nameOf,
     now,

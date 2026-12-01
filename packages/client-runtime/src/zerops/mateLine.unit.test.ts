@@ -78,7 +78,7 @@ it("ZV295: A merging change takes the Mate line before one waiting on GitHub", (
   );
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | const userId = asked?.userId ?? (mergeCandidates?.length === 1 ? mergeCandidates[0] : undefined); → const userId = mergeCandidates?.length === 1 ? mergeCandidates[0] : undefined;
+// witness: packages/client-runtime/src/zerops/mateLine.ts | const who = next?.move === "merge" ? next.who : undefined; → const who = next?.move === "review" ? next.who : undefined;
 it("ZV296: A quiet mergeable change names the merger HQ records, and a change waiting on checks names GitHub", () => {
   const heron = menuStandingLiterals.rows.find((mate) => mate.projectId === "heron")!;
   expect(mostUrgentStanding([...heron.changes, standing.githubWaitChecks])).toMatchObject({
@@ -123,7 +123,11 @@ it("ZV366: HQ's quiet merger gets Ready to merge and Review while a reader sees 
     authorUserId: "dana",
     mergeCandidates: ["ada"],
   };
-  const readOnly = { ...change, ...standing.mergeableReader };
+  const readOnly = {
+    ...change,
+    ...standing.mergeableReader,
+    next: { who: ["ada"], move: "merge" },
+  } as const;
   expect(mostUrgentStanding([change])).toEqual({ key: "mergeable", count: 1, asks: false });
   expect(mostUrgentStanding([readOnly])).toMatchObject({ key: "waits-for-person", userId: "ada" });
   expect(mateStandingRows([change], reader)[0]).toMatchObject({

@@ -1,9 +1,9 @@
 import {
   changeLineTone,
+  changeNextWords,
   flowStandingLine,
   type ChangeStandingLine,
   type FlowPullRequest,
-  type NextMove,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 
@@ -11,11 +11,12 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
+  readonly who: string;
   /** Its number as its row says it: "#8" in the box, "Draft #8" or "Change #8" in review. */
   readonly numberLabel: string;
   readonly words: string | undefined;
-  /** In review, who moves next where it is not the reader (`NextMove`), said in place of `words`. */
-  readonly next: NextMove | undefined;
+  /** HQ names the next move in review. */
+  readonly next: string | undefined;
   /** The reader's one press, in the box only: in review the move is someone else's. */
   readonly button: ChangeStandingLine["button"];
   /**
@@ -48,14 +49,15 @@ export function overviewSections(input: {
   readonly reader: Omit<StandingReader, "mateName">;
 }) {
   const read = (input.changes ?? []).flatMap((pull) => {
+    const mate = input.mateOf?.(pull.mateProjectId);
     const reader = {
       ...input.reader,
-      mateName: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
+      mateName: mate?.name ?? "Its Mate",
     };
     const line = flowStandingLine(pull, reader);
     return line === undefined || pull.standing === undefined
       ? []
-      : [{ pull, standing: pull.standing, line }];
+      : [{ pull, standing: pull.standing, line, mate, reader }];
   });
   const waiting: BoardChangeRow[] = [];
   const open: BoardChangeRow[] = [];
@@ -69,18 +71,30 @@ export function overviewSections(input: {
       pull,
       standing: { change, draft },
       line,
+      mate,
+      reader,
     } of read) {
       if (change?.kind === "dropped" || change?.kind === "merged") continue;
       // An Accepted version remains open while HQ withholds its standing during a Rebuild.
       const accepted = change !== null || pull.acceptedVersion !== undefined;
       if (!accepted && draft === null) continue;
       const asks = line.tone === "asks";
+      const author = pull.authorUserId ?? undefined;
+      const who =
+        mate?.automated === true
+          ? mate.name
+          : mate?.mine === true || (author !== undefined && author === reader.userId)
+            ? "You"
+            : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
       const row: BoardChangeRow = {
         pull,
+        who,
         numberLabel: asks ? `#${String(pull.number)}` : line.numberLabel,
         // The row is the task itself: it says where the change stands, not which task it does.
         words: line.namedAsk ?? line.state,
-        next: asks ? undefined : line.next,
+        next: asks
+          ? undefined
+          : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
         stuck: changeLineTone(line) === "attention",
       };

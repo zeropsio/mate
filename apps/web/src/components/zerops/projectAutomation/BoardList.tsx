@@ -564,7 +564,7 @@ function ChangeItem({
         )
       }
       lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}
-      line={changeLine(change, changes.whoOf(pull))}
+      line={changeLine(change)}
       onOpen={
         task === null || pick === undefined
           ? open

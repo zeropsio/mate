@@ -88,7 +88,6 @@ function itemOf(
     by,
     reader: {
       mateName: by.name,
-      ownerName: by.ownerName,
       userId,
       person: (id) => names[id],
       clock: (at) => at,

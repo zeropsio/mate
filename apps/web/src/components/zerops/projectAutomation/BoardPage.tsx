@@ -76,12 +76,11 @@ export function BoardPage({
   };
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
-  const { sections, mateOf, whoOf } = useAppChanges(groupId, detail, board.faceOf);
+  const { sections, mateOf } = useAppChanges(groupId, detail, board.faceOf);
   const changes: BoardChangesView = {
     sections,
     failure: flow?.changesFailure ?? detail.failure?.message,
     mateOf,
-    whoOf,
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),
   };

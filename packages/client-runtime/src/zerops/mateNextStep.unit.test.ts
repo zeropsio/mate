@@ -8,6 +8,7 @@ import {
   standingFixture,
 } from "./__fixtures__/mateStanding.ts";
 import {
+  changeNextWords,
   changeStandingLine,
   changeStandingWords,
   changeWaitsOnViewer,
@@ -32,15 +33,24 @@ const reader = {
   clock: (iso: string) => iso.slice(11, 16),
 };
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | !row.phraseKey.startsWith("accepting-") && → !row.phraseKey.startsWith("merging-") &&
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (who === "mate") return { name: reader.mateName, plural: false }; → if (who === "mate") return undefined;
 it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name", () => {
   const change = { ...standingLiterals.acceptingBuildingReader, repo: "app", authorUserId: "dana" };
+  const colleague = { ...reader, userId: "ada", person: () => "Dana" };
   const row = standingRow(change);
   expect(row?.phraseKey).toBe("accepting-building");
   expect(row?.presses).toEqual([]);
-  expect(
-    changeStandingWords(change, row, { userId: "ada", person: () => "Dana" }).draftFor,
-  ).toBeUndefined();
+  expect(changeNextWords(change, colleague)).toContain(colleague.mateName);
+  expect(changeNextWords(change, colleague)).not.toContain("Dana");
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const on = next?.move === "wait-stage" ? next.on : undefined; → const on = next?.move === "wait-mate" ? next.on : undefined;
+it("ZV+1: The composer strip names the Preview stage holder from HQ's next move", () => {
+  const scenario = composerStandingStates["S-waiting-stage"]!;
+  const change = scenario.changes[0]!;
+  expect(standingFixture(scenario).strip?.facts).toContain(`#${change.next!.on!.number}`);
+  const { next: _missing, ...withoutHolder } = change;
+  expect(standingFixture({ ...scenario, changes: [withoutHolder] }).strip?.facts).toBe("");
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `ready to merge${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `ready to merge${acceptedSuffix}` : accepted + taskWords;
@@ -85,7 +95,7 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
     ["asked merger", { ...author, asked }, "ada", ready, "accepted by rule"],
     [
       "author waiting for a merger",
-      { ...author, asked, asks: false, may: standingLiterals.mergeableAuthorHasAsked.may },
+      { ...author, ...standingLiterals.mergeableAuthorHasAsked, asked },
       "dana",
       "waits for Ada",
       "accepted by rule",
@@ -97,6 +107,7 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
         asks: false,
         may: standingLiterals.mergeableAuthorMayAsk.may,
         mergeCandidates: ["ada"],
+        next: { who: ["ada"], move: "merge" },
       },
       "dana",
       ready,
@@ -180,10 +191,10 @@ it("ZV245: A Draft names the person who can Accept it or who stopped it for each
   const cases = [
     [standingLiterals.ready, "dana", "ready", "Accept puts this version on the Preview."],
     [
-      { ...standingLiterals.ready, asks: false, may: [] },
-      "ada",
+      { ...standingLiterals.ready, asks: false, may: [], next: { who: ["ada"], move: "accept" } },
+      "sam",
       "ready",
-      "Dana's Accept puts this version on the Preview.",
+      "Ada's Accept puts this version on the Preview.",
     ],
     [standingLiterals.readyStopped, "dana", "stopped", "You stopped it."],
     [
@@ -196,6 +207,7 @@ it("ZV245: A Draft names the person who can Accept it or who stopped it for each
   for (const [answer, userId, state, sentence] of cases) {
     const change = { ...answer, authorUserId: "dana" };
     const words = changeStandingWords(change, standingRow(change), {
+      ...reader,
       userId,
       person: (id) => (id === "dana" ? "Dana" : "Ada"),
     });
@@ -216,7 +228,7 @@ it("ZV374: A Draft's words name its Mate as working in its chat, with what Accep
       [{ mateName: "Wren", working: undefined }, undefined],
       [undefined, undefined],
     ] as const) {
-      const person = { userId, person: () => undefined };
+      const person = { ...reader, userId };
       const words = changeStandingWords(change, standingRow(change), person, holder);
       expect(words.chatWorking, userId).toBe(expected);
     }

@@ -1783,7 +1783,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         by,
         reader: {
           mateName: by?.name ?? "Mate",
-          ownerName: owner?.called,
           userId: viewer,
           person,
           clock: (at) => formatShortTimestamp(at, timestampFormat),

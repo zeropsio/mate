@@ -131,6 +131,26 @@ it("RV16: The sheet's body names who can merge a ready draft and whether the Mat
   }
 });
 
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | title: newerWorkTitle(change.next, reader), → title: newerWorkTitle(undefined, reader),
+it("RV+1: An older Preview of newer work addresses the person HQ names as you when they read it", () => {
+  const change = {
+    ...changeNoticeLiterals.accepted,
+    standing: standingLiterals.newerWorkReader.standing,
+    next: { who: ["ada"], move: "review" },
+  } as const satisfies HqChange;
+  const look = changeReviewLook(change, change.acceptedVersion.number);
+  const context = {
+    canViewBase: false,
+    conflictCount: 0,
+    mateName: "Wren",
+    nameOf: (id: string) => (id === "ada" ? "Ada" : "Dana"),
+    now: Date.parse(change.updatedAt),
+    parts: [],
+  };
+  expect(changeSheetVerdict(change, look, { ...context, viewerId: "ada" }).title).toContain("You");
+  expect(changeSheetVerdict(change, look, { ...context, viewerId: "dana" }).title).toContain("Ada");
+});
+
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | told ? `${mateName} was told.` : "" → told ? "" : `${mateName} was told.`
 it("RV22: A conflict sheet names the Mate in its status only after HQ records that the Mate was asked", () => {
   const mateName = "Wren";

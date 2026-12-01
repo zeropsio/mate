@@ -22,7 +22,7 @@ import type {
   TaskSourceWrite,
   TaskWriteAction,
 } from "@t3tools/client-runtime/data";
-import { nextMoveWords, SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
+import { SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
 import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource } from "@t3tools/contracts";
 
@@ -1045,15 +1045,17 @@ export function rowLine(
  * in the attention ink. In review, who moves next in place of where it stands, where HQ's
  * standing says it is someone else's move: "Karlos · Draft #8 · Accepts next".
  */
-export function changeLine(change: BoardChangeRow, who: string): ReadonlyArray<LinePart> {
-  if (change.next !== undefined)
-    return parts(who, change.numberLabel, nextMoveWords(change.next, who));
+export function changeLine(change: BoardChangeRow): ReadonlyArray<LinePart> {
+  const { who } = change;
+  if (change.next !== undefined && !change.stuck)
+    return parts(who, change.numberLabel, change.next);
   const standing = change.words === undefined ? null : capital(change.words);
   return [
     ...parts(who, change.numberLabel),
     ...(standing === null
       ? []
       : [{ text: standing, ...(change.stuck ? { tone: "attention" as const } : {}) }]),
+    ...parts(change.next ?? null),
   ];
 }
 

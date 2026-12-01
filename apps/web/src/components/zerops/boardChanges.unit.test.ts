@@ -34,19 +34,26 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; a ro
     [draft.number, "Review"],
   ]);
   const { inReview } = overviewSections({
-    changes: literals.colleague.map((change) => flowChange(change, "https://hq.example")),
+    changes: literals.colleague.map((change) =>
+      flowChange(
+        change.standing?.draft === null
+          ? change
+          : { ...change, next: { who: ["sam"], move: "accept" } },
+        "https://hq.example",
+      ),
+    ),
     reader: {
       userId: "lee",
-      person: (id) => (id === "dana" ? "Dana" : undefined),
+      person: (id) => (id === "sam" ? "Sam" : id === "dana" ? "Dana" : undefined),
       clock: (at) => at,
     },
   });
-  expect(
-    inReview.map(({ pull, button, next }) => [pull.number, button, next?.who, next !== undefined]),
-  ).toEqual([
-    [change.number, undefined, undefined, true],
-    [draft.number, undefined, "Dana", true],
+  expect(inReview.map(({ pull, button }) => [pull.number, button])).toEqual([
+    [change.number, undefined],
+    [draft.number, undefined],
   ]);
+  expect(inReview[0]?.next).toBeDefined();
+  expect(inReview[1]?.next).toContain("Sam");
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | else if (accepted) open.push(row); → if (accepted) open.push(row);

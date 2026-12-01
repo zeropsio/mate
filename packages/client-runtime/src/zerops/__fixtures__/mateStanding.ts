@@ -100,7 +100,6 @@ export function standingFixture(scenario: Scenario) {
   const rows = mateStandingRows(scenario.changes, {
     mateName,
     userId,
-    ownerName,
     person: (id) => fixturePeople[id],
     clock: (time) => time.slice(11, 16),
     relatedChange: (repo, number) =>
@@ -180,7 +179,11 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
     }),
   ),
   "S-waiting-offline": one("Waiting for its Mate", { ...accepting, ...hq.acceptingOffline }),
-  "S-waiting-stage": one("Waiting for a stage", { ...accepting, ...hq.acceptingStage }),
+  "S-waiting-stage": one("Waiting for a stage", {
+    ...accepting,
+    ...hq.acceptingStage,
+    next: { who: null, move: "wait-stage", on: { repo: "web", number: 4 } },
+  }),
   "S-unavailable": one("A stage did not answer", { ...accepting, ...hq.acceptingUnavailable }),
   "S-failed": one("Preview failed", colours(failedDraftTold, { previewBuild: failedBuild })),
   "S-rule-stopped": one(

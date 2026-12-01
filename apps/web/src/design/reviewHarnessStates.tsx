@@ -331,7 +331,7 @@ type ChangeKitStateEntry = {
   readonly id: `B-${string}` | "G-hint";
   readonly label: string;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
-    Pick<HqChange, "base" | "holds" | "mergeCandidates"> &
+    Pick<HqChange, "base" | "holds" | "mergeCandidates" | "next"> &
     Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
   readonly chatWorking?: true;
@@ -354,14 +354,25 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     answer: { ...B.ready, mergeCandidates: ["u-ada", "u-sam"] },
   },
   { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
-  { id: "B-draft-other", label: "Colleague's draft", answer: readyDraftReader },
+  {
+    id: "B-draft-other",
+    label: "Colleague's draft",
+    answer: { ...readyDraftReader, next: { who: ["u-dana"], move: "accept" } },
+  },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
   {
     id: "B-accepting-other",
     label: "Colleague reads a running Preview build",
     answer: B.acceptingBuildingReader,
   },
-  { id: "B-accepting-stage", label: "Waiting for the Preview stage", answer: B.acceptingStage },
+  {
+    id: "B-accepting-stage",
+    label: "Waiting for the Preview stage",
+    answer: {
+      ...B.acceptingStage,
+      next: { who: null, move: "wait-stage", on: { repo: "web", number: 4 } },
+    },
+  },
   {
     id: "B-accepting-stage-unavailable",
     label: "Preview stage did not answer",
@@ -427,8 +438,22 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     answer: B.rebuildFailedReader,
     cutover: true,
   },
-  { id: "B-newer-work", label: "New work since Accept", answer: B.newerWorkAuthor },
-  { id: "B-newer-work-other", label: "The author has newer work", answer: newerDraftReader },
+  {
+    id: "B-newer-work",
+    label: "New work since Accept",
+    answer: { ...B.newerWorkAuthor, next: { who: ["u-dana"], move: "accept" } },
+  },
+  {
+    id: "B-newer-work-other",
+    label: "The author has newer work",
+    answer: { ...newerDraftReader, next: { who: ["u-dana"], move: "accept" } },
+  },
+  {
+    id: "B-newer-work-version",
+    label: "Accepted version with newer work",
+    answer: { ...B.newerWorkMerger, next: { who: ["u-dana"], move: "review" } },
+  },
+  { id: "B-working", label: "Undescribed Draft", answer: B.working },
   { id: "B-merging", label: "Merging", answer: B.mergingClaimed },
   { id: "B-merged", label: "Merged", answer: B.mergedInMate },
   { id: "B-dropped", label: "Dropped", answer: B.droppedInMate },
@@ -732,7 +757,6 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           frame={workBuildEnded ? "page" : undefined}
           delivery={id === "B-merged" ? { stageBuilding: true, production: "release" } : undefined}
           mateName="Wren"
-          mateOwnerId={mateOwnerId}
           modeHintLink={
             id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
               <InlineButton onClick={noop}>Choose how</InlineButton>

@@ -3,7 +3,6 @@
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
 import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
-import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
@@ -109,14 +108,12 @@ export interface SourceControls {
 /**
  * The application's open changes as the Board draws them, beside its tasks: HQ's standing of each
  * (`sections`: the ones that ask the reader, the rest open), the Mate each is by (`mateOf`, its
- * face), who a row names first (`whoOf`), and the way into a change's review.
+ * face) and the way into a change's review.
  */
 export interface BoardChangesView {
   readonly sections: BoardChangeOverview;
   /** HQ's words where the changes could not be read. */
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
-  /** "You", an automated Mate by its name, else the person whose Mate made it. */
-  readonly whoOf: (pull: FlowPullRequest) => string;
   readonly onOpenChange: OpenLineChange;
 }

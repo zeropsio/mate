@@ -153,9 +153,10 @@ Imports run one way: `components/` → `apps/web/src/zerops` → `packages/clien
 exceptions. Inside the client runtime `data` imports `zerops` and never the reverse:
 `t3code/no-upward-data-import` holds it with no exceptions.
 
-HQ supplies a change's standing, available presses (`may`) and whether it waits on each reader
-(`asks`). One client table maps that answer to a phrase key and tone and keeps the presses in
-HQ's order. Surfaces supply the wording for the key.
+HQ supplies a change's standing, available presses (`may`), next move (`next`) and whether the
+move waits on each reader (`asks`). HQ names the actor and any change holding the Preview stage.
+One client table maps standing to a phrase key and tone and keeps the presses in HQ's order.
+Surfaces supply the wording and resolve the names HQ supplies.
 
 A conversation's code folder is its leased checkout, then its worktree, then its workspace, as
 `conversationCodeFolder` in `packages/client-runtime/src/zerops/gitTab.ts` decides.

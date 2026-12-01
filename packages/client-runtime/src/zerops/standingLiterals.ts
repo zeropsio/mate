@@ -74,9 +74,18 @@ const noticeVersionByRule = { ...noticeVersion, byRule: true } as const;
 
 /** HQ answers shared by the table's cases and the change surfaces' fixtures. */
 export const standingLiterals = {
-  working: draft({ kind: "working" }, ["drop"], false),
-  acceptingBuilding: draft({ kind: "accepting", reason: "building" }, stopAndDrop, false),
-  acceptingBuildingReader: draft({ kind: "accepting", reason: "building" }, [], false),
+  working: {
+    ...draft({ kind: "working" }, ["drop"], false),
+    next: { who: "mate", move: "describe" },
+  },
+  acceptingBuilding: {
+    ...draft({ kind: "accepting", reason: "building" }, stopAndDrop, false),
+    next: { who: "mate", move: "build-preview" },
+  },
+  acceptingBuildingReader: {
+    ...draft({ kind: "accepting", reason: "building" }, [], false),
+    next: { who: "mate", move: "build-preview" },
+  },
   acceptingThenMerges: draft(
     { kind: "accepting", reason: "building", note: "then merges" },
     stopAndDrop,
@@ -170,18 +179,31 @@ export const standingLiterals = {
     standing: { draft: { kind: "working" }, change: { kind: "newer-work" } },
     may: ["drop"],
     asks: false,
+    next: { who: "mate", move: "describe" },
   },
   newerWorkMerger: change({ kind: "newer-work" }, reviewAndDrop, false),
   newerWorkReader: change({ kind: "newer-work" }, review, false),
   mergeableAuthor: change(mergeable, reviewMergeAndDrop, true),
-  mergeableAuthorMayAsk: change(mergeable, ["review", "ask", "drop"], false),
-  mergeableAuthorHasAsked: change(mergeable, ["review", "ask", "take-back", "drop"], false),
-  mergeableAuthorWaitsForSoleMerger: change(mergeable, reviewAndDrop, false),
+  mergeableAuthorMayAsk: {
+    ...change(mergeable, ["review", "ask", "drop"], false),
+    next: { who: "mergers", move: "merge" },
+  },
+  mergeableAuthorHasAsked: {
+    ...change(mergeable, ["review", "ask", "take-back", "drop"], false),
+    next: { who: ["ada"], move: "merge" },
+  },
+  mergeableAuthorWaitsForSoleMerger: {
+    ...change(mergeable, reviewAndDrop, false),
+    next: { who: ["ada"], move: "merge" },
+  },
   mergeableMergerAsked: change(mergeable, reviewMergeAndDrop, true),
   mergeableOtherMerger: change(mergeable, reviewMergeAndDrop, false),
   mergeableSoleMerger: change(mergeable, reviewMergeAndDrop, true),
   mergeableAutomatedMate: change(mergeable, reviewMergeAndDrop, true),
-  mergeableReader: change(mergeable, review, false),
+  mergeableReader: {
+    ...change(mergeable, review, false),
+    next: { who: "mergers", move: "merge" },
+  },
   mergeableMainMoved: change(
     { kind: "mergeable", notes: ["main moved"] },
     ["review", "rebuild", "merge", "drop"],
@@ -227,7 +249,10 @@ export const standingLiterals = {
 /** A failed Draft whose Mate took HQ's notice of that failure. */
 export const failedDraftTold = draft({ kind: "failed", mateTold: true }, acceptAndDrop, true);
 
-export const readyDraftReader = draft({ kind: "ready" }, [], false);
+export const readyDraftReader = {
+  ...draft({ kind: "ready" }, [], false),
+  next: { who: ["dana"], move: "accept" },
+} as const;
 
 export const readyNoteColleagueLiterals = {
   readyFirstVersionColleague: draft(firstVersion, [], false),
@@ -238,6 +263,7 @@ export const newerDraftReader = {
   standing: standingLiterals.newerWorkAuthor.standing,
   may: [],
   asks: false,
+  next: { who: ["dana"], move: "accept" },
 } as const;
 
 export const unknownReadyNoteLiteral = draft(
@@ -250,7 +276,7 @@ export const unknownReadyNoteLiteral = draft(
 export function navigationStandingLiteral(
   number: number,
   title: string,
-  answer: Pick<HqNavigationChange, "standing" | "may" | "asks">,
+  answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
 ): HqNavigationChange {
   return {
     repo: "web",
@@ -1059,7 +1085,7 @@ export const mateWorkLiterals = {
 function overviewChange(
   number: number,
   title: string,
-  answer: Pick<HqChange, "standing" | "may" | "asks">,
+  answer: Pick<HqChange, "standing" | "may" | "asks" | "next">,
   fields: Partial<HqChange> = {},
 ): HqChange {
   return {
@@ -1265,6 +1291,7 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     standing,
     may,
     asks,
+    next,
     asked,
     mergeCandidates,
     acceptedVersion,
@@ -1281,6 +1308,7 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     standing,
     may,
     asks,
+    ...(next === undefined ? {} : { next }),
     ...(asked === undefined ? {} : { asked }),
     ...(mergeCandidates === undefined ? {} : { mergeCandidates }),
     ...(acceptedVersion === undefined ? {} : { acceptedVersion }),

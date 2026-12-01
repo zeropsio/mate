@@ -18,3 +18,4 @@ next: RV25
 - RV22 — A conflict sheet names the Mate in its status only after HQ records that the Mate was asked
 - RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
 - RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
+- RV+1 — An older Preview of newer work addresses the person HQ names as you when they read it

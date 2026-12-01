@@ -1629,15 +1629,6 @@ function BoardChangesFixture({
     sections,
     failure: failed ? "Could not read changes" : undefined,
     mateOf,
-    whoOf: (pull: FlowPullRequest) => {
-      const mate = mateOf(pull.mateProjectId);
-      if (mate?.mine === true) return "You";
-      return (
-        (pull.authorUserId == null ? undefined : person(pull.authorUserId)) ??
-        mate?.name ??
-        "Its Mate"
-      );
-    },
     onOpenChange: boardNoop,
   };
   const trail = usePageTrail({ project: state.project ?? standingProject, here: "Board" });
