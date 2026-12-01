@@ -175,6 +175,8 @@ const inlineButtonVariants = cva(
         muted: "text-muted-foreground hover:text-foreground",
         /** A name that opens what it names (a file, a release, a run): the text's own ink. */
         plain: "text-foreground",
+        /** An address that opens in a new tab, in a list of them: regular weight, the secondary ink. */
+        address: "font-normal text-secondary-label hover:text-foreground",
         destructive: "text-destructive/80 hover:text-destructive",
         /** Opens a menu from inside a sentence; the dotted underline marks it as a choice. */
         picker:

@@ -25,7 +25,7 @@ import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { PageHeader } from "../../ui/page-header";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
-import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
+import { ComingMateFace, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
   mateChangeForReview,
   placeLines,
@@ -386,7 +386,6 @@ function AddMateMenu({
         {addMate === undefined ? null : (
           <MenuItem
             aria-describedby={`${whyId}-chat`}
-            className="items-start px-2.5 py-2"
             disabled={addMate.why !== null}
             onClick={addMate.onAdd}
           >
@@ -400,7 +399,6 @@ function AddMateMenu({
         {onAddAutomated === undefined ? null : (
           <MenuItem
             aria-describedby={`${whyId}-automated`}
-            className="items-start px-2.5 py-2"
             data-zerops-surface="add-automated-mate"
             onClick={onAddAutomated}
           >

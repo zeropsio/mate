@@ -7,7 +7,8 @@ import { ArrowUpRightIcon, ChevronRightIcon, CircleAlertIcon, Settings2Icon } fr
 import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
+import { LogoTile } from "~/components/ui/logo-tile";
 import { RealName } from "~/components/ui/real-name";
 import { Spinner } from "~/components/ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -61,14 +62,7 @@ export function PlaceRow({
       data-zerops-place-row=""
     >
       <div className={cn("flex w-45 shrink-0 items-center gap-3", top && "h-8")}>
-        {lead ?? (
-          <span
-            aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-control bg-foreground/5 text-foreground [&_svg]:size-4"
-          >
-            {icon}
-          </span>
-        )}
+        {lead ?? <LogoTile aria-hidden="true">{icon}</LogoTile>}
         <span className="flex min-w-0 items-baseline gap-1">
           {opens ? (
             <Link
@@ -113,20 +107,11 @@ export function PlaceRow({
 }
 
 /** A state beside a name: a dot and its words, a spinner while it is under way, a red pill down. */
-export function StatusView({
-  className,
-  status,
-}: {
-  readonly className?: string;
-  readonly status: PublishStatus;
-}) {
+export function StatusView({ status }: { readonly status: PublishStatus }) {
   if (status.alert === true)
     return (
       <span
-        className={cn(
-          "inline-flex h-5.5 items-center gap-1 rounded-full bg-status-failed-surface ps-1.5 pe-2 text-line text-status-failed-text",
-          className,
-        )}
+        className="inline-flex h-5.5 items-center gap-1 rounded-full bg-status-failed-surface ps-1.5 pe-2 text-line text-status-failed-text"
         data-zerops-place-status="alert"
       >
         <CircleAlertIcon aria-hidden="true" className="size-4" />
@@ -135,56 +120,41 @@ export function StatusView({
     );
   if (status.busy === true)
     return (
-      <span
-        className={cn(
-          "inline-flex min-w-0 items-center gap-1.5 text-line text-foreground",
-          className,
-        )}
-      >
-        <Spinner className="size-3 text-status-busy" />
+      <span className="inline-flex min-w-0 items-center gap-1.5 text-line text-foreground">
+        <Spinner size="xs" />
         <span className="truncate">{status.text}</span>
       </span>
     );
   return (
-    <Badge
+    // The dot form takes the size and ink of the words around it.
+    <span
       className={cn(
-        "min-w-0 text-line",
+        "inline-flex min-w-0 text-line",
         status.tone === "neutral" ? "text-muted-foreground" : "text-foreground",
-        className,
       )}
-      data-zerops-place-status={status.tone}
-      dot
-      tone={status.tone}
     >
-      <span className="truncate">{status.text}</span>
-    </Badge>
+      <Badge data-zerops-place-status={status.tone} dot tone={status.tone}>
+        <span className="truncate">{status.text}</span>
+      </Badge>
+    </span>
   );
 }
 
-/** One address: its host, opening in a new tab (↗). */
-export function AddressLink({
-  className,
-  url,
-}: {
-  readonly className?: string;
-  readonly url: string;
-}) {
+/** One address: its host in the secondary ink, opening in a new tab (↗). */
+export function AddressLink({ url }: { readonly url: string }) {
   const host = hostOf(url);
   return (
-    <a
-      aria-label={`Open ${host}`}
-      className={cn(
-        "relative z-10 inline-flex max-w-full min-w-0 items-center gap-0.5 rounded-mark text-line text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        className,
-      )}
-      data-zerops-place-address=""
-      href={url}
-      rel="noreferrer"
-      target="_blank"
-    >
-      <span className="truncate">{host}</span>
-      <ArrowUpRightIcon aria-hidden="true" className="size-3 shrink-0" />
-    </a>
+    <span className="relative z-10 inline-flex max-w-full min-w-0 text-line">
+      <InlineButton
+        aria-label={`Open ${host}`}
+        data-zerops-place-address=""
+        render={<a href={url} rel="noreferrer" target="_blank" />}
+        tone="address"
+      >
+        <span className="truncate">{host}</span>
+        <ArrowUpRightIcon aria-hidden="true" />
+      </InlineButton>
+    </span>
   );
 }
 

@@ -42,7 +42,7 @@ import { hostOf, placeLineAddress } from "../system/PlaceLine.logic";
 import { environmentTitle } from "../place/place.logic";
 import { StopLine } from "../ZeropsGroupDetail";
 import { BranchPreviews } from "./BranchPreviews";
-import { AddressLink, ManageAddresses, PlaceRow, StatusView, useManageAddresses } from "./PlaceRow";
+import { AddressLink, ManageAddresses, PlaceRow, useManageAddresses } from "./PlaceRow";
 import {
   ALREADY_LIVE_ELSEWHERE,
   OutsideProductionForm,
@@ -399,7 +399,7 @@ function PlaceCard({ place, children }: { readonly place: string; readonly child
 
 /** Quiet words in a row's address column: "No address yet". */
 function Quiet({ children }: { readonly children: ReactNode }) {
-  return <span className="text-line text-muted-foreground">{children}</span>;
+  return <Text variant="remark">{children}</Text>;
 }
 
 /** A note a place's card says under it, outside the card. */
@@ -512,20 +512,18 @@ function AddressesMenu({
           {manage === undefined ? null : (
             <>
               <Separator className="my-1" />
-              <button
-                className="flex h-8 items-center gap-2 rounded-control px-2 text-start text-body text-foreground outline-none hover:bg-item-hover focus-visible:bg-item-hover"
+              <Button
+                className="justify-start"
                 onClick={() => {
                   setOpen(false);
                   manage();
                 }}
-                type="button"
+                size="sm"
+                variant="ghost"
               >
-                <SlidersHorizontalIcon
-                  aria-hidden="true"
-                  className="size-3.5 text-muted-foreground"
-                />
+                <SlidersHorizontalIcon aria-hidden="true" />
                 Manage addresses
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -539,17 +537,16 @@ function AddressItem({ address }: { readonly address: GroupFlowAddress }) {
   const host = hostOf(address.url);
   return (
     <div className="group/address relative flex h-8.5 items-center rounded-control hover:bg-item-hover has-focus-visible:bg-item-hover">
-      <a
+      <Button
         className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch px-2 pe-16 outline-none"
-        href={address.url}
-        rel="noreferrer"
-        target="_blank"
+        render={<a href={address.url} rel="noreferrer" target="_blank" />}
+        variant="bare"
       >
         <span className="w-10 shrink-0 truncate font-mono text-caption font-medium text-muted-foreground">
           <RealName>{address.service}</RealName>
         </span>
         <span className="min-w-0 truncate text-body text-foreground">{host}</span>
-      </a>
+      </Button>
       <span className="pointer-events-none absolute end-2 flex items-center gap-1.5">
         <span className="pointer-events-auto opacity-0 transition-opacity group-hover/address:opacity-100 group-has-focus-visible/address:opacity-100 pointer-coarse:opacity-100">
           <CopyButton label={host} value={address.url} />
@@ -620,7 +617,7 @@ function ProductionBoxView({
       return (
         <BoxFrame tone="default">
           <span className="flex min-w-0 items-center gap-3">
-            <Spinner className="size-6 shrink-0 text-primary" />
+            <Spinner size="lg" />
             <span className="grid gap-0.5">
               <span className="font-medium text-foreground">{box.title}</span>
               <Text variant="meta">{box.detail}</Text>
@@ -672,18 +669,18 @@ function BoxFrame({
 }) {
   return (
     <div className="px-3 pb-3">
-      <div
-        className={cn(
-          "flex min-h-14 rounded-control text-body",
-          stacked
-            ? "flex-col items-start gap-3 p-4"
-            : "flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 ps-4 pe-3",
-          tone === "failed" ? "bg-status-failed-surface" : "bg-primary/6",
-        )}
-        data-zerops-place-box={tone}
-      >
-        {children}
-      </div>
+      <Card data-zerops-place-box={tone} tone={tone} variant="wash">
+        <div
+          className={cn(
+            "flex min-h-14 text-body",
+            stacked
+              ? "flex-col items-start gap-3 p-4"
+              : "flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 ps-4 pe-3",
+          )}
+        >
+          {children}
+        </div>
+      </Card>
     </div>
   );
 }

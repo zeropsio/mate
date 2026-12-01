@@ -775,7 +775,6 @@ function harnessChanges(groupId: string, flow: GroupFlow) {
 /** What the page reads beyond the overview's group, from fixtures, for the project it opened. */
 function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
   const line = LINE_INPUTS[groupId];
-  const input = harnessInput(groupId);
   const released = groupId === "acme-store" || groupId === "tea";
   const production = "stop" in flow.production ? flow.production.stop : undefined;
   const environments = [

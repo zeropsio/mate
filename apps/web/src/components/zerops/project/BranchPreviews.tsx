@@ -9,6 +9,9 @@ import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { List } from "~/components/ui/list";
+import { LogoTile } from "~/components/ui/logo-tile";
+import { Text } from "~/components/ui/text";
 import { RealName } from "~/components/ui/real-name";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
@@ -63,13 +66,12 @@ function Previews({
   return (
     <Card className="overflow-hidden" data-zerops-surface="project-branch-previews">
       <div className="flex min-h-14 items-center gap-3 p-3">
-        <span
-          aria-hidden="true"
-          className="grid size-8 shrink-0 place-items-center rounded-control bg-foreground/5 text-foreground"
-        >
-          <GitBranchIcon className="size-4" />
-        </span>
-        <span className="flex-1 text-body font-medium text-foreground">Previews</span>
+        <LogoTile>
+          <GitBranchIcon />
+        </LogoTile>
+        <Text className="flex-1" variant="heading">
+          Previews
+        </Text>
         {colleagues ? (
           <ToggleGroup
             aria-label="Whose previews"
@@ -90,7 +92,7 @@ function Previews({
           None of your Mates has a preview yet.
         </p>
       ) : (
-        <div className="divide-y">
+        <List>
           {listed.map((mate) => (
             <MatePreviews
               groupId={groupId}
@@ -99,7 +101,7 @@ function Previews({
               section={sectionOf(mate.candidate.project.id)}
             />
           ))}
-        </div>
+        </List>
       )}
     </Card>
   );
@@ -147,13 +149,13 @@ function MatePreviews({
               {lines.map((line) => (
                 // Each line as tall as the row's first, so several grow down from the top.
                 <span className="group/line flex h-8 min-w-0 items-center gap-2" key={line.key}>
-                  <span className="shrink-0 text-line text-muted-foreground">
+                  <Text className="shrink-0" variant="remark">
                     <RealName>{line.label}</RealName>
-                  </span>
+                  </Text>
                   {line.url === undefined ? (
-                    <span className="truncate text-line text-muted-foreground" title={line.why}>
+                    <Text truncate variant="remark">
                       {line.why?.replace(/\.$/u, "")}
-                    </span>
+                    </Text>
                   ) : (
                     <PreviewAddress url={line.url} />
                   )}
@@ -166,7 +168,7 @@ function MatePreviews({
                           {line.status.text}
                         </span>
                       ) : (
-                        <StatusView className="text-line" status={line.status} />
+                        <StatusView status={line.status} />
                       )}
                     </span>
                   )}
@@ -264,23 +266,26 @@ function serviceStatus(service: SitesService): PublishStatus | undefined {
  */
 function PreviewAddress({ url }: { readonly url: string }) {
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "address" });
+  // What shows only on hover stands in a wrapper of its own: the link and the button keep their looks.
+  const onHover =
+    "opacity-0 transition-opacity group-hover/line:opacity-100 group-focus-within/line:opacity-100 pointer-coarse:opacity-100";
   return (
     <span className="flex min-w-0 items-center gap-0.5">
-      <AddressLink
-        className="text-line text-secondary-label [&>svg]:opacity-0 [&>svg]:transition-opacity group-hover/line:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 pointer-coarse:[&>svg]:opacity-100"
-        url={url}
-      />
-      <Button
-        aria-label="Copy address"
-        className="relative z-10 size-5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/line:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3"
-        onClick={() => {
-          copyToClipboard(url, undefined);
-        }}
-        size="icon-xs"
-        variant="ghost-muted"
-      >
-        {isCopied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
-      </Button>
+      <span className="flex min-w-0 [&_svg]:opacity-0 [&_svg]:transition-opacity group-hover/line:[&_svg]:opacity-100 group-focus-within/line:[&_svg]:opacity-100 pointer-coarse:[&_svg]:opacity-100">
+        <AddressLink url={url} />
+      </span>
+      <span className={`relative z-10 flex shrink-0 ${onHover}`}>
+        <Button
+          aria-label="Copy address"
+          onClick={() => {
+            copyToClipboard(url, undefined);
+          }}
+          size="icon-xs"
+          variant="ghost-muted"
+        >
+          {isCopied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+        </Button>
+      </span>
     </span>
   );
 }

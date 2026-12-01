@@ -18,6 +18,7 @@ import type { ReactNode } from "react";
 import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
 
 import { Button } from "../../ui/button";
+import { Separator } from "../../ui/separator";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateSites, PlaceSites } from "../SidebarProjectSites";
 import type { MateSitesDoor, PlaceSitesDoor } from "./placeDoors.logic";
@@ -127,7 +128,7 @@ export function PlaceDoors({
     <span className={BOX[look]} data-zerops-place-doors="">
       {sitesDoor}
       {look === "card" && sitesDoor !== null && vaultDoor !== null ? (
-        <span aria-hidden="true" className="w-px shrink-0 bg-border" />
+        <Separator orientation="vertical" />
       ) : null}
       {vaultDoor}
     </span>

@@ -428,14 +428,10 @@ export function ProjectSites(
 }
 
 /**
- * The popover's content, drawn only while it is open — so its first draw is the moment it opened:
- * the title, the filter where there are many addresses, then the sections in their own scroll.
- */
-/**
  * The Sites sections of a project as one moment reads them (`sitesRows`): its places' addresses, and
  * each Mate's parts — its Drafts and its Preview — with the reads they need (HQ's changes, the
- * Mates' leases, their running versions). The Sites panel lists them; the project page's Branch
- * previews draws the Mates' rows.
+ * Mates' leases, their running versions). The Sites panel lists them; the project page's Previews
+ * draws the Mates' rows.
  */
 export function useSitesSections({
   groupId,
@@ -518,9 +514,13 @@ export function useSitesSections({
     },
     [],
   );
-  return { sections, preview, services, bindRoutes };
+  return { sections, bindRoutes };
 }
 
+/**
+ * The popover's content, drawn only while it is open — so its first draw is the moment it opened:
+ * the title, the filter where there are many addresses, then the sections in their own scroll.
+ */
 export function SitesPanel({
   production,
   stages,
@@ -573,7 +573,7 @@ export function SitesPanel({
         };
   const runCommands = useRunVersionCommands();
   const openReview = useOpenReview();
-  const { sections, preview, services, bindRoutes } = useSitesSections({
+  const { sections, bindRoutes } = useSitesSections({
     groupId,
     production,
     stages,
