@@ -351,16 +351,23 @@ it("MN193: Sites names the change running on a work Preview for its author and a
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | part.appVersionId === activeVersionId → part.appVersionId !== activeVersionId
 it("MN194: An unpassed Preview can show only the failure recorded for the active deploy of that part; breaks: the Preview shows a failure recorded for another deploy of that part", () => {
-  const part = L.unpassed.change.previewBuild.parts[0]!;
+  const { change } = L.unpassed;
+  const part = { ...change.previewBuild.parts[0]!, reason: "The address returned HTTP 503" };
+  const failed = {
+    ...L.unpassed,
+    change: { ...change, previewBuild: { ...change.previewBuild, parts: [part] } },
+  };
   const withVersion = (id: string) => ({
     activeVersions: new Map([[part.part, { id }]]),
   });
-  const matched = rows(L.unpassed, withVersion(part.appVersionId)).preview;
+  const matched = rows(failed, withVersion(part.appVersionId)).preview;
   expect(matched?.standing).toEqual({ kind: "unpassed", failed: true, at: part.probe.at });
-  expect(matched?.progress?.steps.filter(({ state }) => state === "failed")).toEqual([
-    { part: part.part, phase: part.phase, state: "failed" },
-  ]);
-  const unmatched = rows(L.unpassed, withVersion("other-active-deploy")).preview;
+  expect(matched?.progress?.state).toMatchObject({
+    kind: "failed",
+    step: { part: part.part, phase: part.phase },
+    reason: part.reason,
+  });
+  const unmatched = rows(failed, withVersion("other-active-deploy")).preview;
   expect(unmatched?.standing).toEqual({ kind: "unpassed" });
   expect(unmatched?.progress).toBeUndefined();
   const stopped = rows(
@@ -374,7 +381,7 @@ it("MN194: An unpassed Preview can show only the failure recorded for the active
     withVersion("other-active-deploy"),
   ).preview;
   expect(stopped?.standing).toEqual({ kind: "unpassed" });
-  expect(stopped?.progress).toEqual({ state: "stopped", steps: [] });
+  expect(stopped?.progress?.state).toEqual({ kind: "stopped" });
 });
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | return { standing: { kind: preview?.kind ?? "unknown" } }; → return { standing: { kind: preview?.kind === "unknown" ? "birth" : (preview?.kind ?? "birth") } };
@@ -514,25 +521,28 @@ it("MN213: The Preview's version names its change's base and the accepted work e
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | (part) => part.part === preview.part && part.appVersionId === activeVersionId, → (part) => part.part === preview.part,
 it("MN217: A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed", () => {
   const running = rows(L.workBuilding).preview;
-  expect(running?.progress?.state).toBe("building");
-  expect(running?.progress?.steps.slice(0, 2)).toEqual([
-    { part: "web", phase: "build", state: "passed" },
-    { part: "web", phase: "deploy", state: "started" },
-  ]);
+  expect(running?.progress).toMatchObject({
+    title: L.workBuilding.change.title,
+    state: {
+      kind: "building",
+      step: { part: "web", phase: "deploy" },
+      progress: { number: 2, total: 3 },
+    },
+  });
 
   const { change } = L.workBuilding;
   const queued = rows({
     ...L.workBuilding,
     change: { ...change, previewBuild: { ...change.previewBuild, state: "queued", steps: [] } },
   }).preview;
-  expect(queued?.progress).toEqual({ state: "queued", steps: [] });
+  expect(queued?.progress?.state).toEqual({ kind: "waiting", reason: { kind: "queued" } });
 
   const part = L.workFailed.change.previewBuild.parts[0]!;
   const failed = rows(L.workFailed, {
     activeVersions: new Map([[part.part, { id: part.appVersionId }]]),
   }).preview;
   expect(failed?.standing).toMatchObject({ kind: "unpassed", failed: true });
-  expect(failed?.progress?.state).toBe("failed");
+  expect(failed?.progress?.state.kind).toBe("failed");
   const unrelated = rows(L.workFailed, {
     activeVersions: new Map([[part.part, { id: "another-version" }]]),
   }).preview;

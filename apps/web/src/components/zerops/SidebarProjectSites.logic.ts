@@ -17,16 +17,19 @@
  */
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import {
+  BUILD_PHASE_WORDS,
   buildProgress,
   comingLine,
   displayChangeTitle,
   isPlatformSubdomain,
   placeAddresses,
+  previewStageHolder,
   acceptedVersionOfRun,
   runVersionOffer,
   type AcceptedRunVersion,
+  type BuildState,
+  type BuildWordsInput,
   type RunVersionOffer,
-  type BuildProgressStep,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -53,6 +56,7 @@ import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsLease, ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
 
+import { addressTime } from "./browserSites.logic";
 import {
   chipFace,
   placeTitle,
@@ -262,6 +266,7 @@ export interface SitesLink {
 }
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
+type PreviewProgress = Extract<BuildWordsInput, { place: "preview" }>;
 type ActiveVersion = { readonly id?: string; readonly activationDate?: string | null };
 type SitesPreview = PreviewAtAddress & {
   readonly rebuiltAt?: string;
@@ -299,10 +304,7 @@ export type SitesService = SitesAddress &
         readonly kind: "preview";
         readonly standing: SitesPreview;
         readonly observation: HqPreview | undefined;
-        readonly progress?: {
-          readonly state: PreviewBuild["state"];
-          readonly steps: ReadonlyArray<BuildProgressStep>;
-        };
+        readonly progress?: PreviewProgress;
       }
   );
 
@@ -476,6 +478,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
             )
         : undefined;
     const build = active ?? failedBuild ?? stopped;
+    const progress = build === undefined ? undefined : previewProgress(build, yourApp, mate.name);
     const { otherAddresses, ...entry } = stage;
     add(
       {
@@ -484,14 +487,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
         label: addressRoleTitle.preview,
         observation: observed,
         standing: previewStanding(standing, yourApp, stage.service),
-        ...(build === undefined
-          ? {}
-          : {
-              progress: {
-                state: build.state,
-                steps: build.state === "stopped" ? [] : buildProgress(build.steps),
-              },
-            }),
+        ...(progress === undefined ? {} : { progress }),
       },
       otherAddresses,
     );
@@ -523,6 +519,83 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
     services: [...services.values()],
     links: routes === undefined ? undefined : ownDomainsFirst(others),
   };
+}
+
+function previewProgress(
+  build: PreviewBuild,
+  read: YourAppRead | undefined,
+  mate: string,
+): PreviewProgress | undefined {
+  const ownsBuild = (change: Pick<HqChange, "previewBuild">) =>
+    change.previewBuild?.id === build.id;
+  const change = read?.changes?.find(ownsBuild) ?? read?.history?.find(ownsBuild);
+  if (change === undefined) return undefined;
+  const state = previewProgressState(build, change, mate);
+  if (state === undefined) return undefined;
+  const version = change.acceptedVersion;
+  return {
+    place: "preview",
+    origin: build.origin === "rebuild" ? "rebuild" : "accept",
+    title:
+      build.origin === "rebuild" && version !== undefined && version.number === build.version
+        ? version.title
+        : displayChangeTitle(change),
+    state,
+  };
+}
+
+const previewPhases = Object.keys(BUILD_PHASE_WORDS);
+
+function previewProgressState(
+  build: PreviewBuild,
+  change: Pick<HqChange, "next" | "standing">,
+  mate: string,
+): BuildState | undefined {
+  if (build.state === "queued" || build.state === "building") {
+    if (build.retryAt !== undefined || build.reason === "stage_unavailable") {
+      const at = addressTime(build.retryAt);
+      return {
+        kind: "waiting",
+        reason: { kind: "retry", mate, ...(at === undefined ? {} : { at }) },
+      };
+    }
+    if (build.wait === "offline") return { kind: "waiting", reason: { kind: "offline", mate } };
+    if (build.wait === "stage") {
+      return {
+        kind: "waiting",
+        reason: { kind: "held", change: previewStageHolder(change.next, build.repo) },
+      };
+    }
+    if (build.state === "queued") return { kind: "waiting", reason: { kind: "queued" } };
+    const steps = buildProgress(build.steps);
+    const step = steps.find(({ state }) => state === "started");
+    if (step === undefined) return { kind: "building" };
+    // The count is for the named part. A reused deployment only reports health checks.
+    const phases = steps.every(({ phase }) => phase === "health") ? ["health"] : previewPhases;
+    return {
+      kind: "building",
+      step: { part: step.part, phase: step.phase },
+      progress: { number: phases.indexOf(step.phase) + 1, total: phases.length },
+    };
+  }
+  if (build.state === "failed") {
+    const result = build.parts?.find(({ outcome }) => outcome === "failed");
+    const step = result ?? buildProgress(build.steps).find(({ state }) => state === "failed");
+    const reason = result?.reason ?? build.reason;
+    const draft = change.standing?.draft;
+    return {
+      kind: "failed",
+      ...(step === undefined
+        ? {}
+        : {
+            step: { part: step.part, ...(step.phase === undefined ? {} : { phase: step.phase }) },
+          }),
+      ...(reason === undefined ? {} : { reason }),
+      ...(draft?.kind === "failed" && draft.notice === "taken" ? { told: mate } : {}),
+    };
+  }
+  if (build.state === "stopped") return { kind: "stopped" };
+  return undefined;
 }
 
 function previewStanding(

@@ -22,11 +22,7 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
  *
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
-import {
-  versionRunsOf,
-  type BuildProgressStep,
-  type ZeropsPublicRoute,
-} from "@t3tools/client-runtime/zerops";
+import { buildWords, versionRunsOf, type ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
@@ -84,7 +80,7 @@ import { SectionHeader } from "../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ZeropsMark } from "../ZeropsMark";
 import { mateAddressOpenTarget } from "./MateAddresses.logic";
-import { MateFace, ProcessSteps } from "./primitives";
+import { MateFace } from "./primitives";
 import { useHeadingLine } from "./SidebarHeadingLine";
 import type { HeadingLineInput } from "./SidebarHeadingLine.logic";
 import { MateOwnerMark } from "./MateOwnerMark";
@@ -1525,17 +1521,6 @@ function SitesServices({
   });
 }
 
-const buildPhase = { build: "Build", deploy: "Deploy", health: "Health check" } as const;
-const processState = {
-  started: { state: "running", stateLabel: "Running" },
-  passed: { state: "done", stateLabel: "Done" },
-  failed: { state: "failed", stateLabel: "Failed" },
-  queued: { state: "queued", stateLabel: "Not reached" },
-} as const satisfies Record<
-  BuildProgressStep["state"],
-  Pick<ComponentProps<typeof ProcessSteps>["steps"][number], "state" | "stateLabel">
->;
-
 function SitesPreviewDetails({
   row: { label, standing, progress },
   onEarlierVersions,
@@ -1587,27 +1572,11 @@ function SitesPreviewDetails({
           ) : null}
         </div>
       ) : null}
-      {progress === undefined ? null : progress.steps.length > 0 ? (
-        <ProcessSteps
-          aria-label="Preview build steps"
-          density="compact"
-          steps={progress.steps.map((step) => ({
-            id: `${step.part}:${step.phase}`,
-            label: `${step.part} · ${buildPhase[step.phase]}`,
-            ...processState[step.state],
-          }))}
-        />
-      ) : progress.state === "queued" ||
-        progress.state === "building" ||
-        progress.state === "stopped" ? (
-        <Text render={<p />} variant="meta">
-          {progress.state === "queued"
-            ? "Preview build queued"
-            : progress.state === "stopped"
-              ? "Preview build stopped"
-              : "Building Preview"}
+      {progress === undefined ? null : (
+        <Text render={<p />} variant={progress.state.kind === "failed" ? "error" : "meta"}>
+          {buildWords(progress).line}
         </Text>
-      ) : null}
+      )}
     </div>
   );
 }
