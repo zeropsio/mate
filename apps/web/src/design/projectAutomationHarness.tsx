@@ -25,13 +25,14 @@ import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCa
 import { BarFrame } from "./taskColumnHarness";
 import {
   CrewLine,
+  CrewLineHeld,
   ProjectAutomationView,
   SourceDialog,
   type AutomationControls,
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { PlusIcon } from "lucide-react";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Dialog } from "~/components/ui/dialog";
 import { PageHeader } from "~/components/ui/page-header";
 import type { BoardVerbs, BoardView } from "~/components/zerops/projectAutomation/boardView";
@@ -44,6 +45,7 @@ import { Page } from "~/components/ui/page";
 import {
   boardOf,
   finalLaneLine,
+  NO_CREW_WORDS,
   type BoardContext,
 } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
@@ -968,6 +970,7 @@ const STATES: ReadonlyArray<{
           live: new Map(),
           role: "BASIC_USER",
         })}
+        pool={[]}
         sources={NO_SOURCES}
       />
     ),
@@ -1462,7 +1465,10 @@ function DialogFor({ kind }: { readonly kind: SourceKind }) {
   );
 }
 
-/** The Board's head as its page draws it: its title, New task, and its crew under it. */
+/**
+ * The Board's head as its page draws it: its title, New task, and its crew under it — with none,
+ * the way to the project page's *Add an automated Mate* — its room held while the lanes read.
+ */
 function BoardHead({
   board,
   pool,
@@ -1481,8 +1487,20 @@ function BoardHead({
         </Button>
       }
       line={
-        board === undefined || pool.length === 0 ? undefined : (
-          <CrewLine board={board} onOpenMate={nothing} pool={pool} workingOf={at} />
+        board === undefined ? undefined : board.read.state === "reading" ? (
+          <CrewLineHeld />
+        ) : (
+          <CrewLine
+            add={
+              <InlineButton render={<a href="/group/plant-shop/flow" />}>
+                {NO_CREW_WORDS.add}
+              </InlineButton>
+            }
+            board={board}
+            onOpenMate={nothing}
+            pool={pool}
+            workingOf={at}
+          />
         )
       }
       title="Board"

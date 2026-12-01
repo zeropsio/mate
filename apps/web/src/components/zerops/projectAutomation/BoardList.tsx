@@ -1016,5 +1016,4 @@ export const BOARD_ROW = {
   meta: META,
   seat: SEAT,
   lane: LANE,
-  line: LINE,
 } as const;

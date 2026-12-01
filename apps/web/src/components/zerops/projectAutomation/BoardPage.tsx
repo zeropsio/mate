@@ -1,6 +1,7 @@
 /**
  * An application's Board on its own page, `/group/$groupId/board`: its head — the title, New task,
- * and its crew under it (`CrewLine`) — then the whole Board (`BoardAutomation`), and the task picked (`?task=<id>`, so a task can be linked and survives a
+ * and its crew under it (`CrewLine`), or with none the way to the project page's *Add an automated
+ * Mate* — then the whole Board (`BoardAutomation`), and the task picked (`?task=<id>`, so a task can be linked and survives a
  * reload) open in its panel beside it (`TaskPanel`). The page stands in the project page's column,
  * centred at its width, so its trail and title stay where the project page's were; with room for
  * both (1280 px of content) the panel stands beside the list and the column widens to hold the two,
@@ -10,14 +11,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { MOTION } from "@t3tools/shared/brand";
+import { Link } from "@tanstack/react-router";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
+import { useAddMateDoor } from "~/zerops/addMateDoor";
+import { useAddAutomatedMates } from "~/zerops/newMate";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { cn } from "~/lib/utils";
 
+import { InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { PageHeader } from "../../ui/page-header";
 import { Sheet, SheetPopup } from "../../ui/sheet";
@@ -25,10 +30,11 @@ import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { nextReleaseView, PageTrail, readyOfFlow, usePageTrail } from "../system";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
+import { projectMateOffers } from "../SidebarProjectRow.logic";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
-import { BoardAutomation, CrewLine, useAppBoard } from "./ProjectAutomation";
-import { finalLaneLine, LANES, type BoardRow } from "./taskBoard.logic";
+import { BoardAutomation, CrewLine, CrewLineHeld, useAppBoard } from "./ProjectAutomation";
+import { finalLaneLine, LANES, NO_CREW_WORDS, type BoardRow } from "./taskBoard.logic";
 import { TaskPanel } from "./TaskPanel";
 import { useAppChanges } from "./useAppChanges";
 
@@ -61,7 +67,14 @@ export function BoardPage({
   const trail = usePageTrail({ project: { groupId, name }, here: "Board" });
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
-  const { board, pool, onOpenMate, addMate } = useAppBoard(groupId);
+  const { board, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
+  // Automated Mates are added where the project's Mates are: its page, where the menu offers it.
+  const door = useAddMateDoor();
+  const addAutomated = projectMateOffers({
+    door: door(groupId),
+    automatedMates: true,
+  }).automatedMates;
+  const addAutomatedMates = useAddAutomatedMates();
   // The box offers the next release through the one door every page has (`NextRelease`'s words),
   // while one waits or is on its way.
   const release = useReleaseOffer(groupId, flow);
@@ -103,8 +116,34 @@ export function BoardPage({
         }
         board={view}
         crew={
-          pool.length === 0 ? undefined : (
-            <CrewLine board={view} onOpenMate={onOpenMate} pool={pool} />
+          // Its room is held until the pool and the lanes are read: which Mates are free, or
+          // that there are none, is said once, never taken back.
+          !poolKnown || view.read.state === "reading" ? (
+            <CrewLineHeld />
+          ) : (
+            <CrewLine
+              add={
+                addAutomated ? (
+                  <InlineButton
+                    render={
+                      <Link
+                        params={{ groupId }}
+                        to="/group/$groupId/flow"
+                        onClick={(event) => {
+                          if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey)
+                            addAutomatedMates(groupId);
+                        }}
+                      />
+                    }
+                  >
+                    {NO_CREW_WORDS.add}
+                  </InlineButton>
+                ) : undefined
+              }
+              board={view}
+              onOpenMate={onOpenMate}
+              pool={pool}
+            />
           )
         }
         list={
@@ -113,7 +152,6 @@ export function BoardPage({
             changes={changes}
             groupId={groupId}
             name={name}
-            noPool={pool.length === 0 ? { onAddMate: addMate } : undefined}
             repos={flow?.codeRepos ?? flow?.repos}
           />
         }

@@ -1355,13 +1355,12 @@ export const NO_TASKS_WORDS = {
 } as const;
 
 /**
- * A Board no automated Mate works, said in a group of its own at the page's foot: that none
- * does, what one would do and what happens to a task meanwhile, and the press that adds one.
- * Under the title it read as a slogan over the tasks ("No automated Mate takes these tasks").
+ * A Board no automated Mate works, said in its head where the crew line stands: that its tasks
+ * wait for a person, then the way to the project page's *Add an automated Mate* where the reader
+ * may add one. Automated Mates are the project's: they live with its Mates, never on the Board.
  */
-export const NO_POOL_WORDS = {
-  name: "Automated Mates",
-  none: "None yet. An automated Mate takes tasks from this Board by itself. Until one does, a task waits for someone to take it into their Mate.",
+export const NO_CREW_WORDS = {
+  line: "Tasks wait here until someone takes one into their Mate",
   add: "Add an automated Mate",
 } as const;
 
@@ -1369,8 +1368,8 @@ export const NO_POOL_WORDS = {
  * The Board's crew in one line, under its title: its automated Mates by name, which of them are
  * free to take the next task — none, the ones that are, or all — and the organization's spend this
  * month (`spend`, `spendLine`); a Mate counts as busy while it is on a task, asks the person, or HQ
- * holds it on a change that waits for review (`held`, by project). Without automated Mates the
- * page's head says nothing: its foot does (`NO_POOL_WORDS`).
+ * holds it on a change that waits for review (`held`, by project). Without automated Mates, that
+ * its tasks wait for a person (`NO_CREW_WORDS`).
  */
 export function crewLine(
   pool: ReadonlyArray<{
@@ -1383,7 +1382,7 @@ export function crewLine(
   held: ReadonlySet<string>,
   spend: string | null,
 ): string {
-  if (pool.length === 0) return NO_POOL_WORDS.none;
+  if (pool.length === 0) return NO_CREW_WORDS.line;
   const free = pool.filter(
     ({ projectId, automation }) =>
       !held.has(projectId) && (automation.task === null || automation.task.done === true),

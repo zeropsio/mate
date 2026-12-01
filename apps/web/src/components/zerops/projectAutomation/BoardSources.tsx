@@ -3,7 +3,8 @@
  * source its mark, what it is, and under it where or when and how many of its tasks wait. For an
  * Owner or Admin a row opens its form — its Stop and its Delete live there — and *Add* offers every
  * kind; with none set yet, the group says so and what a source does, over the kinds to pick from,
- * each with its mark.
+ * each with its mark. Drawn once its sources are read (`ProjectAutomationView`): it holds no
+ * room of its own while they are.
  */
 import {
   CalendarClockIcon,
@@ -20,7 +21,6 @@ import { Button } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { Text } from "../../ui/text";
-import { WaitLine } from "../WaitLine";
 import { BOARD_ROW, LaneHeading } from "./BoardList";
 import type { SourceControls } from "./boardView";
 import {
@@ -51,7 +51,6 @@ export function BoardSources({
 }: {
   readonly sources: {
     readonly rows: ReadonlyArray<SourceRow>;
-    readonly reading: boolean;
     /** Some sources are refused to the reader: what is shown is not every source. */
     readonly withheld: boolean;
   };
@@ -60,7 +59,7 @@ export function BoardSources({
   const { rows } = sources;
   const none = rows.length === 0;
   // Nothing to read and nothing the reader could add: the group is not drawn.
-  if (none && !sources.reading && !sources.withheld && admin === undefined) return null;
+  if (none && !sources.withheld && admin === undefined) return null;
   const count = rows.filter((row) => row.kind !== "failed").length;
   return (
     <div
@@ -97,10 +96,6 @@ export function BoardSources({
             <SourceRowView admin={admin} key={row.key} row={row} />
           ))}
         </ul>
-      ) : sources.reading ? (
-        <div className={BOARD_ROW.line}>
-          <WaitLine text="Reading…" />
-        </div>
       ) : admin === undefined ? null : (
         // No source yet: the group says so and what one does, then the kinds to pick from.
         <div className="flex flex-col gap-3 px-3 pt-0.5 pb-2">
