@@ -1,4 +1,7 @@
-/** A review reads attachment bytes from its account projection and owns only detail demand. */
+/**
+ * A picture HQ keeps — a change description's, a task brief's — read from its account projection
+ * as the person; a surface owns only its detail demand.
+ */
 import { useAtomValue } from "@effect/atom-react";
 import {
   hqPicture,
@@ -7,6 +10,7 @@ import {
   type HqPictureKey,
 } from "@t3tools/client-runtime/data";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
+import type { HqPictureLink } from "@t3tools/shared/taskPictures";
 import { Atom } from "effect/reactivity";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
@@ -18,10 +22,13 @@ export type ChangePictureState =
   | { readonly kind: "read"; readonly src: string }
   | { readonly kind: "failed"; readonly reason: string };
 
-/** The projection and demand port a review uses; fixtures supply the same store contract. */
-export interface ChangePictureSource {
+/** The projection and demand port a surface uses; fixtures supply the same store contract. */
+export interface HqPictureSource {
   readonly data: AccountStore["data"];
+  /** A description's picture by its link to the official HQ; `null` for any other link. */
   readonly key: (url: string) => HqPictureKey | null;
+  /** A picture a brief names (`briefPictures`). */
+  readonly keyOf: (link: HqPictureLink) => HqPictureKey;
   readonly demand: (ownerId: string) => () => void;
 }
 
@@ -31,7 +38,7 @@ const INVALID = Atom.make({
   reason: "That picture is not a change's picture at this HQ.",
 } as const);
 
-export function useHqPictureSource(): ChangePictureSource | undefined {
+export function useHqPictureSource(): HqPictureSource | undefined {
   const account = useAccountDataOptional();
   const orgId = account?.orgId ?? null;
   const { address } = configuredHq();
@@ -45,18 +52,36 @@ export function useHqPictureSource(): ChangePictureSource | undefined {
               const link = parseAttachmentUrl(url, address);
               return link === null ? null : { orgId, link };
             },
+            keyOf: (link: HqPictureLink) => ({ orgId, link }),
             demand: (ownerId: string) => account.demandDetail({ family: "hqPicture", ownerId }),
           },
     [account, address, orgId],
   );
 }
 
+/** A description's picture by its link (`HqPictureSource.key`). */
 export function useProjectedHqPicture(
-  source: ChangePictureSource | undefined,
+  source: HqPictureSource | undefined,
   url: string,
   visible = true,
 ): ChangePictureState {
-  const key = source?.key(url) ?? null;
+  return useProjectedPicture(source, source?.key(url) ?? null, visible);
+}
+
+/** A picture a task's brief names. */
+export function useProjectedTaskPicture(
+  source: HqPictureSource | undefined,
+  link: HqPictureLink,
+  visible = true,
+): ChangePictureState {
+  return useProjectedPicture(source, source?.keyOf(link) ?? null, visible);
+}
+
+function useProjectedPicture(
+  source: HqPictureSource | undefined,
+  key: HqPictureKey | null,
+  visible: boolean,
+): ChangePictureState {
   const ownerId = key === null ? null : pictureOwner(key.link);
   const read = useAtomValue(
     source === undefined ? READING : key === null ? INVALID : source.data.project(hqPicture, key),

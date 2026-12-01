@@ -412,7 +412,12 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {/* A task opens its conversation as its card; what is said of it after its Mate took it
           follows as its authors'. Its brief draws no row. */}
       {row.kind === "task-ask" ? (
-        <TaskCardTimelineRow source={row.source} taskId={row.taskId} text={row.text} />
+        <TaskCardTimelineRow
+          images={row.images}
+          source={row.source}
+          taskId={row.taskId}
+          text={row.text}
+        />
       ) : null}
       {row.kind === "task-message" ? (
         <MateTaskMessageRow

@@ -1,4 +1,5 @@
 import { type MateTaskSource } from "@t3tools/contracts";
+import type { ChatImageAttachment } from "~/types";
 import { use } from "react";
 import { PublishedPage } from "./PublishedPage";
 import { ConversationAfterWork } from "./ConversationWorking";
@@ -25,10 +26,12 @@ export function TaskCardTimelineRow({
   source,
   text,
   taskId,
+  images,
 }: {
   source: MateTaskSource;
   text: string;
   taskId: string | null;
+  images: ReadonlyArray<ChatImageAttachment>;
 }) {
   const { threadRef } = use(TimelineRowCtx);
   if (threadRef === null) return null;
@@ -43,6 +46,7 @@ export function TaskCardTimelineRow({
           number: change.number,
         })
       }
+      images={images}
       task={source}
       taskId={taskId}
       text={text}

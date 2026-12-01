@@ -33,7 +33,7 @@ import {
   DialogMediaStep,
 } from "~/components/ui/dialog";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { useProjectedHqPicture, type ChangePictureSource } from "~/zerops/useProjectedHqPicture";
+import { useProjectedHqPicture, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
 import { checkoutPathFor } from "@t3tools/client-runtime/zerops";
 
 import { gitFileLink, useGitLinkProps, type GitRepoAt } from "../gitBrowser/GitBrowserLink";
@@ -78,7 +78,7 @@ export function ReviewDescription({
   /** The organization's official HQ, which keeps the change's pictures. */
   readonly hqAddress: string | undefined;
   /** Where its pictures are read from, as the person. */
-  readonly pictures: ChangePictureSource | undefined;
+  readonly pictures: HqPictureSource | undefined;
   /** Opens the run that made it, where one is known. */
   readonly onOpenRun: (() => void) | undefined;
   readonly fold?: ReviewFoldState | undefined;
@@ -165,7 +165,7 @@ function DescriptionBody({
   readonly text: string;
   readonly code: ChangeCodeAt | undefined;
   readonly hqAddress: string | undefined;
-  readonly pictures: ChangePictureSource | undefined;
+  readonly pictures: HqPictureSource | undefined;
 }) {
   const [view, setView] = useState<PictureView | null>(null);
   const written = useMemo(() => absoluteDescription(text, hqAddress), [hqAddress, text]);
@@ -213,7 +213,7 @@ function ReviewPicture({
 }: {
   readonly picture: MarkdownPicture;
   readonly hqAddress: string | undefined;
-  readonly source: ChangePictureSource | undefined;
+  readonly source: HqPictureSource | undefined;
   readonly onOpen: (view: PictureView) => void;
 }) {
   const where = descriptionPicture(picture.uri, hqAddress);
@@ -250,7 +250,7 @@ function HqPicture({
   /** Its size as the description gives it, where it does. */
   readonly width: string | number | undefined;
   readonly height: string | number | undefined;
-  readonly source: ChangePictureSource | undefined;
+  readonly source: HqPictureSource | undefined;
   readonly onOpen: (view: PictureView) => void;
 }) {
   const { ref, near } = useNearViewport<HTMLSpanElement>();

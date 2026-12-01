@@ -29,6 +29,6 @@ next: SH31
 - SH28 — HQ person facts decode a watcher's entry without replacing it with the old role refusal
 - SH29 — Change standing keeps HQ's notice receipt on either side of a failed Preview
 - SH30 — A pasted address, a change's number or a Mate's name links in prose only where it stands as a word of its own, never inside a path, an address, a host or a longer word, and `www` alone names no address; breaks: `/var/www.` draws a link to `http://www` on `www`
-- SH+1 — A brief's pictures are exactly its markdown images whose target is a task picture's path, in the order it names them, and the words a person reads hold none of their markdown; breaks: a change's picture or a look-alike link is read as the task's, or a person reads the raw markdown
+- SH+1 — A brief's pictures are exactly its markdown images whose target is a task picture's path, in the order it names them, and a person reads each where it stood, never its markdown; breaks: a change's picture or a look-alike link is read as the task's, or a person reads the raw markdown
 - SH+2 — The agent reads each picture of a brief where it stood as its label on a line of its own, numbered by the pictures it is given, and one it is not given as a line saying so; breaks: the agent's words point at the wrong picture, or a missing picture shifts the pictures after it
 - SH+3 — A put's brief writes each picture of the composer's text as its markdown where its label stood, the n-th label with the n-th picture's path; breaks: a picture lands at another's place or under another's path

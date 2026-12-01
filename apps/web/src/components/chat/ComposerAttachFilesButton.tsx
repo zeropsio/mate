@@ -3,13 +3,18 @@ import type { RefObject } from "react";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
-/** The way to attach where nothing is dropped or pasted, as on a phone. */
+/**
+ * The way to attach where nothing is dropped or pasted, as on a phone. `pictures`: only pictures go
+ * (a New task's brief), and the picker offers only them.
+ */
 export function ComposerAttachFilesButton({
   disabled,
+  pictures = false,
   pickerRef,
   onFiles,
 }: {
   readonly disabled: boolean;
+  readonly pictures?: boolean;
   readonly pickerRef: RefObject<HTMLInputElement | null>;
   readonly onFiles: (files: File[]) => void;
 }) {
@@ -22,7 +27,7 @@ export function ComposerAttachFilesButton({
               type="button"
               size="icon-sm"
               variant="ghost"
-              aria-label="Attach files"
+              aria-label={pictures ? "Attach pictures" : "Attach files"}
               data-chat-composer-attach=""
               disabled={disabled}
               // The caret stays where it was in the text, and a phone's composer
@@ -34,12 +39,15 @@ export function ComposerAttachFilesButton({
             </Button>
           }
         />
-        <TooltipPopup side="top">Attach files or pictures</TooltipPopup>
+        <TooltipPopup side="top">
+          {pictures ? "Attach pictures" : "Attach files or pictures"}
+        </TooltipPopup>
       </Tooltip>
       <input
         ref={pickerRef}
         type="file"
         multiple
+        {...(pictures ? { accept: "image/*" } : {})}
         hidden
         tabIndex={-1}
         onChange={(event) => {

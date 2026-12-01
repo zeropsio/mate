@@ -1,14 +1,14 @@
 import { expect, it } from "vite-plus/test";
 
-import { briefForAgent, briefPictures, briefWithPictures, briefWords } from "./taskPictures.ts";
+import { briefForAgent, briefParts, briefPictures, briefWithPictures } from "./taskPictures.ts";
 
 const APP = "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b";
 const FIRST = "9e8d7c6b-5a49-4382-b1a0-f9e8d7c6b5a4";
 const SECOND = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const path = (id: string) => `/api/apps/${APP}/tasks/attachments/${id}`;
 
-// witness: packages/shared/src/taskPictures.ts | const TASK_PICTURE = /!\[[^\]\n]*\]\(\/api\/apps\/([0-9a-f-]{36})\/tasks\/attachments\/([0-9a-f-]{36})\)/gu; → const TASK_PICTURE = /!\[[^\]\n]*\]\(\/api\/apps\/([0-9a-fA-F-]{36})\/tasks\/attachments\/([0-9a-fA-F-]{36})\)/gu;
-it("SH+1: A brief's pictures are exactly its markdown images whose target is a task picture's path, in the order it names them, and the words a person reads hold none of their markdown; breaks: a change's picture or a look-alike link is read as the task's, or a person reads the raw markdown", () => {
+// witness: packages/shared/src/taskPictures.ts | const UUID = "[0-9a-f-]{36}"; → const UUID = "[0-9a-fA-F-]{36}";
+it("SH+1: A brief's pictures are exactly its markdown images whose target is a task picture's path, in the order it names them, and a person reads each where it stood, never its markdown; breaks: a change's picture or a look-alike link is read as the task's, or a person reads the raw markdown", () => {
   const brief = [
     "The header is off:",
     `![Picture 1](${path(FIRST)})`,
@@ -21,15 +21,26 @@ it("SH+1: A brief's pictures are exactly its markdown images whose target is a t
     { appId: APP, id: FIRST, path: path(FIRST) },
     { appId: APP, id: SECOND, path: path(SECOND) },
   ]);
-  expect(briefWords(brief)).toBe(
-    [
-      "The header is off:",
-      "See also next to it.",
-      `![shot](/api/apps/${APP}/changes/code/4/attachments/${FIRST})`,
-      `![Upper](/api/apps/${APP.toUpperCase()}/tasks/attachments/${FIRST.toUpperCase()})`,
-      `[Picture 1](${path(FIRST)})`,
-    ].join("\n"),
-  );
+  const first = { n: 1, picture: { appId: APP, id: FIRST, path: path(FIRST) } };
+  const second = { n: 2, picture: { appId: APP, id: SECOND, path: path(SECOND) } };
+  expect(briefParts(brief)).toEqual([
+    { kind: "words", text: "The header is off:" },
+    { kind: "pictures", pictures: [first] },
+    { kind: "words", text: "See also" },
+    { kind: "pictures", pictures: [second] },
+    {
+      kind: "words",
+      text: [
+        " next to it.",
+        `![shot](/api/apps/${APP}/changes/code/4/attachments/${FIRST})`,
+        `![Upper](/api/apps/${APP.toUpperCase()}/tasks/attachments/${FIRST.toUpperCase()})`,
+        `[Picture 1](${path(FIRST)})`,
+      ].join("\n"),
+    },
+  ]);
+  expect(briefParts(`![a](${path(FIRST)})\n\n![b](${path(SECOND)})`)).toEqual([
+    { kind: "pictures", pictures: [first, second] },
+  ]);
 });
 
 // witness: packages/shared/src/taskPictures.ts | return pictureLabel(given); → return pictureLabel(index + 1);

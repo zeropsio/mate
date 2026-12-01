@@ -1,0 +1,219 @@
+/**
+ * A task brief's pictures where they stood in its words: a row of thumbnails 80 px tall on the
+ * control's corner,
+ * as the composer shows a picture, each numbered as the brief names it and opening the viewer the
+ * conversation opens a message's pictures in, the brief's others beside it. Each holds its box
+ * from the first paint, so nothing moves when its bytes arrive; one that cannot be read stays that
+ * box with a quiet line saying so.
+ *
+ * Read from HQ as the person where the brief names them (`HqBriefPictures`), or from the Mate's
+ * own store where its conversation carries them (`AttachedBriefPictures`).
+ */
+import type { EnvironmentId } from "@t3tools/contracts";
+import type { TaskPicture } from "@t3tools/shared/taskPictures";
+import { useMemo, useState, type ReactNode } from "react";
+
+import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
+import { useAssetUrlStates } from "~/assets/assetUrls";
+import { useNearViewport } from "~/hooks/useNearViewport";
+import { selectMessageImageResources } from "~/session-logic";
+import type { ChatImageAttachment } from "~/types";
+import { useHqPictureSource, useProjectedTaskPicture } from "~/zerops/useProjectedHqPicture";
+
+import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
+import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
+import { Button } from "../ui/button";
+import { PictureFrame } from "../ui/picture-frame";
+import { StepNumber } from "../ui/step-number";
+
+/** Where a thumbnail stands: read, still read, or not to be read. */
+type Thumbnail =
+  | { readonly kind: "reading" }
+  | { readonly kind: "read"; readonly src: string }
+  | { readonly kind: "failed" };
+
+/** One box for every thumbnail, whatever its shape: it holds before the picture's size is known. */
+const BOX = "h-20 w-32";
+
+function BriefThumbnail({
+  n,
+  thumbnail,
+  onOpen,
+}: {
+  readonly n: number;
+  readonly thumbnail: Thumbnail;
+  readonly onOpen: (press: HTMLElement) => void;
+}) {
+  const frame =
+    thumbnail.kind === "read" ? (
+      <Button
+        aria-label={`Open picture ${String(n)}`}
+        className="block cursor-zoom-in"
+        onClick={(event) => onOpen(event.currentTarget)}
+        variant="bare"
+      >
+        <PictureFrame className={BOX} size="control">
+          <AssetImage
+            alt={`Picture ${String(n)}`}
+            className="block size-full object-cover object-top"
+            data-brief-picture=""
+            decoding="async"
+            draggable={false}
+            src={thumbnail.src}
+          />
+        </PictureFrame>
+      </Button>
+    ) : thumbnail.kind === "failed" ? (
+      <PictureFrame className={BOX} size="control">
+        <ImageUnavailable className="size-full" reason="Can’t be shown" />
+      </PictureFrame>
+    ) : (
+      <PictureFrame
+        aria-label={`Picture ${String(n)}`}
+        className={BOX}
+        role="img"
+        size="control"
+        waiting
+      />
+    );
+  return (
+    <figure className="relative m-0 flex-none">
+      {frame}
+      <StepNumber
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1.5 left-1.5"
+        n={n}
+        size="sm"
+        state="current"
+      />
+    </figure>
+  );
+}
+
+/**
+ * The row, and the viewer over everything while a picture of it is open: every picture of the
+ * row read so far beside it, in the row's order.
+ */
+function Strip({
+  children,
+}: {
+  readonly children: (open: (press: HTMLElement) => void) => ReactNode;
+}) {
+  const [opened, setOpened] = useState<ExpandedImagePreview | null>(null);
+  const open = (press: HTMLElement) => {
+    const pressed = press.querySelector("img[data-brief-picture]");
+    const brief = press.closest("[data-task-brief]") ?? press.closest("[data-brief-pictures]");
+    const read = [...(brief?.querySelectorAll<HTMLImageElement>("img[data-brief-picture]") ?? [])];
+    const index = pressed === null ? -1 : read.indexOf(pressed as HTMLImageElement);
+    if (index < 0) return;
+    setOpened({ images: read.map((image) => ({ src: image.src, name: image.alt })), index });
+  };
+  return (
+    <>
+      <div className="flex flex-wrap items-start gap-2" data-brief-pictures="">
+        {children(open)}
+      </div>
+      {opened === null ? null : (
+        <ExpandedImageDialog onClose={() => setOpened(null)} preview={opened} />
+      )}
+    </>
+  );
+}
+
+/** A picture the brief names, read from HQ as the person once it nears the screen. */
+function HqBriefPicture({
+  picture,
+  n,
+  onOpen,
+}: {
+  readonly picture: TaskPicture;
+  readonly n: number;
+  readonly onOpen: (press: HTMLElement) => void;
+}) {
+  const source = useHqPictureSource();
+  const { ref, near } = useNearViewport<HTMLDivElement>();
+  const state = useProjectedTaskPicture(source, picture, near);
+  return (
+    <div ref={ref}>
+      <BriefThumbnail
+        n={n}
+        onOpen={onOpen}
+        thumbnail={
+          state.kind === "read"
+            ? { kind: "read", src: state.src }
+            : state.kind === "failed"
+              ? { kind: "failed" }
+              : { kind: "reading" }
+        }
+      />
+    </div>
+  );
+}
+
+/** Pictures that stand together in a brief, read from HQ (`taskBriefShown`'s `hq`). */
+export function HqBriefPictures({
+  pictures,
+}: {
+  readonly pictures: ReadonlyArray<{ readonly n: number; readonly hq: TaskPicture | null }>;
+}) {
+  return (
+    <Strip>
+      {(open) =>
+        pictures.map(({ n, hq }) =>
+          hq === null ? null : <HqBriefPicture key={n} n={n} onOpen={open} picture={hq} />,
+        )
+      }
+    </Strip>
+  );
+}
+
+/**
+ * Pictures that stand together in a brief its Mate's conversation carries, from the Mate's own
+ * store: picture n is the message's n-th.
+ */
+export function AttachedBriefPictures({
+  environmentId,
+  images,
+  pictures,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly images: ReadonlyArray<ChatImageAttachment>;
+  readonly pictures: ReadonlyArray<{ readonly n: number }>;
+}) {
+  const shown = useMemo(
+    () =>
+      pictures.flatMap(({ n }) =>
+        images[n - 1] === undefined ? [] : [{ n, image: images[n - 1]! }],
+      ),
+    [images, pictures],
+  );
+  const resources = useMemo(
+    () => selectMessageImageResources(shown.map(({ image }) => image)),
+    [shown],
+  );
+  const states = useAssetUrlStates(environmentId, resources);
+  return (
+    <Strip>
+      {(open) =>
+        shown.map(({ n, image }) => {
+          const at = resources.findIndex((resource) => resource.attachmentId === image.id);
+          const state = at < 0 ? undefined : states[at];
+          return (
+            <BriefThumbnail
+              key={image.id}
+              n={n}
+              onOpen={open}
+              thumbnail={
+                state?._tag === "Success"
+                  ? { kind: "read", src: state.url }
+                  : state?._tag === "Failure"
+                    ? { kind: "failed" }
+                    : { kind: "reading" }
+              }
+            />
+          );
+        })
+      }
+    </Strip>
+  );
+}

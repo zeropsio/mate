@@ -6,8 +6,10 @@
  *
  * The draft lives while the Board is drawn and nowhere else: each draft has its own id, the card
  * its put is recorded and sent under (`boardPutRequestId`), so a second press or a Try again after
- * a lost answer is the same put and HQ makes one task. Esc or a press beside the dialog closes it
- * and keeps the draft for the next New task; Cancel drops it. The dialog stays open while HQ is
+ * a lost answer is the same put and HQ makes one task. Its pictures wait in the composer's draft
+ * store under that id (`useBriefPictures`), kept first at the put, each named in the brief where
+ * it stands. Esc or a press beside the dialog closes it and keeps the draft, pictures too, for the
+ * next New task; Cancel drops it. The dialog stays open while HQ is
  * asked and until the Board read after HQ's answer holds the task (`appTaskPut` done): then it
  * closes, and the task stands in Queued from HQ's own answer, never drawn ahead of it. HQ's refusal
  * is said in place, the draft kept to send again; where HQ's answer was lost, the draft is kept as
@@ -16,9 +18,12 @@
 import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { DraftId, useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
+import { picturesBlockReason } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
+import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";
 import { useBoardOffers } from "~/zerops/useBoardTasks";
 import { useAppTaskPut, useBoardTaskWrites } from "~/zerops/useTaskSourceSettings";
 
@@ -27,8 +32,9 @@ import { Dialog, DialogFooter, DialogPanel, DialogPopup } from "../../ui/dialog"
 import { Failure } from "../../ui/failure";
 import { Text } from "../../ui/text";
 import { workingWords } from "../../settings/taskSourcesSettings.logic";
+import { ComposerAttachFilesButton } from "../../chat/ComposerAttachFilesButton";
 import { PUT_ON_BOARD } from "../board/BoardAskCard";
-import { BoardTaskFields, briefOverBy } from "../board/BoardTaskFields";
+import { BoardTaskFields, useBriefPictures } from "../board/BoardTaskFields";
 
 interface Draft {
   /** The card its put is recorded and sent under: one per draft. */
@@ -38,6 +44,13 @@ interface Draft {
 }
 
 const freshDraft = (): Draft => ({ id: randomUUID(), title: "", brief: "" });
+
+/** Where a draft's pictures wait in the composer's draft store: under the draft's own id. */
+export const draftPictures = (id: string): DraftId => DraftId.make(`board-task:${id}`);
+
+/** A draft's pictures let go. */
+const dropPictures = (id: string) =>
+  useComposerDraftStore.getState().clearComposerContent(draftPictures(id));
 
 /** Said to a screen reader once the Board holds the task a put made. */
 const PUT_SAID = "Put on the Board.";
@@ -54,6 +67,8 @@ export function NewBoardTask({ appId }: { readonly appId: string }) {
   const [draft, setDraft] = useState<Draft>(() => freshDraft());
   const [said, setSaid] = useState("");
   const put = useAppTaskPut(appId, draft.id);
+  // A draft's pictures go with it — put, dropped, or the Board left: none waits in the store.
+  useEffect(() => () => dropPictures(draft.id), [draft.id]);
   // Put, and the Board read after HQ's answer holds it: the dialog closes, a new draft waits.
   if (put.kind === "done") {
     setDraft(freshDraft());
@@ -103,12 +118,17 @@ export function NewBoardTask({ appId }: { readonly appId: string }) {
             writes === null
               ? undefined
               : () => {
-                  void writes.put(draft.id, {
-                    title: draft.title.trim(),
-                    brief: draft.brief.trim(),
-                  });
+                  const images =
+                    useComposerDraftStore.getState().getComposerDraft(draftPictures(draft.id))
+                      ?.images ?? [];
+                  void writes.put(
+                    draft.id,
+                    { title: draft.title.trim(), brief: briefOfDraft(draft.brief, images) },
+                    images.map((image) => image.file),
+                  );
                 }
           }
+          pictures={draftPictures(draft.id)}
           onTitle={(title) => {
             setDraft((now) => ({ ...now, title }));
           }}
@@ -122,9 +142,25 @@ export function NewBoardTask({ appId }: { readonly appId: string }) {
 
 /**
  * The footer's quiet line, one line held at a phone's width: where the put stands, a brief too long
- * to keep, HQ's refusal in HQ's words, or a lost answer's way on.
+ * to keep (its pictures counted, and said so), HQ's refusal in HQ's words, a lost answer's way on,
+ * a file that did not go in, or pictures still being fitted.
  */
-function StatusLine({ put, over }: { readonly put: TaskWriteAction; readonly over: number }) {
+function StatusLine({
+  put,
+  over,
+  pictures,
+  refused,
+  preparing,
+}: {
+  readonly put: TaskWriteAction;
+  readonly over: number;
+  /** How many pictures the brief holds. */
+  readonly pictures: number;
+  /** Why a file pasted, dropped or picked did not go in; `null`: none was refused. */
+  readonly refused: string | null;
+  /** Why it cannot be put while its pictures are fitted; `null`: they are ready. */
+  readonly preparing: string | null;
+}) {
   switch (put.kind) {
     case "working":
       return workingWords("task-put");
@@ -134,13 +170,14 @@ function StatusLine({ put, over }: { readonly put: TaskWriteAction; readonly ove
       return <Failure cause="HQ may have it. Try again or cancel." role="alert" size="line" />;
     case "idle":
     case "done":
-      return over > 0 ? (
-        <Text render={<span />} variant="error">
-          {`${over.toLocaleString("en")} characters past the ${BOARD_BRIEF_MAX.toLocaleString("en")} a brief holds.`}
-        </Text>
-      ) : (
-        "It waits in Queued until someone takes it."
-      );
+      if (refused !== null) return <Failure cause={refused} role="alert" size="line" />;
+      if (over > 0)
+        return (
+          <Text render={<span />} variant="error">
+            {`${over.toLocaleString("en")} characters past the ${BOARD_BRIEF_MAX.toLocaleString("en")} a brief holds${pictures === 0 ? "." : `, each picture counted as ${String(BRIEF_PICTURE_CHARACTERS)}.`}`}
+          </Text>
+        );
+      return preparing ?? "It waits in Queued until someone takes it.";
   }
 }
 
@@ -156,9 +193,12 @@ export function NewBoardTaskView({
   onTitle,
   onBrief,
   onPut,
+  pictures,
 }: {
   readonly title: string;
   readonly brief: string;
+  /** Where its pictures wait in the composer's draft store (`draftPictures`). */
+  readonly pictures: DraftId;
   /** Where its put stands (`appTaskPut`). */
   readonly put: TaskWriteAction;
   /** Drops the draft and closes. */
@@ -171,11 +211,29 @@ export function NewBoardTaskView({
   const putting = put.kind === "working";
   // HQ's answer was lost: its task may exist under this draft's id, so the draft is what was sent.
   const sent = put.kind === "unresolved";
-  const over = briefOverBy(brief);
-  const ready = onPut !== undefined && title.trim() !== "" && brief.trim() !== "" && over === 0;
+  const [refused, setRefused] = useState<string | null>(null);
+  const briefPictures = useBriefPictures({
+    draft: pictures,
+    brief,
+    onBrief: (next) => {
+      setRefused(null);
+      onBrief(next);
+    },
+    onError: setRefused,
+  });
+  const { images } = useComposerThreadDraft(pictures);
+  const preparing = picturesBlockReason(images);
+  const over = briefOverBy(brief, images);
+  const ready =
+    onPut !== undefined &&
+    title.trim() !== "" &&
+    briefOfDraft(brief, images) !== "" &&
+    over === 0 &&
+    preparing === null;
   const submit = () => {
     if (ready && !putting) onPut?.();
   };
+  const pickerRef = useRef<HTMLInputElement>(null);
   return (
     <DialogPopup
       aria-label="New task"
@@ -199,20 +257,35 @@ export function NewBoardTaskView({
             onBrief={onBrief}
             onSubmit={submit}
             onTitle={onTitle}
+            pictures={briefPictures}
             room="dialog"
             title={title}
           />
         </DialogPanel>
         <DialogFooter>
-          {/* One line's room, held: neither a press nor a refusal moves what is beside it. */}
-          <Text
-            className="min-h-5 min-w-0 flex-1 self-center max-sm:order-last"
-            render={<p />}
-            truncate
-            variant="description"
-          >
-            <StatusLine over={over} put={put} />
-          </Text>
+          {/* The attach press beside the quiet line, one row at every width: pictures where
+              nothing is pasted or dropped, as the composer's own press attaches them. One line's
+              room, held: neither a press nor a refusal moves what is beside it. */}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:order-last">
+            <ComposerAttachFilesButton
+              disabled={putting || sent}
+              pictures
+              onFiles={(files) => {
+                setRefused(null);
+                briefPictures.add(files);
+              }}
+              pickerRef={pickerRef}
+            />
+            <Text className="min-h-5 min-w-0 flex-1" render={<p />} truncate variant="description">
+              <StatusLine
+                over={over}
+                pictures={images.length}
+                preparing={preparing}
+                put={put}
+                refused={refused}
+              />
+            </Text>
+          </div>
           <Button disabled={putting} onClick={onCancel} size="sm" variant="ghost">
             Cancel
           </Button>

@@ -10,7 +10,7 @@ import {
   pictureScope,
 } from "@t3tools/client-runtime/data";
 import { AtomRegistry } from "effect/reactivity";
-import type { ChangePictureSource } from "~/zerops/useProjectedHqPicture";
+import type { HqPictureSource } from "~/zerops/useProjectedHqPicture";
 
 /** The harness's HQ: an address no browser resolves. */
 export const HARNESS_HQ = "https://hq.example.test";
@@ -71,7 +71,7 @@ export const HARNESS_PICTURE_REGISTRY = AtomRegistry.make();
 const pictures = makeAccountStore(HARNESS_PICTURE_REGISTRY);
 const reading = new Set<string>();
 
-export const HARNESS_PICTURES: ChangePictureSource = {
+export const HARNESS_PICTURES: HqPictureSource = {
   data: pictures.data,
   key: (address) => {
     const url = new URL(address);
@@ -85,6 +85,7 @@ export const HARNESS_PICTURES: ChangePictureSource = {
       },
     };
   },
+  keyOf: (link) => ({ orgId: "harness", link }),
   demand: (ownerId) => {
     const link = pictureLink(ownerId);
     if (link === null) return () => {};

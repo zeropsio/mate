@@ -71,7 +71,8 @@ import { AskCard, AskFooter } from "../ask/AskCard";
 import { type AskState, askKeyOf } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
 import { LineMark } from "../chat/LineMark";
-import { TaskBrief } from "./TaskBrief";
+import { TaskBrief, type TaskBriefAttached } from "./TaskBrief";
+import type { ChatImageAttachment } from "~/types";
 
 /** "acme/tea-shop#12 · opened by nova-dev": where the task came from, and whose it is. */
 function mateTaskCardSource(task: MateTaskSource): string {
@@ -536,6 +537,7 @@ export function TaskChapter({
   task,
   taskId,
   text,
+  images,
   environmentId,
   conversationId,
   onOpenChange,
@@ -545,6 +547,8 @@ export function TaskChapter({
   readonly taskId: string | null;
   /** What its asker wrote; the brief shows what it says beyond the title (`taskAskBeyondTitle`). */
   readonly text: string;
+  /** The pictures its brief's message carries (`TaskBrief`'s `attached`). */
+  readonly images: ReadonlyArray<ChatImageAttachment>;
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
   readonly onOpenChange?: (change: {
@@ -566,6 +570,7 @@ export function TaskChapter({
   return (
     <TaskChapterView
       acts={acts}
+      attached={{ environmentId, images }}
       origin={origin}
       session={session}
       task={task}
@@ -616,6 +621,7 @@ function usePutOrigin(task: MateTaskSource, conversationId: string): TaskCardOri
 export function TaskChapterView({
   task,
   origin,
+  attached,
   text = "",
   session = NOT_KNOWN,
   acts = NO_ACTS,
@@ -627,6 +633,8 @@ export function TaskChapterView({
   /** Where it came from in the reader's words, a Put on board's (`usePutOrigin`); else its source's. */
   readonly origin?: TaskCardOrigin | undefined;
   readonly text?: string;
+  /** The pictures its brief's message carries in its Mate's conversation (`TaskBrief`). */
+  readonly attached?: TaskBriefAttached | undefined;
   /** Where it stands now (`taskSession`); not known: its word keeps its room, unseen. */
   readonly session?: TaskSession;
   readonly onOpenChange?: () => void;
@@ -656,7 +664,7 @@ export function TaskChapterView({
         >
           {brief === undefined ? null : (
             <>
-              {said === "" ? null : <TaskBrief text={said} />}
+              {said === "" ? null : <TaskBrief attached={attached} text={said} />}
               {facts.length === 0 ? null : (
                 <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
                   {facts.join(" · ")}

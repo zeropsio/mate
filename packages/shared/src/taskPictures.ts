@@ -16,9 +16,13 @@
 import { pictureLabel } from "./composerPictures.ts";
 import { attachmentPath, type AttachmentLink } from "./hqChanges.ts";
 
-/** The spec's pattern of a task picture in a brief: its application's id and its own. */
-const TASK_PICTURE =
-  /!\[[^\]\n]*\]\(\/api\/apps\/([0-9a-f-]{36})\/tasks\/attachments\/([0-9a-f-]{36})\)/gu;
+/** A lowercase UUID, as HQ names an application and a picture. */
+const UUID = "[0-9a-f-]{36}";
+/** The spec's pattern of a task picture in a brief, and no other: its application's id and its own. */
+const TASK_PICTURE = new RegExp(
+  `!\\[[^\\]\\n]*\\]\\(/api/apps/(${UUID})/tasks/attachments/(${UUID})\\)`,
+  "gu",
+);
 
 const LABEL = /^\[Picture (\d+)\]$/u;
 
@@ -68,42 +72,57 @@ export function briefPictures(brief: string): ReadonlyArray<TaskPicture> {
   return found(brief).map((each) => each.picture);
 }
 
-/** A brief's text with each picture's markdown put by `place`, on a line of its own or removed. */
-function replaced(brief: string, place: (index: number) => string | null): string {
+/** A brief's text with each picture's markdown put by `place`, its label on a line of its own. */
+function replaced(brief: string, place: (index: number) => string): string {
   let text = "";
   let at = 0;
   found(brief).forEach((each, index) => {
     text += brief.slice(at, each.start);
     at = each.end;
-    const words = place(index);
+    // A label is a line of its own: the words around it on its line go to the lines beside it.
     const lineStart = text.length === 0 || text.endsWith("\n");
     const lineEnd = each.end === brief.length || brief[each.end] === "\n";
-    if (words !== null) {
-      // A label is a line of its own: the words around it on its line go to the lines beside it.
-      text += `${lineStart ? "" : "\n"}${words}${lineEnd ? "" : "\n"}`;
-    } else if (lineStart && lineEnd) {
-      // A line that was only the picture goes with it.
-      if (brief[each.end] === "\n") at += 1;
-    } else if (text.endsWith(" ") && brief[each.end] === " ") {
-      // Taken out between two words: one space stays between them.
-      text = text.slice(0, -1);
-    }
+    text += `${lineStart ? "" : "\n"}${place(index)}${lineEnd ? "" : "\n"}`;
   });
   return text + brief.slice(at);
 }
 
-/** No line ends in spaces a picture left; paragraphs keep one blank line apart. */
-const tidy = (text: string): string =>
-  text
-    .split("\n")
-    .map((line) => line.replace(/[ \t]+$/u, ""))
-    .join("\n")
-    .replace(/\n{3,}/gu, "\n\n")
-    .trim();
+/** A part of a brief as a person reads it: its words, or the pictures that stand together there. */
+export type BriefPart =
+  | { readonly kind: "words"; readonly text: string }
+  | {
+      readonly kind: "pictures";
+      /** Each picture with its number among the brief's pictures, from 1. */
+      readonly pictures: ReadonlyArray<{ readonly n: number; readonly picture: TaskPicture }>;
+    };
 
-/** A brief's words as a person reads them: each picture's markdown gone, its pictures drawn apart. */
-export function briefWords(brief: string): string {
-  return found(brief).length === 0 ? brief : tidy(replaced(brief, () => null));
+/**
+ * A brief as a person reads it: its words and its pictures in the order it holds them, the
+ * pictures where their markdown stood and never that markdown; pictures with nothing but
+ * whitespace between them stand together. Words keep their own lines, without the blank lines a
+ * picture stood between.
+ */
+export function briefParts(brief: string): ReadonlyArray<BriefPart> {
+  const parts: BriefPart[] = [];
+  let at = 0;
+  const words = (text: string) => {
+    const trimmed = text.replace(/^\s*\n|\s+$/gu, "");
+    if (trimmed.trim() !== "") parts.push({ kind: "words", text: trimmed });
+  };
+  found(brief).forEach((each, index) => {
+    const between = brief.slice(at, each.start);
+    at = each.end;
+    const last = parts.at(-1);
+    const picture = { n: index + 1, picture: each.picture };
+    if (last?.kind === "pictures" && between.trim() === "") {
+      parts[parts.length - 1] = { kind: "pictures", pictures: [...last.pictures, picture] };
+      return;
+    }
+    words(between);
+    parts.push({ kind: "pictures", pictures: [picture] });
+  });
+  words(brief.slice(at));
+  return parts;
 }
 
 /** Whether the agent is given a picture of its brief: given, gone from HQ, or not read now. */
