@@ -499,7 +499,21 @@ function askedConversation(
             completedAt: askAnswer.createdAt,
           },
           watching,
-          originAsks: [{ ...place("shop-origin", askedAt), requestIds: ["shop-origin"] }],
+          originAsks: [
+            {
+              ...place("shop-origin", askedAt),
+              requestIds: ["shop-origin"],
+              settled: origin !== "open",
+            },
+          ],
+          vaultAsks: [
+            {
+              key: keyAsk.key,
+              scope: { kind: "service", hostname: "api" },
+              createdAt: "2026-11-20T09:21:01.000Z",
+              settled: true,
+            },
+          ],
           boardAsks: [{ ...place("shop-search", "2026-11-20T09:23:00.000Z"), settled: true }],
         },
       },

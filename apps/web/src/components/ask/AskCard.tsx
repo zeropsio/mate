@@ -16,6 +16,7 @@ import {
   EllipsisIcon,
   EyeIcon,
   FolderGit2Icon,
+  GitBranchIcon,
   ImageIcon,
   KeyRoundIcon,
   type LucideIcon,
@@ -104,6 +105,7 @@ const ASK_KINDS: Readonly<
   mirror: { words: "GitHub", icon: GitHubIcon },
   origin: { words: "Where the code lives", icon: FolderGit2Icon },
   board: { words: "For the Board", icon: SquareKanbanIcon },
+  start: { words: "Starting point", icon: GitBranchIcon },
   proposal: { words: "Proposal", icon: SparklesIcon },
   proposal_effect: { words: "Proposal", icon: SparklesIcon },
   reveal: { words: "Reveal", icon: EyeIcon },
@@ -194,28 +196,33 @@ function ConversationAskCard(props: AskCardProps) {
   if (standing === "told") {
     // Put off, the line names what was put off, for a kind that names no subject of its own.
     const subject = props.subject ?? (props.state === "notNow" ? title : undefined);
+    // One line: its kind's mark, what was asked about, what became of it and who said so. In a
+    // narrow column (a phone) what was asked about stands whole on the first line and what became
+    // of it under it, never cut to a word beside it.
     const line = (
       <Text
         {...(body === undefined ? marks : {})}
-        className={cn(TEXT_EDGE, "flex min-w-0 items-center")}
+        className={cn(TEXT_EDGE, "@container flex min-w-0 items-start")}
         ref={body === undefined ? cardRef : undefined}
         render={<div />}
         variant="remark"
       >
-        <span className="me-2 flex shrink-0">
+        <span className="me-2 flex h-7 shrink-0 items-center @max-md:h-6">
           <LineMark>
             <Icon />
           </LineMark>
         </span>
-        {subject === undefined ? null : (
-          <>
-            <span className="min-w-0 shrink truncate font-medium text-foreground">{subject}</span>
-            <span aria-hidden="true" className="px-1.5">
-              ·
+        <div className="flex min-w-0 flex-1 items-center @max-md:flex-col @max-md:items-stretch">
+          {subject === undefined ? null : (
+            <span className="flex h-7 min-w-0 shrink items-center @max-md:h-6">
+              <span className="min-w-0 truncate font-medium text-foreground">{subject}</span>
+              <span aria-hidden="true" className="px-1.5 @max-md:hidden">
+                ·
+              </span>
             </span>
-          </>
-        )}
-        <div className="min-w-0 flex-1">{props.footer}</div>
+          )}
+          <div className="min-w-0 flex-1">{props.footer}</div>
+        </div>
       </Text>
     );
     // What it became, where a kind follows it on (the task a Board put made): under its line.
@@ -462,7 +469,8 @@ export function AskFooter(props: AskFooterProps) {
         density === "compact"
           ? "flex min-h-7 items-center text-body"
           : told
-            ? "flex min-h-7 min-w-0 items-center"
+            ? // Under what it asked about, in a narrow column (`ConversationAskCard`): a line's height.
+              "flex min-h-7 min-w-0 items-center @max-md:min-h-5"
             : "flex min-h-8 min-w-0 items-center text-body"
       }
       data-ask-footer={state.kind}

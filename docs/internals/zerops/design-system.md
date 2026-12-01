@@ -221,8 +221,12 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   opens); what explains it folds behind Details. Production is the only red: its chip and its
   main press.
 - **A box means it wants you**: the card wears the wash of what waits on a person only while it
-  waits on the reader. Answered, put off or replaced, it becomes a line where it stood, saying
-  what became of it.
+  waits on the reader. Answered, put off or replaced, it becomes a line saying what became of it:
+  its kind's mark, what was asked about, what became of it, who and when. That line is a record at
+  the foot of the answer card of the turn that asked, one rule over all of the turn's records in
+  the order asked, the time unsaid on the card's own day; where the turn has no answer, or the
+  state lives where the conversation does not read it (a proposal's, at HQ), it stands where the
+  box stood.
 - **States**: waiting (the main press and Not now), working (the press as a present participle),
   done (the real result and who), Not now (who and when), failed (the source's own sentence and
   the press that retries), someone else's (who can answer, by name, and a press to ask them),

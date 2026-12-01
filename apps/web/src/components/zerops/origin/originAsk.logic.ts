@@ -33,6 +33,11 @@ export interface OriginAskPlace {
   readonly requestIds: ReadonlyArray<string>;
   readonly turnId: TurnId;
   readonly createdAt: string;
+  /**
+   * No ask it stands for is open any more (kept on GitHub or in Mate, or closed): a record of what
+   * became of it, which stands in its answer's card, where an open one is a box of its own.
+   */
+  readonly settled: boolean;
 }
 
 /**
@@ -51,20 +56,15 @@ export function originAskState(input: {
   /** The pick pressed here that the engine has not recorded yet. */
   readonly pending: OriginAskSaid | null;
   readonly connected: boolean;
-  readonly url: string;
   readonly mateName: string;
   /** Who picked, by name, and when, as the engine's record says. */
   readonly by: string | null;
   readonly at: string | null;
 }): AskState {
-  const address = originAddress(input.url);
+  // The repository is the told line's subject (`OriginAskCard`): its words say where it is kept.
   const kept = (where: string, recorded: boolean): AskState => ({
     kind: "done",
-    words: answeredWords(
-      `${address} · Kept ${where}`,
-      recorded ? input.by : null,
-      recorded ? input.at : null,
-    ),
+    words: answeredWords(`Kept ${where}`, recorded ? input.by : null, recorded ? input.at : null),
     told: null,
   });
   switch (input.state) {
@@ -277,8 +277,9 @@ export function originAskPlacesKey(
  */
 export function originAskPlaces(key: string): ReadonlyArray<OriginAskPlace> {
   if (key === "") return [];
-  const places: Array<OriginAskPlace & { readonly requestIds: Array<string> }> = [];
-  const open = new Map<string, { place: (typeof places)[number]; until: number }>();
+  type Place = Omit<OriginAskPlace, "settled"> & { readonly requestIds: Array<string> };
+  const places: Array<{ readonly place: Place; until: number }> = [];
+  const open = new Map<string, (typeof places)[number]>();
   for (const line of key.split("\n")) {
     const [requestId = "", turnId = "", createdAt = "", address = "", openUntil = ""] =
       line.split("\t");
@@ -289,11 +290,18 @@ export function originAskPlaces(key: string): ReadonlyArray<OriginAskPlace> {
       earlier.until = Math.max(earlier.until, until);
       continue;
     }
-    const place = { requestId, requestIds: [requestId], turnId: turnId as TurnId, createdAt };
-    places.push(place);
-    open.set(address, { place, until });
+    const held = {
+      place: { requestId, requestIds: [requestId], turnId: turnId as TurnId, createdAt },
+      until,
+    };
+    places.push(held);
+    open.set(address, held);
   }
-  return places;
+  // Settled once none of its asks stands open.
+  return places.map(({ place, until }) => ({
+    ...place,
+    settled: until !== Number.POSITIVE_INFINITY,
+  }));
 }
 
 /** The engine's record of one origin ask, by its request. */

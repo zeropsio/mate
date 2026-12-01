@@ -31,7 +31,8 @@ import {
   useBoardTaskWrites,
 } from "~/zerops/useTaskSourceSettings";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
+import { useAnsweredAt } from "../../ask/askRecordTime";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { useReleaseStanding } from "~/zerops/useReleaseStanding";
@@ -80,6 +81,20 @@ export function BoardAskCardContainer({
   return <BoardAsk ask={ask} environmentId={environmentId} threadRef={threadRef} />;
 }
 
+/** Who answered the ask and when, as its told line says them. */
+function useBoardAnswered(
+  ask: BoardAskPayload,
+  orgId: string | undefined,
+): { readonly by: string | null; readonly at: string | null } {
+  const nameOf = usePersonNames(orgId);
+  const answeredAt = useAnsweredAt();
+  const { answer } = ask;
+  return {
+    by: answer?.by.kind === "person" ? (nameOf(answer.by.subject) ?? null) : null,
+    at: answer === null ? null : answeredAt(answer.at),
+  };
+}
+
 function BoardAsk({
   ask,
   environmentId,
@@ -94,6 +109,7 @@ function BoardAsk({
   const mateName = mate?.name ?? "Your Mate";
   const location = useMateOfEnvironment(environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
+  const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
   const app = useApplicationOfProject(mateProjectId);
   const appId = app?.id ?? null;
   const writes = useBoardTaskWrites(appId);
@@ -136,8 +152,7 @@ function BoardAsk({
     state: ask.state,
     put,
     refusal,
-    by: null,
-    at: null,
+    ...answered,
     task: task?.row ?? null,
   });
   // The editor holds no length cap of its own: a brief past what HQ keeps waits to be cut.
@@ -188,6 +203,7 @@ function BoardPlan({
   const mate = useKnownMate(environmentId);
   const location = useMateOfEnvironment(environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
+  const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
   const app = useApplicationOfProject(mateProjectId);
   const appId = app?.id ?? null;
   const writes = useBoardTaskWrites(appId);
@@ -238,8 +254,7 @@ function BoardPlan({
     state: ask.state,
     put,
     refusal,
-    by: null,
-    at: null,
+    ...answered,
     tasks: taskIds === null ? [] : rows.map((row) => row?.row ?? null),
   });
   const written = (values: ReadonlyArray<string>) => values.every((value) => value.trim() !== "");

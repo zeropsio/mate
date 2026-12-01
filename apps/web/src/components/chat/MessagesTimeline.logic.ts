@@ -116,7 +116,11 @@ import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace, boardAskRowId } from "../zerops/board/boardAsk.logic";
 import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
-import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
+import {
+  type VaultAskPlace,
+  vaultAskOf,
+  vaultAskSettled,
+} from "../zerops/vault/vaultRequest.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 
 export type TimelineLatestTurn = Pick<
@@ -581,6 +585,68 @@ export interface MateAway {
   readonly words: string;
 }
 
+/**
+ * What the Mate asked the person for in a turn: theirs to answer, so it stands after the run and
+ * its answer as its own box while it waits on them, and in the answer's card once settled
+ * (`records`).
+ */
+export type AskRow =
+  | {
+      /**
+       * A value the Mate asked the person for (`zerops_env action=request`): theirs to answer, so
+       * it stands after the run and its answer, never folded away with the work.
+       */
+      kind: "vault-request";
+      id: string;
+      createdAt: string;
+      operation: ZeropsOperation;
+    }
+  | {
+      /**
+       * An origin the Mate asked the person to deliver finished work back to (`zerops_origin
+       * action=request`): theirs to answer, so it stands after the run and its answer. The row
+       * names the engine's requests it stands for, one question per address (`originAskPlaces`);
+       * its card reads the asks as they stand.
+       */
+      kind: "origin-request";
+      id: string;
+      createdAt: string;
+      requestIds: ReadonlyArray<string>;
+    }
+  | {
+      /**
+       * A repository the Mate asked the person to connect to GitHub (`zerops_mirror
+       * action=request`): theirs to answer, so it stands after the run and its answer; its card
+       * reads the ask as it stands.
+       */
+      kind: "mirror-request";
+      id: string;
+      createdAt: string;
+      requestId: string;
+    }
+  | { kind: "start-request"; id: string; createdAt: string; ask: StartAskPlace }
+  | {
+      /**
+       * Work the Mate proposed for the Board (`zerops_board_propose`): the person puts it there or
+       * not, so it stands after the run and its answer; its card reads the ask as it stands.
+       */
+      kind: "board-request";
+      id: string;
+      createdAt: string;
+      requestId: string;
+    }
+  | {
+      /**
+       * What the organization's Mate proposes (`zerops_org_*`): the person approves or declines
+       * it, so it stands after the run and its answer, never folded away with the work. It stays a
+       * row once decided: what became of it is HQ's record, which the rows do not read.
+       */
+      kind: "proposal";
+      id: string;
+      createdAt: string;
+      operation: ZeropsOperation;
+    };
+
 type MessagesTimelineRowBody =
   | {
       /** The person's message, or the Mate's answer to a settled turn. */
@@ -615,10 +681,10 @@ type MessagesTimelineRowBody =
        */
       report?: OutcomeModel;
       /**
-       * A turn's answer: the work it proposed for the Board that is settled (`BoardAskPlace`), by
-       * request, drawn in its card as what became of it.
+       * A turn's answer: what became of the asks its turn made that are settled, in the order they
+       * were asked, drawn in its card as records — the rows they would stand as while they wait.
        */
-      boardRecords?: ReadonlyArray<string>;
+      records?: ReadonlyArray<AskRow>;
       /**
        * Its turn opens under its task's heading (`task-ask`): a change it left belongs to the task
        * that heading names, so its box says the change's number and standing, never the title again.
@@ -854,60 +920,7 @@ type MessagesTimelineRowBody =
       /** Its call's engine item: where the heights it is laid out at are recorded. */
       itemId: string | null;
     }
-  | {
-      /**
-       * A value the Mate asked the person for (`zerops_env action=request`): theirs to answer, so
-       * it stands after the run and its answer, never folded away with the work.
-       */
-      kind: "vault-request";
-      id: string;
-      createdAt: string;
-      operation: ZeropsOperation;
-    }
-  | {
-      /**
-       * An origin the Mate asked the person to deliver finished work back to (`zerops_origin
-       * action=request`): theirs to answer, so it stands after the run and its answer. The row
-       * names the engine's requests it stands for, one question per address (`originAskPlaces`);
-       * its card reads the asks as they stand.
-       */
-      kind: "origin-request";
-      id: string;
-      createdAt: string;
-      requestIds: ReadonlyArray<string>;
-    }
-  | {
-      /**
-       * A repository the Mate asked the person to connect to GitHub (`zerops_mirror
-       * action=request`): theirs to answer, so it stands after the run and its answer; its card
-       * reads the ask as it stands.
-       */
-      kind: "mirror-request";
-      id: string;
-      createdAt: string;
-      requestId: string;
-    }
-  | { kind: "start-request"; id: string; createdAt: string; ask: StartAskPlace }
-  | {
-      /**
-       * Work the Mate proposed for the Board (`zerops_board_propose`): the person puts it there or
-       * not, so it stands after the run and its answer; its card reads the ask as it stands.
-       */
-      kind: "board-request";
-      id: string;
-      createdAt: string;
-      requestId: string;
-    }
-  | {
-      /**
-       * What the organization's Mate proposes (`zerops_org_*`): the person approves or declines
-       * it, so it stands after the run and its answer, never folded away with the work.
-       */
-      kind: "proposal";
-      id: string;
-      createdAt: string;
-      operation: ZeropsOperation;
-    }
+  | AskRow
   | {
       /** A quiet line where a day begins, or where the conversation went quiet for a while. */
       kind: "seam";
@@ -2903,6 +2916,8 @@ export function deriveMessagesTimelineRows(input: {
   startAsks?: ReadonlyArray<StartAskPlace> | undefined;
   /** The work the engine proposed for the Board, by run card. */
   boardAsks?: ReadonlyArray<BoardAskPlace>;
+  /** The values the engine asked of the person (`vaultAskPlaces`), each found by its call. */
+  vaultAsks?: ReadonlyArray<VaultAskPlace>;
   /**
    * What the last derive of this conversation read and drew
    * (`createMessagesTimelineRowsCache`): a run whose reads are the same draws
@@ -4004,13 +4019,84 @@ export function deriveMessagesTimelineRows(input: {
         showAssistantMeta: true,
       });
     const turnIds = new Set([turn.turnId, ...turn.stretches.map((stretch) => stretch.turnId)]);
-    // What became of the work it proposed for the Board stands in its answer's card.
-    const boardRecords =
-      answer === null
-        ? []
-        : (input.boardAsks ?? [])
-            .filter((ask) => ask.settled && turnIds.has(ask.turnId))
-            .map((ask) => ask.requestId);
+    // What it asked the person for, in the order it asked. While one waits on the person it is
+    // their box under the answer; settled, what became of it stands in the answer's card.
+    const asks: Array<{ readonly row: AskRow; readonly settled: boolean }> = [];
+    for (const item of items) {
+      if (item.kind !== "operation") continue;
+      const vault = vaultAskOf(item.operation);
+      if (vault !== null)
+        asks.push({
+          row: {
+            kind: "vault-request",
+            id: `vault-request:${item.operation.key}`,
+            createdAt: item.operation.anchorAt,
+            operation: item.operation,
+          },
+          settled: vaultAskSettled(vault, input.vaultAsks ?? []),
+        });
+      else if (item.operation.proposal !== undefined)
+        asks.push({
+          row: {
+            kind: "proposal",
+            id: `proposal:${item.operation.key}`,
+            createdAt: item.operation.anchorAt,
+            operation: item.operation,
+          },
+          settled: false,
+        });
+    }
+    for (const ask of input.originAsks ?? []) {
+      if (!turnIds.has(ask.turnId)) continue;
+      asks.push({
+        row: {
+          kind: "origin-request",
+          id: `origin-request:${ask.requestId}`,
+          createdAt: ask.createdAt,
+          requestIds: ask.requestIds,
+        },
+        settled: ask.settled,
+      });
+    }
+    for (const ask of input.mirrorAsks ?? []) {
+      if (!turnIds.has(ask.turnId)) continue;
+      asks.push({
+        row: {
+          kind: "mirror-request",
+          id: mirrorAskRowId(ask.requestId),
+          createdAt: ask.createdAt,
+          requestId: ask.requestId,
+        },
+        settled: ask.settled,
+      });
+    }
+    for (const ask of input.startAsks ?? []) {
+      if (!turnIds.has(ask.turnId)) continue;
+      asks.push({
+        row: {
+          kind: "start-request",
+          id: `start-request:${ask.requestId}`,
+          createdAt: ask.createdAt,
+          ask,
+        },
+        settled: ask.settled,
+      });
+    }
+    for (const ask of input.boardAsks ?? []) {
+      if (!turnIds.has(ask.turnId)) continue;
+      asks.push({
+        row: {
+          kind: "board-request",
+          id: boardAskRowId(ask.requestId),
+          createdAt: ask.createdAt,
+          requestId: ask.requestId,
+        },
+        settled: ask.settled,
+      });
+    }
+    asks.sort((left, right) => Date.parse(left.row.createdAt) - Date.parse(right.row.createdAt));
+    const inCard = (ask: (typeof asks)[number]) => answer !== null && ask.settled;
+    const records = asks.filter(inCard).map((ask) => ask.row);
     // The answer follows the card, settled or still streaming.
     if (answer !== null) {
       const change = outcome?.changes.at(-1);
@@ -4026,7 +4112,7 @@ export function deriveMessagesTimelineRows(input: {
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
         ...(change === undefined ? {} : { change }),
         ...(result === null ? {} : { report: result }),
-        ...(boardRecords.length === 0 ? {} : { boardRecords }),
+        ...(records.length === 0 ? {} : { records }),
       });
     }
     // A refusal about a change stands once under the answer, even if the Mate says nothing of it:
@@ -4036,60 +4122,8 @@ export function deriveMessagesTimelineRows(input: {
       .map((entry) => changeRefusalRow(entry, input.mate))
       .findLast((row) => row !== null);
     if (refusal != null) rows.push(refusal);
-    // What it asked the person for follows its words: the person answers it there.
-    for (const item of items) {
-      if (item.kind !== "operation") continue;
-      if (vaultAskOf(item.operation) !== null)
-        rows.push({
-          kind: "vault-request",
-          id: `vault-request:${item.operation.key}`,
-          createdAt: item.operation.anchorAt,
-          operation: item.operation,
-        });
-      else if (item.operation.proposal !== undefined)
-        rows.push({
-          kind: "proposal",
-          id: `proposal:${item.operation.key}`,
-          createdAt: item.operation.anchorAt,
-          operation: item.operation,
-        });
-    }
-    for (const ask of input.originAsks ?? []) {
-      if (!turnIds.has(ask.turnId)) continue;
-      rows.push({
-        kind: "origin-request",
-        id: `origin-request:${ask.requestId}`,
-        createdAt: ask.createdAt,
-        requestIds: ask.requestIds,
-      });
-    }
-    for (const ask of input.mirrorAsks ?? []) {
-      if (!turnIds.has(ask.turnId)) continue;
-      rows.push({
-        kind: "mirror-request",
-        id: mirrorAskRowId(ask.requestId),
-        createdAt: ask.createdAt,
-        requestId: ask.requestId,
-      });
-    }
-    for (const ask of input.startAsks ?? []) {
-      if (!turnIds.has(ask.turnId)) continue;
-      rows.push({
-        kind: "start-request",
-        id: `start-request:${ask.requestId}`,
-        createdAt: ask.createdAt,
-        ask,
-      });
-    }
-    for (const ask of input.boardAsks ?? []) {
-      if (!turnIds.has(ask.turnId) || boardRecords.includes(ask.requestId)) continue;
-      rows.push({
-        kind: "board-request",
-        id: boardAskRowId(ask.requestId),
-        createdAt: ask.createdAt,
-        requestId: ask.requestId,
-      });
-    }
+    // What it asked the person for and still waits on them follows its words: they answer it there.
+    for (const ask of asks) if (!inCard(ask)) rows.push(ask.row);
     lastEnd = last.endedAt ?? last.startedAt;
   };
 
@@ -4502,7 +4536,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.change?.repository === bm.change?.repository &&
         a.change?.number === bm.change?.number &&
         a.underTask === bm.underTask &&
-        (a.boardRecords ?? []).join("\n") === (bm.boardRecords ?? []).join("\n") &&
+        sameValue(a.records, bm.records) &&
         sameValue(a.report, bm.report)
       );
     }

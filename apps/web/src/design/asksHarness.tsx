@@ -816,7 +816,6 @@ function Choose({ density }: { readonly density: AskDensity }) {
           state: state === "pending" ? "open" : state,
           pending: state === "pending" ? "declined" : null,
           connected: false,
-          url: ORIGIN.url,
           mateName: MATE,
           by: state === "connected" || state === "declined" ? "Ada" : null,
           at: state === "connected" || state === "declined" ? "15:44" : null,

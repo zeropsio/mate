@@ -5,7 +5,7 @@ import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { formatShortTimestamp } from "~/timestampFormat";
 import { StartAsk } from "../ask/StartAsk";
-import { startAskResponse, startAskRows } from "../ask/startAsk.logic";
+import { type StartAskPlace, startAskResponse, startAskRows } from "../ask/startAsk.logic";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { TimelineRowCtx } from "./timelineContext";
 import { ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
@@ -16,7 +16,7 @@ import { OriginAskCardContainer } from "../zerops/origin/OriginAskCardContainer"
 import { VaultRequestCardContainer } from "../zerops/vault/VaultAskContainer";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import { useOperationCard } from "../zerops/operation/useOperationCard";
-import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
+import type { AskRow, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 
 export function ProposedPlanTimelineRow({
   row,
@@ -72,74 +72,81 @@ export const OperationTimelineRow = memo(function OperationTimelineRow({
   );
 });
 
-/** A value the Mate asked the person for, after its run: the card that takes it into the vault. */
-export const VaultRequestTimelineRow = memo(function VaultRequestTimelineRow({
-  row,
-}: {
-  row: Extract<TimelineRow, { kind: "vault-request" }>;
-}) {
-  const ctx = use(TimelineRowCtx);
-  // Without the engine's record (older history) the run's own line is all it shows: no frame here.
+/**
+ * What the Mate asked the person for, after its run: its box while it waits on them, under the
+ * answer. Without the engine's record of a value's ask (older history), the run's own line is all
+ * it shows: no frame here.
+ */
+export const AskTimelineRow = memo(function AskTimelineRow({ row }: { row: AskRow }) {
   return (
     <div className="min-w-0 py-0.5 empty:hidden">
-      <VaultRequestCardContainer
-        environmentId={ctx.activeThreadEnvironmentId}
-        fallback={null}
-        operation={row.operation}
-        threadRef={ctx.threadRef}
-      />
+      <AskOfRow row={row} />
     </div>
   );
 });
 
-/** An origin the Mate asked the person for, after its run: the card that connects it. */
-export const OriginRequestTimelineRow = memo(function OriginRequestTimelineRow({
-  row,
-}: {
-  row: Extract<TimelineRow, { kind: "origin-request" }>;
-}) {
+/**
+ * The ask a row stands for, each by its kind's container: as a box while it waits on the person,
+ * and as a record of what became of it, in its answer's card or where its box stood.
+ */
+export function AskOfRow({ row }: { row: AskRow }) {
   const ctx = use(TimelineRowCtx);
-  return (
-    <div className="min-w-0 py-0.5">
-      <OriginAskCardContainer
-        environmentId={ctx.activeThreadEnvironmentId}
-        requestIds={row.requestIds}
-        threadRef={ctx.threadRef}
-      />
-    </div>
-  );
-});
+  switch (row.kind) {
+    case "vault-request":
+      return (
+        <VaultRequestCardContainer
+          environmentId={ctx.activeThreadEnvironmentId}
+          fallback={null}
+          operation={row.operation}
+          threadRef={ctx.threadRef}
+        />
+      );
+    case "origin-request":
+      return (
+        <OriginAskCardContainer
+          environmentId={ctx.activeThreadEnvironmentId}
+          requestIds={row.requestIds}
+          threadRef={ctx.threadRef}
+        />
+      );
+    case "mirror-request":
+      return (
+        <MirrorAskCardContainer
+          environmentId={ctx.activeThreadEnvironmentId}
+          requestId={row.requestId}
+          threadRef={ctx.threadRef}
+        />
+      );
+    case "start-request":
+      return <StartRequestAsk ask={row.ask} />;
+    case "board-request":
+      return (
+        <BoardAskCardContainer
+          environmentId={ctx.activeThreadEnvironmentId}
+          requestId={row.requestId}
+          threadRef={ctx.threadRef}
+        />
+      );
+    case "proposal":
+      return (
+        <ProposalCardContainer
+          driver={ctx.driver ?? null}
+          environmentId={ctx.activeThreadEnvironmentId}
+          operation={row.operation}
+          threadId={ctx.threadRef?.threadId ?? null}
+        />
+      );
+  }
+}
 
-/** A repository the Mate asked the person to connect to GitHub, after its run: the card that does. */
-export const MirrorRequestTimelineRow = memo(function MirrorRequestTimelineRow({
-  row,
-}: {
-  row: Extract<TimelineRow, { kind: "mirror-request" }>;
-}) {
-  const ctx = use(TimelineRowCtx);
-  return (
-    <div className="min-w-0 py-0.5">
-      <MirrorAskCardContainer
-        environmentId={ctx.activeThreadEnvironmentId}
-        requestId={row.requestId}
-        threadRef={ctx.threadRef}
-      />
-    </div>
-  );
-});
-
-export const StartRequestTimelineRow = memo(function StartRequestTimelineRow({
-  row,
-}: {
-  row: Extract<TimelineRow, { kind: "start-request" }>;
-}) {
+/** Which version the Mate asked to start new work from: the choices, then what was chosen. */
+function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
   const watching = use(ConversationWatchContext);
   const { startAsk: reading, threadRef, speaker, timestampFormat } = use(TimelineRowCtx);
   const reply = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
   const sent = useRef(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { ask } = row;
   const changes = reading?.changes;
   const choices = useMemo(
     () =>
@@ -172,65 +179,24 @@ export const StartRequestTimelineRow = memo(function StartRequestTimelineRow({
     }
   };
   return (
-    <div className="min-w-0 py-0.5">
-      <StartAsk
-        askId={ask.requestId}
-        author={reading.author}
-        busy={busy}
-        choices={choices}
-        clock={(iso) => formatShortTimestamp(iso, timestampFormat)}
-        failure={
-          failed
-            ? "Could not send your answer. Try again if the question is still open."
-            : undefined
-        }
-        mateName={speaker.name}
-        onAnswer={open && unavailable === undefined ? (choice) => void answer(choice) : undefined}
-        standing={
-          open
-            ? { kind: "open", ...(unavailable === undefined ? {} : { unavailable }) }
-            : ask.answer === undefined
-              ? { kind: "closed" }
-              : { kind: "answered", answer: ask.answer }
-        }
-      />
-    </div>
+    <StartAsk
+      askId={ask.requestId}
+      author={reading.author}
+      busy={busy}
+      choices={choices}
+      clock={(iso) => formatShortTimestamp(iso, timestampFormat)}
+      failure={
+        failed ? "Could not send your answer. Try again if the question is still open." : undefined
+      }
+      mateName={speaker.name}
+      onAnswer={open && unavailable === undefined ? (choice) => void answer(choice) : undefined}
+      standing={
+        open
+          ? { kind: "open", ...(unavailable === undefined ? {} : { unavailable }) }
+          : ask.answer === undefined
+            ? { kind: "closed" }
+            : { kind: "answered", answer: ask.answer }
+      }
+    />
   );
-});
-
-/** Work the Mate proposed for the Board, after its run: the card that puts it there. */
-export const BoardRequestTimelineRow = memo(function BoardRequestTimelineRow({
-  row,
-}: {
-  row: Extract<TimelineRow, { kind: "board-request" }>;
-}) {
-  const ctx = use(TimelineRowCtx);
-  return (
-    <div className="min-w-0 py-0.5">
-      <BoardAskCardContainer
-        environmentId={ctx.activeThreadEnvironmentId}
-        requestId={row.requestId}
-        threadRef={ctx.threadRef}
-      />
-    </div>
-  );
-});
-
-/** What the organization's Mate proposes, after its run: the card the person decides it on. */
-export const ProposalTimelineRow = memo(function ProposalTimelineRow({
-  row,
-}: {
-  row: Extract<TimelineRow, { kind: "proposal" }>;
-}) {
-  const ctx = use(TimelineRowCtx);
-  return (
-    <div className="min-w-0 py-0.5">
-      <ProposalCardContainer
-        driver={ctx.driver ?? null}
-        environmentId={ctx.activeThreadEnvironmentId}
-        operation={row.operation}
-        threadId={ctx.threadRef?.threadId ?? null}
-      />
-    </div>
-  );
-});
+}

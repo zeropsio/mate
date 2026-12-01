@@ -41,14 +41,15 @@ import {
   TEXT_EDGE_OUT,
 } from "./runTray";
 import { TaskQuestionCard } from "../zerops/MateTaskCard";
-import { BoardAskCardContainer } from "../zerops/board/BoardAskCardContainer";
+import { AskRecordCard } from "../ask/askRecordTime";
+import { AskOfRow } from "./TimelineAskRows";
 import { Separator } from "~/components/ui/separator";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
-import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
+import type { AskRow, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import { Text } from "~/components/ui/text";
 import { MateFace } from "../zerops/primitives";
 import { HelperFace } from "./RunMarks";
@@ -460,7 +461,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           speaks={row.gap === "part-words"}
           headed={row.cardWords === true}
           underTask={row.underTask === true}
-          boardRecords={row.boardRecords ?? NO_RECORDS}
+          records={row.records ?? NO_RECORDS}
         />
       </TurnChangeContext>
     </>
@@ -570,7 +571,7 @@ function SpeakerLine() {
   );
 }
 
-const NO_RECORDS: ReadonlyArray<string> = [];
+const NO_RECORDS: ReadonlyArray<AskRow> = [];
 
 function MateProse({
   message: recorded,
@@ -579,7 +580,7 @@ function MateProse({
   speaks = false,
   headed = false,
   underTask = false,
-  boardRecords = NO_RECORDS,
+  records = NO_RECORDS,
 }: {
   readonly message: ChatMessage;
   readonly showMeta: boolean;
@@ -591,8 +592,8 @@ function MateProse({
   readonly headed?: boolean;
   /** Its turn opens under its task's heading (`MessagesTimelineRow.underTask`). */
   readonly underTask?: boolean;
-  /** The settled work it proposed for the Board (`MessagesTimelineRow.boardRecords`). */
-  readonly boardRecords?: ReadonlyArray<string>;
+  /** What became of the asks its turn made (`MessagesTimelineRow.records`). */
+  readonly records?: ReadonlyArray<AskRow>;
 }) {
   const ctx = use(TimelineRowCtx);
   const message = useEngineLiveMessage(recorded);
@@ -647,20 +648,19 @@ function MateProse({
               wordsShowPictures={wordsShowPicture(messageText)}
             />
           )}
-          {/* What became of the work it proposed for the Board: the card's foot, under a rule. Its
-              line sets the text edge itself, a pixel in from the card's own. */}
-          {boardRecords.map((requestId) => (
-            <div key={requestId}>
+          {/* What became of the asks its turn made: the card's foot, a line each under one rule,
+              in the order they were asked. Each line sets the text edge itself, a pixel in from
+              the card's own. */}
+          {records.length === 0 ? null : (
+            <AskRecordCard at={message.createdAt}>
               <Separator />
-              <div className="-mx-px py-3">
-                <BoardAskCardContainer
-                  environmentId={ctx.activeThreadEnvironmentId}
-                  requestId={requestId}
-                  threadRef={ctx.threadRef}
-                />
+              <div className="-mx-px grid grid-cols-1 gap-1 py-2.5">
+                {records.map((record) => (
+                  <AskOfRow key={record.id} row={record} />
+                ))}
               </div>
-            </div>
-          ))}
+            </AskRecordCard>
+          )}
         </div>
       </div>
       {showMeta ? (

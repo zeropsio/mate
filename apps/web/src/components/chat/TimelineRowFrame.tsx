@@ -19,16 +19,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { wordsJustStood } from "./wordsLanding";
-import {
-  ProposedPlanTimelineRow,
-  OperationTimelineRow,
-  VaultRequestTimelineRow,
-  OriginRequestTimelineRow,
-  MirrorRequestTimelineRow,
-  StartRequestTimelineRow,
-  BoardRequestTimelineRow,
-  ProposalTimelineRow,
-} from "./TimelineAskRows";
+import { ProposedPlanTimelineRow, OperationTimelineRow, AskTimelineRow } from "./TimelineAskRows";
 import {
   TaskCardTimelineRow,
   ErrorTimelineRow,
@@ -449,12 +440,14 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "pause" ? <PauseTimelineRow row={row} /> : null}
       {row.kind === "outcome" ? <OutcomeTimelineRow row={row} /> : null}
       {row.kind === "page" ? <PageTimelineRow row={row} /> : null}
-      {row.kind === "vault-request" ? <VaultRequestTimelineRow row={row} /> : null}
-      {row.kind === "origin-request" ? <OriginRequestTimelineRow row={row} /> : null}
-      {row.kind === "mirror-request" ? <MirrorRequestTimelineRow row={row} /> : null}
-      {row.kind === "start-request" ? <StartRequestTimelineRow row={row} /> : null}
-      {row.kind === "board-request" ? <BoardRequestTimelineRow row={row} /> : null}
-      {row.kind === "proposal" ? <ProposalTimelineRow row={row} /> : null}
+      {row.kind === "vault-request" ||
+      row.kind === "origin-request" ||
+      row.kind === "mirror-request" ||
+      row.kind === "start-request" ||
+      row.kind === "board-request" ||
+      row.kind === "proposal" ? (
+        <AskTimelineRow row={row} />
+      ) : null}
       {row.kind === "seam" ? <SeamTimelineRow row={row} /> : null}
       {row.kind === "crew-seam" ? (
         <CrewSeamActivity asEvent seam={row.seam} words={row.words} />

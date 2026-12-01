@@ -30,11 +30,10 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { useClientSettings } from "~/hooks/useSettings";
 import { useServerConfigs, useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { formatDayAwareTimestamp } from "~/timestampFormat";
+import { useAnsweredAt } from "../../ask/askRecordTime";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
@@ -285,7 +284,7 @@ function VaultAskHome({
       ? `Only someone who can change ${elsewhere.name} can add it.`
       : null;
   const nameOf = usePersonNames(project?.orgId);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const answeredAt = useAnsweredAt();
   const answerVaultAsk = useAtomCommand(threadEnvironment.answerVaultAsk, {
     reportFailure: false,
   });
@@ -429,7 +428,7 @@ function VaultAskHome({
         pending,
         refusal,
         nameOf,
-        clock: (at) => formatDayAwareTimestamp(new Date(at).toISOString(), timestampFormat),
+        clock: answeredAt,
         readOnly,
       })}
     />

@@ -11,9 +11,8 @@ import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { useMemo } from "react";
 
-import { useClientSettings } from "~/hooks/useSettings";
 import { useThreadDetail } from "~/state/entities";
-import { formatDayAwareTimestamp } from "~/timestampFormat";
+import { useAnsweredAt } from "../../ask/askRecordTime";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
@@ -88,7 +87,7 @@ function MirrorAsk({
   const target = useGitTargetOperations(appId ?? "");
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
   const nameOf = usePersonNames(location?.orgId ?? undefined);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const answeredAt = useAnsweredAt();
   const { pending, refusal } = useMirrorAnswer(requestId);
   const tell = useTellMirror(environmentId, threadRef);
   const notNow = () => void tell(requestId, { outcome: "declined" });
@@ -156,10 +155,7 @@ function MirrorAsk({
         refused: offer.kind === "refused" ? (hqOfferWords(offer) ?? null) : null,
         mateName,
         by: ask.answeredBy === null ? null : (nameOf(ask.answeredBy) ?? null),
-        at:
-          ask.answeredAt === null
-            ? null
-            : formatDayAwareTimestamp(new Date(ask.answeredAt).toISOString(), timestampFormat),
+        at: ask.answeredAt === null ? null : answeredAt(ask.answeredAt),
       })}
     />
   );

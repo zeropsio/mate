@@ -11,7 +11,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 
-import { type AskState, notNowWords } from "../../ask/ask.logic";
+import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import type { BoardAnswerState } from "./BoardTaskRow";
 
@@ -134,9 +134,10 @@ export function boardAskState(input: {
       // Where the task stands is the Board's and, once taken here, its chapter heading's to say:
       // the card only says it went there. Stopped or failed, it is off the Board's way, quietly.
       const task = input.task ?? null;
+      const words = answeredWords(ON_THE_BOARD, input.by, input.at);
       return task !== null && (task.status === "failed" || task.status === "stopped")
-        ? { kind: "replaced", words: ON_THE_BOARD }
-        : { kind: "done", words: ON_THE_BOARD, told: null };
+        ? { kind: "replaced", words }
+        : { kind: "done", words, told: null };
     }
     case "declined":
       return { kind: "notNow", words: notNowWords(input.by, input.at) };
@@ -200,7 +201,7 @@ export function boardPlanState(input: {
   readonly tasks: ReadonlyArray<BoardRow | null>;
 }): AskState {
   if (input.state === "put") {
-    const words = ON_THE_BOARD;
+    const words = answeredWords(ON_THE_BOARD, input.by, input.at);
     const read = input.tasks.filter((row) => row !== null);
     return read.length > 0 &&
       read.length === input.tasks.length &&

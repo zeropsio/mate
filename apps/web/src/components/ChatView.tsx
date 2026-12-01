@@ -243,6 +243,7 @@ import { useBoardOffers, useStrandedTakesHere } from "../zerops/useBoardTasks";
 import { useApplicationOfProject } from "./zerops/useGitEnvironmentFormInputs";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
 import { originAskPlaces, originAskPlacesKey } from "./zerops/origin/originAsk.logic";
+import { vaultAskPlaces, vaultAskPlacesKey } from "./zerops/vault/vaultRequest.logic";
 import { MateFaceAsMark } from "./zerops/primitives";
 import { mateAsker } from "./zerops/SidebarMateRow.logic";
 import { ComposerRoomHeld } from "./chat/ComposerStandIn";
@@ -1796,6 +1797,8 @@ function ConversationView(props: ChatViewProps) {
   const startAsks = useMemo(() => startAskPlaces(startAskKey), [startAskKey]);
   const boardAskKey = useMemo(() => boardAskPlacesKey(threadActivities), [threadActivities]);
   const boardAsks = useMemo(() => boardAskPlaces(boardAskKey), [boardAskKey]);
+  const vaultAskKey = useMemo(() => vaultAskPlacesKey(threadActivities), [threadActivities]);
+  const vaultAsks = useMemo(() => vaultAskPlaces(vaultAskKey), [vaultAskKey]);
   const activeContextWindow = useMemo(
     () => deriveLatestContextWindowSnapshot(threadActivities),
     [threadActivities],
@@ -7468,6 +7471,7 @@ function ConversationView(props: ChatViewProps) {
                     startAsks,
                     startAsk: startReading,
                     boardAsks,
+                    vaultAsks,
                     isStopping,
                     activeTurnStartedAt: activeWorkStartedAt,
                     listRef: legendListRef,
