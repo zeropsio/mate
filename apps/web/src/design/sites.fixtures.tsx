@@ -1,4 +1,8 @@
-import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
+import type {
+  AppAddress,
+  AppPlaceVersion,
+  ZeropsPublicRoute,
+} from "@t3tools/client-runtime/zerops";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import {
   runVersionLiterals,
@@ -22,10 +26,15 @@ import type {
   ChipMenuStop,
   ProductionChip,
 } from "~/components/zerops/SidebarProductionChip.logic";
-import { SitesPanel, type SitesMate } from "~/components/zerops/SidebarProjectSites";
+import {
+  ApplicationSitesPanel,
+  SitesPanel,
+  type SitesMate,
+} from "~/components/zerops/SidebarProjectSites";
 import type { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { projectPageFixtures } from "./project-page.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
 const route = (service: string, host: string, port = 80): ZeropsPublicRoute => ({
@@ -122,29 +131,83 @@ function fixture(
     mates = [],
     line,
     answering,
-  }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "line" | "answering">>,
-  evidence?: Omit<FlowEvidence, "viewer">,
+    stageLine = ["Stage", "main"],
+    productionTime,
+    connectedPlaces = false,
+  }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "line" | "answering">> & {
+    readonly stageLine?: ReadonlyArray<string>;
+    readonly productionTime?: string;
+    readonly connectedPlaces?: boolean;
+  },
+  evidence?: Partial<FlowEvidence>,
 ): SitesFixture {
+  const props: ComponentProps<typeof ApplicationSitesPanel> = {
+    answering,
+    focusSection: undefined,
+    groupId,
+    line,
+    mates,
+    onAskToFix: ignore,
+    onClose: ignore,
+    onOpenStop: () => ignore,
+    onQuery: ignore,
+    panelMates: mates,
+    production,
+    projectName,
+    query: "",
+    stages,
+  };
+  const placeVersions: AppPlaceVersion[] = [];
+  const placeAddresses: AppAddress[] = [];
+  if (!connectedPlaces) {
+    for (const [kind, menu] of [
+      ["production", production],
+      ["stage", stages],
+    ] as const) {
+      for (const stop of menu?.(0).stops ?? []) {
+        if (stop.empty || stop.git !== undefined) continue;
+        const environmentId = kind === "stage" ? stop.projectId : undefined;
+        const line =
+          kind === "stage"
+            ? stageLine
+            : stop.outside
+              ? ["Production", "outside Mate"]
+              : ["Production", stop.version, productionTime].filter(
+                  (word): word is string => word !== undefined,
+                );
+        placeVersions.push({
+          kind,
+          environmentId,
+          projectId: stop.projectId,
+          line,
+          release: stop.version,
+        });
+        for (const { service, host, url } of stop.routes) {
+          placeAddresses.push({
+            key: `${kind}:${host}`,
+            kind,
+            place: kind,
+            ...(environmentId === undefined ? {} : { environmentId }),
+            ...(stop.projectId === undefined ? {} : { projectId: stop.projectId }),
+            host,
+            url,
+            part: service,
+            tab: kind === "stage" ? "Stage" : "Production",
+            answers: "unknown",
+            line,
+            versionKey: stop.version,
+          });
+        }
+      }
+    }
+  }
   return {
     kind: "evidence",
     props: {
-      children: (
-        <SitesPanel
-          answering={answering}
-          focusSection={undefined}
-          groupId={groupId}
-          line={line}
-          mates={mates}
-          onAskToFix={ignore}
-          onClose={ignore}
-          onOpenStop={() => ignore}
-          onQuery={ignore}
-          panelMates={mates}
-          production={production}
-          projectName={projectName}
-          query=""
-          stages={stages}
-        />
+      children: connectedPlaces ? (
+        <ApplicationSitesPanel {...props} />
+      ) : (
+        <SitesPanel {...props} placeAddresses={placeAddresses} placeVersions={placeVersions} />
       ),
     },
     evidence: { viewer, ...evidence },
@@ -200,7 +263,7 @@ const STAGE_CHANGE = {
   state: "merged",
   standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
   mergedSha: "a41c09e0123456789abcdef0123456789abcdef0",
-  mergedAt: VERSION_AT,
+  mergedAt: new Date(2026, 11, 1, 14, 2).toISOString(),
 } satisfies HqChange;
 const PRODUCTION = { id: "p-production", name: "production", host: "sprig.example" };
 const zeropsRevision = { kind: "zerops", version: 1 } as const;
@@ -353,12 +416,13 @@ function versionFixture(
     {
       mates: [routesUnread ? { ...VERSION_MATE, candidate: candidateReading } : VERSION_MATE],
       answering: listAllDrafts,
+      stageLine: ["Stage", STAGE_CHANGE.title, "merged 14:02"],
+      productionTime: "08:15",
       stages: () => ({
         stops: [
           stop({
             name: STAGE.name,
             projectId: STAGE.id,
-            stageCommit: "a41c09e",
             routes: [route("web", STAGE.host)],
           }),
         ],
@@ -371,7 +435,7 @@ function versionFixture(
                   name: PRODUCTION.name,
                   ...(outsideProduction
                     ? { projectId: undefined, outside: true, dot: "off" }
-                    : { projectId: PRODUCTION.id, version: "v1.4.0", deployedAt: VERSION_AT }),
+                    : { projectId: PRODUCTION.id, version: "v1.4.0" }),
                   routes: [route("web", PRODUCTION.host)],
                 }),
               ],
@@ -567,6 +631,21 @@ const RUNNING: ReadonlyArray<RunningLine> = [
 ];
 
 export const sitesFixtures = {
+  "place-lines": fixture(
+    "tea",
+    "Tea",
+    {
+      connectedPlaces: true,
+      production: () => ({ stops: [stop({ name: "production", projectId: "tea-production" })] }),
+      stages: () => ({
+        stops: [
+          stop({ name: "stage", projectId: "tea-stage" }),
+          stop({ name: "docs stage", projectId: "tea-docs-stage" }),
+        ],
+      }),
+    },
+    projectPageFixtures["once-full"].evidence,
+  ),
   releasing: fixture(
     "acme",
     "Acme Shop",
@@ -615,7 +694,6 @@ export const sitesFixtures = {
       stops: [
         stop({
           name: "stage",
-          stageCommit: "a41c09e",
           word: "Deployed 3 h ago",
           routes: [route("app", "app-1f3a.prg1.zerops.app")],
         }),
@@ -721,7 +799,6 @@ export const sitesFixtures = {
       stops: [
         stop({
           name: "qa",
-          stageCommit: "3e9d1aa",
           routes: [route("storefront", "qa.atlas.example.app")],
         }),
         stop({

@@ -30,7 +30,7 @@ import { Link } from "@tanstack/react-router";
 import { useHqAppDetailHold, useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
-import { useNowMs } from "~/zerops/useNowMs";
+import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import { watchIntersections } from "~/lib/restingIntersections";
 import { fadeFillOver } from "~/lib/loadFills";
@@ -43,7 +43,6 @@ import {
   foldMates,
   mateIsLoud,
   placeLabel,
-  placeLines,
   placeFixWords,
   projectWaitLabel,
   projectWaitWords,
@@ -766,7 +765,6 @@ function ProjectCard<T>({
   readonly focused: boolean;
   readonly ahead: boolean;
 }) {
-  const nowMs = useNowMs();
   const { group, flow } = entry;
   const detail = useDetailWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
@@ -789,7 +787,7 @@ function ProjectCard<T>({
     devstage === undefined &&
     (flow.creatingStages.length > 0 || settingUp !== undefined);
   const addMate = props.addMate?.(entry);
-  const lines = placeLines({ flow, ...placeFacts, nowMs }).map((line) =>
+  const lines = usePlaceLines(flow, placeFacts).map((line) =>
     line.kind === "stage" && settingUp !== undefined
       ? settingUpLine(line, settingUp)
       : line.kind === "production"

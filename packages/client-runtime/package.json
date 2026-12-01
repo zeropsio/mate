@@ -480,6 +480,10 @@
       "types": "./src/zerops/mateAddresses.ts",
       "default": "./src/zerops/mateAddresses.ts"
     },
+    "./zerops/appAddresses": {
+      "types": "./src/zerops/appAddresses.ts",
+      "default": "./src/zerops/appAddresses.ts"
+    },
     "./zerops/serviceBrowserPolicy": {
       "types": "./src/zerops/serviceBrowserPolicy.ts",
       "default": "./src/zerops/serviceBrowserPolicy.ts"

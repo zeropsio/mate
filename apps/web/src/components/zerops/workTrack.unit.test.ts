@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { trackPreview, WORK_TRACK_STATES } from "~/design/work-track.fixtures";
+import { harnessPlaceVersion } from "~/design/placeSitesFixtures";
 import { formatShortTimestamp } from "~/timestampFormat";
 import type { PlaceLine } from "./projects/projectCard.logic";
 import { HeaderReviewDoor } from "./SidebarProjectReview";
@@ -21,16 +22,23 @@ const stage: PlaceLine = {
   kind: "stage",
   name: "stage",
   dot: "running",
-  words: ["Running", "v0.4.2"],
+  words: ["Running"],
   trouble: false,
-  addresses: [{ service: "web", url: "https://web-stage.shop.example" }],
+  addresses: [],
 };
 const production: PlaceLine = {
   ...stage,
   projectId: "prod",
   kind: "production",
   name: "prod",
-  words: ["Running", "v0.4.1"],
+  ...harnessPlaceVersion({
+    role: "production",
+    release: "v0.4.1",
+    name: undefined,
+    projectId: "prod",
+    versionKey: "v0.4.1",
+    addresses: [],
+  }),
 };
 const draft = (number: number) => ({ repository: "web", number, kind: "draft" as const });
 const accepted = (number: number) => ({ repository: "web", number, kind: "change" as const });
@@ -249,7 +257,7 @@ it("MN301: The Preview address names the version actually running there, includi
   }
 });
 
-// witness: apps/web/src/components/zerops/workTrack/WorkTrack.tsx | : stop.activationTime; → : view?.facts.join(" · ");
+// witness: apps/web/src/components/zerops/workTrack/WorkTrack.tsx | const facts = view?.addressLine.slice(1).join(" · "); → const facts = view?.addressLine.slice(1, 2).join(" · ");
 it("MN309: The track's Production address keeps the active release and its activation time on one line", () => {
   const { review, track } = WORK_TRACK_STATES.five;
   const activatedAt = "2026-12-01T07:15:00.000Z";
@@ -283,7 +291,6 @@ it("MN309: The track's Production address keeps the active release and its activ
   );
   const production = markup.match(/data-zerops-track-stop="production"[^>]*>(.*?)<\/li>/u)?.[1];
   const clock = formatShortTimestamp(activatedAt, "24-hour").padStart(5, "0");
-  expect(production).toContain(">· v0.4.1<");
-  expect(production).toContain(`>· ${clock}<`);
+  expect(production).toContain(`>· v0.4.1 · ${clock}<`);
   expect(production).toContain('href="https://plantshop.example"');
 });

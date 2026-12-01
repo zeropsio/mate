@@ -357,3 +357,6 @@ next: ZV426
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV+1 — A Stage building a new merge names the version its address still serves and uses its Zerops project for service evidence
+- ZV+2 — A Stage with an active commit and no matching merge says main even without a public address
+- ZV+3 — Production outside Mate keeps its line with or without a declared address

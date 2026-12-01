@@ -400,6 +400,8 @@ export {
   addressAt,
   addressVersionParts,
   appAddresses,
+  appPlaceStops,
+  appPlaceVersions,
   firstAddress,
   offered,
   type AddressKind,
@@ -407,6 +409,8 @@ export {
   type Answers,
   type AppAddress,
   type AppAddressesInput,
+  type AppPlaceAddressRead,
+  type AppPlaceVersion,
   type VersionsFrom,
 } from "./appAddresses.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";

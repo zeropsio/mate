@@ -1,15 +1,13 @@
 import type {
   AppAddressesInput,
+  AppPlaceAddressRead,
   GroupFlow,
-  GroupFlowAddress,
 } from "@t3tools/client-runtime/zerops";
-import { appAddresses } from "@t3tools/client-runtime/zerops";
-import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
+import { appAddresses, appPlaceStops, appPlaceVersions } from "@t3tools/client-runtime/zerops";
 import type { YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { useMemo } from "react";
 
 import { useProjectsServiceValues } from "./ZeropsAccountData";
-import type { ZeropsProjectFlow } from "./projectFlows";
 import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useMatesLeases, type MateLeasesRead } from "./useMatesLeases";
 import { usePreviewStandingRead } from "./usePreviewStandingRead";
@@ -19,19 +17,10 @@ const NO_APPS: ReadonlyArray<string> = [];
 
 export type AppAddressesRead = "reading" | "ready" | "unavailable";
 
-interface ApplicationRead {
+interface ApplicationRead extends AppPlaceAddressRead {
   readonly groupName: string | undefined;
   readonly groupRead: "reading" | "known" | "unavailable";
   readonly groupFlow: GroupFlow | undefined;
-  readonly flow: ZeropsProjectFlow | undefined;
-  readonly productionSince: string | undefined;
-  readonly places: ReadonlyArray<{
-    readonly projectId: string | undefined;
-    readonly name: string;
-    readonly kind: "production" | "stage";
-    readonly addresses: ReadonlyArray<GroupFlowAddress>;
-    readonly nothingDeployed?: true | undefined;
-  }>;
 }
 
 interface MateRead {
@@ -60,12 +49,42 @@ interface AddressReaders {
   readonly addressTime: AppAddressesInput["addressTime"];
 }
 
+function usePlaceStops(
+  { groupFlow, flow, productionSince }: AppPlaceAddressRead,
+  stageTitle: AddressReaders["stageTitle"],
+) {
+  return useMemo(
+    () => appPlaceStops({ groupFlow, flow, productionSince }, stageTitle),
+    [groupFlow, flow, productionSince, stageTitle],
+  );
+}
+
+/** Place lines need the application's deployment and route reads without the Mate holds. */
+export function useAppPlaceAddresses(
+  read: AppPlaceAddressRead,
+  { stageTitle, addressTime }: Pick<AddressReaders, "stageTitle" | "addressTime">,
+) {
+  const places = usePlaceStops(read, stageTitle);
+  const services = useProjectsServiceValues(
+    places.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
+  );
+  return useMemo(
+    () => ({
+      addresses: appAddresses({ places, mates: [], services, addressTime }),
+      versions: appPlaceVersions({ places, addressTime }),
+    }),
+    [places, services, addressTime],
+  );
+}
+
 /** Holds application and Mate evidence for a fresh window opened outside the menu or chat. */
 export function useAppAddresses(
   groupId: string,
-  { groupFlow, groupName, groupRead, places, productionSince, flow }: ApplicationRead,
+  application: ApplicationRead,
   { readsLeases, sitesOf, stageTitle, addressTime }: AddressReaders,
 ) {
+  const { groupFlow, groupName, groupRead } = application;
+  const stops = usePlaceStops(application, stageTitle);
   const candidates = useHeldZeropsCandidates();
   const appIds = useMemo(() => (groupRead === "known" ? [groupId] : NO_APPS), [groupId, groupRead]);
   useHqAppDetailHold(appIds);
@@ -112,57 +131,9 @@ export function useAppAddresses(
   );
   const services = useProjectsServiceValues([
     ...mateFacts.map(({ mate }) => mate.projectId),
-    ...places.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
+    ...stops.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
   ]);
   const addresses = useMemo(() => {
-    const production = groupFlow?.production;
-    const stops = places.flatMap((place): AppAddressesInput["places"] => {
-      if (place.nothingDeployed === true) return [];
-      const outside = place.kind === "production" && production?.kind === "outside";
-      const stop =
-        place.kind === "stage"
-          ? groupFlow?.stages.find((stop) => stop.id === place.projectId)
-          : production !== undefined && "stop" in production
-            ? production.stop
-            : undefined;
-      // The stop names the incoming version while the environment still serves its active one.
-      const version =
-        stop?.state === "deploying"
-          ? flow?.environments.find(({ id }) => id === stop.id)?.version
-          : stop?.version;
-      if (place.kind === "production") {
-        return [
-          {
-            role: "production",
-            projectId: place.projectId,
-            name: undefined,
-            addresses: place.addresses,
-            ...(version?.label === undefined ? {} : { release: version.label }),
-            ...(version === undefined || productionSince === undefined
-              ? {}
-              : { at: productionSince }),
-            versionKey:
-              version === undefined
-                ? undefined
-                : JSON.stringify([version.sha ?? version.label, productionSince]),
-            ...(outside ? { outside: true } : {}),
-          },
-        ];
-      }
-      const stage = stageAddressVersion(version?.sha, standing.history);
-      const title = stage.title ?? version?.name;
-      const name = stageTitle(place.name);
-      return [
-        {
-          ...stage,
-          ...(title === undefined ? {} : { title }),
-          projectId: place.projectId,
-          name: name === "Stage" ? undefined : name,
-          addresses: place.addresses,
-          versionKey: version?.sha ?? version?.name,
-        },
-      ];
-    });
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
       const observedCopies = copies[mate.projectId];
       const activeVersions = new Map(
@@ -187,19 +158,7 @@ export function useAppAddresses(
       };
     });
     return appAddresses({ places: stops, mates, services, addressTime });
-  }, [
-    addressTime,
-    copies,
-    flow?.environments,
-    groupFlow,
-    mateFacts,
-    places,
-    productionSince,
-    services,
-    sitesOf,
-    stageTitle,
-    standing.history,
-  ]);
+  }, [addressTime, copies, mateFacts, services, sitesOf, stops]);
   const read: AppAddressesRead =
     groupRead === "unavailable"
       ? "unavailable"

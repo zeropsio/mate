@@ -1,13 +1,15 @@
 import type { ZeropsMateCopies } from "@t3tools/contracts";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
 import { answerLine, answersOf } from "./addressAnswers.ts";
 import { workspaceAddresses } from "./addressWorkspace.ts";
 import type { ZeropsService } from "./api/service.ts";
-import type { GroupFlowAddress } from "./groupFlow.ts";
+import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "./groupFlow.ts";
 import type { Known } from "./knowledge/known.ts";
-import { addressRoleTitle, type AddressVersion } from "./mateAddresses.ts";
+import { addressRoleTitle, stageAddressVersion, type AddressVersion } from "./mateAddresses.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
+import type { FlowPullRequest } from "./projectFlow.ts";
 import type { PreviewAtAddress } from "./yourAppHas.ts";
 
 export { offered } from "./addressAnswers.ts";
@@ -23,6 +25,8 @@ export interface AppAddress {
   readonly url: string;
   readonly place: AddressPlace | undefined;
   readonly kind: AddressKind;
+  readonly environmentId?: string;
+  readonly projectId?: string;
   readonly mate?: { readonly projectId: string; readonly name: string };
   readonly part?: string;
   readonly change?: { readonly repo: string; readonly number: number };
@@ -43,11 +47,86 @@ export type VersionsFrom =
     };
 
 type AddressStop = Extract<AddressVersion, { role: "production" | "stage" }> & {
+  readonly environmentId?: string;
   readonly projectId: string | undefined;
   readonly name: string | undefined;
   readonly addresses: ReadonlyArray<GroupFlowAddress>;
   readonly versionKey: string | undefined;
 };
+
+export interface AppPlaceAddressRead {
+  readonly groupFlow: Pick<GroupFlow, "production" | "stages"> | undefined;
+  readonly flow:
+    | {
+        readonly environments: ReadonlyArray<Pick<HqEnvironmentIdentity, "id" | "target">>;
+        readonly merged: ReadonlyArray<
+          Pick<FlowPullRequest, "kind" | "title" | "mergeCommitSha" | "mergedAt">
+        >;
+      }
+    | undefined;
+  readonly productionSince: string | undefined;
+}
+
+/** Place addresses describe the active version, even while a different one builds. */
+export function appPlaceStops(
+  { groupFlow, flow, productionSince }: AppPlaceAddressRead,
+  stageTitle: (name: string) => string,
+): ReadonlyArray<AddressStop> {
+  if (groupFlow === undefined) return [];
+  const place = (stop: GroupFlowStop, role: "production" | "stage"): ReadonlyArray<AddressStop> => {
+    if (stop.git !== undefined || stop.state === "empty") return [];
+    const environment = flow?.environments.find(({ id }) => id === stop.id);
+    const version = stop.state === "deploying" ? stop.activeWhileDeploying?.version : stop.version;
+    if (version === undefined && stop.addresses.length === 0) return [];
+    const evidence = {
+      environmentId: stop.id,
+      projectId: environment?.target.kind === "zerops" ? environment.target.projectId : stop.id,
+      addresses: stop.addresses,
+    };
+    if (role === "stage") {
+      const name = stageTitle(stop.name);
+      return [
+        {
+          ...evidence,
+          ...stageAddressVersion(version?.sha, flow?.merged),
+          name: name === "Stage" ? undefined : name,
+          versionKey: version?.sha ?? version?.name,
+        },
+      ];
+    }
+    const release = version?.label;
+    const since = stop.activeWhileDeploying?.activatedAt ?? productionSince;
+    return [
+      {
+        ...evidence,
+        role,
+        name: undefined,
+        ...(release === undefined ? {} : { release }),
+        ...(release === undefined || since === undefined ? {} : { at: since }),
+        versionKey:
+          release === undefined ? undefined : JSON.stringify([version?.sha ?? release, since]),
+      },
+    ];
+  };
+  const { production, stages } = groupFlow;
+  const productionPlaces: ReadonlyArray<AddressStop> =
+    production.kind === "outside"
+      ? [
+          {
+            role: "production",
+            outside: true,
+            projectId: undefined,
+            name: undefined,
+            addresses:
+              production.address === null ? [] : [{ service: "main", url: production.address }],
+            versionKey: undefined,
+          },
+        ]
+      : "stop" in production
+        ? place(production.stop, "production")
+        : [];
+  return [...productionPlaces, ...stages.flatMap((stop) => place(stop, "stage"))];
+}
 
 type AddressSite = {
   readonly service: string;
@@ -120,7 +199,7 @@ export function addressVersionParts(
       }
     }
     case "stage":
-      return [version.title, addressTime(version.at, "merged ")];
+      return [version.title?.trim() || "main", addressTime(version.at, "merged ")];
     case "production":
       return version.outside
         ? [undefined, "outside Mate"]
@@ -132,6 +211,28 @@ function versionLine(version: AddressVersion, addressTime: AddressTime): Readonl
   return [addressRoleTitle[version.role], ...addressVersionParts(version, addressTime)].filter(
     (word): word is string => word !== undefined && word !== "",
   );
+}
+
+export interface AppPlaceVersion {
+  readonly kind: "stage" | "production";
+  readonly environmentId: string | undefined;
+  readonly projectId: string | undefined;
+  readonly release: string | undefined;
+  readonly line: ReadonlyArray<string>;
+}
+
+/** A place can have an active version without a public address. */
+export function appPlaceVersions({
+  places,
+  addressTime,
+}: Pick<AppAddressesInput, "places" | "addressTime">): ReadonlyArray<AppPlaceVersion> {
+  return places.map((place) => ({
+    kind: place.role,
+    environmentId: place.environmentId,
+    projectId: place.projectId,
+    release: place.role === "production" ? place.release : undefined,
+    line: versionLine(place, addressTime),
+  }));
 }
 
 function placeTab(place: AddressStop): string {
@@ -187,6 +288,9 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
           {
             place: kind,
             kind,
+            ...(place.environmentId === undefined ? {} : { environmentId: place.environmentId }),
+            ...(place.projectId === undefined ? {} : { projectId: place.projectId }),
+            part: source.service,
             tab: placeTab(place),
             versionKey: place.versionKey,
           },

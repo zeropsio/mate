@@ -148,12 +148,7 @@ function StopHead({
   const view = stop.place === undefined ? undefined : placeLineView(stop.place);
   const address = preview?.address ?? view?.address;
   const count = preview === undefined && stop.rows.length > 1 ? stop.rows.length : undefined;
-  const facts =
-    stop.id === "stage"
-      ? view?.facts.join(" · ")
-      : view?.version === undefined
-        ? undefined
-        : stop.activationTime;
+  const facts = view?.addressLine.slice(1).join(" · ");
   return (
     <div className="flex min-w-0 items-center gap-2 text-line leading-4.5">
       <span className="shrink-0 font-medium text-foreground">{stop.name}</span>
@@ -161,12 +156,7 @@ function StopHead({
         <span className="shrink-0 text-muted-foreground tabular-nums">{count}</span>
       )}
       {view?.pill === undefined ? null : <Badge tone={view.pill.tone}>{view.pill.word}</Badge>}
-      {view?.version === undefined ? null : (
-        <span className="shrink-0 font-mono text-muted-foreground">
-          {stop.id === "production" ? `· ${view.version}` : view.version}
-        </span>
-      )}
-      {view?.address !== undefined && view.tone === "success" && facts ? (
+      {facts ? (
         <Text className="min-w-0" title={facts} truncate variant="note">
           {`· ${facts}`}
         </Text>

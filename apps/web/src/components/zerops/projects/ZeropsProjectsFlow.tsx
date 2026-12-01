@@ -11,6 +11,7 @@
  */
 
 import type {
+  AppPlaceAddressRead,
   FlowPullRequest,
   GroupFlow,
   ZeropsEnvironmentRole,
@@ -206,7 +207,8 @@ export interface ZeropsProjectsFlowProps<T> {
     | ((entry: ProjectsFlowGroup<T>) => {
         readonly chip?: ProductionChip | undefined;
         readonly stageChips?: ReadonlyMap<string, ProductionChip | undefined> | undefined;
-        readonly since?: string | undefined;
+        readonly productionSince?: string | undefined;
+        readonly read?: AppPlaceAddressRead["flow"];
         readonly down?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
         /** Whether each stage has a publication in progress (`placeLines`). */
         readonly addressPending?: ReadonlyMap<string, boolean> | undefined;

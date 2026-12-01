@@ -2,6 +2,7 @@ export default {
   title: "Sites",
   area: "Project",
   states: [
+    { id: "place-lines", label: "Stage and Production addresses" },
     { id: "releasing", label: "A release on its way" },
     { id: "production-down", label: "Production down, a fix to ask for" },
     { id: "release-failed", label: "A release that failed" },
