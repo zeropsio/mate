@@ -3,6 +3,7 @@
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
+import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import {
   acceptingAlreadyBuiltLiteral,
@@ -619,7 +620,7 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
       };
     case "B-accepting":
     case "B-accepting-other":
-      return { ...WEB_PREVIEW_BUILD, at: minutesAgo(1) };
+      return { ...WEB_PREVIEW_BUILD, steps: acceptingPreviewBuild.steps, at: minutesAgo(1) };
     case "B-accepting-already-built":
       return {
         ...acceptingAlreadyBuiltLiteral.previewBuild,
@@ -633,7 +634,7 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
         origin: "rebuild",
         version: 3,
         at: minutesAgo(1),
-        steps: [{ part: "web", phase: "build", state: "started" }],
+        steps: acceptingPreviewBuild.steps,
       };
     case "B-accepting-stage":
       return {

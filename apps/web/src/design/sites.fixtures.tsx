@@ -4,6 +4,7 @@ import type {
   ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
+import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import {
   runVersionLiterals,
   sitesCopyLiterals,
@@ -214,11 +215,7 @@ function fixture(
   };
 }
 
-const VERSION_MATE = mate("sprig", "Wren", ["olive", "clover"], {
-  routes: [route("web", "preview.sprig.example")],
-  hostnames: ["dev", "web"],
-  pools: ["dev"],
-});
+const previewStep = acceptingPreviewBuild.steps[0];
 const VERSION_ENVIRONMENT = EnvironmentId.make("env-sprig-wren");
 const VERSION_AT = sitesStandingLiterals.version.change.updatedAt;
 const VERSION_REPO = {
@@ -228,30 +225,25 @@ const VERSION_REPO = {
   updatedAt: VERSION_AT,
 };
 
-const envelope = {
-  phase: "idle",
-  environment: "container",
-  project: { id: VERSION_MATE.candidate.project.id, name: VERSION_MATE.name },
-  generated: VERSION_AT,
-  leases: [],
-  services: [
+function versionServices(previewPart: string): ZeropsStateEnvelope["services"] {
+  return [
     {
       status: "ACTIVE",
       bootstrapped: true,
       hostname: "dev",
       typeVersion: "swarm@1",
       runtimeClass: "pool",
-      stages: [{ hostname: "web" }],
+      stages: [{ hostname: previewPart }],
     },
     {
       status: "ACTIVE",
       bootstrapped: true,
-      hostname: "web",
+      hostname: previewPart,
       typeVersion: "bun@1.3",
       runtimeClass: "dynamic",
     },
-  ],
-} satisfies ZeropsStateEnvelope;
+  ];
+}
 
 // The copy feed pairs the workspace and stage. HQ reports the version on that stage.
 const copyId = encodeURIComponent(JSON.stringify([VERSION_ENVIRONMENT, {}]));
@@ -440,9 +432,16 @@ function versionFixture(
   } = {},
 ): SitesFixture {
   const appPlaces = includeProduction ? [STAGE, PRODUCTION] : [STAGE];
-  const { routes: _routes, ...candidateReading } = VERSION_MATE.candidate;
+  const previewPart = preview?.part ?? "web";
+  const versionMate = mate("sprig", "Wren", ["olive", "clover"], {
+    routes: [route(previewPart, "preview.sprig.example")],
+    hostnames: ["dev", previewPart],
+    pools: ["dev"],
+  });
+  const { routes: _routes, ...candidateReading } = versionMate.candidate;
+  const { project } = versionMate.candidate;
   const projects = [
-    VERSION_MATE.candidate.project,
+    project,
     ...appPlaces.map(({ id, name }) => ({ id, name, status: "ACTIVE", tagList: [] })),
   ];
   const services = activeVersionId === undefined ? appPlaces : projects;
@@ -517,7 +516,7 @@ function versionFixture(
     {
       mates: [
         ...colleagues,
-        routesUnread ? { ...VERSION_MATE, candidate: candidateReading } : VERSION_MATE,
+        routesUnread ? { ...versionMate, candidate: candidateReading } : versionMate,
       ],
       answering: listAllDrafts,
       stageLine: ["Stage", STAGE_CHANGE.title, "merged 14:02"],
@@ -554,10 +553,10 @@ function versionFixture(
             VERSION_ENVIRONMENT,
             {
               serviceId: "zcp",
-              projectId: envelope.project.id,
-              name: VERSION_MATE.name,
-              tint: VERSION_MATE.tint,
-              shape: VERSION_MATE.shape,
+              projectId: project.id,
+              name: versionMate.name,
+              tint: versionMate.tint,
+              shape: versionMate.shape,
               project: "Sprig",
               groupId: "sprig",
               projectUrl: "https://app.zerops.io/project/sprig-wren",
@@ -580,21 +579,25 @@ function versionFixture(
           ),
           zeropsBaseline(
             "services",
-            services.map(({ id: projectId }) => ({
-              family: "service",
-              id: `${projectId}-web`,
-              value: {
-                id: `${projectId}-web`,
-                name: "web",
-                status: "ACTIVE",
-                projectId,
-                ports: [{ port: 80, scheme: "http" }],
-                ...(projectId === envelope.project.id && activeVersionId !== undefined
-                  ? { activeAppVersion: { id: activeVersionId } }
-                  : {}),
-              },
-              revision: zeropsRevision,
-            })),
+            services.map(({ id: projectId }) => {
+              const name = projectId === project.id ? previewPart : "web";
+              const id = `${projectId}-${name}`;
+              return {
+                family: "service",
+                id,
+                value: {
+                  id,
+                  name,
+                  status: "ACTIVE",
+                  projectId,
+                  ports: [{ port: 80, scheme: "http" }],
+                  ...(projectId === project.id && activeVersionId !== undefined
+                    ? { activeAppVersion: { id: activeVersionId } }
+                    : {}),
+                },
+                revision: zeropsRevision,
+              };
+            }),
           ),
           zeropsBaseline(
             "routings",
@@ -650,11 +653,11 @@ function versionFixture(
                 id: copyId,
                 value: {
                   snapshot: {
-                    services: envelope.services,
+                    services: versionServices(previewPart),
                     leases,
                     ...(runs === undefined ? {} : { runs }),
                   },
-                  observedAtMs: Date.parse(envelope.generated),
+                  observedAtMs: Date.parse(VERSION_AT),
                 },
                 revision: { kind: "mate-link", sequence: 1 },
               },
@@ -674,7 +677,7 @@ function versionFixture(
                 value: {
                   id: "sprig",
                   name: "Sprig",
-                  projectIds: [envelope.project.id],
+                  projectIds: [project.id],
                   changes: [change, ...related],
                 },
                 revision: { kind: "hq", incarnation: "fixture", revision: 1 },
@@ -686,14 +689,14 @@ function versionFixture(
             scope: "hq:sites-fixture:hq-placements",
             generation: 0,
             via: "hq-stream",
-            members: [envelope.project.id],
+            members: [project.id],
             rows: [
               {
                 family: "placement",
-                id: envelope.project.id,
+                id: project.id,
                 value: {
-                  projectId: envelope.project.id,
-                  name: VERSION_MATE.name,
+                  projectId: project.id,
+                  name: versionMate.name,
                   appId: "sprig",
                   kind: "mate",
                   mate: {
@@ -994,9 +997,21 @@ export const sitesFixtures = {
   "D-work": versionFixture(sitesStandingLiterals.work, sitesCopyLiterals.running, {
     includeProduction: true,
   }),
-  "D-work-building": versionFixture(sitesStandingLiterals.workBuilding, sitesCopyLiterals.running, {
-    includeProduction: true,
-  }),
+  "D-work-building": versionFixture(
+    {
+      ...sitesStandingLiterals.workBuilding,
+      preview: { ...sitesStandingLiterals.workBuilding.preview, part: previewStep.part },
+      change: {
+        ...sitesStandingLiterals.workBuilding.change,
+        previewBuild: {
+          ...sitesStandingLiterals.workBuilding.change.previewBuild,
+          steps: acceptingPreviewBuild.steps,
+        },
+      },
+    },
+    sitesCopyLiterals.running,
+    { includeProduction: true },
+  ),
   "D-unpassed": versionFixture(
     {
       ...sitesStandingLiterals.unpassed,
@@ -1034,11 +1049,19 @@ export const sitesFixtures = {
   "D-building": versionFixture(
     {
       ...sitesStandingLiterals.building,
+      preview: { ...sitesStandingLiterals.building.preview, part: previewStep.part },
       change: {
         ...sitesStandingLiterals.building.change,
         acceptedVersion: {
           ...sitesStandingLiterals.building.change.acceptedVersion,
           title: "Layout",
+        },
+        previewBuild: {
+          ...sitesStandingLiterals.building.change.previewBuild,
+          steps: [
+            { ...previewStep, state: "passed" },
+            { ...previewStep, phase: "deploy" },
+          ],
         },
       },
     },
@@ -1064,12 +1087,13 @@ export const sitesFixtures = {
   "D-rebuilding": versionFixture(
     {
       ...sitesStandingLiterals.rebuilt,
+      preview: { ...sitesStandingLiterals.rebuilt.preview, part: previewStep.part },
       change: {
         ...sitesStandingLiterals.rebuilt.change,
         previewBuild: {
           ...sitesStandingLiterals.rebuilt.change.previewBuild,
           state: "building",
-          steps: [{ part: "web", phase: "build", state: "started" }],
+          steps: acceptingPreviewBuild.steps,
         },
       },
     },

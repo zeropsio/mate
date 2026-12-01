@@ -1,4 +1,5 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import {
   overviewStandingLiterals,
   standingLiterals,
@@ -223,13 +224,28 @@ export const boardStageEvidence = {
 
 const [draft, accepted] = overviewStandingLiterals.author;
 export const boardPreviewChanges: ReadonlyArray<HqChange> = [
-  { ...draft, ...standingLiterals.acceptingThenMerges, number: 41, title: "Add a postcard map" },
+  {
+    ...draft,
+    ...standingLiterals.acceptingThenMerges,
+    number: 41,
+    title: "Add a postcard map",
+    next: standingLiterals.acceptingBuilding.next,
+    previewBuild: { ...acceptingPreviewBuild, repo: draft.repo, number: 41 },
+  },
   {
     ...accepted,
     ...standingLiterals.rebuilding,
     number: 42,
     title: "Refresh the gallery",
     next: null,
+    previewBuild: {
+      ...acceptingPreviewBuild,
+      repo: accepted.repo,
+      number: 42,
+      head: accepted.acceptedVersion.head,
+      version: accepted.acceptedVersion.number,
+      origin: "rebuild",
+    },
   },
   { ...draft, ...standingLiterals.failed, number: 43, title: "Group postcards by city" },
   {

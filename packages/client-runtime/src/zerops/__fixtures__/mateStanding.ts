@@ -16,6 +16,7 @@ import {
   taskStandingLiterals,
   theoStandingLiterals,
 } from "../standingLiterals.ts";
+import { acceptingPreviewBuild as build } from "./acceptingPreviewBuild.ts";
 
 export {
   runVersionLiterals,
@@ -38,17 +39,7 @@ export const composerLeaseStarts = {
 
 export const composerStartBase = { title: "Layout", acceptedAt: "2026-11-29T08:15:00.000Z" };
 
-const head = "a".repeat(40);
-const build = {
-  id: "preview-1",
-  repo: "web",
-  number: 1,
-  head,
-  origin: "accept",
-  state: "building",
-  steps: [{ part: "web", phase: "build", state: "started" }],
-  at: "2026-01-15T08:15:00.000Z",
-} as const;
+const { head } = build;
 const revision = { head, text: "words-1", state: "ready" } as const;
 const github = {
   number: 358,
@@ -375,10 +366,6 @@ const trackBuilding = {
     id: "preview-pick-up",
     number: 58,
     at: "2026-12-01T10:42:00.000Z",
-    steps: [
-      { part: "web", phase: "build", state: "passed" },
-      { part: "web", phase: "deploy", state: "started" },
-    ],
   },
 } as const satisfies MateFlowChange;
 
@@ -399,7 +386,11 @@ export const trackPreviewBuilds = {
     ...hq.acceptingUnavailable,
     previewBuild: { ...trackBuilding.previewBuild, state: "queued", steps: [] },
   },
-  rebuilding: { ...rebuildingPreviewLiteral, title: "A newer draft" },
+  rebuilding: {
+    ...rebuildingPreviewLiteral,
+    title: "A newer draft",
+    previewBuild: { ...rebuildingPreviewLiteral.previewBuild, steps: build.steps },
+  },
   failed: {
     ...trackBuilding,
     ...failedDraftTold,

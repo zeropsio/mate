@@ -564,6 +564,10 @@
       "types": "./src/zerops/__fixtures__/addressFacts.ts",
       "default": "./src/zerops/__fixtures__/addressFacts.ts"
     },
+    "./zerops/__fixtures__/acceptingPreviewBuild": {
+      "types": "./src/zerops/__fixtures__/acceptingPreviewBuild.ts",
+      "default": "./src/zerops/__fixtures__/acceptingPreviewBuild.ts"
+    },
     "./zerops/__fixtures__/changeNotices": {
       "types": "./src/zerops/__fixtures__/changeNotices.ts",
       "default": "./src/zerops/__fixtures__/changeNotices.ts"

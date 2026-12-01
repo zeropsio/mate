@@ -89,11 +89,7 @@ it("MN322: The Board marks a failed Stage deploy on its own merged change with i
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ongoing ? undefined : change.next → change.next
 it("MN323: The Board shows the Preview underway for both Accept and a rebuild without adding who builds it", () => {
-  const { inProgress, inReview } = read(
-    boardPreviewChanges.map((change) =>
-      change.number === 41 ? { ...change, next: { who: "mate", move: "build-preview" } } : change,
-    ),
-  );
+  const { inProgress, inReview } = read(boardPreviewChanges);
   for (const [lane, number] of [
     [inProgress, 41],
     [inReview, 42],
@@ -101,7 +97,7 @@ it("MN323: The Board shows the Preview underway for both Accept and a rebuild wi
     const row = lane.find(({ pull }) => pull.number === number);
     if (row === undefined) throw new Error(`Missing change ${number}`);
     expect(row.status.place).toBe("preview");
-    expect(["building", "waiting"]).toContain(row.status.kind);
+    expect(row.status.kind).toBe("building");
     if (number === 41) expect(row.next).toBeDefined();
     expect(changeLine(row).map(({ text }) => text)).toEqual([
       row.who,

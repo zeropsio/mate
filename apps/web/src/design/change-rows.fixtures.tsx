@@ -1,4 +1,5 @@
 import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
+import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -110,28 +111,17 @@ const previewBuild = {
   id: "preview-colours",
   repo: previewChange.repo,
   number: previewChange.number,
-  head: "a".repeat(40),
+  head: acceptingPreviewBuild.head,
   at: previewChange.updatedAt,
 };
 
 export const previewBuildingReport = previewBuildReport("preview-building", {
   ...previewChange,
-  standing: { draft: null, change: { kind: "rebuilding" } },
-  may: ["review", "stop", "drop"],
+  standing: { draft: { kind: "accepting", reason: "building" }, change: null },
+  may: ["stop", "drop"],
   asks: false,
-  acceptedVersion: {
-    number: 1,
-    title: previewChange.title,
-    head: previewBuild.head,
-    acceptedAt: minutesAgo(21),
-  },
-  previewBuild: {
-    ...previewBuild,
-    origin: "rebuild",
-    version: 1,
-    state: "building",
-    steps: [{ part: "web", phase: "build", state: "started" }],
-  },
+  revision: { head: previewBuild.head, text: "Colours", state: "ready" },
+  previewBuild: { ...acceptingPreviewBuild, ...previewBuild },
 });
 
 export const previewFailedReport = previewBuildReport("preview-failed", {
@@ -143,7 +133,7 @@ export const previewFailedReport = previewBuildReport("preview-failed", {
     state: "failed",
     parts: [
       {
-        part: "web",
+        part: acceptingPreviewBuild.steps[0].part,
         setup: "web",
         stage: "web.example.test",
         outcome: "failed",
