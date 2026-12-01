@@ -396,6 +396,19 @@ export {
   type ReleaseFailure,
   type ReleaseFailureReads,
 } from "./releaseFacts.ts";
+export {
+  addressAt,
+  addressVersionParts,
+  appAddresses,
+  firstAddress,
+  offered,
+  type AddressKind,
+  type AddressPlace,
+  type Answers,
+  type AppAddress,
+  type AppAddressesInput,
+  type VersionsFrom,
+} from "./appAddresses.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
 export { formatRunClock } from "./runClock.ts";
 export {

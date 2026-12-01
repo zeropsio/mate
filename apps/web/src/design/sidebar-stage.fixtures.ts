@@ -1,0 +1,99 @@
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import { sitesDraftLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
+
+import type { EvidenceFixture } from "./mount";
+import {
+  matePlacement,
+  projectApp,
+  projectDetail,
+  projectEvidence,
+  zeropsProject,
+} from "./project-page.fixtures";
+
+const appId = "sprig";
+const stageId = "sprig-stage";
+const mateId = "sprig-wren";
+const at = "2026-11-25T10:00:00.000Z";
+const previous = "1".repeat(40);
+const mergedSha = "2".repeat(40);
+
+export const sidebarStageChange = {
+  ...sitesDraftLiterals.change,
+  appId,
+  mateProjectId: mateId,
+  title: "Show notes by tag",
+  state: "merged",
+  standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+  firstCodeMerge: false,
+  mergedSha,
+  mergedAt: at,
+} satisfies HqChange;
+
+const mergeJob = {
+  id: "merge-web-2",
+  kind: "deploy",
+  service: "web",
+  sha: null,
+  cause: "merge",
+  ref: mergedSha,
+  reason: null,
+  appVersionId: null,
+  processId: null,
+  requestedBy: null,
+  at,
+  endedAt: null,
+  supersededBy: null,
+} satisfies Omit<HqNavigationJob, "state">;
+
+export const sidebarStageJobs = {
+  building: { ...mergeJob, state: "building" },
+  failed: {
+    ...mergeJob,
+    state: "failed",
+    reason: "The build command exited with code 1.",
+    endedAt: at,
+  },
+  live: {
+    ...mergeJob,
+    id: "merge-web-1",
+    state: "live",
+    sha: previous,
+    ref: previous,
+    appVersionId: "previous-web",
+    endedAt: at,
+  },
+} as const satisfies Record<string, HqNavigationJob>;
+
+function fixture(job: HqNavigationJob): EvidenceFixture<Record<string, never>> {
+  const stage = {
+    id: HqEnvironmentId.make(stageId),
+    target: { kind: "zerops", projectId: ProjectId.make(stageId) },
+    tier: "stage",
+    name: "Stage",
+    order: 1,
+    sources: ["main"],
+    keyHeld: true,
+    keyInvalid: false,
+    jobs: [job, sidebarStageJobs.live],
+    release: null,
+    birth: null,
+  } satisfies HqNavigationEnvironment;
+  return {
+    kind: "evidence",
+    props: {},
+    route: { path: "/zerops", entry: "/zerops" },
+    evidence: projectEvidence({
+      apps: [projectApp(appId, "Sprig", { projectIds: [mateId, stageId], environments: [stage] })],
+      placements: [matePlacement(appId, mateId, "Wren")],
+      projects: [zeropsProject(mateId, "Wren", ["mate"]), zeropsProject(stageId, "Stage")],
+      commits: [projectDetail(appId, [{ kind: "changes", value: [sidebarStageChange] }])],
+    }),
+  };
+}
+
+export const sidebarStageFixtures = {
+  deploying: fixture(sidebarStageJobs.building),
+  failed: fixture(sidebarStageJobs.failed),
+};
