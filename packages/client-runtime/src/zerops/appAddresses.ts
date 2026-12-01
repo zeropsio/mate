@@ -1,7 +1,7 @@
 import type { ZeropsMateCopies } from "@t3tools/contracts";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 
-import { answerLine, answersOf } from "./addressAnswers.ts";
+import { answerLine, answersOf, offered } from "./addressAnswers.ts";
 import { workspaceAddresses } from "./addressWorkspace.ts";
 import type { ZeropsService } from "./api/service.ts";
 import type { GroupFlowAddress } from "./groupFlow.ts";
@@ -10,8 +10,12 @@ import { addressRoleTitle, type AddressVersion } from "./mateAddresses.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import type { PreviewAtAddress } from "./yourAppHas.ts";
 
-export { offered } from "./addressAnswers.ts";
+export { offered };
 export { addressAt, firstAddress } from "./addressFirst.ts";
+
+type PreviewPlacement =
+  | { readonly kind: "work" }
+  | { readonly kind: "version"; readonly number: number };
 
 export type AddressPlace = keyof typeof addressRoleTitle;
 export type AddressKind = AddressPlace | "workspace" | "running" | "crew" | "copy" | "tool";
@@ -25,7 +29,11 @@ export interface AppAddress {
   readonly kind: AddressKind;
   readonly mate?: { readonly projectId: string; readonly name: string };
   readonly part?: string;
-  readonly change?: { readonly repo: string; readonly number: number };
+  readonly change?: {
+    readonly repo: string;
+    readonly number: number;
+    readonly preview?: PreviewPlacement;
+  };
   readonly answers: Answers;
   readonly tab: string;
   readonly line: ReadonlyArray<string>;
@@ -84,6 +92,31 @@ export interface AppAddressesInput {
     >
   >;
   readonly addressTime: AddressTime;
+}
+
+/** A review can open only the copy or Preview that serves the work it shows. */
+export function reviewAddresses(
+  addresses: ReadonlyArray<AppAddress>,
+  change: Pick<HqChange, "mateProjectId" | "repo" | "number">,
+  look: { readonly draft: boolean; readonly version?: { readonly number: number } | undefined },
+) {
+  const matching = addresses.filter(
+    (address) =>
+      offered(address) &&
+      address.mate?.projectId === change.mateProjectId &&
+      address.change?.repo === change.repo &&
+      address.change.number === change.number,
+  );
+  return {
+    draft: look.draft ? matching.find(({ kind }) => kind === "draft") : undefined,
+    previews: matching.filter(({ kind, change }) => {
+      if (kind !== "preview") return false;
+      const placed = change?.preview;
+      return look.draft
+        ? placed?.kind === "work"
+        : placed?.kind === "version" && placed.number === look.version?.number;
+    }),
+  };
 }
 
 /** The title has a reserved position so a surface can render it separately. */
@@ -199,16 +232,29 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       for (const site of sites) {
         if (site.kind !== kind || site.url === undefined) continue;
         const change = site.kind === "draft" ? site.change : site.observation;
+        const preview = site.kind === "preview" ? site.observation : undefined;
+        const placement: PreviewPlacement | undefined =
+          preview?.kind === "work"
+            ? { kind: "work" }
+            : preview?.kind === "version" && preview.version !== undefined
+              ? { kind: "version", number: preview.version }
+              : undefined;
         add(
           { url: site.url, service: site.service, projectId },
           {
             place: kind,
             kind,
             mate: { projectId, name },
-            ...(site.kind === "preview" ? { part: site.service } : {}),
+            part: site.service,
             ...(change?.number === undefined
               ? {}
-              : { change: { repo: change.repo, number: change.number } }),
+              : {
+                  change: {
+                    repo: change.repo,
+                    number: change.number,
+                    ...(placement === undefined ? {} : { preview: placement }),
+                  },
+                }),
             tab: siteTab(site, name),
             versionKey: siteVersion(site, deployments.get(site.service)),
           },

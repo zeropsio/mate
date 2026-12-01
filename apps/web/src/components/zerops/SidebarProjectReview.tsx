@@ -252,6 +252,7 @@ export function HeaderReviewDoor({
   const model = workTrack({
     rows: review?.rows ?? [],
     notDraftYet: review?.inventory !== undefined,
+    previewAddresses: track?.previewAddresses,
     previews: track?.previews,
     project: track?.project,
   });

@@ -14,8 +14,10 @@ import {
   previewNotYetWords,
   previewStageHolder,
   readerMoveWords,
+  reviewAddresses,
   standingWords,
   type AcceptedRunVersion,
+  type AppAddress,
   type ReleaseStanding,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
@@ -28,20 +30,6 @@ import {
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { Release } from "@t3tools/shared/hqRelease";
 import { reconcileMirrorAsk } from "../gitMirror.logic";
-import { isPreviewOf, type MatePreview } from "../SidebarProjectSites.logic";
-
-function reviewPreviewLinks(
-  change: Pick<HqChange, "repo" | "number">,
-  look: ChangeReviewLook,
-  previews: ReadonlyArray<MatePreview> | undefined,
-) {
-  if (!look.draft && look.version === undefined) return [];
-  return (previews ?? []).flatMap((part) =>
-    part.url !== undefined && isPreviewOf(part, change.repo, change.number, look.version?.number)
-      ? [{ service: part.service, url: part.url }]
-      : [],
-  );
-}
 
 /** GitHub's aggregate belongs to the published version served by the metadata read. */
 export function reviewGithubCheck(change: HqChange, look: ChangeReviewLook) {
@@ -257,6 +245,7 @@ export function changeSheetVerdict(
   change: HqChange,
   look: ChangeReviewLook,
   {
+    addresses = [],
     canViewBase,
     chatWorking,
     conflictCount,
@@ -269,11 +258,11 @@ export function changeSheetVerdict(
     parts,
     previews,
     relatedChange,
-    sitesPreviews,
     viewerId,
     watching,
     writeRefused,
   }: {
+    readonly addresses?: ReadonlyArray<AppAddress> | undefined;
     readonly canViewBase: boolean;
     /** The chat that holds the Draft works now; absent where nothing proves it. */
     readonly chatWorking?: true | undefined;
@@ -287,7 +276,6 @@ export function changeSheetVerdict(
     readonly parts: ReadonlyArray<PreviewBuildPart>;
     readonly previews?: ReadonlyArray<HqPreview> | undefined;
     readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
-    readonly sitesPreviews?: ReadonlyArray<MatePreview> | undefined;
     readonly viewerId?: string | undefined;
     readonly watching?: boolean | undefined;
     readonly writeRefused?: boolean | undefined;
@@ -348,7 +336,7 @@ export function changeSheetVerdict(
       };
     });
   const notice = changeNoticeWords(look.row?.notice, mateName);
-  const previewLinks = reviewPreviewLinks(change, look, sitesPreviews);
+  const { draft: draftSite, previews: previewLinks } = reviewAddresses(addresses, change, look);
   const sheet = (words: StandingWords, offeredBases = basePresses) => ({
     ...words,
     ...(notice === undefined
@@ -362,6 +350,7 @@ export function changeSheetVerdict(
     basePresses: offeredBases,
     writes: offeredWrites,
     firstAccept,
+    draftSite,
     previewLinks,
     chatWorking: firstAccept === undefined ? undefined : readerWords.chatWorking,
   });

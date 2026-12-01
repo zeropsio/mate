@@ -1,6 +1,12 @@
+import type { HqPreview } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
-import { addressAt, appAddresses, type AppAddressesInput } from "./appAddresses.ts";
+import {
+  addressAt,
+  appAddresses,
+  reviewAddresses,
+  type AppAddressesInput,
+} from "./appAddresses.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
 const addressTime: AppAddressesInput["addressTime"] = (at, prefix = "") =>
@@ -62,6 +68,75 @@ const wren: AppAddressesInput["mates"][number] = {
   ],
   deployments: new Map([["web", "deploy-12"]]),
 };
+
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | placed.number === look.version?.number → placed.number !== look.version?.number
+it("ZV+1: An accepted version's review opens only the Preview serving that version of its change on its Mate.", () => {
+  const variant = (label: string, placement: Partial<HqPreview>) => ({
+    ...preview,
+    url: `https://${label}.sprig.example`,
+    observation: { ...preview.observation, ...placement },
+  });
+  const addresses = appAddresses({
+    places: [],
+    mates: [
+      {
+        ...wren,
+        sites: [
+          preview,
+          variant("newer", { version: 4 }),
+          variant("other-change", { number: 13 }),
+          variant("other-repo", { repo: "api" }),
+          { ...variant("failed", {}), observation: { ...preview.observation, kind: "unpassed" } },
+        ],
+      },
+      {
+        ...wren,
+        projectId: "sprig-finch",
+        sites: [variant("finch", {})],
+      },
+    ],
+    ...unreadServices,
+  });
+  const change = { mateProjectId: wren.projectId, repo: "web", number: 12 };
+  const review = reviewAddresses(addresses, change, { draft: false, version: { number: 3 } });
+  expect(review.previews.map(({ host }) => host)).toEqual(["preview.sprig.example"]);
+  expect(review.draft).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | offered(address) && → !offered(address) &&
+it("ZV+2: A first version offers its Draft site and work-built Preview only while each address is offered.", () => {
+  const change = { mateProjectId: wren.projectId, repo: "web", number: 8 };
+  const addresses = appAddresses({
+    places: [],
+    mates: [
+      {
+        ...wren,
+        sites: [
+          ...wren.sites,
+          {
+            ...preview,
+            url: "https://work.sprig.example",
+            observation: { repo: "web", part: "web", kind: "work", number: 8 },
+            standing: { kind: "work", title: "An extra page" },
+          },
+        ],
+      },
+    ],
+    ...unreadServices,
+  });
+  const review = reviewAddresses(addresses, change, { draft: true });
+  expect(review.draft?.host).toBe("draft.sprig.example");
+  expect(review.previews.map(({ host }) => host)).toEqual(["work.sprig.example"]);
+
+  const refused = addresses.map((address) => ({
+    ...address,
+    answers: address.kind === "draft" ? ("stopped" as const) : ("empty" as const),
+  }));
+  expect(reviewAddresses(refused, change, { draft: true })).toEqual({
+    draft: undefined,
+    previews: [],
+  });
+});
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | for (const kind of ["production", "stage"] as const) { → for (const kind of ["stage", "production"] as const) {
 it("ZV419: Application addresses list Production, Stage, each Preview and each running Draft in that order with the version evidence for each address.", () => {

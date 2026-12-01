@@ -9,7 +9,6 @@ next: RV32
 - RV8 — A creation HQ refused is said as HQ's refusal in HQ's words, and one Zerops failed as Zerops'; breaks: the release sheet blames Zerops for HQ's decision and the person looks for the fault in the wrong place.
 - RV13 — A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.
 - RV14 — Before approval production shows only the reviewed service plan, and after approval the creation step follows HQ's release receipt
-- RV15 — The review names a running Preview as a link to its address and keeps the Draft press when no Preview is available
 - RV16 — The sheet's body names who can merge a ready draft and whether the Mate was told of a failure
 - RV17 — A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told
 - RV18 — Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat
@@ -21,7 +20,7 @@ next: RV32
 - RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
 - RV27 — Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live
-- RV28 — Review opens the Preview of the draft or accepted version shown, including a build made while working
 - RV29 — Review tells where each acceptance sends the offered revision before GitHub has a pull request
 - RV30 — Review names the recipient of each merge ask, including when another person has already been asked
 - RV31 — Review credits a person's setting to that person and attributes only an automated Mate's acceptance to a rule
+- RV+1 — A first-version review links to the running Preview that holds its work.

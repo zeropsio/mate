@@ -34,6 +34,7 @@ export interface MateWorkTrack {
   /** The project's line for this Mate; `undefined` while unread, its shape held. */
   readonly line: ProjectLineView | undefined;
   readonly previews?: WorkTrackInput<MateStandingLine>["previews"];
+  readonly previewAddresses?: WorkTrackInput<MateStandingLine>["previewAddresses"];
   /** Opens the release's review. */
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }
@@ -171,18 +172,17 @@ function StopHead({
           {`· ${facts}`}
         </Text>
       ) : null}
-      {preview?.title === undefined ? null : (
-        <span className="min-w-0 truncate text-muted-foreground">· {preview.title}</span>
-      )}
       {preview?.words === undefined ? null : (
-        <span className="shrink-0 text-muted-foreground">· {preview.words}</span>
+        <Text className="min-w-0 wrap-anywhere" variant="note">
+          {`· ${preview.words}`}
+        </Text>
       )}
       {address === undefined ? null : (
         <span
           className={
             preview === undefined
               ? "ms-auto flex min-w-0 justify-end"
-              : "ms-auto flex min-w-0 shrink-[100] justify-end"
+              : "ms-auto flex min-w-0 max-w-1/2 shrink-0 justify-end"
           }
         >
           <InlineButton
