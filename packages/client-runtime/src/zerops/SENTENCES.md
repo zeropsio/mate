@@ -350,10 +350,30 @@ next: ZV426
 - ZV410 — A failed Preview build leaves one chat fact at its recorded time when HQ replays the build.
 - ZV411 — The strip offers Stop for the pinned Preview build and falls back to View without a pin.
 - ZV412 — A single Draft that asks the reader keeps its count above its own strip press
-- ZV419 — Application addresses list Production, Stage, each Preview and each running Draft in that order with the version evidence for each address.
+- ZV+1 — Application addresses run from Draft through Production with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
 - ZV421 — Stage contributes an application address only when it has a public web address.
-- ZV422 — Opening Versions without a hostname opens the first offered address in bar order.
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV+1 — Opening Versions from the side panel opens only the offered address shown there.
+- ZV+2 — Opening Versions in a conversation prefers its Draft, its working copy, then its Mate's Preview before the application default.
+- ZV+3 — Opening Versions for an application prefers offered Stage, then Production, then the first offered address in bar order.
+- ZV+4 — Opening Versions selects no address when nothing is offered.
+- ZV+1 — A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.
+- ZV+2 — A classic dev address without an open Draft offers the Mate's working copy with its reported checkout branch.
+- ZV+3 — The Mate's working copy is still an address when no checkout branch has been reported.
+- ZV+1 — A deployed Preview, Stage or Production runtime serves when it is active.
+- ZV+2 — A Preview, Stage or Production runtime waiting for its first deploy is empty.
+- ZV+3 — An active runtime without a deployed version is empty.
+- ZV+4 — A stopped runtime reports that it is stopped regardless of its version.
+- ZV+5 — A dev address serves when its own copy reports a running server at that host.
+- ZV+6 — A dev address with a read and no running server on its host is empty.
+- ZV+7 — A dev address stays unknown until zcp has read its dev servers.
+- ZV+8 — The first deployed Preview is offered with a first-build line.
+- ZV+9 — An empty Preview before acceptance uses the same line whether HQ has a placement or not.
+- ZV+10 — A stopped Preview keeps its placement line and adds its stopped state.
+- ZV+11 — A serving Preview preserves the line for its accepted, working or unpassed version.
+- ZV+1 — Open uses the current conversation's panel when it can show the address. Elsewhere it opens that host in the Mate bar window.
+- ZV+2 — The arrow opens the address directly in a new tab, including from a conversation.
+- ZV+3 — An absent or unsupported URL offers no address destination.

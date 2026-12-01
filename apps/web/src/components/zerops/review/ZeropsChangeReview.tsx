@@ -340,12 +340,12 @@ function AdmittedChangeReview({
     change.mateGone === true,
     change.branch,
   );
-  const openDraft = useOpenDraft();
   const opening = draftOpening(
     (surface) => panelDraws(surface, watching),
     target,
     targets.draftSite,
   );
+  const openDraft = useOpenDraft(change.appId, change.mateProjectId, opening, targets.draftSite);
   const preview = reviewPreviewOf(link, previews);
   const sitesPreviews = useSitesPreviews({
     groupId: change.appId,
@@ -557,10 +557,10 @@ function AdmittedChangeReview({
         targets.draft.kind === "openable" &&
         targets.draft.state === "running" &&
         look.draft &&
-        opening !== undefined
+        openDraft !== undefined
           ? () => {
               props.onClose();
-              openDraft(change.mateProjectId, opening);
+              openDraft();
             }
           : undefined
       }

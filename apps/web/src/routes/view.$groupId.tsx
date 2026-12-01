@@ -8,8 +8,8 @@ import {
 import { addressTime } from "../components/zerops/browserSites.logic";
 import { environmentTitle } from "../components/zerops/place/place.logic";
 import { PreviewWindowPage } from "../components/zerops/previewWindow/PreviewWindowPage";
-import { previewAddressSearch } from "../components/zerops/previewWindow/previewWindow.logic";
 import { useApplicationPlaces } from "../components/zerops/system/useApplicationPlaces";
+import { previewAddressSearch } from "../zerops/previewWindowLocation";
 import { useAppAddresses } from "../zerops/useAppAddresses";
 import { resolveDoor } from "./-door";
 import { loadDoorEnvironmentCount } from "./-doorEnvironments";
@@ -38,7 +38,13 @@ const addressReaders = {
 
 function PreviewRoute() {
   const { groupId } = Route.useParams();
+  const search = Route.useSearch();
   const application = useApplicationPlaces(groupId);
-  const addresses = useAppAddresses(groupId, application, addressReaders);
+  const addresses = useAppAddresses(
+    groupId,
+    application,
+    addressReaders,
+    search.from === "conversation" ? search : undefined,
+  );
   return <PreviewWindowPage groupId={groupId} {...addresses} />;
 }

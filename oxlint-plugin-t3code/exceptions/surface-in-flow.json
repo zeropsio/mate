@@ -8,14 +8,6 @@
     "expires": "surface:animated-height"
   },
   {
-    "path": "apps/web/src/components/AppSidebarLayout.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:app-sidebar-layout"
-  },
-  {
     "path": "apps/web/src/components/ChatViewBoundary.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -430,14 +422,6 @@
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:route-stand-in"
-  },
-  {
-    "path": "apps/web/src/components/zerops/SidebarRevealBridge.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar-reveal-bridge"
   },
   {
     "path": "apps/web/src/components/zerops/ZeropsMenuPreview.tsx",
