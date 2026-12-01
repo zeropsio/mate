@@ -259,6 +259,7 @@ function Harness() {
   }
   const twoBranches = ONLY_STATE === "S-two-branches";
   const workingDrafts = ONLY_STATE === "S-two-working-drafts";
+  const boxInView = ONLY_STATE === "S-theo-box-in-view";
   const scenario: Parameters<typeof standingFixture>[0] | undefined =
     twoBranches || workingDrafts
       ? {
@@ -269,7 +270,7 @@ function Harness() {
         }
       : ONLY_STATE === null
         ? undefined
-        : composerStandingStates[ONLY_STATE];
+        : composerStandingStates[boxInView ? "S-theo-after" : ONLY_STATE];
   if (scenario !== undefined) {
     const { mateName, ownerName, rows, strip } = standingFixture(scenario);
     // The reader is not its owner: they read along as the product's footer has them.
@@ -291,14 +292,16 @@ function Harness() {
           ),
           mateName,
         )
-      : strip;
+      : boxInView
+        ? mateStandingStrip(rows, mateName, rows.slice(0, 1))
+        : strip;
     return (
       <TooltipProvider>
         <div
           className="flex min-h-screen flex-col items-center bg-background p-10 text-foreground"
           data-kit-state={`composer-top/${ONLY_STATE}`}
         >
-          {ONLY_STATE === "S-theo" || ONLY_STATE === "S-theo-after" ? (
+          {ONLY_STATE === "S-theo" || ONLY_STATE === "S-theo-after" || boxInView ? (
             <div className="mb-4 flex h-9 w-full max-w-3xl items-center text-body">
               <MateFace size={24} state="idle" tint="sky" />
               <span className="ms-2 font-medium">{mateName}</span>

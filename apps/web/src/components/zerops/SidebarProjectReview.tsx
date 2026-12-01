@@ -6,7 +6,7 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { mateWorkLine, waitingHead, type MateStandingLine } from "@t3tools/client-runtime/zerops";
+import { mateWorkLine, type MateStandingLine } from "@t3tools/client-runtime/zerops";
 import { ArrowUpRightIcon, RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
@@ -253,7 +253,7 @@ export function HeaderReviewDoor({
   const model = workTrack({
     rows: review?.rows ?? [],
     notDraftYet: review?.inventory !== undefined,
-    workOnPreview: track?.workOnPreview,
+    previews: track?.previews,
     project: track?.project,
   });
   const asks = review !== undefined && !review.quiet;
@@ -396,8 +396,7 @@ function MateWorkTag({
   });
   const rows = review?.rows ?? [];
   const listed = review !== undefined && rows.length > 0;
-  const asking = rows.filter((row) => row.asks);
-  const head = waitingHead(rows);
+  const waiting = review?.waiting;
   const inventory = review?.inventory;
   /** A press in the popover opens a review: it takes the focus, and the popover closes. */
   const opening = (then: () => void) => {
@@ -452,6 +451,7 @@ function MateWorkTag({
       <PopoverPopup
         align="start"
         aria-label={label}
+        className="sm:w-136"
         collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
         data-zerops-surface="sidebar-project-changes"
         finalFocus={() => !openingReview.current}
@@ -463,28 +463,29 @@ function MateWorkTag({
       >
         <WorkTrackBody
           head={
-            !head.asks ? undefined : (
-              // What waits for the reader (`waitingHead`), and the one press that reviews it.
+            waiting === undefined ? undefined : (
+              // One row is its own press. Review all walks the rows HQ asks the reader to review.
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <Text render={<p />} truncate variant="heading">
-                  {head.words}
+                  {waiting.words}
                 </Text>
-                {head.press === undefined ? null : (
+                {waiting.queue.length === 0 ? null : (
                   <Button
                     onClick={() => {
-                      const [lead] = asking;
+                      const queue = waiting.queue.map(target);
+                      const [lead] = queue;
                       if (lead === undefined) return;
                       opening(() =>
-                        openReview(target(lead), {
+                        openReview(lead, {
                           from: button.current,
-                          ...(head.press === "review-all" ? { queue: asking.map(target) } : {}),
+                          queue,
                         }),
                       );
                     }}
                     size="xs"
                     variant="primary"
                   >
-                    {head.press === "review-all" ? REVIEW_ALL_LABEL : "Review"}
+                    {REVIEW_ALL_LABEL}
                   </Button>
                 )}
               </div>
@@ -509,7 +510,6 @@ function MateWorkTag({
                   opening(() => release?.(button.current ?? from));
                 }
           }
-          previewOf={track?.previewOf}
         />
       </PopoverPopup>
     </Popover>

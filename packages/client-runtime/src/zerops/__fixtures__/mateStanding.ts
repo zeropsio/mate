@@ -369,7 +369,7 @@ const changesOf = (
 export const trackStandingStates = {
   oneDraft: {
     label: "One Draft",
-    changes: changesOf([[58, "Offer pick-up at the greenhouse", hq.working]]),
+    changes: changesOf([[58, "Offer pick-up at the greenhouse", hq.ready]]),
   },
   onePreview: {
     label: "One on the Preview",

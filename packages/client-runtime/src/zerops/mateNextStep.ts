@@ -599,11 +599,12 @@ export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: 
 export function mateStandingStrip(
   rows: ReadonlyArray<MateStandingLine>,
   mateName: string,
+  visible = rows,
 ): MateStandingStrip | undefined {
-  const [lead] = rows;
+  const [lead] = visible;
   if (lead === undefined) return undefined;
   const asking = rows.filter((row) => row.asks);
-  if (rows.length === 1) {
+  if (visible.length === 1 && asking.length <= Number(lead.asks)) {
     const { button } = lead.words;
     const { askMate, facts } = lead;
     const viewBase = askMate === undefined ? lead.viewBase : undefined;
@@ -624,7 +625,7 @@ export function mateStandingStrip(
       askMate,
       viewBase,
       lead,
-      rows,
+      rows: visible,
       lines: [],
       more: 0,
       asking,
@@ -633,15 +634,15 @@ export function mateStandingStrip(
 
   const heading = waitingHead(rows, mateName);
   const lines =
-    rows.length <= MATE_NEXT_STEP_LINES ? rows : rows.slice(0, MATE_NEXT_STEP_LINES - 1);
+    visible.length <= MATE_NEXT_STEP_LINES ? visible : visible.slice(0, MATE_NEXT_STEP_LINES - 1);
   return {
     title: heading.words,
     heading,
     facts: "",
     lead,
-    rows,
+    rows: visible,
     lines,
-    more: rows.length - lines.length,
+    more: visible.length - lines.length,
     asking,
   };
 }

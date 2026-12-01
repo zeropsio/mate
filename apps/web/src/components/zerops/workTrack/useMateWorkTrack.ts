@@ -4,16 +4,14 @@
  * (`useApplicationPlaces`, `pageChanges`), the line drawn for this Mate (`mateLineInput`,
  * `projectLine`), and the Mate's Previews as Sites says them (`useMatePreviews`).
  */
-import type { MateStandingLine } from "@t3tools/client-runtime/zerops";
 import type { MateTintId } from "@t3tools/shared/brand";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 
 import { mateLineInput } from "../matePanels.logic";
 import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
 import { lineStage, projectLine } from "../system/projectLine.logic";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
-import { isPreviewOf } from "../SidebarProjectSites.logic";
 import { useMatePreviews } from "../useYourAppHas";
 import type { MateWorkTrack } from "./WorkTrack";
 
@@ -58,34 +56,14 @@ export function useMateWorkTrack(
       },
     };
   }, [flow, groupFlow, next, places, projectId, tint, waits]);
-  const previewOf = useCallback(
-    (row: Pick<MateStandingLine, "repository" | "number">) => {
-      const runs = previews.find(
-        (preview) =>
-          isPreviewOf(preview, row.repository, row.number, preview.observation?.version) &&
-          preview.url !== undefined,
-      );
-      return runs?.url === undefined || runs.host === undefined
-        ? undefined
-        : { host: runs.host, url: runs.url };
-    },
-    [previews],
-  );
-  const workOnPreview = useCallback(
-    (row: MateStandingLine) =>
-      row.kind === "draft" &&
-      previews.some((preview) => isPreviewOf(preview, row.repository, row.number)),
-    [previews],
-  );
   const onRelease = next?.release.onReview;
   return useMemo(
     () => ({
       project: read?.project,
       line: read?.line,
-      previewOf,
-      workOnPreview,
+      previews,
       onRelease,
     }),
-    [onRelease, previewOf, read, workOnPreview],
+    [onRelease, previews, read],
   );
 }

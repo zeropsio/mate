@@ -349,7 +349,10 @@ it("ZV402: The list of what waits for the reader counts only the things that ask
   const question = { kind: "other", asks: true, busy: false } as const;
   for (const [things, head] of [
     [[draftAsks], { count: 1, asks: true, press: "review" }],
-    [[draftAsks, changeAsks, moving, moving], { count: 2, asks: true, press: "review-all" }],
+    [
+      [draftAsks, changeAsks, moving, moving],
+      { count: 2, words: "1 draft and 1 change wait for you", asks: true, press: "review-all" },
+    ],
     [[changeAsks, moving, waits], { count: 1, asks: true, press: "review" }],
     [[question, changeAsks], { count: 2, asks: true, press: undefined }],
     [[moving, moving, waits], { count: 3, asks: false, press: undefined }],
@@ -367,6 +370,21 @@ it("ZV402: The list of what waits for the reader counts only the things that ask
       ] as const
     ).map(waitingTone),
   ).toEqual(["blocks", "blocks", "asks", "moves", "waits"]);
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const heading = waitingHead(rows, mateName); → const heading = waitingHead(visible, mateName);
+it("ZV+1: The strip keeps HQ's waiting total and Review all queue while a result card hides its row; breaks: scrolling to a result card subtracts its draft from the strip count", () => {
+  const { rows, mateName } = standingFixture(composerStandingStates["S-theo-after"]!);
+  const visible = rows.slice(0, 1);
+  const strip = mateStandingStrip(rows, mateName, visible);
+  expect(strip?.heading).toMatchObject({
+    count: 2,
+    words: "2 drafts wait for you",
+    press: "review-all",
+  });
+  expect(strip?.asking.map(({ number }) => number)).toEqual(rows.map(({ number }) => number));
+  expect(strip?.lines).toEqual(visible);
+  expect(strip?.more).toBe(0);
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const notice = changeNoticeWords(row.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);

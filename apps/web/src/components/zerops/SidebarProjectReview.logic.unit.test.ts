@@ -27,7 +27,7 @@ import { overviewSections } from "./projectAutomation/boardChanges.logic";
 
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | const asking = rows.filter((row) => row.asks).length; → const asking = rows.filter((row) => row.button === "Review").length;
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | const head = waitingHead(rows); → const head = waitingHead(rows.map((row) => ({ ...row, asks: row.button === "Review" })));
 it("MN188: The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count", () => {
   const sets = [
     [],
@@ -48,12 +48,13 @@ it("MN188: The chat pill counts all and only the rows HQ says ask this reader an
     const counted = asks > 0 ? asks : strip.rows.length;
     expect([pill?.word, pill?.count, pill?.quiet]).toEqual([
       asks > 0 ? "Review" : "View",
-      counted > 1 ? counted : undefined,
+      asks > 0 || counted > 1 ? counted : undefined,
       asks === 0,
     ]);
     expect(pill?.rows.map((row) => [row.number, row.button])).toEqual(
       strip.rows.map((row) => [row.number, row.button]),
     );
+    expect(pill?.waiting?.queue).toEqual(asks > 1 ? strip.asking : asks === 1 ? [] : undefined);
   }
 });
 
@@ -76,7 +77,7 @@ it("MN238: Work without a draft opens the chat pill's list and contributes no co
     } else {
       expect(pill).toMatchObject({
         ...input.expected,
-        count: undefined,
+        count: input.expected.quiet ? undefined : 1,
         rows,
         inventory,
       });
@@ -90,7 +91,7 @@ it("MN212: A combination counts as one draft in the strip and pill even when HQ 
   const rows = mateStandingRows([...combinedChildren, combinedDraft], reader);
   const pill = mateHeaderReview(rows, reader.mateName);
   const strip = mateStandingStrip(rows, reader.mateName);
-  expect(pill).toMatchObject({ word: "Review", count: undefined, quiet: false });
+  expect(pill).toMatchObject({ word: "Review", count: 1, quiet: false });
   expect(pill?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
   expect(strip?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
   expect(strip?.asking.map(({ number }) => number)).toEqual([combinedDraft.number]);

@@ -9,6 +9,7 @@ import { useMemo } from "react";
 import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
+import { useProjectsServiceValues } from "~/zerops/ZeropsAccountData";
 import { mateSitesRows, type MatePreview } from "./SidebarProjectSites.logic";
 
 const NONE: ReadonlyArray<string> = [];
@@ -21,6 +22,9 @@ export function useMatePreviews(
 ): ReadonlyArray<MatePreview> {
   const projectId = mate?.projectId;
   const groupId = mate?.groupId;
+  const services = useProjectsServiceValues(projectId === undefined ? [] : [projectId])[
+    projectId ?? ""
+  ];
   const { listing } = useZeropsDetailCandidates();
   const row =
     projectId === undefined
@@ -44,12 +48,17 @@ export function useMatePreviews(
       leases: copies?.leases,
       poolPairs: copies?.poolPairs,
       standIns: copies?.standIns,
+      activeVersions: new Map(
+        services?.flatMap(({ name, activeAppVersion }) =>
+          activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
+        ),
+      ),
       yourApp: { preview, changes, history },
     });
     return (links?.services ?? []).filter(
       (entry): entry is MatePreview => entry.kind === "preview",
     );
-  }, [changes, copies, history, preview, projectId, row]);
+  }, [changes, copies, history, preview, projectId, row, services]);
 }
 
 /** What each of the Mate's stages has, by the stage's hostname. */
