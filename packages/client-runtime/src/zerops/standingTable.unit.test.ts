@@ -64,6 +64,7 @@ const phrases = {
   sendingBehind: "sending-behind",
   sendingDiverged: "sending-diverged",
   conflictAuthor: "conflict",
+  conflictWaiting: "conflict",
   conflictTold: "conflict",
   conflictMerger: "conflict",
   conflictReader: "conflict",

@@ -14,6 +14,7 @@ import {
   isActiveChange,
   type ChangeVersionPin,
   type HqChangeNext,
+  type HqChangeNotice,
   type StopBuildPin,
 } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
@@ -55,7 +56,6 @@ interface StandingWords {
   readonly detail: StandingDetail;
   /** The standing's same-line status when a larger surface gives it its own slot. */
   readonly statusDetail?: string;
-  readonly mateTold?: boolean;
   readonly summary?: string;
   /**
    * Where it stands alone, where `summary` also says how it came to be: a row that is the task
@@ -552,17 +552,15 @@ function notMergedFact(phrase: StandingPhraseKey) {
   return words.startsWith("GitHub") ? words : words.charAt(0).toLowerCase() + words.slice(1);
 }
 
-/**
- * Whether a failed Draft says its Mate was told, as HQ records it for every reader: not after a failed
- * health check, where the person is asked to tell it.
- */
-export function saysMateTold(
-  change: Pick<ChangeStandingFacts, "standing" | "previewBuild">,
-): boolean {
-  const draft = change.standing?.draft;
-  return (
-    draft?.kind === "failed" && draft.mateTold === true && !previewHealthFailed(change.previewBuild)
-  );
+export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: string) {
+  switch (notice) {
+    case "waiting":
+      return `Notice waiting for ${mateName}`;
+    case "taken":
+      return `${mateName} was told`;
+    default:
+      return undefined;
+  }
 }
 
 export function mateStandingStrip(
@@ -573,7 +571,7 @@ export function mateStandingStrip(
   if (lead === undefined) return undefined;
   const asking = rows.filter((row) => row.asks);
   if (rows.length === 1) {
-    const { button, mateTold: told } = lead.words;
+    const { button } = lead.words;
     const { askMate, facts } = lead;
     const viewBase = askMate === undefined ? lead.viewBase : undefined;
     const offeredButton = viewBase !== undefined ? "View" : button;
@@ -588,10 +586,7 @@ export function mateStandingStrip(
     return {
       title: [lead.title, lead.state].filter((said) => said !== undefined).join(" · "),
       heading: undefined,
-      facts:
-        told && typeof facts === "string"
-          ? [facts, `${mateName} was told`].filter(Boolean).join(" · ")
-          : facts,
+      facts,
       button: askMate === undefined ? resolvedButton : "Review",
       askMate,
       viewBase,
@@ -675,6 +670,7 @@ export function standingWords(
   const base =
     change.base === undefined ? "its base" : changeReference(change.base.number, titleOf);
   const { mateName } = reader;
+  const notice = changeNoticeWords(row.notice, mateName);
   const authorId = change.authorUserId;
   const { author, authorInSentence } = readerWords;
   const someoneElses = authorId != null && reader.userId !== undefined && !readerWords.isAuthor;
@@ -791,10 +787,9 @@ export function standingWords(
       const health = previewHealthFailed(change.previewBuild);
       return {
         title: `${label} did not pass on the Preview`,
-        detail: [failure, health ? `Tell ${mateName} what to change` : ""]
+        detail: [failure, notice ?? (health ? `Tell ${mateName} what to change` : "")]
           .filter(Boolean)
           .join(" · "),
-        mateTold: saysMateTold(change),
         summary: "did not pass on the Preview",
       };
     }
@@ -997,9 +992,9 @@ export function standingWords(
     case "not-merged-not-now":
       return {
         title: `${label} was not merged`,
-        detail: notMergedReasonWords(phrase) ?? "",
+        detail: [notMergedReasonWords(phrase), notice].filter(Boolean).join(" · "),
         summary: "was not merged",
-        facts: notMergedFact(phrase),
+        facts: [notMergedFact(phrase), notice].filter(Boolean).join(" · "),
         button: "Review",
       };
     case "conflict": {
@@ -1008,13 +1003,11 @@ export function standingWords(
         files === undefined || files === 0
           ? ""
           : `${String(files)} ${files === 1 ? "file" : "files"}`;
-      const standing = change.standing?.change;
-      const told = standing?.kind === "conflict" && standing.mateAsked === true;
       return {
         title: `${label} conflicts with main`,
-        detail: [count, told ? `${mateName} was told` : ""].filter(Boolean).join(" · "),
+        detail: [count, notice].filter(Boolean).join(" · "),
         summary: "conflicts with main",
-        button: asks ? "Review" : "View",
+        button: asks || (notice !== undefined && presses.includes("review")) ? "Review" : "View",
       };
     }
     case "preview-not-yet": {
@@ -1024,7 +1017,7 @@ export function standingWords(
     case "rebuild-failed":
       return {
         title: `${label} did not pass on the current main`,
-        detail: buildFailure(change),
+        detail: [buildFailure(change), notice].filter(Boolean).join(" · "),
         summary: "did not pass on the current main",
       };
     case "newer-work": {

@@ -9,6 +9,7 @@ import {
   cutoverPreviewBuild,
   discussionLiterals,
   failedDraftTold,
+  failedDraftWaiting,
   newerDraftReader,
   readyDraftReader,
   runVersionLiterals,
@@ -379,6 +380,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     answer: B.acceptingStage,
   },
   { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
+  { id: "B-failed-waiting", label: "Preview failure notice waiting", answer: failedDraftWaiting },
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
   { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
@@ -415,9 +417,28 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   },
   { id: "B-merge-waits-review", label: "Waiting for a GitHub review", answer: B.mergeWaitsReview },
   { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
+  { id: "B-conflict-waiting", label: "Conflict notice waiting", answer: B.conflictWaiting },
   { id: "B-conflict-told", label: "Mate was told about the conflict", answer: B.conflictTold },
+  {
+    id: "B-not-merged-notice",
+    label: "Automatic merge ended with a conflict notice waiting",
+    answer: {
+      ...B.conflictWaiting,
+      standing: {
+        draft: null,
+        change: { kind: "not-merged", reason: "conflict", notice: "waiting" },
+      },
+    },
+  },
   { id: "B-conflict-other", label: "Colleague sees a conflict", answer: B.conflictReader },
-  { id: "B-rebuild-failed", label: "Rebuild failed", answer: B.rebuildFailedAuthor },
+  {
+    id: "B-rebuild-failed",
+    label: "Rebuild failed",
+    answer: {
+      ...B.rebuildFailedAuthor,
+      standing: { draft: null, change: { kind: "rebuild-failed", notice: "taken" } },
+    },
+  },
   { id: "B-base-first", label: "Merge the base first", answer: baseStandingLiterals.baseFirst },
   {
     id: "B-blocked-base",
@@ -569,6 +590,7 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
         reason: "no_report",
       };
     case "B-failed":
+    case "B-failed-waiting":
     case "B-rule-stopped":
     case "B-rebuild-failed":
       return {

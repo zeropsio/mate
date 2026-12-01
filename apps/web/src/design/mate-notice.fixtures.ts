@@ -63,7 +63,7 @@ const conflictingChange: HqChange = {
   mergeability: "conflict",
   behind: true,
   comments: 0,
-  standing: { draft: null, change: { kind: "conflict", mateAsked: true } },
+  standing: { draft: null, change: { kind: "conflict", notice: "taken" } },
   may: [],
   asks: false,
 };

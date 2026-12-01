@@ -134,7 +134,14 @@ export const standingLiterals = {
   sendingBehind: change({ kind: "sending", reason: "behind" }, reviewAndDrop, false),
   sendingDiverged: change({ kind: "sending", reason: "diverged" }, reviewAndDrop, false),
   conflictAuthor: change({ kind: "conflict" }, ["review", "ask-mate", "drop"], true),
-  conflictTold: change({ kind: "conflict", mateAsked: true }, reviewAndDrop, true),
+  conflictWaiting: {
+    ...change({ kind: "conflict", notice: "waiting" }, reviewAndDrop, false),
+    next: { who: "mate", move: "merge-main" },
+  },
+  conflictTold: {
+    ...change({ kind: "conflict", notice: "taken" }, reviewAndDrop, false),
+    next: { who: "mate", move: "merge-main" },
+  },
   conflictMerger: change({ kind: "conflict" }, reviewAndDrop, false),
   conflictReader: change({ kind: "conflict" }, review, false),
   rebuildFailedAuthor: change({ kind: "rebuild-failed" }, ["review", "rebuild", "drop"], true),
@@ -247,7 +254,9 @@ export const standingLiterals = {
 } as const;
 
 /** A failed Draft whose Mate took HQ's notice of that failure. */
-export const failedDraftTold = draft({ kind: "failed", mateTold: true }, acceptAndDrop, true);
+export const failedDraftTold = draft({ kind: "failed", notice: "taken" }, acceptAndDrop, true);
+
+export const failedDraftWaiting = draft({ kind: "failed", notice: "waiting" }, acceptAndDrop, true);
 
 export const readyDraftReader = {
   ...draft({ kind: "ready" }, [], false),

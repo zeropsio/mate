@@ -302,12 +302,13 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
 );
 
 const AcceptanceNote = Schema.optionalKey(Schema.Literal("then merges"));
-/** The Mate took HQ's notice of this side's failed Preview build; the same for every reader. */
-const MateTold = Schema.optionalKey(Schema.Literal(true));
+const HqChangeNotice = Schema.Literals(["waiting", "taken"]);
+export type HqChangeNotice = typeof HqChangeNotice.Type;
+const Notice = Schema.optionalKey(HqChangeNotice);
 
 export const HqDraftStanding = Schema.Union([
   Schema.Struct({ kind: Schema.Literals(["working", "rule-stopped"]) }),
-  Schema.Struct({ kind: Schema.Literal("failed"), mateTold: MateTold }),
+  Schema.Struct({ kind: Schema.Literal("failed"), notice: Notice }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("building"),
@@ -379,11 +380,8 @@ export const HqAcceptedChangeStanding = Schema.Union([
     kind: Schema.Literal("sending"),
     reason: Schema.Literals(["pending", "behind", "diverged"]),
   }),
-  Schema.Struct({
-    kind: Schema.Literal("conflict"),
-    mateAsked: Schema.optionalKey(Schema.Literal(true)),
-  }),
-  Schema.Struct({ kind: Schema.Literal("rebuild-failed"), mateTold: MateTold }),
+  Schema.Struct({ kind: Schema.Literal("conflict"), notice: Notice }),
+  Schema.Struct({ kind: Schema.Literal("rebuild-failed"), notice: Notice }),
   Schema.Struct({ kind: Schema.Literals(["base-dropped", "base-first", "newer-work"]) }),
   Schema.Struct({
     kind: Schema.Literal("github-wait"),
@@ -393,7 +391,7 @@ export const HqAcceptedChangeStanding = Schema.Union([
     kind: Schema.Literal("merge-waits"),
     reason: Schema.Literals(["checks", "review", "base"]),
   }),
-  Schema.Struct({ kind: Schema.Literal("not-merged"), reason: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("not-merged"), reason: Schema.String, notice: Notice }),
   Schema.Struct({
     kind: Schema.Literal("mergeable"),
     notes: Schema.optionalKey(

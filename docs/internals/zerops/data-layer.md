@@ -156,7 +156,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 HQ supplies a change's standing, available presses (`may`), next move (`next`) and whether the
 move waits on each reader (`asks`). HQ names the actor and any change holding the Preview stage.
 One client table maps standing to a phrase key and tone and keeps the presses in HQ's order.
-Surfaces supply the wording and resolve the names HQ supplies.
+Surfaces supply the wording and resolve the names HQ supplies. HQ also owns whether a Mate
+notice is waiting or taken. The notice comes from standing and a new Ask comes from `may`.
 
 A conversation's code folder is its leased checkout, then its worktree, then its workspace, as
 `conversationCodeFolder` in `packages/client-runtime/src/zerops/gitTab.ts` decides.

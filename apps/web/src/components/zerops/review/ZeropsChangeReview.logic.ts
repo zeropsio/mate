@@ -3,6 +3,7 @@ import {
   blockingHolds,
   changeNextActor,
   changeNextWords,
+  changeNoticeWords,
   changeReference,
   changeReviewActions,
   changeStandingWords,
@@ -10,7 +11,6 @@ import {
   newerWorkTitle,
   previewNotYetWords,
   previewStageHolder,
-  saysMateTold,
   standingWords,
   type AcceptedRunVersion,
 } from "@t3tools/client-runtime/zerops";
@@ -198,8 +198,15 @@ export function changeSheetVerdict(
             : baseRepairWords(press.kind, mateName, `"${look.title}"`, related).label,
       };
     });
+  const notice = changeNoticeWords(look.row?.notice, mateName);
   const sheet = (words: StandingWords, offeredBases = basePresses) => ({
     ...words,
+    ...(notice === undefined
+      ? {}
+      : {
+          body: [words.body, `${notice}.`].filter(Boolean).join(" "),
+          whySaid: true as const,
+        }),
     notes: words.notes ?? [],
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
@@ -294,7 +301,7 @@ export function changeSheetVerdict(
     case "failed":
       return sheet({
         title: "Did not pass on the Preview",
-        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has the version ${authorInSentence} accepted before.`}${saysMateTold(change) ? ` ${mateName} was told.` : ""}`,
+        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has the version ${authorInSentence} accepted before.`}`,
         tone: "failed",
       });
     case "rule-stopped": {
@@ -487,24 +494,17 @@ export function changeSheetVerdict(
         body: notMergedReasonWords(key) ?? "",
         tone: "failed",
       });
-    case "conflict": {
-      const standing = change.standing?.change;
-      const told = standing?.kind === "conflict" && standing.mateAsked === true;
+    case "conflict":
       return sheet({
         title: "Conflicts with main",
-        body: [
+        body:
           conflictCount === 0
             ? ""
             : conflictCount === 1
               ? "1 file conflicts with main."
               : `${conflictCount} files conflict with main.`,
-          told ? `${mateName} was told.` : "",
-        ]
-          .filter(Boolean)
-          .join(" "),
         tone: "attention",
       });
-    }
     case "preview-not-yet": {
       const { title, detail } = previewNotYetWords(mateName, accept, work);
       return sheet({ title, body: detail, tone: look.row?.tone === "asks" ? "asks" : "quiet" });

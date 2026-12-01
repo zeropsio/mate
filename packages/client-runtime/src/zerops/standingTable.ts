@@ -1,6 +1,7 @@
 import type {
   HqAcceptedChangeStanding,
   HqChange,
+  HqChangeNotice,
   HqChangePress,
   HqChangeStanding,
   HqDraftStanding,
@@ -175,6 +176,7 @@ function changeTaskSourceWords(source: NonNullable<HqChange["task"]>["source"]) 
 export interface StandingRow {
   readonly phraseKey: StandingPhraseKey | null;
   readonly noteKey?: Exclude<ReturnType<typeof itemNote>, undefined>;
+  readonly notice?: HqChangeNotice;
   readonly taskWords?: string;
   readonly tone: "asks" | "quiet" | "none";
   readonly presses: ReadonlyArray<HqChangePress>;
@@ -284,6 +286,7 @@ export function standingRow(
   const kind = item?.kind;
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
   const note = itemNote(item, value.acceptedVersion);
+  const notice = item !== null && "notice" in item ? item.notice : undefined;
   const source = kind === "mergeable" && task ? changeTaskSourceWords(task.source) : undefined;
 
   // The HQ decoder clears may when either standing is unknown.
@@ -295,6 +298,7 @@ export function standingRow(
   const companions = basePresses(phraseKey, value, mayAskMate && may.length > 0);
   return {
     ...(note === undefined ? {} : { noteKey: note }),
+    ...(notice === undefined ? {} : { notice }),
     ...(source === undefined ? {} : { taskWords: `task from ${source}` }),
     phraseKey,
     tone,

@@ -1,6 +1,7 @@
 import {
   changeLineTone,
   changeNextWords,
+  changeNoticeWords,
   flowStandingLine,
   type ChangeStandingLine,
   type FlowPullRequest,
@@ -86,12 +87,14 @@ export function overviewSections(input: {
           : mate?.mine === true || (author !== undefined && author === reader.userId)
             ? "You"
             : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
+      const words = line.namedAsk ?? line.state;
+      const notice = changeNoticeWords(line.notice, reader.mateName);
       const row: BoardChangeRow = {
         pull,
         who,
         numberLabel: asks ? `#${String(pull.number)}` : line.numberLabel,
         // The row is the task itself: it says where the change stands, not which task it does.
-        words: line.namedAsk ?? line.state,
+        words: notice === undefined ? words : [words, notice].filter(Boolean).join(" · "),
         next: asks
           ? undefined
           : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),

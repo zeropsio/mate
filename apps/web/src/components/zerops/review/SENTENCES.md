@@ -15,7 +15,7 @@ next: RV25
 - RV19 — A Draft held by a stage lock says that another build has the Preview stage it waits to become free; breaks: two Drafts on one stage both read as moving
 - RV20 — A Draft whose Preview stage did not answer says so and names when its Mate tries again; breaks: a stage outage is mistaken for another build holding the stage
 - RV21 — The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read
-- RV22 — A conflict sheet names the Mate in its status only after HQ records that the Mate was asked
+- RV22 — A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released
 - RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
 - RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
 - RV+1 — An older Preview of newer work addresses the person HQ names as you when they read it

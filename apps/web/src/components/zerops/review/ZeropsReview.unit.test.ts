@@ -151,48 +151,36 @@ it("RV+1: An older Preview of newer work addresses the person HQ names as you wh
   expect(changeSheetVerdict(change, look, { ...context, viewerId: "dana" }).title).toContain("Ada");
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | told ? `${mateName} was told.` : "" → told ? "" : `${mateName} was told.`
-it("RV22: A conflict sheet names the Mate in its status only after HQ records that the Mate was asked", () => {
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const notice = changeNoticeWords(look.row?.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
+it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released", () => {
   const mateName = "Wren";
-  const at = "2026-11-29T08:15:00Z";
-  const base = {
-    appId: "app",
-    repo: "web",
-    number: 7,
-    mateProjectId: "p-wren",
-    authorUserId: "dana",
-    title: "Colours",
-    body: "Use the same colours on the website and in email.",
-    state: "open",
-    head: "a".repeat(40),
-    mergedSha: null,
-    landedHead: null,
-    openedAt: at,
-    updatedAt: at,
-    mergedAt: null,
-    closedAt: null,
-    mergeability: "conflict",
-    behind: false,
-    comments: 0,
-    receipt: null,
-  } as const;
-  for (const [answer, viewerId, asked] of [
-    [standingLiterals.conflictAuthor, "dana", false],
-    [standingLiterals.conflictReader, "ada", false],
-    [standingLiterals.conflictTold, "dana", true],
-  ] as const) {
-    const change: HqChange = { ...base, ...answer };
-    const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+  const { accepted } = changeNoticeLiterals;
+  const verdicts = [
+    standingLiterals.conflictWaiting,
+    standingLiterals.conflictTold,
+    standingLiterals.conflictAuthor,
+    standingLiterals.conflictReader,
+  ].map((answer) => {
+    const change = { ...accepted, ...answer };
+    return changeSheetVerdict(change, changeReviewLook(change, undefined), {
       canViewBase: false,
       conflictCount: 2,
       mateName,
       nameOf: () => undefined,
-      now: Date.parse(at),
+      now: Date.parse(accepted.updatedAt),
       parts: [],
-      viewerId,
+      viewerId: "dana",
     });
-    expect(verdict.body.includes(mateName)).toBe(asked);
-  }
+  });
+  const [waiting, taken, released, reader] = verdicts;
+  expect(waiting?.body).toContain(mateName);
+  expect(taken?.body).toContain(mateName);
+  expect(waiting?.body).not.toBe(taken?.body);
+  expect(released?.body).not.toContain(mateName);
+  expect(reader?.body).not.toContain(mateName);
+  expect(
+    verdicts.map((verdict) => verdict.writes.some(({ press }) => press === "ask-mate")),
+  ).toEqual([false, false, true, false]);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | number > change.number, → number < change.number,

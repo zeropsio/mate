@@ -27,4 +27,4 @@ next: SH30
 - SH26 — Change navigation keeps HQ's declared base, holdings, carrier and omissions; breaks: the Preview and the review describe different work
 - SH27 — The application change list and Preview places keep HQ's work builds, already-built Accepts and ready notes; breaks: reporting a work build blanks the change list
 - SH28 — HQ person facts decode a watcher's entry without replacing it with the old role refusal
-- SH29 — Change standing keeps HQ's word that the Mate was told of a failed build, on a Draft and on a change; breaks: no reader sees that the Mate already has the failure
+- SH29 — Change standing keeps HQ's notice receipt on either side of a failed Preview

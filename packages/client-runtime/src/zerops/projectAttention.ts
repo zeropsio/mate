@@ -120,7 +120,7 @@ export function projectAttention(
     const row = flowStandingLine(pull);
     if (row?.tone !== "asks" || row.words === undefined) continue;
     const verb =
-      row.phraseKey === "conflict"
+      row.phraseKey === "conflict" && row.presses.includes("ask-mate")
         ? mate === undefined
           ? "Ask the Mate"
           : `Ask ${mate}`
