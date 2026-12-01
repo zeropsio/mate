@@ -14,12 +14,14 @@ import type { YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { useMemo } from "react";
 
 import { useProjectsServiceValues } from "./ZeropsAccountData";
+import { useMateCrewSnapshots } from "./crew/useCrew";
 import type { ZeropsProjectFlow } from "./projectFlows";
 import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useMatesLeases, type MateLeasesRead } from "./useMatesLeases";
 import { usePreviewStandingRead } from "./usePreviewStandingRead";
 import { usePublishedRunVersions } from "./useRunVersion";
 import { useHeldZeropsCandidates, type ZeropsCandidatePresentation } from "./useZeropsCandidates";
+import { useHqAppMateWork } from "./useZeropsMateNextStep";
 
 const NO_APPS: ReadonlyArray<string> = [];
 
@@ -83,6 +85,7 @@ export function useAppAddresses(
   const appIds = useMemo(() => (groupRead === "known" ? [groupId] : NO_APPS), [groupId, groupRead]);
   useHqAppDetailHold(appIds);
   const standing = usePreviewStandingRead(groupRead === "known" ? groupId : undefined);
+  const inventory = useHqAppMateWork(groupRead === "known" ? groupId : undefined);
   const mateFacts = useMemo(() => {
     const listed = groupFlow?.mates ?? [];
     const topology = conversation?.topology;
@@ -163,6 +166,7 @@ export function useAppAddresses(
     [...runs.values()].flatMap((runs) => runs ?? []),
     standing.changes,
   );
+  const crews = useMateCrewSnapshots(mateFacts.map(({ mate }) => mate.projectId));
   const services = useProjectsServiceValues([
     ...mateFacts.map(({ mate }) => mate.projectId),
     ...places.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
@@ -219,6 +223,7 @@ export function useAppAddresses(
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
       const observedCopies =
         conversation === undefined ? copies[mate.projectId] : conversation.copies;
+      const crew = crews.get(mate.projectId);
       const activeVersions = new Map(
         services[mate.projectId]?.flatMap(({ name, activeAppVersion }) =>
           activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
@@ -234,6 +239,8 @@ export function useAppAddresses(
         }),
         copies: observedCopies?.copies,
         runs: runs.get(mate.projectId),
+        inventory: inventory[mate.projectId],
+        crew: crew === undefined ? undefined : { ...crew, routes: mate.routes ?? [] },
         deployments: new Map(
           [...activeVersions].flatMap(([service, version]) =>
             version.id === undefined ? [] : [[service, version.id] as const],
@@ -246,8 +253,10 @@ export function useAppAddresses(
     addressTime,
     conversation,
     copies,
+    crews,
     flow?.environments,
     groupFlow,
+    inventory,
     mateFacts,
     places,
     productionSince,

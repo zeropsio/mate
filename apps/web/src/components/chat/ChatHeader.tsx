@@ -70,6 +70,7 @@ import {
 } from "~/components/zerops/projectPartsShown";
 import { useLoadFillComes } from "~/lib/loadFills";
 import { HeaderReviewDoor, HeaderReviewSeat } from "../zerops/SidebarProjectReview";
+import { useOpenCopyAddress } from "../zerops/useOpenCopyAddress";
 import { doorSeatStood } from "~/zerops/bootFrame";
 import { mateHeaderReview } from "../zerops/SidebarProjectReview.logic";
 import { useMateWorkTrack } from "../zerops/workTrack/useMateWorkTrack";
@@ -357,6 +358,7 @@ export const ChatHeader = memo(function ChatHeader({
     () => scopeThreadRef(activeThreadEnvironmentId, activeThreadId),
     [activeThreadEnvironmentId, activeThreadId],
   );
+  const openCopyAddress = useOpenCopyAddress(headerGroupId, activeThreadRef);
   const mateActivity = useZeropsThreadActivity(activeThreadRef);
   // A Chief's conversation opens beside its organization's overview, until the person closes it:
   // beside, never over. Where the panel is a sheet (a phone), it covers the conversation, so only
@@ -720,6 +722,7 @@ export const ChatHeader = memo(function ChatHeader({
                 ) : (
                   <HeaderReviewDoor
                     groupId={headerGroupId}
+                    onOpenAddress={openCopyAddress}
                     release={projectReview?.release}
                     progress={projectReview?.progress}
                     review={headerReview}

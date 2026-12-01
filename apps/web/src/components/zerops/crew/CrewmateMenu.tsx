@@ -123,6 +123,7 @@ export function CrewmateMenu({
         ? null
         : {
             where: tries.tries.where,
+            line: tries.address?.line.join(" · "),
             enabled: tries.enabled,
             stops: tries.stop !== null,
             offered: tries.offered,

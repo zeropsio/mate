@@ -352,3 +352,7 @@ next: ZV426
 - ZV+1 — Starting, failed and stopped version runs offer no address even if the run has allocated a host.
 - ZV+2 — A running version offers each public web host once and keeps its published address.
 - ZV+3 — A running host stays open while HQ reads the accepted version and only the matching built tree supplies its name.
+- ZV+1 — An unattached inventory address names its own branch and only a current report says it serves. A retained line would claim its server is still running.
+- ZV+2 — A running crewmate address names its attached Draft and uses its own service's crew port. Matching another service's port opens the wrong app.
+- ZV+3 — A stopped crew app can be started but its recorded address cannot be opened. Offering a known empty crew port opens a blank app.
+- ZV+4 — A crewmate can open the shared dev route once its own copy is confirmed there. Trusting only the claim can open someone else's work.

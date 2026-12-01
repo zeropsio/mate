@@ -2,6 +2,7 @@ import type { ZeropsMateCopies, ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 
 import { answerLine, answersOf, offered } from "./addressAnswers.ts";
+import { copyAddressesOf, type AddressCrew, type AddressInventory } from "./addressCopies.ts";
 import { runVersionSite } from "./addressRunning.ts";
 import { workspaceAddresses } from "./addressWorkspace.ts";
 import type { ZeropsService } from "./api/service.ts";
@@ -89,6 +90,8 @@ export interface AppAddressesInput {
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
     readonly runs?: ReadonlyArray<ZeropsVersionRun> | undefined;
+    readonly inventory?: AddressInventory | undefined;
+    readonly crew?: AddressCrew | undefined;
   }>;
   readonly runVersions?: Parameters<typeof acceptedVersionOfRun>[2] | undefined;
   readonly services: Readonly<
@@ -292,6 +295,19 @@ export function appAddresses(
         listed.mate?.projectId === address.mate?.projectId)
     ) {
       byHost.set(address.host, address);
+    }
+  }
+  for (const mate of input.mates) {
+    for (const address of copyAddressesOf(mate)) {
+      const listed = byHost.get(address.host);
+      if (
+        listed === undefined ||
+        (listed.mate?.projectId === mate.projectId &&
+          (listed.kind === "draft" || listed.kind === "workspace") &&
+          address.answers === "serves")
+      ) {
+        byHost.set(address.host, address);
+      }
     }
   }
   for (const { projectId, name, tools } of input.mates) {

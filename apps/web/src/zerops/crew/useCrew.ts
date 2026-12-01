@@ -29,12 +29,13 @@ import {
 } from "@t3tools/shared/threadStatus";
 import { hqMateOverviewAtom } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 
 import { useThreadShells } from "../../state/entities";
 import { sameValue } from "../../lib/sameValue";
 import { zeropsFeeds } from "../../state/zerops";
+import { useAccountEnvironments } from "../accountEnvironments";
 
 export interface CrewRead {
   readonly status: CrewStatus | null;
@@ -184,4 +185,36 @@ export function useMateCrews(projectIds: ReadonlyArray<string>): ReadonlyMap<str
       ids.flatMap((id, index) => (reads[index] === undefined ? [] : [[id, reads[index]]])),
     );
   }, [held, reads]);
+}
+
+/** Versions needs the running copy from each applied crew, including outside a conversation. */
+export function useMateCrewSnapshots(projectIds: ReadonlyArray<string>) {
+  const crews = useMateCrews(projectIds);
+  const scope = JSON.stringify(
+    [...crews].flatMap(([projectId, { crew, environmentId }]) =>
+      crew === null || environmentId === undefined ? [] : [[projectId, environmentId]],
+    ),
+  );
+  const environments = useAccountEnvironments();
+  const { sources, snapshots } = useMemo(() => {
+    const sources = JSON.parse(scope) as ReadonlyArray<readonly [string, EnvironmentId]>;
+    const snapshots = Atom.make(
+      (get) =>
+        new Map(
+          sources.map(([projectId, environmentId]) => [
+            projectId,
+            crewFeedRead(get(zeropsFeeds.crew({ environmentId, input: {} }))),
+          ]),
+        ),
+    );
+    return { sources, snapshots };
+  }, [scope]);
+  useEffect(() => {
+    if (environments === null) return;
+    const releases = sources.map(([, environmentId]) => environments.hold(environmentId));
+    return () => {
+      for (const release of releases) release();
+    };
+  }, [environments, sources]);
+  return useAtomValue(snapshots);
 }
