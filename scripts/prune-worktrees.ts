@@ -171,7 +171,12 @@ export function inspectWorktree(cwd: string, worktree: Worktree) {
 }
 
 export function git(cwd: string, args: string[]): string {
-  const result = NodeChildProcess.spawnSync("git", args, { cwd, encoding: "utf8" });
+  // A list of names between an old branch and main outgrows spawnSync's default megabyte.
+  const result = NodeChildProcess.spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: Infinity,
+  });
   if (result.status !== 0)
     throw new Error(result.stderr || result.error?.message || `git ${args.join(" ")} failed`);
   return result.stdout;

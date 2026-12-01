@@ -52,6 +52,7 @@ import {
   appTasksSignature,
   changeKey,
   mergedChanges,
+  namedTasksAsk,
   orgTasksSignature,
   releasePositionsSignature,
 } from "./hqTaskBoardRefresh.ts";
@@ -112,6 +113,14 @@ export function makeTaskSourceSettings(options: {
   const { store, api } = options;
   let closed = false;
   const reads = makeSettingsReads(store);
+  /** The tasks each application's shown chapters name, by its setting id, each with its holders. */
+  const named = new Map<string, Map<string, number>>();
+  /** What a read of the application's named tasks asks now (`namedTasksAsk`). */
+  const namedAsk = (key: AppSettingKey) =>
+    namedTasksAsk(
+      named.get(settingId(key))?.keys() ?? [],
+      readsOfState(store.state()).fact("hqAppTasks", settingId(key)),
+    );
 
   function specOf<F extends TaskSourceSetting>(family: F, key: SettingKeyOf<F>): SettingRead<F>;
   function specOf(
@@ -145,6 +154,15 @@ export function makeTaskSourceSettings(options: {
           return api.schedules(appId);
         case "hqAppTasks":
           return api.appTasks(appId, signal);
+        case "hqAppNamedTasks": {
+          const asked = "appId" in key ? namedAsk(key) : [];
+          if (asked.length === 0) return Promise.resolve({ asked: [], tasks: [] });
+          // HQ answers its Board beside them: only the tasks asked are kept, the Board's read holds the rest.
+          return api.appTasks(appId, signal, asked).then((tasks) => ({
+            asked,
+            tasks: tasks.filter((task) => asked.includes(task.id)),
+          }));
+        }
         case "hqAppReleasePositions": {
           // The changes its tasks' read says merged: none asked until that read lands.
           const asked = "appId" in key ? mergedChanges(store.state(), key.orgId, appId) : [];
@@ -165,7 +183,10 @@ export function makeTaskSourceSettings(options: {
   }
 
   // ── the task board and the month's spend, read again as navigation says tasks moved ─────────
-  const following = new Map<string, { count: number; readonly stop: () => void }>();
+  const following = new Map<
+    string,
+    { count: number; readonly check: () => void; readonly stop: () => void }
+  >();
   /** While `spec` is demanded, reads it again each time `signature` moves (`hqTaskBoardRefresh`). */
   const follow = (spec: SettingRead<TaskSourceSetting>, signature: () => string) => {
     const id = `${spec.family}:${spec.id}`;
@@ -173,21 +194,52 @@ export function makeTaskSourceSettings(options: {
     if (held !== undefined) held.count++;
     else {
       let seen = signature();
-      const stop = store.subscribe(() => {
+      const check = () => {
         const next = signature();
         if (next === seen) return;
         seen = next;
         // A refused read waits for the person, never for navigation.
         if (streamOf(store.state(), spec.link).phase === "refused") return;
         reads.again(spec);
-      });
-      following.set(id, { count: 1, stop });
+      };
+      following.set(id, { count: 1, check, stop: store.subscribe(check) });
     }
     return () => {
       const entry = following.get(id);
       if (entry === undefined || --entry.count > 0) return;
       following.delete(id);
       entry.stop();
+    };
+  };
+  /**
+   * What moves an application's named tasks: what moves its tasks' read, or a chapter naming a task
+   * the last read did not ask. A chapter gone asks nothing again: what was asked stays the answer.
+   */
+  const namedTasksSignature = (key: AppSettingKey) => {
+    const ask = namedAsk(key);
+    const held = readsOfState(store.state()).fact("hqAppNamedTasks", settingId(key));
+    return JSON.stringify([
+      appTasksSignature(store.state(), key.orgId, key.appId),
+      held.kind === "known" && ask.every((id) => held.value.asked.includes(id))
+        ? held.value.asked
+        : ask,
+    ]);
+  };
+  /** A chapter shown names its task: its record is asked once the application's tasks' read lacks it. */
+  const wantTask = (key: AppSettingKey, taskId: string): (() => void) => {
+    const id = settingId(key);
+    const holders = named.get(id) ?? new Map<string, number>();
+    named.set(id, holders);
+    holders.set(taskId, (holders.get(taskId) ?? 0) + 1);
+    following.get(`hqAppNamedTasks:${id}`)?.check();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const count = (holders.get(taskId) ?? 1) - 1;
+      if (count > 0) holders.set(taskId, count);
+      else holders.delete(taskId);
+      if (holders.size === 0 && named.get(id) === holders) named.delete(id);
     };
   };
   const demandFollowed = (
@@ -198,11 +250,13 @@ export function makeTaskSourceSettings(options: {
     const signature =
       spec.family === "hqAppTasks" && "appId" in key
         ? () => appTasksSignature(store.state(), key.orgId, key.appId)
-        : spec.family === "hqAppReleasePositions" && "appId" in key
-          ? () => releasePositionsSignature(store.state(), key.orgId, key.appId)
-          : spec.family === "hqTaskLimits"
-            ? () => orgTasksSignature(store.state(), key.orgId)
-            : null;
+        : spec.family === "hqAppNamedTasks" && "appId" in key
+          ? () => namedTasksSignature(key)
+          : spec.family === "hqAppReleasePositions" && "appId" in key
+            ? () => releasePositionsSignature(store.state(), key.orgId, key.appId)
+            : spec.family === "hqTaskLimits"
+              ? () => orgTasksSignature(store.state(), key.orgId)
+              : null;
     if (signature === null) return release;
     const unfollow = follow(spec, signature);
     return () => {
@@ -444,6 +498,7 @@ export function makeTaskSourceSettings(options: {
     demandOrg: (family: OrgSetting, key: OrgSettingKey) => demandFollowed(specOf(family, key), key),
     /** Reads an application's setting while a screen shows it. */
     demandApp: (family: AppSetting, key: AppSettingKey) => demandFollowed(specOf(family, key), key),
+    wantTask,
     again: (family: TaskSourceSetting, key: OrgSettingKey | AppSettingKey) =>
       reads.again(specOf(family, key as never)),
     write,
@@ -468,6 +523,7 @@ export function makeTaskSourceSettings(options: {
       closed = true;
       for (const entry of following.values()) entry.stop();
       following.clear();
+      named.clear();
       secrets.clear();
       manifests.clear();
       tasks.clear();

@@ -3,7 +3,8 @@
  * the task it is of (`sessionTaskId`: its brief's, else the one an older conversation's id names,
  * else the one its Mate is on): HQ's navigation for its Mate's
  * latest task, its activity for whether it works now, its application's board (`hqAppTasks`,
- * read again as navigation says its tasks moved) for the task's own record — and the person's
+ * read again as navigation says its tasks moved) for the task's own record, or, for a task that
+ * ended before the board's latest, that record asked of HQ by its id (`hqAppNamedTasks`) — and the person's
  * stop of it, offered by the Board's one Stop rule (`boardOffers`), the same write and the same
  * record the Board's Stop has (`appTaskWrites`).
  */
@@ -16,7 +17,12 @@ import { toastManager } from "~/lib/toasts";
 import { hqPlacementsAtom } from "../state/zerops";
 import { recordOf, sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
 import { useBoardOffers } from "./useBoardTasks";
-import { useAppTaskSource, useAppTaskStops, useBoardTaskWrites } from "./useTaskSourceSettings";
+import {
+  useAppTaskSource,
+  useAppTaskStops,
+  useBoardTaskWrites,
+  useNamedTasks,
+} from "./useTaskSourceSettings";
 import { useReleaseStanding } from "./useReleaseStanding";
 import { useProjectMateActivity } from "./useZeropsAgentActivity";
 import { useKnownMate } from "./useZeropsMates";
@@ -72,7 +78,10 @@ export function useTaskSession(
   // The one Stop rule (`stopTaskPermission`): an owner or admin, its putter, or its taker.
   const offers = useBoardOffers(appId);
   const setting = board.read.setting;
-  const record = recordOf(taskId, setting.state === "known" ? setting.held : null);
+  const listed = recordOf(taskId, setting.state === "known" ? setting.held : null);
+  // A task that ended before the Board's latest: its own record, asked of HQ by its id.
+  const named = useNamedTasks(appId, taskId);
+  const record = listed ?? recordOf(taskId, named);
   const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId]);
   const stop = taskId === null ? undefined : stops.stops[taskId];
   const session = taskSession({
@@ -83,7 +92,7 @@ export function useTaskSession(
     record,
     // Its record off the Board's read: merged, nothing more said; before that read lands, unknown.
     released:
-      record !== undefined ? released(record) : setting.state === "known" ? "merged" : undefined,
+      listed !== undefined ? released(listed) : setting.state === "known" ? "merged" : undefined,
     canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
     stop,
   });

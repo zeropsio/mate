@@ -143,6 +143,37 @@ export function useAppTaskSource<F extends AppSetting>(
   };
 }
 
+/**
+ * The records of an application's tasks its Board's read does not hold (they ended before its
+ * latest), as HQ answered for the tasks shown chapters name (`hqAppNamedTasks`): this chapter's
+ * task among them while it is drawn; `null` while not read, or no task is named.
+ */
+export function useNamedTasks(
+  appId: string | null,
+  taskId: string | null,
+): ReadonlyArray<HqAppTask> | null {
+  const { host, store, key } = useAppHost(taskId === null ? null : appId);
+  const read = useAtomValue(
+    store === null || key === null
+      ? UNREAD
+      : store.data.project(taskSourceSetting, {
+          family: "hqAppNamedTasks",
+          orgId: key.orgId,
+          appId: key.appId,
+        }),
+  ) as TaskSourceSettingValue<"hqAppNamedTasks">;
+  useLayoutEffect(() => {
+    if (host === null || key === null || taskId === null) return;
+    const unwant = host.wantTask(key, taskId);
+    const release = host.demandApp("hqAppNamedTasks", key);
+    return () => {
+      release();
+      unwant();
+    };
+  }, [host, key, taskId]);
+  return read.setting.state === "known" ? read.setting.held.tasks : null;
+}
+
 const NO_STOPS = Atom.make<Readonly<Record<string, TaskWriteAction>>>({});
 
 export interface TaskStops {

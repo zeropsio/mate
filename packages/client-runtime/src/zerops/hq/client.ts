@@ -114,6 +114,7 @@ import {
 } from "@t3tools/shared/hqOutsideProduction";
 import type { HqOutsideTarget } from "@t3tools/shared/hqEnvironment";
 import {
+  APP_TASKS_NAMED_PER_READ,
   HqAiKeyView,
   HqChannelView,
   HqDiscordView,
@@ -1048,9 +1049,14 @@ export interface HqApi {
   readonly deleteSchedule: (appId: string, scheduleId: string) => Promise<void>;
   /**
    * An application's tasks: queued, at work, and the latest that ended (`GET
-   * /api/apps/:appId/tasks`).
+   * /api/apps/:appId/tasks`); with `named`, also those of them that ended before the latest, each
+   * as one read answers it. An HQ that does not read `task` answers none of them.
    */
-  readonly appTasks: (appId: string, signal?: AbortSignal) => Promise<ReadonlyArray<HqAppTask>>;
+  readonly appTasks: (
+    appId: string,
+    signal?: AbortSignal,
+    named?: ReadonlyArray<string>,
+  ) => Promise<ReadonlyArray<HqAppTask>>;
   /** Stops one of them (`POST /api/apps/:appId/tasks/:taskId/stop`). */
   readonly stopAppTask: (appId: string, taskId: string) => Promise<void>;
   /** A person's Put on board from a conversation (`POST /api/apps/:appId/tasks`): the task queued. */
@@ -2708,15 +2714,24 @@ export function makeHqApi(input: {
         true,
       );
     },
-    appTasks: async (appId, signal) =>
-      (
-        await readAppTasks(
-          await authorized(
-            `/api/apps/${encodeURIComponent(appId)}/tasks?${HQ_BOARD_READ}`,
-            detailReadInit(signal),
-          ),
-        )
-      ).tasks,
+    appTasks: async (appId, signal, named = []) => {
+      const read = (task: ReadonlyArray<string>) =>
+        authorized(
+          `/api/apps/${encodeURIComponent(appId)}/tasks?${HQ_BOARD_READ}${task
+            .map((id) => `&task=${encodeURIComponent(id)}`)
+            .join("")}`,
+          detailReadInit(signal),
+        ).then(readAppTasks);
+      if (named.length === 0) return (await read([])).tasks;
+      const reads: Array<Promise<HqAppTasksView>> = [];
+      for (let at = 0; at < named.length; at += APP_TASKS_NAMED_PER_READ)
+        reads.push(read(named.slice(at, at + APP_TASKS_NAMED_PER_READ)));
+      // Each read answers the whole Board beside its named tasks: a task once.
+      const byId = new Map<string, HqAppTask>();
+      for (const { tasks } of await Promise.all(reads))
+        for (const task of tasks) byId.set(task.id, task);
+      return [...byId.values()];
+    },
     stopAppTask: async (appId, taskId) => {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/stop`,
