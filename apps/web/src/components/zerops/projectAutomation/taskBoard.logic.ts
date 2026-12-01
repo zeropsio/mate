@@ -8,7 +8,7 @@
  * against its budget (`crewLine`).
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
-import { changeRoutePath } from "@t3tools/shared/hqChanges";
+import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import {
   TASK_CHANGES_SINCE,
   nextOnItsMate,
@@ -28,9 +28,12 @@ import type { BoardSource, ConversationSource } from "@t3tools/contracts";
 
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
+  BUILD_SUMMARY_WORDS,
+  changeOnStage,
   OUTSIDE_MATE_MEANS,
   PRODUCTION_OUTSIDE_MATE,
   RELEASE_NO_PRODUCTION,
+  type ChangeStageState,
   type ReleaseStanding,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -682,6 +685,23 @@ export interface BoardChangeItem {
   readonly change: BoardChangeRow;
   readonly task: BoardRow | null;
   readonly age?: string;
+  readonly stage?: ChangeStageState["kind"] | undefined;
+}
+
+export type BoardStages = ReadonlyMap<string, ChangeStageState["kind"]>;
+
+/** Stage jobs are matched once per change, for the task-backed and standalone rows. */
+export function boardStagesOf(
+  changes: ReadonlyArray<HqChange> | undefined,
+  environments: Parameters<typeof changeOnStage>[1],
+): BoardStages {
+  const stages = new Map<string, ChangeStageState["kind"]>();
+  for (const change of changes ?? []) {
+    const stage = changeOnStage(change, environments);
+    if (stage !== undefined)
+      stages.set(lineChangeKey({ repository: change.repo, number: change.number }), stage.kind);
+  }
+  return stages;
 }
 
 /** One row of a lane: a task, or a change with the task it became. */
@@ -722,6 +742,7 @@ export function boardLanes(
   sections: BoardChangeOverview | undefined,
   opened: ReadonlySet<Lane>,
   nowMs = Date.now(),
+  stages?: BoardStages,
 ) {
   const lanes = read.state === "known" ? read.board.lanes : undefined;
   const open = lanes === undefined ? [] : [...lanes.progress, ...lanes.review];
@@ -758,6 +779,7 @@ export function boardLanes(
           change,
           task: null,
           age: shortAge(change.pull.mergedAt ?? null, nowMs),
+          stage: status === "live" ? undefined : stages?.get(key),
         } satisfies BoardChangeItem,
       },
     ];
@@ -995,18 +1017,54 @@ function rowWho(row: BoardRow, mate: string | null): string | null {
   return mate ?? row.holder?.name ?? null;
 }
 
+/** A task can carry several changes. Its row shows trouble or work underway before success. */
+function taskStage(row: BoardRow, stages: BoardStages | undefined) {
+  const linked = row.changeKeys?.map((key) => stages?.get(key)) ?? [];
+  if (linked.includes("failed")) return "failed";
+  if (linked.includes("building")) return "building";
+  if (linked.includes("waiting")) return "waiting";
+  if (row.onStage === true || (linked.length > 0 && linked.every((state) => state === "live")))
+    return "live";
+  return undefined;
+}
+
+function stageLine(stage: ChangeStageState["kind"]): LinePart {
+  return {
+    text: BUILD_SUMMARY_WORDS.stage[stage],
+    ...(stage === "failed" ? { tone: "attention" } : {}),
+  };
+}
+
+function previewBuildLine(phrase: BoardChangeRow["phraseKey"]): LinePart | undefined {
+  switch (phrase) {
+    case "accepting-already-built":
+    case "accepting-building":
+    case "rebuilding":
+      return { text: BUILD_SUMMARY_WORDS.preview.building };
+    case "failed":
+    case "rebuild-failed":
+      return {
+        text: BUILD_SUMMARY_WORDS.preview.failed[phrase === "failed" ? "accept" : "rebuild"],
+        tone: "attention",
+      };
+    default:
+      return undefined;
+  }
+}
+
 /**
  * The line under a task's title, by the lane it stands in. Where it matters, one thing in place of
  * the rest: the reader's write under way or refused, a need that broke, what its Mate asks. Else
  * who and where it stands: a pool Mate on it and what it spent so far, or who took it into which
  * Mate; its place in line and where it came from, or what it waits for; who, its change and — on
- * main — whether the stage runs it; how it ended. The lane's heading says the rest.
+ * a merged row — where it stands on Stage; how it ended. The lane's heading says the rest.
  */
 export function rowLine(
   row: BoardRow,
   press: RowPress,
   /** The name of the Mate that has it (its face's). */
   mate: string | null,
+  stages?: BoardStages,
 ): ReadonlyArray<LinePart> {
   if (press.kind === "refused") return [{ text: press.words, tone: "failed" }];
   if (press.kind === "working") return parts(press.words ?? "…");
@@ -1059,10 +1117,12 @@ export function rowLine(
     }
     case "review":
     case "live":
-    case "final":
       return parts(who, change);
     case "main":
-      return parts(who, change, row.onStage === true ? "On stage" : null);
+    case "final": {
+      const stage = taskStage(row, stages);
+      return stage === undefined ? parts(who, change) : [...parts(who, change), stageLine(stage)];
+    }
     case "done":
       if (row.status === "failed")
         return [
@@ -1076,6 +1136,10 @@ export function rowLine(
         return parts(who, row.why === null ? TASK_STATUS_WORDS.stopped : `Stopped: ${row.why}`);
       if (row.status === "done") return parts(who, spent(row.cost));
       // Closed unmerged, or merged with nothing more said of production: its change and how.
+      if (row.status === "merged") {
+        const stage = taskStage(row, stages);
+        if (stage !== undefined) return [...parts(who, change), stageLine(stage)];
+      }
       return parts(who, change, TASK_STATUS_WORDS[row.status]);
   }
 }
@@ -1087,8 +1151,14 @@ export function rowLine(
  * ready · Accept it". In review, who moves next in place of where it stands, where HQ's standing
  * says it is someone else's move: "Karlos · Draft #8 · Accepts next".
  */
-export function changeLine(change: BoardChangeRow): ReadonlyArray<LinePart> {
+export function changeLine(
+  change: BoardChangeRow,
+  stage?: ChangeStageState["kind"],
+): ReadonlyArray<LinePart> {
   const { who } = change;
+  const build = stage === undefined ? previewBuildLine(change.phraseKey) : stageLine(stage);
+  if (build !== undefined)
+    return [...parts(who, change.numberLabel), build, ...parts(change.move, change.next)];
   if (change.next !== undefined && !change.stuck)
     return parts(who, change.numberLabel, change.next);
   const standing = change.words === undefined ? null : capital(change.words);

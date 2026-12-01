@@ -1,4 +1,4 @@
-import { flowChange } from "@t3tools/client-runtime/zerops";
+import { BUILD_SUMMARY_WORDS, flowChange } from "@t3tools/client-runtime/zerops";
 import { overviewStandingLiterals as literals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
@@ -6,7 +6,15 @@ import { expect, it } from "vite-plus/test";
 
 import { overviewSections, type BoardChangeRow } from "./projectAutomation/boardChanges.logic";
 import type { BoardView } from "./projectAutomation/boardView";
-import { boardLanes, boardOf, type BoardItem } from "./projectAutomation/taskBoard.logic";
+import {
+  boardLanes,
+  boardOf,
+  boardStagesOf,
+  changeLine,
+  rowLine,
+  type BoardItem,
+} from "./projectAutomation/taskBoard.logic";
+import { boardPreviewChanges, boardStageEvidence } from "../../design/project-board.fixtures";
 
 const { mates } = literals;
 const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
@@ -19,6 +27,81 @@ const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
     reader: { userId, person: () => undefined, clock: (at) => at },
   });
 const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => pull.number);
+
+function stageLines(environments: Parameters<typeof boardStagesOf>[1]) {
+  const { changes, stageTask } = boardStageEvidence;
+  const stages = boardStagesOf(changes, environments);
+  const sections = overviewSections({
+    changes: changes.map((change) => flowChange(change, "https://hq.example")),
+    reader: { person: () => undefined, clock: (at) => at },
+    releaseOf: () => "waiting",
+  });
+  const now = Date.parse("2026-01-20T08:15:00Z");
+  const board = boardOf([stageTask], now, { released: () => "waiting" });
+  const { lanes } = boardLanes({ state: "known", board }, sections, new Set(), now, stages);
+  const items = lanes.find(({ id }) => id === "main")?.items ?? [];
+  return new Map(
+    items.map((item) =>
+      item.kind === "task"
+        ? [stageTask.change.number, rowLine(item.row, { kind: "idle" }, null, stages)]
+        : [item.change.pull.number, changeLine(item.change, item.stage)],
+    ),
+  );
+}
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (linked.includes("building")) return "building"; → if (linked.includes("building")) return "live";
+it("MN+1: The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs", () => {
+  const unread = stageLines(undefined);
+  const read = stageLines(boardStageEvidence.environments);
+  expect([...unread.keys()]).toEqual([...read.keys()]);
+  expect(unread.get(32)).not.toContainEqual({ text: BUILD_SUMMARY_WORDS.stage.building });
+  expect(read.get(31)?.at(-1)).toEqual({ text: BUILD_SUMMARY_WORDS.stage.waiting });
+  expect(read.get(32)?.at(-1)).toEqual({ text: BUILD_SUMMARY_WORDS.stage.building });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | text: BUILD_SUMMARY_WORDS.stage[stage], → text: BUILD_SUMMARY_WORDS.stage[stage === "live" ? "building" : stage],
+it("MN+2: The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway", () => {
+  const lines = stageLines(boardStageEvidence.environments);
+  expect(lines.get(33)?.at(-1)).toEqual({ text: BUILD_SUMMARY_WORDS.stage.live });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ...(stage === "failed" ? { tone: "attention" } : {}), → ...(stage === "failed" ? { tone: "failed" } : {}),
+it("MN+3: The Board marks the failed Stage deploy with attention on its own merged change; breaks: a Stage failure looks like a failed task", () => {
+  const lines = stageLines(boardStageEvidence.environments);
+  expect(lines.get(34)?.at(-1)).toEqual({
+    text: BUILD_SUMMARY_WORDS.stage.failed,
+    tone: "attention",
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | case "rebuilding": → case "mergeable":
+it("MN+4: The Board shows the Preview underway for both Accept and a rebuild; breaks: the review title takes the place of the rebuild's row summary", () => {
+  const { inReview } = read(boardPreviewChanges);
+  for (const number of [41, 42]) {
+    const row = inReview.find(({ pull }) => pull.number === number);
+    expect(row === undefined ? [] : changeLine(row)).toContainEqual({
+      text: BUILD_SUMMARY_WORDS.preview.building,
+    });
+  }
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | text: BUILD_SUMMARY_WORDS.preview.failed[phrase === "failed" ? "accept" : "rebuild"], → text: BUILD_SUMMARY_WORDS.preview.failed.rebuild,
+it("MN+5: The Board marks a failed Accept in For you as a failure on the Preview; breaks: a failed Accept reads as a failed try on the current main", () => {
+  const row = read(boardPreviewChanges).waiting.find(({ pull }) => pull.number === 43);
+  expect(row === undefined ? [] : changeLine(row)).toContainEqual({
+    text: BUILD_SUMMARY_WORDS.preview.failed.accept,
+    tone: "attention",
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | text: BUILD_SUMMARY_WORDS.preview.failed[phrase === "failed" ? "accept" : "rebuild"], → text: BUILD_SUMMARY_WORDS.preview.failed.accept,
+it("MN+6: The Board marks a failed rebuild as a failure on the current main; breaks: a reader is told their previously accepted Preview failed", () => {
+  const row = read(boardPreviewChanges).inReview.find(({ pull }) => pull.number === 44);
+  expect(row === undefined ? [] : changeLine(row)).toContainEqual({
+    text: BUILD_SUMMARY_WORDS.preview.failed.rebuild,
+    tone: "attention",
+  });
+});
 
 const readers = [
   { id: "dana", changes: literals.readers.author, counts: [2, 1, 1], waiting: [25] },

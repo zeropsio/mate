@@ -287,3 +287,9 @@ next: MN311
 - MN+4 — The turn result marks a merged change as complete when navigation has dropped it.
 - MN+1 — The timeline places Stage success and failure among the conversation's change facts.
 - MN+2 — A delivered repair notice reads failure details only from the build it names.
+- MN+1 — The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs
+- MN+2 — The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway
+- MN+3 — The Board marks the failed Stage deploy with attention on its own merged change; breaks: a Stage failure looks like a failed task
+- MN+4 — The Board shows the Preview underway for both Accept and a rebuild; breaks: the review title takes the place of the rebuild's row summary
+- MN+5 — The Board marks a failed Accept in For you as a failure on the Preview; breaks: a failed Accept reads as a failed try on the current main
+- MN+6 — The Board marks a failed rebuild as a failure on the current main; breaks: a reader is told their previously accepted Preview failed

@@ -1,8 +1,12 @@
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
   overviewStandingLiterals,
+  standingLiterals,
   taskStandingLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
 import type { BoardPage } from "~/components/zerops/projectAutomation/BoardPage";
@@ -33,12 +37,22 @@ function board(
   {
     automated = false,
     commits = [],
+    environments = [],
   }: {
     readonly automated?: boolean;
     readonly commits?: ReadonlyArray<Commit>;
+    readonly environments?: ReadonlyArray<HqNavigationEnvironment>;
   } = {},
 ): EvidenceFixture<ProjectBoardProps> {
   const members = automated ? [...mates, automation] : mates;
+  const projects = [
+    ...members.map(({ projectId, name }) =>
+      zeropsProject(projectId, `${appName} - ${name}`, ["mate"]),
+    ),
+    ...environments.flatMap(({ target, name }) =>
+      target.kind === "zerops" ? [zeropsProject(target.projectId, name)] : [],
+    ),
+  ];
   return {
     kind: "evidence",
     props: { groupId: appId, task: null, onTask: () => {} },
@@ -46,7 +60,12 @@ function board(
     evidence: projectEvidence({
       viewerId,
       roleCode: "BASIC_USER",
-      apps: [projectApp(appId, appName, { projectIds: members.map(({ projectId }) => projectId) })],
+      apps: [
+        projectApp(appId, appName, {
+          projectIds: projects.map(({ id }) => id),
+          environments,
+        }),
+      ],
       placements: members.map(({ projectId, name, owner }) => {
         const placement = matePlacement(appId, projectId, `${appName} - ${name}`, {
           mine: owner === viewerId,
@@ -56,9 +75,7 @@ function board(
           ? { ...placement, mate: { ...placement.mate, automated: true } }
           : placement;
       }),
-      projects: members.map(({ projectId, name }) =>
-        zeropsProject(projectId, `${appName} - ${name}`, ["mate"]),
-      ),
+      projects,
       commits: [
         ...(changes === undefined
           ? []
@@ -86,6 +103,144 @@ const detailReading: Commit = {
   event: { kind: "demand", demanded: true },
 };
 
+const mergedChange = empty[0]!;
+const stageBuilds = [
+  { number: 31, title: "Queue postcard export", sha: "1".repeat(40), state: "queued" },
+  { number: 32, title: "Add postcard search", sha: "2".repeat(40), state: "building" },
+  { number: 33, title: "Polish postcard layout", sha: "3".repeat(40), state: "live" },
+  { number: 34, title: "Show delivery estimates", sha: "4".repeat(40), state: "failed" },
+] as const;
+const stageChanges: ReadonlyArray<HqChange> = stageBuilds.map(({ number, title, sha }) => ({
+  ...mergedChange,
+  number,
+  title,
+  mergedSha: sha,
+}));
+
+const stageJobs: ReadonlyArray<HqNavigationJob> = stageBuilds.toReversed().map((build) => ({
+  id: `stage-${build.number}`,
+  kind: "deploy",
+  service: "web",
+  sha: build.sha,
+  ref: build.sha,
+  state: build.state,
+  cause: "merge",
+  reason: build.state === "failed" ? "The build command exited with code 1." : null,
+  appVersionId: null,
+  processId: null,
+  requestedBy: null,
+  at: mergedChange.updatedAt,
+  endedAt: build.state === "live" || build.state === "failed" ? mergedChange.updatedAt : null,
+  supersededBy: null,
+}));
+
+const stageTask = {
+  id: "task-postcard-search",
+  title: stageBuilds[1].title,
+  label: "Board",
+  url: null,
+  state: "merged",
+  mate: null,
+  requestedBy: null,
+  createdAt: mergedChange.openedAt,
+  startedAt: null,
+  endedAt: mergedChange.mergedAt,
+  spentUsd: null,
+  workedMs: null,
+  detail: null,
+  change: { repo: mergedChange.repo, number: stageBuilds[1].number },
+  pullRequest: null,
+  link: null,
+} satisfies HqAppTask;
+
+const stageEnvironments: ReadonlyArray<HqNavigationEnvironment> = (
+  ["stage", "production"] as const
+).map((tier) => {
+  const id = `${appId}-${tier}`;
+  return {
+    id: HqEnvironmentId.make(id),
+    target: { kind: "zerops", projectId: ProjectId.make(id) },
+    tier,
+    name: tier === "stage" ? "Stage" : "Production",
+    order: 1,
+    sources: [tier === "stage" ? "main" : "release"],
+    keyHeld: true,
+    keyInvalid: false,
+    jobs: tier === "stage" ? stageJobs : [],
+    release: null,
+    birth: null,
+  };
+});
+
+const boardScopeId = JSON.stringify([projectFixtureOrg, appId]);
+const releasePositions = {
+  asked: stageChanges.map(({ repo, number }) => `${repo}:${number}`),
+  positions: stageChanges.map(({ repo, number }) => ({
+    repo,
+    number,
+    stage: false,
+    production: [{ projectId: `${appId}-production`, state: "not" as const }],
+  })),
+};
+const taskRecords = {
+  generation: 0,
+  method: "read",
+  via: "hq-stream",
+  kind: "rows",
+} as const;
+const stageCommits: ReadonlyArray<Commit> = [
+  {
+    ...taskRecords,
+    scope: `hq:${projectFixtureOrg}:app-tasks:${boardScopeId}`,
+    rows: [
+      {
+        family: "hqAppTasks",
+        id: boardScopeId,
+        revision: { kind: "mate-link", sequence: 1 },
+        value: [stageTask],
+      },
+    ],
+  },
+  {
+    ...taskRecords,
+    scope: `hq:${projectFixtureOrg}:app-release-positions:${boardScopeId}`,
+    rows: [
+      {
+        family: "hqAppReleasePositions",
+        id: boardScopeId,
+        revision: { kind: "mate-link", sequence: 1 },
+        value: releasePositions,
+      },
+    ],
+  },
+];
+
+export const boardStageEvidence = {
+  changes: stageChanges,
+  environments: stageEnvironments,
+  stageTask,
+};
+
+const [draft, accepted] = overviewStandingLiterals.author;
+export const boardPreviewChanges: ReadonlyArray<HqChange> = [
+  { ...draft, ...standingLiterals.acceptingThenMerges, number: 41, title: "Add a postcard map" },
+  {
+    ...accepted,
+    ...standingLiterals.rebuilding,
+    number: 42,
+    title: "Refresh the gallery",
+    next: null,
+  },
+  { ...draft, ...standingLiterals.failed, number: 43, title: "Group postcards by city" },
+  {
+    ...accepted,
+    ...standingLiterals.rebuildFailedReader,
+    number: 44,
+    title: "Add gallery filters",
+    next: null,
+  },
+];
+
 export const projectBoardFixtures = {
   "O-author": board("dana", author),
   "O-colleague": board("lee", [visibleToColleague]),
@@ -97,6 +252,11 @@ export const projectBoardFixtures = {
   "O-stuck": board("lee", stuck),
   "O-empty": board("lee", empty),
   "O-legend": board("dana", legend),
+  "O-stage": board("dana", stageChanges, {
+    commits: stageCommits,
+    environments: stageEnvironments,
+  }),
+  "O-preview-builds": board("dana", boardPreviewChanges),
   "tea-asked": board("ada", merger),
   "tea-reading": board("ada", undefined, { commits: [detailReading] }),
   "changes-unread": board("lee", undefined),

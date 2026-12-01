@@ -12,6 +12,8 @@ export default {
     { id: "O-stuck", label: "Stuck change", shows: "read" },
     { id: "O-empty", label: "No open changes", shows: "read" },
     { id: "O-legend", label: "Open changes and a draft in progress", shows: "read" },
+    { id: "O-stage", label: "Merged changes going on Stage, on Stage and failed", shows: "read" },
+    { id: "O-preview-builds", label: "Accept and rebuild on the Preview", shows: "read" },
     { id: "tea-asked", label: "Asked to merge", shows: "read" },
     { id: "tea-reading", label: "HQ is reading changes", shows: "reading" },
     { id: "changes-unread", label: "HQ's changes are still unread", shows: "unread" },
