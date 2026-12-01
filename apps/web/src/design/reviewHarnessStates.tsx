@@ -331,7 +331,7 @@ const B = standingLiterals;
 const DRAFT_WITH_PREVIEW = {
   id: "B-first",
   label: "First version ready",
-  answer: B.readyFirstVersion,
+  answer: { ...B.readyFirstVersion, may: B.readyAcceptFirst.may },
 } satisfies ChangeKitStateEntry;
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Draft ready", answer: B.ready },
@@ -838,6 +838,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           }
           chatWorking={state.chatWorking}
           mayMerge={
+            id === "B-first" ||
             id === "B-ready" ||
             id === "B-ready-working" ||
             id === "B-ready-nothing" ||
