@@ -238,7 +238,6 @@ next: MN312
 - MN266 — A project with no production shows how much on main waits for its first release when that count is known
 - MN267 — A setup failure offers a repair only while its conversation is at rest
 - MN268 — A turn report labels its address as Draft or Preview only when the link goes there
-- MN269 — A chat link redirected from a former Draft address labels the destination by its current address
 - MN270 — Version start marks the dev-pool reservation running only after the Mate reports that phase
 - MN271 — A production release that carries several changes names their count, and a retry of the same set points to the release it retries
 - MN272 — A Mate at rest names its newer Merge ahead of reply words written before the Merge

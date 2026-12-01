@@ -357,3 +357,7 @@ next: ZV426
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV+1 — A live application link keeps its page, query and fragment while using the address owner's tab.
+- ZV+2 — A freed Draft link goes to the first recorded acceptance of that handover after its address is reassigned.
+- ZV+3 — An unknown host gets no Draft destination even when it resembles a recorded address.
+- ZV+4 — An exact address with no running version has no Open action.

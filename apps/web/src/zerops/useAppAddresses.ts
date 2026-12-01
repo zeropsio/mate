@@ -60,7 +60,7 @@ interface AddressReaders {
   readonly addressTime: AppAddressesInput["addressTime"];
 }
 
-/** Holds application and Mate evidence for a fresh window opened outside the menu or chat. */
+/** Holds application and Mate evidence for the address list. */
 export function useAppAddresses(
   groupId: string,
   { groupFlow, groupName, groupRead, places, productionSince, flow }: ApplicationRead,
@@ -206,5 +206,5 @@ export function useAppAddresses(
       : groupRead === "reading" || standing.detailReading
         ? "reading"
         : "ready";
-  return { groupName, addresses, read };
+  return { groupName, addresses, read, changes: standing.history };
 }
