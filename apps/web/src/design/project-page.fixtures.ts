@@ -1,6 +1,7 @@
 import { HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
+import { sitesDraftLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
@@ -352,6 +353,7 @@ function page(
     mates = ["Wren"],
     automated = [],
     morePlaces = false,
+    stageName = `${name} Stage`,
     placements = [],
     births = [],
     facts = {},
@@ -369,6 +371,7 @@ function page(
     readonly mates?: ReadonlyArray<string>;
     readonly automated?: ReadonlyArray<string>;
     readonly morePlaces?: boolean;
+    readonly stageName?: string;
     readonly placements?: ReadonlyArray<Placement>;
     readonly births?: ReadonlyArray<Birth>;
     readonly facts?: Partial<App>;
@@ -395,7 +398,7 @@ function page(
   const projects = [
     ...mateRows.map((row) => zeropsProject(row.projectId, row.name ?? row.projectId, ["mate"])),
     ...placements.map((row) => zeropsProject(row.projectId, row.name ?? row.projectId)),
-    ...(stage === null ? [] : [zeropsProject(stageId, `${name} Stage`)]),
+    ...(stage === null ? [] : [zeropsProject(stageId, stageName)]),
     ...(production === null ? [] : [zeropsProject(productionId, `${name} Production`)]),
     ...(morePlaces ? [zeropsProject(extraId, `${name} Docs Stage`)] : []),
   ];
@@ -603,6 +606,20 @@ const publicAddresses = ["tea-stage", "tea-production", "tea-docs-stage"].map((p
   },
 }));
 
+const stageMerge = {
+  kind: "changes",
+  value: [
+    {
+      ...sitesDraftLiterals.change,
+      title: "Show notes by tag",
+      state: "merged",
+      standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+      mergedSha: commit,
+      mergedAt: new Date(2026, 11, 1, 14, 2).toISOString(),
+    },
+  ],
+} satisfies DetailRecord;
+
 export const projectPageFixtures = {
   default: teaPage,
   "page-acme": page("acme", "Acme", {
@@ -656,9 +673,10 @@ export const projectPageFixtures = {
   "line-once": page("brew", "Brew", { stage: null, placements: [heldStage] }),
   "once-full": page("tea", "Tea", {
     morePlaces: true,
+    stageName: "Stage",
     routings: publicAddresses,
     services: publicAddresses.map(({ value }) => webService(value.projectId)),
-    detail: [repos],
+    detail: [repos, stageMerge],
   }),
   "once-bare": page("tea", "Tea"),
   "once-full-code": codePage(repos.value[0]),

@@ -1,3 +1,4 @@
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
@@ -5,15 +6,148 @@ import {
   addressAt,
   addressAtUrl,
   appAddresses,
+  appPlaceStops,
+  appPlaceVersions,
   reviewAddresses,
   type AppAddressesInput,
+  type AppPlaceAddressRead,
 } from "./appAddresses.ts";
+import { groupFlow } from "./groupFlow.ts";
+import { deployedVersion } from "./groupRows.ts";
 import { runVersionLiterals as L } from "./standingLiterals.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
 const addressTime: AppAddressesInput["addressTime"] = (at, prefix = "") =>
   at === undefined ? undefined : prefix + at.slice(11, 16);
 const unreadServices = { services: {}, addressTime };
+
+const activeSha = "13d1c00000000000000000000000000000000000";
+const incomingSha = "e112af0000000000000000000000000000000000";
+const commitVersion = (sha: string) => ({
+  ...deployedVersion(sha),
+  sha,
+});
+const stageId = HqEnvironmentId.make("env-sprig-stage");
+const stageEvidence: AppPlaceAddressRead["flow"] = {
+  environments: [
+    {
+      id: stageId,
+      target: { kind: "zerops", projectId: ProjectId.make("sprig-stage") },
+    },
+  ],
+  merged: [
+    { kind: "code", title: "The next merge", mergeCommitSha: incomingSha, mergedAt: at },
+    {
+      kind: "code",
+      title: "Show notes by tag",
+      mergeCommitSha: activeSha,
+      mergedAt: "2026-12-01T14:02:00.000Z",
+    },
+  ],
+};
+
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | const version = stop.state === "deploying" ? stop.activeWhileDeploying?.version : stop.version; → const version = stop.version;
+it("ZV+1: A Stage building a new merge names the version its address still serves and uses its Zerops project for service evidence", () => {
+  const building = groupFlow({
+    groupId: "sprig",
+    mates: [],
+    pullRequests: [],
+    merged: [],
+    stops: [
+      {
+        id: stageId,
+        name: "stage",
+        tier: "stage",
+        row: undefined,
+        addresses: [{ service: "web", url: "https://stage.sprig.example" }],
+        deployment: {
+          state: "known",
+          value: {
+            kind: "deploying",
+            version: commitVersion(incomingSha),
+            previous: { kind: "running", version: commitVersion(activeSha), activatedAt: at },
+          },
+          asOf: { ordinal: 1, atMs: 0 },
+          coverage: "complete",
+          freshness: { kind: "live" },
+        },
+      },
+    ],
+    release: {
+      gate: { allowed: true },
+      suggestion: "v1.8.0",
+      waiting: 0,
+      waitingAtLeast: false,
+      untold: [],
+    },
+    mainHasCode: true,
+    mainHead: incomingSha,
+    pending: [],
+  });
+  const places = appPlaceStops(
+    {
+      groupFlow: building,
+      flow: stageEvidence,
+      productionSince: undefined,
+    },
+    () => "Stage",
+  );
+  expect(appAddresses({ places, mates: [], ...unreadServices })).toMatchObject([
+    {
+      environmentId: "env-sprig-stage",
+      projectId: "sprig-stage",
+      versionKey: activeSha,
+      line: ["Stage", "Show notes by tag", "merged 14:02"],
+    },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | return [version.title?.trim() || "main", addressTime(version.at, "merged ")]; → return [version.title?.trim(), addressTime(version.at, "merged ")];
+it("ZV+2: A Stage with an active commit and no matching merge says main even without a public address", () => {
+  const places = appPlaceStops(
+    {
+      groupFlow: {
+        production: { kind: "absent" },
+        stages: [
+          {
+            id: stageId,
+            name: "stage",
+            source: "main",
+            state: "deployed",
+            version: commitVersion(activeSha),
+            addresses: [],
+          },
+        ],
+      },
+      flow: undefined,
+      productionSince: undefined,
+    },
+    () => "Stage",
+  );
+  expect(appPlaceVersions({ places, addressTime })).toMatchObject([{ line: ["Stage", "main"] }]);
+  expect(appAddresses({ places, mates: [], ...unreadServices })).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | production.kind === "outside" → production.kind === "outside" && production.address !== null
+it("ZV+3: Production outside Mate keeps its line with or without a declared address", () => {
+  const url = "https://outside.sprig.example";
+  for (const address of [url, null]) {
+    const places = appPlaceStops(
+      {
+        groupFlow: { production: { kind: "outside", address }, stages: [] },
+        flow: undefined,
+        productionSince: undefined,
+      },
+      () => "Stage",
+    );
+    const line = ["Production", "outside Mate"];
+    expect(appPlaceVersions({ places, addressTime })).toMatchObject([{ line }]);
+    expect(appAddresses({ places, mates: [], ...unreadServices })).toMatchObject(
+      address === null ? [] : [{ url: address, line }],
+    );
+  }
+});
+
 const production = {
   role: "production",
   projectId: "sprig-production",

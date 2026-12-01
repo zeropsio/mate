@@ -47,6 +47,7 @@ import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import type { AppRouter } from "~/router";
 import "../index.css";
 import { SectionHeader } from "~/components/ui/section";
+import { harnessPlaceVersion } from "./placeSitesFixtures";
 
 const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -62,9 +63,17 @@ const place = (over: Partial<PlaceLineData>): PlaceLineData => ({
   kind: "production",
   name: "prod",
   dot: "running",
-  words: ["Running", "v0.1.3", "since Nov 1"],
+  words: ["Running"],
   trouble: false,
-  addresses: [{ service: "app", url: "https://teashop.example" }],
+  ...harnessPlaceVersion({
+    role: "production",
+    release: "v0.1.3",
+    at: ago(10),
+    projectId: "prj-prod",
+    name: undefined,
+    versionKey: "v0.1.3",
+    addresses: [{ service: "app", url: "https://teashop.example" }],
+  }),
   ...over,
 });
 
@@ -72,7 +81,7 @@ const PLACES: ReadonlyArray<{ readonly label: string; readonly line: PlaceLineDa
   { label: "Running", line: place({}) },
   {
     label: "Release failed",
-    line: place({ dot: "failed", words: ["Release failed", "still runs v0.1.3"], trouble: true }),
+    line: place({ dot: "failed", words: ["Release failed"], trouble: true }),
   },
   {
     label: "Down",
@@ -84,7 +93,13 @@ const PLACES: ReadonlyArray<{ readonly label: string; readonly line: PlaceLineDa
   },
   {
     label: "Not released yet",
-    line: place({ dot: "none", words: ["Not released yet"], addresses: [], nothingDeployed: true }),
+    line: place({
+      dot: "none",
+      words: ["Not released yet"],
+      addresses: [],
+      addressVersion: undefined,
+      nothingDeployed: true,
+    }),
   },
   {
     label: "Stage, running",
@@ -92,8 +107,16 @@ const PLACES: ReadonlyArray<{ readonly label: string; readonly line: PlaceLineDa
       projectId: "prj-stage",
       kind: "stage",
       name: "stage",
-      words: ["Running", "a41c9e2"],
-      addresses: [{ service: "app", url: "https://teashop-stage-2ff9.prg1.zerops.app" }],
+      words: ["Running"],
+      ...harnessPlaceVersion({
+        role: "stage",
+        projectId: "prj-stage",
+        name: undefined,
+        title: "Show notes by tag",
+        at: new Date(2026, 11, 1, 14, 2).toISOString(),
+        versionKey: "a41c9e2",
+        addresses: [{ service: "app", url: "https://teashop-stage-2ff9.prg1.zerops.app" }],
+      }),
     }),
   },
   {
@@ -105,6 +128,7 @@ const PLACES: ReadonlyArray<{ readonly label: string; readonly line: PlaceLineDa
       dot: "none",
       words: ["Not added"],
       addresses: [],
+      addressVersion: undefined,
       nothingDeployed: true,
     }),
   },

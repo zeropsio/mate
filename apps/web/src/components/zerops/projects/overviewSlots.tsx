@@ -48,9 +48,8 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
   readonly deployments: ReadonlyMap<string, Shown<Deployment>>;
   /** A Mate's face, small: whose a change is, beside it. */
   readonly mateFace: (item: T) => ReactNode;
-  readonly nowMs: number;
 }) {
-  const { flows, deployments, nowMs } = input;
+  const { flows, deployments } = input;
   const openReview = useOpenReview();
 
   /** Every place of a project as the menu's chips say it. */
@@ -64,21 +63,23 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
   const stageOf = (entry: ProjectsFlowGroup<T>) => applicationStage(flows.get(entry.group.groupId));
 
   const cardPlaces = (entry: ProjectsFlowGroup<T>) => {
-    const { chip, stageChips, down, addressPending, rollsBackTo, since } = placesOf(entry);
+    const { chip, stageChips, down, addressPending, rollsBackTo, productionSince, read } =
+      placesOf(entry);
     return {
       chip,
       stageChips,
       down,
       addressPending,
       rollsBackTo,
-      since,
+      productionSince,
+      read,
       releaseOnStage: stageOf(entry)?.runsRelease,
     };
   };
 
   /** Production is down, or its last release failed, as its card's line says it. */
   const productionBroken = (entry: ProjectsFlowGroup<T>): boolean => {
-    const line = placeLines({ flow: entry.flow, ...cardPlaces(entry), nowMs }).find(
+    const line = placeLines({ flow: entry.flow, ...cardPlaces(entry) }).find(
       (place) => place.kind === "production",
     );
     return line?.dot === "failed" || line?.dot === "down";

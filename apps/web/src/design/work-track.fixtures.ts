@@ -17,30 +17,48 @@ import type {
 } from "~/components/zerops/system/projectLine.logic";
 import type { MateWorkTrack } from "~/components/zerops/workTrack/WorkTrack";
 import type { TrackChange } from "~/components/zerops/workTrack/workTrack.logic";
+import { harnessPlaceVersion } from "./placeSitesFixtures";
 
 /** A made-up plant shop, its Mate Wren (`mate`), and Wren's changes in its one repository. */
 const MINE = "mate";
+const PRODUCTION_SINCE = "2026-12-01T07:15:00.000Z";
 
 const STAGE: PlaceLine = {
   projectId: "plant-stage",
   kind: "stage",
   name: "stage",
   dot: "running",
-  words: ["Typography · merged 08:15"],
+  words: ["Running"],
   trouble: false,
-  addresses: [{ service: "web", url: "https://web-stage.plantshop.example" }],
+  ...harnessPlaceVersion({
+    role: "stage",
+    title: "Typography",
+    at: PRODUCTION_SINCE,
+    name: undefined,
+    projectId: "plant-stage",
+    versionKey: "typography",
+    addresses: [{ service: "web", url: "https://web-stage.plantshop.example" }],
+  }),
 };
-const PRODUCTION: PlaceLine = {
+const production = (release: string): PlaceLine => ({
   projectId: "plant-production",
   kind: "production",
   name: "prod",
   dot: "running",
-  words: ["Running", "v0.4.1"],
+  words: ["Running"],
   trouble: false,
-  addresses: [{ service: "web", url: "https://plantshop.example" }],
-};
-const PRODUCTION_RUNS_STAGE: PlaceLine = { ...PRODUCTION, words: ["Running", "v0.4.2"] };
-const PRODUCTION_SINCE = "2026-12-01T07:15:00.000Z";
+  ...harnessPlaceVersion({
+    role: "production",
+    release,
+    at: PRODUCTION_SINCE,
+    name: undefined,
+    projectId: "plant-production",
+    versionKey: release,
+    addresses: [{ service: "web", url: "https://plantshop.example" }],
+  }),
+});
+const PRODUCTION = production("v0.4.1");
+const PRODUCTION_RUNS_STAGE = production("v0.4.2");
 
 const RELEASE_READY: NextReleaseView = {
   kind: "ready",
@@ -180,7 +198,6 @@ function trackOf(input: {
       mine: MINE,
       stage: stage ? STAGE : undefined,
       production: production === "absent" ? undefined : production,
-      productionActivatedAt: production === "absent" ? undefined : PRODUCTION_SINCE,
       changes: input.changes ?? [],
       release: input.release ?? { kind: "none" },
     },

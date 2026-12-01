@@ -64,67 +64,6 @@ export function placeTitle(
 const plural = (count: number, one: string, many: string) =>
   `${String(count)} ${count === 1 ? one : many}`;
 
-/** The one line under a place's title: its state, what runs, how it got there, how many services. */
-interface PlaceStatus {
-  readonly tone: GroupRowTone;
-  readonly text: string;
-}
-
-/**
- * Production: `Running · v0.1.0 · released 3h ago by Mira · 1 service`.
- * Stage: `Running · deployed 23m ago · 6bc9923 · follows main · 1 service`.
- * Nothing there: `Not released yet`, `Not deployed yet` — the words its card says it in.
- * Any other state says its own word first and what it knows after it.
- */
-export function placeStatus(input: {
-  readonly tier: GroupEnvironmentTier;
-  readonly view: Pick<StopView, "tone" | "word" | "version">;
-  /** How long ago the live release was made; production only. */
-  readonly releasedAge?: string | undefined;
-  /** How long what runs has run, where the platform says. */
-  readonly since?: string | undefined;
-  /** The stage's branch (`EnvironmentRow.source`); `—` or empty for none. */
-  readonly source: string;
-  readonly services: number;
-}): PlaceStatus {
-  const { view } = input;
-  const version = view.version;
-  const count = input.services > 0 ? plural(input.services, "service", "services") : undefined;
-  const follows =
-    input.source === "" || input.source === "—" || input.source === "release"
-      ? undefined
-      : `follows ${input.source}`;
-  const parts: Array<string | undefined> = [];
-  if (view.tone === "good" && input.tier === "production") {
-    // Who released it is Live now's to say, by name; the header keeps to the state.
-    parts.push(
-      "Running",
-      version?.label,
-      input.releasedAge === undefined ? undefined : `released ${input.releasedAge}`,
-    );
-  } else if (view.tone === "good") {
-    parts.push(
-      placeStateWord("stage", "ok"),
-      input.since === undefined ? undefined : `deployed ${input.since}`,
-      version?.commit ?? version?.label,
-      follows,
-    );
-  } else if (view.word === NOTHING_DEPLOYED) {
-    parts.push(placeStateWord(CHIP_LABEL[input.tier], "empty"));
-  } else {
-    const label = version?.label;
-    parts.push(view.word, label === view.word ? undefined : label);
-    if (input.tier === "stage") parts.push(follows);
-  }
-  parts.push(count);
-  return {
-    tone: view.tone,
-    text: parts.filter((part): part is string => part !== undefined && part !== "").join(" · "),
-  };
-}
-
-const isSubdomain = (route: Pick<ZeropsPublicRoute, "host">) => isPlatformSubdomain(route.host);
-
 /**
  * The address a place stands for, linked in its head: production's first own domain, else its
  * subdomain; a stage's subdomain, else its first. None where it serves nothing publicly.
@@ -135,8 +74,8 @@ export function placeAddress<Route extends Pick<ZeropsPublicRoute, "host">>(
 ): Route | undefined {
   const preferred =
     tier === "production"
-      ? routes.find((route) => !isSubdomain(route))
-      : routes.find((route) => isSubdomain(route));
+      ? routes.find(({ host }) => !isPlatformSubdomain(host))
+      : routes.find(({ host }) => isPlatformSubdomain(host));
   return preferred ?? routes[0];
 }
 

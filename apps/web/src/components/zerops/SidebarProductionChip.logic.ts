@@ -659,10 +659,6 @@ export interface ChipMenuStop {
   readonly projectId: string | undefined;
   readonly name: string;
   readonly version: string | undefined;
-  /** The running Stage commit identifies its change in Sites. */
-  readonly stageCommit?: string | undefined;
-  /** The running Production release's activation time. */
-  readonly deployedAt?: string | undefined;
   readonly outside?: true;
   readonly dot: ChipDot;
   readonly word: string;
@@ -788,18 +784,10 @@ const STAGE_SETTING_UP_WORD = "Setting up…";
  * A listed stop's word. `confirmed`: its chip read what runs there; until then — its serving answer
  * unread, or a stage project the viewer cannot read — only the deploy is known, never that it runs.
  */
-function stopWord(
-  stop: GroupFlowStop,
-  deployedAt: string | undefined,
-  nowMs: number,
-  confirmed: boolean,
-): string {
+function stopWord(stop: GroupFlowStop, confirmed: boolean): string {
   switch (stop.state) {
-    case "deployed": {
-      const ago = deployedAt === undefined ? undefined : deployedAgo(deployedAt, nowMs);
-      if (!confirmed) return ago === undefined ? "Deployed" : `Deployed ${ago}`;
-      return ago === undefined ? PLACE_RUNNING_WORD : `${PLACE_RUNNING_WORD} · deployed ${ago}`;
-    }
+    case "deployed":
+      return confirmed ? PLACE_RUNNING_WORD : "Deployed";
     case "deploying":
       return placeStateWord("stage", "releasing");
     case "failed":
@@ -874,7 +862,6 @@ export function productionMenu(input: {
   /** The services the platform marks failed, while down. */
   readonly down: ReadonlyArray<string>;
   readonly routes: ReadonlyArray<ZeropsPublicRoute>;
-  readonly deployedAt?: string | undefined;
   readonly nowMs: number;
   readonly environmentId?: string | undefined;
   readonly git?: ChipMenuStop["git"];
@@ -904,7 +891,6 @@ export function productionMenu(input: {
         projectId: input.projectId,
         name: "production",
         version: chip.version,
-        deployedAt: input.deployedAt,
         dot: chipDot(chip),
         word: mainWord(chip),
         tone: MENU_TONE[chip.state],
@@ -962,11 +948,9 @@ export function stageMenu(input: {
     readonly git?: ChipMenuStop["git"];
     /** As a chip of its own says it (`stageStopChip`); `undefined` while unread. */
     readonly chip: ProductionChip | undefined;
-    readonly deployedAt: string | undefined;
     /** The services the platform marks failed, while down. */
     readonly down: ReadonlyArray<string>;
     readonly routes: ReadonlyArray<ZeropsPublicRoute>;
-    readonly service?: string | undefined;
   }>;
   /** Stages being created that the listing does not hold yet. */
   readonly creating: ReadonlyArray<{ readonly projectId: string; readonly name: string }>;
@@ -988,12 +972,10 @@ export function stageMenu(input: {
         fix: undefined,
         routes: [],
       };
-    const service = stage.routes[0]?.service ?? stage.service;
     const base = {
       projectId: stage.projectId,
       name: stage.name,
       version: undefined,
-      stageCommit: stop.state === "deploying" ? undefined : stop.version?.sha,
       routes: stage.routes,
     };
     // Its own import still runs: said as the stages being created are, whatever runs there.
@@ -1010,7 +992,7 @@ export function stageMenu(input: {
       return {
         ...base,
         dot: STOP_DOT[stop.state],
-        word: stopWord(stop, stage.deployedAt, input.nowMs, false),
+        word: stopWord(stop, false),
         tone: "muted",
         note: undefined,
         fix: undefined,
@@ -1018,16 +1000,14 @@ export function stageMenu(input: {
       };
     }
     const serving =
-      stop.version === undefined || stop.state === "deploying"
-        ? undefined
-        : (service ?? "The previous version");
+      stop.version === undefined || stop.state === "deploying" ? undefined : "The previous version";
     const problem = { chip, failure: undefined, down: stage.down, serving };
     return {
       ...base,
       dot: chipDot(chip),
       word:
         chip.state === "ok" || (chip.state === "empty" && stop.state === "empty")
-          ? stopWord(stop, stage.deployedAt, input.nowMs, true)
+          ? stopWord(stop, true)
           : mainWord(chip),
       tone: MENU_TONE[chip.state],
       note: troubleNote({ ...problem, nowMs: input.nowMs }),

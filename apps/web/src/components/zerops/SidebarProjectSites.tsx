@@ -23,7 +23,10 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
 import {
+  offered,
   versionRunsOf,
+  type AppAddress,
+  type AppPlaceVersion,
   type BuildProgressStep,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
@@ -102,7 +105,6 @@ import {
   sitesRows,
   type SitesLink,
   type SitesMateFacts,
-  type SitesSection,
   type SitesService,
   type SitesStatus,
   type SitesTone,
@@ -112,6 +114,7 @@ import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 import { RunVersionOpen } from "./RunVersionDialog";
+import { useApplicationPlaces } from "./system/useApplicationPlaces";
 
 /** One of the project's Mates, as its section and the fix list it. */
 export interface SitesMate extends ChipMate {
@@ -216,18 +219,23 @@ export function ProjectSites(
   const popup = useRef<HTMLDivElement>(null);
 
   // What the doors say needs no moment: addresses do not age.
-  const restingMates = mates.map((mate) => factsOf(mate));
+  const restingProduction = production?.(0);
+  const restingStages = stages?.(0);
+  const noPlaceAddresses = [restingProduction, restingStages].every(
+    (menu) =>
+      menu?.stops.every(({ routes, empty, git }) => routes.length === 0 || empty || git) ?? true,
+  );
   const atRest = sitesRows({
-    production: production?.(0),
+    production: undefined,
     productionUnread: false,
-    stages: stages?.(0),
+    stages: undefined,
     unreadStages: [],
-    placeRoutes: (stop) => stop.routes,
-    mates: restingMates,
+    placeAddresses: undefined,
+    mates: mates.map((mate) => factsOf(mate)),
   });
   const reading = atRest.some((section) => section.links === undefined);
-  const none = !reading && sitesHoldNothing(atRest);
-  const prodUrl = productionUrl(production?.(0));
+  const none = noPlaceAddresses && !reading && sitesHoldNothing(atRest);
+  const prodUrl = productionUrl(restingProduction);
   const mac = typeof navigator !== "undefined" && isMacPlatform(navigator.platform);
   const globeTip = none
     ? "No addresses yet"
@@ -392,7 +400,7 @@ export function ProjectSites(
         }}
         ref={popup}
       >
-        <SitesPanel
+        <ApplicationSitesPanel
           focusSection={focusSection}
           groupId={props.groupId}
           line={line}
@@ -434,6 +442,8 @@ export function ProjectSites(
 export function SitesPanel({
   production,
   stages,
+  placeAddresses,
+  placeVersions,
   mates,
   line,
   projectName,
@@ -449,6 +459,8 @@ export function SitesPanel({
 }: {
   readonly production: ProjectSitesInput["production"];
   readonly stages: ProjectSitesInput["stages"];
+  readonly placeAddresses: ReadonlyArray<AppAddress> | undefined;
+  readonly placeVersions: ReadonlyArray<AppPlaceVersion>;
   readonly mates: ReadonlyArray<SitesMate>;
   readonly line: HeadingLineInput | undefined;
   readonly projectName: string;
@@ -483,13 +495,8 @@ export function SitesPanel({
         };
   const prod = production?.(openedAt);
   const stg = stages?.(openedAt);
-  // Each place's public access as read, over what its listing holds (`PlaceAccess`).
-  const [bound, setBound] = useState<ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>>>(
-    () => new Map(),
-  );
   // Drafts need HQ's recorded branches, and a running Stage uses the title of its merged change.
-  const needsChanges =
-    mates.length > 0 || stg?.stops.some((stop) => stop.stageCommit !== undefined);
+  const needsChanges = mates.length > 0 || (stg?.stops.length ?? 0) > 0;
   useHqAppDetailHold(needsChanges ? [groupId] : []);
   const preview = usePreviewStandingRead(groupId);
   const runCommands = useRunVersionCommands();
@@ -525,10 +532,9 @@ export function SitesPanel({
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
     stages: stg,
-    stageChanges: preview.history,
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
-    placeRoutes: (stop) =>
-      (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
+    placeAddresses,
+    placeVersions,
     mates: mateFacts.map((mate) => ({
       ...mate,
       ...leases[mate.projectId],
@@ -557,9 +563,9 @@ export function SitesPanel({
   ): Preview | undefined =>
     openInPanel === null || panels.length === 0
       ? undefined
-      : (service, url) => {
+      : (service, url, tab) => {
           onClose();
-          openInPanel(panels, named(service), url);
+          openInPanel(panels, tab ?? named(service), url);
         };
 
   const scroll = useRef<HTMLDivElement>(null);
@@ -754,12 +760,9 @@ export function SitesPanel({
                   mates={mates}
                   onAskToFix={onAskToFix}
                   onOpenStop={onOpenStop}
-                  onRoutes={(projectId, routes) => {
-                    setBound((before) => withRoutes(before, projectId, routes));
-                  }}
                   stop={section.stop}
                   title={section.title}
-                  version={section.version}
+                  addressLine={section.addressLine}
                 >
                   {body}
                 </PlaceSection>
@@ -856,23 +859,16 @@ function markMoreBelow(root: HTMLElement) {
     root.toggleAttribute("data-more-below", below);
 }
 
-/** The bound routes with one place's as read, the same map where nothing changed. */
-function withRoutes(
-  before: ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>>,
-  projectId: string,
-  routes: ReadonlyArray<ZeropsPublicRoute> | undefined,
-): ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>> {
-  const was = before.get(projectId);
-  const same =
-    was === undefined || routes === undefined
-      ? was === routes
-      : was.length === routes.length &&
-        was.every((route, index) => route.url === routes[index]?.url);
-  if (same) return before;
-  const after = new Map(before);
-  if (routes === undefined) after.delete(projectId);
-  else after.set(projectId, routes);
-  return after;
+export function ApplicationSitesPanel(
+  props: Omit<ComponentProps<typeof SitesPanel>, "placeAddresses" | "placeVersions">,
+) {
+  const { groupRead, places } = useApplicationPlaces(props.groupId);
+  const placeAddresses =
+    groupRead === "known" ? places.flatMap((place) => place.addresses) : undefined;
+  const placeVersions = places.flatMap(({ addressVersion }) =>
+    addressVersion === undefined ? [] : [addressVersion],
+  );
+  return <SitesPanel {...props} placeAddresses={placeAddresses} placeVersions={placeVersions} />;
 }
 
 /** Opens the addresses sheet for a place's project, to add a domain where `intent` says so. */
@@ -885,7 +881,7 @@ type ManageDoor = (projectId: string, intent?: "add-domain") => void;
 function PlaceSection({
   stop,
   title,
-  version,
+  addressLine,
   place,
   quiet,
   manage,
@@ -894,12 +890,11 @@ function PlaceSection({
   filtering,
   onAskToFix,
   onOpenStop,
-  onRoutes,
   children,
 }: {
   readonly stop: ChipMenuStop | undefined;
   readonly title: string;
-  readonly version: Extract<SitesSection, { kind: "place" }>["version"];
+  readonly addressLine: ReadonlyArray<string> | undefined;
   readonly place: "production" | "stage";
   /** Nothing deployed there: its head alone, title and state word. */
   readonly quiet: boolean;
@@ -910,10 +905,6 @@ function PlaceSection({
   readonly filtering: boolean;
   readonly onAskToFix: ProjectSitesInput["onAskToFix"];
   readonly onOpenStop: ProjectSitesInput["onOpenStop"];
-  readonly onRoutes: (
-    projectId: string,
-    routes: ReadonlyArray<ZeropsPublicRoute> | undefined,
-  ) => void;
   readonly children: ReactNode;
 }) {
   const projectId = stop?.git === undefined ? stop?.projectId : undefined;
@@ -921,14 +912,14 @@ function PlaceSection({
   const opens = detailId === undefined ? undefined : onOpenStop(detailId);
   // The furthest of what its platform runs now, after its word: ` · shop building 2m`.
   const [running] = useRunningNow(projectId);
-  const versionLine = addressVersionLine(version);
-  const name = version?.role === "stage" && title !== "Stage" ? `${title} · ` : "";
+  const name =
+    place === "stage" && addressLine !== undefined && title !== "Stage" ? `${title} · ` : "";
   const head = {
     lead: <EnvDot dot={stop?.dot ?? "off"} label={stop?.word ?? "Reading…"} />,
-    title: versionLine ?? (
+    title: addressLine?.join(" · ") ?? (
       <>
         {title}
-        {stop?.version === undefined || running !== undefined ? null : (
+        {stop?.git === undefined || stop.version === undefined || running !== undefined ? null : (
           <span className="ms-1.5 text-muted-foreground">
             <RealName>{stop.version}</RealName>
           </span>
@@ -938,7 +929,7 @@ function PlaceSection({
     // What it says, under its name: its word, what it runs now, and that run's clock.
     line:
       (stop?.git !== undefined && running === undefined) ||
-      (version?.role === "production" && version.outside === true) ? undefined : (
+      (stop?.outside === true && addressLine !== undefined) ? undefined : (
         <span className={WORD_TONE[stop?.tone ?? "muted"]}>
           {name}
           {stop?.git === undefined ? (stop?.word ?? "Reading…") : null}
@@ -988,7 +979,6 @@ function PlaceSection({
           manage={manage}
           mates={mates}
           onAskToFix={onAskToFix}
-          onRoutes={onRoutes}
           place={place}
           projectId={projectId}
           stop={stop}
@@ -1015,7 +1005,6 @@ function PlaceBody({
   mates,
   filtering,
   onAskToFix,
-  onRoutes,
   children,
 }: {
   readonly stop: ChipMenuStop | undefined;
@@ -1027,10 +1016,6 @@ function PlaceBody({
   readonly mates: ReadonlyArray<ChipMate>;
   readonly filtering: boolean;
   readonly onAskToFix: ProjectSitesInput["onAskToFix"];
-  readonly onRoutes: (
-    projectId: string,
-    routes: ReadonlyArray<ZeropsPublicRoute> | undefined,
-  ) => void;
   readonly children: ReactNode;
 }) {
   return (
@@ -1059,9 +1044,7 @@ function PlaceBody({
       {place !== "production" || stop?.environmentId === undefined ? null : (
         <ProductionRemoval appId={groupId} environmentId={stop.environmentId} />
       )}
-      {projectId === undefined ? null : (
-        <PlaceAccess filtering={filtering} onRoutes={onRoutes} projectId={projectId} />
-      )}
+      {projectId === undefined ? null : <PlaceAccess filtering={filtering} projectId={projectId} />}
       {stop?.git === undefined ? children : null}
       {filtering ||
       place !== "production" ||
@@ -1133,24 +1116,15 @@ function AddYourDomain({
   );
 }
 
-/** A place's public access as the account reads it: its status in words, its routes handed up. */
+/** A place's public access as the account reads it. */
 function PlaceAccess({
   projectId,
   filtering,
-  onRoutes,
 }: {
   readonly projectId: string;
   readonly filtering: boolean;
-  readonly onRoutes: (
-    projectId: string,
-    routes: ReadonlyArray<ZeropsPublicRoute> | undefined,
-  ) => void;
 }) {
   const access = usePublicAccess(projectId);
-  const routes = access.bound ? access.routes : undefined;
-  useEffect(() => {
-    onRoutes(projectId, routes);
-  }, [onRoutes, projectId, routes]);
   if (filtering) return null;
   return (
     <div className="pr-2.5 pl-7.5 empty:hidden">
@@ -1245,7 +1219,7 @@ function copyOnKey(event: KeyboardEvent<HTMLElement>, onCopy: () => void) {
 }
 
 /** Opens an address, by its service, in a Mate's side panel. */
-type Preview = (service: string, url: string) => void;
+type Preview = (service: string, url: string, tab?: string) => void;
 
 /**
  * An address's row: its mark in the place mark's column, its service and host, copying on `c` or
@@ -1668,6 +1642,15 @@ function SitesLinks({
     ) : null;
   }
   return links.map((link) => {
+    if (link.address !== undefined && !offered(link.address))
+      return (
+        <Row
+          key={link.key}
+          title={link.host}
+          line={link.address.line.slice(1).join(" · ")}
+          size="xs"
+        />
+      );
     const done = copied === link.key;
     return (
       <div className="group/link relative" data-copied={done ? "" : undefined} key={link.key}>
@@ -1680,7 +1663,7 @@ function SitesLinks({
             onPreview === undefined
               ? undefined
               : () => {
-                  onPreview(link.service, link.url);
+                  onPreview(link.service, link.url, link.address?.tab);
                 }
           }
           title={
@@ -1879,7 +1862,7 @@ function SitesPopover({
         aria-label={label ?? `Sites of ${sites.projectName}`}
         data-zerops-surface={surface}
       >
-        <SitesPanel
+        <ApplicationSitesPanel
           answering={answering}
           focusSection={undefined}
           groupId={sites.groupId}

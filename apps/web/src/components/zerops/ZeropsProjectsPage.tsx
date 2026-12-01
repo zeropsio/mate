@@ -1724,7 +1724,6 @@ export function ZeropsProjectsContent({
         />
       );
     },
-    nowMs,
   });
   // The person's Chief is the organization's, not a project: no card of its own.
   const projectGroups = useMemo(
@@ -2184,7 +2183,7 @@ export function ZeropsProjectsContent({
     );
     const oneMate = new Set(previews.map((preview) => preview.mate)).size <= 1;
     const openVault = placeVault.open;
-    const vaults = openVault === undefined ? [] : placeVaults(flow, nowMs);
+    const vaults = openVault === undefined ? [] : placeVaults(flow);
     const mateWhy = addMateWhy(group.groupId);
     const canonicalGroup = groupTree.groups.find(
       (entry) => entry.group.groupId === group.groupId,

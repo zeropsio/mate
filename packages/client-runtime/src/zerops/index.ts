@@ -402,6 +402,8 @@ export {
   addressVersionParts,
   appAddresses,
   addressGroups,
+  appPlaceStops,
+  appPlaceVersions,
   firstAddress,
   offered,
   reviewAddresses,
@@ -410,6 +412,8 @@ export {
   type Answers,
   type AppAddress,
   type AppAddressesInput,
+  type AppPlaceAddressRead,
+  type AppPlaceVersion,
   type VersionsFrom,
 } from "./appAddresses.ts";
 export { crewCopyAddress } from "./addressCopies.ts";

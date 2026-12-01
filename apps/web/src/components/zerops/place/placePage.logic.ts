@@ -10,7 +10,6 @@ import {
   type FlowPullRequest,
   type FlowReleaseRow,
   type GroupEnvironmentTier,
-  type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
@@ -18,7 +17,7 @@ import { NOTHING_DEPLOYED, type StopView } from "@t3tools/client-runtime/zerops/
 
 import type { FixProblem } from "~/zerops/fixRequest";
 import type { PlaceDot, PlaceLine } from "../projects/projectCard.logic";
-import { placeStatus } from "./place.logic";
+import { placeStateWord } from "../SidebarProductionChip.logic";
 
 /** Whose the next changes are, after their commits: "from Juno", "from Juno and Theo", "from 4 Mates". */
 export function changesFrom(names: ReadonlyArray<string | undefined>): string | undefined {
@@ -170,54 +169,34 @@ export function stageNextTitle(open: ReadonlyArray<FlowPullRequest>, stage: stri
 }
 
 /**
- * The place's own line, beside its title (`PlaceLine` in `header` density): its state, what runs,
- * since when, its address — and in place of the calm words, what is not calm: a release on its way,
- * one whose deploy failed with what still runs, a deploy under way, a place that is down.
+ * The place's state beside its title while its application's place line is unread.
  */
 export function placeHeaderLine(input: {
   readonly tier: GroupEnvironmentTier;
   readonly name: string;
   readonly projectId: string | undefined;
-  readonly view: Pick<StopView, "tone" | "word" | "version">;
+  readonly view: Pick<StopView, "tone" | "word">;
   /** The release on its way to production; production only. */
   readonly releasing: string | undefined;
   /** A deploy of the place failed: production's release, or a stage's deploy. */
   readonly failed: boolean;
-  readonly releasedAge: string | undefined;
-  readonly since: string | undefined;
-  readonly source: string;
-  readonly routes: ReadonlyArray<Pick<ZeropsPublicRoute, "service" | "url">>;
 }): PlaceLine {
   const { view } = input;
-  const label = view.version?.label;
-  const calm = placeStatus({
-    tier: input.tier,
-    view,
-    releasedAge: input.releasedAge,
-    since: input.since,
-    source: input.source,
-    services: 0,
-  }).text.split(" · ");
+  const tier = input.tier === "production" ? "prod" : "stage";
   const [dot, words]: readonly [PlaceDot, ReadonlyArray<string>] =
     input.tier === "production" && input.releasing !== undefined
-      ? ["releasing", [`Releasing ${input.releasing}`, ...stillRuns(label)]]
+      ? ["releasing", [`Releasing ${input.releasing}`]]
       : input.failed
-        ? [
-            "failed",
-            // A stage names the commit that failed, never one that still runs.
-            input.tier === "production"
-              ? ["Release failed", ...stillRuns(label)]
-              : ["Deploy failed"],
-          ]
+        ? ["failed", [placeStateWord(tier, "failed")]]
         : view.tone === "pending"
-          ? ["releasing", calm]
+          ? ["releasing", [view.word]]
           : view.tone === "bad"
-            ? ["down", calm]
+            ? ["down", [view.word]]
             : view.tone === "good"
-              ? ["running", calm]
+              ? ["running", [placeStateWord(tier, "ok")]]
               : view.word === NOTHING_DEPLOYED
-                ? ["none", calm]
-                : ["unknown", calm];
+                ? ["none", [placeStateWord(tier, "empty")]]
+                : ["unknown", [view.word]];
   return {
     projectId: input.projectId,
     kind: input.tier,
@@ -225,13 +204,10 @@ export function placeHeaderLine(input: {
     dot,
     words,
     trouble: dot === "failed" || dot === "down",
-    addresses: input.routes.map((route) => ({ service: route.service, url: route.url })),
+    addresses: [],
     ...(dot === "none" ? { nothingDeployed: true as const } : {}),
   };
 }
-
-const stillRuns = (label: string | undefined): ReadonlyArray<string> =>
-  label === undefined ? [] : [`${label} still runs`];
 
 /**
  * What "Ask <your Mate> to fix it" writes into the Mate's composer from a place's failure panel,

@@ -21,10 +21,13 @@ import {
   comingLine,
   displayChangeTitle,
   isPlatformSubdomain,
+  offered,
   placeAddresses,
   acceptedVersionOfRun,
   runVersionOffer,
   runVersionSite,
+  type AppAddress,
+  type AppPlaceVersion,
   type BuildProgressStep,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
@@ -32,7 +35,6 @@ import {
   addressRoleTitle,
   draftAtAddress,
   isMateDraft,
-  stageAddressVersion,
   type AddressVersion,
 } from "@t3tools/client-runtime/zerops/mateAddresses";
 import {
@@ -61,9 +63,6 @@ import {
   type ProductionChip,
 } from "./SidebarProductionChip.logic";
 import type { HeadingLanding, HeadingLineInput } from "./SidebarHeadingLine.logic";
-import { routeMenuEntries } from "./ZeropsPublicRoutes.logic";
-
-export { stageVersionChange } from "@t3tools/client-runtime/zerops/mateAddresses";
 
 /** The tag's ink: red while production is down, amber for trouble, busy while moving, ok once landed. */
 export type SitesTone = "red" | "amber" | "busy" | "ok";
@@ -258,6 +257,7 @@ export interface SitesLink {
   readonly port: number | undefined;
   readonly host: string;
   readonly url: string;
+  readonly address?: AppAddress;
 }
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
@@ -585,17 +585,6 @@ function ownDomainsFirst<Link extends { readonly host: string }>(
   ];
 }
 
-const placeLinks = (routes: ReadonlyArray<ZeropsPublicRoute>): ReadonlyArray<SitesLink> =>
-  ownDomainsFirst(
-    routeMenuEntries(routes).map(({ key, service, port, host, url }) => ({
-      key,
-      service,
-      port,
-      host,
-      url,
-    })),
-  );
-
 /** One section of the popover: a place with its state, or a Mate. */
 export type SitesSection =
   | {
@@ -603,7 +592,7 @@ export type SitesSection =
       readonly key: string;
       readonly title: string;
       readonly place: "production" | "stage";
-      readonly version: Extract<AddressVersion, { role: "stage" | "production" }> | undefined;
+      readonly addressLine: ReadonlyArray<string> | undefined;
       /**
        * Nothing is deployed there: one quiet row, its title and its state word — no address, no
        * domain or address offer, nothing to manage yet.
@@ -641,9 +630,9 @@ export function sitesRows(input: {
   readonly stages: ChipMenuModel | undefined;
   /** Stages the project has, by name, whose chip has not read them yet. */
   readonly unreadStages: ReadonlyArray<string>;
-  readonly stageChanges?: ReadonlyArray<HqChange> | undefined;
-  /** A place's routes: its public access as read, else what its listing holds (`stop.routes`). */
-  readonly placeRoutes: (stop: ChipMenuStop) => ReadonlyArray<ZeropsPublicRoute>;
+  /** The application's place addresses, `undefined` while unread. */
+  readonly placeAddresses: ReadonlyArray<AppAddress> | undefined;
+  readonly placeVersions?: ReadonlyArray<AppPlaceVersion> | undefined;
   readonly mates: ReadonlyArray<SitesMateFacts>;
 }): ReadonlyArray<SitesSection> {
   const seen = new Set<string>();
@@ -654,27 +643,42 @@ export function sitesRows(input: {
     return true;
   };
   const place = (stop: ChipMenuStop, kind: "production" | "stage"): ReadonlyArray<SitesSection> => {
-    if (input.answering && kind === "production" && stop.routes.length === 0) return [];
     const quiet = stop.git === undefined && stop.empty === true;
-    const routes = stop.git === undefined && !quiet ? input.placeRoutes(stop) : [];
-    const links = placeLinks(routes).filter(unseen);
+    const belongs = (address: {
+      readonly kind: AppAddress["kind"];
+      readonly environmentId?: string | undefined;
+      readonly projectId?: string | undefined;
+    }) =>
+      address.kind === kind &&
+      (stop.outside === true
+        ? address.environmentId === undefined
+        : stop.projectId !== undefined &&
+          (kind === "stage"
+            ? address.environmentId === stop.projectId
+            : address.projectId === stop.projectId));
+    const addresses = stop.git !== undefined || quiet ? [] : input.placeAddresses?.filter(belongs);
+    if (input.answering && kind === "production" && addresses?.length === 0) return [];
+    const links =
+      addresses === undefined
+        ? undefined
+        : ownDomainsFirst(addresses)
+            .filter(unseen)
+            .map((address) => ({
+              key: address.key,
+              service: address.part ?? address.host,
+              port: undefined,
+              host: address.host,
+              url: address.url,
+              address,
+            }));
+    const primary = links?.find(({ address }) => offered(address)) ?? links?.[0];
     return [
       {
         kind: "place",
         key: kind === "production" ? PRODUCTION : stageKey(stop.name),
         title: kind === "production" ? "Production" : placeTitle(stop.name),
         place: kind,
-        version:
-          stop.git !== undefined || quiet || links.length === 0
-            ? undefined
-            : kind === "stage"
-              ? stageAddressVersion(stop.stageCommit, input.stageChanges)
-              : {
-                  role: "production",
-                  ...(stop.version === undefined ? {} : { release: stop.version }),
-                  ...(stop.deployedAt === undefined ? {} : { at: stop.deployedAt }),
-                  ...(stop.outside === true ? { outside: true } : {}),
-                },
+        addressLine: primary?.address.line ?? input.placeVersions?.find(belongs)?.line,
         quiet,
         stop,
         links,
@@ -686,7 +690,7 @@ export function sitesRows(input: {
     key: kind === "production" ? PRODUCTION : stageKey(name),
     title: kind === "production" ? "Production" : placeTitle(name),
     place: kind,
-    version: undefined,
+    addressLine: undefined,
     quiet: false,
     stop: undefined,
     links: undefined,

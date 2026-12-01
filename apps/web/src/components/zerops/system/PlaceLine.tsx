@@ -1,11 +1,11 @@
 /**
  * A place — production or a stage — on one line, the one drawing of a place on every page and
- * panel (`placeLineView`): dot · name · a pill where not calm · version · since · address ↗.
+ * panel (`placeLineView`): dot · name · a pill where not calm · what runs · address ↗.
  *
- * - `compact` (overview card, Mate panels): its name opens the place's page; since-when is left out.
+ * - `compact` (overview card, Mate panels): its name opens the place's page.
  * - `row` (the project page): the whole line opens the place's page — it fills under the pointer
  *   as a list's row does — a chevron at its end.
- * - `header` (the place's own page, beside its title): no name; the state word said even when calm.
+ * - `header` (the place's own page, beside its title): the title is already drawn by the page.
  */
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
@@ -14,10 +14,11 @@ import { Fragment, type ReactNode } from "react";
 import { Badge } from "~/components/ui/badge";
 import { InlineButton } from "~/components/ui/button";
 import { formatElapsed } from "~/components/ui/progress.logic";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import type { PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
-import { placeLineView, SINCE_WORD } from "./PlaceLine.logic";
+import { placeLineView } from "./PlaceLine.logic";
 
 type PlaceLineDensity = "compact" | "row" | "header";
 
@@ -43,11 +44,7 @@ export function PlaceLine({
   readonly sites?: boolean;
 }) {
   const view = placeLineView(line);
-  // A compact line (a card, a panel) leaves since-when out, so its address stays whole.
-  const facts =
-    density === "compact"
-      ? view.facts.filter((fact) => !fact.startsWith(`${SINCE_WORD} `))
-      : view.facts;
+  const { facts } = view;
   // A compact line that is not calm gives its address's room to why: "Down · app and db failed"
   // reads whole, where the address would cut both. The place's page still carries it.
   const address =
@@ -55,6 +52,7 @@ export function PlaceLine({
   const projectId = line.projectId;
   const opens = groupId !== undefined && projectId !== undefined;
   const header = density === "header";
+  const [versionWord, ...versionFacts] = view.addressLine.slice(1);
   const name = header ? null : opens ? (
     <Link
       className={cn(
@@ -82,42 +80,57 @@ export function PlaceLine({
           {view.pill.word}
         </Badge>
       )}
-      {header && view.state !== undefined ? (
+      {header && versionWord === undefined && view.state !== undefined ? (
         <span className="shrink-0 text-foreground">{view.state}</span>
       ) : null}
-      {view.version === undefined ? null : (
-        <span className="shrink-0 font-mono text-caption text-muted-foreground tabular-nums">
-          {view.version}
-        </span>
+      {versionWord === undefined ? null : (
+        <>
+          {header ? null : <Sep />}
+          <Tooltip>
+            <TooltipTrigger
+              render={<span className="flex min-w-0 items-center gap-x-1 text-muted-foreground" />}
+            >
+              <span className="min-w-0 truncate">{versionWord}</span>
+              {versionFacts.length === 0 ? null : (
+                <span className="shrink-0">{` · ${versionFacts.join(" · ")}`}</span>
+              )}
+            </TooltipTrigger>
+            <TooltipPopup>{[versionWord, ...versionFacts].join(" · ")}</TooltipPopup>
+          </Tooltip>
+        </>
       )}
-      {facts.map((fact, index) => {
-        // A phone's row has no room for since-when beside the address — both were cut to a
-        // sliver — so there it is left to the place's own page, as a card leaves it.
-        const narrow =
-          density === "row" && fact.startsWith(`${SINCE_WORD} `) ? "max-sm:hidden" : undefined;
-        return (
-          <Fragment key={`${String(index)}:${fact}`}>
-            {index === 0 && view.version === undefined ? null : <Sep className={narrow} />}
-            <span className={cn("min-w-0 shrink-2 truncate text-muted-foreground", narrow)}>
-              {fact}
-            </span>
-          </Fragment>
-        );
-      })}
+      {facts.map((fact, index) => (
+        <Fragment key={`${String(index)}:${fact}`}>
+          {index === 0 && versionWord === undefined ? null : <Sep />}
+          <span className="min-w-0 shrink-2 truncate text-muted-foreground">{fact}</span>
+        </Fragment>
+      ))}
       {line.clock === undefined ? null : <PlaceClock since={line.clock.since} />}
       {address === undefined ? null : (
         <>
           <Sep />
-          <InlineButton
-            aria-label={`Open ${view.title} at ${address.host}`}
-            className="relative z-10 min-w-0 shrink"
-            data-zerops-place-address=""
-            render={<a href={address.url} rel="noreferrer" target="_blank" />}
-            tone="muted"
-          >
-            <span className="truncate">{address.host}</span>
-            <ArrowUpRightIcon aria-hidden="true" />
-          </InlineButton>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <InlineButton
+                  aria-label={`Open ${view.title} at ${address.host}`}
+                  className={cn(
+                    "relative z-10",
+                    density === "compact" ? "@container min-w-4 grow basis-0" : "min-w-0 shrink",
+                  )}
+                  data-zerops-place-address=""
+                  render={<a href={address.url} rel="noreferrer" target="_blank" />}
+                  tone="muted"
+                />
+              }
+            >
+              <span className={cn("truncate", density === "compact" && "@max-[4rem]:hidden")}>
+                {address.host}
+              </span>
+              <ArrowUpRightIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipPopup>{address.host}</TooltipPopup>
+          </Tooltip>
         </>
       )}
     </>
@@ -157,10 +170,10 @@ export function PlaceLine({
   return (
     <div
       className={cn(
-        "flex min-w-0 items-center gap-x-2 gap-y-0.5 text-body",
+        "flex min-w-0 items-center gap-y-0.5 text-body",
         // Beside a page's title the line may wrap; in a card's or a panel's column it stays one
         // line, its facts and address cut at the column's edge.
-        header ? "flex-wrap" : "whitespace-nowrap",
+        header ? "flex-wrap gap-x-2" : "gap-x-1 whitespace-nowrap",
       )}
       data-zerops-place-line={density}
       data-zerops-place={line.kind}
@@ -172,9 +185,9 @@ export function PlaceLine({
   );
 }
 
-function Sep({ className }: { readonly className?: string | undefined }) {
+function Sep() {
   return (
-    <span aria-hidden="true" className={cn("shrink-0 text-muted-foreground/60", className)}>
+    <span aria-hidden="true" className="shrink-0 text-muted-foreground/60">
       ·
     </span>
   );

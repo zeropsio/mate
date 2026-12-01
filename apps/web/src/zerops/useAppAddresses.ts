@@ -1,11 +1,10 @@
 import type {
   AppAddressesInput,
+  AppPlaceAddressRead,
   GroupFlow,
-  GroupFlowAddress,
 } from "@t3tools/client-runtime/zerops";
-import { appAddresses, versionRunsOf } from "@t3tools/client-runtime/zerops";
+import { appAddresses, appPlaceStops, appPlaceVersions, versionRunsOf } from "@t3tools/client-runtime/zerops";
 import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
-import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
 import {
   isPoolServiceType,
   type ZeropsTopologyView,
@@ -15,7 +14,6 @@ import { useMemo } from "react";
 
 import { useProjectsServiceValues } from "./ZeropsAccountData";
 import { useMateCrewSnapshots } from "./crew/useCrew";
-import type { ZeropsProjectFlow } from "./projectFlows";
 import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useMatesLeases, type MateLeasesRead } from "./useMatesLeases";
 import { usePreviewStandingRead } from "./usePreviewStandingRead";
@@ -27,19 +25,10 @@ const NO_APPS: ReadonlyArray<string> = [];
 
 export type AppAddressesRead = "reading" | "ready" | "unavailable";
 
-interface ApplicationRead {
+interface ApplicationRead extends AppPlaceAddressRead {
   readonly groupName: string | undefined;
   readonly groupRead: "reading" | "known" | "unavailable";
   readonly groupFlow: GroupFlow | undefined;
-  readonly flow: ZeropsProjectFlow | undefined;
-  readonly productionSince: string | undefined;
-  readonly places: ReadonlyArray<{
-    readonly projectId: string | undefined;
-    readonly name: string;
-    readonly kind: "production" | "stage";
-    readonly addresses: ReadonlyArray<GroupFlowAddress>;
-    readonly nothingDeployed?: true | undefined;
-  }>;
 }
 
 interface MateRead {
@@ -74,13 +63,43 @@ interface ConversationRead {
   readonly copies: MateLeasesRead | undefined;
 }
 
-/** Holds application evidence and reads the relevant Mates, including a standalone conversation. */
+function usePlaceStops(
+  { groupFlow, flow, productionSince }: AppPlaceAddressRead,
+  stageTitle: AddressReaders["stageTitle"],
+) {
+  return useMemo(
+    () => appPlaceStops({ groupFlow, flow, productionSince }, stageTitle),
+    [groupFlow, flow, productionSince, stageTitle],
+  );
+}
+
+/** Place lines need the application's deployment and route reads without the Mate holds. */
+export function useAppPlaceAddresses(
+  read: AppPlaceAddressRead,
+  { stageTitle, addressTime }: Pick<AddressReaders, "stageTitle" | "addressTime">,
+) {
+  const places = usePlaceStops(read, stageTitle);
+  const services = useProjectsServiceValues(
+    places.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
+  );
+  return useMemo(
+    () => ({
+      addresses: appAddresses({ places, mates: [], services, addressTime }),
+      versions: appPlaceVersions({ places, addressTime }),
+    }),
+    [places, services, addressTime],
+  );
+}
+
+/** Holds application and Mate evidence for a fresh window opened outside the menu or chat. */
 export function useAppAddresses(
   groupId: string | undefined,
-  { groupFlow, groupName, groupRead, places, productionSince, flow }: ApplicationRead,
+  application: ApplicationRead,
   { readsLeases, sitesOf, stageTitle, addressTime }: AddressReaders,
   conversation?: ConversationRead,
 ) {
+  const { groupFlow, groupName, groupRead } = application;
+  const stops = usePlaceStops(application, stageTitle);
   const candidates = useHeldZeropsCandidates();
   const appId = groupRead === "known" ? groupId : undefined;
   const appIds = useMemo(() => (appId === undefined ? NO_APPS : [appId]), [appId]);
@@ -172,57 +191,9 @@ export function useAppAddresses(
   const crews = useMateCrewSnapshots(mateFacts.map(({ mate }) => mate.projectId));
   const services = useProjectsServiceValues([
     ...mateFacts.map(({ mate }) => mate.projectId),
-    ...places.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
+    ...stops.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
   ]);
   const addresses = useMemo(() => {
-    const production = groupFlow?.production;
-    const stops = places.flatMap((place): AppAddressesInput["places"] => {
-      if (place.nothingDeployed === true) return [];
-      const outside = place.kind === "production" && production?.kind === "outside";
-      const stop =
-        place.kind === "stage"
-          ? groupFlow?.stages.find((stop) => stop.id === place.projectId)
-          : production !== undefined && "stop" in production
-            ? production.stop
-            : undefined;
-      // The stop names the incoming version while the environment still serves its active one.
-      const version =
-        stop?.state === "deploying"
-          ? flow?.environments.find(({ id }) => id === stop.id)?.version
-          : stop?.version;
-      if (place.kind === "production") {
-        return [
-          {
-            role: "production",
-            projectId: place.projectId,
-            name: undefined,
-            addresses: place.addresses,
-            ...(version?.label === undefined ? {} : { release: version.label }),
-            ...(version === undefined || productionSince === undefined
-              ? {}
-              : { at: productionSince }),
-            versionKey:
-              version === undefined
-                ? undefined
-                : JSON.stringify([version.sha ?? version.label, productionSince]),
-            ...(outside ? { outside: true } : {}),
-          },
-        ];
-      }
-      const stage = stageAddressVersion(version?.sha, standing.history);
-      const title = stage.title ?? version?.name;
-      const name = stageTitle(place.name);
-      return [
-        {
-          ...stage,
-          ...(title === undefined ? {} : { title }),
-          projectId: place.projectId,
-          name: name === "Stage" ? undefined : name,
-          addresses: place.addresses,
-          versionKey: version?.sha ?? version?.name,
-        },
-      ];
-    });
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
       const observedCopies =
         conversation === undefined ? copies[mate.projectId] : conversation.copies;
@@ -257,18 +228,13 @@ export function useAppAddresses(
     conversation,
     copies,
     crews,
-    flow?.environments,
-    groupFlow,
     inventory,
     mateFacts,
-    places,
-    productionSince,
     runs,
     runVersions,
     services,
     sitesOf,
-    stageTitle,
-    standing.history,
+    stops,
   ]);
   const read: AppAddressesRead =
     groupId === undefined

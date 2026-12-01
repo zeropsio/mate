@@ -21,7 +21,7 @@ export const Route = createFileRoute("/view/$groupId")({
 
 function PreviewRoute() {
   const { groupId } = Route.useParams();
-  const application = useApplicationPlaces(groupId, false);
+  const application = useApplicationPlaces(groupId);
   const addresses = useApplicationAddresses(groupId, application);
   return <PreviewWindowPage groupId={groupId} {...addresses} />;
 }

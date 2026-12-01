@@ -1,5 +1,9 @@
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import { baseNoteWords } from "@t3tools/client-runtime/zerops";
+import {
+  appAddresses,
+  baseNoteWords,
+  type AppAddressesInput,
+} from "@t3tools/client-runtime/zerops";
 import {
   baseStandingLiterals,
   runVersionLiterals as R,
@@ -136,7 +140,7 @@ it("MN135: Sites lists a Mate's paired build as Preview on its own address; brea
   );
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | ...(stop.deployedAt === undefined ? {} : { at: stop.deployedAt }), → ...(stop.deployedAt === undefined ? {} : { deployedAt: stop.deployedAt }),
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | addressLine: primary?.address.line ?? input.placeVersions?.find(belongs)?.line, → addressLine: input.placeVersions?.find(belongs)?.line,
 it("MN303: Production's Sites row keeps the active release's time and distinguishes an outside address", () => {
   const outside = outsideProductionMenu("https://outside.sprig.example");
   const address = {
@@ -151,28 +155,58 @@ it("MN303: Production's Sites row keeps the active release's time and distinguis
     dot: "ok",
     word: "Running",
     tone: "muted",
-    version: "v1.4.0",
-    deployedAt: AT,
+    version: "v9.9.9",
     routes: [address],
     note: undefined,
     fix: undefined,
   };
-  const rows = (stops: ReadonlyArray<ChipMenuStop>) =>
+  const rows = (stops: ReadonlyArray<ChipMenuStop>, places: AppAddressesInput["places"]) =>
     sitesRows({
       answering: true,
       production: { stops },
       productionUnread: false,
       stages: undefined,
       unreadStages: [],
-      placeRoutes: (stop) => stop.routes,
+      placeAddresses: appAddresses({
+        places,
+        mates: [],
+        services: {},
+        addressTime: (at) => at?.slice(11, 16),
+      }),
       mates: [],
     });
-  expect(rows([live])[0]).toMatchObject({
-    version: { role: "production", release: "v1.4.0", at: AT },
+  expect(
+    rows(
+      [live],
+      [
+        {
+          role: "production",
+          projectId: live.projectId,
+          name: undefined,
+          release: "v1.4.0",
+          at: AT,
+          addresses: [address],
+          versionKey: "v1.4.0",
+        },
+      ],
+    )[0],
+  ).toMatchObject({
+    addressLine: ["Production", "v1.4.0", "10:00"],
     links: [{ url: address.url }],
   });
-  expect(rows(outside.stops)[0]).toMatchObject({
-    version: { role: "production", outside: true },
+  expect(
+    rows(outside.stops, [
+      {
+        role: "production",
+        outside: true,
+        projectId: undefined,
+        name: undefined,
+        addresses: [{ service: "site", url: "https://outside.sprig.example" }],
+        versionKey: undefined,
+      },
+    ])[0],
+  ).toMatchObject({
+    addressLine: ["Production", "outside Mate"],
     links: [{ url: "https://outside.sprig.example" }],
   });
 });
@@ -256,7 +290,7 @@ const application = {
   productionUnread: false,
   stages: { stops: [stop("stage", "stage.sprig.example")] },
   unreadStages: [],
-  placeRoutes: (stop: ChipMenuStop) => stop.routes,
+  placeAddresses: [],
 };
 
 function rows(
@@ -409,7 +443,7 @@ it("MN246: Sites keeps the Preview HQ names when the Mate has no local part pair
   });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (input.answering && kind === "production" && stop.routes.length === 0) return []; → if (input.answering && stop.routes.length === 0) return [];
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (input.answering && kind === "production" && addresses?.length === 0) return []; → if (input.answering && addresses?.length === 0) return [];
 it("MN247: Sites keeps a declared Stage visible while its addresses are unread or empty", () => {
   const base = {
     answering: true,
@@ -417,7 +451,7 @@ it("MN247: Sites keeps a declared Stage visible while its addresses are unread o
     productionUnread: false,
     stages: undefined,
     unreadStages: ["Stage"],
-    placeRoutes: () => [],
+    placeAddresses: [],
     mates: [],
   };
   expect(sitesRows(base)).toMatchObject([{ kind: "place", title: "Stage", links: undefined }]);

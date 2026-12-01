@@ -29,7 +29,7 @@ export function useMateWorkTrack(
 ): MateWorkTrack {
   const groupId = mate?.groupId ?? "";
   const application = useApplicationPlaces(groupId);
-  const { places, next, groupFlow, flow, productionActivatedAt } = application;
+  const { places, next, groupFlow, flow } = application;
   const { addresses } = useApplicationAddresses(groupId, application);
   const previews = useMatePreviews(mate);
   const projectId = mate?.projectId;
@@ -55,12 +55,11 @@ export function useMateWorkTrack(
           groupFlow.production.kind === "absent"
             ? undefined
             : places.find((place) => place.kind === "production"),
-        productionActivatedAt,
         changes,
         release: next === null ? ({ kind: "none" } as const) : nextReleaseView(next),
       },
     };
-  }, [flow, groupFlow, next, places, productionActivatedAt, projectId, tint, waits]);
+  }, [flow, groupFlow, next, places, projectId, tint, waits]);
   const onRelease = next?.release.onReview;
   return useMemo(
     () => ({

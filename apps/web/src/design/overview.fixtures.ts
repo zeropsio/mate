@@ -9,6 +9,7 @@ import {
   projectDetail,
   projectEvidence,
   projectFixtureOrg,
+  projectPageFixtures,
   zeropsProject,
 } from "./project-page.fixtures";
 import { minutesAgo } from "./time.fixtures";
@@ -113,6 +114,10 @@ const platformOnly = [zeropsProject("office", "Office")];
 
 export const overviewFixtures = {
   default: overview(listed),
+  "places-with-addresses": {
+    ...overview(listed),
+    evidence: projectPageFixtures["once-full"].evidence,
+  },
   "works-cannot-create": overview({ ...listed, roleCode: "BASIC_USER" }),
   "O-kept": overview({
     ...listed,

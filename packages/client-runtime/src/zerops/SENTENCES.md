@@ -360,3 +360,6 @@ next: ZV426
 - ZV+2 — A freed Draft link goes to the first recorded acceptance of that handover after its address is reassigned.
 - ZV+3 — An unknown host gets no Draft destination even when it resembles a recorded address.
 - ZV+4 — An exact address with no running version has no Open action.
+- ZV+1 — A Stage building a new merge names the version its address still serves and uses its Zerops project for service evidence
+- ZV+2 — A Stage with an active commit and no matching merge says main even without a public address
+- ZV+3 — Production outside Mate keeps its line with or without a declared address

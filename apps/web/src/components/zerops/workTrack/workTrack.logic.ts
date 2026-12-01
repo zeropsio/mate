@@ -17,11 +17,9 @@
  */
 import { offered, type AppAddress, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
-import { addressTime } from "../browserSites.logic";
 import type { CardChange, PlaceLine } from "../projects/projectCard.logic";
 import { isPreviewOf, type MatePreview } from "../SidebarProjectSites.logic";
 import type { NextReleaseView } from "../system/NextRelease.logic";
-import { placeLineView } from "../system/PlaceLine.logic";
 import { mergedNotLive } from "../system/projectLine.logic";
 
 export type TrackStopId = "draft" | "preview" | "stage" | "production";
@@ -57,8 +55,6 @@ export interface WorkTrackInput<Row extends TrackRow> {
         readonly stage: PlaceLine | undefined;
         /** Production's line; none: the project has no production yet. */
         readonly production: PlaceLine | undefined;
-        /** When Production took the release it serves. */
-        readonly productionActivatedAt?: string | undefined;
         /** The project's changes, open and merged, every Mate's. */
         readonly changes: ReadonlyArray<TrackChange>;
         /** The next release as every page offers it; `none` where the reader may not release. */
@@ -74,8 +70,6 @@ export interface TrackStop<Row> {
   readonly rows: ReadonlyArray<Row>;
   /** A place's own line, Stage's and Production's: what it runs, its address. */
   readonly place?: PlaceLine | undefined;
-  /** Production's activation time on its address line. */
-  readonly activationTime?: string | undefined;
   readonly previews?: ReadonlyArray<PreviewLine> | undefined;
   /** What production does not run yet, or the release on its way, and its one press. */
   readonly release?: { readonly words: string; readonly verb: string | undefined } | undefined;
@@ -143,8 +137,7 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
 
   // What production does not run yet is said once, on the last stop before it.
   const waiting = project === undefined ? [] : mergedNotLive(project.changes);
-  const since =
-    project?.production === undefined ? undefined : placeLineView(project.production).version;
+  const since = project?.production?.addressVersion?.release;
   const view = project?.release ?? { kind: "none" };
   const release =
     view.kind === "releasing"
@@ -177,9 +170,6 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
       name: NAMES[id],
       rows: here,
       ...(place === undefined ? {} : { place }),
-      ...(id === "production"
-        ? { activationTime: addressTime(project?.productionActivatedAt) }
-        : {}),
       ...(id === "preview" ? { previews: input.previewAddresses?.map(previewLine) } : {}),
       ...(said === undefined ? {} : { release: said }),
       quiet: empty ? QUIET[id] : undefined,
