@@ -357,3 +357,6 @@ next: ZV426
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV+1 — Open uses the current conversation's panel when it can show the address. Elsewhere it opens that host in the Mate bar window.
+- ZV+2 — The arrow opens the address directly in a new tab, including from a conversation.
+- ZV+3 — An absent or unsupported URL offers no address destination.

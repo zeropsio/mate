@@ -1,5 +1,5 @@
 import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
-import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
+import { displayChangeTitle, draftAddressLine } from "@t3tools/client-runtime/zerops";
 import { useAtomValue } from "@effect/atom-react";
 import { makeDraftPreviewWire } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -17,7 +17,6 @@ import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
 import { useDraftChange, useMatePreviews } from "./review/reviewReads";
-import { addressVersionLine } from "./browserSites.logic";
 import {
   draftPane,
   draftPaneFace,
@@ -35,26 +34,20 @@ type DraftSurface = Extract<RightPanelSurface, { kind: "draft" }>;
 
 /** The pane's display is also used by the design flow for each state. */
 export function DraftPaneView({
-  title,
-  number,
+  addressLine,
   face,
   onReload,
   onRetry,
   onViewAccepted,
 }: {
-  readonly title?: string;
-  readonly number: number;
+  readonly addressLine: ReadonlyArray<string>;
   readonly face: DraftPaneFace;
   readonly onReload: () => void;
   readonly onRetry: () => void;
   readonly onViewAccepted?: (version: number, from: HTMLElement) => void;
 }) {
   const frame = face.frame;
-  const heading = addressVersionLine({
-    role: "draft",
-    number,
-    ...(title === undefined ? {} : { title }),
-  });
+  const heading = addressLine.join(" · ");
   const acceptedVersion = face.acceptedVersion;
   const sandbox =
     "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" +
@@ -199,8 +192,10 @@ function LoadedDraft({
   }, [state, draft, registry, environmentId]);
   return (
     <DraftPaneView
-      title={displayChangeTitle(pull)}
-      number={pull.number}
+      addressLine={draftAddressLine(
+        { title: displayChangeTitle(pull), number: pull.number },
+        draft.kind === "openable" && draft.copy.kind === "lease",
+      )}
       face={draftPaneFace(draft, state, mateName, acceptedVersion)}
       onViewAccepted={(version, from) => {
         openReview(
@@ -237,7 +232,7 @@ function DraftPanel({
   if (pull === undefined)
     return (
       <DraftPaneView
-        number={surface.number}
+        addressLine={draftAddressLine({ number: surface.number }, false)}
         face={unheldDraftFace(read)}
         onReload={() => {}}
         onRetry={() => {}}

@@ -1,50 +1,66 @@
-/**
- * Opening an address in a Mate's side panel, from a list outside its conversation (a project's
- * Sites). The panel belongs to a conversation and previews only what its Mate knows: its own
- * addresses and its application's stage and production. So an address names the Mates whose panel
- * shows it — a Mate's own address that Mate, a place's every Mate of its application, the viewer's
- * first — and opens in the open conversation's panel where that conversation is one of theirs,
- * otherwise in the first one's main conversation as it opens (`useOpenMate`).
- *
- * Where nothing provides it (a design page), the context is `null` and such a list opens its
- * addresses in a new tab alone.
- */
+import { addressOpenTarget } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useParams } from "@tanstack/react-router";
+import { useParams, useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, type ReactNode } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
-import type { DraftOpening } from "./draftOpening";
+import type { DraftOpening, DraftSite } from "./draftOpening";
 import { resolveThreadRouteRef } from "../threadRoutes";
-import { useOpenMate } from "./useOpenMate";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
 
-/**
- * Opens an address, by its service, in the side panel of one of `mates` (their own Zerops projects,
- * the one to open first).
- */
-export type OpenInMatePanel = (mates: ReadonlyArray<string>, service: string, url: string) => void;
+/** An address offered by the application, with the Mates that can show it in a panel. */
+export type OpenInMatePanel = (
+  groupId: string,
+  mates: ReadonlyArray<string>,
+  tab: string,
+  url: string,
+) => void;
 
 export const OpenInMatePanelContext = createContext<OpenInMatePanel | null>(null);
 
-export function OpenInMatePanelProvider({ children }: { readonly children: ReactNode }) {
-  const openRef = useParams({
+function useCurrentConversation() {
+  const conversation = useParams({
     strict: false,
     select: (params) => resolveThreadRouteRef(params),
   });
-  const openProjectId = useEnvironmentProjectRef(openRef?.environmentId ?? null)?.projectId;
-  const openMate = useOpenMate();
-  const open = useCallback<OpenInMatePanel>(
-    (mates, service, url) => {
-      const show = (conversation: ScopedThreadRef) => {
-        useRightPanelStore.getState().openService(conversation, service, url);
-      };
-      const first = mates[0];
-      if (openRef !== null && openProjectId !== undefined && mates.includes(openProjectId))
-        show(openRef);
-      else if (first !== undefined) openMate({ projectId: first }, show);
+  const projectId = useEnvironmentProjectRef(conversation?.environmentId ?? null)?.projectId;
+  return { conversation, projectId };
+}
+
+/** Opens an offered address in its conversation's panel or with the Mate bar. */
+export function useOpenAddress() {
+  const router = useRouter();
+  return useCallback(
+    (groupId: string, tab: string, url: string, conversation: ScopedThreadRef | null) => {
+      const target = addressOpenTarget(url, conversation, "open");
+      if (target?.kind === "panel") {
+        useRightPanelStore.getState().openService(target.conversation, tab, target.url);
+      } else if (target?.kind === "window") {
+        const { publicHref } = router.buildLocation({
+          to: "/view/$groupId",
+          params: { groupId },
+          search: { at: target.host },
+        });
+        window.open(publicHref, "_blank", "noopener,noreferrer");
+      }
     },
-    [openMate, openProjectId, openRef],
+    [router],
+  );
+}
+
+export function OpenInMatePanelProvider({ children }: { readonly children: ReactNode }) {
+  const { conversation, projectId } = useCurrentConversation();
+  const openAddress = useOpenAddress();
+  const open = useCallback<OpenInMatePanel>(
+    (groupId, mates, tab, url) => {
+      openAddress(
+        groupId,
+        tab,
+        url,
+        projectId !== undefined && mates.includes(projectId) ? conversation : null,
+      );
+    },
+    [conversation, openAddress, projectId],
   );
   return <OpenInMatePanelContext value={open}>{children}</OpenInMatePanelContext>;
 }
@@ -60,17 +76,18 @@ export function showDraft(conversation: ScopedThreadRef, opening: DraftOpening) 
   }
 }
 
-/** Opens a change's draft beside its Mate's conversation, the open one where it is its Mate's. */
-export function useOpenDraft() {
-  const openRef = useParams({ strict: false, select: (params) => resolveThreadRouteRef(params) });
-  const openProjectId = useEnvironmentProjectRef(openRef?.environmentId ?? null)?.projectId;
-  const openMate = useOpenMate();
-  return useCallback(
-    (projectId: string, opening: DraftOpening) => {
-      const show = (conversation: ScopedThreadRef) => showDraft(conversation, opening);
-      if (openRef !== null && openProjectId === projectId) show(openRef);
-      else openMate({ projectId }, show);
-    },
-    [openMate, openProjectId, openRef],
-  );
+/** The Draft pane uses zcp's on-demand frame in its conversation. A window needs a public address. */
+export function useOpenDraft(
+  groupId: string,
+  mateProjectId: string,
+  opening: DraftOpening | undefined,
+  draftSite: DraftSite | undefined,
+): (() => void) | undefined {
+  const { conversation, projectId } = useCurrentConversation();
+  const openAddress = useOpenAddress();
+  if (opening === undefined) return undefined;
+  if (conversation !== null && projectId === mateProjectId)
+    return () => showDraft(conversation, opening);
+  const site = opening.kind === "site" ? opening.site : draftSite;
+  return site === undefined ? undefined : () => openAddress(groupId, site.service, site.url, null);
 }
