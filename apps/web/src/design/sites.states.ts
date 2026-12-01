@@ -6,6 +6,7 @@ export default {
     { id: "production-down", label: "Production down, a fix to ask for" },
     { id: "release-failed", label: "A release that failed" },
     { id: "dev-ports", label: "A dev on three ports" },
+    { id: "workspace-with-empty-preview", label: "A working copy before the first Preview" },
     { id: "stage-coming", label: "A stage coming up" },
     { id: "many-addresses", label: "A big project: a filter over its addresses" },
     { id: "nothing-deployed", label: "Nothing deployed yet" },
