@@ -51,6 +51,7 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { MateLinkMarker } from "~/components/zerops/MateLinkMarker";
 import { MateStatusMarker } from "~/components/zerops/MateStatusMarker";
 import { ZeropsProjectLink } from "~/components/zerops/ZeropsProjectLink";
+import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import type { MateStatusAsk } from "~/zerops/mateStatus.logic";
 import { CrewmateMenuPopup } from "~/components/zerops/crew/CrewmateMenu";
 import { crewmateMenuModel } from "~/components/zerops/crew/CrewmateMenu.logic";
@@ -418,7 +419,7 @@ const STATES: ReadonlyArray<HeadState> = [
   },
   {
     id: "links-held",
-    title: "The links before the Mate's project is known — both rooms held, nothing in them",
+    title: "The links before the Mate's project is known — their room held, nothing in it",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: [],
     on: 0,
@@ -426,7 +427,7 @@ const STATES: ReadonlyArray<HeadState> = [
   },
   {
     id: "links-project",
-    title: "A Mate in a project, the menu not drawn yet — Project at once, Sites' room held",
+    title: "A Mate in a project, the menu not drawn yet — Versions at once, Sites' room held",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: [],
     on: 0,
@@ -487,6 +488,9 @@ function HeaderActions({ links }: { readonly links: HeadState["links"] }) {
           <EllipsisIcon className="size-4" />
         </Button>
         <HeaderLinksView
+          board={
+            links === "none" ? null : <BoardDoor count={undefined} groupId={null} place="header" />
+          }
           onOpenProject={() => {}}
           page={
             links === "none"

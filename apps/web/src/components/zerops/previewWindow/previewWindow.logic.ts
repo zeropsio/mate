@@ -1,19 +1,16 @@
-import { displayChangeTitle, type GroupFlowAddress } from "@t3tools/client-runtime/zerops";
+import type { GroupFlowAddress } from "@t3tools/client-runtime/zerops";
+import {
+  addressRoleTitle,
+  type AddressVersion,
+} from "@t3tools/client-runtime/zerops/mateAddresses";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
+import { addressVersionLine } from "../browserSites.logic";
 import type { SitesService } from "../SidebarProjectSites.logic";
 
-type Version = {
-  readonly title: string | undefined;
-  readonly at: string | undefined;
-  readonly key: string | undefined;
-};
-
-export type PreviewPlace = {
-  readonly kind: "production" | "stage";
+export type PreviewPlace = Extract<AddressVersion, { role: "production" | "stage" }> & {
   readonly name: string | undefined;
   readonly addresses: ReadonlyArray<GroupFlowAddress>;
-  readonly version: Version | undefined;
-  readonly outside?: true;
+  readonly versionKey: string | undefined;
 };
 
 type MateSite = Extract<SitesService, { kind: "preview" | "draft" }>;
@@ -25,63 +22,25 @@ export interface PreviewMate {
 }
 
 export interface PreviewTarget {
-  readonly place: PreviewPlace["kind"] | MateSite["kind"];
-  readonly name: string | undefined;
+  readonly place: PreviewPlace["role"] | MateSite["kind"];
+  readonly label: string;
+  readonly detail: string;
   readonly host: string;
   readonly url: string;
-  readonly words: ReadonlyArray<string>;
   readonly versionKey: string | undefined;
 }
 
-const CLOCK = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-function time(at: string | undefined, verb?: string): string | undefined {
-  const instant = at === undefined ? NaN : Date.parse(at);
-  if (!Number.isFinite(instant)) return undefined;
-  const clock = CLOCK.format(instant);
-  return verb === undefined ? clock : `${verb} ${clock}`;
+function placeLabel(place: PreviewPlace): string {
+  const label = addressRoleTitle[place.role];
+  if (place.role === "stage") return place.name ? `${label} · ${place.name}` : label;
+  return place.release ? `${label} ${place.release}` : label;
 }
 
-function words(...parts: ReadonlyArray<string | undefined>): ReadonlyArray<string> {
-  return parts.filter((part): part is string => part !== undefined && part !== "");
-}
-
-function placeWords(place: PreviewPlace): ReadonlyArray<string> {
-  if (place.kind === "stage")
-    return words("Stage", place.version?.title, time(place.version?.at, "merged"));
-  if (place.outside === true) return ["Production", "outside Mate"];
-  return words("Production", place.version?.title, time(place.version?.at));
-}
-
-function siteWords(site: MateSite): ReadonlyArray<string> {
-  if (site.kind === "draft")
-    return words("Draft", displayChangeTitle(site.change), `#${site.change.number}`, "temporary");
-  const standing = site.standing;
-  switch (standing.kind) {
-    case "version": {
-      const { has } = standing;
-      return words(
-        "Preview",
-        has?.title,
-        has === undefined ? undefined : `version ${has.version}`,
-        time(has?.at, "accepted"),
-      );
-    }
-    case "work":
-      return words("Preview", standing.title, "built while working", "not accepted");
-    case "unpassed":
-      return standing.failed === true
-        ? words("Preview", "did not pass", time(standing.at))
-        : ["Preview"];
-    case "birth":
-      return ["Preview", "nothing accepted yet"];
-    case "unknown":
-      return ["Preview"];
-  }
+function siteLabel(site: MateSite, name: string): string {
+  const label = addressRoleTitle[site.kind];
+  if (site.kind === "draft") return `${label} #${site.change.number}`;
+  const version = site.standing.kind === "version" ? site.standing.has?.version : undefined;
+  return `${label} · ${name}${version === undefined ? "" : ` v${version}`}`;
 }
 
 function siteVersion(site: MateSite, deployed: string | undefined): string {
@@ -114,13 +73,13 @@ export function previewTargets(input: {
     byHost.set(host, { ...target, url, host });
   };
   for (const kind of ["production", "stage"] as const) {
-    for (const place of input.places.filter((place) => place.kind === kind)) {
+    for (const place of input.places.filter((place) => place.role === kind)) {
       for (const { url } of place.addresses)
         add(url, {
           place: kind,
-          name: place.name,
-          words: placeWords(place),
-          versionKey: place.version?.key,
+          label: placeLabel(place),
+          detail: addressVersionLine(place),
+          versionKey: place.versionKey,
         });
     }
   }
@@ -130,17 +89,24 @@ export function previewTargets(input: {
         if (site.kind !== kind || site.url === undefined) continue;
         add(site.url, {
           place: kind,
-          name: mate.name,
-          words: siteWords(site),
+          label: siteLabel(site, mate.name),
+          detail: addressVersionLine(
+            site.kind === "draft" ? site.version : { role: "preview", standing: site.standing },
+          ),
           versionKey: siteVersion(site, mate.deployments.get(site.service)),
         });
       }
     }
   }
-  return [...byHost.values()];
+  const labelCounts = new Map<string, number>();
+  for (const { label } of byHost.values())
+    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
+  return Array.from(byHost.values(), (tab) =>
+    (labelCounts.get(tab.label) ?? 0) > 1 ? { ...tab, label: `${tab.label} · ${tab.host}` } : tab,
+  );
 }
 
-/** An explicit hostname must match a listed target. An omitted one opens the first listed place. */
+/** An explicit hostname must match a known address. Otherwise open the first address in tab order. */
 export function targetAt(
   targets: ReadonlyArray<PreviewTarget>,
   at: string | undefined,
@@ -149,8 +115,12 @@ export function targetAt(
   return targets.find((target) => target.host === at);
 }
 
-export function previewWindowLocation(groupId: string, host: string) {
-  return { to: "/view/$groupId", params: { groupId }, search: { at: host } } as const;
+export function previewWindowLocation(groupId: string, host?: string) {
+  return {
+    to: "/view/$groupId",
+    params: { groupId },
+    search: host === undefined ? {} : { at: host },
+  } as const;
 }
 
 export function previewAddressSearch(search: Record<string, unknown>): { at?: string } {

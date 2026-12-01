@@ -1,18 +1,10 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import {
-  AppWindowIcon,
-  CheckIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-  FlaskConicalIcon,
-  GlobeIcon,
-  PencilIcon,
-  RotateCwIcon,
-} from "lucide-react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
 
 import { MateMark } from "~/components/MateMark";
 import { Button } from "~/components/ui/button";
+import { Dot } from "~/components/ui/dot";
 import { EmptyState } from "~/components/ui/empty";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
@@ -28,12 +20,12 @@ import {
   type PreviewTargetsRead,
 } from "./previewWindow.logic";
 
-const PLACE_ICON = {
-  production: GlobeIcon,
-  stage: FlaskConicalIcon,
-  preview: AppWindowIcon,
-  draft: PencilIcon,
-};
+const PLACE_COLOR = {
+  production: "var(--color-status-ok)",
+  stage: "var(--color-status-busy)",
+  preview: "var(--zerops-mate-tint-violet)",
+  draft: "var(--color-status-attention)",
+} as const;
 
 const addressOfRoute = ({ search }: { readonly search: Record<string, unknown> }) =>
   previewAddressSearch(search).at;
@@ -56,25 +48,18 @@ export function PreviewWindowPage({
   const selected = view.kind === "target" ? view.target : undefined;
   const [revision, setRevision] = useState(0);
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "link" });
+  const tabs = targets.map((target) => {
+    const color = PLACE_COLOR[target.place];
+    return {
+      ...target,
+      id: target.host,
+      icon: <Dot size="sm" tone="current" style={{ color }} />,
+      color,
+    };
+  });
   const select = (host: string) => {
     void navigate({ ...previewWindowLocation(groupId, host), replace: true });
   };
-  const labels = targets.map((target) =>
-    [...target.words, target.name].filter((word) => word !== undefined).join(" · "),
-  );
-  const tabs = targets.map((target, index) => {
-    const words = labels[index]!;
-    const label =
-      target.words.length === 1 || labels.indexOf(words) !== labels.lastIndexOf(words)
-        ? `${words} · ${target.host}`
-        : words;
-    const Icon = PLACE_ICON[target.place];
-    return {
-      id: target.host,
-      label,
-      icon: <Icon aria-hidden="true" className="size-3.5 shrink-0" />,
-    };
-  });
   return (
     <main
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
@@ -96,23 +81,42 @@ export function PreviewWindowPage({
           <div className="flex-1" />
         ) : (
           <TabStrip items={tabs} activeId={selected?.host ?? null} onSelect={select}>
-            {tabs.map(({ id, label, icon }) => (
-              <Tab key={id} tabId={id} active={selected?.host === id} size="md">
-                <TabPress
-                  aria-current={selected?.host === id ? "true" : undefined}
-                  aria-label={label}
-                  onClick={() => select(id)}
-                  title={`${label} — ${id}`}
+            {tabs.map(({ id, label, icon, color, place, detail }) => {
+              const active = selected?.host === id;
+              return (
+                <Tab
+                  key={id}
+                  tabId={id}
+                  active={active}
+                  size="md"
+                  data-preview-place={place}
+                  underline={color}
                 >
-                  {icon}
-                  <TabLabel>{label}</TabLabel>
-                </TabPress>
-              </Tab>
-            ))}
+                  <TabPress
+                    aria-current={active ? "true" : undefined}
+                    aria-label={label}
+                    onClick={() => select(id)}
+                    title={detail}
+                  >
+                    {icon}
+                    <TabLabel>{label}</TabLabel>
+                  </TabPress>
+                </Tab>
+              );
+            })}
           </TabStrip>
         )}
         {selected === undefined ? null : (
           <>
+            <Text
+              className="min-w-0 max-w-1/3"
+              data-preview-version=""
+              truncate
+              variant="note"
+              title={selected.detail}
+            >
+              {selected.detail}
+            </Text>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -147,7 +151,7 @@ export function PreviewWindowPage({
       {view.kind === "target" ? (
         <iframe
           key={`${view.target.url}:${previewKey(view.target.versionKey, revision)}`}
-          title={view.target.words.join(" · ")}
+          title={view.target.detail}
           src={view.target.url}
           className="min-h-0 w-full flex-1 border-0"
           sandbox={`${previewFrameSandbox(view.target.url)} allow-modals allow-storage-access-by-user-activation`}

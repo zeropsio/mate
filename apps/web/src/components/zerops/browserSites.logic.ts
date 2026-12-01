@@ -93,6 +93,11 @@ export function addressVersionDetails(version: AddressVersion): ReadonlyArray<st
   }
 }
 
+export function addressVersionLine(version: AddressVersion): string;
+export function addressVersionLine(
+  version: AddressVersion | undefined,
+  role?: MateAddressRole,
+): string | undefined;
 export function addressVersionLine(
   version: AddressVersion | undefined,
   role = version?.role,

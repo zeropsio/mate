@@ -10,61 +10,70 @@ function frameOf(place: PreviewTarget["place"]): string {
   return page.href;
 }
 
-const production = {
+function address(tab: Omit<PreviewTarget, "url">): PreviewTarget {
+  return { ...tab, url: frameOf(tab.place) };
+}
+
+const production = address({
   host: "nextstore.example",
-  url: frameOf("production"),
   place: "production",
-  name: undefined,
-  words: ["Production", "v1.4.2", "09:20"],
+  label: "Production v1.4.2",
+  detail: "Production · v1.4.2 · 09:20",
   versionKey: "v1.4.2",
-} satisfies PreviewTarget;
+});
 
-const stage = {
+const stage = address({
   host: "stage.nextstore.example",
-  url: frameOf("stage"),
   place: "stage",
-  name: undefined,
-  words: ["Stage", "Polish the checkout", "merged 10:43"],
+  label: "Stage",
+  detail: "Stage · Polish the checkout · merged 10:43",
   versionKey: "23cd1ca",
-} satisfies PreviewTarget;
+});
 
-const preview = {
+const preview = address({
   host: "preview.nextstore.example",
-  url: frameOf("preview"),
   place: "preview",
-  name: "Wren",
-  words: ["Preview", "Add a guestbook page", "version 3", "accepted 08:15"],
+  label: "Preview · Wren v3",
+  detail: "Preview · Add a guestbook page · version 3 · accepted 08:15",
   versionKey: "web:12:3",
-} satisfies PreviewTarget;
+});
 
-const draft = {
+const otherPreview = address({
+  host: "finch.nextstore.example",
+  place: "preview",
+  label: "Preview · Finch v1",
+  detail: "Preview · Improve the delivery form · version 1 · accepted 12:50",
+  versionKey: "web:22:1",
+});
+
+const draft = address({
   host: "draft.nextstore.example",
-  url: frameOf("draft"),
   place: "draft",
-  name: "Finch",
-  words: ["Draft", "Show delivery estimates", "#23", "temporary"],
-  versionKey: "web:23",
-} satisfies PreviewTarget;
+  label: "Draft #8",
+  detail: "Draft · Show delivery estimates · #8 · temporary",
+  versionKey: "web:8",
+});
 
 const three = [production, stage, preview];
 const standing = [
-  {
+  address({
     ...preview,
     host: "working.nextstore.example",
-    words: ["Preview", "Add a guestbook page", "built while working", "not accepted"],
-  },
-  {
+    label: "Preview · Wren",
+    detail: "Preview · Add a guestbook page · built while working · not accepted",
+  }),
+  address({
     ...preview,
     host: "new.nextstore.example",
-    name: "Finch",
-    words: ["Preview", "nothing accepted yet"],
-  },
-  {
+    label: "Preview · Finch",
+    detail: "Preview · nothing accepted yet",
+  }),
+  address({
     ...preview,
     host: "failed.nextstore.example",
-    name: "Robin",
-    words: ["Preview", "did not pass", "11:18"],
-  },
+    label: "Preview · Robin",
+    detail: "Preview · did not pass · 11:18",
+  }),
 ];
 
 function fixture(
@@ -86,6 +95,7 @@ export const previewWindowFixtures = {
   production: fixture(three, production.host),
   stage: fixture(three, stage.host),
   draft: fixture([...three, draft], draft.host),
+  "all-places": fixture([production, stage, preview, otherPreview, draft]),
   "preview-standing": fixture(standing),
   "unknown-host": fixture(three, "other.example"),
   reading: fixture([], preview.host, "reading"),

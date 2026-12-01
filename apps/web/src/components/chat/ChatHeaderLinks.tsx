@@ -4,16 +4,17 @@
  * (`browserSiteGroups`), each its service's name above its address. A pick opens
  * it as its own tab in the panel's Browser; the row's arrow, or ⌘-click, opens
  * it in a new browser tab. Nothing is drawn while the Mate has no address. In a project with a
- * page, *Board* and *Project* stand before it and Sites opens the menu's panel of the project.
+ * page, *Board* and *Project* stand before it, Sites opens the project's panel and *Versions*
+ * opens the application's places in a separate tab.
  *
  * The owner, 2026-10-03: "I also question whether ability to open public
  * links shouldnt be in top bar of the main convo".
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
-import { ChevronDownIcon, GlobeIcon, LayoutDashboardIcon } from "lucide-react";
-import { cloneElement, type ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { AppWindowIcon, ChevronDownIcon, GlobeIcon, LayoutDashboardIcon } from "lucide-react";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
 
 import type { MateProjectPage } from "~/zerops/mateIdentities";
 import { useMateAddresses } from "~/zerops/useMateAddresses";
@@ -24,6 +25,7 @@ import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } fro
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { browserSiteGroups } from "../zerops/browserSites.logic";
 import { BoardDoor } from "../zerops/projectAutomation/BoardDoor";
+import { previewWindowLocation } from "../zerops/previewWindow/previewWindow.logic";
 import { useBoardWaitingCount } from "../zerops/projectAutomation/ProjectAutomation";
 import { MateAddressExternalLink, openMateAddress } from "../zerops/MateAddresses";
 import { Text } from "~/components/ui/text";
@@ -59,6 +61,12 @@ const projectWords = (
     <span className="hidden text-line @3xl/header-actions:inline">Project</span>
   </>
 );
+const versionsWords = (
+  <>
+    <AppWindowIcon aria-hidden="true" />
+    <span className="hidden text-line @3xl/header-actions:inline">Versions</span>
+  </>
+);
 
 /**
  * A link's room before the link is known to stand there: its own shape, unseen and out of reach,
@@ -77,8 +85,8 @@ function HeldLink({ children }: { readonly children: ReactNode }) {
  * The header's links for the Mate that lives here, decided from who the Mate is (`page`,
  * `mateProjectPage`) on the first frame:
  *
- * - its project has a page: its application's *Board* and *Project*, at once, and *Sites* — the
- *   application's Sites once the menu has drawn it (`sites`), with its room held meanwhile;
+ * - its project has a page: its application's *Board*, *Project* and *Versions* at once, and
+ *   *Sites* once the menu has drawn it (`sites`), with its room held meanwhile;
  * - not known yet: every room held, nothing in them;
  * - no project page, or no Mate: the Mate's own addresses, where it has any.
  */
@@ -126,6 +134,11 @@ export function ChatHeaderLinks({
       page={page}
       projectInMenu={projectInMenu}
       sites={sitesControl}
+      versionsLink={
+        page?.kind === "page" ? (
+          <Link {...previewWindowLocation(page.groupId)} target="_blank" rel="noreferrer" />
+        ) : undefined
+      }
     />
   );
 }
@@ -187,6 +200,7 @@ export function HeaderLinksView({
   page,
   sites,
   board = null,
+  versionsLink,
   onOpenProject,
   projectInMenu = false,
 }: {
@@ -195,6 +209,7 @@ export function HeaderLinksView({
   readonly sites: ReactNode;
   /** The application's Board door (`BoardDoor`), for a Mate whose project has a page. */
   readonly board?: ReactNode;
+  readonly versionsLink?: ReactElement | undefined;
   readonly onOpenProject: (groupId: string) => void;
 }) {
   if (page?.kind === "unknown") {
@@ -210,6 +225,9 @@ export function HeaderLinksView({
         )}
         <Button size="sm" variant="sidebar">
           {sitesWords}
+        </Button>
+        <Button size="sm" variant="sidebar">
+          {versionsWords}
         </Button>
       </HeldLink>
     );
@@ -234,6 +252,22 @@ export function HeaderLinksView({
           </Button>
         </HeldLink>
       )}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label="Versions"
+              data-zerops-surface="header-versions"
+              render={versionsLink}
+              size="sm"
+              variant="sidebar"
+            />
+          }
+        >
+          {versionsWords}
+        </TooltipTrigger>
+        <TooltipPopup side="bottom">Open with Mate bar</TooltipPopup>
+      </Tooltip>
     </>
   );
 }

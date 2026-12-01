@@ -7,6 +7,7 @@ export default {
     { id: "production", label: "Production selected", shows: "target" },
     { id: "stage", label: "Stage selected", shows: "target" },
     { id: "draft", label: "Draft selected", shows: "target" },
+    { id: "all-places", label: "Production, Stage, two Previews and a Draft", shows: "target" },
     {
       id: "preview-standing",
       label: "Preview before Accept and after a failed build",

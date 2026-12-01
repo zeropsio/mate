@@ -1,4 +1,4 @@
-import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
+import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
 import { useMemo } from "react";
 
 import { useProjectsServiceValues } from "~/zerops/ZeropsAccountData";
@@ -7,12 +7,7 @@ import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { useHeldZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { environmentTitle } from "../place/place.logic";
-import {
-  mateSitesRows,
-  readsLeases,
-  stageVersionChange,
-  type SitesMateFacts,
-} from "../SidebarProjectSites.logic";
+import { mateSitesRows, readsLeases, type SitesMateFacts } from "../SidebarProjectSites.logic";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import {
   previewTargets,
@@ -65,6 +60,7 @@ export function usePreviewTargets(groupId: string) {
     const production = groupFlow?.production;
     const stops = places.flatMap((place): ReadonlyArray<PreviewPlace> => {
       if (place.nothingDeployed === true || place.addresses.length === 0) return [];
+      const outside = place.kind === "production" && production?.kind === "outside";
       const stop =
         place.kind === "stage"
           ? groupFlow?.stages.find((stop) => stop.id === place.projectId)
@@ -80,33 +76,31 @@ export function usePreviewTargets(groupId: string) {
       if (place.kind === "production") {
         return [
           {
-            kind: "production",
+            role: "production",
             name: undefined,
             addresses: place.addresses,
-            version:
+            ...(version?.label === undefined ? {} : { release: version.label }),
+            ...(version === undefined || productionSince === undefined
+              ? {}
+              : { at: productionSince }),
+            versionKey:
               version === undefined
                 ? undefined
-                : {
-                    title: version.label,
-                    at: productionSince,
-                    key: JSON.stringify([version.sha ?? version.label, productionSince]),
-                  },
-            ...(production?.kind === "outside" ? { outside: true } : {}),
+                : JSON.stringify([version.sha ?? version.label, productionSince]),
+            ...(outside ? { outside: true } : {}),
           },
         ];
       }
-      const change = stageVersionChange(version?.sha, standing.history);
+      const stage = stageAddressVersion(version?.sha, standing.history);
+      const title = stage.title ?? version?.name;
       const name = environmentTitle("stage", place.name);
       return [
         {
-          kind: "stage",
+          ...stage,
+          ...(title === undefined ? {} : { title }),
           name: name === "Stage" ? undefined : name,
           addresses: place.addresses,
-          version: {
-            title: change === undefined ? version?.name : displayChangeTitle(change),
-            at: change?.mergedAt ?? undefined,
-            key: version?.sha ?? version?.name,
-          },
+          versionKey: version?.sha ?? version?.name,
         },
       ];
     });
