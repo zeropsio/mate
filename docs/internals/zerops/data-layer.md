@@ -102,17 +102,20 @@ paints at HQ's first answer, never waiting on the roster or a timer; with HQ unr
 load it shows no project rows and says so.
 
 - The application address projection (`packages/client-runtime/src/zerops/appAddresses.ts`) owns
-  matching Mates' routes to Draft checkouts and Preview placements. Its answer supplies the
-  order, version lines and availability shared by Sites, the conversation's browser panel and the
-  Versions window. Draft comes first, then Preview, Stage and Production, with the reader's Mates
-  first in each place. The Sites globe uses the offered Production address from facts the menu
+  matching Mates' routes to open HQ Drafts and to Preview placements. Sites and the Versions
+  window read that list through `useApplicationAddresses`, which also supplies the conversation's
+  browser panel. Drafts and crew copies enter the list only when they serve an open HQ Draft.
+  A run of an accepted version stays in the list while it serves. The Draft group comes first,
+  then Preview, Stage and Production, with the reader's Mates first in each place. Unattached
+  inventory belongs to the pill's Not a draft yet list. A crew action can open its serving copy
+  directly. The Sites globe uses the offered Production address from facts the menu
   already holds. Review selects the addresses for the work or accepted version it shows.
 - The public access projection admits custom routes when their domain faces are live. An active
   certificate still needs a passing DNS check. Both the address sheet and public access read the
   domain face from `packages/client-runtime/src/data/projections/placeDomains.ts`.
 - The Versions window's `at` search parameter selects a hostname that projection offers. A
   conversation opener also carries the Mate and conversation IDs so the window can find its
-  working copy or Draft as it arrives. The window loads the address supplied by the account's
+  serving Draft as it arrives. The window loads the address supplied by the account's
   reads and keeps a Mate-origin document opaque inside the sandbox.
 
 A route's wait for its conversation is such a wait. Its opening (the Mate's wordless "opening the
@@ -170,8 +173,16 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 HQ supplies a change's standing, available presses (`may`), next move (`next`) and whether the
 move waits on each reader (`asks`). HQ names the actor and any change holding the Preview stage.
 One client table maps standing to a phrase key and tone and keeps the presses in HQ's order.
-Surfaces supply the wording and resolve the names HQ supplies. HQ also owns whether a Mate
-notice is waiting or taken. The notice comes from standing and a new Ask comes from `may`.
+Surfaces resolve the names HQ supplies. `applicationLadder` reads Stage destinations whose sources
+include `main`, where Production is delivered, and which repositories use GitHub. Its
+`changePressWords` supplies press names and consequences from those facts. The same Stage rule
+describes the rollout started by a merge and by the modes that merge automatically. HQ also owns
+whether a Mate notice is waiting or taken. The notice comes from standing and a new Ask comes from
+`may`.
+`acceptedBy` belongs to the selected Accepted version and `stoppedBy` to the selected Preview
+build. These IDs supply the names in past-action copy, including after a hand-over.
+`standingTable` supplies task wording from that task's selected open change. HQ's task state
+`review` names the open link, while the change's standing supplies Draft or Ready to merge.
 `changeStatus` owns a change's current place and build status. It carries the reported phase,
 progress, wait or failure reason and the pinned Stop offer to each surface. A merged change
 reads the matching Stage deploy through `changeOnStage`.

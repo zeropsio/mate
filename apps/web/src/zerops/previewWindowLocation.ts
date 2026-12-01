@@ -19,7 +19,7 @@ export function previewWindowLocation(
 }
 
 export function previewAddressSearch(search: Record<string, unknown>): PreviewWindowSearch {
-  const { at, mateProjectId, conversationId, worksInWorkspace } = search;
+  const { at, mateProjectId, conversationId } = search;
   const address = at === undefined ? {} : { at: typeof at === "string" ? at : "" };
   if (
     search.from === "conversation" &&
@@ -33,7 +33,6 @@ export function previewAddressSearch(search: Record<string, unknown>): PreviewWi
       from: "conversation",
       mateProjectId,
       conversationId,
-      ...(worksInWorkspace === true ? { worksInWorkspace: true } : {}),
     };
   }
   return { ...address, from: "application" };

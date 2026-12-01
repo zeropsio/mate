@@ -7,9 +7,10 @@ import { FixedNowContext } from "~/zerops/useNowMs";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
 import {
+  applicationLadder,
+  changePressWords,
   mateStandingRows,
   mateStandingStrip,
-  stopPreviewSentence,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
@@ -42,8 +43,8 @@ const reviewContext = {
   viewerId: "dana",
 };
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const github = change.mergeRoute?.via === "github"; → const github = change.pullRequest !== undefined;
-it("RV29: Review tells where each acceptance sends the offered revision before GitHub has a pull request", () => {
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | mergeRoute: change.mergeRoute, → mergeRoute: undefined,
+it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there is a pull request", () => {
   const { accepted } = changeNoticeLiterals;
   const revision = { state: "ready", head: accepted.head, text: "described-draft" } as const;
   const draft = { ...accepted, ...standingLiterals.readyAcceptFirst, revision };
@@ -113,20 +114,27 @@ it("RV30: Review names the recipient of each merge ask, including when another p
   });
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | change.authorUserId === null → change.authorUserId !== null
-it("RV31: Review credits a person's setting to that person and attributes only an automated Mate's acceptance to a rule", () => {
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined → note === "accepted-by-rule" && change.authorUserId === null ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined
+it("RV31: Review credits a rule acceptance to the rule for every reader; breaks: a rule acceptance is attributed to the current author or loses its rule label", () => {
   const value = changeNoticeLiterals.acceptedByRule;
   const { authorUserId: _unread, ...unknownAuthor } = value;
-  const status = (change: HqChange, viewerId: string) =>
+  const verdict = (change: HqChange, viewerId: string) =>
     changeSheetVerdict(change, changeReviewLook(change, undefined), {
       ...reviewContext,
       viewerId,
-    }).statusDetail;
-  const automaton = status({ ...value, authorUserId: null }, "ada");
-  expect(status(value, "dana")).toContain("your setting");
-  expect(status(value, "ada")).toContain("Dana");
-  expect(automaton).toContain("by rule");
-  expect(status(unknownAuthor, "ada")).not.toBe(automaton);
+    });
+  const label = verdict({ ...value, authorUserId: null }, "ada").statusDetail;
+  expect(label).toBe("Accepted by rule");
+  for (const [change, viewer] of [
+    [value, "dana"],
+    [value, "ada"],
+    [unknownAuthor, "ada"],
+  ] as const) {
+    const sheet = verdict(change, viewer);
+    expect(sheet.statusDetail).toBe(label);
+    expect(sheet.body).not.toContain("accepted this version");
+  }
+  expect(verdict(changeNoticeLiterals.accepted, "ada").statusDetail).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | liveTags.has(release.tag) → liveTags.size > 0
@@ -143,11 +151,13 @@ it("RV27: Review names a live release only when its own recorded history contain
     { tag: "v0.1.0", history },
   ];
   const live = new Set(["v0.1.0"]);
-  expect(reviewProduction(change, undefined, live, undefined, false)).toBeUndefined();
-  expect(reviewProduction(change, undefined, live, "live", false)).toBe("live");
-  expect(reviewProduction(change, undefined, live, "merged", false)).toBeUndefined();
-  expect(reviewProduction(change, releases, live, "waiting", false)).toEqual({ liveTag: "v0.1.0" });
-  expect(reviewProduction({ ...change, repo: "other" }, releases, live, "waiting", false)).toBe(
+  expect(reviewProduction(change, undefined, live, undefined, undefined)).toBeUndefined();
+  expect(reviewProduction(change, undefined, live, "live", "mate")).toBe("live");
+  expect(reviewProduction(change, undefined, live, "merged", "mate")).toBeUndefined();
+  expect(reviewProduction(change, releases, live, "waiting", "mate")).toEqual({
+    liveTag: "v0.1.0",
+  });
+  expect(reviewProduction({ ...change, repo: "other" }, releases, live, "waiting", "mate")).toBe(
     "release",
   );
   const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
@@ -648,12 +658,33 @@ const renderChangeState = (id: string) =>
     ),
   );
 
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const ladder = delivery?.ladder; → const ladder = undefined;
+it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage follows main", () => {
+  const { accepted } = changeNoticeLiterals;
+  const change = { ...accepted, ...standingLiterals.mergeableOtherMerger };
+  const merge = (environments: Parameters<typeof applicationLadder>[0]["environments"]) =>
+    changeSheetVerdict(change, changeReviewLook(change, undefined), {
+      ...reviewContext,
+      delivery: { production: undefined, ladder: applicationLadder({ environments }) },
+    }).writes.find(({ press }) => press === "merge")?.sentence;
+  const sentence = "Adds this change to main; Stage then builds it by itself.";
+  expect(merge([{ tier: "stage", sources: ["main", "beta"] }])).toBe(sentence);
+  expect(merge([{ tier: "stage", sources: ["beta"] }])).toBe("Adds this change to main.");
+  expect(merge([])).toBe("Adds this change to main.");
+  const markup = renderChangeState("B-mergeable");
+  const descriptionId = markup.match(
+    /<button\b[^>]*aria-describedby="([^"]+)"[^>]*>Merge<\/button>/u,
+  )?.[1];
+  expect(descriptionId).toBeDefined();
+  expect(markup).toContain(`<span hidden="" id="${descriptionId}">${sentence}</span>`);
+});
+
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | <ProcessSteps aria-label="Preview steps" density="compact" steps={steps} /> → <ProcessSteps aria-label="Preview steps" density="compact" steps={[]} />
-it("RV32: Accept and Try show the running Preview part's phases, current step, elapsed time and what Stop keeps; breaks: a person cannot tell how far a running build has got or what Stop will keep", () => {
-  for (const [id, current, total, keptVersion] of [
-    ["B-accepting", 1, 3, undefined],
-    ["B-rebuilding", 1, 3, 3],
-    ["B-accepting-already-built", 1, 1, undefined],
+it("RV32: Accept and Try show Preview build progress and describe HQ T8 on Stop; breaks: a person cannot tell how far a running build has got or what Stop will do", () => {
+  for (const [id, current, total] of [
+    ["B-accepting", 1, 3],
+    ["B-rebuilding", 1, 3],
+    ["B-accepting-already-built", 1, 1],
   ] as const) {
     const markup = renderChangeState(id);
     const timeline = markup.match(/<ol\b[^>]*aria-label="Preview steps"[^>]*>[\s\S]*?<\/ol>/u)?.[0];
@@ -665,7 +696,7 @@ it("RV32: Accept and Try show the running Preview part's phases, current step, e
     ).toBe(current - 1);
     expect(markup, id).toContain(`Step ${current} of ${total}`);
     expect(markup, id).toMatch(/data-clock=""[^>]*>1m 00s<\/span>/u);
-    expect(markup, id).toContain(stopPreviewSentence(keptVersion));
+    expect(markup, id).toContain(changePressWords("stop").sentence);
   }
 });
 

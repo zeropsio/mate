@@ -176,6 +176,23 @@ it("ZV461: A dev address with a known nonserving or absent listener is empty.", 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (servers === undefined) return "unknown"; → if (servers === undefined) return "empty";
 it("ZV462: A dev address is unknown while its listener or serving status is unreported.", () => {
   expect(answersOf(classic, emptyInput)).toBe("unknown");
+  const input = copiesInput({ devServices: [classicCopy] });
+  const mate = input.mates[0]!;
+  if (mate.copies?.state !== "known") throw new Error("Missing recorded copy");
+  expect(
+    answersOf(classic, {
+      ...input,
+      mates: [
+        {
+          ...mate,
+          copies: {
+            ...mate.copies,
+            freshness: { kind: "stale", reason: { kind: "invalidated" }, sinceMs: 1 },
+          },
+        },
+      ],
+    }),
+  ).toBe("unknown");
   expect(
     answersOf(classic, copiesInput({ devServices: [{ ...classicCopy, devServers: undefined }] })),
   ).toBe("unknown");
@@ -234,7 +251,6 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
     const addresses = appAddresses({ ...input, mates });
     expect(addresses.map(({ host, answers }) => ({ host, answers }))).toEqual([
       { host: custom.host, answers: "serves" },
-      { host: otherClassicRoute!.host, answers: "empty" },
     ]);
     expect(reviewAddresses(addresses, change, { draft: true }).draft?.url).toBe(custom.url);
     const page = `${custom.url}/guestbook`;
@@ -250,8 +266,8 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
   }
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | status === "stopped" || status === "crashed" → status === "starting" || status === "stopped" || status === "crashed"
-it("ZV471: A held Draft's published address remains offered while its dev server is still reported as starting.", () => {
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (place === "draft" && !offered({ place, answers })) return; → if (place === "draft" && answers === "empty") return;
+it("ZV471: A held Draft's published address stays out of the list until its dev server serves.", () => {
   const { value: lease } = draft10Read;
   const { repo } = sitesDraftLiterals;
   const change = {
@@ -287,10 +303,8 @@ it("ZV471: A held Draft's published address remains offered while its dev server
     return { ...mate, sites };
   });
   const addresses = appAddresses({ ...input, mates });
-  expect(reviewAddresses(addresses, change, { draft: true }).draft).toMatchObject({
-    url,
-    answers: "unknown",
-  });
+  expect(addresses).toEqual([]);
+  expect(reviewAddresses(addresses, change, { draft: true }).draft).toBeUndefined();
   expect(
     draftAddress({
       url,
@@ -299,7 +313,7 @@ it("ZV471: A held Draft's published address remains offered while its dev server
       handovers: new Map([[host, [{ change, at: Date.parse(lease.devServersReadAt!) }]]]),
       changes: [change],
     }),
-  ).toMatchObject({ kind: "live", href: url });
+  ).toMatchObject({ kind: "unavailable" });
 });
 
 const birth = { role: "preview", standing: { kind: "birth" } } as const;

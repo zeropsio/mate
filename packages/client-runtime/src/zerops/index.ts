@@ -164,7 +164,6 @@ export {
   type VaultServiceKind,
 } from "./serviceTypeWords.ts";
 export {
-  ASK_TO_MERGE,
   changeLineTone,
   changeNextWords,
   readerMoveWords,
@@ -436,7 +435,7 @@ export {
   type MateAddressSite,
   type VersionsFrom,
 } from "./appAddresses.ts";
-export { crewCopyAddress } from "./addressCopies.ts";
+export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { runVersionSite, versionRunLabel, type RunVersionLabel } from "./addressRunning.ts";
 export { addressOpenTarget } from "./addressOpen.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
@@ -483,17 +482,21 @@ export {
   type FlowVerb,
 } from "./projectFlow.ts";
 export {
-  askMateLabel,
-  askToMergeWords,
   actOnBasePress,
   baseRepairWords,
   changeReviewActions,
   changeReviewReceipt,
-  rebuildPreviewWords,
   reviewChangeVersion,
-  stopPreviewSentence,
   type ReviewAction,
 } from "./changeAct.ts";
+export {
+  applicationLadder,
+  ASK_TO_MERGE,
+  changePressWords,
+  changeUsesGithub,
+  PREVIEW_BUILD_MAY_FINISH,
+  type ApplicationLadder,
+} from "./applicationLadder.ts";
 export { mateDot, mateLineWords, mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";
 export {
   baseNote,

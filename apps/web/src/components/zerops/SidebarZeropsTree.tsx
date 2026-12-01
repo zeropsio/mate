@@ -2,6 +2,7 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
+import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import { useOrgOffers } from "../../zerops/useHqOffers";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { useAddMateDoor, type AddMateDoor } from "../../zerops/addMateDoor";
@@ -434,6 +435,7 @@ function groupFlowReadsOf(flow: SidebarProjectFlow): GroupFlowReads {
   return {
     mateTier: flow.mateTier,
     environments: [...flow.environments.values()],
+    ladder: flow.ladder,
     pullRequests: flow.pullRequests,
     merged: flow.merged ?? [],
     outside: flow.outside,
@@ -464,6 +466,7 @@ export interface SidebarProjectFlow {
   readonly repos?: ReadonlyArray<import("@t3tools/shared/hqChanges").RepoListEntry> | undefined;
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   readonly environments: ReadonlyMap<string, EnvironmentRow>;
+  readonly ladder?: GroupFlowReads["ladder"];
   readonly stageEnvironments?: ReadonlyArray<Pick<CanonicalHqEnvironment, "id" | "jobs">>;
   readonly releaseOffered: boolean;
   /**
@@ -3772,7 +3775,9 @@ function useMateRowState<T extends RosterCandidate>({
   });
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
-  const automated = mateAutomation(candidate.project.hq?.mate, automatedKey, inReview);
+  const hq = candidate.project.hq;
+  const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
+  const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
   // The one line under the name (round 5, `mateRowSecond`).
   const second = mateRowSecond({
     view,

@@ -9,10 +9,12 @@ import type { HqAppTask, HqTaskLimitsView } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 
 import {
-  TASK_STATUS_WORDS,
+  linkedTaskStanding,
   recordStatus,
   releasedStatus,
+  taskStatusWords,
   workedWords,
+  type OpenTaskChange,
   type TaskStatus,
 } from "../../zerops/taskStatus";
 import type { ReleaseStandingOf } from "../../zerops/useReleaseStanding";
@@ -65,6 +67,7 @@ export function usageMateTasks(input: {
   /** The report's period; `since` null: from the start. */
   readonly since: string | null;
   readonly until: string;
+  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
   /** Where a merged task's change stands in production, as the Board says it; merged where not said. */
   readonly released?: ReleaseStandingOf;
 }): ReadonlyArray<UsageTaskRow> {
@@ -82,15 +85,20 @@ export function usageMateTasks(input: {
       return started < until && ended >= since ? [{ task, started }] : [];
     })
     .toSorted((left, right) => right.started - left.started)
-    .map(({ task }) => ({
-      id: task.id,
-      title: task.title,
-      target: usageTaskTarget(task.link),
-      status: statusOf(task),
-      state: TASK_STATUS_WORDS[statusOf(task)],
-      cost: task.spentUsd === null ? null : formatUsd(task.spentUsd),
-      worked: task.workedMs === null ? null : workedWords(task.workedMs),
-    }));
+    .map(({ task }) => {
+      const status = statusOf(task);
+      const standing =
+        status === "review" ? linkedTaskStanding(task.change, input.openChanges) : undefined;
+      return {
+        id: task.id,
+        title: task.title,
+        target: usageTaskTarget(task.link),
+        status,
+        state: taskStatusWords(status, standing),
+        cost: task.spentUsd === null ? null : formatUsd(task.spentUsd),
+        worked: task.workedMs === null ? null : workedWords(task.workedMs),
+      };
+    });
 }
 
 /** How many ended tasks of an application HQ lists, newest first (`ENDED_SHOWN` in HQ's board). */

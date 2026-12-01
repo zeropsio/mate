@@ -20,12 +20,9 @@ export function firstAddress(
   if (from.kind === "panel") return addressAt(offeredAddresses, from.host);
 
   if (from.kind === "conversation") {
-    const { draftHost, workspaceHost, mateProjectId } = from;
+    const { draftHost, mateProjectId } = from;
     const draft = draftHost === undefined ? undefined : addressAt(offeredAddresses, draftHost);
     if (draft?.kind === "draft") return draft;
-    const workspace =
-      workspaceHost === undefined ? undefined : addressAt(offeredAddresses, workspaceHost);
-    if (workspace?.kind === "workspace") return workspace;
     const preview = offeredAddresses.find(
       (address) => address.kind === "preview" && address.mate?.projectId === mateProjectId,
     );

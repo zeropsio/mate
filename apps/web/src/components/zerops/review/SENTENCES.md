@@ -1,4 +1,4 @@
-next: RV36
+next: RV37
 
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
@@ -18,10 +18,11 @@ next: RV36
 - RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
 - RV27 — Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live
-- RV29 — Review tells where each acceptance sends the offered revision before GitHub has a pull request
+- RV29 — Review describes HQ T4 and T7 with the GitHub destination before there is a pull request
 - RV30 — Review names the recipient of each merge ask, including when another person has already been asked
-- RV31 — Review credits a person's setting to that person and attributes only an automated Mate's acceptance to a rule
-- RV32 — Accept and Try show the running Preview part's phases, current step, elapsed time and what Stop keeps; breaks: a person cannot tell how far a running build has got or what Stop will keep
+- RV31 — Review credits a rule acceptance to the rule for every reader; breaks: a rule acceptance is attributed to the current author or loses its rule label
+- RV32 — Accept and Try show Preview build progress and describe HQ T8 on Stop; breaks: a person cannot tell how far a running build has got or what Stop will do
 - RV33 — A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed
 - RV34 — Try is offered only for an older main or a failed try and only when HQ offers it for the shown version; breaks: an unnecessary build can block Merge or a person cannot retry a failed build
 - RV35 — A first-version review offers to open the running Preview that holds its work.
+- RV36 — Merge describes HQ T9 and T10 including the rollout only when a Stage follows main

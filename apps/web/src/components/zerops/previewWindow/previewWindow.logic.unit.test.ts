@@ -79,13 +79,11 @@ it("PW8: The Versions link carries the conversation it was opened from to the pr
     from: "conversation",
     mateProjectId: "sprig-wren",
     conversationId: "chat-1",
-    worksInWorkspace: true,
   });
   expect(previewAddressSearch(selection.search)).toEqual({
     from: "conversation",
     mateProjectId: "sprig-wren",
     conversationId: "chat-1",
-    worksInWorkspace: true,
   });
   expect(previewAddressSearch({ from: "conversation", mateProjectId: ["sprig-wren"] })).toEqual({
     from: "application",

@@ -20,7 +20,7 @@ function address(host: string, place: AddressPlace, answers: Answers = "serves")
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | if (from.kind === "panel") return addressAt(offeredAddresses, from.host); → if (from.kind === "panel") return offeredAddresses[0];
 it("ZV449: Opening Versions from the side panel opens only the offered address shown there.", () => {
   const production = address("sprig.example", "production");
-  const panel = address("dev.sprig.example", "draft", "unknown");
+  const panel = address("dev.sprig.example", "draft");
   const empty = address("empty.sprig.example", "preview", "empty");
   const list = [production, panel, empty];
   expect(firstAddress(list, { kind: "panel", host: panel.host })?.host).toBe(panel.host);
@@ -29,7 +29,7 @@ it("ZV449: Opening Versions from the side panel opens only the offered address s
 });
 
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | (address) => address.kind === "preview" && address.mate?.projectId === mateProjectId, → (address) => address.kind === "preview",
-it("ZV450: Opening Versions in a conversation prefers its Draft, its working copy, then its Mate's Preview before the application default.", () => {
+it("ZV450: Opening Versions in a conversation prefers its Draft, then its Mate's Preview before the application default.", () => {
   const mate = { projectId: "sprig-mate", name: "Sprig" };
   const production = address("sprig.example", "production");
   const otherPreview = {
@@ -39,29 +39,22 @@ it("ZV450: Opening Versions in a conversation prefers its Draft, its working cop
   const preview = { ...address("preview.sprig.example", "preview"), mate };
   const otherDraft = { ...address("other-draft.sprig.example", "draft"), mate };
   const draft = { ...address("draft.sprig.example", "draft"), mate };
-  const workspace = { ...address("dev.sprig.example", "draft"), kind: "workspace", mate } as const;
   const conversation = { kind: "conversation", mateProjectId: mate.projectId } as const;
-  const work = { ...conversation, draftHost: draft.host, workspaceHost: workspace.host };
+  const work = { ...conversation, draftHost: draft.host };
   const shared = [production, otherPreview];
 
-  expect(firstAddress([...shared, preview, otherDraft, draft, workspace], work)?.host).toBe(
-    draft.host,
-  );
+  expect(firstAddress([...shared, preview, otherDraft, draft], work)?.host).toBe(draft.host);
   expect(
-    firstAddress([...shared, preview, otherDraft, { ...draft, answers: "empty" }, workspace], work)
-      ?.host,
-  ).toBe(workspace.host);
+    firstAddress([...shared, preview, otherDraft, { ...draft, answers: "empty" }], work)?.host,
+  ).toBe(preview.host);
   expect(
-    firstAddress([...shared, preview, otherDraft, workspace], {
+    firstAddress([...shared, preview, otherDraft], {
       ...conversation,
-      draftHost: workspace.host,
+      draftHost: otherPreview.host,
     })?.host,
   ).toBe(preview.host);
   expect(
-    firstAddress(
-      [...shared, { ...preview, answers: "stopped" }, otherDraft, workspace],
-      conversation,
-    )?.host,
+    firstAddress([...shared, { ...preview, answers: "stopped" }, otherDraft], conversation)?.host,
   ).toBe(production.host);
 });
 

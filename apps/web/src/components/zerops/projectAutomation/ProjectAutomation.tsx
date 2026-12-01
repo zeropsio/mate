@@ -38,6 +38,7 @@ import {
   useOrgTaskSource,
 } from "~/zerops/useTaskSourceSettings";
 import { useReleaseStanding, useStageStanding } from "~/zerops/useReleaseStanding";
+import { useMateTaskChangeStanding, useOpenTaskChanges } from "~/zerops/useTaskChangeStanding";
 import {
   useBoardOffers,
   useMateFaces,
@@ -375,6 +376,7 @@ function useTaskBoard(
   const takenConversations = useAtomValue(takenConversationsAtom);
   const [asking, setAsking] = useState<string | null>(null);
   const setting = tasks.read.setting;
+  const openChanges = useOpenTaskChanges(groupId);
   const held = setting.state === "known" ? setting.held : null;
   // The Board's first paint waits until HQ said where each merged task's change stands, so no row
   // moves lanes as that lands; a task that merges later stands merged until HQ answers for it.
@@ -390,6 +392,7 @@ function useTaskBoard(
       appId: groupId,
       inLine: pool.length > 0,
       live,
+      openChanges,
       changeLabels,
       released,
       onStage,
@@ -416,6 +419,7 @@ function useTaskBoard(
     nowMs,
     groupId,
     live,
+    openChanges,
     changeLabels,
     released,
     onStage,
@@ -710,7 +714,18 @@ function PoolFace({
   readonly onOpen: (projectId: string) => void;
 }) {
   const activity = useAtomValue(mateActivityAtom(mate.projectId));
-  return <PoolFaceView mate={mate} onOpen={onOpen} working={activity?.kind === "working"} />;
+  const placement = useAtomValue(hqPlacementsAtom, (placements) => placements?.get(mate.projectId));
+  const linkedStanding = useMateTaskChangeStanding(placement?.appId ?? null, placement?.mate?.task);
+  const { task } = mate.automation;
+  const automation =
+    task === null ? mate.automation : { ...mate.automation, task: { ...task, linkedStanding } };
+  return (
+    <PoolFaceView
+      mate={{ ...mate, automation }}
+      onOpen={onOpen}
+      working={activity?.kind === "working"}
+    />
+  );
 }
 
 /** Its face opens it; its name and what it is on are its tooltip. */

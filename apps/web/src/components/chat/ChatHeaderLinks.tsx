@@ -16,7 +16,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, GlobeIcon, LayoutDashboardIcon } from "lucide-react";
 import { cloneElement, type ReactNode } from "react";
 
-import { useThreadShell } from "~/state/entities";
 import type { MateProjectPage } from "~/zerops/mateIdentities";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import type { ProjectSitesInput } from "../zerops/SidebarProjectSites";
@@ -104,7 +103,6 @@ export function ChatHeaderLinks({
   const navigate = useNavigate();
   const threadRef = scopeThreadRef(environmentId, threadId);
   const versionsMateId = useKnownMate(environmentId)?.projectId;
-  const versionsThread = useThreadShell(page?.kind === "page" ? threadRef : null);
   const sitesControl =
     page?.kind === "page" ? (
       sites === undefined ? null : (
@@ -139,11 +137,6 @@ export function ChatHeaderLinks({
                 : {
                     mateProjectId: versionsMateId,
                     conversationId: threadId,
-                    ...(versionsThread !== null &&
-                    versionsThread.lease == null &&
-                    versionsThread.worktreePath === null
-                      ? { worksInWorkspace: true }
-                      : {}),
                   }
             }
             groupId={page.groupId}

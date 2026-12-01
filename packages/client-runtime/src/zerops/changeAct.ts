@@ -11,26 +11,6 @@ import type { ChangeReviewLook } from "./draftLook.ts";
 import type { OperationProgress } from "./operationProgress.ts";
 import type { ChangeBasePress, ChangeBaseRepair } from "./standingTable.ts";
 
-export const askMateLabel = (mateName: string) => `Ask ${mateName} to merge main into it` as const;
-
-export const rebuildPreviewWords = {
-  label: "Try on today's main",
-  sentence: "Builds this version again on today's main. Merge does not need it.",
-} as const;
-
-export function stopPreviewSentence(version: number | undefined): string {
-  return version === undefined
-    ? "Stops putting it on the Preview. The draft stays."
-    : `Stops putting it on the Preview. The Preview keeps version ${version}.`;
-}
-
-export function askToMergeWords<Name extends string>(name: Name) {
-  return {
-    label: `Ask ${name} to merge` as const,
-    consequence: `Puts it in ${name}'s For you.`,
-  };
-}
-
 /** Stop names the accepted version for a Rebuild and the described revision for other builds. */
 export function stopPreviewBuildPin(
   build: HqChange["previewBuild"],

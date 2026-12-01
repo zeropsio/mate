@@ -7,9 +7,48 @@ import {
   standingLiterals as S,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { runVersionLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import type { ChangeLink } from "@t3tools/shared/hqChanges";
+import { HqChange, type ChangeLink } from "@t3tools/shared/hqChanges";
+import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 import { changeSheetVerdict, reviewRunTarget } from "./review/ZeropsChangeReview.logic";
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | changePastActor(version?.acceptedBy, reader) → changePastActor(authorId ?? undefined, reader)
+it("MN338: The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor", () => {
+  const { accepted } = changeNoticeLiterals;
+  const version = accepted.acceptedVersion;
+  const read = Schema.decodeSync(HqChange);
+  const names: Readonly<Record<string, string>> = { lee: "Lee", dana: "Dana" };
+  const verdict = (
+    authorUserId: string | null,
+    viewerId: string,
+    acceptedVersion: NonNullable<HqChange["acceptedVersion"]>,
+  ) => {
+    const change = read({
+      ...accepted,
+      ...(viewerId === "lee" ? S.mergeableAutomatedMate : S.mergeableReader),
+      authorUserId,
+      acceptedVersion,
+    });
+    return changeSheetVerdict(
+      change,
+      changeReviewLook(change, undefined, authorUserId === viewerId),
+      {
+        canViewBase: true,
+        conflictCount: 0,
+        mateName: "Wren",
+        nameOf: (id) => names[id],
+        now: Date.parse("2026-01-15T08:30:00Z"),
+        parts: [],
+        viewerId,
+      },
+    );
+  };
+  const acceptedByLee = { ...version, acceptedBy: "lee" };
+  expect(verdict(null, "lee", acceptedByLee).body).toContain("You accepted this version");
+  expect(verdict(null, "sam", acceptedByLee).body).toContain("Lee accepted this version");
+  expect(verdict("dana", "dana", acceptedByLee).body).toContain("Lee accepted this version");
+  expect(verdict("dana", "dana", version).body).not.toContain("accepted this version");
+});
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | repo: change.repo, → repo: change.title,
 it("MN248: The version check and run address the selected change's repository and its accepted tree", () => {

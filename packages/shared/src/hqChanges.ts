@@ -208,6 +208,8 @@ export const HqVersionSummary = Schema.Struct({
   acceptedAt: Instant,
   /** True when the rule accepted this version. HQ omits it for a person's Accept. */
   byRule: Schema.optionalKey(Schema.Boolean),
+  /** The Zerops user who accepted this version, when HQ recorded a person's Accept. */
+  acceptedBy: Schema.optionalKey(Schema.String),
 });
 
 const HqAcceptedVersion = Schema.Struct({
@@ -261,6 +263,8 @@ const HqPreviewBuild = Schema.Struct({
   alreadyBuilt: Schema.optionalKey(Schema.Literal(true)),
   version: Schema.optionalKey(HqAcceptedVersionNumber),
   state: HqPreviewBuildState,
+  /** The Zerops user who stopped this build, when recorded. */
+  stoppedBy: Schema.optionalKey(Schema.String),
   wait: Schema.optionalKey(BuildWait),
   reason: Schema.optionalKey(Schema.String),
   retryAt: Schema.optionalKey(Instant),

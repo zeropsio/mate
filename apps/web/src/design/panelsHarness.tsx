@@ -428,7 +428,7 @@ interface Scenario {
   readonly homeNeedsYou?: boolean;
   /** Dana's changes the project lists beyond its repositories' rows: beads on the line alone. */
   readonly lineChanges?: ReadonlyArray<CardChange>;
-  /** Dana's changes in review wait on the viewer. */
+  /** Dana's open changes wait on the viewer. */
   readonly waits?: boolean;
   /** The project's production is deployed outside Mate. */
   readonly productionOutside?: boolean;

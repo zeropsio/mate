@@ -6,7 +6,13 @@
  * when it ended (`endedWords`).
  */
 import type { ReleaseStanding } from "@t3tools/client-runtime/zerops";
+import {
+  TASK_CHANGE_WORDS,
+  taskChangeStanding,
+  type TaskChangeStanding,
+} from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 export type TaskStatus =
   | "held"
@@ -30,7 +36,7 @@ export type TaskStatus =
  * Each status in a word or two, as every surface says it beside its dot: the Board's lane words
  * where a lane holds it, so a task a person took says In progress wherever it is drawn.
  */
-export const TASK_STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
+export const TASK_STATUS_WORDS: Readonly<Record<Exclude<TaskStatus, "review">, string>> = {
   held: "Waits for other tasks",
   queued: "Queued",
   taken: "In progress",
@@ -38,7 +44,6 @@ export const TASK_STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   working: "Working",
   waiting: "Waiting for you",
   stopping: "Stopping",
-  review: "In review",
   merged: "Merged",
   unreleased: "On main",
   live: "Live",
@@ -48,6 +53,26 @@ export const TASK_STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   failed: "Failed",
   stopped: "Stopped",
 };
+
+export type OpenTaskChange = Pick<
+  HqNavigationChange,
+  "repo" | "number" | "standing" | "acceptedVersion"
+>;
+
+export function linkedTaskStanding(
+  link: HqAppTask["change"] | undefined,
+  changes: ReadonlyArray<OpenTaskChange> | undefined,
+): TaskChangeStanding | undefined {
+  if (link == null) return undefined;
+  return taskChangeStanding(
+    changes?.find((change) => change.repo === link.repo && change.number === link.number),
+  );
+}
+
+export function taskStatusWords(status: TaskStatus, standing?: TaskChangeStanding): string {
+  if (status !== "review") return TASK_STATUS_WORDS[status];
+  return standing === undefined ? TASK_STATUS_WORDS.taken : TASK_CHANGE_WORDS[standing];
+}
 
 /** What a status's dot means: its Mate at work, a person needed, a change to look at, a failure, or quiet. */
 export type TaskTone = "working" | "needs" | "review" | "finished" | "failed" | "quiet";

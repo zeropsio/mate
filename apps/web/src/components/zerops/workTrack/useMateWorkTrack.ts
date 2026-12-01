@@ -11,7 +11,7 @@ import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
 import { mateLineInput } from "../matePanels.logic";
 import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
-import { lineStage, projectLine } from "../system/projectLine.logic";
+import { projectLine } from "../system/projectLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import type { MateWorkTrack } from "./WorkTrack";
@@ -51,21 +51,19 @@ export function useMateWorkTrack(
       mate: { projectId, tint },
       waits,
     });
-    const stage = lineStage(line);
-    const environment = flow.stageEnvironments.find(
-      ({ target }) => target.kind === "zerops" && target.projectId === stage.stop?.id,
-    );
+    const mainStage = flow.ladder.mainStages.find((stage) => stage.target?.kind === "zerops");
+    const deploys = flow.stageEnvironments.find(({ id }) => id === mainStage?.id);
     return {
       line: projectLine(line),
       project: {
         mine: projectId,
-        stage: stage.line,
-        stageDeploys:
-          environment === undefined
+        stage:
+          mainStage === undefined
             ? undefined
             : {
-                merged: flow.merged,
-                jobs: environment.jobs,
+                place: places.find((place) => place.projectId === mainStage.id),
+                deploys:
+                  deploys === undefined ? undefined : { merged: flow.merged, jobs: deploys.jobs },
               },
         production:
           groupFlow.production.kind === "absent"

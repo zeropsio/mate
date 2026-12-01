@@ -307,7 +307,6 @@ function ResultBox({
           {pin === undefined || changeTarget === undefined ? null : (
             <StopPreviewBuildPress
               key={pin.buildId}
-              pin={pin}
               send={
                 stop === undefined
                   ? undefined

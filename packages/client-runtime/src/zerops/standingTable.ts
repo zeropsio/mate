@@ -168,6 +168,33 @@ function itemNote(item: ItemStanding | null, acceptedVersion: StandingAnswer["ac
 }
 
 export const MERGED_AUTOMATICALLY = "Merged automatically";
+
+export const TASK_CHANGE_WORDS = {
+  draft: "Draft",
+  accepted: "Ready to merge",
+} as const;
+
+export type TaskChangeStanding = keyof typeof TASK_CHANGE_WORDS;
+
+function hasAcceptedVersion(value: Pick<StandingAnswer, "standing" | "acceptedVersion">) {
+  const { standing } = value;
+  return (
+    value.acceptedVersion !== undefined ||
+    (standing !== undefined && "change" in standing && standing.change !== null)
+  );
+}
+
+/** What a task can say from its open change's standing. */
+export function taskChangeStanding(
+  value: Pick<StandingAnswer, "standing" | "acceptedVersion"> | undefined,
+): TaskChangeStanding | undefined {
+  if (value === undefined) return undefined;
+  if (hasAcceptedVersion(value)) return "accepted";
+  const { standing } = value;
+  if (standing !== undefined && "draft" in standing && standing.draft !== null) return "draft";
+  return undefined;
+}
+
 export const ACCEPTANCE_MODE_WORDS = {
   "accepted-by-your-setting": "Accepted by your setting",
   "accepted-by-rule": "Accepted by rule",
@@ -339,8 +366,7 @@ export function standingRow(
   const { standing, may, asks, previewBuild, task } = value;
   if (standing === undefined || may === undefined || asks === undefined) return undefined;
   const draft = "draft" in standing && standing.draft !== null;
-  const accepted =
-    value.acceptedVersion !== undefined || ("change" in standing && standing.change !== null);
+  const accepted = hasAcceptedVersion(value);
   const item = "draft" in standing ? (standing.draft ?? standing.change) : standing;
   // Closed before it was ever accepted: dropped, whether its Mate or a person dropped it.
   const droppedDraft = item === null && value.state === "closed" && !accepted;

@@ -31,19 +31,19 @@ import { NOW, minutesAgo } from "./time.fixtures";
 import "../index.css";
 
 const host = "webdev-1a2b-3000.prg1.zerops.app";
-const workspace: AppAddress = {
+const draft: AppAddress = {
   key: host,
   host,
   url: `https://${host}`,
-  kind: "workspace",
+  kind: "draft",
   place: "draft",
   answers: "serves",
   tab: "Draft · Mika",
-  line: ["Draft", "Mika's working copy"],
+  line: ["Draft", "Add a guestbook"],
   versionKey: undefined,
 };
 const emptyPreview: AppAddress = {
-  ...workspace,
+  ...draft,
   kind: "preview",
   place: "preview",
   answers: "empty",
@@ -128,7 +128,7 @@ function AddressAnswer({ state }: { state: string }) {
   const empty = state === "empty-preview";
   const initial = state === "default";
   const addresses = initial
-    ? [workspace]
+    ? [draft]
     : empty
       ? [emptyPreview]
       : live && loaded
@@ -145,7 +145,7 @@ function AddressAnswer({ state }: { state: string }) {
   const panels = useRightPanelStore((store) => store.byThreadKey[threadKey]);
   const active = panels?.surfaces.find((surface) => surface.id === panels.activeSurfaceId);
   const site = active?.kind === "browser" && "url" in active ? active.url : undefined;
-  const url = empty ? workspace.url : live || freed ? draftAddressUrl : `https://${host}/app`;
+  const url = empty ? draft.url : live || freed ? draftAddressUrl : `https://${host}/app`;
   return (
     <ServiceBrowserScope
       threadRef={threadRef}

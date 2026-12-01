@@ -119,6 +119,7 @@ const ONE_CONVERSATION: ReadonlyArray<{
     text: "Receipts still show the old warehouse address.",
     session: {
       status: "review",
+      linkedStanding: "accepted",
       taskId: "task-11",
       stoppable: false,
       workedMs: 540_000,
@@ -248,6 +249,7 @@ const RAYA_CHANGES = standingFixture({
 
 const UP_FOR_REVIEW: TaskSession = {
   status: "review",
+  linkedStanding: "accepted",
   taskId: "task-8",
   stoppable: false,
   workedMs: 420_000,
@@ -256,14 +258,14 @@ const UP_FOR_REVIEW: TaskSession = {
   pullRequest: null,
 };
 
-/** Raya's task in review: its change is the app bar Review's first. */
+/** Raya's task ready to merge: its change is the app bar Review's first. */
 const FOOTER_ISSUE: MateTaskSource = {
   ...TEA_ISSUE,
   number: 8,
   title: "Add a Back to top link in the footer",
 };
 
-/** A task put on the Board that Raya finished: done, with its change waiting in Review. */
+/** A task put on the Board that Raya finished, with its change still open. */
 const BANNER_TASK: MateTaskSource = {
   kind: "board",
   putBy: "u-dana",

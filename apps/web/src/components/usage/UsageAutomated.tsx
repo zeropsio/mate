@@ -7,7 +7,9 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
+import type { OpenTaskChange } from "../../zerops/taskStatus";
 import { useReleaseStanding, type ReleaseStandingOf } from "../../zerops/useReleaseStanding";
+import { useOpenTaskChanges } from "../../zerops/useTaskChangeStanding";
 import { useAppTaskSource, useOrgTaskSource } from "../../zerops/useTaskSourceSettings";
 import { InlineButton } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
@@ -94,10 +96,12 @@ export function UsageMateTaskRows({
 }) {
   const { read, again } = useAppTaskSource("hqAppTasks", appId);
   const released = useReleaseStanding(appId);
+  const openChanges = useOpenTaskChanges(appId);
   return (
     <UsageMateTaskRowsView
       again={again}
       released={released}
+      openChanges={openChanges}
       mateProjectId={mateProjectId}
       nested={nested}
       setting={read.setting}
@@ -112,6 +116,7 @@ export function UsageMateTaskRowsView({
   setting,
   again,
   released,
+  openChanges,
   mateProjectId,
   nested,
   since,
@@ -121,6 +126,7 @@ export function UsageMateTaskRowsView({
   readonly again: () => void;
   /** Where a merged task's change stands in production (`useReleaseStanding`); none: merged. */
   readonly released?: ReleaseStandingOf;
+  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
   readonly mateProjectId: string;
   readonly nested: boolean;
   readonly since: string | null;
@@ -157,6 +163,7 @@ export function UsageMateTaskRowsView({
     mateProjectId,
     since,
     until,
+    openChanges,
     ...(released === undefined ? {} : { released }),
   });
   // HQ lists only an application's newest ended tasks: never "none" where the period is older.

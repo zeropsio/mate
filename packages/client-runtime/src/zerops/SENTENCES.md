@@ -1,8 +1,11 @@
-next: ZV485
+next: ZV488
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
-- ZV417 — A Rebuild has the same press name and consequence wherever a reader is offered it
+- ZV417 — Try on today's main describes HQ T18 and T9 holding Merge until the build passes
+- ZV485 — Accept and merge and both automatic merging modes describe HQ T4, T7, T9 and T10 with the applicable Stage rollout
+- ZV486 — Stop describes HQ T8 without promising to recall a build already started
+- ZV487 — HQ change and release press consequences have one client owner
 - ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
@@ -36,7 +39,7 @@ next: ZV485
 - ZV29 — A project's Mates are its listed Mates in the listing's order, then those still coming up that the listing does not hold yet, each once; its stage and production are not Mates
 - ZV406 — Stage names the merge it is serving even after a newer merge
 - ZV407 — A leased Draft address names only the change on its checked-out branch
-- ZV430 — Address lists group a working copy and its Draft under Draft, and a Mate's Preview apart from Stage.
+- ZV430 — Address lists group a serving crew copy and its Draft under Draft, and a Mate's Preview apart from Stage.
 - ZV431 — The address lists show a read-pending address and leave out every empty or stopped place.
 - ZV41 — A web link resolves to the listed application address with its host, whatever its path, port or scheme
 - ZV42 — A link with credentials, outside HTTP or to an unlisted host resolves to no application address
@@ -179,7 +182,7 @@ next: ZV485
 - ZV242 — A Preview points to the recorded version of this change on its recorded part; breaks: the review opens another change's Preview or labels unaccepted work as a version.
 - ZV243 — Your app shows the Accepted version HQ reports on that Preview part, with details for that exact version when held; breaks: a partial deploy labels a part with a newer version it never ran.
 - ZV244 — A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed
-- ZV245 — A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft
+- ZV245 — A Draft names the person HQ offers Accept to and the person HQ records for a Stop; breaks: a reader is credited with another person's Stop or an unrecorded Stop
 - ZV246 — A later completed open or describe settles a draft refusal in the same turn when the refusal's service or branch identifies the reply's repository. A refusal for another or an ambiguous repository stays visible.
 - ZV248 — Preview build steps follow HQ's part order and the build, deploy, health order within each part; breaks: a part's deploy step is drawn before its build
 - ZV249 — A Preview build marks its first failed step and shows no later step as done; breaks: a step after the failed one shows as done
@@ -353,7 +356,7 @@ next: ZV485
 - ZV435 — Starting, failed and stopped version runs offer no address even if the run has allocated a host.
 - ZV436 — A running version offers each public web host once and keeps its published address.
 - ZV437 — A running host stays open while HQ reads the accepted version and only the matching built tree supplies its name.
-- ZV438 — An unattached inventory address names its own branch and only a current report says it serves. A retained line would claim its server is still running.
+- ZV438 — Retained unattached work stays in the work pill while the address list requires an open serving Draft.
 - ZV439 — A running crewmate address names its attached Draft and uses its own service's crew port. Matching another service's port opens the wrong app.
 - ZV440 — A stopped crew app can be started but its recorded address cannot be opened. Offering a known empty crew port opens a blank app.
 - ZV441 — A crewmate can open the shared dev route once its own copy is confirmed there. Trusting only the claim can open someone else's work.
@@ -365,12 +368,10 @@ next: ZV485
 - ZV447 — A Stage with an active commit and no matching merge says main even without a public address
 - ZV448 — Production outside Mate keeps its line with or without a declared address
 - ZV449 — Opening Versions from the side panel opens only the offered address shown there.
-- ZV450 — Opening Versions in a conversation prefers its Draft, its working copy, then its Mate's Preview before the application default.
+- ZV450 — Opening Versions in a conversation prefers its Draft, then its Mate's Preview before the application default.
 - ZV451 — Opening Versions for an application prefers offered Stage, then Production, then the first offered address in bar order.
 - ZV452 — Opening Versions selects no address when nothing is offered.
 - ZV453 — A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.
-- ZV454 — A classic dev address without an open Draft offers the Mate's working copy with its reported checkout branch.
-- ZV455 — The Mate's working copy is still an address when no checkout branch has been reported.
 - ZV456 — A deployed Preview, Stage or Production runtime serves when it is active.
 - ZV457 — A Preview, Stage or Production runtime waiting for its first deploy is empty.
 - ZV458 — An active runtime without a deployed version is empty.
@@ -386,7 +387,7 @@ next: ZV485
 - ZV468 — The arrow opens the address directly in a new tab, including from a conversation.
 - ZV469 — An absent or unsupported URL offers no address destination.
 - ZV470 — A Draft route to a running classic dev port is offered even without the same published host.
-- ZV471 — A held Draft's published address remains offered while its dev server is still reported as starting.
+- ZV471 — A held Draft's published address stays out of the list until its dev server serves.
 - ZV476 — An accepting Draft's Preview status carries the reported step, its phase count and the Stop pin
 - ZV477 — A Preview status omits reported part names with one part or several
 - ZV478 — Offline, a held Preview stage and an unavailable stage retain their different wait reasons

@@ -12,7 +12,7 @@ import {
 
 const acceptance = { key: "app:web#1:accepted:1", phraseKey: "accepted" } as const;
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts | version: version.number }; → version: 1 };
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | phraseKey: "version-accepted", version: version.number → phraseKey: "version-accepted", version: 1
 it("ZV383: A later Acceptance names its version number once, also after a Rebuild of that version stops", () => {
   const before = N.laterVersion;
   const after = {
@@ -149,7 +149,7 @@ it("ZV285: Personal automatic Accept names the setting for its author and rule a
       [N.mergedByRule, [rule, merged]],
       [
         N.laterVersionMergedByRule,
-        [acceptance, { key: "app:web#1:accepted:2", phraseKey: laterPhrase }, merged],
+        [acceptance, { key: "app:web#1:accepted:2", phraseKey: laterPhrase, version: 2 }, merged],
       ],
       [N.accepted, [acceptance]],
     ] as const) {

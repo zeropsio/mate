@@ -36,6 +36,7 @@ import { RECIPE_PROPOSAL_TITLE, RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
+import { changePressWords } from "./applicationLadder.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
 import { standingRow } from "./standingTable.ts";
 
@@ -793,7 +794,7 @@ export function flowVerbKey(verb: FlowVerb): string {
 export function flowVerbLabel(kind: FlowVerb["kind"], running: boolean): string {
   switch (kind) {
     case "release":
-      return running ? "Releasing…" : "Release";
+      return running ? "Releasing…" : changePressWords("release").label;
     case "roll-back":
       return running ? "Rolling back…" : "Roll back to this";
     case "redeploy":

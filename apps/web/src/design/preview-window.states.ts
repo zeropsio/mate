@@ -13,7 +13,6 @@ export default {
       label: "Preview before Accept and after a failed build",
       shows: "target",
     },
-    { id: "working-copy", label: "Working copy with an empty Preview", shows: "target" },
     { id: "empty-preview", label: "A link to an empty Preview", shows: "closed-address" },
     { id: "unknown-host", label: "Unknown address", shows: "unknown-host" },
     { id: "reading", label: "Addresses arriving", shows: "reading" },

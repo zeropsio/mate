@@ -6,8 +6,8 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { mateWorkLine, offered, type AppAddress } from "@t3tools/client-runtime/zerops";
-import { ArrowUpRightIcon, RocketIcon, UsersIcon } from "lucide-react";
+import { mateWorkLine } from "@t3tools/client-runtime/zerops";
+import { RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -25,7 +25,7 @@ import { usePutLiveStanding } from "~/zerops/putLive";
 import { putLiveMark } from "~/zerops/putLive.logic";
 import { useOpenReview } from "~/zerops/review";
 import { Badge } from "../ui/badge";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
 import { Section, SectionHeader } from "../ui/section";
@@ -245,7 +245,6 @@ export function HeaderReviewDoor({
   track,
   release,
   progress,
-  onOpenAddress,
 }: {
   readonly defaultOpen?: boolean;
   readonly groupId: string;
@@ -253,7 +252,6 @@ export function HeaderReviewDoor({
   readonly track?: MateWorkTrack | undefined;
   readonly release?: ReleaseWaiting | undefined;
   readonly progress?: string | undefined;
-  readonly onOpenAddress?: ((address: AppAddress) => void) | undefined;
 }): ReactNode {
   const model = workTrack({
     rows: review?.rows ?? [],
@@ -291,7 +289,6 @@ export function HeaderReviewDoor({
             defaultOpen={defaultOpen}
             groupId={groupId}
             model={model}
-            onOpenAddress={onOpenAddress}
             review={review}
             track={track}
           />
@@ -315,12 +312,7 @@ export function HeaderReviewDoor({
   );
 }
 
-function InventoryList({
-  rows,
-  mateName,
-  lastSeen,
-  onOpenAddress,
-}: HeaderInventory & { readonly onOpenAddress: ((address: AppAddress) => void) | undefined }) {
+function InventoryList({ rows, mateName, lastSeen }: HeaderInventory) {
   return (
     <div data-mate-work-list="">
       <Section
@@ -333,7 +325,6 @@ function InventoryList({
         <ul className="grid gap-y-1">
           {rows.map((row) => {
             const { title, detail } = mateWorkLine(row, mateName);
-            const { address } = row;
             return (
               <Text
                 className="min-w-0 wrap-anywhere"
@@ -341,29 +332,9 @@ function InventoryList({
                 render={<li />}
                 variant="remark"
               >
-                <span className="text-foreground">{address?.line.join(" · ") ?? title}</span>
-                {address !== undefined && title !== row.branch ? ` · ${title}` : null}
+                <span className="text-foreground">{title}</span>
                 {" · "}
                 {detail}
-                {address !== undefined && offered(address) ? (
-                  <>
-                    {" · "}
-                    {onOpenAddress === undefined ? null : (
-                      <InlineButton
-                        aria-label={`Open ${row.branch}`}
-                        onClick={() => onOpenAddress(address)}
-                      >
-                        Open
-                      </InlineButton>
-                    )}
-                    <InlineButton
-                      aria-label={`Open ${row.branch} in a new tab`}
-                      render={<a href={address.url} rel="noreferrer" target="_blank" />}
-                    >
-                      <ArrowUpRightIcon aria-hidden />
-                    </InlineButton>
-                  </>
-                ) : null}
               </Text>
             );
           })}
@@ -379,7 +350,6 @@ function MateWorkTag({
   defaultOpen,
   groupId,
   model,
-  onOpenAddress,
   review,
   track,
 }: {
@@ -388,7 +358,6 @@ function MateWorkTag({
   readonly defaultOpen: boolean;
   readonly groupId: string;
   readonly model: WorkTrack;
-  readonly onOpenAddress: ((address: AppAddress) => void) | undefined;
   readonly review: MateHeaderReview | undefined;
   readonly track: MateWorkTrack | undefined;
 }) {
@@ -501,18 +470,7 @@ function MateWorkTag({
               </div>
             )
           }
-          inventory={
-            inventory === undefined ? undefined : (
-              <InventoryList
-                {...inventory}
-                onOpenAddress={
-                  onOpenAddress === undefined
-                    ? undefined
-                    : (address) => opening(() => onOpenAddress(address))
-                }
-              />
-            )
-          }
+          inventory={inventory === undefined ? undefined : <InventoryList {...inventory} />}
           line={track?.line}
           model={model}
           onOpenChange={(pull, from) => {

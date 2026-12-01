@@ -16,7 +16,6 @@ import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { HqRepoGovernance, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
-import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
 import { roleAtLeast, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
 
 import { githubName } from "../gitMirror.logic";
@@ -24,25 +23,6 @@ import { githubName } from "../gitMirror.logic";
 /** What the section is called, above its card and as its choice's name. */
 export const MERGING_TITLE = "Who can merge and release";
 export const DRAFT_MODE_HASH = "draft-mode";
-
-export const DRAFT_MODE_WORDS = {
-  "step-by-step": {
-    title: "Step by step",
-    description: "You accept each draft. You or a colleague can then merge the change.",
-  },
-  "accept-and-merge": {
-    title: "Accept and merge",
-    description: "You accept each draft. Mate merges the change when it is ready.",
-  },
-  "changes-by-themselves": {
-    title: "Changes by themselves",
-    description: "Finished drafts go on the Preview and become changes. You merge them yourself.",
-  },
-  "straight-to-main": {
-    title: "Straight to main",
-    description: "Finished drafts go on the Preview and merge by themselves when ready.",
-  },
-} satisfies Record<HqDraftModeValue, { readonly title: string; readonly description: string }>;
 
 const listMergers = new Intl.ListFormat("en", { type: "disjunction" });
 

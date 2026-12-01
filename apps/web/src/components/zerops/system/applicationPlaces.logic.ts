@@ -17,7 +17,6 @@ import { deployActivatedAt, type Deployment } from "@t3tools/client-runtime/zero
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
-import { mainStageOf } from "../review/mainStage";
 import {
   buildingOf,
   drawnChip,
@@ -168,7 +167,7 @@ export function applicationStage(read: ZeropsProjectFlow | undefined):
       readonly runsRelease: boolean | undefined;
     }
   | undefined {
-  const environment = read === undefined ? undefined : mainStageOf(read);
+  const environment = read?.ladder.mainStages[0];
   if (read === undefined || environment === undefined) return undefined;
   const standings = stageStandings(environment);
   const mainHeads = new Map(

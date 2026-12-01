@@ -9,7 +9,8 @@ import {
 } from "../../zerops/lastKnownMate.logic";
 import { pullRequestName, type AutomatedKeyState } from "../../zerops/automatedMate.logic";
 import { mateStatus } from "../../zerops/mateStatus.logic";
-import { TASK_STATUS_WORDS, type TaskStatus } from "../../zerops/taskStatus";
+import type { TaskChangeStanding } from "@t3tools/client-runtime/zerops/standingTable";
+import { TASK_STATUS_WORDS, taskStatusWords } from "../../zerops/taskStatus";
 import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
 /**
  * What a Mate's row in the left menu draws, read from what the row knows —
@@ -1081,7 +1082,8 @@ function mateTaskLine(task: {
 }
 
 /** A task's state after its title, in the words every surface says it in (`taskStatus`). */
-const statusWords = (status: TaskStatus): string => TASK_STATUS_WORDS[status].toLowerCase();
+const statusWords = (status: keyof typeof TASK_STATUS_WORDS): string =>
+  TASK_STATUS_WORDS[status].toLowerCase();
 
 const NO_TASKS_YET = "No tasks yet";
 const WAITING_FOR_A_KEY = "Waiting for an API key";
@@ -1139,8 +1141,8 @@ export interface MateTaskPullRequest {
 
 /**
  * What a line says of a task's pull request after its title: at work, that it is open; at rest,
- * that it waits for review — or that its checks fail, which is its Mate's to fix — merged, or
- * closed. `null` where it has none.
+ * that its checks fail, which is its Mate's to fix; merged or closed once it ended.
+ * `null` where it has none.
  */
 function pullRequestWords(
   pullRequest: MateTaskPullRequest | undefined,
@@ -1150,10 +1152,7 @@ function pullRequestWords(
   const pr = pullRequestName(pullRequest);
   if (pullRequest.state === "merged") return `${pr} merged`;
   if (pullRequest.state === "closed") return `${pr} closed`;
-  if (working) return `${pr} open`;
-  return pullRequest.checks === "failing"
-    ? `${pr} checks failing`
-    : `${pr} ${statusWords("review")}`;
+  return !working && pullRequest.checks === "failing" ? `${pr} checks failing` : `${pr} open`;
 }
 
 /** An automated Mate's input to `mateRowSecond` (`mateAutomation`). */
@@ -1170,6 +1169,7 @@ export interface MateAutomationLine {
     readonly stopping?: true | undefined;
     /** Its Mate finished it; its change waits for review. */
     readonly done?: true | undefined;
+    readonly linkedStanding?: TaskChangeStanding | undefined;
     readonly checksGivenUp?: HqChange["checksGivenUp"];
     readonly pullRequest?: MateTaskPullRequest | undefined;
   } | null;
@@ -1231,6 +1231,7 @@ export function mateAutomatedLine(
   const working = state === "working";
   // A task its Mate finished says its pull request at rest, whatever the Mate does meanwhile.
   const pullRequest = pullRequestWords(task.pullRequest, working && task.done !== true);
+  const standing = task.done === true ? taskStatusWords("review", task.linkedStanding) : null;
   const line = (words: string | null) =>
     words === null ? mateTaskLine(task) : `${mateTaskLine(task)} · ${words}`;
   if (task.stopping === true)
@@ -1246,9 +1247,12 @@ export function mateAutomatedLine(
   const inReview = automated.inReview ?? 0;
   if (inReview > 1 && task.waiting !== true && !(working && task.done !== true))
     return { kind: "task", text: changesInReview(inReview), on: review };
-  // HQ says its Mate finished it: its change waits for review, whatever the Mate does meanwhile.
-  if (task.done === true && task.pullRequest === undefined)
-    return { kind: "task", text: line(statusWords("review")), on: review };
+  if (standing !== null)
+    return {
+      kind: "task",
+      text: line(pullRequest === null ? standing : `${standing} · ${pullRequest}`),
+      on: review || task.pullRequest?.checks === "failing",
+    };
   if (working && task.done !== true) {
     const words =
       options.saysWorking === true ? [statusWords("working"), pullRequest] : [pullRequest];
@@ -1256,12 +1260,10 @@ export function mateAutomatedLine(
     return { kind: "task", text: line(said === "" ? null : said), on: true };
   }
   if (task.waiting === true) return { kind: "task", text: line(statusWords("waiting")), on: true };
-  if (task.pullRequest === undefined)
-    return { kind: "task", text: line(statusWords("review")), on: review };
   return {
     kind: "task",
     text: line(pullRequest),
-    on: task.pullRequest.state === "open" && (review || task.pullRequest.checks === "failing"),
+    on: task.pullRequest?.state === "open" && (review || task.pullRequest.checks === "failing"),
   };
 }
 
@@ -1301,6 +1303,7 @@ export function mateAutomation(
   key?: AutomatedKeyState,
   /** How many of its changes wait for review (`mateReviewCount`). */
   inReview?: number,
+  linkedStanding?: TaskChangeStanding,
 ): MateAutomationLine | undefined {
   if (mate?.automated !== true) return undefined;
   // A task that ended is HQ's record of the Mate's last one: the Mate is free for the next.
@@ -1316,6 +1319,7 @@ export function mateAutomation(
             ...(task.waiting === true ? { waiting: true } : {}),
             ...(task.stopping === true ? { stopping: true } : {}),
             ...(task.done === true ? { done: true } : {}),
+            ...(linkedStanding === undefined ? {} : { linkedStanding }),
             ...(task.checksGivenUp == null ? {} : { checksGivenUp: task.checksGivenUp }),
             ...(task.pullRequest === undefined
               ? {}

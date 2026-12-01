@@ -218,7 +218,7 @@ function ProjectPage<T>({
     ),
     access: <ProjectPeople groupId={groupId} />,
     boardWaiting: useBoardWaitingCount(groupId),
-    merging: <ProjectMerging merging={merging} open={openOnGithub} />,
+    merging: <ProjectMerging ladder={flow?.ladder} merging={merging} open={openOnGithub} />,
   };
   return (
     <ProjectPageBody

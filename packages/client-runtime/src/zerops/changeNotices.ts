@@ -63,7 +63,10 @@ export function previewBuildFailure(build: NonNullable<HqChange["previewBuild"]>
 type NoticePhrase =
   | { readonly phraseKey: "accepted"; readonly mergeHint?: MergeHint | undefined }
   | { readonly phraseKey: "version-accepted"; readonly version: number }
-  | { readonly phraseKey: "accepted-by-your-setting" | "accepted-by-rule" }
+  | {
+      readonly phraseKey: "accepted-by-your-setting" | "accepted-by-rule";
+      readonly version: number;
+    }
   | ({ readonly phraseKey: "preview-failed"; readonly buildId: string } & PreviewFailure)
   | { readonly phraseKey: "on-stage" }
   | { readonly phraseKey: "stage-failed"; readonly state: FailedBuild }
@@ -159,7 +162,7 @@ export function changeNoticeRows(
       const mode =
         version.byRule === true ? acceptanceMode(change.authorUserId, readerId) : undefined;
       if (mode !== undefined) {
-        phrase = { phraseKey: mode };
+        phrase = { phraseKey: mode, version: version.number };
       } else if (version.number === 1) {
         phrase = { phraseKey: "accepted", mergeHint: current ? mergeHintFor(change) : undefined };
       }

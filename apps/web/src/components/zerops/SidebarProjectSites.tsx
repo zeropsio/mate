@@ -4,7 +4,7 @@ import { runningShort } from "@t3tools/client-runtime/zerops/activity/runningNow
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
 import { GitDeliveryStatus } from "./GitDeliveryStatus";
 import { RunningClock } from "./system";
-import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 /**
  * A project's places on its row (the menu by project): one popover of every address the app knows
  * for the project, from Draft through Production, with two doors to it. The globe sits
@@ -13,7 +13,7 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
  *
  * A place's section is what its chip's menu said (`ChipMenu`): its state, what went wrong, the fix
  * for the viewer's own Mate, its public access, its links and its way to Zerops. A Mate's sections
- * show its Draft and working copy, Preview, and tools in the shared order. A place with nothing
+ * show its serving Drafts, running versions and Preview in the shared order. A place with nothing
  * deployed is its head alone. Each address is listed once and copies from its row or its link
  * (`c`, ⌘C, or the button an address row's hover shows). Open uses the current conversation's
  * panel or the Mate bar window. The arrow and new-tab gestures open the address directly.
@@ -23,14 +23,9 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import {
   addressOpenTarget,
   offered,
-  readsAddressCopies,
-  versionRunsOf,
-  type AppAddress,
   type AppPlaceAddressRead,
-  type AppPlaceVersion,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
-import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
   ArrowUpRightIcon,
@@ -69,11 +64,9 @@ import { useAppPlaceAddresses } from "~/zerops/useAppAddresses";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
-import { useAccountOrgId, useProjectsServiceValues } from "~/zerops/ZeropsAccountData";
+import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useOpenReview } from "~/zerops/review";
-import { useMatesLeases } from "~/zerops/useMatesLeases";
-import { usePublishedRunVersions, useRunVersionCommands } from "~/zerops/useRunVersion";
-import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
+import { useRunVersionCommands } from "~/zerops/useRunVersion";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 
@@ -100,12 +93,10 @@ import {
   productionShortcut,
   applicationSetupOf,
   projectSitesStatus,
-  sitesHoldNothing,
   sitesLinkCount,
   sitesRows,
   type MatePreview,
   type SitesLink,
-  type SitesMateFacts,
   type SitesMateRow,
   type SitesStageDeploy,
   type SitesStatus,
@@ -117,6 +108,7 @@ import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 import { RunVersionOpen } from "./RunVersionDialog";
 import { ChangeStatusLine } from "./system/ChangeStatusLine";
+import { useApplicationAddresses } from "./system/useApplicationAddresses";
 import { useApplicationPlaces } from "./system/useApplicationPlaces";
 
 /** One of the project's Mates, as its section and the fix list it. */
@@ -173,20 +165,6 @@ const NO_PLACE_READ: AppPlaceAddressRead = {
 };
 const productionAddressReaders = { stageTitle: (name: string) => name, addressTime };
 
-/** A Mate's listing facts, available even before Sites opens. */
-const factsOf = (mate: SitesMate): SitesMateFacts => ({
-  projectId: mate.candidate.project.id,
-  name: mate.name,
-  mine: mate.mine,
-  owner: mate.owner === undefined || mate.owner.isViewer ? undefined : mate.owner.called,
-  routes: mate.candidate.routes,
-  hostnames: mate.candidate.services?.hostnames,
-  controlPlane: mate.candidate.service?.name,
-  pools: mate.candidate.services?.pools,
-  leases: undefined,
-  poolPairs: undefined,
-});
-
 /** The section a key names, else — for a stage named differently — the first stage's. */
 function sectionIn(root: HTMLElement, key: string): HTMLElement | null {
   const sections = [...root.querySelectorAll<HTMLElement>("[data-sites-section]")];
@@ -242,16 +220,7 @@ export function ProjectSites(
     (menu) =>
       menu?.stops.every(({ routes, empty, git }) => routes.length === 0 || empty || git) ?? true,
   );
-  const atRest = sitesRows({
-    production: undefined,
-    productionUnread: false,
-    stages: undefined,
-    unreadStages: [],
-    placeAddresses: undefined,
-    mates: mates.map((mate) => factsOf(mate)),
-  });
-  const reading = atRest.some((section) => section.links === undefined);
-  const none = noPlaceAddresses && !reading && sitesHoldNothing(atRest);
+  const none = noPlaceAddresses && mates.every(({ candidate }) => candidate.routes?.length === 0);
   const { addresses } = useAppPlaceAddresses(
     props.productionAddressRead ?? NO_PLACE_READ,
     productionAddressReaders,
@@ -463,8 +432,7 @@ export function ProjectSites(
 export function SitesPanel({
   production,
   stages,
-  placeAddresses,
-  placeVersions,
+  application,
   mates,
   line,
   projectName,
@@ -480,8 +448,7 @@ export function SitesPanel({
 }: {
   readonly production: ProjectSitesInput["production"];
   readonly stages: ProjectSitesInput["stages"];
-  readonly placeAddresses: ReadonlyArray<AppAddress> | undefined;
-  readonly placeVersions: ReadonlyArray<AppPlaceVersion>;
+  readonly application: Parameters<typeof useApplicationAddresses>[1];
   readonly mates: ReadonlyArray<SitesMate>;
   readonly line: HeadingLineInput | undefined;
   readonly projectName: string;
@@ -503,6 +470,10 @@ export function SitesPanel({
   readonly panelMates: ReadonlyArray<SitesMate>;
 }) {
   const [openedAt] = useState(Date.now);
+  const { addresses, placeVersions, mateReads, runVersions } = useApplicationAddresses(
+    groupId,
+    application,
+  );
   // A place's addresses sheet, opened from its head (or to add a domain) as the popover closes.
   const orgId = useAccountOrgId();
   const manage: ManageDoor | undefined =
@@ -516,57 +487,23 @@ export function SitesPanel({
         };
   const prod = production?.(openedAt);
   const stg = stages?.(openedAt);
-  // Drafts need HQ's recorded branches, and a running Stage uses the title of its merged change.
-  const needsChanges = mates.length > 0 || (stg?.stops.length ?? 0) > 0;
-  useHqAppDetailHold(needsChanges ? [groupId] : []);
-  const preview = usePreviewStandingRead(groupId);
   const runCommands = useRunVersionCommands();
-  const services = useProjectsServiceValues(mates.map((mate) => mate.candidate.project.id));
   const openReview = useOpenReview();
-  const mateFacts = mates.map((mate): SitesMateFacts => ({
-    ...factsOf(mate),
-    repositories: preview.repositories,
-    runOwner: mate.mine === true,
-    yourApp: {
-      preview: preview.projects?.find((project) => project.projectId === mate.candidate.project.id)
-        ?.mate?.preview,
-      changes: preview.changes,
-      history: preview.history,
-    },
-  }));
-  const leases = useMatesLeases(mateFacts.filter(readsAddressCopies));
-  const runs = new Map(
-    mates.map(({ candidate }) => [
-      candidate.project.id,
-      candidateContainerRuns(candidate)
-        ? versionRunsOf(leases[candidate.project.id]?.copies)
-        : undefined,
-    ]),
-  );
-  const runVersions = usePublishedRunVersions(
-    groupId,
-    [...runs.values()].flatMap((runs) => runs ?? []),
-    preview.changes,
-  );
   const sections = sitesRows({
     answering,
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
     stages: stg,
-    services,
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
-    placeAddresses,
+    addresses: application.groupRead === "known" ? addresses : undefined,
     placeVersions,
-    mates: mateFacts.map((mate) => ({
-      ...mate,
-      ...leases[mate.projectId],
-      versionRuns: runs.get(mate.projectId),
+    mates: mates.map(({ candidate, name, mine, owner }) => ({
+      projectId: candidate.project.id,
+      name,
+      mine,
+      owner: owner?.isViewer === false ? owner.called : undefined,
+      read: mateReads.get(candidate.project.id),
       runVersions,
-      activeVersions: new Map(
-        services[mate.projectId]?.flatMap(({ name, activeAppVersion }) =>
-          activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
-        ),
-      ),
     })),
   });
   const filtering = query.trim() !== "";
@@ -873,15 +810,10 @@ function markMoreBelow(root: HTMLElement) {
 }
 
 export function ApplicationSitesPanel(
-  props: Omit<ComponentProps<typeof SitesPanel>, "placeAddresses" | "placeVersions">,
+  props: Omit<ComponentProps<typeof SitesPanel>, "application">,
 ) {
-  const { groupRead, places } = useApplicationPlaces(props.groupId);
-  const placeAddresses =
-    groupRead === "known" ? places.flatMap((place) => place.addresses) : undefined;
-  const placeVersions = places.flatMap(({ addressVersion }) =>
-    addressVersion === undefined ? [] : [addressVersion],
-  );
-  return <SitesPanel {...props} placeAddresses={placeAddresses} placeVersions={placeVersions} />;
+  const application = useApplicationPlaces(props.groupId);
+  return <SitesPanel {...props} application={application} />;
 }
 
 /** Opens the addresses sheet for a place's project, to add a domain where `intent` says so. */
@@ -1475,7 +1407,7 @@ function SitesServices({
                 onCopyKey={() => onCopy({ key, url })}
                 onPreview={onPreview === undefined ? undefined : () => onPreview(tab, url)}
                 title={title}
-                view={kind === "draft"}
+                view={kind !== "preview"}
               />
               <RowButtons
                 done={done}
@@ -1731,7 +1663,7 @@ export function PlaceSites({
 
 /**
  * One Mate's Sites, from its card on its project's page: the same panel, narrowed to that Mate's
- * own workspaces and previews. The project's places are not said here: each has its own door on
+ * own Drafts, runs and Preview. The project's places are not said here: each has its own door on
  * its line.
  */
 export function MateSites({

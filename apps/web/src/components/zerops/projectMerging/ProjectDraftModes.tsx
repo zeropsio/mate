@@ -1,3 +1,4 @@
+import { changePressWords, type ApplicationLadder } from "@t3tools/client-runtime/zerops";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
 import { useId, useState } from "react";
@@ -8,17 +9,19 @@ import { Failure } from "~/components/ui/failure";
 import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
 import { Text } from "~/components/ui/text";
 import type { AppDraftModeControls } from "~/zerops/useAppDraftModes";
-import { draftModeReason, DRAFT_MODE_HASH, DRAFT_MODE_WORDS } from "./projectMerging.logic";
+import { draftModeReason, DRAFT_MODE_HASH } from "./projectMerging.logic";
 
 export function ProjectDraftModes({
   modes,
   controls,
+  ladder,
   mergers,
   nameOf,
   initialConfirmation,
 }: {
   readonly modes: DraftModeRows;
   readonly controls: AppDraftModeControls;
+  readonly ladder?: ApplicationLadder | undefined;
   readonly mergers: ReadonlyArray<string> | null;
   readonly nameOf: (id: string) => string | undefined;
   readonly initialConfirmation?: HqDraftModeValue | undefined;
@@ -82,7 +85,7 @@ export function ProjectDraftModes({
           value={modes.rows.find(({ chosen }) => chosen)?.mode}
         >
           {modes.rows.map((row) => {
-            const words = DRAFT_MODE_WORDS[row.mode];
+            const words = changePressWords(row.mode, ladder);
             const reason = draftModeReason(row.reasonKey, mergers, nameOf, setBy);
             return (
               <RadioRow
@@ -90,12 +93,12 @@ export function ProjectDraftModes({
                 disabled={!row.offered}
                 line={
                   <>
-                    {words.description}
+                    {words.sentence}
                     {reason === undefined ? null : <span className="block">{reason}</span>}
                   </>
                 }
                 lineWraps
-                title={words.title}
+                title={words.label}
                 value={row.mode}
               />
             );

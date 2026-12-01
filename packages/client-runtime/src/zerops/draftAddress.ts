@@ -84,7 +84,6 @@ export function draftAddress(input: {
   if (
     address !== undefined &&
     (first === undefined ||
-      address.kind === "workspace" ||
       (address.kind === "draft" &&
         currentChange !== undefined &&
         handed.every(({ change }) =>

@@ -1,4 +1,5 @@
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
@@ -63,17 +64,27 @@ const linked = task({
   source: { ...put, mateProjectId: "p-fern", conversationId: "c-fern" },
   taker: ivo,
   takenAt: "2026-11-26T12:00:00Z",
-  changes: [{ repo: "shop", number: 7 }],
+  change: { repo: "shop", number: 7 },
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | lane === "queued" || holder?.kind === "person" → lane === "queued"
-it("MN129: A task a person took stands In progress under their name and their Mate, In review while HQ says a change linked to it is open, and never with the organization's cost; one put from a chat names who put it, and leads back to that chat only for a reader whose list holds its Mate; breaks: a person's own work is billed to the organization on the Board, or a reader is sent into a Mate they cannot open", () => {
-  const { lanes } = boardOf([taken, linked], NOW, {
+it("MN129: A task a person took stays under their name and their Mate, and moves to Ready to merge once its linked change has an Accepted version; the task never carries the organization's cost, and leads back to its source chat only for a reader whose list holds that Mate; breaks: a Draft looks ready to merge, personal work costs the organization, or a reader is sent into a Mate they cannot open", () => {
+  const context = {
     appId: "shop",
     viewerId: "u-mara",
-    personName: (userId) => ({ "u-rhea": "Rhea", "u-ivo": "Ivo" })[userId],
-    mateName: (projectId) => (projectId === "p-moss" ? "Moss" : undefined),
+    personName: (userId: string) => ({ "u-rhea": "Rhea", "u-ivo": "Ivo" })[userId],
+    mateName: (projectId: string) => (projectId === "p-moss" ? "Moss" : undefined),
+  };
+  const draft = { repo: "shop", number: 7, standing: standingLiterals.ready.standing };
+  const accepted = { ...draft, standing: standingLiterals.mergeableReader.standing };
+  const before = boardOf([taken, linked], NOW, {
+    ...context,
+    openChanges: [{ ...accepted, repo: "other" }, draft],
   });
+  const { lanes } = boardOf([taken, linked], NOW, { ...context, openChanges: [accepted] });
+  expect(before.lanes.review).toEqual([]);
+  expect(before.lanes.progress.find((row) => row.id === linked.id)?.linkedStanding).toBe("draft");
+  expect(boardOf([linked], NOW, context).lanes.review).toEqual([]);
   const shown = (rows: typeof lanes.progress) =>
     rows.map((row) => ({
       id: row.id,
@@ -105,7 +116,7 @@ it("MN129: A task a person took stands In progress under their name and their Ma
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const lane = broken.length > 0 ? "waiting" : laneOf(status); → const lane = laneOf(status);
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const lane = broken.length > 0 ? "waiting" : laneOf(status, linkedStanding); → const lane = laneOf(status, linkedStanding);
 it("MN136: A task that waits for others stands in Queued after the tasks the queue hands out, saying what it waits for; one whose need broke waits on the person who put it, in the box; one whose needs were met is queued like any other; and a task others wait for says how many; breaks: a task stuck on a failed need sits quietly in the queue forever, or a held task looks next in line", () => {
   const plan = { ...put, putBy: "u-mara" };
   const { lanes } = boardOf(
@@ -156,9 +167,10 @@ it("MN136: A task that waits for others stands in Queued after the tasks the que
 
 const IDLE = { kind: "idle" } as const;
 const sol = { projectId: "p-sol", name: "Sol" };
+const shopChange = { repo: "shop", number: 4, standing: standingLiterals.mergeableReader.standing };
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "waiting", name: TASK_STATUS_WORDS.waiting }, →   { id: "queued", name: TASK_STATUS_WORDS.waiting },
-it("MN146: The Board draws what waits for the reader first, then In progress, In review, Queued, On main, Live, Merged and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
+it("MN146: The Board draws what waits for the reader first, then In progress, Ready to merge, Queued, On main, Live, Merged and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
   expect(LANES.map((lane) => lane.id)).toEqual([
     "waiting",
     "progress",
@@ -190,7 +202,11 @@ it("MN148: A row leads with the Mate that has the task wearing its state — a p
       ),
     ],
     NOW,
-    { appId: "shop", personName: (userId) => (userId === "u-ivo" ? "Ivo" : undefined) },
+    {
+      appId: "shop",
+      personName: (userId) => (userId === "u-ivo" ? "Ivo" : undefined),
+      openChanges: [shopChange],
+    },
   );
   const lead = (row: (typeof lanes.done)[number]) => {
     const said = rowLead(row);
@@ -242,6 +258,7 @@ it("MN149: The line under a row's title says, in place of the rest, what its Mat
       appId: "shop",
       viewerId: "u-mara",
       personName: (userId) => ({ "u-rhea": "Rhea" })[userId],
+      openChanges: [{ ...shopChange, standing: standingLiterals.ready.standing }],
     },
   );
   const all = LANES.flatMap((lane) => lanes[lane.id]);
@@ -258,7 +275,7 @@ it("MN149: The line under a row's title says, in place of the rest, what its Mat
     held: says("h", "Task a"),
     working: says("w", "Sol", "$0.31"),
     queued: [says("q", "2nd", "Rhea"), says("q", "a conversation")],
-    review: [says("r", "Sol", "#4"), line("r").length],
+    draft: [says("r", "Sol", "#4", "Draft"), line("r").length],
     failed: [tones("f"), says("f", "Sol", "No catalogue file.")],
   }).toEqual({
     asks: [true, false],
@@ -266,7 +283,7 @@ it("MN149: The line under a row's title says, in place of the rest, what its Mat
     held: true,
     working: true,
     queued: [true, false],
-    review: [true, 2],
+    draft: [true, 3],
     failed: [[null, "failed"], true],
   });
 });
@@ -429,7 +446,7 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     reached: onBoard("2026-11-27T10:01:00Z"),
     cardWaiting: onCard(null),
     cardReached: onCard("2026-11-27T10:01:00Z"),
-    review: laneState("review", "review", true),
+    review: laneState("review", "review", true, "accepted"),
     merged: laneState("main", "merged", true),
   }).toEqual({
     waiting: [{ words: "Next", tone: "quiet" }],

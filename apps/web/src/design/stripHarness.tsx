@@ -630,7 +630,7 @@ function Frame({
       { projectId: "mate-fen", name: FEN.name },
       row.crewmate,
       { snapshot, current: true, routes: ROUTES },
-      CREW_INVENTORY,
+      CREW_INVENTORY.work,
     );
     return (
       <CrewmateMenuPopup

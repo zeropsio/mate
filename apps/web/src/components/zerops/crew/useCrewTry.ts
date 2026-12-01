@@ -70,13 +70,10 @@ export function useCrewTry(
   const projectId = mate?.projectId;
   const mateName = mate?.name;
   const { routes } = usePublicAccess(projectId);
-  const inventory = useHqAppMateWork(mate?.groupId)[projectId ?? ""];
+  const inventory = useHqAppMateWork(mate?.groupId)[projectId ?? ""]?.work;
   const runCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
   const thread = useParams({ strict: false, select: resolveThreadRouteRef });
-  const open = useOpenCopyAddress(
-    mate?.groupId,
-    thread?.environmentId === environmentId ? thread : null,
-  );
+  const open = useOpenCopyAddress(thread?.environmentId === environmentId ? thread : null);
   const [pending, setPending] = useState(false);
   const [waiting, setWaiting] = useState<{
     readonly handle: string;

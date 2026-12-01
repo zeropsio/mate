@@ -15,30 +15,26 @@ import { hqOperationOf } from "@t3tools/client-runtime/data";
 import {
   addressMatesInOrder,
   addressPlaces,
-  appAddresses,
   buildWords,
   changeOnStage,
   changeStatus,
   type ChangeStatus,
   comingLine,
   displayChangeTitle,
-  mateAddressSites,
   offered,
   previewBuildTitle,
   acceptedVersionOfRun,
   runVersionOffer,
   runVersionSite,
   type AppAddress,
-  type AppAddressesInput,
   type AppPlaceVersion,
-  type MateAddressFacts,
   type MateAddressSite,
 } from "@t3tools/client-runtime/zerops";
 import type { YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { baseNoteWords } from "@t3tools/client-runtime/zerops";
 import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import type { ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { AppMateAddressRead } from "~/zerops/useAppAddresses";
 
 import { addressTime } from "./browserSites.logic";
 import {
@@ -309,30 +305,23 @@ type SitesService =
       readonly stop: string | null;
     };
 
-interface SitesMateAddresses {
-  readonly services: ReadonlyArray<SitesService>;
-  readonly links: ReadonlyArray<SitesLink> | undefined;
-}
-
 /** A Mate of the project, as its addresses are read. */
-export interface SitesMateFacts extends MateAddressFacts {
+export interface SitesMateFacts {
+  readonly projectId: string;
   readonly name: string;
   readonly mine?: boolean | undefined;
   readonly owner: string | undefined;
-  readonly versionRuns?: ReadonlyArray<ZeropsVersionRun> | undefined;
-  readonly runOwner?: boolean | undefined;
+  readonly read: AppMateAddressRead | undefined;
   readonly runVersions?:
     | ReadonlyArray<Pick<HqChange, "repo" | "number" | "mateProjectId" | "acceptedVersion">>
     | undefined;
 }
 
 /** Sites adds build progress and notes to the owner's address evidence. */
-export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefined {
-  const runs = (mate.versionRuns ?? []).filter(({ state }) => state !== "stopped");
-  const routes = mate.routes;
-  if (routes === undefined && runs.length === 0 && !mate.leases?.length) return undefined;
-  const { sites, tools } = mateAddressSites(mate);
-  const { yourApp } = mate;
+export function mateSitesRows(mate: SitesMateFacts): ReadonlyArray<SitesService> {
+  if (mate.read === undefined) return [];
+  const { sites, yourApp } = mate.read;
+  const runs = (mate.read.runs ?? []).filter(({ state }) => state !== "stopped");
   const ofThisMate = (change: Pick<HqChange, "mateProjectId">) =>
     change.mateProjectId === mate.projectId;
   const activeBuilds = (yourApp?.changes ?? yourApp?.history ?? [])
@@ -387,7 +376,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
   for (const run of runs) {
     const version = acceptedVersionOfRun(run, mate.projectId, mate.runVersions ?? []);
     const offered = runVersionOffer({
-      owner: mate.runOwner === true,
+      owner: mate.mine === true,
       supported: true,
       accepted: true,
       run,
@@ -405,10 +394,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
       stop: active?.stop ?? null,
     });
   }
-  return {
-    services,
-    links: tools,
-  };
+  return services;
 }
 
 function previewProgress(
@@ -446,7 +432,7 @@ function previewStanding(standing: SitesPreview, read: YourAppRead | undefined):
 }
 
 type SitesAddressRow = Pick<AppAddress, "key" | "host" | "tab" | "line"> & {
-  readonly kind: "draft" | "workspace" | "preview";
+  readonly kind: "draft" | "crew" | "preview";
   readonly service: string | undefined;
   readonly url: string | undefined;
   readonly unsaved: boolean;
@@ -475,7 +461,7 @@ export function mateAddressRows(
       );
       return [{ ...run, url: address.url, site: { ...run.site, addresses: runAddresses } }];
     }
-    if (kind !== "draft" && kind !== "workspace" && kind !== "preview") return [];
+    if (kind !== "draft" && kind !== "crew" && kind !== "preview") return [];
     const site = byUrl.get(address.url);
     return [
       {
@@ -519,7 +505,7 @@ export type SitesSection =
       readonly title: string;
       readonly projectId: string;
       readonly owner: string | undefined;
-      /** Its other addresses; `undefined` while unread. */
+      /** `undefined` while the Mate's routes are unread. */
       readonly links: ReadonlyArray<SitesLink> | undefined;
       readonly services: ReadonlyArray<SitesMateRow>;
       /** The last section for this Mate carries its manage action. */
@@ -539,19 +525,11 @@ export function sitesRows(input: {
   readonly stages: ChipMenuModel | undefined;
   /** Stages the project has, by name, whose chip has not read them yet. */
   readonly unreadStages: ReadonlyArray<string>;
-  /** The application's place addresses, `undefined` while unread. */
-  readonly placeAddresses: ReadonlyArray<AppAddress> | undefined;
+  /** The application's addresses, `undefined` while unread. */
+  readonly addresses: ReadonlyArray<AppAddress> | undefined;
   readonly placeVersions?: ReadonlyArray<AppPlaceVersion> | undefined;
   readonly mates: ReadonlyArray<SitesMateFacts>;
-  readonly services?: AppAddressesInput["services"];
 }): ReadonlyArray<SitesSection> {
-  const seen = new Set<string>();
-  const unseen = ({ url }: { readonly url: string | undefined }) => {
-    if (url === undefined) return true;
-    if (seen.has(url)) return false;
-    seen.add(url);
-    return true;
-  };
   const place = (stop: ChipMenuStop, kind: "production" | "stage"): ReadonlyArray<SitesSection> => {
     const quiet = stop.git === undefined && stop.empty === true;
     const belongs = (address: {
@@ -564,14 +542,14 @@ export function sitesRows(input: {
         ? address.environmentId === undefined
         : stop.projectId !== undefined &&
           (kind === "stage"
-            ? address.environmentId === stop.projectId
+            ? address.environmentId === (stop.environmentId ?? stop.projectId)
             : address.projectId === stop.projectId));
-    const addresses = stop.git !== undefined || quiet ? [] : input.placeAddresses?.filter(belongs);
+    const addresses = stop.git !== undefined || quiet ? [] : input.addresses?.filter(belongs);
     if (input.answering && kind === "production" && addresses?.length === 0) return [];
     const links =
       addresses === undefined
         ? undefined
-        : addresses.filter(unseen).map((address) => ({
+        : addresses.map((address) => ({
             key: address.key,
             service: address.part ?? address.host,
             port: undefined,
@@ -603,7 +581,8 @@ export function sitesRows(input: {
     stop: undefined,
     links: undefined,
   });
-  const sections: Record<(typeof addressPlaces)[number], SitesSection[]> = {
+  const sectionOrder = [...addressPlaces, "tools"] as const;
+  const sections: Record<(typeof sectionOrder)[number], SitesSection[]> = {
     draft: [],
     preview: [],
     production:
@@ -614,46 +593,20 @@ export function sitesRows(input: {
       input.unreadStages.map((name) => unread(name, "stage")),
     tools: [],
   };
-  const mateEvidence = addressMatesInOrder(input.mates).map((mate) => ({
-    mate,
-    evidence: mateSitesRows(mate),
-  }));
-  const addresses = appAddresses({
-    places: [],
-    mates: mateEvidence.map(({ mate, evidence }) => ({
-      projectId: mate.projectId,
-      name: mate.name,
-      mine: mate.mine === true,
-      sites: evidence?.services.filter((site) => site.kind !== "running-version") ?? [],
-      copies: mate.copies,
-      runs: mate.versionRuns,
-      deployments: new Map(
-        [...(mate.activeVersions ?? [])].flatMap(([service, version]) =>
-          version.id === undefined ? [] : [[service, version.id] as const],
-        ),
-      ),
-    })),
-    runVersions: input.mates.flatMap(({ runVersions }) => runVersions ?? []),
-    services: input.services ?? {},
-    addressTime,
-  });
-  for (const { mate, evidence } of mateEvidence) {
+  for (const mate of addressMatesInOrder(input.mates)) {
     const services = mateAddressRows(
-      addresses.filter((address) => address.mate?.projectId === mate.projectId),
-      evidence?.services ?? [],
-    ).filter(unseen);
-    const links = evidence?.links?.filter(unseen);
-    const tools = { place: "tools", services: [], links: links ?? [] } as const;
-    const groups = [
-      { place: "draft", services: services.filter((row) => row.kind !== "preview"), links: [] },
-      { place: "preview", services: services.filter((row) => row.kind === "preview"), links: [] },
-      tools,
-    ] as const;
-    const shown = groups.filter(({ links, services }) => links.length > 0 || services.length > 0);
-    if (shown.length === 0 && links === undefined) shown.push(tools);
-    const lastPlace = addressPlaces.findLast((place) =>
-      shown.some((group) => group.place === place),
+      input.addresses?.filter((address) => address.mate?.projectId === mate.projectId) ?? [],
+      mateSitesRows(mate),
     );
+    const routesRead = mate.read?.routesRead === true;
+    const groups = [
+      { place: "draft", services: services.filter((row) => row.kind !== "preview") },
+      { place: "preview", services: services.filter((row) => row.kind === "preview") },
+    ] as const;
+    const shown: Array<Pick<Extract<SitesSection, { kind: "mate" }>, "place" | "services">> =
+      groups.filter(({ services }) => services.length > 0);
+    if (shown.length === 0 && !routesRead) shown.push({ place: "tools", services: [] });
+    const lastPlace = shown.at(-1)?.place;
     for (const group of shown) {
       const last = group.place === lastPlace;
       sections[group.place].push({
@@ -663,12 +616,12 @@ export function sitesRows(input: {
         title: mate.name,
         projectId: mate.projectId,
         owner: mate.owner,
-        links: last && links === undefined ? undefined : group.links,
+        links: last && !routesRead ? undefined : [],
         manage: last,
       });
     }
   }
-  return addressPlaces.flatMap((place) => sections[place]);
+  return sectionOrder.flatMap((place) => sections[place]);
 }
 
 /** How many addresses the sections list: every address, and each Mate's service that has one. */
@@ -691,13 +644,6 @@ export function sitesLinkCount(sections: ReadonlyArray<SitesSection>): number {
         : 0),
     0,
   );
-}
-
-/**
- * Whether the project has no address anywhere in the sections already read.
- */
-export function sitesHoldNothing(sections: ReadonlyArray<SitesSection>): boolean {
-  return sitesLinkCount(sections) === 0;
 }
 
 /**

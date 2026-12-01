@@ -558,7 +558,7 @@ export function chatStandingRow(
         : {
             kind: "review",
             label: review && askToMerge === undefined ? "Review" : (label ?? "Review"),
-            sentence: status.press === "Stop" ? undefined : askToMerge?.consequence,
+            sentence: status.press === "Stop" ? undefined : askToMerge?.sentence,
             target: { kind: "change", groupId, repository, number },
           },
   };

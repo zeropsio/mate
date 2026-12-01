@@ -100,7 +100,6 @@ export function useZeropsMateStanding(
       report?.work,
       detail?.filter((change) => change.mateProjectId === projectId) ?? mateChanges,
       report?.linked === true,
-      surface === "pill" ? { projectId, name: mateName } : undefined,
     );
     return {
       rows:

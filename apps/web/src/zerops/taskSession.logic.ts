@@ -6,6 +6,7 @@
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { ReleaseStanding } from "@t3tools/client-runtime/zerops";
+import type { TaskChangeStanding } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   MATE_TASKS_CONVERSATION_ID,
   mateTaskIdOfConversation,
@@ -19,8 +20,10 @@ import { taskChain } from "./automatedMate.logic";
 import {
   isLiveStatus,
   isStoppableStatus,
+  linkedTaskStanding,
   recordStatus,
   releasedStatus,
+  type OpenTaskChange,
   type TaskStatus,
 } from "./taskStatus";
 
@@ -33,8 +36,9 @@ export interface TaskSessionInput {
   readonly current: HqNavigationMateTask | null | undefined;
   /** Its Mate is at work now. */
   readonly working: boolean;
-  /** The task's own record on its application's board, by its id (`recordOf`), when read. */
+  /** The task's own record on its application's board, by its id, when read. */
   readonly record: HqAppTask | undefined;
+  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
   /**
    * Where its change stands in production once merged (`useReleaseStanding`): `undefined` while
    * HQ has not answered; merged where its record is not on the Board's read (nothing more said).
@@ -49,6 +53,7 @@ export interface TaskSessionInput {
 export interface TaskSession {
   /** Not known: nothing is said. */
   readonly status: TaskStatus | null;
+  readonly linkedStanding?: TaskChangeStanding | undefined;
   /** HQ's task, to stop it by. */
   readonly taskId: string | null;
   readonly stoppable: boolean;
@@ -80,10 +85,9 @@ const UNKNOWN: TaskSession = {
 
 /**
  * Where the Mate's latest task stands, as navigation says it, while it is this one. HQ says a task
- * its Mate finished, whose change still waits for review (`done`); one navigation names without
- * `ended` or `done` is live — an older HQ says neither, so its record says which; a pull request
- * open says it is in review; else it is at work, between its runs. `undefined`: it is not
- * this one, or not read.
+ * its Mate finished with an open linked change (`done`). An older HQ can omit both `ended` and
+ * `done`; the task record or an open pull request then supplies the link state. `undefined`: it
+ * is not this task, or it has not been read.
  */
 function fromNavigation(input: TaskSessionInput): TaskStatus | undefined {
   const chain = taskChain(input.source, input.current, input.working, input.taskId);
@@ -92,7 +96,7 @@ function fromNavigation(input: TaskSessionInput): TaskStatus | undefined {
     case "earlier":
       return undefined;
     case "ended":
-      // Done, with a pull request it left open: in review.
+      // Older HQ can name the task as ended while its pull request is still open.
       return chain.ended === "done" && chain.pullRequest !== undefined
         ? chain.pullRequest.state === "open"
           ? "review"
@@ -135,15 +139,6 @@ export function sessionTaskId(input: {
   return input.conversationId === MATE_TASKS_CONVERSATION_ID ? (input.current?.id ?? null) : null;
 }
 
-/** The conversation's task on its application's board, by HQ's id. `undefined`: none, or not read. */
-export function recordOf(
-  taskId: string | null,
-  tasks: ReadonlyArray<HqAppTask> | null,
-): HqAppTask | undefined {
-  if (taskId === null) return undefined;
-  return tasks?.find((task) => task.id === taskId);
-}
-
 export function taskSession(input: TaskSessionInput): TaskSession {
   const { current, record } = input;
   const said = fromNavigation(input);
@@ -165,8 +160,11 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const recordPr = record?.pullRequest ?? null;
   const briefQueued = record !== undefined && nextOnItsMate(record);
   const change = record?.change ?? record?.changes?.at(-1) ?? null;
+  const linkedStanding =
+    shown === "review" ? linkedTaskStanding(record?.change, input.openChanges) : undefined;
   return {
     status: shown,
+    ...(linkedStanding === undefined ? {} : { linkedStanding }),
     ...(briefQueued ? { briefQueued: true as const } : {}),
     // Its Mate at work on another task leaves this one answered: only work on it is progress.
     ...(shown === "taken" &&

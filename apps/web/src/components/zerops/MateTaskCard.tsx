@@ -206,7 +206,12 @@ export function TaskHeadingEnd({
       ? null
       : session.answered === true
         ? { words: "Answered", tone: "needs" as const }
-        : laneState(laneOf(status), status, session.briefQueued === true);
+        : laneState(
+            laneOf(status, session.linkedStanding),
+            status,
+            session.briefQueued === true,
+            session.linkedStanding,
+          );
   const [asking, setAsking] = useState(false);
   const { board, onStop, onDone, onRelease } = acts;
   const press = taskChapterPress(session, onOpenChange !== undefined, onDone !== undefined);

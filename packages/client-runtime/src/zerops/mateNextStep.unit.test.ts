@@ -7,7 +7,7 @@ import {
   composerStartQuestion,
   standingFixture,
 } from "./__fixtures__/mateStanding.ts";
-import { rebuildPreviewWords } from "./changeAct.ts";
+import { changeStatus } from "./changeStatus.ts";
 import {
   changeNextWords,
   changeStandingLine,
@@ -18,11 +18,11 @@ import {
   mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
-  readerMoveWords,
 } from "./mateNextStep.ts";
 import {
   navigationStandingLiteral,
   navigationStandingLiterals,
+  cutoverPreviewBuild,
   mateWorkLiterals,
   standingLiterals,
   taskStandingLiterals,
@@ -45,15 +45,6 @@ it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its 
   expect(row?.presses).toEqual([]);
   expect(changeNextWords(change, colleague)).toContain(colleague.mateName);
   expect(changeNextWords(change, colleague)).not.toContain("Dana");
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return rebuildPreviewWords.label; → return rebuildPreviewWords.sentence;
-it("ZV417: A Rebuild has the same press name and consequence wherever a reader is offered it", () => {
-  expect(readerMoveWords("rebuild", reader.mateName)).toBe("Try on today's main");
-  expect(rebuildPreviewWords).toEqual({
-    label: "Try on today's main",
-    sentence: "Builds this version again on today's main. Merge does not need it.",
-  });
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `ready to merge${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `ready to merge${acceptedSuffix}` : accepted + taskWords;
@@ -174,8 +165,8 @@ it("ZV334: The composer shows where a lease started only when HQ confirms the br
   });
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`, → stopped: "You stopped it.",
-it("ZV245: A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft", () => {
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | const actor = changePastActor(build?.stoppedBy, reader); → const actor = changePastActor(reader.userId, reader);
+it("ZV245: A Draft names the person HQ offers Accept to and the person HQ records for a Stop; breaks: a reader is credited with another person's Stop or an unrecorded Stop", () => {
   const cases = [
     [standingLiterals.ready, "dana", "ready", "Accept puts this version on the Preview."],
     [
@@ -184,23 +175,35 @@ it("ZV245: A Draft names the person who can Accept it or who stopped it for each
       "ready",
       "Ada's Accept puts this version on the Preview.",
     ],
-    [standingLiterals.readyStopped, "dana", "stopped", "You stopped it."],
-    [
-      { ...standingLiterals.readyStopped, asks: false, may: [] },
-      "ada",
-      "stopped",
-      "Dana stopped it.",
-    ],
   ] as const;
+  const person = (id: string) => (id === "dana" ? "Dana" : "Ada");
   for (const [answer, userId, state, sentence] of cases) {
     const change = { ...answer, authorUserId: "dana" };
     const words = changeStandingWords(change, standingRow(change), {
       ...reader,
       userId,
-      person: (id) => (id === "dana" ? "Dana" : "Ada"),
+      person,
     });
     expect(words[state]).toBe(sentence);
     expect(words.draftLabel).toBe("Draft");
+  }
+  const draft = {
+    ...standingLiterals.readyStopped,
+    title: "Colours",
+    repo: "web",
+    authorUserId: "dana",
+  };
+  const build = { ...cutoverPreviewBuild, origin: "accept", state: "stopped" } as const;
+  for (const [userId, stoppedBy, expected] of [
+    ["ada", "ada", "You stopped it"],
+    ["dana", "ada", "Ada stopped it"],
+    ["dana", undefined, "stopped"],
+  ] as const) {
+    const change = {
+      ...draft,
+      previewBuild: { ...build, ...(stoppedBy === undefined ? {} : { stoppedBy }) },
+    };
+    expect(changeStatus(change, { ...reader, userId, person }).short).toBe(expected);
   }
 });
 

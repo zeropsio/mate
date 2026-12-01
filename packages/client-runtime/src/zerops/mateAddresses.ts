@@ -20,7 +20,10 @@ export type AddressVersion =
 
 export const isMateDraft = (change: HqChange, projectId: string): boolean =>
   change.mateProjectId === projectId &&
+  change.mateGone !== true &&
   change.repo !== RECIPE_REPO &&
+  change.standing?.draft?.kind !== "rule-stopped" &&
+  !(change.standing?.draft?.kind === "ready" && change.standing.draft.note === "stopped") &&
   draftDisposition(change) === "open";
 
 /** The HQ Draft that owns this address, by the copy's repository and branch. */

@@ -527,6 +527,7 @@ export interface GroupFlowReads {
   /** The Mate tier as `main` holds it (`servicePairs`); `undefined` while unread. */
   readonly mateTier?: string | undefined;
   readonly environments: ReadonlyArray<EnvironmentRow>;
+  readonly ladder?: { readonly mainStages: ReadonlyArray<Pick<EnvironmentRow, "id">> } | undefined;
   /** Environments HQ sent that this build cannot read; absent where the menu holds none. */
   readonly unreadEnvironments?: ReadonlyArray<UnreadEnvironment>;
   readonly pullRequests: ReadonlyArray<FlowPullRequest>;
@@ -646,6 +647,7 @@ export function groupFlowInputOf(input: {
     ),
     pullRequests: flow?.pullRequests ?? [],
     merged: flow?.merged ?? [],
+    mainStages: flow?.ladder?.mainStages,
     stops: [
       ...input.members.flatMap((member) => {
         const tier = member.role === undefined ? undefined : STOP_TIER[member.role];

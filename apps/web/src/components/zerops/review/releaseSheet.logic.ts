@@ -70,16 +70,6 @@ function planDeploys(plan: ReleaseServicePlan | undefined): ReadonlyArray<string
       );
 }
 
-/**
- * The one press: "Release v0.1.6", and where the plan creates services, that too — HQ creates
- * them itself when the release is approved, so one press does both.
- */
-export function releasePressLabel(tag: string, creates: ReadonlyArray<string>): string {
-  if (creates.length === 0) return `Release ${tag}`;
-  const what = creates.length === 1 ? creates[0]! : `${String(creates.length)} services`;
-  return `Create ${what} and release ${tag.replace(/^Release /u, "")}`;
-}
-
 /** What a service the plan creates is, without its category: "PostgreSQL 18, highly available". */
 function createdWords(settings: Readonly<Record<string, unknown>>): string | undefined {
   const words = plannedServiceWords(settings);

@@ -174,6 +174,22 @@ export function useNamedTasks(
   return read.setting.state === "known" ? read.setting.held.tasks : null;
 }
 
+/** A task shown on its own reads the Board first, then asks by ID if its record is older. */
+export function useTaskRecord(appId: string | null, taskId: string | null) {
+  const { setting } = useAppTaskSource("hqAppTasks", appId).read;
+  const listed =
+    setting.state === "known" ? setting.held.find((task) => task.id === taskId) : undefined;
+  const named = useNamedTasks(
+    appId,
+    setting.state === "known" && listed === undefined ? taskId : null,
+  );
+  return {
+    listed,
+    record: listed ?? named?.find((task) => task.id === taskId),
+    boardKnown: setting.state === "known",
+  };
+}
+
 const NO_STOPS = Atom.make<Readonly<Record<string, TaskWriteAction>>>({});
 
 export interface TaskStops {

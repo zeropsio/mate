@@ -140,25 +140,27 @@ const ROWS =
 
 function StandingPressButton({
   label,
+  sentence,
   send,
 }: {
   readonly label: string;
+  readonly sentence?: string | undefined;
   readonly send: (() => Promise<void>) | undefined;
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Button
+    <PressWithSentence
       disabled={busy || send === undefined}
+      label={label}
       onClick={() => {
         if (send === undefined) return;
         setBusy(true);
         void send().finally(() => setBusy(false));
       }}
+      sentence={sentence}
       size="xs"
       variant="secondary"
-    >
-      {label}
-    </Button>
+    />
   );
 }
 
@@ -306,13 +308,13 @@ export function ZeropsNextStepStrip({
             <StandingPressButton
               key={JSON.stringify([lead.repository, lead.number, askMate.expectedVersion])}
               label={askMate.label}
+              sentence={askMate.sentence}
               send={onAskMate === undefined ? undefined : () => onAskMate(lead)}
             />
           )}
           {button === "Stop" && stop !== undefined ? (
             <StopPreviewBuildPress
               key={stop.buildId}
-              pin={stop}
               send={onStop === undefined ? undefined : () => onStop(lead)}
             />
           ) : button === "Not now" ? (
