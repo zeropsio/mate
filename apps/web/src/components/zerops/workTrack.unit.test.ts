@@ -1,6 +1,15 @@
+import { mateStandingRows } from "@t3tools/client-runtime/zerops";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import type { PlaceLine } from "./projects/projectCard.logic";
+import { HeaderReviewDoor } from "./SidebarProjectReview";
+import { mateHeaderReview } from "./SidebarProjectReview.logic";
 import { workTrack, type TrackChange } from "./workTrack/workTrack.logic";
 
 const stage: PlaceLine = {
@@ -35,6 +44,29 @@ const project = (
   production: places.production,
   changes,
   release: { kind: "ready", title: "", facts: [], verb: "Review release" } as const,
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | {listed ? ( → {asks ? (
+it("MN+1: The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub", () => {
+  const track = {
+    project: project([landed({ kind: "on-stage" })]),
+    line: undefined,
+    previewOf: () => undefined,
+    onRelease: undefined,
+  };
+  const header = (review: ReturnType<typeof mateHeaderReview>) =>
+    renderToStaticMarkup(createElement(HeaderReviewDoor, { groupId: "app", review, track }));
+  const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
+  const rows = mateStandingRows(
+    [navigationStandingLiteral(7, "Colour palette", standingLiterals.working)],
+    reader,
+  );
+  expect(header(undefined)).toBe("");
+  expect(rows).toHaveLength(1);
+  expect(mateHeaderReview(rows, "Wren")).toBeUndefined();
+  const quiet = rows.map((row) => ({ ...row, phraseKey: "github-wait-checks" as const }));
+  expect(header(mateHeaderReview(quiet, "Wren"))).toContain("View Colour palette");
+  expect(header(mateHeaderReview(quiet, "Wren"))).toContain(">View<");
 });
 
 // witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (mine.some((change) => change.where?.kind === "released" && change.where.live)) → if (mine.some((change) => change.where?.kind === "released" && !change.where.live))

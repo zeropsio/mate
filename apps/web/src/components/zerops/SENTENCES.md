@@ -188,7 +188,7 @@ next: MN298
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
 - MN214 — The application's menu counts the changes that ask the reader across Mates, the same changes as in the box of the Board
 - MN215 — An open Draft takes the same Mate line for a colleague without asking them
-- MN217 — A work build draws progress while active and yields to the Preview place after it fails; breaks: a failed work build still appears on the Preview row
+- MN217 — A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed
 - MN219 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
 - MN220 — Later readings of the same run keep its first reported start and a different run uses its own start
 - MN221 — A Mate row shows its working words without a time until the displayed run has a start
@@ -266,3 +266,4 @@ next: MN298
 - MN295 — A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on
 - MN296 — Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty
 - MN297 — A Mate's track lists each open change under its stop, a Draft under Draft until it runs on Preview, and an accepted change under Preview, counts what production does not run on the last stop before it, and names the furthest stop its work reached; breaks: a Mate whose work is live reads On stage, or the Preview says it is empty while a Draft runs there
+- MN+1 — The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub

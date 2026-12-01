@@ -155,7 +155,7 @@ export function mateHeaderReview(
   inventory?: HeaderInventory,
 ): MateHeaderReview | undefined {
   const [first] = rows;
-  if (first === undefined && inventory === undefined) return undefined;
+  if (inventory === undefined && !rows.some((row) => row.phraseKey !== "working")) return undefined;
   const asking = rows.filter((row) => row.asks).length;
   const quiet = asking === 0;
   const word = quiet ? "View" : "Review";

@@ -40,7 +40,7 @@ it("MN188: The chat pill counts all and only the rows HQ says ask this reader an
     const rows = mateStandingRows(changes, reader);
     const pill = mateHeaderReview(rows, reader.mateName);
     const strip = mateStandingStrip(rows, reader.mateName);
-    if (strip === undefined) {
+    if (strip === undefined || rows.every((row) => row.phraseKey === "working")) {
       expect(pill).toBeUndefined();
       continue;
     }
@@ -57,7 +57,7 @@ it("MN188: The chat pill counts all and only the rows HQ says ask this reader an
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (first === undefined && inventory === undefined) return undefined; → if (first === undefined) return undefined;
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (inventory === undefined && !rows.some((row) => row.phraseKey !== "working")) return undefined; → if (first === undefined) return undefined;
 it("MN238: Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work", () => {
   const [asking, quiet] = mateWorkLiterals.listChanges;
   const { notDraftYet, lastSeen } = mateWorkRows(mateWorkLiterals.list, [], true);

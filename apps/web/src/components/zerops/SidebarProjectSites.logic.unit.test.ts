@@ -470,8 +470,8 @@ it("MN213: The Preview's version names its change's base and the accepted work e
   expect(rows(L.version).preview?.standing).not.toHaveProperty("note");
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | build.origin === "work" || → build.origin === "rebuild" ||
-it("MN217: A work build draws progress while active and yields to the Preview place after it fails; breaks: a failed work build still appears on the Preview row", () => {
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | (part) => part.part === preview.part && part.appVersionId === activeVersionId, → (part) => part.part === preview.part,
+it("MN217: A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed", () => {
   const running = rows(L.workBuilding).preview;
   expect(running?.progress?.state).toBe("building");
   expect(running?.progress?.steps.slice(0, 2)).toEqual([
@@ -490,6 +490,11 @@ it("MN217: A work build draws progress while active and yields to the Preview pl
   const failed = rows(L.workFailed, {
     activeVersions: new Map([[part.part, { id: part.appVersionId }]]),
   }).preview;
-  expect(failed?.standing).toEqual({ kind: "unpassed" });
-  expect(failed?.progress).toBeUndefined();
+  expect(failed?.standing).toMatchObject({ kind: "unpassed", failed: true });
+  expect(failed?.progress?.state).toBe("failed");
+  const unrelated = rows(L.workFailed, {
+    activeVersions: new Map([[part.part, { id: "another-version" }]]),
+  }).preview;
+  expect(unrelated?.standing).toEqual({ kind: "unpassed" });
+  expect(unrelated?.progress).toBeUndefined();
 });

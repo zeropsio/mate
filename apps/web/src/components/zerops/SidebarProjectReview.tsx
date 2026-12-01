@@ -231,8 +231,8 @@ export function ProjectReviewTags({
 
 /**
  * A Mate's door in its conversation's top bar, and its application's existing release door. The
- * Mate's half is its work's one pill: Review and the count while some of it waits for the reader,
- * otherwise where its work stands (`workTrack`); its popover is the track. `track`: the project as
+ * Mate's half is its open work's pill: Review when it asks, View otherwise. Its popover is the
+ * track. `track`: the project as
  * the track reads it; absent, unread.
  */
 export function HeaderReviewDoor({
@@ -257,7 +257,7 @@ export function HeaderReviewDoor({
     project: track?.project,
   });
   const asks = review !== undefined && !review.quiet;
-  const mine = asks || model.face.kind !== "none";
+  const mine = review !== undefined;
   if (!mine && release === undefined && progress === undefined) return null;
   const quiet = !asks && (release === undefined || release.quiet === true);
   return (
@@ -395,6 +395,7 @@ function MateWorkTag({
     number: row.number,
   });
   const rows = review?.rows ?? [];
+  const listed = review !== undefined && rows.length > 0;
   const asking = rows.filter((row) => row.asks);
   const head = waitingHead(rows);
   const inventory = review?.inventory;
@@ -404,12 +405,11 @@ function MateWorkTag({
     setOpen(false);
     then();
   };
-  const label =
-    asks && review !== undefined
-      ? review.label
-      : model.face.kind === "reached"
-        ? `Where this Mate's work is: ${model.face.word}`
-        : "Where this Mate's work is";
+  const label = listed
+    ? review.label
+    : model.face.kind === "reached"
+      ? `Where this Mate's work is: ${model.face.word}`
+      : "Where this Mate's work is";
   return (
     <Popover
       open={open}
@@ -433,7 +433,7 @@ function MateWorkTag({
         }
       >
         <span className={TAG}>
-          {asks && review !== undefined ? (
+          {listed ? (
             // On a phone its words give way to the mini track and the count.
             <>
               <span className="contents max-sm:hidden">

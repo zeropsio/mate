@@ -555,8 +555,7 @@ function unpassedBuild(
     if (
       change.mateProjectId !== mateProjectId ||
       build?.repo !== preview.repo ||
-      build.origin === "work" ||
-      build.state === "passed"
+      build.state !== "failed"
     )
       continue;
     const part = build.parts?.find(
