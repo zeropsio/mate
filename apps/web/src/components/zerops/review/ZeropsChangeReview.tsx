@@ -328,7 +328,7 @@ function AdmittedChangeReview({
         .find((app) => app.id === change.appId)
         ?.projects.find((project) => project.projectId === change.mateProjectId)?.mate?.preview,
   );
-  const openDraft = useOpenDraft();
+  const openDraft = useOpenDraft(change.appId, change.mateProjectId);
   const application = useApplicationPlaces(change.appId);
   const { addresses } = useApplicationAddresses(change.appId, application);
   const preview = reviewPreviewOf(link, previews);
@@ -525,13 +525,11 @@ function AdmittedChangeReview({
         });
       }}
       onOpenDraft={(site) => {
-        const opening = draftOpening((surface) => panelDraws(surface, watching), target, {
-          service: site.part ?? site.key,
-          url: site.url,
-        });
+        const draftSite = { service: site.tab, url: site.url };
+        const opening = draftOpening((surface) => panelDraws(surface, watching), target, draftSite);
         if (opening === undefined) return;
         props.onClose();
-        openDraft(change.mateProjectId, opening);
+        openDraft(opening, draftSite);
       }}
       onOpenPage={onOpenPage}
       onOpenRun={

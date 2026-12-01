@@ -101,9 +101,15 @@ times; nothing of the tab's own state (a press, its clock) adds, keys or orders 
 paints at HQ's first answer, never waiting on the roster or a timer; with HQ unreachable on a cold
 load it shows no project rows and says so.
 
-The preview window's `at` search parameter selects a hostname from the active account's application
-places and Mate Sites rows. The window loads the address supplied by those reads and keeps a
-Mate-origin document opaque inside the sandbox.
+- The application address projection (`packages/client-runtime/src/zerops/appAddresses.ts`) joins
+  application places with Mates' routes, Preview observations, copies, and running versions. It
+  supplies Sites, the conversation's browser panel and the Versions window with the same version
+  lines and availability. Review selects only the addresses for the work or accepted version it
+  shows.
+- The Versions window's `at` search parameter selects a hostname that projection offers. A
+  conversation opener also carries the Mate and conversation IDs so the window can find its
+  working copy or Draft as it arrives. The window loads the address supplied by the account's
+  reads and keeps a Mate-origin document opaque inside the sandbox.
 
 A route's wait for its conversation is such a wait. Its opening (the Mate's wordless "opening the
 conversation") ends by a deadline in the conversation, in a cause the route already says, or in the

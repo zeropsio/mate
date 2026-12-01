@@ -1,8 +1,38 @@
 import { expect, it } from "vite-plus/test";
+import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
 import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { addressVersionLine } from "./browserSites.logic";
+import { addressTime } from "./browserSites.logic";
 
-// witness: apps/web/src/components/zerops/browserSites.logic.ts | [addressRoleTitle[role], ...(version === undefined ? [] : addressVersionDetails(version))] → [addressRoleTitle[role]]
+const address = { url: "https://web.example.com", service: "web" };
+
+function addressVersionLine(version: AddressVersion) {
+  const places =
+    version.role === "production" || version.role === "stage"
+      ? [
+          {
+            ...version,
+            addresses: [address],
+            name: undefined,
+            projectId: "place",
+            versionKey: undefined,
+          },
+        ]
+      : [];
+  const sites: AppAddressesInput["mates"][number]["sites"] =
+    version.role === "draft"
+      ? [{ ...address, kind: "draft", version, change: { repo: "web", number: 8 } }]
+      : version.role === "preview"
+        ? [{ ...address, kind: "preview", standing: version.standing, observation: undefined }]
+        : [];
+  return appAddresses({
+    places,
+    mates: [{ projectId: "mate", name: "Wren", sites, deployments: new Map() }],
+    services: {},
+    addressTime,
+  })[0]?.line.join(" · ");
+}
+
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | answerLine(version, answers, versionLine(version, input.addressTime)) → [address.tab]
 it("MN304: Each ladder address names its place and the version that runs there", () => {
   const at = new Date(2026, 10, 28, 8, 15).toISOString();
   const cases: ReadonlyArray<readonly [AddressVersion, string]> = [

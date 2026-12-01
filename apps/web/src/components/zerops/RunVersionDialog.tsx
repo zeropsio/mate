@@ -58,7 +58,7 @@ export function RunVersionOpen({
       ? undefined
       : () => {
           onOpenPanel?.();
-          openInPanel([projectId], address.part ?? address.host, address.url);
+          openInPanel(groupId, [projectId], address.tab, address.url);
         };
   return (
     <span className="inline-flex shrink-0 items-center gap-1">

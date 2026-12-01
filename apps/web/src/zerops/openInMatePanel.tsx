@@ -74,17 +74,14 @@ export function showDraft(conversation: ScopedThreadRef, opening: DraftOpening) 
 }
 
 /** The Draft pane uses zcp's on-demand frame in its conversation. A window needs a public address. */
-export function useOpenDraft(
-  groupId: string,
-  mateProjectId: string,
-  opening: DraftOpening | undefined,
-  draftSite: DraftSite | undefined,
-): (() => void) | undefined {
+export function useOpenDraft(groupId: string, mateProjectId: string) {
   const { conversation, projectId } = useCurrentConversation();
   const openAddress = useOpenAddress();
-  if (opening === undefined) return undefined;
-  if (conversation !== null && projectId === mateProjectId)
-    return () => showDraft(conversation, opening);
-  const site = opening.kind === "site" ? opening.site : draftSite;
-  return site === undefined ? undefined : () => openAddress(groupId, site.service, site.url, null);
+  return (opening: DraftOpening, draftSite: DraftSite) => {
+    if (conversation != null && projectId === mateProjectId) {
+      showDraft(conversation, opening);
+    } else {
+      openAddress(groupId, draftSite.service, draftSite.url, null);
+    }
+  };
 }

@@ -14,7 +14,7 @@ import { useApplicationPlaces } from "./system/useApplicationPlaces";
 export function useConversationAddresses(environmentId: EnvironmentId | null) {
   const projectId = useEnvironmentProjectRef(environmentId)?.projectId;
   const project = useInventoryRead()?.projects.find(({ id }) => id === projectId);
-  const groupId = project?.hq?.appId;
+  const groupId = project?.hq?.appId ?? undefined;
   const topology = useZeropsTopology(environmentId);
   const copies = useZeropsMateCopies(environmentId);
   const placement = project?.hq?.kind;

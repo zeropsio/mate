@@ -227,7 +227,7 @@ export function draftAddressLine(
 }
 
 /** The title has a reserved position so a surface can render it separately. */
-export function addressVersionParts(
+function addressVersionParts(
   version: AddressVersion,
   addressTime: AddressTime,
 ): ReadonlyArray<string | undefined> {

@@ -43,7 +43,6 @@ import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { keptAgentPanelModel } from "./chat/keptAgentPanelModel";
 import { ServiceBrowserScope } from "./ServiceBrowserLink";
 import { useDraftAddresses } from "../zerops/useDraftAddresses";
-import { useApplicationAddresses } from "./zerops/system/useApplicationAddresses";
 import { feedbackNotice } from "./chat/FeedbackNotice";
 import { ComposerPlaceLine, composerPlaceNotice } from "./chat/ComposerPlace";
 import {

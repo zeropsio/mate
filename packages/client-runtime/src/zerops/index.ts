@@ -406,7 +406,6 @@ export {
 export {
   addressAt,
   addressAtUrl,
-  addressVersionParts,
   appAddresses,
   addressGroups,
   appPlaceStops,

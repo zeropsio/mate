@@ -59,7 +59,7 @@ import {
 
 import { toastManager } from "~/lib/toasts";
 import { isMacPlatform } from "~/lib/utils";
-import { addressTime, addressVersionLine } from "./browserSites.logic";
+import { addressTime } from "./browserSites.logic";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -106,7 +106,6 @@ import {
   type SitesLink,
   type SitesMateFacts,
   type SitesMateRow,
-  type SitesSection,
   type SitesStageDeploy,
   type SitesStatus,
   type SitesTone,
