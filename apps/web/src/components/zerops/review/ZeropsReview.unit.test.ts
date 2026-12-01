@@ -102,6 +102,8 @@ it("RV29: Review tells where each acceptance sends the offered revision before G
   const automatic = sheet({ ...draft, ...standingLiterals.readyMergeFirst });
   expect(internal.map(({ press }) => press)).toEqual(["accept", "accept-merge", "drop"]);
   expect(internal.every(({ sentence }) => sentence !== undefined)).toBe(true);
+  expect(internal[0]?.summary).toContain(reviewContext.mateName);
+  expect(github[0]?.summary).toBe(internal[0]?.summary);
   expect(internal[0]?.sentence).toContain(reviewContext.mateName);
   expect(github[0]?.sentence).not.toBe(internal[0]?.sentence);
   expect(github[0]?.write).toEqual(internal[0]?.write);
@@ -111,6 +113,7 @@ it("RV29: Review tells where each acceptance sends the offered revision before G
     expect.objectContaining({ expectedHead: revision.head, wish: "change" }),
     expect.objectContaining({ kind: "close-reviewed-change" }),
   ]);
+  expect(automatic.writes[1]?.summary).toBeUndefined();
   expect(automatic.writes[1]?.sentence).not.toBe(internal[0]?.sentence);
   expect(automatic.writes[0]?.sentence).toBe(internal[1]?.sentence);
 });

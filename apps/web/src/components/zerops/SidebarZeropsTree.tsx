@@ -251,6 +251,7 @@ import {
   type SidebarCrewRead,
 } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput, type SitesMate } from "./SidebarProjectSites";
+import { stageMergeDeploys } from "./SidebarProjectSites.logic";
 import { placeActivatedAt } from "./system/applicationPlaces.logic";
 import {
   menuStandingItem,
@@ -752,6 +753,7 @@ interface ProjectShared {
         readonly prodChip: ProductionChip | undefined;
         readonly stageChip: ProductionChip | undefined;
         readonly line: HeadingLineInput | undefined;
+        readonly mergeDeploys: ProjectSitesInput["mergeDeploys"];
         readonly production: boolean;
         /** Production's address where it is deployed outside Mate and one was given. */
         readonly outsideAddress: string | null;
@@ -1955,6 +1957,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             prodChip,
             stageChip: stageChipDrawn,
             line,
+            mergeDeploys: stageMergeDeploys(
+              stages.map(({ name, stop }) => ({
+                name,
+                deploys: flow?.environments.get(stop.id)?.deploys,
+              })),
+            ),
             production: production !== undefined,
             outsideAddress,
             stages: stagesMenu !== undefined,
@@ -1975,6 +1983,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               prodChip: sitesRead.prodChip,
               stageChip: sitesRead.stageChip,
               line: sitesRead.line,
+              mergeDeploys: sitesRead.mergeDeploys,
               onAskToFix,
               onOpenStop: refs.openStop,
               onOpenPage: refs.openPage,
@@ -2105,10 +2114,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         order,
         folds: false,
         render: () => (
-          <RowMarksScope
-            mates={only === undefined ? NO_ROW_MATES : [only.projectId]}
-            review={review}
-          >
+          <RowMarksScope review={review} soloMateProjectId={only?.projectId}>
             {demand}
             {only === undefined
               ? coming[0] === undefined
@@ -2125,7 +2131,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         order,
         folds: false,
         render: () => (
-          <RowMarksScope mates={NO_ROW_MATES} review={review}>
+          <RowMarksScope review={review}>
             {demand}
             <ProjectBareRow
               groupId={id}
@@ -2336,13 +2342,13 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       folds: true,
       render: () =>
         !kidsDrawn ? (
-          <RowMarksScope mates={NO_ROW_MATES} review={review}>
+          <RowMarksScope review={review}>
             {demand}
             {row}
           </RowMarksScope>
         ) : (
           <RowMarksScope
-            mates={open ? ordered.map((entry) => entry.projectId) : NO_ROW_MATES}
+            mateRows={open ? ordered.map((entry) => entry.projectId) : undefined}
             review={review}
           >
             {demand}
@@ -4235,8 +4241,6 @@ function MateRowView<T extends RosterCandidate>({
               // a fixed one: a flex item drops a leading space.
               <>
                 <span className="min-w-0 truncate">{project}</span>
-                {/* What waits for production after the project's name, the Mate's changes
-                  after the Mate's (the owner, 2026-10-12). */}
                 {kid ? null : <ProjectNameMarks />}
                 <span className={MATE_NAME_AFTER}>{`\u00a0· ${name}`}</span>
               </>
@@ -4479,8 +4483,6 @@ function withProjectParts(
     <ProjectSites {...sites}>{({ tag, globe }) => body(tag, globe)}</ProjectSites>
   );
 }
-
-const NO_ROW_MATES: ReadonlyArray<string> = [];
 
 /** The one line under a Mate's name, as `mateRowSecond` chose it. */
 function MateSecondLine({
