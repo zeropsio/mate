@@ -6,7 +6,7 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { mateWorkLine, type MateStandingLine } from "@t3tools/client-runtime/zerops";
+import { mateWorkLine } from "@t3tools/client-runtime/zerops";
 import { ArrowUpRightIcon, RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
@@ -38,7 +38,12 @@ import { FACE_PALE } from "./menuFace";
 import { REVIEW_ALL_LABEL, type QueuedTarget } from "~/zerops/reviewQueue.logic";
 import { MateFace } from "./primitives";
 import { ownerMark } from "./SidebarMateRow.logic";
-import { TrackDots, WorkTrackBody, type MateWorkTrack } from "./workTrack/WorkTrack";
+import {
+  TrackDots,
+  TrackFaceWords,
+  WorkTrackBody,
+  type MateWorkTrack,
+} from "./workTrack/WorkTrack";
 import { workTrack, type WorkTrack } from "./workTrack/workTrack.logic";
 import {
   changeRowKey,
@@ -230,9 +235,8 @@ export function ProjectReviewTags({
 
 /**
  * A Mate's door in its conversation's top bar, and its application's existing release door. The
- * Mate's half is its open work's pill: Review when it asks, View otherwise. Its popover is the
- * track. `track`: the project as
- * the track reads it; absent, unread.
+ * Mate's half shows Review when it asks, the current build while one needs showing, and View on
+ * other open work. Its popover is the track.
  */
 export function HeaderReviewDoor({
   defaultOpen = false,
@@ -253,16 +257,27 @@ export function HeaderReviewDoor({
     rows: review?.rows ?? [],
     notDraftYet: review?.inventory !== undefined,
     previews: track?.previews,
+    previewRead: track?.previewRead,
     project: track?.project,
   });
   const asks = review !== undefined && !review.quiet;
-  const mine = review !== undefined;
+  const buildFace = model.face.kind === "building" || model.face.kind === "failed";
+  const mine = review !== undefined || buildFace;
   if (!mine && release === undefined && progress === undefined) return null;
   const quiet = !asks && (release === undefined || release.quiet === true);
   return (
     <span className="ms-3 me-3.5 inline-flex flex-none items-center" data-chat-header-review="">
       <span
-        className={quiet ? QUIET_TAGS : TAGS}
+        className={
+          quiet
+            ? QUIET_TAGS
+            : cn(
+                TAGS,
+                !asks &&
+                  buildFace &&
+                  "[&>button[data-quiet]]:bg-card [&>button[data-quiet]]:text-muted-foreground",
+              )
+        }
         onClick={stopPress}
         onKeyDown={stopKeys}
         onPointerDown={stopPress}
@@ -270,6 +285,7 @@ export function HeaderReviewDoor({
         {mine ? (
           <MateWorkTag
             asks={asks}
+            buildFace={buildFace}
             defaultOpen={defaultOpen}
             groupId={groupId}
             model={model}
@@ -343,32 +359,9 @@ function InventoryList({
   );
 }
 
-/** Unread, the mini track holds the room of every stop a project may have, all ahead. */
-const HELD_DOTS = (["draft", "preview", "stage", "production"] as const).map((id) => ({
-  id,
-  dot: "ahead" as const,
-}));
-
-/** The track pill's face where nothing waits for the reader: its mini track and its word. */
-function TrackFaceWords({ model }: { readonly model: WorkTrack<MateStandingLine> }) {
-  const { face } = model;
-  return (
-    <>
-      <TrackDots dots={face.kind === "held" ? HELD_DOTS : model.dots} />
-      {face.kind === "reached" ? (
-        <span className="max-sm:hidden">{face.word}</span>
-      ) : (
-        // Unread: the room of a word, so the one that comes moves nothing.
-        <span aria-hidden="true" className="invisible max-sm:hidden">
-          Preview
-        </span>
-      )}
-    </>
-  );
-}
-
 function MateWorkTag({
   asks,
+  buildFace,
   defaultOpen,
   groupId,
   model,
@@ -376,9 +369,10 @@ function MateWorkTag({
   track,
 }: {
   readonly asks: boolean;
+  readonly buildFace: boolean;
   readonly defaultOpen: boolean;
   readonly groupId: string;
-  readonly model: WorkTrack<MateStandingLine>;
+  readonly model: WorkTrack;
   readonly review: MateHeaderReview | undefined;
   readonly track: MateWorkTrack | undefined;
 }) {
@@ -394,7 +388,7 @@ function MateWorkTag({
     number: row.number,
   });
   const rows = review?.rows ?? [];
-  const listed = review !== undefined && rows.length > 0;
+  const listed = review !== undefined && rows.length > 0 && (asks || !buildFace);
   const waiting = review?.waiting;
   const inventory = review?.inventory;
   /** A press in the popover opens a review: it takes the focus, and the popover closes. */
@@ -405,7 +399,7 @@ function MateWorkTag({
   };
   const label = listed
     ? review.label
-    : model.face.kind === "reached"
+    : "word" in model.face
       ? `Where this Mate's work is: ${model.face.word}`
       : "Where this Mate's work is";
   return (
@@ -501,6 +495,7 @@ function MateWorkTag({
           onOpenRow={(row, from) => {
             opening(() => openReview(target(row), { from: button.current ?? from }));
           }}
+          onStop={track?.onStop}
           onRelease={
             track?.onRelease === undefined
               ? undefined

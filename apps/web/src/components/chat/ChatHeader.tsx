@@ -317,11 +317,8 @@ export const ChatHeader = memo(function ChatHeader({
   const headerSites = useProjectSitesOfGroup(
     projectPage?.kind === "page" ? projectPage.groupId : undefined,
   );
-  const {
-    groupId: reviewGroupId,
-    rows: standingRows,
-    inventory,
-  } = useZeropsMateStanding(mate, "pill");
+  const standing = useZeropsMateStanding(mate, "pill");
+  const { groupId: reviewGroupId, rows: standingRows, inventory } = standing;
   const headerReview =
     mate === undefined ? undefined : mateHeaderReview(standingRows, mate.name, inventory);
   const projectReview = useProjectReviewOf(mate?.chief === true ? undefined : mate?.projectId);
@@ -329,8 +326,9 @@ export const ChatHeader = memo(function ChatHeader({
   const workTrack = useMateWorkTrack(
     headerGroupId === undefined || mate?.projectId === undefined
       ? undefined
-      : { projectId: mate.projectId, groupId: headerGroupId, tint: mate.tint },
+      : { projectId: mate.projectId, groupId: headerGroupId, tint: mate.tint, name: mate.name },
     headerReview?.quiet === false,
+    standing,
   );
   // On first paint, the previous width keeps the subject in place while the doors arrive.
   const menuFillComes = useLoadFillComes("menu");
