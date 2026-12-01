@@ -1,7 +1,8 @@
 /**
- * An application's Board on its own page, `/group/$groupId/board`: its head — the title, New task,
- * and its crew under it (`CrewLine`), nothing under them where no automated Mate works it — then the whole Board (`BoardAutomation`), and the task picked (`?task=<id>`, so a task can be linked and survives a
- * reload) open in its panel beside it (`TaskPanel`). The page stands in the project page's column,
+ * An application's Board on its own page, `/group/$groupId/board`: the title, Versions and New
+ * task, with the crew under them where an automated Mate works it (`CrewLine`), then the whole
+ * Board (`BoardAutomation`). The task picked in `?task=<id>` opens in its panel (`TaskPanel`), so
+ * a link or reload can restore it. The page stands in the project page's column,
  * centred at its width, so its trail and title stay where the project page's were; with room for
  * both (1280 px of content) the panel stands beside the list and the column widens to hold the two,
  * still centred, easing aside as it does; with less, a sheet over it; on a phone, from the foot.
@@ -22,6 +23,7 @@ import { Card } from "../../ui/card";
 import { PageHeader } from "../../ui/page-header";
 import { Sheet, SheetPopup } from "../../ui/sheet";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
+import { VersionsButton } from "../previewWindow/VersionsButton";
 import { nextReleaseView, PageTrail, readyOfFlow, usePageTrail } from "../system";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
@@ -104,10 +106,6 @@ export function BoardPage({
   return (
     <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
-        actions={
-          // Keyed by the application: no draft follows the person to another one.
-          <NewBoardTask appId={groupId} key={groupId} />
-        }
         board={view}
         crew={
           // Its room is held until the pool and the lanes are read: which Mates are free is said
@@ -120,6 +118,7 @@ export function BoardPage({
             <CrewLine board={view} onOpenMate={onOpenMate} pool={pool} />
           )
         }
+        groupId={groupId}
         list={
           <BoardAutomation
             board={view}
@@ -128,6 +127,10 @@ export function BoardPage({
             name={name}
             repos={flow?.codeRepos ?? flow?.repos}
           />
+        }
+        newTask={
+          // Keyed by the application: no draft follows the person to another one.
+          <NewBoardTask appId={groupId} key={groupId} />
         }
         onClose={() => {
           onTask(null);
@@ -148,15 +151,17 @@ function rowsOf(board: BoardView): ReadonlyMap<string, BoardRow> {
 /** The page drawn: its head, the list, and the picked task's panel where the Board holds it. */
 export function BoardPageView({
   trail,
-  actions,
+  groupId,
+  newTask,
   crew,
   list,
   board,
   onClose,
 }: {
   readonly trail: ReactNode;
-  /** The head's press: New task (`NewBoardTask`). */
-  readonly actions?: ReactNode;
+  readonly groupId: string | null;
+  /** The New task action (`NewBoardTask`). */
+  readonly newTask: ReactNode;
   /** The line under the title: the Board's crew (`CrewLine`). */
   readonly crew?: ReactNode;
   /** The Board's list (`BoardAutomation`, or the harness's view of it). */
@@ -218,7 +223,17 @@ export function BoardPageView({
         className={cn("mx-auto flex w-full min-w-0 flex-col gap-6", split ? COLUMN_SPLIT : COLUMN)}
         ref={column}
       >
-        <PageHeader actions={actions} line={crew} title="Board" trail={trail} />
+        <PageHeader
+          actions={
+            <>
+              <VersionsButton groupId={groupId} place="page" />
+              {newTask}
+            </>
+          }
+          line={crew}
+          title="Board"
+          trail={trail}
+        />
         <div
           className={cn(
             "grid min-w-0 items-start gap-4",

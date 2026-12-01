@@ -1871,12 +1871,6 @@ function BoardPageAt({
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
       <Page width="full">
         <BoardPageView
-          actions={
-            <Button size="sm" variant="secondary">
-              <PlusIcon aria-hidden="true" />
-              New task
-            </Button>
-          }
           board={board}
           crew={
             <CrewLine
@@ -1886,6 +1880,7 @@ function BoardPageAt({
               workingOf={working(SOL)}
             />
           }
+          groupId={null}
           list={
             <ProjectAutomationView
               admin={admin}
@@ -1893,6 +1888,12 @@ function BoardPageAt({
               changes={changes}
               sources={SOURCES(2)}
             />
+          }
+          newTask={
+            <Button size="sm" variant="secondary">
+              <PlusIcon aria-hidden="true" />
+              New task
+            </Button>
           }
           onClose={() => {
             setSelected(null);

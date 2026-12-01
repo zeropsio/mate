@@ -12,19 +12,19 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { addressGroups, type AppAddress } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { AppWindowIcon, ChevronDownIcon, GlobeIcon, LayoutDashboardIcon } from "lucide-react";
-import { cloneElement, type ReactElement, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { ChevronDownIcon, GlobeIcon, LayoutDashboardIcon } from "lucide-react";
+import { cloneElement, type ReactNode } from "react";
 
 import { useThreadShell } from "~/state/entities";
 import type { MateProjectPage } from "~/zerops/mateIdentities";
-import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import type { ProjectSitesInput } from "../zerops/SidebarProjectSites";
 import { ApplicationSites } from "../zerops/SidebarProjectSites";
 import { Button } from "../ui/button";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { VersionsButton } from "../zerops/previewWindow/VersionsButton";
 import { BoardDoor } from "../zerops/projectAutomation/BoardDoor";
 import { useBoardWaitingCount } from "../zerops/projectAutomation/ProjectAutomation";
 import { MateAddressExternalLink, openMateAddress } from "../zerops/MateAddresses";
@@ -60,12 +60,6 @@ const projectWords = (
     <LayoutDashboardIcon aria-hidden="true" className="size-3.5 shrink-0" />
     {/* Its word as Sites has its own, given way together in a narrow header. */}
     <span className="hidden text-line @3xl/header-actions:inline">Project</span>
-  </>
-);
-const versionsWords = (
-  <>
-    <AppWindowIcon aria-hidden="true" />
-    <span className="hidden text-line @3xl/header-actions:inline">Versions</span>
   </>
 );
 
@@ -136,16 +130,13 @@ export function ChatHeaderLinks({
       page={page}
       projectInMenu={projectInMenu}
       sites={sitesControl}
-      versionsLink={
+      versions={
         page?.kind === "page" ? (
-          <Link
-            {...previewWindowLocation(
-              page.groupId,
-              undefined,
+          <VersionsButton
+            conversation={
               versionsMateId === undefined
                 ? undefined
                 : {
-                    from: "conversation",
                     mateProjectId: versionsMateId,
                     conversationId: threadId,
                     ...(versionsThread !== null &&
@@ -153,10 +144,10 @@ export function ChatHeaderLinks({
                     versionsThread.worktreePath === null
                       ? { worksInWorkspace: true }
                       : {}),
-                  },
-            )}
-            target="_blank"
-            rel="noreferrer"
+                  }
+            }
+            groupId={page.groupId}
+            place="header"
           />
         ) : undefined
       }
@@ -235,7 +226,7 @@ export function HeaderLinksView({
   page,
   sites,
   board = null,
-  versionsLink,
+  versions,
   onOpenProject,
   projectInMenu = false,
 }: {
@@ -244,7 +235,7 @@ export function HeaderLinksView({
   readonly sites: ReactNode;
   /** The application's Board door (`BoardDoor`), for a Mate whose project has a page. */
   readonly board?: ReactNode;
-  readonly versionsLink?: ReactElement | undefined;
+  readonly versions?: ReactNode;
   readonly onOpenProject: (groupId: string) => void;
 }) {
   if (page?.kind === "unknown") {
@@ -261,9 +252,7 @@ export function HeaderLinksView({
         <Button size="sm" variant="sidebar">
           {sitesWords}
         </Button>
-        <Button size="sm" variant="sidebar">
-          {versionsWords}
-        </Button>
+        <VersionsButton groupId={null} place="header" />
       </HeldLink>
     );
   }
@@ -287,22 +276,7 @@ export function HeaderLinksView({
           </Button>
         </HeldLink>
       )}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-label="Versions"
-              data-zerops-surface="header-versions"
-              render={versionsLink}
-              size="sm"
-              variant="sidebar"
-            />
-          }
-        >
-          {versionsWords}
-        </TooltipTrigger>
-        <TooltipPopup side="bottom">Open with Mate bar</TooltipPopup>
-      </Tooltip>
+      {versions ?? <VersionsButton groupId={null} place="header" />}
     </>
   );
 }
