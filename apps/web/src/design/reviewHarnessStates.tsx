@@ -28,6 +28,7 @@ import {
   type AppAddress,
   type ChangeReadout,
   type FlowPullRequest,
+  draftAddressLine,
   type FlowReleaseRow,
   type ReleaseFailureReads,
   type ReviewPress,
@@ -108,14 +109,20 @@ const noop = () => {};
 /** The review and the pane in every Draft state, together at the reference viewport. */
 export function DraftLookStage() {
   const copy = { kind: "service", hostname: "appdev", branch: "feature" } as const;
+  const lease = {
+    kind: "lease",
+    alias: "draft-8",
+    branch: copy.branch,
+    acquiredAt: "2026-11-28T08:15:00Z",
+  } as const;
   const look = { kind: "openable", copy } as const;
   const title = "Colours";
   const mate = "Wren";
   const frame = new URL("/draft-frame-fixture.html", window.location.href).href;
   const panes: ReadonlyArray<readonly [DraftLook, DraftPaneState]> = [
     [
-      { ...look, state: "starting" },
-      { kind: "opening", copy },
+      { kind: "openable", copy: lease, state: "starting" },
+      { kind: "opening", copy: lease },
     ],
     [{ kind: "unavailable", why: "unreported" }, { kind: "idle" }],
     [{ kind: "unavailable", why: "none" }, { kind: "idle" }],
@@ -134,8 +141,10 @@ export function DraftLookStage() {
       {panes.map(([draft, state]) => (
         <div className="min-h-36 overflow-hidden border" key={JSON.stringify([draft, state])}>
           <DraftPaneView
-            title={title}
-            number={KIT_LINK.number}
+            addressLine={draftAddressLine(
+              { title, number: KIT_LINK.number },
+              draft.kind === "openable" && draft.copy.kind === "lease",
+            )}
             face={draftPaneFace(draft, state, mate)}
             onReload={noop}
             onRetry={noop}

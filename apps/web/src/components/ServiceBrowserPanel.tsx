@@ -17,7 +17,7 @@ import { Text } from "~/components/ui/text";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { previewFrameSandbox, previewKey } from "~/zerops/previewFrame";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
-import { previewWindowLocation } from "./zerops/previewWindow/previewWindow.logic";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { AddressVersionWords } from "./zerops/YourAppVersionWords";
 
 /**

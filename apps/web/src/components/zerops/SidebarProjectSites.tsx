@@ -13,17 +13,16 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
  *
  * A place's section is what its chip's menu said (`ChipMenu`): its state, what went wrong, the fix
  * for the viewer's own Mate, its public access, its links and its way to Zerops. A Mate's section
- * lists its Preview and dev addresses (`mateParts`), including the running copies of open Drafts
- * from the Mate's copy feed (`useMatesLeases`), then its other addresses. A place with nothing
+ * lists the shared rule's Draft, workspace and Preview addresses, then its other addresses. A place with nothing
  * deployed is its head alone. Each address is listed once and copies from its row or its link
- * (`c`, ⌘C, or the button an address row's hover shows). An address opens in a Mate's side panel
- * (`openInMatePanel`): a Mate's in its own, a place's in one of its application's Mates' — and, from
- * the arrow its row's hover shows or a new-tab click, in a new tab.
+ * (`c`, ⌘C, or the button an address row's hover shows). Open uses the current conversation's
+ * panel or the Mate bar window. The arrow and new-tab gestures open the address directly.
  *
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
 import {
   offered,
+  addressOpenTarget,
   versionRunsOf,
   type AppAddress,
   type AppPlaceVersion,
@@ -103,9 +102,11 @@ import {
   sitesHoldNothing,
   sitesLinkCount,
   sitesRows,
+  type MatePreview,
   type SitesLink,
   type SitesMateFacts,
-  type SitesService,
+  type SitesMateRow,
+  type SitesSection,
   type SitesStatus,
   type SitesTone,
 } from "./SidebarProjectSites.logic";
@@ -532,6 +533,7 @@ export function SitesPanel({
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
     stages: stg,
+    services,
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
     placeAddresses,
     placeVersions,
@@ -553,19 +555,14 @@ export function SitesPanel({
   const total = sitesLinkCount(sections);
   const shown = filtering ? sitesLinkCount(visible) : total;
   const faces = new Map(mates.map((mate) => [mate.candidate.project.id, mate]));
-  // An address opens in the side panel of a Mate that knows it, as the popover closes: a Mate's in
-  // its own, a place's in one of its application's Mates'. A project with no Mate has no panel.
   const openInPanel = use(OpenInMatePanelContext);
   const placeMates = panelMates.map((mate) => mate.candidate.project.id);
-  const previewOf = (
-    panels: ReadonlyArray<string>,
-    named: (service: string) => string,
-  ): Preview | undefined =>
-    openInPanel === null || panels.length === 0
+  const previewOf = (panels: ReadonlyArray<string>): Preview | undefined =>
+    openInPanel === null
       ? undefined
-      : (service, url, tab) => {
+      : (tab, url) => {
           onClose();
-          openInPanel(panels, tab ?? named(service), url);
+          openInPanel(groupId, panels, tab, url);
         };
 
   const scroll = useRef<HTMLDivElement>(null);
@@ -724,11 +721,7 @@ export function SitesPanel({
         {sections.map((section) => {
           const shown = kept.get(section.key);
           const links = filtering ? shown?.links : section.links;
-          const preview =
-            section.kind === "mate"
-              ? previewOf([section.projectId], (service) => service)
-              : // Its panel tab names the place, beside the Mate's own service of that name.
-                previewOf(placeMates, (service) => `${service} · ${section.title}`);
+          const preview = previewOf(section.kind === "mate" ? [section.projectId] : placeMates);
           const body = (
             <SitesLinks
               copied={copied}
@@ -1218,8 +1211,8 @@ function copyOnKey(event: KeyboardEvent<HTMLElement>, onCopy: () => void) {
   onCopy();
 }
 
-/** Opens an address, by its service, in a Mate's side panel. */
-type Preview = (service: string, url: string, tab?: string) => void;
+/** Opens an address with its tab title in the conversation panel or the Mate bar window. */
+type Preview = (tab: string, url: string) => void;
 
 /**
  * An address's row: its mark in the place mark's column, its service and host, copying on `c` or
@@ -1296,13 +1289,14 @@ function RowButtons({
   readonly done: boolean;
   readonly onCopy: () => void;
 }) {
+  const arrow = addressOpenTarget(href, null, "arrow");
   return (
     <span className="absolute top-1/2 right-2 inline-flex -translate-y-1/2 opacity-0 transition-opacity duration-150 ease-out-strong group-focus-within/link:opacity-100 group-hover/link:opacity-100 group-data-copied/link:opacity-100 pointer-coarse:opacity-100">
-      {inPanel && !done ? (
+      {inPanel && !done && arrow?.kind === "new-tab" ? (
         <Button
           aria-label={`Open ${host} in a new tab`}
           data-zerops-surface="sidebar-project-sites-new-tab"
-          render={<a href={href} rel="noreferrer" target="_blank" />}
+          render={<a href={arrow.url} rel="noreferrer" target="_blank" />}
           size="icon-xs"
           tabIndex={-1}
           variant="ghost-muted"
@@ -1342,7 +1336,7 @@ function SitesVersionRun({
   onOpenPanel,
   onStop,
 }: {
-  readonly row: Extract<SitesService, { kind: "running-version" }>;
+  readonly row: Extract<SitesMateRow, { kind: "running-version" }>;
   readonly groupId: string;
   readonly projectId: string;
   readonly onOpenPanel: () => void;
@@ -1405,7 +1399,7 @@ function SitesServices({
   readonly groupId: string;
   readonly projectId: string;
   readonly mateName: string;
-  readonly services: ReadonlyArray<SitesService>;
+  readonly services: ReadonlyArray<SitesMateRow>;
   readonly copied: string | undefined;
   readonly onCopy: (link: CopiedLink) => void;
   readonly onPreview: Preview | undefined;
@@ -1428,92 +1422,66 @@ function SitesServices({
           onStop={onStopVersion}
         />
       );
-    const { url } = row;
-    if (url === undefined)
-      return (
-        <div
-          className="group/link relative"
-          data-zerops-surface="sidebar-project-sites-service"
-          key={row.key}
-        >
-          {/* The whole reason on a hover too, where a narrow popover cuts it. */}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Row
-                  lead={<span aria-hidden="true" />}
-                  size="xs"
-                  title={
-                    <>
-                      <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-muted-foreground">
-                        <RealName>{row.label}</RealName>
-                      </span>
-                      <span className="font-normal text-muted-foreground" data-sites-why="">
-                        {row.why?.replace(/\.$/u, "")}
-                      </span>
-                    </>
-                  }
-                />
-              }
-            />
-            <TooltipPopup side="top">{row.why}</TooltipPopup>
-          </Tooltip>
-        </div>
+    const { key, kind, url, host, tab } = row;
+    const done = copied === key;
+    const line = row.line.length > 1 ? row.line.join(" · ") : undefined;
+    const description =
+      line === undefined || line === tab ? null : (
+        <Text render={<p />} title={line} truncate variant="meta">
+          {line}
+        </Text>
       );
-    const done = copied === row.key;
-    const host = row.host ?? url;
-    const link = {
-      href: url,
-      view: row.kind === "draft",
-      onCopyKey: () => {
-        onCopy({ key: row.key, url });
-      },
-      onPreview:
-        onPreview === undefined
-          ? undefined
-          : () => {
-              onPreview(row.service, url);
-            },
-      title: (
-        <>
-          <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-foreground">
-            <RealName>{row.label}</RealName>
-          </span>
-          <span className="font-normal text-muted-foreground">{host}</span>
-        </>
-      ),
-    };
+    const title = (
+      <>
+        <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-foreground">
+          <RealName>{tab}</RealName>
+        </span>
+        <span className="font-normal text-muted-foreground">{host}</span>
+      </>
+    );
     return (
-      <div data-sites-row={row.kind} key={row.key}>
+      <div data-sites-row={kind} key={key}>
         <div
           className="group/link relative"
           data-copied={done ? "" : undefined}
           data-zerops-surface="sidebar-project-sites-service"
         >
-          <SitesLinkRow {...link} />
-          <RowButtons
-            done={done}
-            host={host}
-            href={url}
-            inPanel={onPreview !== undefined}
-            onCopy={() => {
-              onCopy({ key: row.key, url });
-            }}
-          />
+          {url === undefined ? (
+            <Row lead={<span aria-hidden="true" />} size="xs" title={title} />
+          ) : (
+            <>
+              <SitesLinkRow
+                href={url}
+                onCopyKey={() => onCopy({ key, url })}
+                onPreview={onPreview === undefined ? undefined : () => onPreview(tab, url)}
+                title={title}
+                view={kind === "draft"}
+              />
+              <RowButtons
+                done={done}
+                host={host}
+                href={url}
+                inPanel={onPreview !== undefined}
+                onCopy={() => onCopy({ key, url })}
+              />
+            </>
+          )}
         </div>
-        {row.kind === "draft" ? (
+        {row.preview !== undefined ? (
+          <SitesPreviewDetails
+            description={description}
+            row={row.preview}
+            onEarlierVersions={onEarlierVersions}
+          />
+        ) : description !== null || row.unsaved ? (
           <div className="ms-7 pb-1.5">
-            <Text render={<p />} variant="meta">
-              {addressVersionLine(row.version)}
-            </Text>
+            {description}
             {row.unsaved ? (
               <Text render={<p />} variant="meta">
                 New work is still open on {mateName}.
               </Text>
             ) : null}
           </div>
-        ) : row.kind === "preview" ? (
-          <SitesPreviewDetails row={row} onEarlierVersions={onEarlierVersions} />
         ) : null}
       </div>
     );
@@ -1532,14 +1500,16 @@ const processState = {
 >;
 
 function SitesPreviewDetails({
-  row: { label, standing, progress },
+  description,
+  row: { standing, progress },
   onEarlierVersions,
 }: {
-  readonly row: Extract<SitesService, { kind: "preview" }>;
+  readonly description: ReactElement | null;
+  readonly row: MatePreview;
   readonly onEarlierVersions: Parameters<typeof SitesServices>[0]["onEarlierVersions"];
 }) {
   const change = standing.kind === "version" ? standing.has?.change : undefined;
-  const line = addressVersionLine({ role: "preview", standing });
+  const note = standing.kind === "version" ? standing.note : undefined;
   const details = [
     change?.disposition === "not-merged" ? "not merged" : change?.disposition,
     addressTime(standing.rebuiltAt, "rebuilt "),
@@ -1549,26 +1519,20 @@ function SitesPreviewDetails({
   ]
     .filter(Boolean)
     .join(" · ");
-  if (line === label && details === "" && progress === undefined) return null;
+  const hasNotes =
+    note !== undefined || change?.mainMoved === true || change?.earlierVersions === true;
+  if (description === null && details === "" && progress === undefined && !hasNotes) return null;
   return (
     <div className="ms-7 pb-1.5" data-sites-standing={standing.kind}>
-      {line === label ? null : (
-        <Text render={<p />} title={line} truncate variant="meta">
-          {line}
-        </Text>
-      )}
+      {description}
       {details === "" ? null : (
         <Text render={<p />} variant="meta">
           {details}
         </Text>
       )}
-      {(standing.kind === "version" && standing.note !== undefined) ||
-      change?.mainMoved === true ||
-      change?.earlierVersions === true ? (
+      {hasNotes ? (
         <div className="flex flex-wrap items-center gap-x-2">
-          {standing.kind === "version" && standing.note !== undefined ? (
-            <Text variant="meta">{standing.note}</Text>
-          ) : null}
+          {note === undefined ? null : <Text variant="meta">{note}</Text>}
           {change?.mainMoved ? <Text variant="meta">Main has newer changes</Text> : null}
           {change?.earlierVersions ? (
             <Button
@@ -1663,7 +1627,7 @@ function SitesLinks({
             onPreview === undefined
               ? undefined
               : () => {
-                  onPreview(link.service, link.url, link.address?.tab);
+                  onPreview(link.address?.tab ?? link.service, link.url);
                 }
           }
           title={

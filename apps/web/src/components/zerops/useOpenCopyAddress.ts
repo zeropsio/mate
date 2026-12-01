@@ -4,7 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
-import { previewWindowLocation } from "./previewWindow/previewWindow.logic";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 
 /** Open beside the conversation, or with the application's Versions bar. */
 export function useOpenCopyAddress(groupId: string | undefined, thread: ScopedThreadRef | null) {

@@ -7,12 +7,10 @@ const addressReaders = {
   readsLeases,
   sitesOf: (mate: SitesMateFacts) => {
     const sites = mateSitesRows(mate);
-    return {
-      sites: [
-        ...(sites?.services ?? []).flatMap((site) => (site.kind === "running-version" ? [] : [site])),
-        ...(sites?.links ?? []).map(({ service, url }) => ({ kind: "tool" as const, service, url })),
-      ],
-    };
+    return [
+      ...(sites?.services ?? []).filter((site) => site.kind !== "running-version"),
+      ...(sites?.links ?? []).map(({ service, url }) => ({ kind: "tool" as const, service, url })),
+    ];
   },
   stageTitle: (name: string) => environmentTitle("stage", name),
   addressTime,
@@ -22,7 +20,7 @@ const addressReaders = {
 export function useApplicationAddresses(
   groupId: string | undefined,
   application: Parameters<typeof useAppAddresses>[1],
-  conversation?: Parameters<typeof useAppAddresses>[3],
+  context?: Parameters<typeof useAppAddresses>[3],
 ) {
-  return useAppAddresses(groupId, application, addressReaders, conversation);
+  return useAppAddresses(groupId, application, addressReaders, context);
 }

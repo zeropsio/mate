@@ -16,14 +16,16 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { AppWindowIcon, ChevronDownIcon, GlobeIcon, LayoutDashboardIcon } from "lucide-react";
 import { cloneElement, type ReactElement, type ReactNode } from "react";
 
+import { useThreadShell } from "~/state/entities";
 import type { MateProjectPage } from "~/zerops/mateIdentities";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
+import { useKnownMate } from "~/zerops/useZeropsMates";
 import type { ProjectSitesInput } from "../zerops/SidebarProjectSites";
 import { ApplicationSites } from "../zerops/SidebarProjectSites";
 import { Button } from "../ui/button";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { BoardDoor } from "../zerops/projectAutomation/BoardDoor";
-import { previewWindowLocation } from "../zerops/previewWindow/previewWindow.logic";
 import { useBoardWaitingCount } from "../zerops/projectAutomation/ProjectAutomation";
 import { MateAddressExternalLink, openMateAddress } from "../zerops/MateAddresses";
 import { useConversationAddresses } from "../zerops/useConversationAddresses";
@@ -107,6 +109,8 @@ export function ChatHeaderLinks({
 }) {
   const navigate = useNavigate();
   const threadRef = scopeThreadRef(environmentId, threadId);
+  const versionsMateId = useKnownMate(environmentId)?.projectId;
+  const versionsThread = useThreadShell(page?.kind === "page" ? threadRef : null);
   const sitesControl =
     page?.kind === "page" ? (
       sites === undefined ? null : (
@@ -134,7 +138,26 @@ export function ChatHeaderLinks({
       sites={sitesControl}
       versionsLink={
         page?.kind === "page" ? (
-          <Link {...previewWindowLocation(page.groupId)} target="_blank" rel="noreferrer" />
+          <Link
+            {...previewWindowLocation(
+              page.groupId,
+              undefined,
+              versionsMateId === undefined
+                ? undefined
+                : {
+                    from: "conversation",
+                    mateProjectId: versionsMateId,
+                    conversationId: threadId,
+                    ...(versionsThread !== null &&
+                    versionsThread.lease == null &&
+                    versionsThread.worktreePath === null
+                      ? { worksInWorkspace: true }
+                      : {}),
+                  },
+            )}
+            target="_blank"
+            rel="noreferrer"
+          />
         ) : undefined
       }
     />

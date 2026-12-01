@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { offered, type AppAddress } from "@t3tools/client-runtime/zerops";
+import { offered, type AppAddress, type VersionsFrom } from "@t3tools/client-runtime/zerops";
 import { CheckIcon, CopyIcon, ExternalLinkIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -13,12 +13,9 @@ import { Text } from "~/components/ui/text";
 import { useClaimWholeWindow } from "~/components/wholeWindow";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { previewFrameSandbox, previewKey } from "~/zerops/previewFrame";
+import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
-import {
-  previewAddressSearch,
-  previewWindowLocation,
-  previewWindowView,
-} from "./previewWindow.logic";
+import { previewWindowView } from "./previewWindow.logic";
 
 const PLACE_COLOR = {
   production: "var(--color-status-ok)",
@@ -35,16 +32,18 @@ export function PreviewWindowPage({
   groupName,
   addresses,
   read,
+  from,
 }: {
   readonly groupId: string;
   readonly groupName: string | undefined;
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly read: AppAddressesRead;
+  readonly from: VersionsFrom;
 }) {
   useClaimWholeWindow();
   const at = useLocation({ select: addressOfRoute });
-  const navigate = useNavigate();
-  const view = previewWindowView(addresses, at, read);
+  const navigate = useNavigate({ from: "/view/$groupId" });
+  const view = previewWindowView(addresses, at, read, from);
   const selected = view.kind === "target" ? view.target : undefined;
   const selectedLine = selected?.line.join(" · ");
   const [revision, setRevision] = useState(0);
@@ -54,7 +53,7 @@ export function PreviewWindowPage({
       address.kind === "running"
         ? PLACE_COLOR.preview
         : address.place === undefined
-          ? undefined
+          ? "var(--color-muted-foreground)"
           : PLACE_COLOR[address.place];
     return {
       id: address.key,
@@ -66,7 +65,11 @@ export function PreviewWindowPage({
     };
   });
   const select = (host: string) => {
-    void navigate({ ...previewWindowLocation(groupId, host), replace: true });
+    void navigate({
+      ...previewWindowLocation(groupId, host),
+      search: (previous) => ({ ...previous, at: host }),
+      replace: true,
+    });
   };
   return (
     <main
@@ -74,17 +77,14 @@ export function PreviewWindowPage({
       aria-label="Preview window"
     >
       <PanelBar data-preview-window-bar="">
-        <MateMark className="size-5 shrink-0" />
-        {groupName === undefined ? null : (
-          <Text
-            className="hidden max-w-40 shrink-0 sm:block"
-            title={groupName}
-            truncate
-            variant="label"
-          >
-            {groupName}
-          </Text>
-        )}
+        <div className="flex shrink-0 items-baseline gap-2">
+          <MateMark className="size-4 shrink-0" />
+          {groupName === undefined ? null : (
+            <Text className="hidden max-w-40 sm:block" title={groupName} truncate variant="label">
+              {groupName}
+            </Text>
+          )}
+        </div>
         {tabs.length === 0 ? (
           <div className="flex-1" />
         ) : (
@@ -96,7 +96,7 @@ export function PreviewWindowPage({
                   key={id}
                   tabId={id}
                   active={active}
-                  size="md"
+                  size="sm"
                   data-preview-place={place}
                   underline={color}
                 >
@@ -169,11 +169,13 @@ export function PreviewWindowPage({
         <EmptyState size="page" role="status" data-preview-window-state={view.kind}>
           {view.kind === "reading"
             ? "Reading the application's addresses…"
-            : view.kind === "unknown-host"
-              ? `This address isn't listed for ${groupName ?? "this application"}.`
-              : view.kind === "unavailable"
-                ? "This application isn't available."
-                : "This application has no running addresses to open."}
+            : view.kind === "closed-address"
+              ? view.message
+              : view.kind === "unknown-host"
+                ? `This address isn't listed for ${groupName ?? "this application"}.`
+                : view.kind === "unavailable"
+                  ? "This application isn't available."
+                  : `Nothing of ${groupName ?? "this application"} runs at an address yet.`}
         </EmptyState>
       )}
     </main>

@@ -1,9 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { PreviewWindowPage } from "../components/zerops/previewWindow/PreviewWindowPage";
-import { previewAddressSearch } from "../components/zerops/previewWindow/previewWindow.logic";
 import { useApplicationAddresses } from "../components/zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "../components/zerops/system/useApplicationPlaces";
+import { previewAddressSearch } from "../zerops/previewWindowLocation";
 import { resolveDoor } from "./-door";
 import { loadDoorEnvironmentCount } from "./-doorEnvironments";
 
@@ -21,7 +21,10 @@ export const Route = createFileRoute("/view/$groupId")({
 
 function PreviewRoute() {
   const { groupId } = Route.useParams();
+  const search = Route.useSearch();
   const application = useApplicationPlaces(groupId);
-  const addresses = useApplicationAddresses(groupId, application);
+  const addresses = useApplicationAddresses(groupId, application, {
+    from: search.from === "conversation" ? search : undefined,
+  });
   return <PreviewWindowPage groupId={groupId} {...addresses} />;
 }

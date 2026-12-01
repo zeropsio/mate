@@ -278,3 +278,5 @@ next: MN312
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
+- MN+1 — Sites shows the owner's Draft and working copy as separate rows that open their own addresses
+- MN+2 — Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link

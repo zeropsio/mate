@@ -26,7 +26,7 @@ import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
-import { previewWindowLocation } from "./previewWindow/previewWindow.logic";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { ProcessSteps } from "./primitives";
 import {
   fullRunOffer,
