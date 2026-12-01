@@ -6,6 +6,9 @@ import {
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import {
   limitedChangeConversation,
+  openAskConversation,
+  settledAsksConversation,
+  watchedAsksConversation,
   refusedChangeConversation,
   unresolvedChangeConversation,
   watchedConversation,
@@ -19,6 +22,9 @@ export default defineFlow(states, {
   view: ConversationTranscript,
   frame: "page",
   states: {
+    "asks-open": openAskConversation,
+    "asks-settled": settledAsksConversation,
+    "asks-watched": watchedAsksConversation,
     "change-limit": limitedChangeConversation,
     "change-refused": refusedChangeConversation,
     "change-unresolved": unresolvedChangeConversation,
