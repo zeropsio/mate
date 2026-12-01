@@ -279,3 +279,5 @@ next: MN311
 - MN308 — A delivered repair notice is the chat's only row for the Preview build it names.
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
+- MN+1 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
+- MN+2 — Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves
