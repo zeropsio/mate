@@ -124,7 +124,7 @@ export function StatusView({ status }: { readonly status: PublishStatus }) {
     );
   if (status.busy === true)
     return (
-      <span className="inline-flex min-w-0 items-center gap-1.5 text-line text-foreground">
+      <span className="inline-flex min-w-0 items-center gap-1.5 text-body text-foreground">
         <Spinner size="xs" />
         <span className="truncate">{status.text}</span>
       </span>
@@ -133,7 +133,7 @@ export function StatusView({ status }: { readonly status: PublishStatus }) {
     // The dot form takes the size and ink of the words around it.
     <span
       className={cn(
-        "inline-flex min-w-0 text-line",
+        "inline-flex min-w-0 text-body",
         status.tone === "neutral" ? "text-muted-foreground" : "text-foreground",
       )}
     >
@@ -148,7 +148,7 @@ export function StatusView({ status }: { readonly status: PublishStatus }) {
 export function AddressLink({ url }: { readonly url: string }) {
   const host = hostOf(url);
   return (
-    <span className="relative z-10 inline-flex max-w-full min-w-0 text-line">
+    <span className="relative z-10 inline-flex max-w-full min-w-0 text-body">
       <InlineButton
         aria-label={`Open ${host}`}
         data-zerops-place-address=""
