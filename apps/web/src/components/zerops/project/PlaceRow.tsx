@@ -61,7 +61,12 @@ export function PlaceRow({
       )}
       data-zerops-place-row=""
     >
-      <div className={cn("flex w-45 shrink-0 items-center gap-3", top && "h-8")}>
+      <div
+        className={cn(
+          "flex w-45 shrink-0 items-center gap-3 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1",
+          top && "h-8",
+        )}
+      >
         {lead ?? (
           <LogoTile aria-hidden="true" ground="flat">
             {icon}
@@ -90,9 +95,15 @@ export function PlaceRow({
           )}
         </span>
       </div>
-      <div className={cn("flex min-w-0 flex-1 gap-4", top ? "items-start" : "items-center")}>
+      {/* On a phone its state, addresses and presses take a line of their own under the name. */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 gap-4 max-sm:order-last max-sm:basis-full max-sm:flex-wrap max-sm:gap-y-1",
+          top ? "items-start" : "items-center",
+        )}
+      >
         {status === undefined ? null : (
-          <span className={cn("flex w-50 shrink-0 items-center", top && "h-8")}>
+          <span className={cn("flex w-50 shrink-0 items-center max-sm:w-auto", top && "h-8")}>
             <StatusView status={status} />
           </span>
         )}
