@@ -980,7 +980,7 @@ export function ReviewTry({
           ) : (
             <Button key="draft" size="sm" variant="secondary" onClick={onOpenDraft}>
               <GlobeIcon aria-hidden="true" />
-              Open draft
+              Open the Draft's site
             </Button>
           ),
         )}

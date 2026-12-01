@@ -634,7 +634,7 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | builds.length === 0 → builds.length < 0
-it('RV15: "Try it" holds a Your app press for each address the app answers at, or while it answers at none the line naming it in that press\'s slot, then Open draft while the draft can open; breaks: the line says no address under a working Open draft as if the draft could not open, or a press stands that cannot act', () => {
+it(`RV15: "Try it" holds a Your app press for each address the app answers at, or while it answers at none the line naming it in that press's slot, then Open the Draft's site while the draft can open; breaks: the line says no address under a working Open the Draft's site as if the draft could not open, or a press stands that cannot act`, () => {
   const stage = { service: "webstage", url: "https://webstage.example.app" };
   expect({
     noAddressDraft: reviewTryRow([], true).map((item) => item.kind),

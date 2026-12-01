@@ -63,7 +63,7 @@ const held = {
 };
 
 // witness: packages/client-runtime/src/zerops/draftLook.ts | lease.branch !== input.branch → false
-it("ZV200: A change offers Open draft only for a held copy of its branch and repository, regardless of its last server observation; breaks: a review opens another change's copy.", () => {
+it("ZV200: A change offers Open the Draft's site only for a held copy of its branch and repository, regardless of its last server observation; breaks: a review opens another change's copy.", () => {
   const cases = [
     { input: base, answer: held },
     { input: { ...base, classic: undefined }, answer: held },

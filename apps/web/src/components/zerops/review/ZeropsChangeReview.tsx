@@ -1,3 +1,4 @@
+import { GlobeIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   draftModeHintWrite,
@@ -1333,7 +1334,8 @@ export function ChangeReviewView({
           <>
             {props.onOpenDraft === undefined ? null : (
               <Button onClick={props.onOpenDraft} size="sm" variant="secondary">
-                Open draft
+                <GlobeIcon aria-hidden="true" />
+                Open the Draft's site
               </Button>
             )}
             {previewLinks.map((part) => (
