@@ -62,7 +62,7 @@ it("MN26: A project's menu row says Setting up while HQ's frame shows its applic
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if ((part.pooled || routes === undefined) && !draft) continue; → if ((part.pooled || routes === undefined) && !draft && entry.url === undefined) continue;
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if ((part.pooled || routes === undefined) && draft === undefined) continue; → if ((part.pooled || routes === undefined) && draft === undefined && entry.url === undefined) continue;
 it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.", () => {
   const mate = {
     projectId: "mate",

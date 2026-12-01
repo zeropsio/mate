@@ -17,8 +17,9 @@ export function usePreviewStandingRead(groupId: string | undefined) {
   const detail = useHqAppDetails(appIds)[groupId ?? ""];
   const history = detail?.failure === null ? detail.changes : undefined;
   const repositories = detail?.failure === null ? detail.repos : undefined;
+  const detailReading = detail === undefined || (detail.failure === null && detail.read !== "read");
   return useMemo(
-    () => ({ projects: app?.projects, changes, history, repositories }),
-    [app?.projects, changes, history, repositories],
+    () => ({ projects: app?.projects, changes, history, repositories, detailReading }),
+    [app?.projects, changes, history, repositories, detailReading],
   );
 }

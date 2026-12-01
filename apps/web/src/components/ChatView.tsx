@@ -8035,6 +8035,7 @@ function ConversationView(props: ChatViewProps) {
             addresses={mateAddresses.addresses}
             addressesKnown={mateAddresses.known}
             yourApp={yourApp}
+            viewGroupId={yourAppGroupId}
           />
         </RightPanelTabs>
       ) : null}
@@ -8097,6 +8098,7 @@ function ConversationView(props: ChatViewProps) {
               addresses={mateAddresses.addresses}
               addressesKnown={mateAddresses.known}
               yourApp={yourApp}
+              viewGroupId={yourAppGroupId}
             />
           </RightPanelTabs>
         </RightPanelSheet>

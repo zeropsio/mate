@@ -32,6 +32,10 @@ interface ApplicationPlaces {
   readonly groupName: string | undefined;
   /** Production first, then each stage: each a `PlaceLine`'s `line`. Empty while unread. */
   readonly places: ReadonlyArray<PlaceLine>;
+  /** When Production took the version it serves. */
+  readonly productionSince: string | undefined;
+  /** Whether the account has the app's group, including an app with no members to draw. */
+  readonly groupRead: "reading" | "known" | "unavailable";
   /** `NextRelease`'s props; `null` while nothing waits for production (or it is unread). */
   readonly next: NextReleaseInput | null;
   /** The application's flow reads, for what else a page says of it; `undefined` while unread. */
@@ -66,9 +70,18 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     nextReleaseView({ release, ready: said.ready, onStage: said.onStage }).kind === "none"
       ? null
       : { release, ready: said.ready, onStage: said.onStage };
+  const groupKnown = flows.knownGroups.has(groupId);
   return {
     groupName: entry?.group.name,
     places: said?.places ?? NO_PLACES,
+    productionSince: said?.productionSince,
+    groupRead: groupKnown
+      ? entry !== undefined || inventory.undrawn.includes(groupId)
+        ? "known"
+        : "reading"
+      : flows.groupsRead || flows.readFailure !== undefined
+        ? "unavailable"
+        : "reading",
     next,
     flow: read,
     groupFlow: entry?.flow,

@@ -1,8 +1,7 @@
 /**
  * A page that is the whole window: while it is mounted the app's frame draws no menu around it
- * (`AppSidebarLayout`), and the page brings its own mark and account. Only a screen with one job
- * and nothing else to reach claims it — an account's first run (`FirstRunScreen`) — and the page
- * decides alone, so the frame never re-derives why.
+ * (`AppSidebarLayout`), and the page draws its own bar or entry screen. Pages with a single job,
+ * such as first run and the application preview window, decide when to claim the frame.
  *
  * The claim is made and let go in layout effects: leaving the page draws the menu in the same frame
  * the next page lands in, inside that navigation's view transition.

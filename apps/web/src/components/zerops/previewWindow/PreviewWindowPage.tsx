@@ -1,0 +1,169 @@
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  AppWindowIcon,
+  CheckIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  FlaskConicalIcon,
+  GlobeIcon,
+  PencilIcon,
+  RotateCwIcon,
+} from "lucide-react";
+import { useState } from "react";
+
+import { MateMark } from "~/components/MateMark";
+import { Button } from "~/components/ui/button";
+import { EmptyState } from "~/components/ui/empty";
+import { PanelBar } from "~/components/ui/panel-bar";
+import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
+import { Text } from "~/components/ui/text";
+import { useClaimWholeWindow } from "~/components/wholeWindow";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { previewFrameSandbox, previewKey } from "~/zerops/previewFrame";
+import {
+  previewAddressSearch,
+  previewWindowLocation,
+  previewWindowView,
+  type PreviewTarget,
+  type PreviewTargetsRead,
+} from "./previewWindow.logic";
+
+const PLACE_ICON = {
+  production: GlobeIcon,
+  stage: FlaskConicalIcon,
+  preview: AppWindowIcon,
+  draft: PencilIcon,
+};
+
+const addressOfRoute = ({ search }: { readonly search: Record<string, unknown> }) =>
+  previewAddressSearch(search).at;
+
+export function PreviewWindowPage({
+  groupId,
+  groupName,
+  targets,
+  read,
+}: {
+  readonly groupId: string;
+  readonly groupName: string | undefined;
+  readonly targets: ReadonlyArray<PreviewTarget>;
+  readonly read: PreviewTargetsRead;
+}) {
+  useClaimWholeWindow();
+  const at = useLocation({ select: addressOfRoute });
+  const navigate = useNavigate();
+  const view = previewWindowView(targets, at, read);
+  const selected = view.kind === "target" ? view.target : undefined;
+  const [revision, setRevision] = useState(0);
+  const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "link" });
+  const select = (host: string) => {
+    void navigate({ ...previewWindowLocation(groupId, host), replace: true });
+  };
+  const labels = targets.map((target) =>
+    [...target.words, target.name].filter((word) => word !== undefined).join(" · "),
+  );
+  const tabs = targets.map((target, index) => {
+    const words = labels[index]!;
+    const label =
+      target.words.length === 1 || labels.indexOf(words) !== labels.lastIndexOf(words)
+        ? `${words} · ${target.host}`
+        : words;
+    const Icon = PLACE_ICON[target.place];
+    return {
+      id: target.host,
+      label,
+      icon: <Icon aria-hidden="true" className="size-3.5 shrink-0" />,
+    };
+  });
+  return (
+    <main
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
+      aria-label="Preview window"
+    >
+      <PanelBar data-preview-window-bar="">
+        <MateMark className="size-5 shrink-0" />
+        {groupName === undefined ? null : (
+          <Text
+            className="hidden max-w-40 shrink-0 sm:block"
+            title={groupName}
+            truncate
+            variant="label"
+          >
+            {groupName}
+          </Text>
+        )}
+        {tabs.length === 0 ? (
+          <div className="flex-1" />
+        ) : (
+          <TabStrip items={tabs} activeId={selected?.host ?? null} onSelect={select}>
+            {tabs.map(({ id, label, icon }) => (
+              <Tab key={id} tabId={id} active={selected?.host === id} size="md">
+                <TabPress
+                  aria-current={selected?.host === id ? "true" : undefined}
+                  aria-label={label}
+                  onClick={() => select(id)}
+                  title={`${label} — ${id}`}
+                >
+                  {icon}
+                  <TabLabel>{label}</TabLabel>
+                </TabPress>
+              </Tab>
+            ))}
+          </TabStrip>
+        )}
+        {selected === undefined ? null : (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Reload preview"
+              title="Reload preview"
+              onClick={() => setRevision((value) => value + 1)}
+            >
+              <RotateCwIcon />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={isCopied ? "Link copied" : "Copy link"}
+              title="Copy link"
+              onClick={() => copyToClipboard(selected.url, undefined)}
+            >
+              {isCopied ? <CheckIcon /> : <CopyIcon />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="shrink-0"
+              title="Open the application in its own tab for sign-ins and carts."
+              render={<a href={selected.url} target="_blank" rel="noreferrer" />}
+            >
+              <ExternalLinkIcon />
+              Open without the bar
+            </Button>
+          </>
+        )}
+      </PanelBar>
+      {view.kind === "target" ? (
+        <iframe
+          key={`${view.target.url}:${previewKey(view.target.versionKey, revision)}`}
+          title={view.target.words.join(" · ")}
+          src={view.target.url}
+          className="min-h-0 w-full flex-1 border-0"
+          sandbox={`${previewFrameSandbox(view.target.url)} allow-modals allow-storage-access-by-user-activation`}
+          referrerPolicy="no-referrer"
+        />
+      ) : (
+        <EmptyState size="page" role="status" data-preview-window-state={view.kind}>
+          {view.kind === "reading"
+            ? "Reading the application's addresses…"
+            : view.kind === "unknown-host"
+              ? `This address isn't listed for ${groupName ?? "this application"}.`
+              : view.kind === "unavailable"
+                ? "This application isn't available."
+                : "This application has no running addresses to open."}
+        </EmptyState>
+      )}
+    </main>
+  );
+}

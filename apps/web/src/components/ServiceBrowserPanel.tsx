@@ -2,8 +2,16 @@ import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { serviceForPreview } from "@t3tools/client-runtime/zerops/serviceBrowserPolicy";
 import { isStageHostname } from "@t3tools/client-runtime/zerops/servicePairs";
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, GlobeIcon, RotateCwIcon } from "lucide-react";
+import {
+  AppWindowIcon,
+  CheckIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  GlobeIcon,
+  RotateCwIcon,
+} from "lucide-react";
 import type { RightPanelSurface } from "../rightPanelStore";
 import { PanelBar } from "./ui/panel-bar";
 import { Button, InlineButton } from "./ui/button";
@@ -11,6 +19,8 @@ import { Text } from "~/components/ui/text";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import type { YourAppHas } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { YourAppVersionWords } from "./zerops/YourAppVersionWords";
+import { previewFrameSandbox, previewKey } from "~/zerops/previewFrame";
+import { previewWindowLocation } from "./zerops/previewWindow/previewWindow.logic";
 
 /** The conversation's application, whose stage's pane is Your app. */
 export interface YourAppOf {
@@ -78,25 +88,6 @@ export function nextHeldVersion(
 }
 
 /**
- * What a load of the frame is: the deployed version it follows and the manual
- * reload count. A new one remounts the frame on the address as shown.
- *
- * It rode in the address as a `_mate_preview` query until 2026-09-30, so an
- * identical `src` could not be answered from a stale heuristic cache (a static
- * site with `Last-Modified` and no `Cache-Control`). A page that routes on its
- * exact address answered it "Not found" (`req.url === "/"`: `/` 200,
- * `/?_mate_preview=…` 404, measured live). Nothing short of another address
- * reaches that cache: measured in Chrome, a cross-site frame remounted, its
- * `src` set again, a fragment, its location set or replaced, and a
- * `cache: "reload"` fetch from the parent (a partition of its own) all came
- * back from the cache, and `location.reload()` throws cross-origin. A page
- * that works is worth more than a fresh copy of one that caches itself.
- */
-export function previewKey(version: string | undefined, revision: number): string {
-  return `${version ?? "none"}.${revision}`;
-}
-
-/**
  * Public websites run in the user's browser, independently of the agent's
  * browser session.
  *
@@ -123,11 +114,14 @@ function ServiceBrowserPanel({
   url,
   deployedVersion,
   yourApp,
+  viewGroupId,
 }: {
   service: string;
   url: string;
   /** Set where this pane is Your app: its header says the app, never the host. */
   yourApp?: YourAppOf | undefined;
+  /** The application of the site, where it has a window with Mate's bar. */
+  viewGroupId?: string | undefined;
   /** {@link deployedVersionKey} of the service; a change reloads the page. */
   deployedVersion?: string | undefined;
 }) {
@@ -136,13 +130,6 @@ function ServiceBrowserPanel({
   const version = nextHeldVersion(heldVersion, deployedVersion);
   if (version !== heldVersion) setHeldVersion(version);
   if (!isBrowsableUrl(url)) return null;
-  // Public services need their own origin for storage and API requests. A page on
-  // Mate's own origin must remain opaque so its scripts cannot remove the sandbox.
-  const sandbox =
-    "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" +
-    (typeof window !== "undefined" && new URL(url).origin !== window.location.origin
-      ? " allow-same-origin"
-      : "");
   return (
     <section
       className="flex h-full min-h-0 flex-col bg-background"
@@ -187,6 +174,23 @@ function ServiceBrowserPanel({
           <ExternalLinkIcon />
           Open in new tab
         </Button>
+        {viewGroupId === undefined ? null : (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Open with Mate bar"
+            title="Open with Mate bar"
+            render={
+              <Link
+                {...previewWindowLocation(viewGroupId, new URL(url).hostname)}
+                target="_blank"
+                rel="noreferrer"
+              />
+            }
+          >
+            <AppWindowIcon />
+          </Button>
+        )}
         {yourApp === undefined ? null : <CopyLink url={url} />}
       </PanelBar>
       <iframe
@@ -194,7 +198,7 @@ function ServiceBrowserPanel({
         title={`${service} live preview`}
         src={url}
         className="min-h-0 w-full flex-1 border-0 bg-background"
-        sandbox={sandbox}
+        sandbox={previewFrameSandbox(url)}
         referrerPolicy="no-referrer"
       />
     </section>
@@ -219,6 +223,7 @@ export function ServiceBrowserPanels({
   addresses = NO_ADDRESSES,
   addressesKnown = true,
   yourApp,
+  viewGroupId,
 }: {
   surfaces: RightPanelSurface[];
   activeSurfaceId: string | null;
@@ -229,6 +234,7 @@ export function ServiceBrowserPanels({
   addressesKnown?: boolean;
   /** The conversation's Mate and its application, whose stage's pane is Your app. */
   yourApp?: YourAppOf | undefined;
+  viewGroupId?: string | undefined;
 }) {
   return surfaces.map((surface) => {
     if (surface.kind !== "browser" || !("url" in surface)) return null;
@@ -248,6 +254,7 @@ export function ServiceBrowserPanels({
           <ServiceBrowserPanel
             service={surface.service}
             url={surface.url}
+            viewGroupId={viewGroupId}
             // A stage half is Your app, as its tab says (`RightPanelTabs`).
             yourApp={isStageHostname(surface.service) ? yourApp : undefined}
             deployedVersion={

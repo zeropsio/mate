@@ -20,6 +20,7 @@ import { Route as ChatLinkRouteImport } from './routes/chat-link'
 import { Route as ChatRouteImport } from './routes/_chat'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ZeropsNewRouteImport } from './routes/zerops_.new'
+import { Route as ViewGroupIdRouteImport } from './routes/view.$groupId'
 import { Route as SettingsZeropsRouteImport } from './routes/settings.zerops'
 import { Route as SettingsTeamRouteImport } from './routes/settings.team'
 import { Route as SettingsSourceControlRouteImport } from './routes/settings.source-control'
@@ -101,6 +102,11 @@ const ChatIndexRoute = ChatIndexRouteImport.update({
 const ZeropsNewRoute = ZeropsNewRouteImport.update({
   id: '/zerops_/new',
   path: '/zerops/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ViewGroupIdRoute = ViewGroupIdRouteImport.update({
+  id: '/view/$groupId',
+  path: '/view/$groupId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsZeropsRoute = SettingsZeropsRouteImport.update({
@@ -276,6 +282,7 @@ export interface FileRoutesByFullPath {
   '/settings/source-control': typeof SettingsSourceControlRoute
   '/settings/team': typeof SettingsTeamRoute
   '/settings/zerops': typeof SettingsZeropsRoute
+  '/view/$groupId': typeof ViewGroupIdRoute
   '/zerops/new': typeof ZeropsNewRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
@@ -315,6 +322,7 @@ export interface FileRoutesByTo {
   '/settings/source-control': typeof SettingsSourceControlRoute
   '/settings/team': typeof SettingsTeamRoute
   '/settings/zerops': typeof SettingsZeropsRoute
+  '/view/$groupId': typeof ViewGroupIdRoute
   '/zerops/new': typeof ZeropsNewRoute
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
@@ -357,6 +365,7 @@ export interface FileRoutesById {
   '/settings/source-control': typeof SettingsSourceControlRoute
   '/settings/team': typeof SettingsTeamRoute
   '/settings/zerops': typeof SettingsZeropsRoute
+  '/view/$groupId': typeof ViewGroupIdRoute
   '/zerops_/new': typeof ZeropsNewRoute
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
@@ -400,6 +409,7 @@ export interface FileRouteTypes {
     | '/settings/source-control'
     | '/settings/team'
     | '/settings/zerops'
+    | '/view/$groupId'
     | '/zerops/new'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
@@ -439,6 +449,7 @@ export interface FileRouteTypes {
     | '/settings/source-control'
     | '/settings/team'
     | '/settings/zerops'
+    | '/view/$groupId'
     | '/zerops/new'
     | '/'
     | '/$environmentId/$threadId'
@@ -480,6 +491,7 @@ export interface FileRouteTypes {
     | '/settings/source-control'
     | '/settings/team'
     | '/settings/zerops'
+    | '/view/$groupId'
     | '/zerops_/new'
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
@@ -507,6 +519,7 @@ export interface RootRouteChildren {
   UsageRoute: typeof UsageRoute
   ZeropsRoute: typeof ZeropsRoute
   ProjectsProjectKeyRoute: typeof ProjectsProjectKeyRoute
+  ViewGroupIdRoute: typeof ViewGroupIdRoute
   ZeropsNewRoute: typeof ZeropsNewRoute
   ProjectsProjectKeyDeleteRoute: typeof ProjectsProjectKeyDeleteRoute
   ServiceStackServiceIdDeployAppVersionIdRoute: typeof ServiceStackServiceIdDeployAppVersionIdRoute
@@ -589,6 +602,13 @@ declare module '@tanstack/react-router' {
       path: '/zerops/new'
       fullPath: '/zerops/new'
       preLoaderRoute: typeof ZeropsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/view/$groupId': {
+      id: '/view/$groupId'
+      path: '/view/$groupId'
+      fullPath: '/view/$groupId'
+      preLoaderRoute: typeof ViewGroupIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/zerops': {
@@ -872,6 +892,7 @@ const rootRouteChildren: RootRouteChildren = {
   UsageRoute: UsageRoute,
   ZeropsRoute: ZeropsRoute,
   ProjectsProjectKeyRoute: ProjectsProjectKeyRoute,
+  ViewGroupIdRoute: ViewGroupIdRoute,
   ZeropsNewRoute: ZeropsNewRoute,
   ProjectsProjectKeyDeleteRoute: ProjectsProjectKeyDeleteRoute,
   ServiceStackServiceIdDeployAppVersionIdRoute:

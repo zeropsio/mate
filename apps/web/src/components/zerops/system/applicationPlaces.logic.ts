@@ -216,6 +216,7 @@ export function applicationPlaces<T extends PlaceItem>(input: {
   readonly nowMs: number;
 }): {
   readonly places: ReadonlyArray<PlaceLine>;
+  readonly productionSince: string | undefined;
   readonly ready: CardReady | undefined;
   readonly onStage: boolean | undefined;
 } {
@@ -235,6 +236,7 @@ export function applicationPlaces<T extends PlaceItem>(input: {
       ...lines.filter((line) => line.kind === "production"),
       ...lines.filter((line) => line.kind === "stage"),
     ],
+    productionSince: facts.since,
     ready: cardReady(input.entry.flow),
     onStage: applicationStage(input.read)?.runsRelease,
   };

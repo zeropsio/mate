@@ -101,6 +101,10 @@ times; nothing of the tab's own state (a press, its clock) adds, keys or orders 
 paints at HQ's first answer, never waiting on the roster or a timer; with HQ unreachable on a cold
 load it shows no project rows and says so.
 
+The preview window's `at` search parameter selects a hostname from the active account's application
+places and Mate Sites rows. The window loads the address supplied by those reads and keeps a
+Mate-origin document opaque inside the sandbox.
+
 A route's wait for its conversation is such a wait. Its opening (the Mate's wordless "opening the
 conversation") ends by a deadline in the conversation, in a cause the route already says, or in the
 opening's end: why (its Mate not answering, the conversation not found yet, or gone) with Try again where

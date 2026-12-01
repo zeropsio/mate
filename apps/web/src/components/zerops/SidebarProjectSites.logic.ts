@@ -281,7 +281,7 @@ interface SitesAddress {
 export type SitesService = SitesAddress &
   (
     | { readonly kind: "service" }
-    | { readonly kind: "draft"; readonly unsaved: boolean }
+    | { readonly kind: "draft"; readonly change: HqChange; readonly unsaved: boolean }
     | {
         readonly kind: "running-version";
         readonly run: ZeropsVersionRun;
@@ -414,15 +414,17 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
     for (const { otherAddresses, ...entry } of dev) {
       const lease = leasesByAlias.get(entry.service);
       const draft =
-        entry.url !== undefined &&
-        drafts?.some((change) => servesDraft(mate, part, entry.service, lease, change));
-      if ((part.pooled || routes === undefined) && !draft) continue;
+        entry.url === undefined
+          ? undefined
+          : drafts?.find((change) => servesDraft(mate, part, entry.service, lease, change));
+      if ((part.pooled || routes === undefined) && draft === undefined) continue;
       const unsaved = lease?.unsaved;
       add(
-        draft
+        draft !== undefined
           ? {
               ...entry,
               kind: "draft",
+              change: draft,
               label: "Draft",
               unsaved:
                 unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
@@ -658,19 +660,28 @@ const placeLinks = (routes: ReadonlyArray<ZeropsPublicRoute>): ReadonlyArray<Sit
     })),
   );
 
+/** The merged change whose commit a Stage runs. */
+export function stageVersionChange(
+  commit: string | undefined,
+  changes: ReadonlyArray<HqChange> | undefined,
+): HqChange | undefined {
+  if (commit === undefined || changes === undefined) return undefined;
+  const sha = resolveCommit(
+    commit,
+    changes.map((change) => change.mergedSha ?? undefined),
+  );
+  return changes.find((change) => sameCommit(sha, change.mergedSha ?? undefined));
+}
+
 function stageVersionTitle(
   stop: ChipMenuStop,
   routes: ReadonlyArray<ZeropsPublicRoute>,
   changes: ReadonlyArray<HqChange> | undefined,
 ): string | undefined {
-  const fallback = routes[0]?.service ?? stop.stageService;
-  if (stop.stageCommit === undefined || changes === undefined) return fallback;
-  const sha = resolveCommit(
-    stop.stageCommit,
-    changes.map((change) => change.mergedSha ?? undefined),
-  );
-  const change = changes.find((change) => sameCommit(sha, change.mergedSha ?? undefined));
-  return change === undefined ? fallback : displayChangeTitle(change);
+  const change = stageVersionChange(stop.stageCommit, changes);
+  return change === undefined
+    ? (routes[0]?.service ?? stop.stageService)
+    : displayChangeTitle(change);
 }
 
 /** One section of the popover: a place with its state, or a Mate. */
