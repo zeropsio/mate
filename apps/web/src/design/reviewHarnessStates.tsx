@@ -31,6 +31,7 @@ import {
   type FlowReleaseRow,
   type ReleaseFailureReads,
   type ReviewPress,
+  type RunVersionLabel,
 } from "@t3tools/client-runtime/zerops";
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
@@ -53,7 +54,7 @@ import {
 import { Button, InlineButton } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPanel.logic";
-import { RunVersionDialog, type RunVersionLabel } from "~/components/zerops/RunVersionDialog";
+import { RunVersionDialog } from "~/components/zerops/RunVersionDialog";
 import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 import {
@@ -894,12 +895,15 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           versionRuns={
             versionsOpen
               ? {
+                  groupId: KIT_LINK.appId,
+                  projectId: value.change.mateProjectId,
                   offer: (number) =>
                     runVersionOffer({
                       owner: viewerId === "u-dana",
                       accepted: versions.some((version) => version.number === number),
                       builtTree: acceptedVersion.builtTree,
                       supported: true,
+                      version: versions.find((version) => version.number === number),
                       run:
                         (id === "B-version-running" || id === "B-version-running-reader") &&
                         number === KIT_VERSION_RUN.version

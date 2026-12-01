@@ -121,14 +121,17 @@ export function useRunVersionReads(requests: ReadonlyArray<RunVersionRead>) {
       );
     }, [data, key, orgId]),
   );
-  return {
-    forVersion: (request: RunVersionRead) => reads.get(ownerOf(request)),
-    versions: [...reads.values()].flatMap((read) =>
-      read.kind !== "read" || read.detail.change.acceptedVersion === undefined
-        ? []
-        : [read.detail.change],
-    ),
-  };
+  return useMemo(
+    () => ({
+      forVersion: (request: RunVersionRead) => reads.get(ownerOf(request)),
+      versions: [...reads.values()].flatMap((read) =>
+        read.kind !== "read" || read.detail.change.acceptedVersion === undefined
+          ? []
+          : [read.detail.change],
+      ),
+    }),
+    [reads],
+  );
 }
 
 export function usePublishedRunVersions(

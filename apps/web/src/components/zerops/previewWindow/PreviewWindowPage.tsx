@@ -50,7 +50,12 @@ export function PreviewWindowPage({
   const [revision, setRevision] = useState(0);
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "link" });
   const tabs = addresses.filter(offered).map((address) => {
-    const color = address.place === undefined ? undefined : PLACE_COLOR[address.place];
+    const color =
+      address.kind === "running"
+        ? PLACE_COLOR.preview
+        : address.place === undefined
+          ? undefined
+          : PLACE_COLOR[address.place];
     return {
       id: address.key,
       label: address.tab,

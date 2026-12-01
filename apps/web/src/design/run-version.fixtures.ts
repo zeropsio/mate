@@ -2,6 +2,8 @@ import { runVersionLiterals as L } from "@t3tools/client-runtime/zerops/__fixtur
 import type { RunVersionDialogProps } from "~/components/zerops/RunVersionDialog";
 
 const shared = {
+  groupId: L.change.appId,
+  projectId: L.change.mateProjectId,
   mateName: "Wren",
   version: L.version,
   ownerId: L.running.person,

@@ -1,13 +1,15 @@
-import type { ZeropsMateCopies } from "@t3tools/contracts";
+import type { ZeropsMateCopies, ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 
 import { answerLine, answersOf, offered } from "./addressAnswers.ts";
+import { runVersionSite } from "./addressRunning.ts";
 import { workspaceAddresses } from "./addressWorkspace.ts";
 import type { ZeropsService } from "./api/service.ts";
 import type { GroupFlowAddress } from "./groupFlow.ts";
 import type { Known } from "./knowledge/known.ts";
 import { addressRoleTitle, type AddressVersion } from "./mateAddresses.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
+import { acceptedVersionOfRun } from "./runVersion.ts";
 import type { PreviewAtAddress } from "./yourAppHas.ts";
 
 export { addressGroups } from "./addressGroups.ts";
@@ -86,7 +88,9 @@ export interface AppAddressesInput {
     readonly tools?: ReadonlyArray<GroupFlowAddress> | undefined;
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
+    readonly runs?: ReadonlyArray<ZeropsVersionRun> | undefined;
   }>;
+  readonly runVersions?: Parameters<typeof acceptedVersionOfRun>[2] | undefined;
   readonly services: Readonly<
     Record<
       string,
@@ -231,8 +235,19 @@ export function appAddresses(
         );
     }
   }
-  for (const kind of ["preview", "draft"] as const) {
-    for (const { projectId, name, sites, deployments } of input.mates) {
+  for (const kind of ["preview", "running", "draft"] as const) {
+    for (const { projectId, name, sites, deployments, runs } of input.mates) {
+      if (kind === "running") {
+        for (const run of runs ?? []) {
+          if (run.state !== "running") continue;
+          const version = acceptedVersionOfRun(run, projectId, input.runVersions ?? []);
+          for (const address of runVersionSite(run, version).addresses) {
+            if (!byHost.has(address.host))
+              byHost.set(address.host, { ...address, mate: { projectId, name } });
+          }
+        }
+        continue;
+      }
       for (const site of sites) {
         if (site.kind !== kind || site.url === undefined) continue;
         const change = site.kind === "draft" ? site.change : site.observation;

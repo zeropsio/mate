@@ -7,6 +7,7 @@ import {
   reviewAddresses,
   type AppAddressesInput,
 } from "./appAddresses.ts";
+import { runVersionLiterals as L } from "./standingLiterals.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
 const addressTime: AppAddressesInput["addressTime"] = (at, prefix = "") =>
@@ -206,5 +207,34 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
   expect(addresses.map(({ tab }) => tab)).toEqual([
     "Production v1.8.0 · sprig.example",
     "Production v1.8.0 · api.sprig.example",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | const version = acceptedVersionOfRun(run, projectId, input.runVersions ?? []); → const version = input.runVersions?.[0]?.acceptedVersion;
+it("ZV+3: A running host stays open while HQ reads the accepted version and only the matching built tree supplies its name.", () => {
+  const mate = { ...wren, projectId: L.change.mateProjectId, runs: [L.running] };
+  const otherRepo = {
+    ...L.change,
+    repo: "other",
+    acceptedVersion: { ...L.version, builtTree: "e".repeat(40), title: "Other version" },
+  };
+  const addresses = (runVersions: AppAddressesInput["runVersions"]) =>
+    appAddresses({ places: [], mates: [mate], runVersions, ...unreadServices });
+  const host = "colours.sprig.example";
+  const before = addressAt(addresses(undefined), host);
+  const after = addressAt(addresses([otherRepo, L.change]), host);
+  expect(addresses(undefined).map(({ kind }) => kind)).toEqual(["preview", "running", "draft"]);
+  expect(before).toMatchObject({
+    kind: "running",
+    url: L.running.parts[0]?.address,
+    answers: "serves",
+    versionKey: L.running.id,
+  });
+  expect(before?.line.join(" ")).not.toContain(L.version.title);
+  expect(after?.line.join(" ")).toContain(L.version.title);
+  expect([after?.key, after?.versionKey, after?.url]).toEqual([
+    before?.key,
+    before?.versionKey,
+    before?.url,
   ]);
 });

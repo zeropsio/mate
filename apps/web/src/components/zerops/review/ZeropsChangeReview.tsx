@@ -19,6 +19,7 @@ import {
   runDialog,
   runVersionOffer,
   runWarnings,
+  versionRunLabel,
   type AcceptedRunVersion,
   type AppAddress,
   type RunVersionOffer,
@@ -105,7 +106,7 @@ import {
   gitFileLink,
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
-import { RunVersionDialog, versionRunLabel } from "../RunVersionDialog";
+import { RunVersionDialog, RunVersionOpen } from "../RunVersionDialog";
 import { mirrorDivergedSince } from "../gitMirror.logic";
 import { draftOpening } from "~/zerops/draftOpening";
 import { panelDraws } from "../watcherPanel.logic";
@@ -315,6 +316,7 @@ function AdmittedChangeReview({
     mateName,
     nameOf,
     address: hqAddress,
+    onOpenPanel: props.onClose,
   });
   const previews = useAtomValue(
     shownHqNavigationAtom,
@@ -605,9 +607,12 @@ const NO_RUNS: ReadonlyArray<ZeropsVersionRun> = [];
 type VersionSummary = ChangeReviewLook["versions"][number];
 
 interface ReviewVersionRuns {
+  readonly groupId: string;
+  readonly projectId: string;
   readonly offer: (number: number) => RunVersionOffer | null;
   readonly start: (version: VersionSummary) => void;
   readonly stop: (runId: string) => void;
+  readonly onOpenPanel?: (() => void) | undefined;
 }
 
 function useReviewVersionRuns({
@@ -619,6 +624,7 @@ function useReviewVersionRuns({
   mateName,
   nameOf,
   address,
+  onOpenPanel,
 }: {
   readonly change: HqChange;
   readonly changes: HqAppDetailRead["changes"];
@@ -628,6 +634,7 @@ function useReviewVersionRuns({
   readonly mateName: string;
   readonly nameOf: (id: string) => string | undefined;
   readonly address: string | undefined;
+  readonly onOpenPanel: () => void;
 }) {
   const { environmentId, supported, runs } = source;
   const commands = useRunVersionCommands();
@@ -675,20 +682,26 @@ function useReviewVersionRuns({
   const canStart =
     ofThisMate && commands !== undefined && checkoutUrl !== undefined && thread !== undefined;
   const controls: ReviewVersionRuns = {
+    groupId: change.appId,
+    projectId: change.mateProjectId,
+    onOpenPanel,
     offer: (number) => {
+      const read = reads.forVersion({ link, version: number });
+      const version =
+        accepted?.number === number
+          ? accepted
+          : read?.kind === "read"
+            ? read.detail.change.acceptedVersion
+            : undefined;
       const published = active.find(
         (run) =>
-          run.change === change.number &&
-          run.version === number &&
+          version !== undefined &&
           (run.state === "starting" || run.state === "running") &&
-          (accepted?.number === number
-            ? isVersionRun(run, {
-                change: change.number,
-                version: number,
-                builtTree: accepted.builtTree,
-              })
-            : reads.forVersion({ link, version: number })?.kind === "read" &&
-              acceptedVersionOfRun(run, change.mateProjectId, reads.versions) !== undefined),
+          isVersionRun(run, {
+            change: change.number,
+            version: number,
+            builtTree: version.builtTree,
+          }),
       );
       if (
         published === undefined &&
@@ -700,15 +713,15 @@ function useReviewVersionRuns({
         ) &&
         accepted?.number !== number
       ) {
-        const read = reads.forVersion({ link, version: number });
         if (read === undefined || read.kind === "reading") return null;
       }
       return runVersionOffer({
         owner: published === undefined ? canStart : ofThisMate && commands !== undefined,
         accepted: true,
-        builtTree: accepted?.number === number ? accepted.builtTree : undefined,
+        builtTree: version?.builtTree,
         supported: isEligible,
         run: published,
+        version,
       });
     },
     start: setSelected,
@@ -873,6 +886,8 @@ function LiveVersionRun({
     <RunVersionDialog
       state={state}
       version={version ?? summary}
+      groupId={change.appId}
+      projectId={projectId}
       mateName={mateName}
       ownerId={owner}
       runs={liveRuns}
@@ -973,23 +988,19 @@ function VersionRunPresses({
     <>
       {describes ? (
         <Text className="order-first basis-full" render={<p />} variant="remark">
-          {offer.words}
+          {offer.line.join(" · ")}
         </Text>
       ) : null}
-      {offer.places.flatMap(({ address, alias }) =>
-        !offer.running || address === ""
-          ? []
-          : [
-              <Button
-                key={address}
-                render={<a href={address} rel="noreferrer" target="_blank" />}
-                size="sm"
-                variant="secondary"
-              >
-                Open{offer.addresses.length === 1 ? "" : ` · ${alias}`}
-              </Button>,
-            ],
-      )}
+      {offer.addresses.map((address) => (
+        <RunVersionOpen
+          key={address.key}
+          address={address}
+          groupId={controls.groupId}
+          projectId={controls.projectId}
+          onOpenPanel={controls.onOpenPanel}
+          size="sm"
+        />
+      ))}
       {offer.stop === null ? null : (
         <Button size="sm" variant="destructive" onClick={controls.stop.bind(null, offer.stop)}>
           Stop it

@@ -24,8 +24,7 @@ import {
   placeAddresses,
   acceptedVersionOfRun,
   runVersionOffer,
-  type AcceptedRunVersion,
-  type RunVersionOffer,
+  runVersionSite,
   type BuildProgressStep,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
@@ -291,9 +290,8 @@ export type SitesService = SitesAddress &
       }
     | {
         readonly kind: "running-version";
-        readonly run: ZeropsVersionRun;
-        readonly version: AcceptedRunVersion | undefined;
-        readonly offer: Extract<RunVersionOffer, { kind: "active" }> | null;
+        readonly site: ReturnType<typeof runVersionSite>;
+        readonly stop: string | null;
       }
     | {
         readonly kind: "preview";
@@ -503,20 +501,21 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
       supported: true,
       accepted: true,
       run,
+      version,
     });
-    const offer = offered?.kind === "active" ? offered : null;
-    const url = offer?.addresses[0];
+    const active = offered?.kind === "active" ? offered : undefined;
+    const { line, addresses } = active ?? runVersionSite(run, version);
+    const address = addresses[0];
     add({
       kind: "running-version",
       key: `run:${run.id}`,
-      label: "Running version",
+      label: line[0] ?? "",
       service: version?.title ?? "",
-      url,
-      host: url,
-      why: run.reason,
-      run,
-      version,
-      offer,
+      url: address?.url,
+      host: address?.host,
+      why: undefined,
+      site: { line, addresses },
+      stop: active?.stop ?? null,
     });
   }
   return {
@@ -731,7 +730,16 @@ export function sitesLinkCount(sections: ReadonlyArray<SitesSection>): number {
       count +
       (section.links?.length ?? 0) +
       (section.kind === "mate"
-        ? section.services.filter((row) => row.url !== undefined).length
+        ? section.services.reduce(
+            (total, row) =>
+              total +
+              (row.kind === "running-version"
+                ? row.site.addresses.length
+                : row.url === undefined
+                  ? 0
+                  : 1),
+            0,
+          )
         : 0),
     0,
   );
@@ -766,7 +774,11 @@ export function filterSites(
     };
     const links = (section.links ?? []).filter((link) => holds([link.service, link.host]));
     if (section.kind === "place") return links.length === 0 ? [] : [{ ...section, links }];
-    const services = section.services.filter((row) => holds([row.label, row.service, row.host]));
+    const services = section.services.filter((row) =>
+      row.kind === "running-version"
+        ? holds([...row.site.line, ...row.site.addresses.map(({ host }) => host)])
+        : holds([row.label, row.service, row.host]),
+    );
     return links.length === 0 && services.length === 0 ? [] : [{ ...section, links, services }];
   });
 }
