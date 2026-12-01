@@ -336,7 +336,7 @@ it("ZV361: The strip of one conflicting change offers Review both while its auth
 });
 
 // witness: packages/client-runtime/src/zerops/waitingHead.ts | const count = asking.length; → const count = things.length;
-it("ZV+1: The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, Review all for several and no head press for a question, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft", () => {
+it("ZV402: The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, Review all for several and no head press for a question, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft", () => {
   const draftAsks = { kind: "draft", asks: true, busy: false } as const;
   const changeAsks = { kind: "change", asks: true, busy: false } as const;
   const moving = { kind: "change", asks: false, busy: true } as const;
@@ -382,7 +382,7 @@ it("ZV400: A failed Preview in the composer strip distinguishes a waiting notice
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | if (change.asks !== true) return undefined; → if (change.asks === true) return undefined;
-it("ZV+2: The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step", () => {
+it("ZV403: The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step", () => {
   const me = "dana";
   for (const [change, move] of [
     [

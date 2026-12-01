@@ -105,7 +105,8 @@ export function overviewSections(input: {
           : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
         stuck: changeLineTone(line) === "attention",
-        ...(move === undefined ? {} : { move: readerMoveWords(move, reader.mateName) }),
+        // Mid-sentence, a Mate not read yet is "its Mate": "Ask its Mate to merge main into it".
+        ...(move === undefined ? {} : { move: readerMoveWords(move, mate?.name ?? "its Mate") }),
       };
       if (asks) waiting.push(row);
       else if (accepted) open.push(row);
