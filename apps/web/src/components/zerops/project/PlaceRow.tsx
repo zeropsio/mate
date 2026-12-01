@@ -112,11 +112,20 @@ export function PlaceRow({
 }
 
 /** A state beside a name: a dot and its words, a spinner while it is under way, a red pill down. */
-export function StatusView({ status }: { readonly status: PublishStatus }) {
+export function StatusView({
+  className,
+  status,
+}: {
+  readonly className?: string;
+  readonly status: PublishStatus;
+}) {
   if (status.alert === true)
     return (
       <span
-        className="inline-flex h-5.5 items-center gap-1 rounded-full bg-status-failed-surface ps-1.5 pe-2 text-line text-status-failed-text"
+        className={cn(
+          "inline-flex h-5.5 items-center gap-1 rounded-full bg-status-failed-surface ps-1.5 pe-2 text-line text-status-failed-text",
+          className,
+        )}
         data-zerops-place-status="alert"
       >
         <CircleAlertIcon aria-hidden="true" className="size-4" />
@@ -125,7 +134,12 @@ export function StatusView({ status }: { readonly status: PublishStatus }) {
     );
   if (status.busy === true)
     return (
-      <span className="inline-flex min-w-0 items-center gap-1.5 text-line text-foreground">
+      <span
+        className={cn(
+          "inline-flex min-w-0 items-center gap-1.5 text-line text-foreground",
+          className,
+        )}
+      >
         <Spinner className="size-3 text-status-busy" />
         <span className="truncate">{status.text}</span>
       </span>
@@ -135,6 +149,7 @@ export function StatusView({ status }: { readonly status: PublishStatus }) {
       className={cn(
         "min-w-0 text-line",
         status.tone === "neutral" ? "text-muted-foreground" : "text-foreground",
+        className,
       )}
       data-zerops-place-status={status.tone}
       dot
@@ -146,12 +161,21 @@ export function StatusView({ status }: { readonly status: PublishStatus }) {
 }
 
 /** One address: its host, opening in a new tab (↗). */
-export function AddressLink({ url }: { readonly url: string }) {
+export function AddressLink({
+  className,
+  url,
+}: {
+  readonly className?: string;
+  readonly url: string;
+}) {
   const host = hostOf(url);
   return (
     <a
       aria-label={`Open ${host}`}
-      className="relative z-10 inline-flex max-w-full min-w-0 items-center gap-0.5 rounded-mark text-line text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "relative z-10 inline-flex max-w-full min-w-0 items-center gap-0.5 rounded-mark text-line text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
       data-zerops-place-address=""
       href={url}
       rel="noreferrer"

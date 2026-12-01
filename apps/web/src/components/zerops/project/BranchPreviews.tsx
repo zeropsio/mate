@@ -145,26 +145,26 @@ function MatePreviews({
               {lines.map((line) => (
                 // Each line as tall as the row's first, so several grow down from the top.
                 <span className="flex h-8 min-w-0 items-center gap-2" key={line.key}>
-                  <span className="shrink-0 text-line font-medium text-foreground">
+                  <span className="shrink-0 text-2xs font-medium text-foreground">
                     <RealName>{line.label}</RealName>
                   </span>
                   {line.url === undefined ? (
-                    <span className="truncate text-line text-muted-foreground" title={line.why}>
+                    <span className="truncate text-2xs text-muted-foreground" title={line.why}>
                       {line.why?.replace(/\.$/u, "")}
                     </span>
                   ) : (
-                    <AddressLink url={line.url} />
+                    <AddressLink className="text-2xs" url={line.url} />
                   )}
                   {line.status === undefined ? null : (
                     <span className="ms-2 flex shrink-0 items-center">
                       {line.status.busy === true ? (
                         // A build under way wears the Sites list's mark for it.
-                        <span className="inline-flex items-center gap-1.5 text-line text-foreground">
+                        <span className="inline-flex items-center gap-1.5 text-2xs text-foreground">
                           <StepGlyph state="running" />
                           {line.status.text}
                         </span>
                       ) : (
-                        <StatusView status={line.status} />
+                        <StatusView className="text-2xs" status={line.status} />
                       )}
                     </span>
                   )}
