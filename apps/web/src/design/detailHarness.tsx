@@ -1037,6 +1037,7 @@ interface StopFixture {
   readonly servicesRead?: boolean;
   /** Where HQ's answer of the releases stands; known unless given. */
   readonly releasesRead?: React.ComponentProps<typeof ZeropsStopPane>["releasesRead"];
+  readonly offerAddressSetup?: boolean;
 }
 
 /** A harness place's vault: the drawer's body and the aside's card read the one view. */
@@ -1333,6 +1334,8 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       history={history}
       names={NAMES}
       onEnableRoute={() => {}}
+      onManageAddresses={fixture.offerAddressSetup === true ? () => {} : undefined}
+      offerAddressSetup={fixture.offerAddressSetup ?? false}
       onReleaseExpanded={() => {}}
       onOpenCarriedChange={() => {}}
       onRollBack={() => {}}
@@ -1662,6 +1665,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "stage",
+            offerAddressSetup: true,
             services: [service("api", undefined, undefined), service("app", undefined, undefined)],
             offers: [{ service: "api", serviceId: "svc-api", port: 8080 }],
             deployment: NOTHING_RUNS,

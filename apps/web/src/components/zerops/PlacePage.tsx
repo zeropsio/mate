@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import { useProjection } from "~/zerops/accountData";
 import { useReleaseOffer, type ReleaseOffer } from "./ZeropsReleaseVerb";
 import { usePublicAccess } from "~/zerops/usePublicAccess";
+import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
 import { StopVaultDrawer } from "./vault/StopVault";
 import { useProjectVault } from "./vault/VaultPanelContainer";
 import { vaultOverview } from "./vault/vaultOverview.logic";
@@ -452,6 +453,7 @@ function ZeropsProjectStopDetailPage({
   const [fixer] = useFixMates({ projectId, groupId });
   const askMateToFix = useAskMateToFix();
   const publicAccess = usePublicAccess(projectId);
+  const { manageAddresses } = useProjectRoleOffers(projectId);
   // Who reaches the place, for the aside's card; its names are the project page's.
   const access = usePlaceAccessPeople({
     projectId,
@@ -621,11 +623,14 @@ function ZeropsProjectStopDetailPage({
             : { orgId, open: vaultOpen, onOpenChange: setVaultOpen, view: vaultView }
         }
         onManageAddresses={
-          orgId === null
+          orgId === null || !manageAddresses
             ? undefined
             : () => {
                 useAddressesSheet.getState().open({ orgId, projectId, groupId });
               }
+        }
+        offerAddressSetup={
+          stage && publicAccess.state === "ready" && publicAccess.pending.length === 0
         }
         readAgain={<StopReadAgain projectId={projectId} />}
         runningNow={runningNow}
@@ -1017,6 +1022,7 @@ export function ZeropsStopPane({
   waiting,
   vault,
   onManageAddresses,
+  offerAddressSetup = false,
   access,
   groupName,
   platformServices,
@@ -1038,8 +1044,9 @@ export function ZeropsStopPane({
     | undefined;
   /** The project's name, for the access card's link: "Manage on Tea Shop's page". */
   readonly groupName?: string | undefined;
-  /** Opens the place's addresses to manage them; absent where the account reads no organization. */
+  /** Opens the place's addresses when the viewer may manage them. */
   readonly onManageAddresses?: (() => void) | undefined;
+  readonly offerAddressSetup?: boolean;
   /** The environment's vault, where the account reads its organization: a drawer over the page. */
   readonly vault?:
     | {
@@ -1339,6 +1346,11 @@ export function ZeropsStopPane({
     <DetailShell
       actions={
         <>
+          {offerAddressSetup && routes.length === 0 && onManageAddresses !== undefined ? (
+            <Button onClick={onManageAddresses} size="sm" variant="secondary">
+              Set up address
+            </Button>
+          ) : null}
           {/* The place's two doors, as its line has them wherever it is named. */}
           <PlaceDoors
             look="page"
