@@ -120,28 +120,12 @@
     "expires": "surface:custom-model-editor"
   },
   {
-    "path": "apps/web/src/components/settings/DesktopDownloadRow.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:desktop-download-row"
-  },
-  {
     "path": "apps/web/src/components/settings/DiagnosticsSettings.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:diagnostics-settings"
-  },
-  {
-    "path": "apps/web/src/components/settings/FontFamilyPicker.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:font-family-picker"
   },
   {
     "path": "apps/web/src/components/settings/KeybindingsSettings.tsx",
@@ -158,14 +142,6 @@
     "owner": "kit",
     "reason": "No flow reaches this surface through value imports.",
     "expires": "surface:no-open-mate"
-  },
-  {
-    "path": "apps/web/src/components/settings/NotificationSettings.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:notification-settings"
   },
   {
     "path": "apps/web/src/components/settings/PersonasSettings.tsx",
@@ -254,22 +230,6 @@
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:settings-breadcrumb"
-  },
-  {
-    "path": "apps/web/src/components/settings/SettingsFontPreviews.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:settings-font-previews"
-  },
-  {
-    "path": "apps/web/src/components/settings/SettingsPanels.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:settings-panels"
   },
   {
     "path": "apps/web/src/components/settings/SourceControlSettings.tsx",
