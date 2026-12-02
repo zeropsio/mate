@@ -62,6 +62,20 @@ export function askKeyOf(source: string): string {
   return (hash >>> 0).toString(36);
 }
 
+/**
+ * Where a press on a waiting Mate's status goes: to the value it asked through the vault's ask,
+ * where that ask is read; else to the conversation's waiting ask — drawn, or found by its row. It
+ * always goes somewhere: a status the reader may not answer is words, never this press.
+ */
+export function statusAskDoor(input: {
+  /** It waits on a value. */
+  readonly key: boolean;
+  /** The vault's ask for it is read and can be shown. */
+  readonly vault: boolean;
+}): "vault" | "conversation" {
+  return input.key && input.vault ? "vault" : "conversation";
+}
+
 /** The second button of every ask: the Mate can ask again. Never Decline or Dismiss. */
 export const NOT_NOW = "Not now";
 

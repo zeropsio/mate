@@ -88,7 +88,8 @@ import {
 import { cn } from "~/lib/utils";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
-import { showWaitingAsk } from "../ask/askReveal";
+import { showWaitingAsk, showWaitingAskAnywhere } from "../ask/askReveal";
+import { statusAskDoor } from "../ask/ask.logic";
 import { panelDraws } from "../zerops/watcherPanel.logic";
 import { useOpenVaultAskDoor } from "../zerops/vault/VaultAskContainer";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
@@ -369,9 +370,13 @@ export const ChatHeader = memo(function ChatHeader({
   }, [chiefHere, activeThreadRef]);
   const linkVoice = useMateVoice();
   const tryMateAgain = useTryMateAgain();
-  const status = linkVoice.surface === "none" ? mateStatus(mateActivity, null) : null;
   const settings = useEnvironmentSettings(activeThreadEnvironmentId);
   const activeThreadShell = useThreadShell(activeThreadRef);
+  // A crewmate's chat waiting on the person is the crew strip's to say and open.
+  const status =
+    linkVoice.surface === "none"
+      ? mateStatus(mateActivity, null, activeThreadShell?.crew != null)
+      : null;
   const spoken = activeThreadShell?.latestUserMessageAt != null;
   // A crewmate's chat is headed by the crewmate, and it is the crew engine's:
   // no rename, no archive, no new session, no commit from here.
@@ -395,8 +400,14 @@ export const ChatHeader = memo(function ChatHeader({
     waitsOnAnswer === undefined || mateReadOnly
       ? undefined
       : () => {
-          // Drawn above the composer or in view: there. A card the list set aside: by its row.
-          if (!showWaitingAsk()) vaultAsk?.show();
+          // Drawn above the composer or in view: there. A value it asked: the vault's ask. Any
+          // other the list set aside: by its row.
+          if (showWaitingAsk()) return;
+          if (
+            statusAskDoor({ key: waitsOnAnswer.key === true, vault: vaultAsk != null }) === "vault"
+          )
+            vaultAsk?.show();
+          else showWaitingAskAnywhere();
         };
   // A Mate's chat is headed by what the Mate is on in it — the subject its
   // row shows for the main chat (`agentActivity.ts`): the last task as the

@@ -27,10 +27,15 @@ export type MateStatus = {
     }
 );
 
-/** Status evidence is shared by the menu and conversation; a reset never proves a resume. */
+/**
+ * Status evidence is shared by the menu and conversation; a reset never proves a resume. A
+ * crewmate's chat (`crewChat`) waiting on the person is its crew's need, which the crew strip says
+ * and opens: its status says nothing more of it. The Mate's own asks keep theirs.
+ */
 export function mateStatus(
   activity: ZeropsAgentActivity | undefined,
   admission?: SignInStatus | null,
+  crewChat = false,
 ): MateStatus | null {
   if (activity?.remembered === true) return null;
   if (activity?.limit?.kind === "limited") {
@@ -49,7 +54,7 @@ export function mateStatus(
     return { kind: "sign-in", severity: admission.severity, admission };
   }
 
-  if (activity !== undefined && asksPerson(activity.kind)) {
+  if (activity !== undefined && asksPerson(activity.kind) && !crewChat) {
     return {
       kind: "answer",
       severity: "attention",

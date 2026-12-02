@@ -1858,7 +1858,7 @@ it("CD113: A run Start recorded in a Draft stands at once on the crew, named by 
 });
 
 // witness: apps/server/src/zerops/crew/crewDraft.ts |   return { kind: "reset" }; →   return { kind: "already-there" };
-it("CD+1: A builder's copy follows its tree to the Draft a run starts in: a copy holding nothing of its own moves to the Draft's head, one already on it keeps its own work on top, and one holding work or edits the Draft lacks is named and never moved; breaks: a task carried over from a stopped run works on main's code while its tree stands on the Draft", () => {
+it("CD114: A builder's copy follows its tree to the Draft a run starts in: a copy holding nothing of its own moves to the Draft's head, one already on it keeps its own work on top, and one holding work or edits the Draft lacks is named and never moved; breaks: a task carried over from a stopped run works on main's code while its tree stands on the Draft", () => {
   const MAIN = "a".repeat(40);
   const copy = {
     tip: MAIN,
@@ -1886,7 +1886,7 @@ it("CD+1: A builder's copy follows its tree to the Draft a run starts in: a copy
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.wakes.ts |       return startStillWaits(b, key); →       return;
-it("CD+2: A start in a Draft still waiting for its copies past its bound says why beside its card — whose copy is still busy with earlier work or still getting the Draft's code — and Stop ends the start, its row gone; breaks: the card says it is bringing copies to the Draft forever, with no way on", () => {
+it("CD115: A start in a Draft still waiting for its copies past its bound says why beside its card — whose copy is still busy with earlier work or still getting the Draft's code — and Stop ends the start, its row gone; breaks: the card says it is bringing copies to the Draft forever, with no way on", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), poolWriter("backend"), poolWriter("frontend", "apppool-2")));
   w.tell(

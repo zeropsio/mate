@@ -26,6 +26,18 @@ export function showAskInConversation(target: AskRevealTarget): void {
   useRevealTarget.setState({ target: { ...target } });
 }
 
+/** The conversation's waiting ask, whichever it is: what its status's press finds by the row. */
+const WAITING_ASK = "waiting";
+
+/**
+ * Takes the person to the ask the open conversation waits on: where it is drawn, else by its row —
+ * the conversation's last, where a waiting ask stands once nothing runs — and rung once there.
+ */
+export function showWaitingAskAnywhere(): void {
+  if (showWaitingAsk()) return;
+  showAskInConversation({ askId: WAITING_ASK, holds: () => true });
+}
+
 /**
  * The conversation's side: the row that holds the asked card, scrolled to by `scrollTo` (the
  * list's own way there, so it stops following its end), then focus in the card's first control.
@@ -41,6 +53,10 @@ export function useAskReveal<Row extends { readonly kind: string }>(
     const index = rows.findLastIndex(target.holds);
     if (index < 0) return;
     void Promise.resolve(scrollTo(index)).then(() => {
+      if (target.askId === WAITING_ASK) {
+        showWaitingAsk();
+        return;
+      }
       const card = document.querySelector<HTMLElement>(
         `[data-ask-density="full"][data-ask-id="${CSS.escape(target.askId)}"]`,
       );
