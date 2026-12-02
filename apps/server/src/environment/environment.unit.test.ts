@@ -1,19 +1,36 @@
 import { assert, expect, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
 import { HostProcessHostname } from "@t3tools/shared/hostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import { ZeropsCliFailed, ZeropsCliNotFound } from "../zerops/ZeropsCli.ts";
 import { resolveZeropsEnvironment } from "../zerops/ZeropsEnvironment.ts";
+import { make as makeMateUpdate, ZeropsMateUpdate } from "../zerops/ZeropsMateUpdate.ts";
 import { zeropsPolicy } from "../zerops/ZeropsPolicy.ts";
 import { containerStartedAt } from "../zerops/ZeropsRestartRead.ts";
 import * as RemoteOpenTargets from "./RemoteOpenTargets.ts";
 import * as ServerEnvironment from "./ServerEnvironment.ts";
+
+const descriptorUnder = (config: ServerConfig.ServerConfig["Service"]) =>
+  Effect.flatMap(
+    ServerEnvironment.ServerEnvironment,
+    (environment) => environment.getDescriptor,
+  ).pipe(
+    Effect.provide(
+      ServerEnvironment.layer.pipe(
+        Layer.provide(ServerSecretStore.layer),
+        Layer.provide(ServerConfig.layer(config)),
+      ),
+    ),
+  );
 
 // witness: apps/server/src/environment/RemoteOpenTargets.ts | if (!sshdListening) { → if (sshdListening) {
 it.effect(
@@ -59,34 +76,84 @@ it.effect(
       const config = yield* ServerConfig.ServerConfig.pipe(
         Effect.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
       );
-      const descriptorUnder = (zerops: ServerConfig.ServerConfig["Service"]["zerops"]) =>
-        Effect.flatMap(
-          ServerEnvironment.ServerEnvironment,
-          (environment) => environment.getDescriptor,
-        ).pipe(
-          Effect.provide(
-            ServerEnvironment.layer.pipe(
-              Layer.provide(ServerSecretStore.layer),
-              Layer.provide(ServerConfig.layer({ ...config, zerops })),
-            ),
-          ),
-        );
-
-      const outsideZerops = yield* descriptorUnder(undefined);
+      const outsideZerops = yield* descriptorUnder(config);
       expect(outsideZerops.zerops).toBeUndefined();
 
       const insideZerops = yield* descriptorUnder({
-        projectId: "TEST000000000000000023",
-        apiBaseUrl: "https://api.app-prg1.zerops.io/api/rest/public",
-        publicOrigin: undefined,
-        apiToken: undefined,
-        hqOrigin: "https://hq.zerops.io",
-        serviceId: undefined,
-        hostname: undefined,
-        statusFile: undefined,
-        envStorePath: "/etc/zerops-zembed/env.json",
+        ...config,
+        zerops: {
+          projectId: "TEST000000000000000023",
+          apiBaseUrl: "https://api.app-prg1.zerops.io/api/rest/public",
+          publicOrigin: undefined,
+          apiToken: undefined,
+          hqOrigin: "https://hq.zerops.io",
+          serviceId: undefined,
+          hostname: undefined,
+          statusFile: undefined,
+          envStorePath: "/etc/zerops-zembed/env.json",
+        },
       });
       expect(insideZerops.zerops).toEqual({ projectId: "TEST000000000000000023" });
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+// witness: apps/server/src/environment/ServerEnvironment.ts | { updateRead: mateUpdate.read } → { updateRead: "answered" as const }
+it.effect(
+  "EV+1: The descriptor says whether the update read answered and carries only observed update facts; breaks: failed tooling reads as no newer Mate",
+  () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig.pipe(
+        Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "mate-update-read-" })),
+      );
+      const descriptor = descriptorUnder(config);
+      const encode = Schema.encodeEffect(ExecutionEnvironmentDescriptor);
+      const update = {
+        installed: "0.15.100",
+        latest: "0.15.103",
+        available: true,
+        checkedAt: "2026-12-01T10:00:00Z",
+      };
+      const answered = Effect.succeed({
+        ...update,
+        contract: 1,
+        updateAvailable: true,
+      });
+      const failed = Effect.fail(new ZeropsCliFailed({ command: "zcp", reason: "timed out" }));
+      const missing = Effect.fail(new ZeropsCliNotFound({ command: "zcp" }));
+      const cases = [
+        {
+          initial: failed,
+          next: answered,
+          before: { read: "failed" },
+          after: { read: "answered", update },
+        },
+        {
+          initial: missing,
+          next: failed,
+          before: { read: "answered" },
+          after: { read: "answered" },
+        },
+        {
+          initial: answered,
+          next: failed,
+          before: { read: "answered", update },
+          after: { read: "answered", update },
+        },
+      ];
+      for (const { initial, next, before, after } of cases) {
+        const status = yield* makeMateUpdate({
+          isZeropsEnvironment: true,
+          cli: { mateStatus: (options) => (options?.local ? initial : next) },
+        });
+        const observed = descriptor.pipe(Effect.provideService(ZeropsMateUpdate, status));
+        const first = yield* encode(yield* observed);
+        expect(first.updateRead).toEqual(before.read);
+        expect(first.update).toEqual(before.update);
+        yield* status.check;
+        const later = yield* encode(yield* observed);
+        expect(later.updateRead).toEqual(after.read);
+        expect(later.update).toEqual(after.update);
+      }
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 

@@ -218,23 +218,19 @@ export const make = Effect.gen(function* () {
       readAgentActivityPublishingActive(secrets),
       Effect.serviceOption(ZeropsMateUpdate).pipe(
         Effect.flatMap((status) =>
-          status._tag === "None"
-            ? Effect.succeed({ update: undefined, runVersion: false })
-            : Effect.all({
-                update: status.value.current,
-                runVersion: status.value.runVersionSupported,
-              }),
+          status._tag === "None" ? Effect.succeed(undefined) : status.value.observation,
         ),
       ),
     ]).pipe(
-      Effect.map(([agentActivityPublishing, { update, runVersion }]) => ({
+      Effect.map(([agentActivityPublishing, mateUpdate]) => ({
         ...descriptor,
         capabilities: {
           ...descriptor.capabilities,
           agentActivityPublishing,
-          ...(runVersion ? { runVersion } : {}),
+          ...(mateUpdate?.runVersion ? { runVersion: true } : {}),
         },
-        ...(update === undefined ? {} : { update }),
+        ...(mateUpdate === undefined ? {} : { updateRead: mateUpdate.read }),
+        ...(mateUpdate?.update === undefined ? {} : { update: mateUpdate.update }),
       })),
     ),
   });

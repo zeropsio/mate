@@ -676,7 +676,7 @@ it.effect("ZC17: A zcp once found able to release is not asked its version again
   }),
 );
 
-// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | const readLocal: Effect.Effect<void> = options.isZeropsEnvironment → const readLocal: Effect.Effect<void> = options.isZeropsEnvironment || true
+// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | if (!options.isZeropsEnvironment) return Effect.succeed(noTooling); → if (options.isZeropsEnvironment) return Effect.succeed(noTooling);
 it.effect(
   "ZC18: Outside a Zerops project the Mate's update line is absent and zcp is never asked; inside one it holds zcp's answer, and stays absent when zcp is missing",
   () =>
@@ -717,7 +717,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | }).pipe(Effect.andThen(SubscriptionRef.get(state))), → }).pipe(Effect.as(undefined)),
+// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | if (next.read === "failed") return [held.update, held]; → if (next.read === "failed") return [next.update, next];
 it.effect("ZC19: A check that zcp fails keeps and returns the last good update line", () =>
   Effect.gen(function* () {
     let call = 0;

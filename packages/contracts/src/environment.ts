@@ -257,6 +257,8 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
   zerops: Schema.optionalKey(ExecutionEnvironmentZerops),
   /** See {@link ExecutionEnvironmentUpdate}. */
   update: Schema.optionalKey(ExecutionEnvironmentUpdate),
+  /** Absent when the server does not report whether the update read answered. */
+  updateRead: Schema.optionalKey(Schema.Literals(["answered", "failed"])),
 });
 export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
 

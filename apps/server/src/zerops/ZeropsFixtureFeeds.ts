@@ -550,6 +550,7 @@ const zeropsMateUpdateFixtureLayer = () =>
     ZeropsMateUpdateModule.ZeropsMateUpdate,
     ZeropsMateUpdateModule.ZeropsMateUpdate.of({
       current: Effect.succeed(undefined),
+      observation: Effect.succeed({ read: "answered", update: undefined, runVersion: false }),
       runVersionSupported: Effect.succeed(false),
       changes: Stream.make(undefined),
       check: Effect.succeed(undefined),
