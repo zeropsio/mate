@@ -47,7 +47,10 @@ import {
 } from "./lib/guard-cache.ts";
 
 export { guardScopePaths as GUARD_SCOPE_PATHS } from "./gate-input-scopes.ts";
-import { guardScopePaths as GUARD_SCOPE_PATHS } from "./gate-input-scopes.ts";
+import {
+  failureEnrollmentSnapshots,
+  guardScopePaths as GUARD_SCOPE_PATHS,
+} from "./gate-input-scopes.ts";
 
 const DEFAULT_REPO_ROOT = NodePath.resolve(
   NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
@@ -447,7 +450,11 @@ export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline 
         return [
           ruleName,
           ruleName === "no-failure-to-empty"
-            ? enrollmentBaseline(cwd, revision, entries, git)
+            ? failureEnrollments.reduce(
+                (baseline, enrollment) =>
+                  enrollmentBaseline(cwd, revision, baseline, git, enrollment),
+                entries,
+              )
             : entries,
         ];
       }),
@@ -467,25 +474,45 @@ export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline 
  * Once present in the ancestor, even an empty ledger cannot reopen admission. Later lane commits
  * compare with the first snapshot, not with an editable working copy. Reconciliation still runs.
  */
-const ENROLLMENT_SNAPSHOT = "oxlint-plugin-t3code/failure-to-empty-enrollment.json";
 const FAILURE_RULE = "oxlint-plugin-t3code/rules/no-failure-to-empty.ts";
-const ENROLLED_ROOTS = ['"apps/web/src/"', '"packages/client-runtime/src/data/"'];
+const FAILURE_LEDGER = "oxlint-plugin-t3code/exceptions/no-failure-to-empty.json";
+const serverFailureEntry = (entry: ExceptionEntry) =>
+  entry.path.startsWith("apps/server/src/zerops/");
+const failureEnrollments = [
+  {
+    snapshot: failureEnrollmentSnapshots.client,
+    declarations: ['"apps/web/src/"', '"packages/client-runtime/src/data/"'],
+    scope: () => true,
+    admits: (entry: ExceptionEntry) =>
+      entry.path.startsWith("packages/client-runtime/src/data/") ||
+      (entry.path.startsWith("apps/web/src/") &&
+        !entry.path.startsWith("apps/web/src/zerops/") &&
+        !entry.path.startsWith("apps/web/src/components/zerops/")),
+  },
+  {
+    snapshot: failureEnrollmentSnapshots.server,
+    declarations: ['"apps/server/src/zerops/"'],
+    scope: serverFailureEntry,
+    admits: (entry: ExceptionEntry) => serverFailureEntry(entry) && entry.class === "review",
+  },
+] as const;
 const enrollmentBaseline = (
   cwd: string,
   revision: string,
   baseline: ReadonlyArray<ExceptionEntry>,
   git: (args: ReadonlyArray<string>) => string,
+  { snapshot, declarations, scope, admits }: (typeof failureEnrollments)[number],
 ): ReadonlyArray<ExceptionEntry> => {
   const existsAt = (ref: string, path: string) =>
     NodeChildProcess.spawnSync("git", ["cat-file", "-e", `${ref}:${path}`], {
       cwd,
       stdio: "ignore",
     }).status === 0;
-  if (existsAt(revision, ENROLLMENT_SNAPSHOT)) return baseline;
-  const file = NodePath.join(cwd, ENROLLMENT_SNAPSHOT);
+  if (existsAt(revision, snapshot)) return baseline;
+  const file = NodePath.join(cwd, snapshot);
   if (!NodeFS.existsSync(file)) return baseline;
-  if (baseline.length !== 0)
-    throw new Error("Enrollment requires the original empty failure ledger.");
+  if (baseline.some(scope))
+    throw new Error(`Enrollment scope must have an empty baseline: ${snapshot}`);
   const introduction = git([
     "log",
     "--reverse",
@@ -493,57 +520,44 @@ const enrollmentBaseline = (
     "--diff-filter=A",
     `${revision}..HEAD`,
     "--",
-    ENROLLMENT_SNAPSHOT,
+    snapshot,
   ]).split("\n")[0];
   const before = git(["show", `${revision}:${FAILURE_RULE}`]);
   const after = introduction
     ? git(["show", `${introduction}:${FAILURE_RULE}`])
     : NodeFS.readFileSync(NodePath.join(cwd, FAILURE_RULE), "utf8");
-  if (ENROLLED_ROOTS.some((root) => before.includes(root) || !after.includes(root))) {
-    throw new Error("Failure enrollment snapshot must accompany the new web and data roots.");
+  if (declarations.some((root) => before.includes(root) || !after.includes(root))) {
+    throw new Error(`Failure enrollment snapshot must accompany its new roots: ${snapshot}`);
   }
   if (introduction) {
-    const parent = git(["rev-parse", `${introduction}^`]).trim();
-    if (ENROLLED_ROOTS.some((root) => git(["show", `${parent}:${FAILURE_RULE}`]).includes(root))) {
-      throw new Error("Failure enrollment snapshot must be committed with root enrollment.");
+    const parentRule = git(["show", `${introduction}^:${FAILURE_RULE}`]);
+    if (declarations.some((root) => parentRule.includes(root))) {
+      throw new Error(
+        `Failure enrollment snapshot must be committed with root enrollment: ${snapshot}`,
+      );
     }
   }
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "failure-enrollment-"));
   try {
-    NodeFS.writeFileSync(
-      NodePath.join(directory, "no-failure-to-empty.json"),
-      introduction
-        ? git(["show", `${introduction}:${ENROLLMENT_SNAPSHOT}`])
-        : NodeFS.readFileSync(file, "utf8"),
-    );
-    const entries = loadExceptionLedger("no-failure-to-empty", directory).entries;
-    if (
-      entries.some(
-        (entry) =>
-          !(
-            entry.path.startsWith("packages/client-runtime/src/data/") ||
-            (entry.path.startsWith("apps/web/src/") &&
-              !entry.path.startsWith("apps/web/src/zerops/") &&
-              !entry.path.startsWith("apps/web/src/components/zerops/"))
-          ),
-      )
-    ) {
-      throw new Error("Enrollment admits only findings in newly guarded roots.");
-    }
-    NodeFS.writeFileSync(
-      NodePath.join(directory, "no-failure-to-empty.json"),
-      introduction
-        ? git(["show", `${introduction}:oxlint-plugin-t3code/exceptions/no-failure-to-empty.json`])
-        : NodeFS.readFileSync(
-            NodePath.join(cwd, "oxlint-plugin-t3code/exceptions/no-failure-to-empty.json"),
-            "utf8",
-          ),
-    );
-    const admitted = loadExceptionLedger("no-failure-to-empty", directory).entries;
+    const readAtIntroduction = (path: string) => {
+      const source = introduction
+        ? git(["show", `${introduction}:${path}`])
+        : NodeFS.readFileSync(NodePath.join(cwd, path), "utf8");
+      NodeFS.writeFileSync(NodePath.join(directory, "no-failure-to-empty.json"), source);
+      return loadExceptionLedger("no-failure-to-empty", directory).entries;
+    };
+    const entries = readAtIntroduction(snapshot);
+    if (entries.some((entry) => !admits(entry)))
+      throw new Error(
+        `Enrollment may admit only eligible findings under its new roots: ${snapshot}`,
+      );
+    const admitted = readAtIntroduction(FAILURE_LEDGER).filter(scope);
     if (ratchetAdditions(entries, admitted).length || ratchetAdditions(admitted, entries).length) {
-      throw new Error("Enrollment snapshot must match the ledger in the enrollment commit.");
+      throw new Error(
+        `Enrollment snapshot must match the ledger in the enrollment commit: ${snapshot}`,
+      );
     }
-    return entries;
+    return [...baseline, ...entries];
   } finally {
     NodeFS.rmSync(directory, { recursive: true });
   }

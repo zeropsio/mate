@@ -10,6 +10,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import {
+  failureEnrollmentSnapshots,
   guardScopePaths,
   runtimeCycleExcludes,
   runtimeCycleSourceRoots,
@@ -1019,7 +1020,7 @@ function stageReads(
     );
     baseline = [
       "oxlint-plugin-t3code/exceptions",
-      "oxlint-plugin-t3code/failure-to-empty-enrollment.json",
+      ...Object.values(failureEnrollmentSnapshots),
       "oxlint-plugin-t3code/rules/no-failure-to-empty.ts",
     ];
   } else if (stage.name === "witness replay") {
@@ -1252,7 +1253,7 @@ async function sharedStageCache(
     // Before enrollment the guard also reads the lane's Git history, not just its base tree.
     if (
       stage.name === "guard ledgers" &&
-      !base.has("oxlint-plugin-t3code/failure-to-empty-enrollment.json")
+      Object.values(failureEnrollmentSnapshots).some((snapshot) => !base.has(snapshot))
     )
       return undefined;
     return NodeCrypto.createHash("sha256")

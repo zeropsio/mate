@@ -35,6 +35,10 @@ lost-work turn for it. Server sequences order the record; client clocks are for 
 Only evidence ends work. A timer may schedule observation or mark unresponsiveness, but cannot
 settle an outcome. Store the context given to the agent without storing vault secrets.
 
+- The conversation row owns the current state from `rowStateOf`. The HQ overview, attention, and
+  V1 shell read that state from one engine snapshot. The shell translates it to V1 fields while
+  preserving historical fields such as the latest turn's error.
+
 The inventory sent to HQ takes its live writers from the engine's runs and the crew's copy and task observations.
 
 - The conversation owns its set of bound leases and records which task acquired each one. The

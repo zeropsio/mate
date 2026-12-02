@@ -9,15 +9,17 @@ import {
   normalizeFingerprint,
   shouldReportLedgered,
 } from "../exceptions.ts";
-import { compactSyntax, enclosingFunction, syntaxNodes } from "./boundaries.ts";
+import { compactSyntax, enclosingFunction, isFunction, syntaxNodes } from "./boundaries.ts";
 import { getPropertyName, resolveVariable, unwrapExpression } from "../utils.ts";
 
 const RULE_NAME = "no-failure-to-empty";
 const LEDGER_DIRECTORY_ENV = "T3CODE_FAILURE_TO_EMPTY_LEDGER_DIRECTORY";
+const SERVER_ROOT = "apps/server/src/zerops/";
 const GUARDED_ROOTS = [
   "apps/web/src/",
   "packages/client-runtime/src/data/",
   "packages/client-runtime/src/zerops/",
+  SERVER_ROOT,
 ] as const;
 const EMPTY_CONSTANT_PATTERN = /^(?:EMPTY_|NO_|NONE(?:_|$))/u;
 const TEST_FILE_PATTERN = /(?:^|\/)(?:__tests__\/|[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$)/u;
@@ -87,6 +89,51 @@ const answersEmpty = (node: unknown): boolean => {
   const body = fn.body;
   if (body === null || body === undefined) return false;
   return body.type === "BlockStatement" ? endsEmpty(body.body) : isEmptyValue(body);
+};
+
+type EffectOperation = (callee: unknown) => string | undefined;
+
+const returnsEffectSuccess = (node: unknown, effectOperation: EffectOperation): boolean => {
+  const expression = Option.getOrUndefined(unwrapExpression(node));
+  if (expression?.type === "ConditionalExpression") {
+    return (
+      returnsEffectSuccess(expression.consequent, effectOperation) ||
+      returnsEffectSuccess(expression.alternate, effectOperation)
+    );
+  }
+  return expression?.type === "CallExpression" && effectOperation(expression.callee) === "succeed";
+};
+
+const answersEffectSuccess = (node: unknown, effectOperation: EffectOperation): boolean => {
+  if (effectOperation(node) === "succeed") return true;
+  const handler = Option.getOrUndefined(unwrapExpression(node));
+  if (handler?.type !== "ArrowFunctionExpression" && handler?.type !== "FunctionExpression")
+    return false;
+  if (handler.body?.type !== "BlockStatement")
+    return returnsEffectSuccess(handler.body, effectOperation);
+  for (const part of syntaxNodes(handler.body, (part) => !isFunction(part))) {
+    if (part.type === "ReturnStatement" && returnsEffectSuccess(part.argument, effectOperation))
+      return true;
+  }
+  return false;
+};
+
+/** The server guard follows explicit Effect recovery and boolean defaults in syntax. */
+export const isServerFailureFallback = (
+  node: unknown,
+  effectOperation: EffectOperation,
+): boolean => {
+  const expression = Option.getOrUndefined(unwrapExpression(node));
+  if (expression?.type === "LogicalExpression") {
+    const fallback = Option.getOrUndefined(unwrapExpression(expression.right));
+    return expression.operator === "??" && fallback?.type === "Literal" && fallback.value === false;
+  }
+  if (expression?.type !== "CallExpression") return false;
+  const operation = effectOperation(expression.callee);
+  return (
+    operation === "orElseSucceed" ||
+    (operation === "catch" && answersEffectSuccess(expression.arguments.at(-1), effectOperation))
+  );
 };
 
 /** The receiver of `receiver.method(…)`, when `node` is that call. */
@@ -187,6 +234,7 @@ const canonicalImport = (source: string, name: string): { source: string; name: 
     module += "/store";
   if (module === "effect/reactivity" && name === "AsyncResult")
     return { source: "effect/reactivity/AsyncResult", name: "*" };
+  if (module === "effect" && name === "Effect") return { source: "effect/Effect", name: "*" };
   return { source: module, name };
 };
 const imported = (
@@ -720,8 +768,9 @@ const isGuardedFieldDefault = (context: Context, node: ESTree.LogicalExpression)
  * a heuristic; local constants are judged by their initializers. PublicRead carries access/evidence
  * state, not transport failure; the guard cannot prove stream coverage or freshness.
  * Discarded catches, success-void chains, typed void queues and exact status policies are permitted.
- * Deferred: if/switch, ||, Effect recovery, setter catches and cross-module value flow. Mobile is
- * excluded. Every remaining occurrence is reviewed in the classified multiset ledger.
+ * Mate's Zerops server code also checks Effect recovery and boolean defaults. Deferred: if/switch,
+ * ||, setter catches and cross-module value flow. Mobile is excluded. Every remaining occurrence
+ * is reviewed in the classified multiset ledger.
  */
 export default defineRule({
   meta: {
@@ -734,6 +783,11 @@ export default defineRule({
   create(context) {
     const path = sourcePath(context.filename);
     if (path === undefined || TEST_FILE_PATTERN.test(path)) return {};
+    const server = path.startsWith(SERVER_ROOT);
+    const effectOperation: EffectOperation = (callee) => {
+      const origin = imported(context, callee);
+      return origin?.source === "effect/Effect" ? origin.name : undefined;
+    };
 
     const report = (node: ESTree.Node, summary: string) => {
       const kind = node.type;
@@ -755,6 +809,10 @@ export default defineRule({
 
     return {
       CallExpression(node) {
+        if (server && isServerFailureFallback(node, effectOperation)) {
+          report(node, "An Effect failure recovered as a value needs an explicit read state.");
+          return;
+        }
         const receiver = methodReceiver(node, "catch");
         if (receiver === undefined || !answersEmpty(node.arguments[0])) return;
         if (answersEmptyOnSuccess(receiver) || isDiscarded(node)) return;
@@ -815,6 +873,13 @@ export default defineRule({
         );
       },
       LogicalExpression(node) {
+        if (server && isServerFailureFallback(node, effectOperation)) {
+          report(
+            node,
+            "A boolean default can turn an unread fact into a negative. Keep its read state.",
+          );
+          return;
+        }
         // Optional labels decorate the still-present attention collection; they are not its facts.
         const property = node.parent;
         const object = property?.parent;

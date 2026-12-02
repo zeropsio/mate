@@ -7,6 +7,7 @@
     "./kitModules": "./kitModules.ts",
     "./rules/flow-renders-only": "./rules/flow-renders-only.ts",
     "./rules/kit-module-shown": "./rules/kit-module-shown.ts",
+    "./rules/no-failure-to-empty": "./rules/no-failure-to-empty.ts",
     "./rules/surface-in-flow": "./rules/surface-in-flow.ts",
     "./zoneSource": "./zoneSource.ts"
   },

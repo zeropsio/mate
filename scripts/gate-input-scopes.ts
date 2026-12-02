@@ -4,16 +4,21 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 /**
- * The reviewed source roots scanned by every oxlint-side guard: the client sources (each rule still
- * decides from a file's path whether it applies).
+ * Source roots the oxlint-side guards scan. Each rule decides from a file's path whether it applies.
  */
 export const guardScopePaths = [
   "apps/web/src",
   "apps/mobile/src",
   "apps/desktop/src",
+  "apps/server/src/zerops",
   "packages/shared/src",
   "packages/client-runtime/src",
 ] as const;
+
+export const failureEnrollmentSnapshots = {
+  client: "oxlint-plugin-t3code/failure-to-empty-enrollment.json",
+  server: "oxlint-plugin-t3code/failure-to-empty-server-enrollment.json",
+} as const;
 
 export const runtimeCycleSourceRoots = [
   "apps/web/src",
