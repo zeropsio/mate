@@ -1,8 +1,8 @@
 /**
  * The lead's plan (PRD §4.6, §5.4) — one block, in the lead's row in the
  * Crew tab and above the composer in the lead's chat: the lead's words (in
- * the row; its chat has them already), one line per task — whose it is, what
- * it is, what it waits for — then what Start lets the crew do, said before
+ * the row; its chat has them already), a piece's row per task — what it is,
+ * whose, what it waits for — then what Start lets the crew do, said before
  * the button, and *Start* and *Drop the plan*. A line's × leaves that task
  * out. To change the plan, you tell the lead (`CREW_COMPOSER_PLAN_PLACEHOLDER`).
  *
@@ -44,13 +44,13 @@ import {
   crewPlanStart,
   type CrewPlanCard,
 } from "./CrewLeadPlan.logic";
-import { cn } from "~/lib/utils";
 import { useCrewMeter, type CrewMeterRead } from "~/zerops/crew/useCrewMeter";
 
 import { CrewPress, CrewTextButton, CrewTip } from "./CrewParts";
 import { CREW_ORIGIN } from "./CrewRows.logic";
 import { CrewRunDialog, type CrewRunDialogAsk } from "./CrewRunDialog";
 import { List } from "~/components/ui/list";
+import { Row } from "~/components/ui/row";
 
 /** The plan's presses; each `null` where the viewer may not press it (D6). */
 interface CrewPlanPresses {
@@ -143,34 +143,33 @@ export function CrewLeadPlanBlock({
   return (
     <div className="flex flex-col" data-crew-plan>
       {words === null ? null : <p className="text-line leading-4.5 text-foreground">{words}</p>}
-      {/* The lead's plan: one line per task in a quiet tray, over the row's whole-row press. */}
+      {/* The lead's plan: a piece's row per task, as the crew's plan names pieces everywhere —
+          its crewmate's face, what it is, whose, and what it waits for — in a quiet tray, over
+          the row's whole-row press. */}
       <Card className="relative z-1 mt-2.5" variant="well">
-        <div className="flex flex-col px-3 py-1">
+        <div className="px-1.5 py-1">
           <List className="flex flex-col">
             {plan.rows.map((row) => (
-              <div
-                // Its face, its owner, what it is, its ×; a hairline between lines.
-                className={cn(
-                  "group/tray-row relative grid grid-cols-[16px_132px_minmax(0,1fr)_20px] gap-x-2",
-                  row.after === null
-                    ? "min-h-8 items-center not-first:min-h-8.25"
-                    : "items-start py-1.75",
-                )}
-                key={row.taskId}
-              >
-                <span className={row.after === null ? "flex" : "flex pt-px"}>
-                  {row.owner.tint === null ? null : (
-                    <MateFace size={16} state="idle" tint={row.owner.tint} />
-                  )}
-                </span>
-                <span className="truncate font-medium text-line leading-4.5">{row.owner.name}</span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="text-line leading-4.5 text-foreground/76">{row.title}</span>
-                  {row.after === null ? null : (
-                    <span className="text-line leading-4.5 text-muted-foreground">{row.after}</span>
-                  )}
-                </span>
-                <LeaveOut busy={busy} onPress={presses.leaveOut(row.taskId)} title={row.title} />
+              <div className="group/tray-row" key={row.taskId}>
+                <Row
+                  control={
+                    <LeaveOut
+                      busy={busy}
+                      onPress={presses.leaveOut(row.taskId)}
+                      title={row.title}
+                    />
+                  }
+                  lead={
+                    row.owner.tint === null ? undefined : (
+                      <MateFace size={16} state="idle" tint={row.owner.tint} />
+                    )
+                  }
+                  line={row.after ?? undefined}
+                  // At a phone's width the face says whose, and the piece keeps the room.
+                  meta={<span className="@max-md:hidden">{row.owner.name}</span>}
+                  size="xs"
+                  title={row.title}
+                />
               </div>
             ))}
           </List>
@@ -215,7 +214,7 @@ export function CrewLeadPlanBlock({
   );
 }
 
-/** A line's ×, in its 20 px column; the column stays where the viewer may not drop the line. */
+/** A line's ×; nothing where the viewer may not drop the line. */
 function LeaveOut({
   title,
   busy,
@@ -225,7 +224,7 @@ function LeaveOut({
   readonly busy: boolean;
   readonly onPress: (() => void) | null;
 }) {
-  if (onPress === null) return <span aria-hidden="true" />;
+  if (onPress === null) return null;
   return (
     // Shown under the pointer and for the keyboard once it reaches the line.
     <span className="flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/tray-row:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
