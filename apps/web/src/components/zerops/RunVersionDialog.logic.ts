@@ -39,7 +39,7 @@ export interface RunVersionHolderReads {
 export function fullRunOffer(
   state: Extract<RunDialog, { kind: "full" }>,
   mateName: string,
-  ownerId: string | undefined,
+  viewerId: string | undefined,
   runs: ReadonlyArray<ZeropsVersionRun>,
   { runTitles, leases, drafts, nameOf }: RunVersionHolderReads = {},
 ) {
@@ -67,12 +67,12 @@ export function fullRunOffer(
                 draft.branch === holder.branch,
             );
       const title = holder.run === undefined ? draft?.title : runTitles?.[holder.run];
-      const stop = runHolderStop(holder, ownerId, runs);
+      const stop = runHolderStop(holder, viewerId, runs);
       const person = run?.person ?? draft?.authorUserId;
       const heldBy =
         stop !== undefined || person == null
           ? undefined
-          : person === ownerId
+          : person === viewerId
             ? ({ kind: "viewer" } as const)
             : ({ kind: "colleague", name: nameOf?.(person) } as const);
       return {

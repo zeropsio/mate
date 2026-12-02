@@ -206,7 +206,7 @@ next: ZV502
 - ZV264 — A missing built tree fails the exact version without offering the current head.
 - ZV265 — A command that could not be sent can be tried again.
 - ZV266 — Only a visible confirmation takes the check answer.
-- ZV267 — In a full pool only this owner's running version has Stop it.
+- ZV267 — In a full pool, the viewer is offered Stop it only for their own running version.
 - ZV268 — The current data and vault line is always offered first.
 - ZV269 — Later versions warn only when the project keeps data.
 - ZV270 — Services warn separately when changed, newly present or gone.

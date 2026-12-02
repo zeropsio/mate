@@ -174,7 +174,7 @@ it.effect(
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | if (current.watching && !personalRun) { → if (current.watching) {
 it.effect(
-  "AU+1: A Mate reader can check, start and stop a personal Accepted-version run under a watch ticket or an operating grant, subject to HQ's key safety refusal",
+  "AU21: A Mate reader can check, start and stop a personal Accepted-version run under a watch ticket or an operating grant, subject to HQ's key safety refusal",
   () =>
     Effect.gen(function* () {
       const methods = [

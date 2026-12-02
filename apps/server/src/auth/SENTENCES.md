@@ -1,4 +1,4 @@
-next: AU21
+next: AU22
 
 - AU1 — Inside a Zerops container the server offers only the Zerops ticket door and bearer access tokens, and counts as remote-reachable though it binds loopback
 - AU2 — Outside a Zerops container the server offers no bootstrap door, on loopback or beyond
@@ -20,4 +20,4 @@ next: AU21
 - AU18 — A ticket the Mate heard on a link that has since ended, superseded or closed for any reason, opens and extends no connection, while connections it already opened keep their grant
 - AU19 — A role-free watcher ticket opens the live conversation and the RPC gate gives shared actions, terminal reads and container reads beyond the conversation a typed refusal before the handler runs; breaks: a Read-only watcher reads the container's files or database
 - AU20 — An explicit extension replaces admission and ends a terminal stream when operation ends, while a ticket without standing keeps the current admission
-- AU+1 — A Mate reader can check, start and stop a personal Accepted-version run under a watch ticket or an operating grant, subject to HQ's key safety refusal
+- AU21 — A Mate reader can check, start and stop a personal Accepted-version run under a watch ticket or an operating grant, subject to HQ's key safety refusal

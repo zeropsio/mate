@@ -201,8 +201,8 @@ it("ZV266: Only a visible confirmation takes the check answer.", () => {
   expect(runDialog(starting, { kind: "check", check: L.check })).toBe(starting);
 });
 
-// witness: packages/client-runtime/src/zerops/runVersion.ts | run.person === ownerId && run.state === "running" → true
-it("ZV267: In a full pool only this owner's running version has Stop it.", () => {
+// witness: packages/client-runtime/src/zerops/runVersion.ts | run.person === viewerId && run.state === "running" → true
+it("ZV267: In a full pool, the viewer is offered Stop it only for their own running version.", () => {
   const runs = [L.running, L.otherRun];
   expect(L.pools[0].holders.map((holder) => runHolderStop(holder, L.running.person, runs))).toEqual(
     [undefined, L.running.id, undefined],

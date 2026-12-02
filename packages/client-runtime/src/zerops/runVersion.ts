@@ -192,13 +192,13 @@ export function runDialog(state: RunDialog, event: RunDialogEvent): RunDialog {
   }
 }
 
-/** Of the named pool holders, only a running version of this person can be stopped here. */
+/** Offer Stop only for the viewer's running version in the pool. */
 export const runHolderStop = (
   holder: RunPools[number]["holders"][number],
-  ownerId: string | undefined,
+  viewerId: string | undefined,
   runs: ReadonlyArray<ZeropsVersionRun>,
 ): string | undefined =>
-  runs.find((run) => run.id === holder.run && run.person === ownerId && run.state === "running")
+  runs.find((run) => run.id === holder.run && run.person === viewerId && run.state === "running")
     ?.id;
 
 type Service = NonNullable<AcceptedRunVersion["snapshot"]>["services"][number];
