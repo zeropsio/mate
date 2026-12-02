@@ -92,13 +92,14 @@ const HEAD_CLASS: Record<RowSize, string> = {
   bar: "min-h-5 text-body leading-5",
 };
 
+/** The badges' line height plus the 6 px room above it (`pt-1.5`) a corner mark hangs into. */
 const BADGES_CLASS: Record<RowSize, string> = {
-  xs: "h-5",
-  sm: "h-5",
-  md: "h-5",
-  lg: "h-5.5",
-  "lg-line": "h-5.5",
-  bar: "h-5",
+  xs: "h-6.5",
+  sm: "h-6.5",
+  md: "h-6.5",
+  lg: "h-7",
+  "lg-line": "h-7",
+  bar: "h-6.5",
 };
 
 const LINE_CLASS: Record<RowSize, string> = {
@@ -213,7 +214,10 @@ function RowSlots({
                   className={cn(
                     // One line tall: a badge that does not fit wraps under it, out of sight, whole.
                     // The empty first item keeps even the first badge from holding the line alone.
-                    "flex min-w-0 flex-auto flex-wrap content-start items-center gap-1.5 overflow-hidden *:shrink-0 before:block before:h-full before:w-0 before:-me-1.5",
+                    // The clip stands 6 px above the line, room the line takes back in margin, so a
+                    // badge's corner dot (8 px out by 4, with its 2 px cut) shows whole; the room
+                    // takes no pointer from the row above a dense row.
+                    "pointer-events-none -mt-1.5 flex min-w-0 flex-auto flex-wrap content-start items-center gap-1.5 overflow-hidden pt-1.5 *:pointer-events-auto *:shrink-0 before:block before:h-full before:w-0 before:-me-1.5",
                     BADGES_CLASS[rowSize],
                   )}
                   data-slot="row-badges"
