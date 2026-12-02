@@ -7,7 +7,6 @@ import { expect, it } from "vite-plus/test";
 import { readCrewThread } from "~/zerops/crew/useCrew";
 
 import {
-  crewStripFace,
   crewStripItem,
   crewStripModels,
   crewStripStanding,
@@ -59,7 +58,7 @@ function read(snapshot: CrewSnapshot) {
   };
 }
 
-// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts | mark: broken ? "failed" : model.needsYou ? "attention" : null, → mark: model.needsYou ? "attention" : broken ? "failed" : null,
+// witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts | return { face, mark: broken ? "failed" : needsYou ? "attention" : null, needsYou }; → return { face, mark: needsYou ? "attention" : broken ? "failed" : null, needsYou };
 it("MN345: A crewmate on the conversation's line wears its Crew tab row's face, marked amber while it needs the viewer and red while something of it is broken, red outranking amber; breaks: the line shows a crewmate idle while it asks the viewer, or amber while its checks fail", () => {
   const { models } = read(
     crewSnapshotFixture({
@@ -71,7 +70,10 @@ it("MN345: A crewmate on the conversation's line wears its Crew tab row's face, 
     }),
   );
   expect(
-    ["lead", "backend", "frontend", "erik"].map((handle) => crewStripFace(models.get(handle)!)),
+    ["lead", "backend", "frontend", "erik"].map((handle) => {
+      const model = models.get(handle)!;
+      return { face: model.pose, mark: model.mark };
+    }),
   ).toEqual([
     { face: "idle", mark: null },
     { face: "needs", mark: "failed" },

@@ -7,7 +7,7 @@
  *
  * A crewmate that needs you says so the way it does on the conversation's
  * line: its face asks and wears the amber mark on its corner — red while
- * something of it is broken (`crewStripFace`). One press in the tab is filled
+ * something of it is broken (`crewFace`). One press in the tab is filled
  * (`crewPrimaryNeed`): the plan's Start, else the first thing that needs you.
  *
  * Motion (T-rules): rows never reorder. When a row starts needing you, its
@@ -65,7 +65,6 @@ import { Input } from "../../ui/input";
 import { Menu, MenuTrigger } from "../../ui/menu";
 import { MateDot } from "../MateDot";
 import { MateFace } from "../primitives";
-import { crewStripFace } from "./CrewStrip.logic";
 import { crewmateMenuModel, type CrewmateMenuItemId } from "./CrewmateMenu.logic";
 import { CrewmateMenuPopup } from "./CrewmateMenu";
 import { CrewDots, CrewPress, CrewTextButton, CrewTip, useArrived } from "./CrewParts";
@@ -317,8 +316,7 @@ function CrewRow(
   const { model, row, mateName } = props;
   // Its face and mark, as the conversation's line wears them; a crew the viewer may not change
   // asks nothing of them, so only what is broken keeps its mark.
-  const face = crewStripFace(model);
-  const mark = face.mark === "attention" && props.access.crew !== null ? null : face.mark;
+  const mark = model.mark === "attention" && props.access.crew !== null ? null : model.mark;
   const tries = useCrewTry(props.environmentId, model.lead ? null : model.handle);
   const needed = useArrived(model.needsYou);
   // What the row needed when the tab first drew it stands still; only what arrives after unfolds.
@@ -356,7 +354,7 @@ function CrewRow(
       data-crew-row={model.handle}
     >
       <span className="relative flex">
-        <MateFace greets size={24} state={face.face} tint={model.tint} />
+        <MateFace greets size={24} state={model.pose} tint={model.tint} />
         {mark === null ? null : (
           <span
             className="contents data-arrived:*:motion-safe:animate-crew-dot-in data-arrived:*:motion-reduce:animate-zerops-appear"

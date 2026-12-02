@@ -71,3 +71,35 @@ it('MN126: A crewmate past the faces the menu draws whole that needs the viewer 
     [2, false],
   ]);
 });
+
+// witness: apps/web/src/components/zerops/crew/SidebarCrewMinis.logic.ts | current ? (needs.get(handle) ?? []).map((row) => row.kind) : []; → current ? (needs.get(handle) ?? []).map((row) => row.kind).filter((kind) => kind !== "ready-to-land") : [];
+it("MN354: A crew's faces in the menu, read from HQ's digest, wear the faces and corner marks the conversation's line gives the same crewmates: finished pieces happy and amber, a question asking and amber, failing checks asking and red; breaks: four crewmates wait for the person's review while the menu shows them plain", () => {
+  const facts = crewRowFacts({
+    crew: Schema.decodeUnknownSync(CrewDigest)({
+      crewmates: [
+        crewmate("lead", true, null),
+        crewmate("backend", false, null),
+        crewmate("frontend", false, null),
+        crewmate("erik", false, null),
+      ],
+      attention: [
+        { id: "check-failed:task-12", kind: "check-failed", handle: "backend" },
+        { id: "ready-to-land:task-13", kind: "ready-to-land", handle: "frontend" },
+        { id: "question:task-14", kind: "question", handle: "erik" },
+      ],
+      readyTasks: [{ id: "task-13", owner: "frontend" }],
+      personLands: true,
+    }),
+    logins: {},
+    current: true,
+    environmentId: undefined,
+    mine: true,
+    viewerSubject: undefined,
+  });
+  expect(facts?.minis.map((mini) => ({ face: mini.face, mark: mini.mark }))).toEqual([
+    { face: "idle", mark: null },
+    { face: "needs", mark: "failed" },
+    { face: "done", mark: "attention" },
+    { face: "needs", mark: "attention" },
+  ]);
+});

@@ -1409,7 +1409,22 @@ export function crewDevHostDatabaseWord(database: boolean | null): string {
 
 /**
  * The crew's one line under its Mate in the left menu says its most urgent
- * fact: who needs you, the lead first — "Bo needs you", "Bo and Cy need
+ * fact. Something of a crewmate broken: "Bo's checks fail", "Bo's copy is
+ * missing".
+ */
+export function crewLineBrokenWord(name: string, kind: string): string {
+  return kind === "copy-missing"
+    ? `${crewPossessive(name)} copy is missing`
+    : `${crewPossessive(name)} checks fail`;
+}
+
+/** …or one crewmate's question for you: "Bo asks you something". */
+export function crewLineAsksWord(name: string): string {
+  return `${name} asks you something`;
+}
+
+/**
+ * …or who needs you, the lead first — "Bo needs you", "Bo and Cy need
  * you", "Bo and 2 others need you".
  */
 export function crewLineNeedsWord(names: ReadonlyArray<string>): string {
@@ -1425,13 +1440,14 @@ export function crewFaceWord(name: string, lead: boolean): string {
 }
 
 /**
- * …or whose finished work waits for your review: "Game systems' work is
- * ready", "2 pieces are ready".
+ * …or whose finished pieces wait for your review: "Game systems' piece
+ * waits for your review", "4 pieces wait for your review".
  */
 export function crewLineReadyWord(names: ReadonlyArray<string>): string {
   const [only, second] = names;
-  if (only !== undefined && second === undefined) return `${crewPossessive(only)} work is ready`;
-  return `${String(names.length)} pieces are ready`;
+  if (only !== undefined && second === undefined)
+    return `${crewPossessive(only)} piece waits for your review`;
+  return `${String(names.length)} pieces wait for your review`;
 }
 
 /* ------------------------------------------------------------ the crew as mini faces */

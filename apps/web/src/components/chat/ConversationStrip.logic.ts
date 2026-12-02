@@ -28,8 +28,7 @@ import type { ThreadId } from "@t3tools/contracts";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { sessionRunsTurn } from "@t3tools/shared/threadStatus";
 
-import { crewStripFace, type CrewStripMark } from "~/components/zerops/crew/CrewStrip.logic";
-import type { CrewRowModel } from "~/components/zerops/crew/CrewRows.logic";
+import type { CrewMark, CrewRowModel } from "~/components/zerops/crew/CrewRows.logic";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { type ZeropsAgentActivity, mateFaceFor } from "~/zerops/agentActivity";
 import { mateFace, type MateFaceFacts } from "~/zerops/mateFace.logic";
@@ -172,8 +171,8 @@ export interface LineCrewmate {
   /** Its tint; `null` for the crewmate on screen before its crew is read or remembered. */
   readonly tint: MateTintId | null;
   readonly face: MateMarkState;
-  /** Its corner mark (`crewStripFace`): amber while it needs you, red while something of it is broken. */
-  readonly mark?: CrewStripMark | null;
+  /** Its corner mark (`crewFace`): amber while it needs you, red while something of it is broken. */
+  readonly mark?: CrewMark | null;
   readonly lead: boolean;
   /** Its chat is the one on screen: a pill with its name and ⌄, on the band. */
   readonly open: boolean;
@@ -234,7 +233,7 @@ export function lineCrew(input: {
       const shown =
         model === undefined
           ? { face: mateFaceFor(input.connected, status ?? undefined), mark: null }
-          : crewStripFace(model);
+          : { face: model.pose, mark: model.mark };
       return {
         handle: crewmate.handle,
         name: crewmate.displayName,

@@ -230,7 +230,7 @@ export function SidebarCrewMinis({ facts }: { readonly facts: CrewRowFacts }): R
       {facts.minis.map((mini) => {
         const greeting = greetings.get(mini.id);
         const march = working.indexOf(mini);
-        const pose = greeting?.kind === "cheer" ? "done" : mini.state;
+        const pose = greeting?.kind === "cheer" ? "done" : mini.face;
         const ended = (event: AnimationEvent<HTMLSpanElement>) => {
           if (event.target !== event.currentTarget) return;
           if (event.animationName.startsWith("mini-")) end(mini.id);
@@ -245,8 +245,8 @@ export function SidebarCrewMinis({ facts }: { readonly facts: CrewRowFacts }): R
                   // own turn, on beats the minis stagger (`--mate-face-phase`).
                   className={
                     mini.state === "needs"
-                      ? "inline-grid size-4.25 flex-none place-items-center motion-safe:[&_[data-mate-face-state=working]_[data-mate-face-hop]]:animate-mini-march"
-                      : "inline-grid size-3.75 flex-none place-items-center motion-safe:[&_[data-mate-face-state=working]_[data-mate-face-hop]]:animate-mini-march"
+                      ? "relative inline-grid size-4.25 flex-none place-items-center motion-safe:[&_[data-mate-face-state=working]_[data-mate-face-hop]]:animate-mini-march"
+                      : "relative inline-grid size-3.75 flex-none place-items-center motion-safe:[&_[data-mate-face-state=working]_[data-mate-face-hop]]:animate-mini-march"
                   }
                   data-crew-mini={mini.id}
                 />
@@ -282,6 +282,8 @@ export function SidebarCrewMinis({ facts }: { readonly facts: CrewRowFacts }): R
                   tint={mini.tint}
                 />
               </span>
+              {/* Its mark on the corner, as on the conversation's line and in the Crew tab. */}
+              {mini.mark === null ? null : <MateDot ground="row" place="corner" tone={mini.mark} />}
             </TooltipTrigger>
             <TooltipPopup side="bottom">
               {mini.doing === undefined

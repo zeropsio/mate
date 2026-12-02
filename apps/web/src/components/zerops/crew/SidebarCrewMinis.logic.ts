@@ -8,21 +8,34 @@
  *
  * Read from the crew's digest in its Mate's overview (`@t3tools/shared/mateLink`), as HQ hands it
  * on — the same for a Mate nobody opened as for the open one. Every word comes from
- * `crew/phrases.ts` (R5); a face's state is its chat's kind, through the one mapping
- * (`crewFaces`).
+ * `crew/phrases.ts` (R5); a face and its corner mark are decided where the Crew tab's are
+ * (`crewFace`), from its chat's kind (`crewFaces`) and what the crew needs of the viewer.
  */
 import {
   CREW_MINI_NEEDS_WORD,
+  crewLineAsksWord,
+  crewLineBrokenWord,
   crewLineNeedsWord,
   crewLineReadyWord,
   crewMiniDoingWord,
   crewRowWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewStatus, EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
-import { MATE_SHAPE_OF_TINT, type MateShapeId, type MateTintId } from "@t3tools/shared/brand";
+import {
+  MATE_SHAPE_OF_TINT,
+  type MateMarkState,
+  type MateShapeId,
+  type MateTintId,
+} from "@t3tools/shared/brand";
 import type { CrewDigest, OverviewLogins } from "@t3tools/shared/mateLink";
 
 import { crewFaces, crewTaskReviewable } from "~/zerops/crew/crewDigest";
+
+import { crewFace, crewNeedBroken, crewNeedsByHandle, type CrewMark } from "./CrewRows.logic";
+
+/** All a crewmate needs of you is its finished pieces' review. */
+const onlyReady = (kinds: ReadonlyArray<string>) =>
+  kinds.length > 0 && kinds.every((kind) => kind === "ready-to-land");
 
 /**
  * A crew handed to the menu instead of HQ's (a harness): its status for the Mate's menu, its
@@ -57,7 +70,10 @@ export interface CrewMini {
   readonly lead: boolean;
   readonly tint: MateTintId;
   readonly shape: MateShapeId;
-  /** As its face stands: at work, asking the viewer, or at rest. */
+  /** Its face and its corner mark, as the conversation's line and the Crew tab wear them. */
+  readonly face: MateMarkState;
+  readonly mark: CrewMark | null;
+  /** At work, needing the viewer — its face asks or its mark is on — or at rest. */
   readonly state: "working" | "needs" | "idle";
   /** What it is doing or asks, for its tooltip. */
   readonly doing: string | undefined;
@@ -108,34 +124,42 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
   const { crew, current, mine } = read;
   if (crew === null || crew.crewmates.length === 0) return undefined;
   const faces = crewFaces(crew, mine);
-  // Who needs you: a crewmate whose face says so, or whom the crew's waiting list names for
-  // anything but a task ready to land — that one is the work's.
-  const waiting = new Set(
-    crew.attention.flatMap((row) =>
-      !mine || row.handle === null || row.kind === "ready-to-land" ? [] : [row.handle],
-    ),
-  );
+  // What the crew needs of you, by crewmate, as its Crew tab reads it (`crewNeedsByHandle`) —
+  // under another's Mate nothing: the crew waits on its owner.
+  const needs = mine
+    ? crewNeedsByHandle(
+        crew.attention,
+        crew.crewmates.map((mate) => ({ handle: mate.handle, kind: mate.lead ? "lead" : "" })),
+      )
+    : new Map<string, ReadonlyArray<CrewDigest["attention"][number]>>();
+  const needsOf = (handle: string): ReadonlyArray<string> =>
+    current ? (needs.get(handle) ?? []).map((row) => row.kind) : [];
   const all = faces.map((face, index): CrewMini => {
     const kind = crew.crewmates[index]?.threadKind ?? null;
-    const asks = face.state === "needs" || waiting.has(face.handle);
-    const state = !current
-      ? "idle"
-      : asks
-        ? "needs"
-        : face.state === "working"
-          ? "working"
-          : "idle";
-    const doing = !current
-      ? undefined
-      : (crewMiniDoingWord(kind, mine) ?? (asks ? CREW_MINI_NEEDS_WORD : undefined));
+    // Its face and mark as the conversation's line and the Crew tab wear them (`crewFace`): HQ's
+    // digest tells no copy being made or broken, so only its needs say what is.
+    const shown = current
+      ? crewFace({
+          face: face.state,
+          working: face.state === "working",
+          readying: false,
+          needs: needsOf(face.handle),
+          broken: false,
+        })
+      : { face: "idle" as const, mark: null, needsYou: false };
+    const asks = shown.face === "needs" || shown.mark !== null;
     return {
       id: face.handle,
       name: face.displayName,
       lead: face.lead,
       tint: face.tint,
       shape: MATE_SHAPE_OF_TINT[face.tint],
-      state,
-      doing,
+      face: shown.face,
+      mark: shown.mark,
+      state: shown.face === "working" ? "working" : asks ? "needs" : "idle",
+      doing: !current
+        ? undefined
+        : (crewMiniDoingWord(kind, mine) ?? (asks ? CREW_MINI_NEEDS_WORD : undefined)),
     };
   });
   // A fixed order, whatever each one does: a face that moved on every change could not be found.
@@ -144,24 +168,38 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
 
   const nameOf = (handle: string) => all.find((mini) => mini.id === handle)?.name ?? handle;
   const ready = current && crew.personLands ? crew.readyTasks : [];
-  const asking = all.filter((mini) => mini.state === "needs");
+  // The crew's line under its Mate, the first that holds, the lead first within each: something
+  // of a crewmate broken (red outranks amber, as on its face); one crewmate's question, or whoever
+  // else needs you; then the finished pieces waiting for your review.
+  const broken = ordered.find((mini) => mini.mark === "failed");
+  const brokenKind = broken === undefined ? undefined : needsOf(broken.id).find(crewNeedBroken);
+  // Whoever needs you for more than a finished piece: a piece is said by the last line.
+  const asking = ordered.filter((mini) => mini.state === "needs" && !onlyReady(needsOf(mini.id)));
+  const [firstAsking] = asking;
   const firstReady = ready[0];
   const need: CrewRowFacts["need"] =
     !current || !mine
       ? undefined
-      : asking[0] !== undefined
-        ? {
-            kind: "ask",
-            crewmate: asking[0].name,
-            words: crewLineNeedsWord(asking.map((mini) => mini.name)),
-          }
-        : firstReady !== undefined
+      : broken !== undefined && brokenKind !== undefined
+        ? { kind: "ask", crewmate: broken.name, words: crewLineBrokenWord(broken.name, brokenKind) }
+        : firstAsking !== undefined
           ? {
-              kind: "land",
-              crewmate: nameOf(firstReady.owner),
-              words: crewLineReadyWord(ready.map((task) => nameOf(task.owner))),
+              kind: "ask",
+              crewmate: firstAsking.name,
+              words:
+                asking.length === 1 &&
+                needsOf(firstAsking.id).length > 0 &&
+                needsOf(firstAsking.id).every((kind) => kind === "question")
+                  ? crewLineAsksWord(firstAsking.name)
+                  : crewLineNeedsWord(asking.map((mini) => mini.name)),
             }
-          : undefined;
+          : firstReady !== undefined
+            ? {
+                kind: "land",
+                crewmate: nameOf(firstReady.owner),
+                words: crewLineReadyWord(ready.map((task) => nameOf(task.owner))),
+              }
+            : undefined;
 
   const environmentId = read.environmentId;
   const reviewable = crewTaskReviewable(crew, read.logins, read.viewerSubject);

@@ -1701,12 +1701,30 @@ export function mateRowSecond(input: {
   return second;
 }
 
+/** A Draft or change of the Mate's own that broke: its line outranks its crew's. */
+const CHANGE_FAILURES: ReadonlySet<MateLineStanding["key"]> = new Set([
+  "failed",
+  "rule-stopped",
+  "not-merged",
+  "rebuild-failed",
+]);
+
 /**
- * Whether a crew's need may take its Mate's line, in the menu's row and on its card alike:
- * where the Mate's own line is its words or its step, the person's ask, a move that ended, or
- * nothing — never over an error, a sign-in, a Mate coming up, going, moving, or outside HQ.
+ * Whether a crew's need (`crewRowFacts`) may take its Mate's line, in the menu's row and on its
+ * card alike. The line says the first that holds:
+ *
+ * 1. the Mate's life — coming up, going, moving, restarting, stopped, outside HQ, with no
+ *    container — its sign-in, or its error;
+ * 2. the Mate's own question to the viewer (the caller's check);
+ * 3. its own Draft or change broken (`CHANGE_FAILURES`);
+ * 4. its crew waiting on the viewer — something of a crewmate broken, a question, pieces waiting
+ *    for review — over "Draft ready" and every other standing of its own change: a crew standing
+ *    idle on the viewer is the costlier wait, and the Mate's dot still carries its change;
+ * 5. the Mate's own line: its change's standing, its words or its step, the person's ask, a move
+ *    that ended, or nothing.
  */
 export function crewMayTakeLine(second: MateRowSecond, view: MateRowView): boolean {
+  if (second.kind === "change") return !CHANGE_FAILURES.has(second.standing.key);
   if (second.kind === "ask" || second.kind === "none") return true;
   if (second.kind === "moved" || second.kind === "move-failed") return true;
   return second.kind === "reply" && second.tone !== "failed" && view.reply?.kind !== "held";

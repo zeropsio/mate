@@ -174,6 +174,8 @@ export interface CrewRowModel {
   readonly pose: MateMarkState;
   /** Something here needs you: the amber dot. */
   readonly needsYou: boolean;
+  /** Its face's corner mark (`crewFace`). */
+  readonly mark: CrewMark | null;
   readonly slot: CrewRowSlot;
   readonly line2: CrewRowLine | null;
   readonly line3: CrewRowLine | null;
@@ -191,18 +193,65 @@ export interface CrewRowModel {
 }
 
 /**
+ * A crewmate's corner mark, `MateDot`'s meanings: amber while it needs you, red while something
+ * of it is broken.
+ */
+export type CrewMark = "attention" | "failed";
+
+/** What the crew needs of you that says something of a crewmate is broken: its checks, its copy. */
+export function crewNeedBroken(kind: string): boolean {
+  return kind === "check-failed" || kind === "copy-missing";
+}
+
+/**
+ * A crewmate's face and its corner mark — the one place they are decided, so a crewmate looks the
+ * same in the Crew tab, on the conversation's line and in the menu, read from the crew's live
+ * feed or, until that answers, from HQ's digest of it. The face: at work while it works; asking
+ * while it needs you — happy while all it has is finished work to review; waking while its copy
+ * is made (`matePose`); else its chat's own. The mark: red over amber.
+ */
+export function crewFace(input: {
+  /** Its chat's own face; idle before its first turn. */
+  readonly face: MateMarkState;
+  /** Its chat's turn runs, or an operation of it does. */
+  readonly working: boolean;
+  /** Its copy of the app is being made. */
+  readonly readying: boolean;
+  /** The kinds of what the crew needs of you through it (`crewNeedsByHandle`). */
+  readonly needs: ReadonlyArray<string>;
+  /** Something of it is broken that no need says: its copy of the app. */
+  readonly broken: boolean;
+}): { readonly face: MateMarkState; readonly mark: CrewMark | null; readonly needsYou: boolean } {
+  const plan = input.needs.includes("plan");
+  const asked = input.needs.filter((kind) => kind !== "plan");
+  const finished = asked.length > 0 && asked.every((kind) => kind === "ready-to-land");
+  const needsYou = input.needs.length > 0;
+  const face: MateMarkState = input.working
+    ? "working"
+    : needsYou
+      ? finished && !plan
+        ? "done"
+        : "needs"
+      : matePose(input.face === "sleep" ? "idle" : input.face, {
+          life: input.readying ? "coming" : "up",
+        });
+  const broken = input.broken || asked.some(crewNeedBroken);
+  return { face, mark: broken ? "failed" : needsYou ? "attention" : null, needsYou };
+}
+
+/**
  * What the crew needs from you, by whose row says it: a crewmate's own rows
  * in the snapshot's order; a row naming nobody on the crew goes to the lead's,
  * or the first row's, so nothing that needs you goes unsaid.
  */
-export function crewNeedsByHandle(
-  attention: ReadonlyArray<CrewAttention>,
+export function crewNeedsByHandle<Row extends { readonly handle: string | null }>(
+  attention: ReadonlyArray<Row>,
   crewmates: ReadonlyArray<{ readonly handle: string; readonly kind: string }>,
-): ReadonlyMap<string, ReadonlyArray<CrewAttention>> {
+): ReadonlyMap<string, ReadonlyArray<Row>> {
   const fallback =
     crewmates.find((mate) => mate.kind === "lead")?.handle ?? crewmates[0]?.handle ?? null;
   const known = new Set(crewmates.map((mate) => mate.handle));
-  const byHandle = new Map<string, Array<CrewAttention>>();
+  const byHandle = new Map<string, Array<Row>>();
   for (const row of attention) {
     const handle = row.handle !== null && known.has(row.handle) ? row.handle : fallback;
     if (handle === null) continue;
@@ -554,7 +603,7 @@ function needLine(
   return {
     text: `${about}${crewNeedSentence(row, snapshot, mateName)}`,
     // Something broken is red: failing checks, a copy gone.
-    tone: row.kind === "check-failed" || row.kind === "copy-missing" ? "failed" : "ink",
+    tone: crewNeedBroken(row.kind) ? "failed" : "ink",
   };
 }
 
@@ -715,19 +764,13 @@ export function crewRowModel(input: {
   const servedWords =
     servedHost === undefined ? null : crewServedWord(servedHost, snapshot.crewmates, mateName);
 
-  // The face: at work while it works; asking while it needs you — happy while all it has is
-  // finished work to review; waking while its copy is made (`matePose`); else its thread's own.
-  const finished = asked.length > 0 && asked.every((entry) => entry.kind === "ready-to-land");
-  const pose: MateMarkState =
-    thread.working || pending !== undefined
-      ? "working"
-      : plan || asked.length > 0
-        ? finished && !plan
-          ? "done"
-          : "needs"
-        : matePose(thread.face === "sleep" ? "idle" : thread.face, {
-            life: readying ? "coming" : "up",
-          });
+  const shown = crewFace({
+    face: thread.face,
+    working: thread.working || pending !== undefined,
+    readying,
+    needs: attention.map((entry) => entry.kind),
+    broken: broken !== null,
+  });
 
   return {
     handle: mate.handle,
@@ -735,8 +778,9 @@ export function crewRowModel(input: {
     tint: mate.tint,
     lead,
     threadId: mate.currentThreadId,
-    pose,
-    needsYou: plan || asked.length > 0,
+    pose: shown.face,
+    needsYou: shown.needsYou,
+    mark: shown.mark,
     slot:
       pending !== undefined && !thread.working
         ? { kind: "clock", since: pending.startedAt }

@@ -5,9 +5,8 @@
  * person — whose popover holds what waits on them, what is being built, what is next, and where
  * the run stands against its limits.
  *
- * A crewmate's face and mark are its Crew tab row's (`crewRowModel`): one place decides them, so a
- * crewmate looks the same on the line, in the tab and in the menu. The mark keeps `MateDot`'s
- * meanings: amber while it needs the person, red while something of it is broken.
+ * A crewmate's face and mark are its Crew tab row's (`crewRowModel`), decided in one place
+ * (`crewFace`), so a crewmate looks the same on the line, in the tab and in the menu.
  *
  * The crew's plan is its pieces by where they stand: a piece the person is asked
  * about waits on them (its crewmate's need says it) and is not being built; one being made,
@@ -25,7 +24,6 @@ import {
   crewRunLimitsWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewRun, CrewSnapshot, CrewTask } from "@t3tools/contracts";
-import type { MateMarkState } from "@t3tools/shared/brand";
 
 import { crewPlanProgress, crewRunStanding } from "./CrewHead.logic";
 import {
@@ -35,9 +33,6 @@ import {
   type CrewRowModel,
   type CrewRowThread,
 } from "./CrewRows.logic";
-
-/** A crewmate's corner mark: amber while it needs the person, red while something of it is broken. */
-export type CrewStripMark = "attention" | "failed";
 
 /** Each crewmate's Crew tab row, by handle: what its face, its mark and its needs are read from. */
 export function crewStripModels(input: {
@@ -60,19 +55,6 @@ export function crewStripModels(input: {
       }),
     ]),
   );
-}
-
-/** A crewmate's face on the line, and its mark: its row's face, red over amber. */
-export function crewStripFace(model: CrewRowModel): {
-  readonly face: MateMarkState;
-  readonly mark: CrewStripMark | null;
-} {
-  const lines = [model.line3, ...model.needs.map((need) => need.line)];
-  const broken = lines.some((line) => line?.tone === "failed");
-  return {
-    face: model.pose,
-    mark: broken ? "failed" : model.needsYou ? "attention" : null,
-  };
 }
 
 /** One crewmate that needs the person: what it is on, what it needs, and its review when it has one. */

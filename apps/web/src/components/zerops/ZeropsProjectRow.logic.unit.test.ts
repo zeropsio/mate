@@ -224,6 +224,27 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
   ).toBe(true);
 });
 
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (second.kind === "change") return !CHANGE_FAILURES.has(second.standing.key); → if (second.kind === "change") return false;
+it("MN353: A Mate whose crew waits on the viewer gives its menu line to the crew over its own Draft ready, and keeps it only for its own Draft broken; breaks: a crew stands idle for an hour on the person's review while its Mate's row says only Draft ready", () => {
+  const view = { state: "idle", reply: undefined, slot: { kind: "age" } } as const;
+  const crewTakes = (key: "ready" | "failed") => {
+    const second = mateRowSecond({
+      view,
+      askLine: undefined,
+      outsideHq: false,
+      noContainer: false,
+      mine: true,
+      waitsOn: undefined,
+      change: { key, count: 1, asks: true },
+    });
+    return [second.kind, crewMayTakeLine(second, view as Parameters<typeof crewMayTakeLine>[1])];
+  };
+  expect([crewTakes("ready"), crewTakes("failed")]).toEqual([
+    ["change", true],
+    ["change", false],
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/ZeropsRenameDialog.tsx | disabled={pending || held !== undefined} → disabled={true}
 it("MN117: A failed application rename, whatever its projects' results, still offers a name; breaks: a person cannot rename an application after Zerops refused one project", () => {
   const renamesLeft = {

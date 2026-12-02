@@ -1311,6 +1311,109 @@ function reviewReleaseMarksSet() {
   };
 }
 
+/**
+ * `?state=crew-waits`: crews standing idle on the viewer. Fen's own Draft is ready and four of its
+ * crew of seven hold a finished piece for the viewer's review; Gus's crew has one question; Hal's
+ * crew has a check that fails. Each crew's line outranks its Mate's Draft, and its faces wear
+ * their marks.
+ */
+function crewWaitsSet() {
+  const fen = "kiln-fen";
+  const gus = "kiln-gus";
+  const hal = "kiln-hal";
+  const base = { pullRequests: [], environments: new Map(), releaseOffered: false };
+  const draft = (mateProjectId: string, number: number, title: string) => ({
+    ...navigationStandingLiteral(number, title, standingLiterals.ready),
+    mateProjectId,
+  });
+  const resting = (id: string, subject: string) =>
+    activity({ id, subject, snippet: "The crew is on it.", face: "idle", hours: 58 / 60 });
+  const crewOf = (
+    size: number,
+    attention: ReadonlyArray<readonly [kind: string, handle: string]>,
+  ): SidebarCrewRead => {
+    const ready = attention.filter(([kind]) => kind === "ready-to-land");
+    return {
+      status: "applied",
+      crew: {
+        crewmates: CREW_WAITS_NAMES.slice(0, size).map(([name, tint], index) => ({
+          handle: name.toLowerCase(),
+          displayName: name,
+          tint,
+          lead: index === 0,
+          threadId: ThreadId.make(`thread-crew-${name.toLowerCase()}`),
+          threadKind: "idle" as const,
+          loginKey: null,
+        })),
+        attention: attention.map(([kind, handle], index) => ({
+          id: `${kind}:task-${String(index)}`,
+          kind,
+          handle,
+        })),
+        readyTasks: ready.map(([, handle], index) => ({
+          id: `task-${String(index)}`,
+          owner: handle,
+        })),
+        personLands: true,
+      },
+      logins: {},
+      environmentId: EnvironmentId.make(`env-crew-${String(size)}`),
+    };
+  };
+  return {
+    candidates: [
+      candidate(fen, "Fen", group("kiln", "Kiln").mate()),
+      candidate(gus, "Gus", group("kiln", "Kiln").mate()),
+      candidate(hal, "Hal", group("kiln", "Kiln").mate()),
+    ],
+    activity: new Map<string, ZeropsAgentActivity>([
+      [fen, resting(fen, "Build the booking calendar")],
+      [gus, resting(gus, "Move the uploads to object storage")],
+      [hal, resting(hal, "Split the checkout into steps")],
+    ]),
+    flows: new Map<string, SidebarProjectFlow>([
+      [
+        "kiln",
+        {
+          ...base,
+          changeStandings: [
+            draft(fen, 2, "Booking calendar"),
+            draft(gus, 3, "Uploads in object storage"),
+            draft(hal, 4, "Checkout in steps"),
+          ],
+        },
+      ],
+    ]),
+    owners: new Map<string, ZeropsMateOwner>(),
+    person: { mine: true, ownerUserId: "u-harness", waitsOnViewer: true, unseen: null },
+    crews: new Map<string, SidebarCrewRead>([
+      [
+        fen,
+        crewOf(7, [
+          ["ready-to-land", "bo"],
+          ["ready-to-land", "cy"],
+          ["ready-to-land", "dee"],
+          ["ready-to-land", "eve"],
+        ]),
+      ],
+      [gus, crewOf(3, [["question", "cy"]])],
+      [hal, crewOf(3, [["check-failed", "bo"]])],
+    ]),
+    active: hal,
+    collapsed: [],
+  };
+}
+
+const CREW_WAITS_NAMES: ReadonlyArray<readonly [string, MateTintId]> = [
+  ["Ada", "violet"],
+  ["Bo", "sky"],
+  ["Cy", "coral"],
+  ["Dee", "rose"],
+  ["Eve", "olive"],
+  ["Fay", "amber"],
+  ["Gil", "sand"],
+];
+
 /** Which set of fixtures the menu draws. */
 const MENU_STATE = new URLSearchParams(location.search).get("state");
 
@@ -1402,6 +1505,8 @@ const FIXTURES: {
   readonly flows: ReadonlyMap<string, SidebarProjectFlow>;
   readonly owners: ReadonlyMap<string, ZeropsMateOwner>;
   readonly person?: SeededHq["person"];
+  /** The crews its Mates hold, where the set has its own; else `CREWS`. */
+  readonly crews?: ReadonlyMap<string, SidebarCrewRead>;
   readonly active: string;
   readonly collapsed: ReadonlyArray<string>;
 } = COMING_SET
@@ -1443,18 +1548,20 @@ const FIXTURES: {
         ? waitingChangesSet()
         : MENU_STATE === "row-quiet-draft"
           ? quietDraftSet()
-          : MENU_STATE === "review-release-marks"
-            ? reviewReleaseMarksSet()
-            : MENU_STATE === "recent-drafts"
-              ? recentDraftsSet()
-              : {
-                  candidates: CANDIDATES,
-                  activity: ACTIVITY,
-                  flows: FLOWS,
-                  owners: OWNERS,
-                  active: "links-enzo",
-                  collapsed: [],
-                };
+          : MENU_STATE === "crew-waits"
+            ? crewWaitsSet()
+            : MENU_STATE === "review-release-marks"
+              ? reviewReleaseMarksSet()
+              : MENU_STATE === "recent-drafts"
+                ? recentDraftsSet()
+                : {
+                    candidates: CANDIDATES,
+                    activity: ACTIVITY,
+                    flows: FLOWS,
+                    owners: OWNERS,
+                    active: "links-enzo",
+                    collapsed: [],
+                  };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
@@ -1502,7 +1609,14 @@ function harnessCrew(input: {
           loginKey: null,
         };
       }),
-      attention: [],
+      // Each ready task waits for the viewer's review, as the crew's own list says it.
+      attention: fixture.board.tasks
+        .filter((task) => input.ready.includes(task.id))
+        .map((task) => ({
+          id: `ready-to-land:${task.id}`,
+          kind: "ready-to-land",
+          handle: task.owner,
+        })),
       readyTasks: fixture.board.tasks
         .filter((task) => input.ready.includes(task.id))
         .map((task) => ({ id: task.id, owner: task.owner })),
@@ -1831,7 +1945,7 @@ function SidebarFrame({
               }}
               getFlow={(groupId) => FIXTURES.flows.get(groupId)}
               getOwner={(item) => FIXTURES.owners.get(item.project.id)}
-              getCrew={(item) => CREWS.get(item.project.id)}
+              getCrew={(item) => (FIXTURES.crews ?? CREWS).get(item.project.id)}
               getMateActions={(item, live) => ({
                 muted: item.project.id === "notes-iris",
                 toggleMute: () => {},

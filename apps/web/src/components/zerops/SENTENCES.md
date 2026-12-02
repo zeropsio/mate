@@ -1,4 +1,4 @@
-next: MN353
+next: MN355
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -308,3 +308,5 @@ next: MN353
 - MN350 — The Crew tab's head says how far the crew's plan is and where a run working on its own stands against its limits exactly as the conversation's line does, its clock running on while a crewmate works, and at rest the limits the next run keeps; breaks: the tab and the line disagree on how far the plan is or on the run's time, or the head loses its limits at rest and the rows jump when a run starts
 - MN351 — The Crew tab fills one press only: the lead's plan's Start while a plan waits, else the first press the viewer is offered of the first crewmate that needs them, in the crew's order; breaks: a crew waiting on three things shows three filled presses, or a question outshouts the plan's Start
 - MN352 — The Crew tab's head always says where the crew builds — the Draft its run works in, or where the next run would build as the crew card says it, else on main — and, while its run is for a Board task, that task by its title, or as its Board task while the Board is unread; breaks: the head names main while the run works in a Draft, or drops the task the run is for
+- MN353 — A Mate whose crew waits on the viewer gives its menu line to the crew over its own Draft ready, and keeps it only for its own Draft broken; breaks: a crew stands idle for an hour on the person's review while its Mate's row says only Draft ready
+- MN354 — A crew's faces in the menu, read from HQ's digest, wear the faces and corner marks the conversation's line gives the same crewmates: finished pieces happy and amber, a question asking and amber, failing checks asking and red; breaks: four crewmates wait for the person's review while the menu shows them plain
