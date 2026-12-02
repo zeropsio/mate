@@ -25,7 +25,6 @@ next: OP136
 - OP38 — A Git credential candidate reaches the executor once and never enters the intent, the store, the receipt or a retained transcript
 - OP39 — Every Git target write requires the server's offer
 - OP40 — An absent owner answer never authorizes a second Git write
-- OP41 — After a lost answer a change comment adopts only the person's own words and is never sent again
 - OP49 — A refused agent login is kept without its authorization code
 - OP50 — A message whose answer was lost and that the engine never took goes again once, under the same command id
 - OP51 — A stop ends when its run's record ends, never at its acceptance
@@ -101,7 +100,6 @@ next: OP136
 - OP129 — Showing the same hint while navigation still says it is unseen sends a single value PUT; breaks: rendering a ready draft repeats the write
 - OP130 — A mode refusal retains HQ's reason and retry sends nothing; breaks: the rejected choice can be sent again without a new press
 - OP131 — The new work start PUT sends the choice and keeps HQ's answer; breaks: the setting claims a value HQ does not hold
-- OP132 — A change comment posts once before HQ first answers and is refused without a post when HQ is away. A lost answer before the discussion was read cannot claim an earlier comment
 - OP133 — A base repair reaches the Mate once before HQ first answers and is refused without a handoff when HQ is restarting
 - OP134 — Each draft settings choice sends one value before HQ first answers and is refused without a write when HQ is away
 - OP135 — A New task's pictures are kept before its put and its brief names each where its label stood, and a picture that is not kept puts nothing and refuses the put as never sent, so the next press puts it whole; breaks: a task goes on the Board without its pictures or with them swapped, or a refused picture reads as a put whose answer was lost

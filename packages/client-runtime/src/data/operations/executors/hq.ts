@@ -34,7 +34,6 @@ import {
   mergersRefusalWords,
   outsideProductionRefusalWords,
 } from "../../../zerops/hq/refusals.ts";
-import { discussionId } from "../../families/hqDiscussion.ts";
 import { HQ_PROTOCOL_MISMATCH, hqProtocolOf, supportsHqCore } from "../../families/hqProtocol.ts";
 import { observeCredentialId, observeRequestScope } from "../../families/hqObserveCredential.ts";
 import { commitOwn } from "../../adapters/hqSettingsReads.ts";
@@ -78,7 +77,6 @@ type FlowWrites = Pick<
 /** The writes HQ executes, as its client sends them. */
 export type HqWrites = Pick<
   HqApi,
-  | "commentOnChange"
   | "answerKeptGit"
   | "createBirth"
   | "continueOperation"
@@ -1210,21 +1208,6 @@ export function makeHqExecutor(ports: {
             catch: (cause) => faultOf(cause, true),
           });
           return answered(requestId, intent.id);
-        }
-        if (intent.kind === "change-comment") {
-          const said = yield* Effect.tryPromise({
-            try: () => api.commentOnChange(intent.link, intent.body),
-            catch: faultOf,
-          });
-          return {
-            requestId,
-            operationId: said.id,
-            executor: "hq",
-            affected: [{ family: "hqDiscussion", id: discussionId(intent.link) }],
-            handles: [said.id],
-            acceptance: { kind: "accepted" },
-            outcome: { kind: "pending" },
-          } satisfies OperationReceipt;
         }
         return yield* creationWrite(requestId, api, intent as HqWriteIntent);
       }),

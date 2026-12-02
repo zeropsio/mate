@@ -46,7 +46,6 @@ const SESSION_ONLY: ReadonlyArray<(api: HqApi) => Promise<unknown> | undefined> 
   (api) => api.rollback("app-1", "v0.1.0", { groupHead: SHA }),
   (api) => api.mergeReviewedChange(LINK, { expectedVersion: 1, requestId: "merge-1" }),
   (api) => api.closeReviewedChange(LINK, { expectedVersion: 1, requestId: "drop-1" }),
-  (api) => api.commentOnChange(LINK, "Ship it"),
   (api) => api.redeploy("app-1", "stage", { service: "app", sha: SHA }),
   (api) => api.addService("app-1", "stage", "db"),
   (api) => api.setAutoUpdatePolicy(true),

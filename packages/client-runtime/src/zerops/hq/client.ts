@@ -55,14 +55,12 @@ import {
   ChangeMetadataResponse,
   ChangeCommitsResponse,
   type ChangeDetailQuery,
-  type ChangeDiscussionLink,
   type ChangeMetadataQuery,
   type ChangePressRequest,
   type ChangeVersionPin,
   type CloseChangePin,
   CloseChangeReceipt,
   HqChange,
-  HqChangeComment,
   type HqPreview,
   type ChangeLink,
   type MergeChangePin,
@@ -1258,8 +1256,6 @@ export interface HqApi {
     signal?: AbortSignal,
     snapshot?: ChangeDetailQuery,
   ) => Promise<ChangeCommitsResponse>;
-  /** Says `body` on a change, as the person. */
-  readonly commentOnChange: (link: ChangeDiscussionLink, body: string) => Promise<HqChangeComment>;
   readonly acceptRevision: (
     link: ChangeLink,
     request: ChangePressRequest<AcceptChangePin>,
@@ -1619,7 +1615,6 @@ const readCreatedRemote = decoded(
   HqRepoRemoteCreateViaAppView,
   "a repository HQ created on GitHub",
 );
-const readComment = decoded(HqChangeComment, "a change's comment");
 const readMerged = decodedAsked(HqChange, "a merged change");
 
 const readGitCredential = decoded(GitCredential, "a Git password");
@@ -2502,16 +2497,6 @@ export function makeHqApi(input: {
         await authorized(
           `${changePath(link)}/commits${changeQuerySuffix(snapshot)}`,
           signal === undefined ? {} : { signal },
-        ),
-      ),
-    // A comment has no name of its own: one whose answer was lost stays uncertain here, and the
-    // account's operation tells it from HQ's conversation by its author.
-    commentOnChange: async (link, body) =>
-      readComment(
-        await authorized(
-          `${changePath(link)}/comments`,
-          { method: "POST", body: JSON.stringify({ body, version: link.version }) },
-          true,
         ),
       ),
     acceptRevision: (link, request) =>

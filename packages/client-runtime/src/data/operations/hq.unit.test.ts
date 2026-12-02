@@ -5,7 +5,6 @@ import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { gitEnvironment } from "../__fixtures__/hqWire.ts";
 import { seedHqNavigation, type SeededHq } from "../__fixtures__/hqNavigation.ts";
-import { discussionId, hqDiscussionScope } from "../families/hqDiscussion.ts";
 import { HQ_AWAY_BUDGET_MS, hqAwayAnswer } from "../projections/hqLink.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { mateProjectChangeOf } from "../projections/mateProjectChange.ts";
@@ -772,78 +771,6 @@ it.effect(
             : { stage: "refused", reason: said },
         );
       }
-    }),
-);
-
-// witness: packages/client-runtime/src/data/operations/changeComment.ts | if (discussion.kind !== "known" || intent.authorUserId === null) return null; → if (discussion.kind !== "known" || intent.authorUserId === null) return [];
-it.effect(
-  "OP132: A change comment posts once before HQ first answers and is refused without a post when HQ is away. A lost answer before the discussion was read cannot claim an earlier comment",
-  () =>
-    Effect.gen(function* () {
-      const link = { appId: shop.id, repo: "web", number: 7 };
-      const intent = {
-        kind: "change-comment",
-        orgId: ORG,
-        link,
-        body: "Ready for review",
-        authorUserId: "u1",
-      } as const;
-      const posts: unknown[] = [];
-      const api = hqDoor(async (url, init) => {
-        posts.push({
-          path: new URL(url).pathname,
-          method: init?.method,
-          body: JSON.parse(String(init?.body)),
-        });
-        throw lost;
-      });
-      const unreachable = afterHqLoss("unreachable");
-      const refused = operationsOf(unreachable, api);
-      const refusedId = yield* refused.submit(intent);
-      expect(progress(unreachable, refusedId)).toMatchObject({
-        stage: "refused",
-        reason: hqAwayAnswer({ kind: "unreachable", since: hqLostAt }),
-      });
-      yield* refused.retry(refusedId);
-      expect(posts).toEqual([]);
-
-      const first = beforeHqAnswers();
-      const sending = operationsOf(first, api);
-      const sentId = yield* sending.submit(intent);
-      first.dispatch({
-        kind: "delivery",
-        via: "hq-stream",
-        scopes: [{ scope: hqDiscussionScope(ORG, link), generation: 0 }],
-        reset: true,
-        rows: [
-          {
-            family: "hqDiscussion",
-            id: discussionId(link),
-            revision: { kind: "hq", incarnation: "first", revision: 1 },
-            value: {
-              comments: [
-                {
-                  id: "earlier-comment",
-                  authorUserId: intent.authorUserId,
-                  authorMateProjectId: null,
-                  body: intent.body,
-                  createdAt: "2026-10-06T10:00:00.000Z",
-                },
-              ],
-            },
-          },
-        ],
-        removals: [],
-      });
-      yield* sending.retry(sentId);
-      expect(progress(first, sentId)).toMatchObject({ stage: "uncertain" });
-      expect(posts).toEqual([
-        {
-          path: "/api/apps/app-1/changes/web/7/comments",
-          method: "POST",
-          body: { body: "Ready for review" },
-        },
-      ]);
     }),
 );
 

@@ -18,7 +18,6 @@ import { MATE_ENGINE_KINDS } from "./mateEngine.ts";
  * @module data/operations/kinds
  */
 import type { OperationIntent } from "../model.ts";
-import { changeComment } from "./changeComment.ts";
 import { enableSubdomainAccess } from "./enableSubdomainAccess.ts";
 import { cancelBuild } from "./cancelBuild.ts";
 import { HQ_CHIEF_KINDS } from "./hqChief.ts";
@@ -89,7 +88,6 @@ export const OPERATION_KINDS = defineOperationKinds([
   closeReadAccess,
   startAccessChanges,
   deleteAccessChange,
-  changeComment,
   answerKeptGit,
   connectGitRemoteViaApp,
   createGitRemoteViaApp,
