@@ -334,7 +334,7 @@ export const refusedChangeConversation = draftConversation([...refusals, opened]
 export const unresolvedChangeConversation = draftConversation(refusals, false);
 export const limitedChangeConversation = draftConversation([overLimit], false);
 
-// ── What became of the asks a turn made: records in its answer's card, or a box still open ────
+// ── The asks a turn made: each its own card under the answer, open or answered ────────────────
 
 const askTurnId = TurnId.make("keep-shop-code");
 const askThread = { environmentId, threadId: ThreadId.make("shop-deploys") };
@@ -503,18 +503,9 @@ function askedConversation(
             {
               ...place("shop-origin", askedAt),
               requestIds: ["shop-origin"],
-              settled: origin !== "open",
             },
           ],
-          vaultAsks: [
-            {
-              key: keyAsk.key,
-              scope: { kind: "service", hostname: "api" },
-              createdAt: "2026-11-20T09:21:01.000Z",
-              settled: true,
-            },
-          ],
-          boardAsks: [{ ...place("shop-search", "2026-11-20T09:23:00.000Z"), settled: true }],
+          boardAsks: [place("shop-search", "2026-11-20T09:23:00.000Z")],
         },
       },
     },

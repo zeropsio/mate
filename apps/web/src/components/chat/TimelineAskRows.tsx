@@ -73,9 +73,9 @@ export const OperationTimelineRow = memo(function OperationTimelineRow({
 });
 
 /**
- * What the Mate asked the person for, after its run: its box while it waits on them, under the
- * answer. Without the engine's record of a value's ask (older history), the run's own line is all
- * it shows: no frame here.
+ * What the Mate asked the person for, after its run: its card under the answer, where it stays.
+ * Without the engine's record of a value's ask (older history), the run's own line is all it
+ * shows: no frame here.
  */
 export const AskTimelineRow = memo(function AskTimelineRow({ row }: { row: AskRow }) {
   return (
@@ -86,10 +86,10 @@ export const AskTimelineRow = memo(function AskTimelineRow({ row }: { row: AskRo
 });
 
 /**
- * The ask a row stands for, each by its kind's container: as a box while it waits on the person,
- * and as a record of what became of it, in its answer's card or where its box stood.
+ * The ask a row stands for, each by its kind's container: one card through its life, waiting on the
+ * person and once answered, put off or replaced.
  */
-export function AskOfRow({ row }: { row: AskRow }) {
+function AskOfRow({ row }: { row: AskRow }) {
   const ctx = use(TimelineRowCtx);
   switch (row.kind) {
     case "vault-request":

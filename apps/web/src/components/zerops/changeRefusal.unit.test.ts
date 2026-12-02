@@ -58,8 +58,8 @@ it('MN291: A turn that failed to prepare a draft more than once tells its last r
   expect(errors).toEqual(['No working copy was found for branch "hide-sold-out-products".']);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const inCard = (ask: (typeof asks)[number]) => answer !== null && ask.settled; → const inCard = (ask: (typeof asks)[number]) => ask.settled;
-it("MN293: What became of an ask a Mate made in a turn (where its code lives, connecting a repository to GitHub, a vault value, where to start, work for the Board) stands in its answer's card, in the order asked, once it is settled; while it waits for the person, or where the turn has no answer, it stands as its own row under the turn; breaks: a settled ask floats as an orphan line under the answer card, an open ask loses its box, a turn without an answer loses its asks, or the records stand out of the order asked", () => {
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | for (const ask of asks) rows.push(ask); → for (const ask of asks) if (answer === null) rows.push(ask);
+it("MN293: An ask a Mate made in a turn (where its code lives, connecting a repository to GitHub, a vault value, where to start, work for the Board) stands as its own row under the turn's answer, in the order asked, open or settled, and under the turn where it has no answer; breaks: an answered ask moves into the answer's card, a turn loses its asks, or the asks stand out of the order asked", () => {
   const timeline = settledAsksConversation.props.timeline.timeline;
   const turnId = TurnId.make("keep-shop-code");
   const at = "2026-11-20T09:22:00.000Z";
@@ -67,44 +67,28 @@ it("MN293: What became of an ask a Mate made in a turn (where its code lives, co
     (entry) => entry.kind !== "message" || entry.message.role !== "assistant",
   );
   type Asks = Partial<Parameters<typeof deriveMessagesTimelineRows>[0]>;
-  const kinds: ReadonlyArray<readonly [string, (settled: boolean) => Asks]> = [
+  const kinds: ReadonlyArray<readonly [string, Asks]> = [
     [
       "origin-request",
-      (settled) => ({
-        originAsks: [
-          { requestId: "origin", requestIds: ["origin"], turnId, createdAt: at, settled },
-        ],
-      }),
+      { originAsks: [{ requestId: "origin", requestIds: ["origin"], turnId, createdAt: at }] },
     ],
-    [
-      "mirror-request",
-      (settled) => ({ mirrorAsks: [{ requestId: "mirror", turnId, createdAt: at, settled }] }),
-    ],
-    [
-      "vault-request",
-      (settled) => ({
-        vaultAsks: (timeline.vaultAsks ?? []).map((place) => ({ ...place, settled })),
-      }),
-    ],
+    ["mirror-request", { mirrorAsks: [{ requestId: "mirror", turnId, createdAt: at }] }],
+    ["vault-request", {}],
     [
       "start-request",
-      (settled) => ({
+      {
         startAsks: [
           {
             requestId: RequestId.make("start"),
             start: { id: "start", repo: "shop", candidates: [] },
-            state: settled ? "answered" : "open",
+            state: "answered",
             turnId,
             createdAt: at,
-            settled,
           },
         ],
-      }),
+      },
     ],
-    [
-      "board-request",
-      (settled) => ({ boardAsks: [{ requestId: "board", turnId, createdAt: at, settled }] }),
-    ],
+    ["board-request", { boardAsks: [{ requestId: "board", turnId, createdAt: at }] }],
   ];
   const stands = (kind: string, asks: Asks, answered: boolean) => {
     const rows = deriveMessagesTimelineRows({
@@ -114,33 +98,23 @@ it("MN293: What became of an ask a Mate made in a turn (where its code lives, co
       mate: { name: "Nova", projectId: "design-nova" },
       ...asks,
     });
-    const inCard = rows.some(
-      (row) => row.kind === "message" && (row.records ?? []).some((ask) => ask.kind === kind),
+    const own = rows.findIndex((row) => row.kind === kind);
+    const answer = rows.findIndex(
+      (row) => row.kind === "message" && row.message.role === "assistant",
     );
-    const own = rows.some((row) => row.kind === kind);
-    return inCard && !own ? "card" : own && !inCard ? "row" : "lost";
+    return own === -1 ? "lost" : own > answer ? "under" : "above";
   };
   expect(
-    kinds.map(([kind, asks]) => [
-      kind,
-      stands(kind, asks(true), true),
-      stands(kind, asks(false), true),
-      stands(kind, asks(true), false),
-    ]),
-  ).toEqual(kinds.map(([kind]) => [kind, "card", "row", "row"]));
-  // The key state's three settled asks, in the order the Mate asked them.
-  const records = deriveMessagesTimelineRows({
+    kinds.map(([kind, asks]) => [kind, stands(kind, asks, true), stands(kind, asks, false)]),
+  ).toEqual(kinds.map(([kind]) => [kind, "under", "under"]));
+  // The key state's three asks, in the order the Mate asked them.
+  const asked = deriveMessagesTimelineRows({
     timelineEntries: timeline.timelineEntries,
     isWorking: false,
     activeTurnStartedAt: null,
     mate: { name: "Nova", projectId: "design-nova" },
     ...(timeline.originAsks === undefined ? {} : { originAsks: timeline.originAsks }),
-    ...(timeline.vaultAsks === undefined ? {} : { vaultAsks: timeline.vaultAsks }),
     ...(timeline.boardAsks === undefined ? {} : { boardAsks: timeline.boardAsks }),
-  }).flatMap((row) => (row.kind === "message" ? (row.records ?? []) : []));
-  expect(records.map((record) => record.kind)).toEqual([
-    "origin-request",
-    "vault-request",
-    "board-request",
-  ]);
+  }).flatMap((row) => (row.kind.endsWith("-request") ? [row.kind] : []));
+  expect(asked).toEqual(["origin-request", "vault-request", "board-request"]);
 });

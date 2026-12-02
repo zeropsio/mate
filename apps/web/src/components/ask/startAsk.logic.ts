@@ -104,11 +104,6 @@ export function startAskResponse(id: string, answer: StartAnswer): Record<string
 export interface StartAskPlace extends StartAskActivityPayload {
   readonly turnId: TurnId;
   readonly createdAt: string;
-  /**
-   * The engine holds it open no more (answered, or closed): a record of what became of it, which
-   * stands in its answer's card, where an open ask is a box of its own.
-   */
-  readonly settled: boolean;
 }
 
 /**
@@ -127,8 +122,5 @@ export function startAskPlacesKey(activities: ReadonlyArray<OrchestrationThreadA
 
 /** The places back from their string: a card per ask. */
 export function startAskPlaces(key: string): ReadonlyArray<StartAskPlace> {
-  return (JSON.parse(key) as ReadonlyArray<Omit<StartAskPlace, "settled">>).map((ask) => ({
-    ...ask,
-    settled: ask.state !== "open",
-  }));
+  return JSON.parse(key) as ReadonlyArray<StartAskPlace>;
 }

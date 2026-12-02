@@ -12,7 +12,7 @@ import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { useMemo } from "react";
 
 import { useThreadDetail } from "~/state/entities";
-import { useAnsweredAt } from "../../ask/askRecordTime";
+import { useAnsweredAt } from "../../ask/answeredAt";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";

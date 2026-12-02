@@ -231,51 +231,6 @@ export function engineVaultAskFor(
   return recordOfAsk(ask, vaultAskRecords(activities));
 }
 
-/**
- * Where a vault ask the engine recorded stands in the timeline: the value and vault it names, when
- * it was recorded, and whether it is settled — saved, not now or closed: a record of what became
- * of it, which stands in its answer's card, where an open ask is a box of its own.
- */
-export interface VaultAskPlace extends VaultAskNames {
-  readonly createdAt: string;
-  readonly settled: boolean;
-}
-
-/**
- * The thread's vault asks as one string, so a change elsewhere in the thread draws nothing new in
- * the timeline.
- */
-export function vaultAskPlacesKey(
-  activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
-): string {
-  return JSON.stringify(
-    Array.from(vaultAskRecords(activities), ({ at, record }): VaultAskPlace => ({
-      key: record.key,
-      scope: record.scope,
-      ...(record.environment === undefined
-        ? {}
-        : { environment: { projectId: record.environment.projectId } }),
-      createdAt: at,
-      settled: record.state !== "open",
-    })),
-  );
-}
-
-/** The places back from their string. */
-export function vaultAskPlaces(key: string): ReadonlyArray<VaultAskPlace> {
-  return JSON.parse(key) as ReadonlyArray<VaultAskPlace>;
-}
-
-/** Whether the engine's record of the ask a call made is settled; not, without a record. */
-export function vaultAskSettled(ask: VaultAsk, places: ReadonlyArray<VaultAskPlace>): boolean {
-  return (
-    recordOfAsk(
-      ask,
-      places.map((place) => ({ at: place.createdAt, record: place })),
-    )?.settled ?? false
-  );
-}
-
 // ---------------------------------------------------------------------------
 // The ask's card, and its answer in the run that asked
 // ---------------------------------------------------------------------------
@@ -393,8 +348,8 @@ export interface VaultAskSource {
   readonly refusal: string | null;
   /** A person's name by their Zerops user id. */
   readonly nameOf: (subject: string) => string | undefined;
-  /** When the person answered, as its told line says it; `null`, unsaid (`answeredAtWords`). */
-  readonly clock: (atMs: number) => string | null;
+  /** When the person answered, as its told line says it (`useAnsweredAt`). */
+  readonly clock: (atMs: number) => string;
   /**
    * Why this person cannot give a value for stage or production (they cannot change that project);
    * `null` where they can, or while it is not known.

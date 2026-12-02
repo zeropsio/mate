@@ -141,18 +141,3 @@ export function docksAboveComposer(
     state === "waiting" || state === "working" || state === "failed" || state === "othersToAnswer"
   );
 }
-
-/**
- * When a person answered an ask, as its told line says it (`format`: the reader's day-aware time).
- * In its answer's card (`cardAt`, the answer's time) on the card's own day it says nothing: the
- * card's meta line dates the turn, and who answered is the record's news.
- */
-export function answeredAtWords(
-  at: number,
-  cardAt: string | null,
-  format: (iso: string) => string,
-): string | null {
-  const answered = new Date(at);
-  if (cardAt !== null && answered.toDateString() === new Date(cardAt).toDateString()) return null;
-  return format(answered.toISOString());
-}

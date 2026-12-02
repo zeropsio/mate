@@ -33,7 +33,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useServerConfigs, useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useAnsweredAt } from "../../ask/askRecordTime";
+import { useAnsweredAt } from "../../ask/answeredAt";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";

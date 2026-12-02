@@ -19,22 +19,14 @@ export interface MirrorAskPlace {
   readonly requestId: string;
   readonly turnId: TurnId;
   readonly createdAt: string;
-  /**
-   * The engine holds it open no more (connected, not now, or closed): a record of what became of
-   * it, which stands in its answer's card, where an open ask is a box of its own.
-   */
-  readonly settled: boolean;
 }
 
 /** The timeline row that holds a mirror ask's card. */
 export const mirrorAskRowId = (requestId: string): string => `mirror-request:${requestId}`;
 
-/** A settled ask's mark in its line of the places' key. */
-const SETTLED = "settled";
-
 /**
- * The thread's mirror asks as one string — a line each: its request, run card, time and whether it
- * is settled — so a change elsewhere in the thread draws nothing new in the timeline.
+ * The thread's mirror asks as one string — a line each: its request, run card and time — so a
+ * change elsewhere in the thread draws nothing new in the timeline, an ask settling included.
  */
 export function mirrorAskPlacesKey(
   activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
@@ -43,14 +35,7 @@ export function mirrorAskPlacesKey(
     .flatMap((activity) => {
       if (activity.kind !== MIRROR_ASK_ACTIVITY_KIND || activity.turnId === null) return [];
       const payload = activity.payload as MirrorAskActivityPayload;
-      return [
-        [
-          payload.requestId,
-          activity.turnId,
-          activity.createdAt,
-          payload.state === "open" ? "" : SETTLED,
-        ].join("\t"),
-      ];
+      return [[payload.requestId, activity.turnId, activity.createdAt].join("\t")];
     })
     .join("\n");
 }
@@ -59,8 +44,8 @@ export function mirrorAskPlacesKey(
 export function mirrorAskPlaces(key: string): ReadonlyArray<MirrorAskPlace> {
   if (key === "") return [];
   return key.split("\n").map((line) => {
-    const [requestId = "", turnId = "", createdAt = "", settled = ""] = line.split("\t");
-    return { requestId, turnId: turnId as TurnId, createdAt, settled: settled === SETTLED };
+    const [requestId = "", turnId = "", createdAt = ""] = line.split("\t");
+    return { requestId, turnId: turnId as TurnId, createdAt };
   });
 }
 

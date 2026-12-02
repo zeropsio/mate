@@ -33,7 +33,7 @@ import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
-import { useAnsweredAt } from "../../ask/askRecordTime";
+import { useAnsweredAt } from "../../ask/answeredAt";
 import { OriginAskCard } from "./OriginAskCard";
 import {
   type OriginAskOfRequest,

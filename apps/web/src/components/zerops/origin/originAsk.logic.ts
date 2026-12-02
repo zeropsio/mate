@@ -33,11 +33,6 @@ export interface OriginAskPlace {
   readonly requestIds: ReadonlyArray<string>;
   readonly turnId: TurnId;
   readonly createdAt: string;
-  /**
-   * No ask it stands for is open any more (kept on GitHub or in Mate, or closed): a record of what
-   * became of it, which stands in its answer's card, where an open one is a box of its own.
-   */
-  readonly settled: boolean;
 }
 
 /**
@@ -294,7 +289,7 @@ export function originAskPlacesKey(
  */
 export function originAskPlaces(key: string): ReadonlyArray<OriginAskPlace> {
   if (key === "") return [];
-  type Place = Omit<OriginAskPlace, "settled"> & { readonly requestIds: Array<string> };
+  type Place = OriginAskPlace & { readonly requestIds: Array<string> };
   const places: Array<{ readonly place: Place; until: number }> = [];
   const open = new Map<string, (typeof places)[number]>();
   for (const line of key.split("\n")) {
@@ -314,11 +309,7 @@ export function originAskPlaces(key: string): ReadonlyArray<OriginAskPlace> {
     places.push(held);
     open.set(address, held);
   }
-  // Settled once none of its asks stands open.
-  return places.map(({ place, until }) => ({
-    ...place,
-    settled: until !== Number.POSITIVE_INFINITY,
-  }));
+  return places.map(({ place }) => place);
 }
 
 /** The engine's record of one origin ask, by its request. */

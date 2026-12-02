@@ -122,11 +122,7 @@ import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace, boardAskRowId } from "../zerops/board/boardAsk.logic";
 import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
-import {
-  type VaultAskPlace,
-  vaultAskOf,
-  vaultAskSettled,
-} from "../zerops/vault/vaultRequest.logic";
+import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 
 export type TimelineLatestTurn = Pick<
@@ -593,8 +589,7 @@ export interface MateAway {
 
 /**
  * What the Mate asked the person for in a turn: theirs to answer, so it stands after the run and
- * its answer as its own box while it waits on them, and in the answer's card once settled
- * (`records`).
+ * its answer as its own card, where it stays once answered, put off or replaced.
  */
 export type AskRow =
   | {
@@ -686,11 +681,6 @@ type MessagesTimelineRowBody =
        * leave behind, never between the Mate's name line and its words.
        */
       report?: OutcomeModel;
-      /**
-       * A turn's answer: what became of the asks its turn made that are settled, in the order they
-       * were asked, drawn in its card as records — the rows they would stand as while they wait.
-       */
-      records?: ReadonlyArray<AskRow>;
       /**
        * What became of the crew task its turn worked (its work went into the Mate's code, or closed
        * with nothing to add): the card's foot. `untitled` under its own task's heading, which
@@ -3031,8 +3021,6 @@ export function deriveMessagesTimelineRows(input: {
   startAsks?: ReadonlyArray<StartAskPlace> | undefined;
   /** The work the engine proposed for the Board, by run card. */
   boardAsks?: ReadonlyArray<BoardAskPlace>;
-  /** The values the engine asked of the person (`vaultAskPlaces`), each found by its call. */
-  vaultAsks?: ReadonlyArray<VaultAskPlace>;
   /**
    * What the last derive of this conversation read and drew
    * (`createMessagesTimelineRowsCache`): a run whose reads are the same draws
@@ -4135,84 +4123,65 @@ export function deriveMessagesTimelineRows(input: {
         showAssistantMeta: true,
       });
     const turnIds = new Set([turn.turnId, ...turn.stretches.map((stretch) => stretch.turnId)]);
-    // What it asked the person for, in the order it asked. While one waits on the person it is
-    // their box under the answer; settled, what became of it stands in the answer's card.
-    const asks: Array<{ readonly row: AskRow; readonly settled: boolean }> = [];
+    // What it asked the person for, in the order it asked: each its own card under the answer,
+    // where it stays through its life — answered, put off or replaced, only its presses turn into
+    // words (the owner, 2026-12-02: a card that changed its look once confirmed "is really
+    // disruptive").
+    const asks: AskRow[] = [];
     for (const item of items) {
       if (item.kind !== "operation") continue;
-      const vault = vaultAskOf(item.operation);
-      if (vault !== null)
+      if (vaultAskOf(item.operation) !== null)
         asks.push({
-          row: {
-            kind: "vault-request",
-            id: `vault-request:${item.operation.key}`,
-            createdAt: item.operation.anchorAt,
-            operation: item.operation,
-          },
-          settled: vaultAskSettled(vault, input.vaultAsks ?? []),
+          kind: "vault-request",
+          id: `vault-request:${item.operation.key}`,
+          createdAt: item.operation.anchorAt,
+          operation: item.operation,
         });
       else if (item.operation.proposal !== undefined)
         asks.push({
-          row: {
-            kind: "proposal",
-            id: `proposal:${item.operation.key}`,
-            createdAt: item.operation.anchorAt,
-            operation: item.operation,
-          },
-          settled: false,
+          kind: "proposal",
+          id: `proposal:${item.operation.key}`,
+          createdAt: item.operation.anchorAt,
+          operation: item.operation,
         });
     }
     for (const ask of input.originAsks ?? []) {
       if (!turnIds.has(ask.turnId)) continue;
       asks.push({
-        row: {
-          kind: "origin-request",
-          id: `origin-request:${ask.requestId}`,
-          createdAt: ask.createdAt,
-          requestIds: ask.requestIds,
-        },
-        settled: ask.settled,
+        kind: "origin-request",
+        id: `origin-request:${ask.requestId}`,
+        createdAt: ask.createdAt,
+        requestIds: ask.requestIds,
       });
     }
     for (const ask of input.mirrorAsks ?? []) {
       if (!turnIds.has(ask.turnId)) continue;
       asks.push({
-        row: {
-          kind: "mirror-request",
-          id: mirrorAskRowId(ask.requestId),
-          createdAt: ask.createdAt,
-          requestId: ask.requestId,
-        },
-        settled: ask.settled,
+        kind: "mirror-request",
+        id: mirrorAskRowId(ask.requestId),
+        createdAt: ask.createdAt,
+        requestId: ask.requestId,
       });
     }
     for (const ask of input.startAsks ?? []) {
       if (!turnIds.has(ask.turnId)) continue;
       asks.push({
-        row: {
-          kind: "start-request",
-          id: `start-request:${ask.requestId}`,
-          createdAt: ask.createdAt,
-          ask,
-        },
-        settled: ask.settled,
+        kind: "start-request",
+        id: `start-request:${ask.requestId}`,
+        createdAt: ask.createdAt,
+        ask,
       });
     }
     for (const ask of input.boardAsks ?? []) {
       if (!turnIds.has(ask.turnId)) continue;
       asks.push({
-        row: {
-          kind: "board-request",
-          id: boardAskRowId(ask.requestId),
-          createdAt: ask.createdAt,
-          requestId: ask.requestId,
-        },
-        settled: ask.settled,
+        kind: "board-request",
+        id: boardAskRowId(ask.requestId),
+        createdAt: ask.createdAt,
+        requestId: ask.requestId,
       });
     }
-    asks.sort((left, right) => Date.parse(left.row.createdAt) - Date.parse(right.row.createdAt));
-    const inCard = (ask: (typeof asks)[number]) => answer !== null && ask.settled;
-    const records = asks.filter(inCard).map((ask) => ask.row);
+    asks.sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
     // The answer follows the card, settled or still streaming.
     if (answer !== null) {
       const change = outcome?.changes.at(-1);
@@ -4228,7 +4197,6 @@ export function deriveMessagesTimelineRows(input: {
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
         ...(change === undefined ? {} : { change }),
         ...(result === null ? {} : { report: result }),
-        ...(records.length === 0 ? {} : { records }),
       });
     }
     // A refusal about a change stands once under the answer, even if the Mate says nothing of it:
@@ -4238,8 +4206,8 @@ export function deriveMessagesTimelineRows(input: {
       .map((entry) => changeRefusalRow(entry, input.mate))
       .findLast((row) => row !== null);
     if (refusal != null) rows.push(refusal);
-    // What it asked the person for and still waits on them follows its words: they answer it there.
-    for (const ask of asks) if (!inCard(ask)) rows.push(ask.row);
+    // What it asked the person for follows its words: they answer it there.
+    for (const ask of asks) rows.push(ask);
     lastEnd = last.endedAt ?? last.startedAt;
   };
 
@@ -4652,7 +4620,6 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.change?.repository === bm.change?.repository &&
         a.change?.number === bm.change?.number &&
         a.underTask === bm.underTask &&
-        sameValue(a.records, bm.records) &&
         sameValue(a.report, bm.report)
       );
     }
