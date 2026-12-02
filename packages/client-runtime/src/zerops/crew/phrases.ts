@@ -705,7 +705,7 @@ export function crewNeedSentence(
         : `Waits for ${gone.title}, which stopped.`;
     }
     case "dependency-elsewhere":
-      return `Waits for ${row.text ?? "work in another builder's copy"} to reach its copy. A run in a Draft brings it there.`;
+      return `Waits for ${row.text ?? "a piece another crewmate built"}. It starts when the crew runs.`;
     case "sent-back": {
       const by = task?.review?.by;
       const reviewer =

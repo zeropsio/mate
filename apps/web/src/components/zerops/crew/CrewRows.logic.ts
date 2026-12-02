@@ -492,29 +492,10 @@ export function crewNeedActions(
             drop(taskId),
           ];
     }
-    case "dependency-elsewhere": {
-      // A run in a Draft brings what it waits for into its copy; or start it on what its copy
-      // holds, or drop it.
-      if (taskId === null) return [];
-      const task = crew.board.tasks.find((entry) => entry.id === taskId);
-      return task === undefined
-        ? [drop(taskId)]
-        : [
-            {
-              kind: "command",
-              ...labelled("startAnyway", mateName),
-              command: {
-                _tag: "taskEdit",
-                taskId,
-                dependsOn: task.dependsOn.filter(
-                  (id) => crew.board.tasks.find((entry) => entry.id === id)?.state !== "landed",
-                ),
-                seen: { state: task.state, attempts: task.attempts },
-              },
-            },
-            drop(taskId),
-          ];
-    }
+    case "dependency-elsewhere":
+      // The crew's next run brings what it waits for; starting it sooner would build on code
+      // without it, so the only press is to drop it.
+      return taskId === null ? [] : [drop(taskId)];
     case "sent-back": {
       // No run sends it back: ask its crewmate as you, with the review's note, or drop it.
       const task = crew.board.tasks.find((entry) => entry.id === taskId);
