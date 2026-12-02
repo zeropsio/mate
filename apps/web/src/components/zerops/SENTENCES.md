@@ -1,8 +1,10 @@
-next: MN357
+next: MN362
 
-- MN+1 — Failed handovers without an active refusal stay visible in the conversation's work
-- MN+2 — A failed Stage names the active change Sites shows or the one service its address reaches
-- MN+3 — A named project is plain text in the draft headline when New project is refused
+- MN357 — Failed handovers without an active refusal stay visible in the conversation's work
+- MN358 — A failed Stage names the active change Sites shows or the one service its address reaches
+- MN359 — A named project is plain text in the draft headline when New project is refused
+- MN360 — Start again returns a definitely refused Chief setup to its initial offer
+- MN361 — A definitely refused New project form can return to Create without sending a request
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
 - MN172 — A live inventory with no trouble draws no account notice; breaks: a healthy listing says Zerops is not answering.
@@ -229,7 +231,7 @@ next: MN357
 - MN254 — A Mate container on a project HQ holds no record of offers Set up Mate to a person HQ offers its record, and its menu opens the project in Zerops; breaks: a person who may take it in has no verb, or the verb is drawn where HQ refuses it
 - MN255 — The Overview and the first run say in one line how many projects HQ holds with no Mate, and say nothing of one that is unread, asked about, in use or being deleted; breaks: a person never learns a project they started still exists, or the same project is counted beside its kept-code question
 - MN256 — A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused
-- MN257 — Every refusal of a Create HQ's spec lists is said in words and has one way on: what was asked is edited, only an unanswered or a busy one is sent again, and any other, one this build does not know included, offers no press; breaks: Try again resends a Create HQ refused for certain, or a person reads a bare code
+- MN257 — HQ's Create refusals have plain words and distinguish an edit, a retry, and returning to an idle form
 - MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
 - MN259 — A watcher's panel draws a draft's address, a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.
 - MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.

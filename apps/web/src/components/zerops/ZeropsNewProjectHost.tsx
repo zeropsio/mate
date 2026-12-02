@@ -332,7 +332,18 @@ export function useNewProjectAnswer(): NewProjectAnswer {
           ? { reason: failed.reason, field: createRefusalField(failed.code), asked: creation }
           : undefined,
       ended:
-        failed !== null && (way === "none" || way === "go-to-projects") ? failed.reason : undefined,
+        failed !== null && (way === "start-again" || way === "go-to-projects")
+          ? {
+              reason: failed.reason,
+              startAgain:
+                way === "start-again"
+                  ? () => {
+                      dismissCreation(birthId);
+                      setBirthId(randomUUID());
+                    }
+                  : undefined,
+            }
+          : undefined,
       defaultBotName,
       defaultTintFor: (botName) => newMateTint(candidates, botName),
       locationError,

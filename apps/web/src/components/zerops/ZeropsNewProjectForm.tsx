@@ -97,8 +97,10 @@ export interface NewProjectFormInput {
         readonly asked: Pick<NewProjectAsk, "name" | "botName" | "face" | "userRoles">;
       }
     | undefined;
-  /** A Create HQ refused, which nothing here changes: why. */
-  readonly ended?: string | undefined;
+  /** A Create that ended, with a way back to the form when HQ refused it for certain. */
+  readonly ended?:
+    | { readonly reason: string; readonly startAgain?: (() => void) | undefined }
+    | undefined;
   /** Why nothing can be created here, in the form's place; Close is all there is. */
   readonly closed?: string | undefined;
   readonly onCreate: (choice: NewProjectChoice) => void;
@@ -223,7 +225,7 @@ export function useNewProjectForm(
   const mateRefused = stands?.mate === true ? refusal?.reason : undefined;
   const failed =
     retry?.reason ??
-    ended ??
+    ended?.reason ??
     (unnamed ? NAME_YOUR_PROJECT : undefined) ??
     peopleRefused ??
     mateRefused ??
@@ -240,15 +242,16 @@ export function useNewProjectForm(
     }).line;
   const held =
     creating ||
-    ended !== undefined ||
-    nameRefused !== undefined ||
-    peopleRefused !== undefined ||
-    mateRefused !== undefined ||
-    (retry === undefined &&
-      (input.loading ||
-        input.locationError !== null ||
-        (input.locations.length > 0 && !input.locationId) ||
-        submit.kind === "wait"));
+    (ended === undefined
+      ? nameRefused !== undefined ||
+        peopleRefused !== undefined ||
+        mateRefused !== undefined ||
+        (retry === undefined &&
+          (input.loading ||
+            input.locationError !== null ||
+            (input.locations.length > 0 && !input.locationId) ||
+            submit.kind === "wait"))
+      : ended.startAgain === undefined);
 
   const nameMate = (value: string) => {
     setTyped(value);
@@ -265,7 +268,11 @@ export function useNewProjectForm(
       }
     : undefined;
   const press = () => {
-    if (creating || closed !== undefined || ended !== undefined) return;
+    if (creating || closed !== undefined) return;
+    if (ended !== undefined) {
+      ended.startAgain?.();
+      return;
+    }
     if (retry !== undefined) {
       retry.send();
       return;
@@ -441,21 +448,25 @@ export function CreateProjectButton({
   /** A shuffle still rolling: nothing is made of a face and a name about to change. */
   readonly rolling?: boolean;
 }) {
-  const { creating, retry } = form.input;
+  const { creating, ended, retry } = form.input;
+  const startAgain = ended?.startAgain !== undefined;
+  const words = startAgain
+    ? "Start again"
+    : retry === undefined
+      ? (label ?? newProjectButton({ projectName: form.name, botName: form.botName }))
+      : "Try again";
   return (
     <Button
       aria-busy={creating || undefined}
       className={className}
       data-zerops-new-project="create"
       ref={buttonRef}
-      disabled={form.held || rolling}
+      disabled={form.held || (rolling && !startAgain)}
       size={size}
       type="submit"
     >
       {creating ? <Spinner size="md" /> : null}
-      {retry === undefined
-        ? (label ?? newProjectButton({ projectName: form.name, botName: form.botName }))
-        : "Try again"}
+      {words}
     </Button>
   );
 }

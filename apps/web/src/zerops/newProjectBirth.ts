@@ -299,10 +299,10 @@ export type CreateRefusalWay =
   | "add-credit"
   /** The platform may have taken it: the projects page lists it if it did. */
   | "go-to-projects"
-  /** Nothing pressed here changes HQ's answer. */
-  | "none";
+  /** HQ definitely refused it. A form that still holds it can return to its start. */
+  | "start-again";
 
-/** HQ's refusals that have a way on: any other, one this build does not know included, has none. */
+/** HQ's refusals that can be corrected or retried. Other definite refusals can be put aside. */
 const CREATE_WAYS = new Map<string, CreateRefusalWay>([
   ["app_name_taken", "edit"],
   ["name_length", "edit"],
@@ -320,7 +320,7 @@ const CREATE_WAYS = new Map<string, CreateRefusalWay>([
 export function createRefusalWay(failed: NewProjectFailure): CreateRefusalWay {
   if (failed.uncertain) return "go-to-projects";
   if (refusedForCredit(failed)) return "add-credit";
-  return failed.code === undefined ? "try-again" : (CREATE_WAYS.get(failed.code) ?? "none");
+  return failed.code === undefined ? "try-again" : (CREATE_WAYS.get(failed.code) ?? "start-again");
 }
 
 /** Which of the form's answers HQ refused, where the way on is to change it (`edit`). */
@@ -349,7 +349,7 @@ export function newProjectComing(birth: NewProjectBirth): MateComing {
   return {
     kind: "failed",
     line: why.length === 0 ? NOT_SET_UP_LINE : why,
-    verb: way === "edit" || way === "none" ? null : way,
+    verb: way === "edit" || way === "start-again" ? null : way,
   };
 }
 

@@ -217,7 +217,7 @@ it("ZV409: The Mate menu counts every draft and change HQ asks the reader to rev
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | const standing = line !== undefined && "dotStanding" in line ? line.dotStanding : line; → const standing = line;
-it("ZV+1: A failure on the Mate card keeps the attention mark of a ready draft", () => {
+it("ZV497: A failure on the Mate card keeps the attention mark of a ready draft", () => {
   const { ruleStoppedWithReady } = overviewStandingLiterals;
   for (const [changes, key] of [
     [ruleStoppedWithReady, "rule-stopped"],

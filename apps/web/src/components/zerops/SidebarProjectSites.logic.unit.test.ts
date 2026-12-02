@@ -174,7 +174,7 @@ it("MN313: Sites shows which merged change a Stage did not take, with HQ's reaso
 });
 
 // witness: apps/web/src/components/zerops/SidebarProductionChip.logic.ts | const title = stageAddressVersion(version?.sha, input.merged).title; → const title = stageAddressVersion(undefined, input.merged).title;
-it("MN+2: A failed Stage names the active change Sites shows or the one service its address reaches", () => {
+it("MN358: A failed Stage names the active change Sites shows or the one service its address reaches", () => {
   const merged = [sidebarStageChange, sidebarStagePreviousChange];
   const stop = {
     id: "sprig-stage",

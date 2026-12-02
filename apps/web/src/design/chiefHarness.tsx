@@ -5,7 +5,7 @@
  * `rest`, `working`, `asks`, `sign-in` or `coming` — with what waits on you counted
  * beside the squares (`?waiting=0` for none), and the Chief page beside it in the state `?page=`
  * names: `offer`, `blocked`, `running` (its Create on its way) or `failed` (HQ refused it, with
- * Try again). Set up Chief walks the setup 700 ms apart. `?theme=dark` for dark.
+ * Try again), or `refused` (Start again). Set up Chief walks the setup 700 ms apart. `?theme=dark` for dark.
  *
  * Served by the dev server at `/design-chief.html`. Fixtures only: nothing here ships, and no route
  * imports this module.
@@ -38,6 +38,7 @@ import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { MateComingHeader } from "~/components/zerops/ZeropsMateComingPage";
 import type { AppRouter } from "~/router";
+import { refusedChief } from "./setup-refusals.fixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -53,8 +54,16 @@ function setupOf(name: string): ChiefSetup {
       phase: "failed",
       birthId: "b1",
       reason: "HQ is not answering. Try again.",
-      again: true,
+      action: "try-again",
     };
+  if (name === "refused")
+    return chiefSetupAfter(
+      { phase: "running", birthId: "b1" },
+      {
+        type: "failed",
+        failure: refusedChief,
+      },
+    );
   return CHIEF_SETUP_IDLE;
 }
 
@@ -201,6 +210,9 @@ function Harness() {
               <ChiefStage
                 onAgain={() => setSetup((now) => chiefSetupAfter(now, { type: "again" }))}
                 onSetUp={walk}
+                onStartAgain={() =>
+                  setSetup((now) => chiefSetupAfter(now, { type: "start-again" }))
+                }
                 view={view}
               />
             )}

@@ -40,7 +40,7 @@ it("SH25: Change standing keeps HQ's notes for an acceptance that will merge and
 });
 
 // witness: packages/shared/src/hqChanges.ts | Schema.Literals(["main moved", "checks state"]) → Schema.Literals(["main moved", "checks state", "accepted by rule"])
-it("SH+1: A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable", () => {
+it("SH36: A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable", () => {
   const read = Schema.decodeUnknownSync(HqChangeStanding);
   const notes = ["main moved", "checks state"];
   const standing = { draft: null, change: { kind: "mergeable", notes } };

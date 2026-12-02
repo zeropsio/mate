@@ -23,8 +23,8 @@ import {
 import { configuredHq } from "./accountHq";
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { chiefNames, chiefSetupEntry, chiefSetupLine } from "@t3tools/client-runtime/zerops/chief";
-import { beginCreation, tryCreationAgain, useCreation } from "./creations";
-import { createRefusalWay, type NewProjectAsk } from "./newProjectBirth";
+import { beginCreation, dismissCreation, tryCreationAgain, useCreation } from "./creations";
+import type { NewProjectAsk } from "./newProjectBirth";
 import { useHqOwnChief, useOwnChief } from "./ownChief";
 import { useOrgOffers } from "./useHqOffers";
 import { useCreateBirth } from "./useRunNewProject";
@@ -56,6 +56,15 @@ export function startChiefSetup(): void {
 /** *Try again*: the mounted runner sends the same Create again, under the same birth id. */
 export function tryChiefSetupAgain(): void {
   runnerPresses?.again();
+}
+
+/** *Start again*: put aside the refused Create and return to the setup offer. */
+export function restartChiefSetup(birthId: string): void {
+  const { setup } = useChiefSetupStore.getState();
+  if (setup.phase !== "failed" || setup.birthId !== birthId) return;
+  if (chiefSetupAfter(setup, { type: "start-again" }) !== CHIEF_SETUP_IDLE) return;
+  useChiefSetupStore.setState(INITIAL);
+  dismissCreation(birthId);
 }
 
 function dispatch(event: ChiefSetupEvent): void {
@@ -138,7 +147,7 @@ export function useChiefSetupRunner(): {
   }, [activeOrganization, createBirth, ownBirth, user]);
 
   const again = useCallback(() => {
-    if (setup.phase !== "failed" || !setup.again) return;
+    if (setup.phase !== "failed" || setup.action !== "try-again") return;
     // The same Create, under the same birth id: HQ makes it once.
     if (creation?.failed != null) tryCreationAgain(creation);
     dispatch({ type: "again" });
@@ -148,12 +157,7 @@ export function useChiefSetupRunner(): {
   const refused = setup.phase === "running" ? (creation?.failed ?? null) : null;
   useEffect(() => {
     if (refused === null) return;
-    const way = createRefusalWay(refused);
-    dispatch({
-      type: "failed",
-      reason: refused.reason,
-      again: way === "try-again" || way === "add-credit",
-    });
+    dispatch({ type: "failed", failure: refused });
   }, [refused]);
 
   // HQ's birth of it: made once it took its project; released once it stopped, its row saying why.

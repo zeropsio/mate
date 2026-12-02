@@ -6,7 +6,7 @@ import { stateElement } from "../../design/mount";
 import { ASK_TO_CREATE_PROJECTS } from "../../zerops/addMateDoor";
 
 // witness: apps/web/src/components/chat/DraftHeroHeadline.tsx | (questionNamesProject && onNewProject !== undefined)); → questionNamesProject);
-it("MN+3: A named project is plain text in the draft headline when New project is refused", () => {
+it("MN359: A named project is plain text in the draft headline when New project is refused", () => {
   const named = renderToStaticMarkup(stateElement(draftHeadline, "named-cannot-create"));
   const offered = renderToStaticMarkup(stateElement(draftHeadline, "named-can-create"));
   const empty = renderToStaticMarkup(stateElement(draftHeadline, "no-project-cannot-create"));

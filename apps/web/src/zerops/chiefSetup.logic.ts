@@ -11,6 +11,7 @@
  */
 import { birthStopped, type SharedBirth } from "@t3tools/client-runtime/data";
 import type { BirthLineStep } from "@t3tools/client-runtime/zerops/birthProgress";
+import { createRefusalWay, type NewProjectFailure } from "./newProjectBirth";
 
 export type ChiefSetup =
   | { readonly phase: "idle" }
@@ -24,8 +25,7 @@ export type ChiefSetup =
       readonly birthId: string;
       /** Why, in plain words. */
       readonly reason: string;
-      /** The same Create may be taken yet (`createRefusalWay`). */
-      readonly again: boolean;
+      readonly action: "try-again" | "start-again" | null;
     }
   /** HQ's birth made its project: the setup waits for the person's Chief to be observed there. */
   | { readonly phase: "done"; readonly birthId: string; readonly projectId: string };
@@ -42,8 +42,9 @@ export type ChiefSetupEvent =
    */
   | { readonly type: "observed"; readonly projectId: string }
   /** Its Create stopped: HQ refused it, or did not answer. */
-  | { readonly type: "failed"; readonly reason: string; readonly again: boolean }
-  | { readonly type: "again" };
+  | { readonly type: "failed"; readonly failure: NewProjectFailure }
+  | { readonly type: "again" }
+  | { readonly type: "start-again" };
 
 export const CHIEF_SETUP_IDLE: ChiefSetup = { phase: "idle" };
 
@@ -66,14 +67,24 @@ export function chiefSetupAfter(setup: ChiefSetup, event: ChiefSetupEvent): Chie
       return setup.phase !== "done" || setup.projectId === event.projectId
         ? CHIEF_SETUP_IDLE
         : setup;
-    case "failed":
-      return setup.phase === "running"
-        ? { phase: "failed", birthId: setup.birthId, reason: event.reason, again: event.again }
-        : setup;
+    case "failed": {
+      if (setup.phase !== "running") return setup;
+      const way = createRefusalWay(event.failure);
+      // The Chief has no form to edit. A definite refusal can return to the setup offer.
+      const action =
+        way === "edit" || way === "start-again"
+          ? "start-again"
+          : way === "go-to-projects"
+            ? null
+            : "try-again";
+      return { phase: "failed", birthId: setup.birthId, reason: event.failure.reason, action };
+    }
     case "again":
-      return setup.phase === "failed" && setup.again
+      return setup.phase === "failed" && setup.action === "try-again"
         ? { phase: "running", birthId: setup.birthId }
         : setup;
+    case "start-again":
+      return setup.phase === "failed" && setup.action === "start-again" ? CHIEF_SETUP_IDLE : setup;
   }
 }
 

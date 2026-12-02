@@ -3,11 +3,16 @@
  * to: the stage a Mate's empty conversation stands on (`MateEmptyStateView`) — the Chief's mark,
  * one headline, the sentence under it, one slot — saying what a Chief is over *Set up Chief*. The
  * press sends its Create to HQ (`chiefSetup.ts`): the button hands over to its step in place, a
- * Create HQ refused says why over *Try again*, HQ's birth of it stands here once HQ lists it
+ * Create HQ refused says why and offers *Try again* or *Start again*. HQ's birth stands here once it is listed
  * (`SharedBirthStage`), and once it is set up the page is the Chief's own view while its container
  * comes up (`ZeropsMateComingPage`), which hands over to its conversation.
  */
-import { startChiefSetup, tryChiefSetupAgain, useChiefSetup } from "~/zerops/chiefSetup";
+import {
+  restartChiefSetup,
+  startChiefSetup,
+  tryChiefSetupAgain,
+  useChiefSetup,
+} from "~/zerops/chiefSetup";
 import { CHIEF_NAME } from "@t3tools/client-runtime/zerops/chief";
 import { useOwnChief } from "~/zerops/ownChief";
 import { useOwnChiefBirth } from "~/zerops/sharedBirths";
@@ -61,6 +66,7 @@ export function ChiefPage() {
           <ChiefStage
             onAgain={tryChiefSetupAgain}
             onSetUp={startChiefSetup}
+            onStartAgain={restartChiefSetup}
             startedAtMs={startedAtMs}
             view={view}
           />
@@ -85,11 +91,13 @@ export function ChiefStage({
   view,
   onSetUp,
   onAgain,
+  onStartAgain,
   startedAtMs = null,
 }: {
   readonly view: Exclude<ChiefPageView, { kind: "reading" | "coming" }>;
   readonly onSetUp: () => void;
   readonly onAgain: () => void;
+  readonly onStartAgain: (birthId: string) => void;
   /** When this tab pressed *Set up Chief*: the row's clock; `null` when unknown. */
   readonly startedAtMs?: number | null;
 }) {
@@ -124,7 +132,8 @@ export function ChiefStage({
         };
       case "steps": {
         const stopped = view.setup.phase === "failed";
-        const again = view.setup.phase === "failed" && view.setup.again;
+        const action = view.setup.phase === "failed" ? view.setup.action : null;
+        const again = action === "try-again";
         const steps = chiefSetupSteps(view.setup);
         const on = steps.findIndex((step) => step.state === "active" || step.state === "failed");
         const at = on === -1 ? steps.length - 1 : on;
@@ -134,7 +143,7 @@ export function ChiefStage({
           headline: stopped ? "Setting up your Chief stopped." : "Setting up your Chief.",
           sentence: stopped
             ? again
-              ? "Try again asks for the same Chief again; nothing is made twice."
+              ? "Try again asks for the same Chief. HQ makes it once."
               : undefined
             : "Chief comes up on its own, whether this tab stays open or not.",
           pressed: true,
@@ -153,11 +162,16 @@ export function ChiefStage({
                       ? {
                           state: "failed",
                           cause: `${CHIEF_SETUP_DOING[at]} stopped. ${steps[at]?.detail ?? ""}`,
-                          ...(again
+                          ...(action !== null
                             ? {
                                 action: (
-                                  <Button onClick={onAgain} size="sm">
-                                    Try again
+                                  <Button
+                                    onClick={
+                                      again ? onAgain : () => onStartAgain(view.setup.birthId)
+                                    }
+                                    size="sm"
+                                  >
+                                    {again ? "Try again" : "Start again"}
                                   </Button>
                                 ),
                               }

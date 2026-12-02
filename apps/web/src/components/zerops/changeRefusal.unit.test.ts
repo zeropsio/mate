@@ -11,7 +11,7 @@ import { setupFailureEvidence } from "../../design/mate-notice.fixtures";
 import { setupFailedNotice } from "../chat/conversationNotices";
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (op.changeRefused != null) break; → if (op.changeRefused !== undefined) break;
-it("MN+1: Failed handovers without an active refusal stay visible in the conversation's work", () => {
+it("MN357: Failed handovers without an active refusal stay visible in the conversation's work", () => {
   const { timelineEntries } = refusedChangeConversation.props.timeline.timeline;
   const input = {
     isWorking: false,

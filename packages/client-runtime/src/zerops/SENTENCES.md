@@ -1,6 +1,6 @@
-next: ZV497
+next: ZV498
 
-- ZV+1 — A failure on the Mate card keeps the attention mark of a ready draft
+- ZV497 — A failure on the Mate card keeps the attention mark of a ready draft
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
 - ZV417 — Try on today's main describes HQ T18 and T9 holding Merge until the build passes

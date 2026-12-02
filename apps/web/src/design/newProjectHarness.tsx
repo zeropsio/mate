@@ -11,7 +11,8 @@ open; `found` — "ka" typed there; `ticked` — the first found given Full; `un
  * `name-taken` — a name typed that a project with no Mate holds;
  * `mate` — the Mate's step; `style` — its ring open; `picked` — Rose and Seal picked on the ring,
  * then confirmed; `checking` — the account's Mates' names still being read; `creating` — the
- * Mate's press made, the first Mate's view on its way; `closed` — the person may not add projects
+ * Mate's press made, the first Mate's view on its way; `refused` — a definite refusal with Start again;
+ * `closed` — the person may not add projects
  * here, the reason in the form's place; `pressing` — the Mate's press made: the page gives way to
  * the first Mate's page at once, the steps this tab runs advancing under the project's row
  * (`pressPage.tsx`, `&fail=` stops one); `&locations=1` offers one region, which is then no
@@ -42,6 +43,7 @@ import { SidebarProvider } from "~/components/ui/sidebar";
 import { HarnessAccess } from "./accessFixtures";
 import { beginHarnessPress, HarnessPressPage } from "./pressPage";
 import type { AppRouter } from "~/router";
+import { refusedProject } from "./setup-refusals.fixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -104,6 +106,7 @@ function click(selector: string): void {
 
 function Harness() {
   const [locationId, setLocationId] = useState("prg1");
+  const [refused, setRefused] = useState(STATE === "refused");
   // Create pressed: the page gives way to the first Mate's page, at once.
   const [landed, setLanded] = useState<string | null>(null);
   useEffect(() => {
@@ -124,7 +127,7 @@ function Harness() {
       );
     if (STATE === "name-taken") steps.push(() => typeInto("#zerops-new-project", "Acme Billing"));
     if (STATE === "unnamed") steps.push(() => click('[data-zerops-new-project="start"]'));
-    if (["mate", "style", "picked", "creating", "pressing"].includes(STATE)) {
+    if (["mate", "style", "picked", "creating", "refused", "pressing"].includes(STATE)) {
       steps.push(() => typeInto("#zerops-new-project", "Acme CRM"));
       steps.push(() => click('[data-zerops-new-project="start"]'));
     }
@@ -160,6 +163,11 @@ function Harness() {
                   : undefined
               }
               creating={STATE === "creating"}
+              ended={
+                refused
+                  ? { reason: refusedProject.reason, startAgain: () => setRefused(false) }
+                  : undefined
+              }
               defaultBotName="Quinn"
               defaultTintFor={(name) => newMateTint(MATES, name)}
               locationError={null}
