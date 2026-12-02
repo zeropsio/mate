@@ -843,7 +843,13 @@ export function ConversationStrip({
   const press =
     models === null
       ? null
-      : crewStripPress({ card: run.card, models, watching, mateName: mate.name });
+      : crewStripPress({
+          card: run.card,
+          models,
+          watching,
+          acts: run.acts,
+          mateName: mate.name,
+        });
 
   const open = (threadId: ThreadId) => {
     void router.navigate({

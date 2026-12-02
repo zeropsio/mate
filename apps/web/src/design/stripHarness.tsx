@@ -528,6 +528,15 @@ const RUN_LONG: CrewBoard = {
 
 const RUN_NONE: CrewBoard = { tasks: [], attention: [], run: null };
 
+/** No run; Filters asks the person something, and Images' checks failed. */
+const RUN_NONE_ASKS: CrewBoard = {
+  ...RUN_NONE,
+  attention: [
+    need("question", "filters", "task-40", "Should the sale badges come back in May?"),
+    need("check-failed", "images", "task-41", "2 tests fail in zoom.test.ts"),
+  ],
+};
+
 const crewThread = (seat: CrewSeat) => `thread-crew-${seat.handle}-1`;
 
 /** The dev service the writers' copies live on: its own port, then its crew ports. */
@@ -684,6 +693,24 @@ const STATES: ReadonlyArray<HeadState> = [
     crew: CATALOGUE_CREW,
     board: RUN_NONE,
     on: "lead",
+  },
+  {
+    id: "run-none-asks",
+    title:
+      "No run, two crewmates need the person: amber, Needs you; the popover says who and for what",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_NONE_ASKS,
+    on: "lead",
+  },
+  {
+    id: "run-none-asks-watching",
+    title: "The same to a colleague reading along: nothing after the faces, no marks",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_NONE_ASKS,
+    on: "lead",
+    watching: true,
   },
   {
     id: "run-starting",
@@ -1205,7 +1232,9 @@ function Frame({
           opensChanges: true,
         });
   const press =
-    models === null ? null : crewStripPress({ card, models, watching, mateName: FEN.name });
+    models === null
+      ? null
+      : crewStripPress({ card, models, watching, acts: !watching, mateName: FEN.name });
   const standing =
     press === null
       ? null

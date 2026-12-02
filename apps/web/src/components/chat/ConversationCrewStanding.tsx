@@ -25,7 +25,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import type { CrewStripPress } from "~/components/zerops/crew/CrewStrip.logic";
+import type { CrewStripAsked, CrewStripPress } from "~/components/zerops/crew/CrewStrip.logic";
 
 import { Lanes, Press, Roster, Say, Usage } from "../ask/CrewRunCard";
 import {
@@ -103,6 +103,26 @@ function LineFaces({ crew }: { readonly crew: ReadonlyArray<LineCrewmate> }) {
   );
 }
 
+/** Who outside the run needs the reader and for what, a line each, then how many more. */
+function Asked({ asked }: { readonly asked: CrewStripAsked }) {
+  return (
+    <div className="grid min-w-0 gap-1">
+      {asked.lines.map((line) => (
+        <Text className="line-clamp-2" key={line.handle} render={<p />} variant="remark">
+          <span className="me-1.5 inline-flex -translate-y-px align-middle">
+            <Dot tone={line.mark === "failed" ? "danger" : "warning"} />
+          </span>
+          <span className="text-foreground">{line.name}</span>
+          {` · ${line.words}`}
+        </Text>
+      ))}
+      {asked.more === 0 ? null : (
+        <Text render={<p />} variant="note">{`and ${asked.more} more`}</Text>
+      )}
+    </div>
+  );
+}
+
 export function ConversationCrewStanding({
   press,
   card,
@@ -113,6 +133,9 @@ export function ConversationCrewStanding({
   onOpenTab,
 }: ConversationCrewStandingProps) {
   const popup = useRef<HTMLDivElement>(null);
+  // What a crewmate outside the run asks of the reader, and that ask's press in the run's place.
+  const asked = press.look === "waits" ? press.asked : null;
+  const shownPress = asked === null ? (card?.press ?? null) : asked.press;
   // A press that goes somewhere else closes the popover first, so it never stays over where it went.
   const [open, setOpen] = useState(false);
   return (
@@ -152,6 +175,7 @@ export function ConversationCrewStanding({
                 <Roster faces={card.roster} />
               )}
             </div>
+            {asked === null ? null : <Asked asked={asked} />}
             {card === null ? null : (
               <>
                 {/* A run that no longer works says how it stands first, in the card's words. */}
@@ -177,9 +201,9 @@ export function ConversationCrewStanding({
                 <Usage card={card} />
               </>
             )}
-            {card?.press == null && onOpenTab === undefined ? null : (
+            {shownPress === null && onOpenTab === undefined ? null : (
               <div className="flex min-w-0 items-center justify-between gap-3">
-                {card?.press == null ? (
+                {shownPress === null ? (
                   <span />
                 ) : (
                   <Press
@@ -187,7 +211,7 @@ export function ConversationCrewStanding({
                       if (crewRunPressLeaves(pressed)) setOpen(false);
                       onPress(pressed, from);
                     }}
-                    press={card.press}
+                    press={shownPress}
                   />
                 )}
                 {onOpenTab === undefined ? null : (

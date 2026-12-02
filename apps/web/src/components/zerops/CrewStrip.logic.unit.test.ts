@@ -154,6 +154,7 @@ it("MN368: The crew's press on the conversation's line counts the crew's current
     card: runNow(snapshot),
     models: modelsOf(snapshot),
     watching: true,
+    acts: true,
     mateName: "Fen",
   });
   expect(press?.look === "quiet" ? press.meter : press).toEqual({ inCode: 1, total: 7 });
@@ -170,8 +171,8 @@ const reviewWaits: CrewAttention = {
   at: "2026-09-27T09:30:00.000Z",
 };
 
-// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts |   if (marked > 0) →   if (marked > 0 && card === null)
-it("MN369: The crew's press on the conversation's line turns amber exactly while one of its seats wears a mark that needs the viewer or the run's card waits on them — in the words of what the card's one press is about where the run waits, else saying a crewmate needs them, whether a run is on, has ended or there is none — and a viewer who only reads along sees it quiet; breaks: a seat wears an amber mark while the press beside it reads a quiet 1/1, the header stays quiet while the card asks for a review, or a colleague reading along is told 1 to review", () => {
+// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts |           ? { kind: "tab", ...offered(action.label, action.line) } →           ? null
+it("MN369: The crew's press on the conversation's line turns amber exactly while one of its seats wears a mark that needs the viewer or the run's card waits on them — in the words of what the card's one press is about where the run waits, else saying a crewmate needs them and, in its popover, who and for what in their rows' own words with the first one's own press where its row has one and the viewer may act, whether a run is on, has ended or there is none — and a viewer who only reads along sees it quiet with no such line; breaks: a seat wears an amber mark while the press beside it reads a quiet 1/1, the popover says Finished while a crewmate's question waits on the viewer, the header stays quiet while the card asks for a review, or a colleague reading along is told 1 to review", () => {
   const fixture = crewSnapshotFixture();
   const waits = crewSnapshotFixture({ attention: [reviewWaits] });
   const atRest = crewSnapshotFixture({ run: null, attention: [] });
@@ -187,11 +188,20 @@ it("MN369: The crew's press on the conversation's line turns amber exactly while
   const reads: CrewRunViewer = { kind: "reads", lock: "someone-else", owner: "Dana" };
   const seen = (snapshot: CrewSnapshot, viewer: CrewRunViewer, watching: boolean) => {
     const card = runNow(snapshot, viewer);
-    const press = crewStripPress({ card, models: modelsOf(snapshot), watching, mateName: "Fen" });
+    const press = crewStripPress({
+      card,
+      models: modelsOf(snapshot),
+      watching,
+      acts: viewer.kind === "runs",
+      mateName: "Fen",
+    });
+    const asked = press?.look === "waits" ? press.asked : null;
     return [
       press?.look ?? null,
       press?.look === "waits" ? press.from : null,
       card?.waits?.kind ?? null,
+      asked === null ? null : asked.lines.map((line) => line.handle),
+      asked?.press?.kind ?? null,
     ];
   };
   expect([
@@ -203,13 +213,13 @@ it("MN369: The crew's press on the conversation's line turns amber exactly while
     seen(noRunAsks, { kind: "runs" }, true),
     seen(atRest, { kind: "runs" }, false),
   ]).toEqual([
-    ["waits", "run", "review"],
-    ["waits", "crew", null],
-    ["quiet", null, "review"],
-    ["waits", "crew", null],
-    ["waits", "crew", null],
-    [null, null, null],
-    [null, null, null],
+    ["waits", "run", "review", null, null],
+    ["waits", "crew", null, ["frontend"], null],
+    ["quiet", null, "review", null, null],
+    ["waits", "crew", null, ["erik"], "tab"],
+    ["waits", "crew", null, ["frontend"], "review"],
+    [null, null, null, null, null],
+    [null, null, null, null, null],
   ]);
 });
 
@@ -229,6 +239,7 @@ it("MN370: The Crew tab's head counts the crew's current run as the run's card a
     card: runNow(snapshot),
     models: modelsOf(snapshot),
     watching: true,
+    acts: true,
     mateName: "Fen",
   });
   const head = crewModeLine({

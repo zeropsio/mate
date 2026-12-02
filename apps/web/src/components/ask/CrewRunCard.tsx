@@ -764,6 +764,8 @@ interface CrewRunSurface {
   readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
   /** The Crew tab; absent where it cannot open here. */
   readonly onOpen: (() => void) | undefined;
+  /** This reader may run the crew: a press on it is theirs. */
+  readonly acts: boolean;
   readonly dialog: ReactNode;
 }
 
@@ -902,6 +904,7 @@ function useCrewRunSurface({
   };
   return {
     card,
+    acts: viewer.kind === "runs",
     onOpen: opensTab && threadRef !== null ? openTab : undefined,
     onPress: act,
     onMenu: (item) => act(item.action, null),

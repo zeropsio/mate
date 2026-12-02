@@ -19,8 +19,15 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewSnapshot } from "@t3tools/contracts";
 
-import type { CrewRunCard, CrewRunPhase, CrewRunWait } from "../../ask/crewRunCard.logic";
+import { CREW_CARD_WORDS } from "../../ask/crewCard.logic";
+import type {
+  CrewRunCard,
+  CrewRunPhase,
+  CrewRunPress,
+  CrewRunWait,
+} from "../../ask/crewRunCard.logic";
 import {
+  type CrewMark,
   crewNeedsByHandle,
   crewRowModel,
   type CrewRowModel,
@@ -63,6 +70,8 @@ export type CrewStripPress =
        * pieces (or with no run), whose faces the popover heads with their marks.
        */
       readonly from: "run" | "crew";
+      /** Who outside the run needs the reader, and for what; `null` where the run waits. */
+      readonly asked: CrewStripAsked | null;
       readonly words: string;
       readonly count: number;
       readonly label: string;
@@ -76,6 +85,70 @@ export type CrewStripPress =
       readonly busy: boolean;
       readonly label: string;
     };
+
+/**
+ * What crewmates outside the run need of the reader, for the popover: the first two, each by name
+ * in its row's own words, how many more, and the first one's own press where its row has one.
+ */
+export interface CrewStripAsked {
+  readonly lines: ReadonlyArray<{
+    readonly handle: string;
+    readonly name: string;
+    readonly words: string;
+    /** Its seat's mark: amber waits on the reader, red is broken. */
+    readonly mark: CrewMark;
+  }>;
+  readonly more: number;
+  /** The press its row offers — the answer box, the review, the copy rebuilt; `null` for none. */
+  readonly press: CrewRunPress | null;
+}
+
+/** The lines the popover names before "and N more". */
+const ASKED_SHOWN = 2;
+
+/** A seat's mark said in its row's own words, and the press its row offers for it. */
+function askedOf(
+  model: CrewRowModel,
+  acts: boolean,
+): { readonly words: string | null; readonly press: CrewRunPress | null } {
+  const need = model.needs[0];
+  if (need === undefined) {
+    // A broken copy no need names: the row's red line, and the card's Try again.
+    const broken = model.line3?.tone === "failed" ? model.line3.text : null;
+    return {
+      words: broken,
+      press:
+        broken === null || !acts
+          ? null
+          : {
+              kind: "command",
+              command: { _tag: "rebuildCopy", handle: model.handle },
+              label: CREW_CARD_WORDS.retry,
+              does: "Asks for its copy of the code once more.",
+              variant: "primary",
+              disabled: false,
+            },
+    };
+  }
+  const offered = (label: string, does: string) => ({
+    label,
+    does,
+    variant: "primary" as const,
+    disabled: false,
+  });
+  const action = acts ? need.actions[0] : undefined;
+  const press: CrewRunPress | null =
+    action === undefined
+      ? null
+      : action.kind === "review"
+        ? { kind: "review", taskId: action.taskId, ...offered(action.label, action.line) }
+        : action.kind === "answer"
+          ? { kind: "tab", ...offered(action.label, action.line) }
+          : action.kind === "command"
+            ? { kind: "command", command: action.command, ...offered(action.label, action.line) }
+            : null;
+  return { words: need.line.text, press };
+}
 
 /**
  * What waits, in the fewest words: the same thing the run's card's press is about, as the header's
@@ -126,25 +199,43 @@ export function crewStripPress(input: {
   /** Each crewmate's Crew tab row (`crewStripModels`): the seats' faces and marks. */
   readonly models: ReadonlyMap<string, CrewRowModel>;
   readonly watching: boolean;
+  /** The reader may run the crew: its rows' presses are theirs to press. */
+  readonly acts: boolean;
   readonly mateName: string;
 }): CrewStripPress | null {
   const { card, watching } = input;
-  // The seats that wear a mark: what of the crew needs this reader, whoever's it is.
-  const marked = watching
-    ? 0
-    : [...input.models.values()].filter((model) => model.mark !== null).length;
+  // The seats that wear a mark, in the crew's order: what of the crew needs this reader.
+  const marked = watching ? [] : [...input.models.values()].filter((model) => model.mark !== null);
   if (card?.waits != null && !watching) {
     const words = crewRunWaitWords(card.waits);
-    return { look: "waits", from: "run", words, count: card.waits.count, label: words };
+    return {
+      look: "waits",
+      from: "run",
+      asked: null,
+      words,
+      count: card.waits.count,
+      label: words,
+    };
   }
-  if (marked > 0)
+  if (marked.length > 0) {
+    const said = marked.map((model) => ({ model, ...askedOf(model, input.acts) }));
+    const lines = said
+      .flatMap(({ model, words }) =>
+        words === null || model.mark === null
+          ? []
+          : [{ handle: model.handle, name: model.name, words, mark: model.mark }],
+      )
+      .slice(0, ASKED_SHOWN);
+    const first = said.find(({ words }) => words !== null);
     return {
       look: "waits",
       from: "crew",
+      asked: { lines, more: marked.length - lines.length, press: first?.press ?? null },
       words: CREW_MINI_NEEDS_WORD,
-      count: marked,
+      count: marked.length,
       label: CREW_MINI_NEEDS_WORD,
     };
+  }
   if (card === null) return null;
   const word = card.standing ?? PHASE_WORD[card.phase];
   if (card.total > 0) {
