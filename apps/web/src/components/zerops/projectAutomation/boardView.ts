@@ -71,6 +71,8 @@ export interface BoardView {
   readonly onOpenConversation?:
     | ((conversation: NonNullable<BoardRow["origin"]["conversation"]>) => void)
     | undefined;
+  /** Opens a Mate, by its project, at its Crew tab: where a taken task's crew is at work. */
+  readonly onOpenCrew?: ((projectId: string) => void) | undefined;
   /** A Mate's face by its project: a pool Mate's, or a person's own; `undefined` unknown. */
   readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
   readonly verbs?: BoardVerbs | undefined;

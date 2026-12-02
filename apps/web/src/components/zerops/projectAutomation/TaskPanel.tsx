@@ -1,8 +1,9 @@
 /**
  * A task opened on the Board's page: its head (who has it, wearing its state, and its lane's word
  * in that lane's tone, `laneState`), its title whole, what it waits on the reader for — its Mate's question, answered here
- * where the Board answers it, or a need that broke — or, done, what its Mate said it did; then where it came from, who has it, what it
- * needs and what waits on it, its change, its brief in full and its history, and at its foot every
+ * where the Board answers it, or a need that broke — or, done, what its Mate said it did; then where it came from, who has it, its
+ * crew where a person's Mate works it with one (its Mate's Crew tab for a reader that Mate opens
+ * for), what it needs and what waits on it, its change, its brief in full and its history, and at its foot every
  * press the reader may make, their next act in the primary ink. It reads the Board's row and nothing
  * more: nothing here is fetched or kept.
  */
@@ -22,7 +23,7 @@ import { Separator } from "../../ui/separator";
 import { Text } from "../../ui/text";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import type { BoardVerbs, BoardView } from "./boardView";
-import { faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardList";
+import { crewPress, faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardList";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   brokenWords,
@@ -75,6 +76,7 @@ export function TaskPanel({
   const answersHere =
     verbs !== undefined && row.answeredHere && row.question !== null && offer?.answer === true;
   const route = row.route;
+  const openCrew = crewPress(row, board);
   // The way to its conversation stands beside who has it: the foot holds what acts on the task.
   const conversation =
     can.conversation && route !== null ? (
@@ -176,6 +178,17 @@ export function TaskPanel({
             )}
             {row.holder !== null || conversation === null ? null : (
               <Fact label="Conversation">{conversation}</Fact>
+            )}
+            {row.crew === null ? null : (
+              <Fact label="Progress">
+                {openCrew === undefined ? (
+                  row.crew.words
+                ) : (
+                  <InlineButton onClick={openCrew} tone="plain">
+                    {row.crew.words}
+                  </InlineButton>
+                )}
+              </Fact>
             )}
             {row.needs.length === 0 ? null : (
               <Fact label="Needs">

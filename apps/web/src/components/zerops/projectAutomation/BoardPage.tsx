@@ -1,6 +1,6 @@
 /**
  * An application's Board on its own page, `/group/$groupId/board`: the title, Versions and New
- * task, with the crew under them where an automated Mate works it (`CrewLine`), then the whole
+ * task, with the pool under them where an automated Mate works it (`PoolLine`), then the whole
  * Board (`BoardAutomation`). The task picked in `?task=<id>` opens in its panel (`TaskPanel`), so
  * a link or reload can restore it. The page stands in the project page's column,
  * centred at its width, so its trail and title stay where the project page's were; with room for
@@ -29,7 +29,7 @@ import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
-import { BoardAutomation, CrewLine, CrewLineHeld, useAppBoard } from "./ProjectAutomation";
+import { BoardAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import { LANES, type BoardRow } from "./taskBoard.logic";
 import { TaskPanel } from "./TaskPanel";
 import { useAppChanges } from "./useAppChanges";
@@ -100,15 +100,15 @@ export function BoardPage({
     <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
         board={view}
-        crew={
+        pool={
           // Its room is held until the pool and the lanes are read: which Mates are free is said
           // once, never taken back. Where no automated Mate works the Board, nothing stands there,
           // read or not.
           poolKnown && pool.length === 0 ? undefined : !poolKnown ||
             view.read.state === "reading" ? (
-            <CrewLineHeld />
+            <PoolLineHeld />
           ) : (
-            <CrewLine board={view} onOpenMate={onOpenMate} pool={pool} />
+            <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
           )
         }
         groupId={groupId}
@@ -146,7 +146,7 @@ export function BoardPageView({
   trail,
   groupId,
   newTask,
-  crew,
+  pool,
   list,
   board,
   onClose,
@@ -155,8 +155,8 @@ export function BoardPageView({
   readonly groupId: string | null;
   /** The New task action (`NewBoardTask`). */
   readonly newTask: ReactNode;
-  /** The line under the title: the Board's crew (`CrewLine`). */
-  readonly crew?: ReactNode;
+  /** The line under the title: the Board's pool (`PoolLine`). */
+  readonly pool?: ReactNode;
   /** The Board's list (`BoardAutomation`, or the harness's view of it). */
   readonly list: ReactNode;
   readonly board: BoardView;
@@ -223,7 +223,7 @@ export function BoardPageView({
               {newTask}
             </>
           }
-          line={crew}
+          line={pool}
           title="Board"
           trail={trail}
         />

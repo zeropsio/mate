@@ -1,4 +1,4 @@
-next: SH35
+next: SH36
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH1 — A link frame from a newer HQ or Mate is read by the keys this build knows, a frame of an unknown type is passed by, and a known type whose body does not decode is refused
@@ -33,3 +33,4 @@ next: SH35
 - SH31 — A brief's pictures are exactly its markdown images whose target is a task picture's path, in the order it names them, and a person reads each where it stood, never its markdown; breaks: a change's picture or a look-alike link is read as the task's, or a person reads the raw markdown
 - SH32 — The agent reads each picture of a brief where it stood as its label on a line of its own, numbered by the pictures it is given, and one it is not given as a line saying so; breaks: the agent's words point at the wrong picture, or a missing picture shifts the pictures after it
 - SH33 — A put's brief writes each picture of the composer's text as its markdown where its label stood, the n-th label with the n-th picture's path; breaks: a picture lands at another's place or under another's path
+- SH35 — A Board read carries a taken task's crew progress as HQ answers it, and reads none where HQ answers none or a state this client does not know, every other field kept; breaks: a newer HQ's crew state blanks every Board

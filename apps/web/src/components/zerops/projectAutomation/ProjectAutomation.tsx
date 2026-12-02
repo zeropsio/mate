@@ -3,7 +3,7 @@
  * read again by the data layer as HQ's navigation says their tasks moved (`hqTaskBoardRefresh`),
  * and at its foot the sources its tasks come from — GitHub issues by label, a Slack or Discord
  * channel, webhooks, schedules — one row each, which opens its form, and *Add* to take tasks from
- * one more. Its head names its crew (`CrewLine`): the automated Mates, which are free, and the
+ * one more. Its head names its pool (`PoolLine`): the automated Mates, which are free, and the
  * organization's spend this month against its budget; the Mates themselves, and adding one, are
  * the project page's, with its other Mates. Configured where the project is: Settings
  * keeps only what is the organization's (its key, its GitHub apps, its Slack and Discord, its
@@ -25,6 +25,7 @@ import {
   STRANDED_TAKE_WORDS,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import { shownMateVisibilitiesAtom } from "@t3tools/client-runtime/data";
 import { changeNumberLabel, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
@@ -51,6 +52,7 @@ import {
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useOpenMate } from "~/zerops/useOpenMate";
+import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
@@ -88,7 +90,7 @@ import {
   boardOf,
   boardWaitingCount,
   heldOnItsChange,
-  crewLine,
+  poolLine,
   predictedBoard,
   spendLine,
   taskRowPress,
@@ -378,6 +380,24 @@ function useTaskBoard(
   const setting = tasks.read.setting;
   const openChanges = useOpenTaskChanges(groupId);
   const held = setting.state === "known" ? setting.held : null;
+  // Whether each Mate a taken task's crew works in opens for the reader, as HQ says it.
+  const crewMates = useMemo(
+    () =>
+      [
+        ...new Set(
+          held?.flatMap((task) =>
+            task.taker?.kind === "person" && task.progress != null
+              ? [task.taker.mateProjectId]
+              : [],
+          ),
+        ),
+      ]
+        .sort()
+        .join(","),
+    [held],
+  );
+  const crewOpens = useAtomValue(shownMateVisibilitiesAtom(crewMates));
+  const openMate = useOpenMate();
   // The Board's first paint waits until HQ said where each merged task's change stands, so no row
   // moves lanes as that lands; a task that merges later stands merged until HQ answers for it.
   const [paintedFor, setPaintedFor] = useState<string | null>(null);
@@ -401,6 +421,7 @@ function useTaskBoard(
       personName,
       mateName: (projectId) => faces.get(projectId)?.name,
       takenConversation: (taskId) => takenConversations.get(taskId),
+      mateOpens: (projectId) => crewOpens[projectId] === "open",
     });
     landed.set(groupId, {
       main: Math.min(made.lanes.main.length, made.shown.main),
@@ -428,6 +449,7 @@ function useTaskBoard(
     personName,
     faces,
     takenConversations,
+    crewOpens,
     pool.length,
   ]);
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
@@ -465,6 +487,11 @@ function useTaskBoard(
       void navigate({ href: route });
     },
     onOpenConversation: openConversation,
+    onOpenCrew: (projectId) => {
+      openMate({ projectId }, (conversation) => {
+        openCrewTab(conversation, { setUp: false });
+      });
+    },
     faceOf: (projectId) => poolFaces.get(projectId) ?? faces.get(projectId),
     verbs:
       offers === undefined
@@ -755,11 +782,11 @@ function PoolFaceView({
 }
 
 /**
- * The Board's crew, under its title (`crewLine`): its automated Mates' faces, each opening its Mate,
+ * The Board's pool, under its title (`poolLine`): its automated Mates' faces, each opening its Mate,
  * then their names, which are free, and the organization's spend this month. A Board with none
  * has no line under its title.
  */
-export function CrewLine({
+export function PoolLine({
   pool,
   board,
   onOpenMate,
@@ -775,7 +802,7 @@ export function CrewLine({
   // No automated Mate works the Board: its head is its title and New task alone.
   if (pool.length === 0) return null;
   return (
-    <span className={CREW_LINE} data-zerops-surface="board-crew">
+    <span className={POOL_LINE} data-zerops-surface="board-pool">
       <span className="-ms-1 flex flex-none">
         {pool.map((mate) =>
           workingOf === undefined ? (
@@ -791,18 +818,18 @@ export function CrewLine({
         )}
       </span>
       <span className="min-w-0 tabular-nums max-sm:whitespace-normal sm:truncate">
-        {crewLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
+        {poolLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
       </span>
     </span>
   );
 }
 
-/** The crew line's box: as tall as a face's press, so its words never move the page as it lands. */
-const CREW_LINE = "flex min-h-6 min-w-0 items-center gap-2";
+/** The pool line's box: as tall as a face's press, so its words never move the page as it lands. */
+const POOL_LINE = "flex min-h-6 min-w-0 items-center gap-2";
 
-/** The crew line's room, held while the pool or the lanes are read: nothing it would take back. */
-export function CrewLineHeld() {
-  return <span aria-hidden="true" className={CREW_LINE} data-zerops-surface="board-crew-held" />;
+/** The pool line's room, held while the pool or the lanes are read: nothing it would take back. */
+export function PoolLineHeld() {
+  return <span aria-hidden="true" className={POOL_LINE} data-zerops-surface="board-pool-held" />;
 }
 
 /**

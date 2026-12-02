@@ -8,7 +8,7 @@ import {
   boardLanes,
   boardOf,
   boardWaitingCount,
-  crewLine,
+  poolLine,
   LANES,
   laneOf,
   laneState,
@@ -402,7 +402,7 @@ it("MN156: The Board's door counts only the tasks Waiting for the reader, never 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       !held.has(projectId) && (automation.task === null || automation.task.done === true), →       automation.task === null || automation.task.done === true,
-it("MN250: The Board's crew line names its automated Mates, which of them are free to take the next task — never one at work or one HQ holds on a change that waits for review — and the month's spend; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason", () => {
+it("MN250: The Board's pool line names its automated Mates, which of them are free to take the next task — never one at work or one HQ holds on a change that waits for review — and the month's spend; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason", () => {
   const mate = (projectId: string, name: string, task: { readonly done?: true } | null) => ({
     projectId,
     name,
@@ -414,8 +414,8 @@ it("MN250: The Board's crew line names its automated Mates, which of them are fr
     mate("p-juno", "Juno", { done: true }),
   ];
   const parts = (line: string) => line.split(" · ");
-  const [names, free, spend] = parts(crewLine(pool, new Set(), "$7.05 of $100 this month"));
-  const [, heldFree] = parts(crewLine(pool, new Set(["p-moss"]), null));
+  const [names, free, spend] = parts(poolLine(pool, new Set(), "$7.05 of $100 this month"));
+  const [, heldFree] = parts(poolLine(pool, new Set(["p-moss"]), null));
   expect({
     names: ["Opal", "Moss", "Juno"].every((name) => names?.includes(name)),
     free: [free?.includes("Moss"), free?.includes("Juno"), free?.includes("Opal")],
@@ -426,6 +426,52 @@ it("MN250: The Board's crew line names its automated Mates, which of them are fr
     free: [true, true, false],
     held: [false, true],
     spend: "$7.05 of $100 this month",
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       return taker === "you" ? "Needs you" : `Waits on ${taker}`; →       return taker !== "you" ? "Needs you" : `Waits on ${taker}`;
+it("MN348: A task a person took says its crew's latest word in its row's line, where its Mate's name stood, and in its panel: how far its pieces got while at work, paused or stopped, that it finished, and while it waits Needs you to its taker and whom it waits on to anyone else; a task whose Mate told none keeps its line; the word opens that Mate's Crew tab only for a reader the Mate opens for; breaks: a colleague reads Needs you for a crew that waits on the taker, or the Board leads a reader into a Mate that does not open for them", () => {
+  // Ivo took task 1 for his Fern, whose crew tells HQ how far it got; Mara reads the same Board.
+  const word = (state: NonNullable<HqAppTask["progress"]>["state"]) => ({
+    state,
+    done: 3,
+    total: 17,
+    at: "2026-11-27T11:50:00Z",
+  });
+  const rowFor = (patch: Partial<HqAppTask>, viewerId: string) =>
+    boardOf([{ ...taken, ...patch }], NOW, {
+      viewerId,
+      personName: (userId) => (userId === "u-ivo" ? "Ivo" : undefined),
+      mateName: (projectId) => (projectId === "p-fern" ? "Fern" : undefined),
+      mateOpens: (projectId) => viewerId === "u-ivo" && projectId === "p-fern",
+    }).lanes.progress[0];
+  const said = (state: Parameters<typeof word>[0], viewerId = "u-mara") =>
+    rowFor({ progress: word(state) }, viewerId)?.crew?.words;
+  const ended = [said("working"), said("paused"), said("stopped"), said("finished")];
+  const toTaker = said("waiting", "u-ivo");
+  const toOther = said("waiting");
+  const working = (viewerId: string) => rowFor({ progress: word("working") }, viewerId);
+  const lineOf = (row: ReturnType<typeof working>) =>
+    row === undefined ? [] : rowLine(row, { kind: "idle" }, null).map((part) => part.crew === true);
+  expect({
+    counts: ended.map((words) => words?.includes("3 of 17")),
+    distinct: new Set(ended).size,
+    taker: [toTaker?.includes("Ivo"), toTaker === toOther],
+    other: toOther?.includes("Ivo"),
+    none: rowFor({ progress: null }, "u-mara")?.crew,
+    lines: [lineOf(working("u-mara")), lineOf(rowFor({}, "u-mara"))],
+    opens: [working("u-ivo")?.crew?.opens, working("u-mara")?.crew?.opens],
+  }).toEqual({
+    counts: [true, true, true, false],
+    distinct: 4,
+    taker: [false, false],
+    other: true,
+    none: null,
+    lines: [
+      [false, true],
+      [false, false],
+    ],
+    opens: [true, false],
   });
 });
 

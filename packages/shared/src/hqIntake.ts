@@ -295,6 +295,37 @@ const KnownTaskEvent = Schema.Union([HqTaskEvent, Schema.Undefined]).pipe(
   Schema.catchDecoding(() => Effect.succeedSome(undefined)),
 );
 
+/**
+ * Where the crew run for a taken task stands, as its Mate tells HQ (`HqTaskProgressRequest`) and the
+ * Board reads it (`HqTaskProgress`).
+ */
+export const HqTaskProgressState = Schema.Literals([
+  "working",
+  "waiting",
+  "paused",
+  "finished",
+  "stopped",
+]);
+export type HqTaskProgressState = typeof HqTaskProgressState.Type;
+
+/**
+ * A taken task's crew, as its Mate last told HQ (`POST /api/mate/tasks/:taskId/progress`): at work,
+ * waiting on its person, paused, finished or stopped, and how many of the run's pieces are done of
+ * how many; `at`, when HQ kept the word. It carries no text, name, spend or time.
+ */
+export const HqTaskProgress = Schema.Struct({
+  state: HqTaskProgressState,
+  done: Schema.Int,
+  total: Schema.Int,
+  at: Schema.String,
+});
+export type HqTaskProgress = typeof HqTaskProgress.Type;
+
+/** A word of a state this client does not know reads as none told, so a newer HQ's state is passed by. */
+const KnownTaskProgress = Schema.Union([HqTaskProgress, Schema.Null, Schema.Undefined]).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(null)),
+);
+
 /** One task of an application, as its Board lists it. */
 export const HqAppTask = Schema.Struct({
   id: Schema.String,
@@ -391,6 +422,12 @@ export const HqAppTask = Schema.Struct({
    * person took; absent from an HQ that keeps none.
    */
   result: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /**
+   * Its Mate's latest word on the crew run for it (`HqTaskProgress`), kept while a person has it
+   * taken and after it ended; `null` for a task nobody took or whose Mate told none; absent from an
+   * HQ that keeps none.
+   */
+  progress: Schema.optionalKey(KnownTaskProgress),
 });
 export type HqAppTask = typeof HqAppTask.Type;
 
@@ -595,16 +632,6 @@ export type HqTaskChangeRequest = typeof HqTaskChangeRequest.Type;
  */
 export const HqTaskStartedRequest = Schema.Struct({ conversationId: TrimmedNonEmptyString });
 export type HqTaskStartedRequest = typeof HqTaskStartedRequest.Type;
-
-/** Where the crew run for a taken task stands, as its Mate tells HQ (`HqTaskProgressRequest`). */
-export const HqTaskProgressState = Schema.Literals([
-  "working",
-  "waiting",
-  "paused",
-  "finished",
-  "stopped",
-]);
-export type HqTaskProgressState = typeof HqTaskProgressState.Type;
 
 /**
  * `POST /api/mate/tasks/:taskId/progress` `{seq, state, done, total}` → `204` (the Mate's project

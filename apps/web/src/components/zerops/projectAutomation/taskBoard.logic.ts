@@ -5,7 +5,7 @@
  * Live or Merged, and Done. A task and the change it became are one row. Every row says one line
  * under its title (`rowLine`, `changeLine`): who, its change's number, and where it stands. The
  * Board's head names its automated Mates, which are free, and the organization's spend this month
- * against its budget (`crewLine`).
+ * against its budget (`poolLine`).
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
@@ -14,6 +14,7 @@ import {
   nextOnItsMate,
   type HqAppTask,
   type HqTaskLimitsView,
+  type HqTaskProgress,
 } from "@t3tools/shared/hqIntake";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
@@ -264,6 +265,16 @@ export interface BoardRow {
   readonly result: string | null;
   /** What happened to it so far, oldest first (`historyOf`). */
   readonly history: ReadonlyArray<BoardEvent>;
+  /**
+   * A taken task's crew, as its Mate last told HQ: its words (`crewWords`), the Mate it works in,
+   * and whether that Mate opens for the reader, whose press then leads to its Crew tab; `null`
+   * where its Mate told none.
+   */
+  readonly crew: {
+    readonly words: string;
+    readonly projectId: string;
+    readonly opens: boolean;
+  } | null;
 }
 
 /** A Mate HQ hands no task while the change of its last one waits for review. */
@@ -417,6 +428,8 @@ export interface BoardContext {
    * the Mate's rows this page holds say it; `undefined` where none does.
    */
   readonly takenConversation?: (taskId: string) => TakenConversationAt | undefined;
+  /** Whether a Mate opens for the reader, as HQ says it (`shownMateVisibilityAtom`); none: it does not. */
+  readonly mateOpens?: (projectId: string) => boolean;
 }
 
 /** A conversation in Mate, in the environment of the Mate it is in. */
@@ -548,6 +561,31 @@ function stateOf(
   }
 }
 
+/**
+ * A taken task's crew in words, as its Mate last told HQ, for the reader (`taker`: "you" where they
+ * took it, else the taker's name): how many of its pieces are done while at work, whom it waits on,
+ * paused, finished or stopped. A crew with no piece yet says no count.
+ */
+export function crewWords(progress: HqTaskProgress, taker: string): string {
+  const count =
+    progress.total === 0 ? null : `${String(progress.done)} of ${String(progress.total)}`;
+  const joined = (state: string) => (count === null ? state : `${state} · ${count}`);
+  switch (progress.state) {
+    case "working":
+      return count === null
+        ? "Crew at work"
+        : `Crew · ${count} ${progress.total === 1 ? "piece" : "pieces"} done`;
+    case "waiting":
+      return taker === "you" ? "Needs you" : `Waits on ${taker}`;
+    case "paused":
+      return joined("Crew paused");
+    case "finished":
+      return "Crew finished";
+    case "stopped":
+      return joined("Crew stopped");
+  }
+}
+
 /** Whom a waiting task's Mate asks: the person who put it, else the reader. */
 function askedOf(task: HqAppTask, context: BoardContext): string {
   return task.source?.kind === "conversation" || task.source?.kind === "board"
@@ -658,6 +696,14 @@ export function boardOf(
       brief: task.brief ?? null,
       result: task.result ?? null,
       history: historyOf(task, status, holder, holderName, nowMs, context),
+      crew:
+        holder?.kind === "person" && task.progress != null
+          ? {
+              words: crewWords(task.progress, holder.name),
+              projectId: holder.projectId,
+              opens: context.mateOpens?.(holder.projectId) === true,
+            }
+          : null,
     });
   }
   // A held task stands after every task the queue hands out, in the order HQ answered them.
@@ -994,6 +1040,8 @@ export function refLead(
 export interface LinePart {
   readonly text: string;
   readonly tone?: "attention" | "failed" | undefined;
+  /** It names a taken task's crew (`BoardRow.crew`), which a reader its Mate opens for presses. */
+  readonly crew?: true | undefined;
 }
 
 const parts = (...said: ReadonlyArray<string | null | undefined>): Array<LinePart> =>
@@ -1082,6 +1130,9 @@ export function rowLine(
       if (row.status === "review")
         return parts(who, change, taskStatusWords(row.status, row.linkedStanding));
       if (row.holder?.kind === "person") {
+        // Its crew's word stands where its Mate's name stood: the row moves no more than its words.
+        if (row.crew !== null)
+          return [...parts(`Taken by ${row.holder.name}`), { text: row.crew.words, crew: true }];
         const into = row.holder.mate;
         return parts(
           `Taken by ${row.holder.name}`,
@@ -1451,13 +1502,13 @@ export const NO_TASKS_WORDS = {
 } as const;
 
 /**
- * The Board's crew in one line, under its title: its automated Mates by name, which of them are
+ * The Board's pool in one line, under its title: its automated Mates by name, which of them are
  * free to take the next task — none, the ones that are, or all — and the organization's spend this
  * month (`spend`, `spendLine`); a Mate counts as busy while it is on a task, asks the person, or HQ
  * holds it on a change that waits for review (`held`, by project). A Board no automated Mate
- * works has no crew line: automated Mates are the project's, added with its Mates.
+ * works has no pool line: automated Mates are the project's, added with its Mates.
  */
-export function crewLine(
+export function poolLine(
   pool: ReadonlyArray<{
     readonly projectId: string;
     readonly name: string;

@@ -931,6 +931,28 @@ it("SH24: A Board read whose task history holds a moment of a kind this client d
   ]);
 });
 
+// witness: packages/shared/src/hqIntake.ts |   progress: Schema.optionalKey(KnownTaskProgress), →   progress: Schema.optionalKey(Schema.NullOr(HqTaskProgress)),
+it("SH35: A Board read carries a taken task's crew progress as HQ answers it, and reads none where HQ answers none or a state this client does not know, every other field kept; breaks: a newer HQ's crew state blanks every Board", () => {
+  // As the spec's Board view answers a taken task's progress: `{state,done,total,at}` or `null`.
+  const word = { state: "working", done: 3, total: 17, at: "2026-12-02T10:00:00.000Z" };
+  const read = Schema.decodeUnknownOption(HqAppTasksView)({
+    tasks: [
+      { ...boardRecord({ id: "a" }), progress: word },
+      { ...boardRecord({ id: "b" }), progress: null },
+      boardRecord({ id: "c" }),
+      { ...boardRecord({ id: "d" }), progress: { ...word, state: "resting" } },
+    ],
+  });
+  expect(
+    Option.getOrUndefined(read)?.tasks.map((task) => [task.id, task.progress ?? null]),
+  ).toEqual([
+    ["a", word],
+    ["b", null],
+    ["c", null],
+    ["d", null],
+  ]);
+});
+
 // witness: packages/shared/src/hqChanges.ts | origin: Schema.Literals(["accept", "rebuild", "work"]), → origin: Schema.Literals(["accept", "rebuild"]),
 it("SH27: The application change list and Preview places keep HQ's work builds, already-built Accepts and ready notes; breaks: reporting a work build blanks the change list", () => {
   const head = "a".repeat(40);

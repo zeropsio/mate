@@ -29,8 +29,8 @@ import { createRoot } from "react-dom/client";
 import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { BarFrame } from "./taskColumnHarness";
 import {
-  CrewLine,
-  CrewLineHeld,
+  PoolLine,
+  PoolLineHeld,
   ProjectAutomationView,
   SourceDialog,
   type AutomationControls,
@@ -68,7 +68,7 @@ import { INLINE_PICTURE_PLACEHOLDER } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { boardTaskOffer, type BoardTaskOffer } from "@t3tools/client-runtime/data";
-import { boardTaskOf, type HqAppTask } from "@t3tools/shared/hqIntake";
+import { boardTaskOf, type HqAppTask, type HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { BoardMate, PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import {
   connectionMissing,
@@ -339,6 +339,8 @@ const OWN_MATES: Readonly<Record<string, BoardFace>> = {
   "p-quill": { name: "Quill", tint: "coral", shape: "flower" },
   "p-moss": { name: "Moss", tint: "rose", shape: "seal" },
 };
+/** The Mates that open for Mara: her own two; Rhea's Moss is listed to her, never opened. */
+const OPENS_FOR_ME: ReadonlySet<string> = new Set(["p-lark", "p-quill"]);
 const POOL_FACES = new Map([SOL, PIM, WREN, BO].map((mate) => [mate.projectId, mate] as const));
 const faceOf = (projectId: string): BoardFace | undefined =>
   OWN_MATES[projectId] ?? POOL_FACES.get(projectId);
@@ -432,6 +434,7 @@ function board(
             more.queued?.includes(taskId) === true
               ? { environmentId: "env-lark", conversationId: "c-main" }
               : undefined,
+          mateOpens: (projectId) => OPENS_FOR_ME.has(projectId),
         },
       ),
     },
@@ -439,6 +442,7 @@ function board(
     onReadAgain: nothing,
     onOpen: nothing,
     onOpenConversation: nothing,
+    onOpenCrew: nothing,
     faceOf,
     verbs: {
       ...VERBS,
@@ -605,6 +609,18 @@ const BOARD_TASKS: ReadonlyArray<HqAppTask> = [
   CATALOGUE,
   GUIDES,
 ];
+/**
+ * The whole Board with a crew on each task a person took, both at `state`: Mara's Lark on the
+ * repotting guide, 3 of its 17 pieces done, and Rhea's Moss on the newsletter sign-up, 5 of 9.
+ */
+const withCrews = (state: HqTaskProgressState): ReadonlyArray<HqAppTask> =>
+  BOARD_TASKS.map((each) =>
+    each.id === REPOT.id
+      ? { ...each, progress: { state, done: 3, total: 17, at: ago(4) } }
+      : each.id === STALE.id
+        ? { ...each, progress: { state, done: 5, total: 9, at: ago(40) } }
+        : each,
+  );
 const BOARD_LIVE = new Map([
   ...LIVE,
   ["53", { id: "53", title: FERTILISER.title, url: null, waiting: true as const }],
@@ -1628,6 +1644,31 @@ const PAGE_STATES: ReadonlyArray<{
       />
     ),
   })),
+  ...(
+    [
+      ["taken-crew-working", "working", "a crew at work on the task you took", REPOT.id],
+      ["taken-crew-waiting", "waiting", "a crew waiting on you, the task's taker", REPOT.id],
+      [
+        "taken-crew-waiting-other",
+        "waiting",
+        "a crew waiting on Rhea, read by you: words, no way in",
+        STALE.id,
+      ],
+      ["taken-crew-paused", "paused", "a crew paused", REPOT.id],
+      ["taken-crew-finished", "finished", "a crew finished", REPOT.id],
+      ["taken-crew-stopped", "stopped", "a crew stopped", REPOT.id],
+    ] as const
+  ).map(([id, state, what, open]) => ({
+    id,
+    title: `The Board's page, ${what}`,
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={open}
+        view={board(withCrews(state), "$9.12 of $50", { live: BOARD_LIVE })}
+      />
+    ),
+  })),
   {
     id: "page-live",
     title: "The Board's page live: a task moving from lane to lane",
@@ -1842,9 +1883,9 @@ function BoardHead({
       }
       line={
         board === undefined || pool.length === 0 ? undefined : board.read.state === "reading" ? (
-          <CrewLineHeld />
+          <PoolLineHeld />
         ) : (
-          <CrewLine board={board} onOpenMate={nothing} pool={pool} workingOf={at} />
+          <PoolLine board={board} onOpenMate={nothing} pool={pool} workingOf={at} />
         )
       }
       title="Board"
@@ -1889,8 +1930,8 @@ function BoardPageAt({
       <Page width="full">
         <BoardPageView
           board={board}
-          crew={
-            <CrewLine
+          pool={
+            <PoolLine
               board={board}
               onOpenMate={nothing}
               pool={BUSY_POOL}

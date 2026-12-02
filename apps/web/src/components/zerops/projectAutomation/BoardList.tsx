@@ -92,14 +92,20 @@ export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | unde
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
 }
 
-/** A row's line under its title: its parts one after another, each state in its own ink. */
+/**
+ * A row's line under its title: its parts one after another, each state in its own ink; its crew's
+ * word a press where `onOpenCrew` leads there. The keyboard reaches that crew from the task's
+ * panel, so the press is no stop of the Board's list.
+ */
 function LineWords({
   parts,
   wraps = false,
+  onOpenCrew,
 }: {
   readonly parts: ReadonlyArray<LinePart>;
   /** A question runs to two lines; every other line is cut to one. */
   readonly wraps?: boolean | undefined;
+  readonly onOpenCrew?: (() => void) | undefined;
 }) {
   return (
     <span
@@ -109,18 +115,45 @@ function LineWords({
       {parts.map((part, at) => (
         <Fragment key={part.text}>
           {at === 0 ? null : " · "}
-          <span
-            className={cn(
-              part.tone === "attention" && "text-status-attention-text",
-              part.tone === "failed" && "text-status-failed-text",
-            )}
-          >
-            {part.text}
-          </span>
+          {part.crew === true && onOpenCrew !== undefined ? (
+            <InlineButton
+              onClick={(event) => {
+                // The crew's word opens the crew; the rest of the row opens the task.
+                event.stopPropagation();
+                onOpenCrew();
+              }}
+              tabIndex={-1}
+              tone="muted"
+            >
+              {part.text}
+            </InlineButton>
+          ) : (
+            <span
+              className={cn(
+                part.tone === "attention" && "text-status-attention-text",
+                part.tone === "failed" && "text-status-failed-text",
+              )}
+            >
+              {part.text}
+            </span>
+          )}
         </Fragment>
       ))}
     </span>
   );
+}
+
+/** The way to a taken task's crew, its Mate's Crew tab, for a reader that Mate opens for; else none. */
+export function crewPress(
+  row: Pick<BoardRow, "crew">,
+  board: Pick<BoardView, "onOpenCrew">,
+): (() => void) | undefined {
+  const { crew } = row;
+  const open = board.onOpenCrew;
+  if (crew === null || !crew.opens || open === undefined) return undefined;
+  return () => {
+    open(crew.projectId);
+  };
 }
 
 /** How long ago, at a row's end while no press is due there. */
@@ -390,6 +423,7 @@ function BoardItemRow({
   option,
   task,
   state,
+  onOpenCrew,
 }: {
   /** The key the keyboard finds the row by. */
   readonly rowKey: string;
@@ -397,6 +431,8 @@ function BoardItemRow({
   readonly title: string;
   readonly line: ReadonlyArray<LinePart>;
   readonly wraps?: boolean | undefined;
+  /** Opens the crew its line names (`LinePart.crew`); absent: its words only. */
+  readonly onOpenCrew?: (() => void) | undefined;
   readonly end: ReactNode;
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
   readonly picked?: boolean;
@@ -435,7 +471,7 @@ function BoardItemRow({
         <span className={LEAD}>{lead}</span>
         <span className={TEXT}>
           <span className={TITLE}>{title}</span>
-          <LineWords parts={line} wraps={wraps} />
+          <LineWords onOpenCrew={onOpenCrew} parts={line} wraps={wraps} />
         </span>
       </Row>
       {end === null ? null : <span className={SEAT}>{end}</span>}
@@ -509,6 +545,7 @@ function TaskItem({
       end={end}
       lead={<TaskLead face={face} lead={rowLead(row)} />}
       line={rowLine(row, press, holderName(row, face), stages)}
+      onOpenCrew={crewPress(row, board)}
       onOpen={
         pick === undefined
           ? undefined
