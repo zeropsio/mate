@@ -62,10 +62,21 @@ const noticeChangeFields = {
   head: Schema.String,
 };
 
+/** A failing GitHub check run a check notice lists: GitHub's name, conclusion and page. */
+export const MateNoticeCheck = Schema.Struct({
+  name: Schema.String,
+  /** As GitHub gave it: `failure`, `timed_out`, `cancelled`, `action_required`… */
+  conclusion: Schema.String,
+  url: Schema.String,
+});
+export type MateNoticeCheck = typeof MateNoticeCheck.Type;
+
 const CheckNotice = Schema.Struct({
   ...noticeChangeFields,
   failed: Schema.Array(Schema.Literals(["preview-build", "github"])),
   buildId: Schema.optionalKey(Schema.String),
+  /** The failing checks of a GitHub failure, in HQ's order; absent from an older HQ. */
+  checks: Schema.optionalKey(Schema.Array(MateNoticeCheck)),
 });
 export const MateConflictNotice = Schema.Struct({
   ...noticeChangeFields,

@@ -13,7 +13,7 @@ import { ConversationId, EngineEvent, ENGINE_EVENT_VERSION, itemId, runId } from
 import { EngineAnswer, EngineConversationFrame } from "./engineWire.ts";
 import { VcsCreateRefInput, VcsCreateWorktreeInput, VcsSwitchRefInput } from "./git.ts";
 import { ReviewDiffFileContentsInput, ReviewDiffPreviewInput } from "./review.ts";
-import { MateMessage } from "./mateMessage.ts";
+import { MateMessage, mateMessageItemOf } from "./mateMessage.ts";
 
 /** A decode's value, or the case fails on an assertion (never a thrown parse error) when it failed. */
 const decoded = <A>(exit: Exit.Exit<A, unknown>): A => {
@@ -21,6 +21,7 @@ const decoded = <A>(exit: Exit.Exit<A, unknown>): A => {
   return expect.fail(`expected the value to decode: ${String(exit.cause)}`);
 };
 
+const decodeMessage = Schema.decodeUnknownExit(MateMessage);
 const conversation = ConversationId.make("mate");
 const run = runId(conversation, 3);
 
@@ -54,6 +55,37 @@ it("CT7: A message of kind notice decodes with the change it is about and no sen
     const from = { projectId: "project", projectName: "", mateName: "" };
     expect(Exit.isSuccess(decode({ ...withoutAbout, kind, from })), kind).toBe(true);
   }
+});
+
+// witness: packages/contracts/src/mateMessage.ts | checks: Schema.optionalKey(Schema.Array(MateNoticeCheck)), → checks: Schema.optionalKey(Schema.Array(Schema.Never)),
+it("CT9: A check notice keeps the failing checks HQ lists, in HQ's order, into the conversation item it opens; breaks: the notice falls back to one line for the pull request although HQ named each check", () => {
+  const checks = [
+    { name: "Release smoke", conclusion: "failure", url: "https://github.example/acme/web/job/1" },
+    { name: "Unit tests", conclusion: "timed_out", url: "https://github.example/acme/web/job/2" },
+  ];
+  const message = decoded(
+    decodeMessage({
+      id: "message-1",
+      chainId: "chain-1",
+      hop: 1,
+      kind: "notice",
+      about: {
+        appId: "app-a",
+        repo: "web",
+        number: 7,
+        branch: "colours",
+        head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        failed: ["github"],
+        checks,
+      },
+      words: "GitHub's checks failed on change #7.",
+      sentAt: "2026-11-24T00:00:00.000Z",
+    }),
+  );
+  const item = mateMessageItemOf(message);
+  expect(item.kind === "notice" && "failed" in item.about ? item.about.checks : undefined).toEqual(
+    checks,
+  );
 });
 
 // witness: packages/contracts/src/baseSchemas.ts | (value: string) => !known.has(value) → (value: string) => true

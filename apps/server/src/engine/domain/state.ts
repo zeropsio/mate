@@ -52,9 +52,10 @@ export const KEPT_ENDED_RUNS = 16;
  * whose run acquired it (`leases`). 29 projects each run's task from its message or the run it
  * joins, so a continuation keeps its task after older runs leave state. 30 holds the queue while the
  * crew the conversation set up starts (`heldBy`). 31 keeps, on a queued crew report's card, the
- * run and the card it reports on (`card.runEnd.run`, `card.runEnd.ask`).
+ * run and the card it reports on (`card.runEnd.run`, `card.runEnd.ask`). 33 keeps a check notice's
+ * failing GitHub checks (`about.checks`).
  */
-export const STATE_VERSION = 32;
+export const STATE_VERSION = 33;
 
 export interface RunRecord {
   readonly id: RunId;

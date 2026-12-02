@@ -5,7 +5,7 @@ export default {
     { id: "N-mate", label: "Conflict repair notice" },
     { id: "N-checks", label: "GitHub's checks failed on a change" },
     { id: "N-checks-many", label: "Many of GitHub's checks failed, one with a long name" },
-    { id: "N-checks-unread", label: "GitHub's checks failed, their names not in HQ's words" },
+    { id: "N-checks-unread", label: "GitHub's checks failed, from an HQ that lists none" },
     { id: "N-settled", label: "Conflict notice after a merge" },
     { id: "N-dropped", label: "Conflict notice after a drop" },
     { id: "N-repair-dropped", label: "Dropped after a conflict notice" },

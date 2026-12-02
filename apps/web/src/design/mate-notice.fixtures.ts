@@ -1,4 +1,4 @@
-import { EnvironmentId, MessageId } from "@t3tools/contracts";
+import { EnvironmentId, type MateNoticeCheck, MessageId } from "@t3tools/contracts";
 import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import { projectChangeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -44,31 +44,44 @@ export const repairNotice = {
 
 const { appId, repo, number, branch, head } = repairNotice.item.about;
 
-/** HQ's words for a check notice, as HQ writes them: the change, its pull request, a line per failed check. */
-const checksWords = (checks: ReadonlyArray<readonly [string, string, number]>) =>
-  [
-    `GitHub's checks failed on change #${number} (repository ${repo}, branch ${branch}): pull request #41 https://github.example/acme/web/pull/41, commit ${head}.`,
-    ...checks.map(
-      ([name, conclusion, id]) =>
-        `- ${name}: ${conclusion}, check run ${id}, https://github.example/acme/web/actions/runs/9100/job/${id}`,
-    ),
-  ].join("\n");
+/** HQ's words for a GitHub check notice: the Mate's to read, never drawn. */
+const checksWords = `GitHub's checks failed on change #${number} (repository ${repo}, branch ${branch}): pull request #41 https://github.example/acme/web/pull/41, commit ${head}.`;
+
+/** The failing checks a notice lists, as HQ sends them: name, conclusion, page. */
+const checksOf = (checks: ReadonlyArray<readonly [string, string, number]>) =>
+  checks.map(([name, conclusion, id]) => ({
+    name,
+    conclusion,
+    url: `https://github.example/acme/web/actions/runs/9100/job/${id}`,
+  }));
 
 const checkNotice = (
   id: string,
   failed: ReadonlyArray<"preview-build" | "github">,
-  text: string,
+  checks?: ReadonlyArray<MateNoticeCheck>,
 ): NoticeProps => ({
   ...repairNotice,
-  item: { id, kind: "notice", about: { appId, repo, number, branch, head, failed } },
-  text,
+  item: {
+    id,
+    kind: "notice",
+    about: {
+      appId,
+      repo,
+      number,
+      branch,
+      head,
+      failed,
+      ...(checks === undefined ? {} : { checks }),
+    },
+  },
+  text: checksWords,
 });
 
 export const checkNotices = {
   github: checkNotice(
     "colours-checks",
     ["github"],
-    checksWords([
+    checksOf([
       ["Release smoke", "failure", 7001],
       ["Unit tests", "timed_out", 7002],
     ]),
@@ -76,7 +89,7 @@ export const checkNotices = {
   many: checkNotice(
     "colours-many-checks",
     ["github"],
-    checksWords([
+    checksOf([
       ["Lint", "failure", 7101],
       ["Type check", "failure", 7102],
       ["Unit tests (node 22, ubuntu-latest, shard 1 of 4)", "failure", 7103],
@@ -86,11 +99,7 @@ export const checkNotices = {
       ["Bundle size", "action_required", 7107],
     ]),
   ),
-  unread: checkNotice(
-    "colours-checks-unread",
-    ["github"],
-    "GitHub's checks failed on this change; read them with zerops_check_log.",
-  ),
+  unread: checkNotice("colours-checks-unread", ["github"]),
 };
 
 const conflictingChange: HqChange = {

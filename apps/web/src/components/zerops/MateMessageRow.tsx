@@ -29,6 +29,7 @@ import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import {
   type MateMessageFrom,
   type MateMessageItem,
+  type MateNoticeCheck,
   mateMessageSenderName,
   type ScopedThreadRef,
   type ServerProviderSkill,
@@ -61,13 +62,7 @@ import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { MateFace } from "./primitives";
-import {
-  mateNoticeLook,
-  type NoticeCheck,
-  noticeCheckWord,
-  noticeChecksOf,
-  noticePersonSentence,
-} from "./MateMessageRow.logic";
+import { mateNoticeLook, noticeCheckWord, noticePersonSentence } from "./MateMessageRow.logic";
 
 /**
  * Opens another Mate's conversation by its project: the conversation pane gives it (`OpenMateProvider`
@@ -126,7 +121,6 @@ const NOTICE_LINES_SHOWN = 5;
 
 function NoticeMessageRow({
   item,
-  text,
   mateName,
 }: MessageRowProps & {
   readonly item: Extract<MateMessageItem, { kind: "notice" }>;
@@ -162,7 +156,7 @@ function NoticeMessageRow({
         />
       </SpeakerTurn>
     );
-  const checks = item.about.failed.includes("github") ? noticeChecksOf(text) : [];
+  const checks = item.about.checks ?? [];
   const pullRequest = change?.pullRequest;
   const lines =
     checks.length > 0
@@ -186,8 +180,10 @@ function NoticeMessageRow({
 type NoticeLine = { readonly key: string; readonly mark: ReactNode; readonly label: ReactNode };
 
 /** A failed check: its mark says how it ended, its name opens its page on GitHub. */
-function checkLine(check: NoticeCheck, index: number): NoticeLine {
+function checkLine(check: MateNoticeCheck, index: number): NoticeLine {
   const word = noticeCheckWord(check.conclusion);
+  // GitHub names every check run; HQ's words say "a check" where it named none.
+  const name = check.name || "A check";
   const mark =
     check.conclusion === "cancelled" ||
     check.conclusion === "skipped" ||
@@ -199,14 +195,14 @@ function checkLine(check: NoticeCheck, index: number): NoticeLine {
       <CircleXIcon className="text-status-failed-text" />
     );
   return {
-    key: `${index}:${check.name}`,
+    key: `${index}:${name}`,
     mark,
     label: (
       <>
-        {check.url === null ? (
-          <span className="truncate text-foreground">{check.name}</span>
+        {check.url === "" ? (
+          <span className="truncate text-foreground">{name}</span>
         ) : (
-          <GitHubLink label={check.name} url={check.url} />
+          <GitHubLink label={name} url={check.url} />
         )}
         {word === null ? null : (
           <Text className="shrink-0" render={<span />} variant="voice">
