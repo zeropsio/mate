@@ -1,4 +1,4 @@
-next: CD123
+next: CD124
 
 - CD108 — A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one
 - CD122 — A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes
@@ -121,3 +121,4 @@ next: CD123
 - CD119 — A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing
 - CD120 — A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended
 - CD121 — In a Draft two builders' pool trees share, a landing goes to the Draft at once, and a task that depends on it starts on another builder's tree only once the Draft holds it and that tree has followed the Draft; breaks: the dependent starts on a copy without the work it depends on and blocks
+- CD123 — A pool builder's tree whose move to the Draft fell short of the Draft's files refuses the start as the Draft's code not reached; only Git keeping the tree for files in its way names the person's edits; breaks: the start tells the person to land or discard edits the engine's own half move left

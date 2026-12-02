@@ -38,9 +38,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 
+import type { GitFetchResult } from "../ZeropsCli.ts";
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { classifyLandingRefusal, type LandingRefusal } from "./classifyLandingRefusal.ts";
-import { decideDraft, type PlaceDraftAnswer, type TreeRead } from "./crewDraft.ts";
+import { decideDraft, type PlaceDraftAnswer, type TreeMove, type TreeRead } from "./crewDraft.ts";
 import { laneBranch, laneDirectory } from "./crewLanes.ts";
 import {
   CrewGitError,
@@ -141,7 +142,8 @@ export interface CrewIntegrationService {
   readonly treeBranch: (host: string) => Effect.Effect<string | null, CrewIntegrationError>;
   /**
    * A builder's own tree moved to a Draft's head its objects hold, under its landing lock; a tree
-   * holding work no branch of the origin has is left as it is.
+   * holding work no branch of the origin has is left as it is. File contents of the head the tree's
+   * partial clone lacks come first, in one call of `fetchContents`.
    */
   readonly placeTree: (
     host: string,
@@ -149,6 +151,7 @@ export interface CrewIntegrationService {
       readonly draft: { readonly branch: string; readonly head: string };
       readonly landed: ReadonlyArray<string>;
     },
+    fetchContents: (objects: ReadonlyArray<string>) => Effect.Effect<GitFetchResult>,
   ) => Effect.Effect<PlaceDraftAnswer, CrewIntegrationError>;
   /** A named integration branch pinned at a head containing every given commit on this host. */
   readonly pieceHead: (
@@ -496,51 +499,93 @@ export const make = Effect.gen(function* () {
   };
 
   /**
-   * Moves a tree from the commit it was read at; `false`: Git kept it, files stand in the way. A
-   * pool's tree is a partial clone, so the commit it moves to may name file contents it never
-   * fetched: this one move may fetch them from its promisor (every other crew script runs with
-   * lazy fetching off).
+   * Moves a tree from the commit it was read at to `head`. A pool's tree is a blobless partial
+   * clone, and Git checking out contents it lacks first deletes the files `head` drops and only
+   * then fetches the rest, so a fetch that fails leaves the tree half moved; and the crew's own
+   * ssh session reaches no HQ origin (`zeropsio/zcp:docs/spec-mate.md`: a dev service's git
+   * reaches HQ only through a relayed call). The move therefore runs with lazy fetching off, as
+   * every crew script does, and only once `head`'s tree lacks nothing; otherwise it names what is
+   * missing and changes nothing.
    */
-  const moveTree = (host: string, from: string, args: ReadonlyArray<string>) =>
+  const moveTree = (
+    host: string,
+    from: string,
+    head: string,
+    args: ReadonlyArray<string>,
+  ): Effect.Effect<TreeMove, CrewIntegrationError> =>
     run(
       host,
       "moveTree",
       `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(from)} ] || { echo 'the tree moved meanwhile' >&2; exit 1; }\n` +
-        `if out=$(GIT_NO_LAZY_FETCH=0 ${git("integration", args)} 2>&1); then printf 'moved\\tyes\\n'; exit 0; fi\n` +
+        `objects=$(mktemp) || exit 1\n` +
+        `trap 'rm -f "$objects"' EXIT\n` +
+        `${git("integration", ["rev-list", "--objects", "--missing=print", `${head}^{tree}`])} >"$objects" || exit 1\n` +
+        `if grep -q '^?' "$objects"; then sed -n 's/^?/lacking\t/p' "$objects"; exit 0; fi\n` +
+        `if out=$(${git("integration", args)} 2>&1); then printf 'moved\\tyes\\n'; exit 0; fi\n` +
         `printf '%s\\n' "$out" | sed 's/^/stderr\t/'\n`,
     ).pipe(
-      Effect.flatMap((out) => {
-        if (field(out, "moved") === "yes") return Effect.succeed(true);
+      // The script stopped (its bound) with Git mid-way: the tree goes back to `from`.
+      Effect.tapErrorTag("CrewGitError", () => restoreTree(host, from, head)),
+      Effect.flatMap((out): Effect.Effect<TreeMove, CrewIntegrationError> => {
+        if (field(out, "moved") === "yes") return Effect.succeed({ kind: "moved" });
+        const lacking = fieldsOf(out, "lacking");
+        if (lacking.length > 0) return Effect.succeed({ kind: "lacking", objects: lacking });
         const said = fieldsOf(out, "stderr").join("\n");
         const refusal = classifyLandingRefusal(said);
-        return refusal.kind === "dirty" ||
-          refusal.kind === "untracked" ||
-          RESET_KEPT_FILES.test(said)
-          ? Effect.succeed(false)
-          : Effect.fail(new CrewGitError({ host, operation: "moveTree", detail: said }));
+        if (refusal.kind === "dirty" || refusal.kind === "untracked" || RESET_KEPT_FILES.test(said))
+          return Effect.succeed({ kind: "kept" });
+        const failed = Effect.fail(new CrewGitError({ host, operation: "moveTree", detail: said }));
+        // Another git holds the index: it wrote nothing, and the tree is that git's to write.
+        return refusal.kind === "index-lock"
+          ? failed
+          : Effect.andThen(restoreTree(host, from, head), failed);
       }),
     );
 
-  const placeTree: CrewIntegrationService["placeTree"] = (host, { draft, landed }) =>
+  /**
+   * Puts back the paths between `from` and `head` a stopped move touched: its index and HEAD
+   * still name `from`, so the index's own entries are rewritten and the files `head` adds removed.
+   * Git checked those paths unchanged before it wrote any, so nothing of the person's is lost.
+   */
+  const restoreTree = (host: string, from: string, head: string) =>
+    run(
+      host,
+      "moveTree",
+      `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(from)} ] || exit 0\n` +
+        `${git("integration", ["diff", "-z", "--name-only", "--no-renames", "--diff-filter=A", from, head])} | xargs -0 rm -f -- || exit 1\n` +
+        `${git("integration", ["diff", "-z", "--name-only", "--no-renames", "--diff-filter=DMT", from, head])} | ${git("integration", ["checkout-index", "-f", "-z", "--stdin"])} || exit 1\n`,
+    );
+
+  const placeTree: CrewIntegrationService["placeTree"] = (host, { draft, landed }, fetchContents) =>
     Semaphore.withPermits(
       landingLock(host),
       1,
     )(
       Effect.gen(function* () {
         const read = yield* readTree(host, draft.head);
-        const answer = decideDraft("place", { draft, landed, read });
-        if (answer.kind !== "fast-forwarded" && answer.kind !== "reset") return answer;
-        if (read.kind !== "pool" || !read.fetched) return answer;
-        const moved = yield* moveTree(
-          host,
-          read.tree,
-          answer.kind === "reset"
-            ? ["reset", "-q", "--keep", draft.head]
-            : ["merge", "-q", "--ff-only", draft.head],
-        );
-        return moved
-          ? answer
-          : ({ kind: "holds-work", commits: [], dirty: true } satisfies PlaceDraftAnswer);
+        const placed = decideDraft("place", { draft, landed, read });
+        if (placed.kind !== "fast-forwarded" && placed.kind !== "reset") return placed;
+        if (read.kind !== "pool" || !read.fetched) return placed;
+        const kind = placed.kind;
+        const moveOnce = () =>
+          moveTree(
+            host,
+            read.tree,
+            draft.head,
+            kind === "reset"
+              ? ["reset", "-q", "--keep", draft.head]
+              : ["merge", "-q", "--ff-only", draft.head],
+          );
+        let move = yield* moveOnce();
+        if (move.kind === "lacking") {
+          const fetched = yield* fetchContents(move.objects);
+          if (fetched.outcome === "refused") {
+            const refused = { kind: "pool", fetched: false, detail: fetched.detail } as const;
+            return decideDraft("place", { draft, landed, read: refused });
+          }
+          move = yield* moveOnce();
+        }
+        return decideDraft("move", { placed: { kind }, move });
       }),
     );
 

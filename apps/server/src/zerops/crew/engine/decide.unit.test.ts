@@ -1389,6 +1389,17 @@ it("CD105: A run works in an open Draft of its Mate as HQ's link state has it, a
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/crewDraft.ts | if (move.kind === "kept") → if (move.kind !== "moved")
+it("CD123: A pool builder's tree whose move to the Draft fell short of the Draft's files refuses the start as the Draft's code not reached; only Git keeping the tree for files in its way names the person's edits; breaks: the start tells the person to land or discard edits the engine's own half move left", () => {
+  const moved = (move: Parameters<typeof decideDraft<"move">>[1]["move"]) =>
+    decideDraft("move", { placed: { kind: "fast-forwarded" }, move }).kind;
+  expect([
+    moved({ kind: "moved" }),
+    moved({ kind: "kept" }),
+    moved({ kind: "lacking", objects: [COMMIT, OWN] }),
+  ]).toEqual(["fast-forwarded", "holds-work", "fetch-refused"]);
+});
+
 const poolWriter = (handle: string, host = "apppool-1") =>
   writer(handle, { host, pool: "apppool", leaseId: `lease-${handle}` });
 

@@ -3,7 +3,8 @@
  * any task is sent there, and again as the run goes where builders' pool trees share the Draft.
  *
  * A leased copy's tree takes in the Draft's branch through zcp, then moves to the Draft's head
- * under its landing lock (`CrewIntegration.placeTree`), so no landing runs beside it. A dev
+ * under its landing lock (`CrewIntegration.placeTree`), so no landing runs beside it; the file
+ * contents its blobless clone lacks come through zcp too, the one way its git reaches the origin. A dev
  * service's tree is the Mate's own checkout: it is only read. Each copy on the tree then follows
  * it (`CrewWorkspace.followTree`): a task carried over from an earlier run works on the Draft's
  * code, and a copy holding work the Draft lacks refuses the start, named. Its evidence is the tree
@@ -52,7 +53,9 @@ export const makeTreeStart = Effect.gen(function* () {
             const answer = decideDraft("place", { draft, landed, read });
             return done(answer satisfies PlaceDraftAnswer);
           }
-          const answer = yield* integration.placeTree(host, { draft, landed });
+          const answer = yield* integration.placeTree(host, { draft, landed }, (objects) =>
+            cli.gitFetchContents({ alias: host, objects }),
+          );
           return done((yield* followed(answer)) satisfies PlaceDraftAnswer);
         }),
       ),

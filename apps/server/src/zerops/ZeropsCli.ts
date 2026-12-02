@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import {
@@ -356,6 +357,14 @@ export class ZeropsCli extends Context.Service<
     readonly gitFetch: (input: {
       readonly alias: string;
       readonly branch: string;
+    }) => Effect.Effect<GitFetchResult>;
+    /**
+     * Brings file contents a leased copy's blobless clone lacks into its objects, all in one call
+     * (MA-6 `git <alias> fetch origin --stdin`, the object ids on stdin).
+     */
+    readonly gitFetchContents: (input: {
+      readonly alias: string;
+      readonly objects: ReadonlyArray<string>;
     }) => Effect.Effect<GitFetchResult>;
     /** Puts a leased copy's commit on an open change's branch, as a fast-forward only (MA-6). */
     readonly gitPush: (input: {
@@ -715,31 +724,44 @@ export const make = (options: ZeropsCliOptions) =>
         };
       });
 
-    const copyGit = (args: ReadonlyArray<string>) =>
+    const copyGit = (args: ReadonlyArray<string>, stdin = "") =>
       processRunner
         .run({
           command,
           args,
           cwd,
-          stdin: "",
+          stdin,
           timeout: LEASE_CALL_TIMEOUT,
           maxOutputBytes: LEASE_MAX_OUTPUT_BYTES,
           outputMode: "truncate",
         })
         .pipe(Effect.result);
 
+    const fetched = (
+      result: Result.Result<ProcessRunner.ProcessRunOutput, ProcessRunner.ProcessRunError>,
+    ): GitFetchResult =>
+      result._tag === "Failure"
+        ? { outcome: "refused", detail: result.failure.message }
+        : result.success.code === 0
+          ? { outcome: "fetched" }
+          : {
+              outcome: "refused",
+              detail: copyGitRefusal(`${result.success.stderr}\n${result.success.stdout}`),
+            };
+
     const gitFetch: ZeropsCli["Service"]["gitFetch"] = ({ alias, branch }) =>
       Effect.map(
         copyGit([...baseArgs, "git", alias, "fetch", "origin", `refs/heads/${branch}`]),
-        (result): GitFetchResult =>
-          result._tag === "Failure"
-            ? { outcome: "refused", detail: result.failure.message }
-            : result.success.code === 0
-              ? { outcome: "fetched" }
-              : {
-                  outcome: "refused",
-                  detail: copyGitRefusal(`${result.success.stderr}\n${result.success.stdout}`),
-                },
+        fetched,
+      );
+
+    const gitFetchContents: ZeropsCli["Service"]["gitFetchContents"] = ({ alias, objects }) =>
+      Effect.map(
+        copyGit(
+          [...baseArgs, "git", alias, "fetch", "origin", "--stdin"],
+          `${objects.join("\n")}\n`,
+        ),
+        fetched,
       );
 
     const gitPush: ZeropsCli["Service"]["gitPush"] = ({ alias, commit, branch }) =>
@@ -981,6 +1003,7 @@ export const make = (options: ZeropsCliOptions) =>
       noteLeaseAnswer,
       leaseAcquire,
       gitFetch,
+      gitFetchContents,
       gitPush,
       leaseTask,
       leaseReleaseCopy,

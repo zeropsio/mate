@@ -450,14 +450,15 @@ const RUN_START_WAKE = "run-start";
 
 /**
  * How long a start in a Draft waits before it says why it still waits. Each builder's copy move is
- * bounded on its own: zcp's fetch of the Draft 3 min (`LEASE_CALL_TIMEOUT`), reading and moving
- * the tree 2 min each and its copy following 2 min per script (`INTEGRATION_SCRIPT_TIMEOUT`,
- * `LANE_SCRIPT_TIMEOUT`, two for the follow): 11 min at the very worst, seconds when it goes well.
- * Past 15 min the move itself is over; what is left is a wait on something else — earlier work in
- * the copy's queue, a landing holding its tree — which the person is told, with Stop. A timer only
- * says so: the move's own outcome still decides (engine rules), and the run begins if it comes.
+ * bounded on its own: zcp's fetch of the Draft and of the file contents the tree lacks 3 min each
+ * (`LEASE_CALL_TIMEOUT`), reading the tree and two tries at moving it 2 min each and its copy
+ * following 2 min per script (`INTEGRATION_SCRIPT_TIMEOUT`, `LANE_SCRIPT_TIMEOUT`, two for the
+ * follow): 16 min at the very worst, seconds when it goes well. Past 20 min the move itself is
+ * over; what is left is a wait on something else — earlier work in the copy's queue, a landing
+ * holding its tree — which the person is told, with Stop. A timer only says so: the move's own
+ * outcome still decides (engine rules), and the run begins if it comes.
  */
-export const RUN_START_WAIT_MS = 15 * 60_000;
+export const RUN_START_WAIT_MS = 20 * 60_000;
 
 /** The row that says why a start in a Draft still waits, beside the card that started it. */
 const startWaitsRow = (starting: StartingRun) => `draft-start:waiting:${starting.run.id}`;

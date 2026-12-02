@@ -531,6 +531,8 @@ const zeropsCliFixtureLayer = () =>
         Effect.succeed({ outcome: "refused", detail: "There is no dev pool here." }),
       gitFetch: () =>
         Effect.succeed({ outcome: "refused", detail: "There is no leased copy here." }),
+      gitFetchContents: () =>
+        Effect.succeed({ outcome: "refused", detail: "There is no leased copy here." }),
       gitPush: () =>
         Effect.succeed({ outcome: "refused", detail: "There is no leased copy here." }),
       leaseTask: () =>

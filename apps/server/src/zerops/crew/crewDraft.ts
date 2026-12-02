@@ -50,6 +50,18 @@ export type TreeRead =
   /** The Mate's own checkout on a dev service, which the engine never switches. */
   | { readonly kind: "classic"; readonly branch: string | null };
 
+/**
+ * What a pool tree's move onto the Draft's head did. A blobless clone moved onto contents it never
+ * fetched deletes the files the head drops before Git finds the rest missing, so a move first
+ * names what is missing and moves only once nothing is.
+ */
+export type TreeMove =
+  | { readonly kind: "moved" }
+  /** Git kept the tree as it stood: the person's files are in the way. */
+  | { readonly kind: "kept" }
+  /** Contents of the Draft's head the tree still lacks; it did not move. */
+  | { readonly kind: "lacking"; readonly objects: ReadonlyArray<string> };
+
 type PushRead =
   | { readonly kind: "pushed" }
   | { readonly kind: "not-fast-forward" }
@@ -66,6 +78,11 @@ interface DraftReads {
     /** Landings of this Draft's own last run on the tree: a run goes on from them. */
     readonly landed: ReadonlyArray<string>;
     readonly read: TreeRead;
+  };
+  /** A pool tree the place step sent to the Draft's head, after its move. */
+  readonly move: {
+    readonly placed: { readonly kind: "fast-forwarded" | "reset" };
+    readonly move: TreeMove;
   };
   readonly "hand-back": PushRead;
   /**
@@ -123,6 +140,7 @@ export type FollowDraftAnswer =
 interface DraftAnswers {
   readonly start: StartDraftAnswer;
   readonly place: PlaceDraftAnswer;
+  readonly move: PlaceDraftAnswer;
   readonly "hand-back": HandBackAnswer;
   readonly follow: FollowDraftAnswer;
 }
@@ -175,6 +193,14 @@ const place = ({ draft, landed, read }: DraftReads["place"]): PlaceDraftAnswer =
   return { kind: read.outside.length === 0 ? "fast-forwarded" : "reset" };
 };
 
+// Only Git keeping the tree for files in its way is the person's work; the engine's own move short
+// of the Draft's files is the Draft's code not reached.
+const move = ({ placed, move }: DraftReads["move"]): PlaceDraftAnswer => {
+  if (move.kind === "moved") return placed;
+  if (move.kind === "kept") return { kind: "holds-work", commits: [], dirty: true };
+  return { kind: "fetch-refused", detail: `${move.objects.length} of its files did not arrive.` };
+};
+
 const handBack = (read: DraftReads["hand-back"]): HandBackAnswer => {
   switch (read.kind) {
     case "pushed":
@@ -197,7 +223,7 @@ const follow = (read: DraftReads["follow"]): FollowDraftAnswer => {
 };
 
 const DRAFT_STEPS: { readonly [S in keyof DraftReads]: (read: DraftReads[S]) => DraftAnswers[S] } =
-  { start, place, "hand-back": handBack, follow };
+  { start, place, move, "hand-back": handBack, follow };
 
 /** What a run in a Draft may do at a step, over what the step read. */
 export const decideDraft = <S extends keyof DraftReads>(
