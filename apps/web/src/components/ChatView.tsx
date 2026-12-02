@@ -266,6 +266,7 @@ import {
 import { useMateCommand } from "../zerops/accountEnvironments";
 import { crewCommands } from "../zerops/crew/crewCommands";
 import { openCrewView } from "../zerops/crew/crewTab";
+import { useCrewJobLine } from "../zerops/crew/useCrewJobLine";
 import { crewFailureSentence } from "../zerops/crew/useCrewCommand";
 import { resolveZeropsChatChrome } from "../zerops/chatChrome";
 import { resolveComposerPlaceholders } from "../composerPlaceholder";
@@ -760,6 +761,7 @@ function ConversationView(props: ChatViewProps) {
   const startThreadTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
   const sendCrewCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
   const readCrewTaskPage = useAtomCommand(crewCommands.taskPage, { reportFailure: false });
+  const saveCrewJobLine = useCrewJobLine(environmentId);
   const uploadThreadFeedback = useAtomCommand(threadEnvironment.uploadFeedback, {
     reportFailure: false,
   });
@@ -4555,13 +4557,11 @@ function ConversationView(props: ChatViewProps) {
           to: "/$environmentId/$threadId",
           params: buildThreadRouteParams(scopeThreadRef(environmentId, target)),
         }),
-      // Its empty conversation's *Change its job*: offered once whose logins
-      // they are is read, and only where the crew's door would take the save.
-      onChangeJob:
-        activeThreadRef !== null &&
-        !crewDoor.reading &&
-        crewDoor.crewmate(activeCrewOrigin.crewmate) === null
-          ? () => openCrewView(activeThreadRef, { kind: "job", handle: activeCrewOrigin.crewmate })
+      // Its job written in place on its empty conversation: offered once whose
+      // logins they are is read, and only where the crew's door would take the save.
+      onSaveJob:
+        !crewDoor.reading && crewDoor.crewmate(activeCrewOrigin.crewmate) === null
+          ? (line) => saveCrewJobLine(activeCrewOrigin.crewmate, line)
           : null,
       // The engine crew's board is bounded: older finished work is read a page at a time.
       readTaskPage: (input) =>
@@ -4574,7 +4574,6 @@ function ConversationView(props: ChatViewProps) {
   }, [
     activeCrewOrigin,
     activeCrewmate,
-    activeThreadRef,
     crew.snapshot,
     crewDoor,
     displayedTimeline.entries,
@@ -4582,6 +4581,7 @@ function ConversationView(props: ChatViewProps) {
     loadEarlierTurns,
     navigate,
     readCrewTaskPage,
+    saveCrewJobLine,
     threadId,
     zeropsMates,
   ]);

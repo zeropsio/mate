@@ -7,13 +7,18 @@
  * chat and a crewmate's keeps the face where it stood — both held, empty,
  * until the crew is read, never a handle standing in. Under the name, whose
  * it is, led by its Mate's small face — "Fen's lead · plans and reviews the
- * crew's work". Then one quiet card, the run's tray: _Its job_, the job's
- * first line whole in the person's words, with _Change its job_ for a viewer
- * who may change the crew; and _Its work_, what it finished, so a cleared
- * conversation never reads as if it had done nothing — the newest three, each
- * that went in opening its review, and _Show all N_ opening the rest in place —
- * on the engine, whose board holds each crewmate's newest finished work only,
- * reading the rest through `crew.taskPage` as it opens.
+ * crew's work" — and under that what it is there for: its job's first line
+ * whole in the person's words, as its row in the Crew tab begins it
+ * (`crewJobLine`). A viewer who may change the crew writes it in place: _Edit_
+ * turns the words into the field the Crew tab's job view writes them in, with
+ * what a save does and Save and Cancel under it (Enter or ⌘Enter saves, Esc
+ * cancels); a crewmate with no job offers _Write its job_ there instead, and
+ * says nothing to anyone else. Then one quiet card, the run's tray: _Its
+ * work_, what it finished, so a cleared conversation never reads as if it had
+ * done nothing — the newest three, each that went in opening its review, and
+ * _Show all N_ opening the rest in place — on the engine, whose board holds
+ * each crewmate's newest finished work only, reading the rest through
+ * `crew.taskPage` as it opens.
  *
  * Nothing here invites a message: the composer does, or says why this viewer
  * cannot. The conversation's seams stand on top, and why a later
@@ -22,13 +27,16 @@
  * conversation has one. What runs past the composer scrolls above it.
  */
 import {
-  CREW_MENU,
+  CREW_JOB_WORDS,
   CREW_PREVIOUS_STINT_LINK,
+  CREW_VIEW_WORDS,
   CREW_WHAT_CHANGED,
   CREWMATE_EMPTY_WORDS,
+  crewJobLine,
   crewShowAllWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewSeam, CrewTask, EnvironmentId } from "@t3tools/contracts";
+import { PenLineIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";
@@ -38,8 +46,12 @@ import { mateFaceFor } from "../../../zerops/agentActivity";
 import type { ZeropsMateIdentity } from "../../../zerops/mateIdentities";
 import { useOpenReview } from "../../../zerops/review";
 import { compactSidebarTimeLabel } from "../../Sidebar.logic";
+import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
+import { Failure } from "../../ui/failure";
 import { Row } from "../../ui/row";
+import { Spinner } from "../../ui/spinner";
+import { Textarea } from "../../ui/textarea";
 import { MateFace } from "../primitives";
 import { MATE_EMPTY_FACE_CLASS, MATE_EMPTY_HEADLINE_CLASS } from "../ZeropsMateEmptyState";
 import { CrewTextButton, CrewTip } from "./CrewParts";
@@ -162,7 +174,14 @@ export function CrewmateEmptyState({
               )}
               <span>{model.whose}</span>
             </Text>
-            {model.job === "" && model.work.length === 0 ? null : (
+            {profile === null ? null : (
+              <CrewmateJobText
+                name={profile.displayName}
+                onSave={crew.onSaveJob}
+                written={profile.jobFirstLine}
+              />
+            )}
+            {model.work.length === 0 ? null : (
               <Card
                 className="mt-10 w-full max-w-md"
                 data-crewmate-card
@@ -170,18 +189,12 @@ export function CrewmateEmptyState({
                 variant="well"
               >
                 <div className="flex flex-col px-4 py-3">
-                  {model.job === "" ? null : (
-                    <CrewmateJobLine job={model.job} onChangeJob={crew.onChangeJob} />
-                  )}
-                  {model.work.length === 0 ? null : (
-                    <CrewmateWork
-                      environmentId={environmentId}
-                      first={model.job === ""}
-                      more={model.more}
-                      onShowAll={readOlder}
-                      work={model.work}
-                    />
-                  )}
+                  <CrewmateWork
+                    environmentId={environmentId}
+                    more={model.more}
+                    onShowAll={readOlder}
+                    work={model.work}
+                  />
                 </div>
               </Card>
             )}
@@ -194,23 +207,140 @@ export function CrewmateEmptyState({
   );
 }
 
-/** _Its job_: the first line whole, and _Change its job_ on the heading's line. */
-function CrewmateJobLine({
-  job,
-  onChangeJob,
+/** A job's first line is one line: a line break typed or pasted into it reads as a space. */
+const oneLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/gu, " ");
+
+/**
+ * Its job under its name, and written there in place by a viewer who may change the crew
+ * (`onSave`): the words as the person reads them, and in the field the job's first line as the
+ * crewmate is told it, as the Crew tab's job view holds it. A save's words stand until the crew's
+ * feed says the job it saved, so the page never paints the old job back over it.
+ */
+function CrewmateJobText({
+  name,
+  written,
+  onSave,
 }: {
-  readonly job: string;
-  readonly onChangeJob: (() => void) | null;
+  readonly name: string;
+  /** The job's first line as its file says it. */
+  readonly written: string;
+  readonly onSave: ((line: string) => Promise<string | null>) | null;
 }) {
-  return (
-    <div className="flex flex-col" data-crewmate-job>
-      <div className="flex items-baseline justify-between gap-3 text-line">
-        <h2 className="font-medium text-muted-foreground">{CREWMATE_EMPTY_WORDS.job}</h2>
-        {onChangeJob === null ? null : (
-          <CrewTextButton label={CREW_MENU.changeJob} onPress={onChangeJob} />
-        )}
+  // The field's words while it is open; `null` while the job reads as words.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  // The line saved over `over`, the line the crew's feed said then: it stands until the feed moves.
+  const [saved, setSaved] = useState<{ readonly line: string; readonly over: string } | null>(null);
+  const line = saved !== null && saved.over === written ? saved.line : written;
+  const shown = crewJobLine(line, name);
+
+  const open = () => {
+    setFailure(null);
+    setDraft(line);
+  };
+  const cancel = () => {
+    if (pending) return;
+    setFailure(null);
+    setDraft(null);
+  };
+  const save = async () => {
+    if (draft === null || onSave === null || pending) return;
+    const next = draft.trim();
+    if (next === line) {
+      setDraft(null);
+      return;
+    }
+    setPending(true);
+    setFailure(null);
+    const refused = await onSave(next);
+    setPending(false);
+    if (refused !== null) {
+      setFailure(refused === "" ? null : refused);
+      return;
+    }
+    setSaved({ line: next, over: written });
+    setDraft(null);
+  };
+
+  if (draft !== null && onSave !== null)
+    return (
+      <form
+        className="mt-5 flex w-full max-w-md flex-col gap-3"
+        data-crewmate-job-editing
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            // Esc leaves the field and nothing else the page would close on it.
+            event.preventDefault();
+            event.stopPropagation();
+            cancel();
+          }
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <Textarea
+          aria-label={CREWMATE_EMPTY_WORDS.jobField}
+          autoFocus
+          disabled={pending}
+          onChange={(event) => setDraft(oneLine(event.target.value))}
+          onFocus={(event) => {
+            const end = event.currentTarget.value.length;
+            event.currentTarget.setSelectionRange(end, end);
+          }}
+          onKeyDown={(event) => {
+            // One line: Enter saves it, with ⌘ or Ctrl or without.
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            void save();
+          }}
+          placeholder={CREWMATE_EMPTY_WORDS.jobPlaceholder}
+          value={draft}
+        />
+        <Text variant="remark">{CREW_JOB_WORDS.saveLine}</Text>
+        {failure === null ? null : <Failure cause={failure} role="alert" size="line" />}
+        <div className="flex items-center gap-1.5">
+          <Button disabled={pending} size="sm" type="submit">
+            {pending ? <Spinner size="xs" /> : null}
+            {CREW_VIEW_WORDS.save}
+          </Button>
+          <Button disabled={pending} onClick={cancel} size="sm" type="button" variant="ghost">
+            {CREW_VIEW_WORDS.cancel}
+          </Button>
+        </div>
+      </form>
+    );
+
+  if (shown === "")
+    return onSave === null ? null : (
+      <div className="mt-5" data-crewmate-job-empty>
+        <Button onClick={open} size="sm" variant="secondary">
+          <PenLineIcon aria-hidden="true" />
+          {CREWMATE_EMPTY_WORDS.writeJob}
+        </Button>
       </div>
-      <p className="mt-0.5 text-foreground text-body leading-5.5">{job}</p>
+    );
+
+  return (
+    <div className="mt-5 flex w-full max-w-md flex-col items-center" data-crewmate-job>
+      <p className="text-center text-body leading-5.5 text-foreground [text-wrap-style:pretty]">
+        {shown}
+      </p>
+      {onSave === null ? null : (
+        <div className="mt-2">
+          <Button
+            aria-label={CREWMATE_EMPTY_WORDS.editJob}
+            onClick={open}
+            size="xs"
+            variant="ghost-muted"
+          >
+            <PenLineIcon aria-hidden="true" />
+            {CREWMATE_EMPTY_WORDS.edit}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -221,14 +351,11 @@ function CrewmateJobLine({
  */
 function CrewmateWork({
   work,
-  first,
   more,
   onShowAll,
   environmentId,
 }: {
   readonly work: ReadonlyArray<CrewmateWorkRow>;
-  /** Nothing stands above it in the card. */
-  readonly first: boolean;
   /** More of it is past the engine's board: how much is not known until it is read. */
   readonly more: boolean;
   /** Reads what is past the board as _Show all_ opens the rest; `null` where nothing is. */
@@ -239,7 +366,7 @@ function CrewmateWork({
   const openReview = useOpenReview();
   const shown = all ? work : work.slice(0, WORK_SHOWN);
   return (
-    <div className={cn("flex flex-col", !first && "mt-5")} data-crewmate-work>
+    <div className="flex flex-col" data-crewmate-work>
       <h2 className="font-medium text-line text-muted-foreground">{CREWMATE_EMPTY_WORDS.work}</h2>
       {/* Each line's words on the heading's edge, a pressed line's hover past it. */}
       <ul className="-mx-1.5 mt-1 flex flex-col">

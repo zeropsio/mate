@@ -1197,12 +1197,18 @@ export function crewPortsAsk(host: string, ports: ReadonlyArray<number>): string
 export const crewMessagePlaceholder = (name: string): string => `Message ${name}…`;
 
 /**
- * A crewmate's empty conversation: its job, headed as the job view heads it,
- * and the work it finished — each piece by its title and what became of it,
- * as its chat's seam says it (`crewWentInOutcome`, `crewClosedOutcome`).
+ * A crewmate's empty conversation: its job under its name, written there in
+ * place — _Edit_, or _Write its job_ while it has none, its field asking what
+ * the job view's does — and the work it finished, each piece by its title and
+ * what became of it, as its chat's seam says it (`crewWentInOutcome`,
+ * `crewClosedOutcome`).
  */
 export const CREWMATE_EMPTY_WORDS = {
-  job: CREW_JOB_WORDS.job,
+  edit: "Edit",
+  editJob: "Edit its job",
+  writeJob: "Write its job",
+  jobField: CREW_JOB_WORDS.job,
+  jobPlaceholder: CREW_JOB_WORDS.jobLine,
   work: "Its work",
 } as const;
 

@@ -66,6 +66,17 @@ const jobParts = (job: string): { readonly job: string; readonly howItWorks: str
     : { job: job.slice(0, end), howItWorks: job.slice(end + 1) };
 };
 
+/** A job's first line and the rest as one file again: a job file ends its line, as the templates' do. */
+const jobOf = (line: string, howItWorks: string): string =>
+  line === "" && howItWorks === "" ? "" : `${line}\n${howItWorks}`;
+
+/**
+ * A job with its first line written in place (the crewmate's page): what it is told past that
+ * line stays as it was, and a line break pasted into the line reads as a space.
+ */
+export const crewJobWithLine = (job: string, line: string): string =>
+  jobOf(line.replace(/\s*[\r\n]+\s*/gu, " ").trim(), jobParts(job).howItWorks);
+
 export const crewmateDraftOf = (member: CrewMemberSpec): CrewmateDraft => ({
   displayName: member.displayName,
   handle: member.handle,
@@ -121,8 +132,7 @@ export function crewmateSpecOf(
     migrations: writes ? (before?.migrations ?? []) : [],
     ...(before?.context === undefined ? {} : { context: before.context }),
     ...(before?.rotateAfter === undefined ? {} : { rotateAfter: before.rotateAfter }),
-    // One file again, its first line the job: a job file ends its line, as the templates' do.
-    job: draft.job === "" && draft.howItWorks === "" ? "" : `${draft.job}\n${draft.howItWorks}`,
+    job: jobOf(draft.job, draft.howItWorks),
   };
 }
 

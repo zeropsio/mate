@@ -303,7 +303,7 @@ export function CrewChat({
           crewmate: { handle: seat.handle, profile },
           mateName: mate.name,
           onOpenThread: noop,
-          onChangeJob: noop,
+          onSaveJob: null,
         };
   const listRef = useRef<LegendListRef | null>(null);
   const line = seats.map((candidate): LineCrewmate => ({

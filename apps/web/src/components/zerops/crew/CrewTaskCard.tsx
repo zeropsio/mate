@@ -57,10 +57,10 @@ export interface CrewTimeline {
   readonly mateName: string;
   readonly onOpenThread: (threadId: ThreadId) => void;
   /**
-   * _Change its job_: the crewmate's job in the Crew tab, as its menu opens it;
+   * Saves its job's first line, written in place on its page: `null` once saved, else why not;
    * `null` for a viewer who may not change the crew.
    */
-  readonly onChangeJob: (() => void) | null;
+  readonly onSaveJob: ((line: string) => Promise<string | null>) | null;
   /**
    * Reads the crewmate's finished work past the engine's bounded board (`crew.taskPage`); absent
    * where the board holds all of it (V1), or the Mate does not serve the read.

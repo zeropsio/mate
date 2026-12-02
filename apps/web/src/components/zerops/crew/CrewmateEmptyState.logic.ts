@@ -1,7 +1,6 @@
 /**
  * What a crewmate's empty conversation says about the crewmate (PRD §4.5):
- * whose it is and what it does, under its name; its job's first line whole,
- * in the person's words; and the work it finished, so a conversation cleared
+ * whose it is and what it does, under its name; and the work it finished, so a conversation cleared
  * or started fresh never reads as if the crewmate had never done anything —
  * what went into the Mate's code and what closed with nothing to add, newest
  * first, each by its title and what became of it, as its chat's seam says it.
@@ -11,7 +10,6 @@
  */
 import {
   crewClosedOutcome,
-  crewJobLine,
   crewmateWhoseLine,
   crewWentInOutcome,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -38,8 +36,6 @@ export interface CrewmateWorkRow {
 interface CrewmateEmptyModel {
   /** "Fen's lead · plans and reviews the crew's work". */
   readonly whose: string;
-  /** Its job's first line, whole, in the person's words; empty while it has none. */
-  readonly job: string;
   /** Its finished work, newest first. */
   readonly work: ReadonlyArray<CrewmateWorkRow>;
   /** More of its finished work is past the engine's bounded board, not read yet. */
@@ -52,7 +48,7 @@ interface CrewmateEmptyModel {
  * may have more.
  */
 export function crewmateEmptyModel(
-  crewmate: Pick<Crewmate, "handle" | "kind" | "jobFirstLine" | "displayName">,
+  crewmate: Pick<Crewmate, "handle" | "kind">,
   tasks: ReadonlyArray<CrewTask>,
   mateName: string,
   older: ReadonlyArray<CrewTask> | null = null,
@@ -79,7 +75,6 @@ export function crewmateEmptyModel(
     }));
   return {
     whose: crewmateWhoseLine(crewmate.kind, mateName),
-    job: crewJobLine(crewmate.jobFirstLine, crewmate.displayName),
     work,
     more: older === null && finishedOnBoard >= CREW_BOARD_FINISHED_PER_CREWMATE,
   };

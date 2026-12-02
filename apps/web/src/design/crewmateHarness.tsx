@@ -7,19 +7,21 @@
  * One `?state=` per case, each a button in the menu's place: `lead` (the
  * default — the owner's view of Lead's empty conversation in Fen's crew),
  * `builder`, `reviewer`, `long` (a job whose first line runs past three
- * lines), `locked` (a viewer who may not change the crew: no _Change its job_,
- * and the lock notice where the composer would be), `work` (a crewmate that
+ * lines), `editing` (the reviewer's job open in its field), `jobless` (a
+ * crewmate with no job: _Write its job_), `locked` (a viewer who may not change
+ * the crew: its job as words only, and the lock notice where the composer
+ * would be), `work` (a crewmate that
  * finished work: what went in and what closed with nothing to add), `seams`
  * (a cleared conversation's seam on top), `previous` (a later conversation no
  * seam of its own opens: why it began, and the link to the one before),
  * `unread` (the crew not read yet) and `fen` — Fen's own empty conversation,
  * so the face's place can be measured across a switch between the two.
- * `?theme=dark` for the dark theme. _Change its job_ opens the crewmate's job
- * in the panel, as the conversation's does in the Crew tab.
+ * `?theme=dark` for the dark theme. A job saved in place stands as the crew's
+ * feed would say it, after a moment's save.
  *
  * The pane is the real `CrewmateEmptyState` (and the real `MateEmptyStateView`
  * for Fen), the line the real `ConversationStripView`, the panel the real
- * `CrewPanelBody` and `CrewmateJob` over fixture crew files, and the lock
+ * `CrewPanelBody`, and the lock
  * notice the real `ZeropsReadOnlyConversationFooter`; the composer is a
  * stand-in in the composer's own glass shell.
  * `window.__crewmateHarness.go(id)` moves to a state from a script, so a
@@ -45,7 +47,6 @@ import {
   ProviderInstanceId,
   ThreadId,
   TurnId,
-  type CrewFiles,
   type CrewSeam,
   type CrewSnapshot,
   type CrewStint,
@@ -53,7 +54,6 @@ import {
   type Crewmate,
 } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
-import { parseBrief, renderCrewHome, type CrewDefinition } from "@t3tools/shared/crewHome";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -62,24 +62,20 @@ import { ConversationStripView } from "~/components/chat/ConversationStrip";
 import type { LineCrewmate } from "~/components/chat/ConversationStrip.logic";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
-import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
 import { CrewmateEmptyState } from "~/components/zerops/crew/CrewmateEmptyState";
-import { CrewmateJob } from "~/components/zerops/crew/CrewmateJob";
-import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
+import { CrewPanelBody } from "~/components/zerops/crew/CrewPanel";
 import { CrewTimelineContext, type CrewTimeline } from "~/components/zerops/crew/CrewTaskCard";
 import { crewCardOrigin } from "~/components/zerops/crew/CrewTaskCard.logic";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
-import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import "../index.css";
 import { harnessFramed } from "./harnessPage";
 
 const params = new URLSearchParams(location.search);
 const pooled = params.get("pool") === "1";
-const pools = pooled ? ["tinypool"] : [];
 const writerPlace = pooled ? { pool: "tinypool" } : { host: "appdev" };
 /** The left menu's width: the owner's 435 by default, `?menu=` for another. */
 const MENU = Number(params.get("menu") ?? 435);
@@ -334,51 +330,6 @@ const CREW: CrewRead = {
   current: true,
 };
 
-/** The crew home the job view reads, as the crew's start wrote it. */
-const DEFINITION: CrewDefinition = (() => {
-  const { title, text } = crewGoalMarkdown(GOAL);
-  return {
-    crew: "crew",
-    name: "Crew",
-    brief: parseBrief(title, text),
-    members: SEATS.map((seat) => ({
-      handle: seat.handle,
-      displayName: seat.displayName,
-      kind: seat.kind,
-      readOnly: seat.kind !== "writer",
-      tint: seat.tint,
-      ...(seat.kind === "writer"
-        ? { ...writerPlace, setup: "npm ci", check: "npm test", run: "npm run dev" }
-        : {}),
-      restartAfterMerge: false,
-      afterLandRestart: false,
-      login: "claudeAgent",
-      env: {},
-      migrations: [],
-      job: `${seat.job}\n`,
-    })),
-  };
-})();
-
-const FILES: UseCrewCommand = {
-  files: {
-    state: "known",
-    value: { files: renderCrewHome(DEFINITION) },
-    asOf: { ordinal: 1, atMs: 0 },
-    coverage: "complete",
-    freshness: { kind: "settled" },
-  },
-  send: async () => ({ _tag: "done" }),
-  readFiles: async (): Promise<CrewFiles> => ({ files: renderCrewHome(DEFINITION) }),
-  writeFiles: async () => true,
-  pending: false,
-  isPending: () => false,
-  error: null,
-  errorAt: () => null,
-  lastFailure: () => null,
-  clearError: () => undefined,
-};
-
 /* ------------------------------------------------------------ the states */
 
 interface HarnessState {
@@ -388,8 +339,12 @@ interface HarnessState {
   readonly seat: Seat | null;
   /** Its conversations, when it has had more than the one on screen. */
   readonly stints: ReadonlyArray<CrewStint> | null;
-  /** The viewer may change the crew: _Change its job_ is offered and the composer is theirs. */
+  /** The viewer may change the crew: its job is written in place and the composer is theirs. */
   readonly mayChange: boolean;
+  /** Its job's first line as the crew's feed says it, where it differs from its seat's. */
+  readonly job: string | null;
+  /** Its job opens in its field, as _Edit_ opens it. */
+  readonly editing: boolean;
   /** The crew's feed has answered: the crewmate is known. */
   readonly read: boolean;
   readonly seams: ReadonlyArray<{
@@ -403,13 +358,17 @@ const state = (
   id: string,
   label: string,
   seat: Seat | null,
-  fields: Partial<Pick<HarnessState, "mayChange" | "read" | "seams" | "stints">> = {},
+  fields: Partial<
+    Pick<HarnessState, "mayChange" | "job" | "editing" | "read" | "seams" | "stints">
+  > = {},
 ): HarnessState => ({
   id,
   label,
   seat,
   stints: fields.stints ?? null,
   mayChange: fields.mayChange ?? true,
+  job: fields.job ?? null,
+  editing: fields.editing ?? false,
   read: fields.read ?? true,
   seams: fields.seams ?? [],
 });
@@ -419,6 +378,8 @@ const STATES: ReadonlyArray<HarnessState> = [
   state("builder", "A builder · Server and world", SERVER),
   state("reviewer", "A reviewer · Referee", REFEREE),
   state("long", "A long first line · Game systems", SYSTEMS),
+  state("editing", "Its job open in its field · Referee", REFEREE, { editing: true }),
+  state("jobless", "No job yet · Referee", REFEREE, { job: "" }),
   state("locked", "May not change the crew · Lead", LEAD, { mayChange: false }),
   state("work", "Its finished work · Clients and creation", CLIENTS),
   state("seams", "A seam on top · Server and world", SERVER, {
@@ -535,21 +496,40 @@ function ComposerSlot({ current }: { readonly current: HarnessState }) {
   );
 }
 
-function Pane({
-  current,
-  onChangeJob,
-}: {
-  readonly current: HarnessState;
-  readonly onChangeJob: (handle: string) => void;
-}) {
+/** How long a save takes here, so its pending press shows. */
+const SAVE_MS = 600;
+
+function Pane({ current }: { readonly current: HarnessState }) {
   const seat = current.seat;
+  // Its job's first line as the crew's feed would say it after a save.
+  const [written, setWritten] = useState(current.job);
   const read =
     seat === null || !current.read
       ? null
       : (SNAPSHOT.crewmates.find((mate) => mate.handle === seat.handle) ?? null);
   const profile =
-    read === null || current.stints === null ? read : { ...read, stints: current.stints };
-  const change = current.mayChange && seat !== null ? () => onChangeJob(seat.handle) : null;
+    read === null
+      ? null
+      : {
+          ...read,
+          ...(current.stints === null ? {} : { stints: current.stints }),
+          ...(written === null ? {} : { jobFirstLine: written }),
+        };
+  const saveJob =
+    current.mayChange && seat !== null
+      ? (line: string) =>
+          new Promise<null>((resolve) =>
+            setTimeout(() => {
+              setWritten(line);
+              resolve(null);
+            }, SAVE_MS),
+          )
+      : null;
+  // The field open as _Edit_ opens it.
+  useEffect(() => {
+    if (!current.editing) return;
+    document.querySelector<HTMLButtonElement>("[data-crewmate-job] button")?.click();
+  }, [current.editing]);
   // As ChatView: why this conversation began, where no seam of its own says so.
   const timeline: CrewTimeline | null =
     seat === null
@@ -565,7 +545,7 @@ function Pane({
           crewmate: { handle: seat.handle, profile },
           mateName: FEN.name,
           onOpenThread: noop,
-          onChangeJob: change,
+          onSaveJob: saveJob,
         };
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -606,13 +586,7 @@ const OPEN_CREW = crewAccess({
   reading: false,
 });
 
-function Panel({
-  job,
-  onCloseJob,
-}: {
-  readonly job: string | null;
-  readonly onCloseJob: () => void;
-}) {
+function Panel() {
   return (
     <RightPanelTabs
       activeSurfaceId="crew"
@@ -644,40 +618,17 @@ function Panel({
       terminalLabelsById={new Map()}
       widthStorageKey="mate:design-crewmate:panel-width"
     >
-      {job === null ? (
-        <CrewPanelBody
-          access={OPEN_CREW}
-          askLock={null}
-          crew={CREW}
-          environmentId={ENVIRONMENT}
-          mate={FEN}
-          onAskMate={async () => null}
-          onSignIn={noop}
-          proposeWith={{ kind: "unavailable", words: "" }}
-          treeCwd={null}
-        />
-      ) : (
-        // What _Change its job_ opens, as the conversation's press does in the Crew tab.
-        <CrewPanelFrame status="applied">
-          <div className="flex flex-1 flex-col">
-            <CrewmateJob
-              applied={new Set(SEATS.map((seat) => seat.handle))}
-              crewApplied
-              commands={FILES}
-              crewPort={null}
-              devHosts={SNAPSHOT.devHosts}
-              pools={pools}
-              key={job}
-              mateName={FEN.name}
-              mateTint={FEN.tint}
-              onClose={onCloseJob}
-              onRemove={noop}
-              providers={undefined}
-              target={{ handle: job, lead: false }}
-            />
-          </div>
-        </CrewPanelFrame>
-      )}
+      <CrewPanelBody
+        access={OPEN_CREW}
+        askLock={null}
+        crew={CREW}
+        environmentId={ENVIRONMENT}
+        mate={FEN}
+        onAskMate={async () => null}
+        onSignIn={noop}
+        proposeWith={{ kind: "unavailable", words: "" }}
+        treeCwd={null}
+      />
     </RightPanelTabs>
   );
 }
@@ -688,7 +639,6 @@ function Harness() {
   const [currentId, setCurrentId] = useState(
     () => STATES.find((each) => each.id === params.get("state"))?.id ?? "lead",
   );
-  const [job, setJob] = useState<string | null>(null);
   useEffect(() => {
     (window as unknown as { __crewmateHarness: unknown }).__crewmateHarness = {
       go: (id: string) => setCurrentId(id),
@@ -710,10 +660,7 @@ function Harness() {
               aria-current={each.id === current.id ? "true" : undefined}
               data-harness-state={each.id}
               key={each.id}
-              onClick={() => {
-                setCurrentId(each.id);
-                setJob(null);
-              }}
+              onClick={() => setCurrentId(each.id)}
               size="sm"
               variant={each.id === current.id ? "secondary" : "ghost"}
             >
@@ -730,9 +677,9 @@ function Harness() {
         >
           <LineHeader current={current.seat} />
         </WorkspacePageHeader>
-        <Pane current={current} onChangeJob={setJob} />
+        <Pane current={current} key={current.id} />
       </main>
-      {PANEL ? <Panel job={job} onCloseJob={() => setJob(null)} /> : null}
+      {PANEL ? <Panel /> : null}
     </div>
   );
 }
