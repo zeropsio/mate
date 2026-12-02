@@ -216,6 +216,21 @@ it("ZV409: The Mate menu counts every draft and change HQ asks the reader to rev
   expect(mateLineWords(line!)).toBe("1 draft and 1 change wait for you");
 });
 
+// witness: packages/client-runtime/src/zerops/mateLine.ts | const standing = line !== undefined && "dotStanding" in line ? line.dotStanding : line; → const standing = line;
+it("ZV+1: A failure on the Mate card keeps the attention mark of a ready draft", () => {
+  const { ruleStoppedWithReady } = overviewStandingLiterals;
+  for (const [changes, key] of [
+    [ruleStoppedWithReady, "rule-stopped"],
+    [[standing.ready, standing.notMergedAuthor], "not-merged"],
+    [[standing.ready, standing.rebuildFailedAuthor], "rebuild-failed"],
+  ] as const) {
+    const line = mostUrgentStanding(changes);
+    expect(line?.key).toBe(key);
+    expect(mateDot(line, false)).toBe("attention");
+  }
+  expect(mateDot(mostUrgentStanding([standing.ruleStopped]), false)).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/zerops/mateLine.ts | return unseen ? "unread" : undefined; → return unseen && standing === undefined ? "unread" : undefined;
 it("ZV321: Accepting, merging and waiting give blue for an unseen reply and otherwise no dot", () => {
   const heron = menuStandingLiterals.rows.find((mate) => mate.projectId === "heron")!;

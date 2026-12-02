@@ -1,7 +1,10 @@
 import { HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
-import { sitesDraftLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import {
+  overviewStandingLiterals,
+  sitesDraftLiterals,
+} from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
@@ -691,6 +694,18 @@ export const projectPageFixtures = {
     remote: { ...mirroredRepo.remote, invalidSince: createdAt },
   }),
   "mates-two": page("tea", "Tea", { mates: roster.slice(0, 2) }),
+  "mate-ready-and-rule-stopped": page("tea", "Tea", {
+    detail: [
+      {
+        kind: "changes",
+        value: overviewStandingLiterals.ruleStoppedWithReady.map((change) => ({
+          ...change,
+          appId: "tea",
+          mateProjectId: "tea-wren",
+        })),
+      },
+    ],
+  }),
   "mates-three": page("tea", "Tea", { mates: roster.slice(0, 3) }),
   "mates-seven": page("tea", "Tea", { mates: roster.slice(0, 7) }),
   "mates-twelve": page("tea", "Tea", { mates: roster }),

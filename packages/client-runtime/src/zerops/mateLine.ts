@@ -121,8 +121,9 @@ export function mostUrgentStanding(
 
 const needsADot = new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]);
 
-/** The selected standing has the first claim on the dot, then an unseen reply. */
-export function mateDot(standing: MateLineStanding | undefined, unseen: boolean) {
+/** A failure line keeps the dot of the standing it speaks ahead of. */
+export function mateDot(line: MateLineStanding | undefined, unseen: boolean) {
+  const standing = line !== undefined && "dotStanding" in line ? line.dotStanding : line;
   if (standing?.key === "failed") return "failed";
   if (standing?.asks === true && needsADot.has(standing.key)) return "attention";
   return unseen ? "unread" : undefined;

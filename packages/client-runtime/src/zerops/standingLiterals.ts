@@ -1223,6 +1223,7 @@ export const overviewStandingLiterals = {
     { ...spacing, ...standingLiterals.mergeableOtherMerger },
   ],
   stuck: [layout],
+  ruleStoppedWithReady: [footer, { ...draftWhileWorking, ...standingLiterals.ruleStopped }],
   empty: settled,
   legend: [spacing, colours, layout, draftWhileWorking],
   drafts: [colours, footer, { ...draftWhileWorking, ...standingLiterals.ready }],

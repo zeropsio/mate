@@ -37,6 +37,11 @@ export default {
     { id: "code-diverged", label: "The repository's main branches diverged", shows: "environment" },
     { id: "code-stopped", label: "The remote refused its token", shows: "environment" },
     { id: "mates-two", label: "Two Mates", shows: "environment" },
+    {
+      id: "mate-ready-and-rule-stopped",
+      label: "A Mate with a stopped rule and another draft ready",
+      shows: "environment",
+    },
     { id: "mates-three", label: "Three Mates", shows: "environment" },
     { id: "mates-seven", label: "Seven Mates", shows: "environment" },
     { id: "mates-twelve", label: "Twelve Mates", shows: "environment" },
