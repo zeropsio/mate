@@ -1,6 +1,13 @@
 import { expect, it } from "vite-plus/test";
 
-import { crewAskPlace, crewAskStanding, crewAskState } from "./crewAsk.logic";
+import {
+  crewAskPlace,
+  crewAskStanding,
+  crewAskState,
+  crewDraftLine,
+  parseCrewAsk,
+} from "./crewAsk.logic";
+import { crewCardStart, crewPressFailedWords } from "./crewCard.logic";
 
 const stateOf = (
   mate: { readonly status: "off" | "none" | "applied" | null; readonly ask: string | undefined },
@@ -35,5 +42,100 @@ it("AK3: A crew card's builder works on the place the card named only where the 
     { kind: "on", place: "appdev" },
     { kind: "none" },
     null,
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewAsk.logic.ts |     if (only === undefined) return null; →     return null;
+it("AK16: A crew card that names no Draft says its crew builds on main whenever the Mate has an open Draft, by that Draft's title or by how many there are, and says nothing where it has none; breaks: a crew starts from main while the Mate's work lives on a Draft and nobody sees it", () => {
+  const draft = (number: number, title: string) => ({ repo: "app", number, title });
+  expect(
+    [
+      crewDraftLine(undefined, [draft(11, "Checkout setup")]),
+      crewDraftLine(undefined, [draft(11, "Checkout setup"), draft(12, "Login")]),
+      crewDraftLine(undefined, []),
+      crewDraftLine(undefined, null),
+    ].map((line) => line?.words ?? null),
+  ).toEqual([
+    "Builds on main, not on Draft · Checkout setup",
+    "Builds on main, not on your 2 open Drafts",
+    null,
+    null,
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewCard.logic.ts |   return { kind: "ready", definition, apply: { ...apply, from } }; →   return { kind: "ready", definition, apply };
+it("AK17: A crew card's Start saves the crew it proposed with its goal and starts it from the card's conversation, a crew with a lead on its first run with no spend limit, eight hours and the person's review in the card's Draft; a builder the card placed nowhere among several places waits for Edit; breaks: the card's conversation goes on while the crew is still starting, or a builder starts on a place nobody chose", () => {
+  const ask = parseCrewAsk(
+    JSON.stringify({
+      title: "Set up a crew to catalogue every component",
+      goal: "Catalogue every component.",
+      draft: { number: 11 },
+      crew: [
+        { name: "Lead", role: "lead", part: "Plans the catalogue." },
+        { name: "Wren", role: "builder", part: "Builds the catalogue page." },
+      ],
+    }),
+  )!;
+  const seats = ask.crew.map((crewmate) => ({
+    name: crewmate.name,
+    kind: crewmate.kind,
+    part: crewmate.part,
+    login: undefined,
+    model: undefined,
+    effort: undefined,
+    place: undefined,
+  }));
+  const startOn = (places: { readonly devHosts: ReadonlyArray<string>; pools: string[] }) =>
+    crewCardStart({
+      ask,
+      seats,
+      places,
+      mateTint: undefined,
+      conversationId: "mate-thread",
+      capabilities: { crewCardAsk: true, crewSetupRun: true },
+    });
+  const one = startOn({ devHosts: [], pools: ["shoppool"] });
+  expect(
+    one.kind === "ready"
+      ? [
+          one.definition.brief.text.includes("Catalogue every component."),
+          one.definition.members.find((member) => member.kind === "writer")?.pool,
+          one.apply,
+        ]
+      : one,
+  ).toEqual([
+    true,
+    "shoppool",
+    {
+      _tag: "apply",
+      from: { conversationId: "mate-thread" },
+      start: {
+        ask: ask.key,
+        from: { conversationId: "mate-thread" },
+        draft: { number: 11 },
+        options: {
+          budgetUsd: "unlimited",
+          timeLimitHours: 8,
+          stopAtUsagePercent: 80,
+          landing: "person",
+          devGrant: false,
+          leadMayStart: true,
+        },
+      },
+    },
+  ]);
+  expect(startOn({ devHosts: ["appdev"], pools: ["shoppool"] }).kind).toBe("edit");
+});
+
+// witness: apps/web/src/components/ask/crewCard.logic.ts |   if (failure === null) return CREW_CARD_WORDS.cut; →   if (failure === null) return "";
+it("AK18: A crew press that did not take says why beside it: the crew's refusal in its words, the source's words for any other failure, and for a press the Mate never answered, that it restarted or went away and to press again; breaks: a restart cuts Start and the dialog stays open with Start enabled and nothing said", () => {
+  expect([
+    crewPressFailedWords(null),
+    crewPressFailedWords({ reason: "copy-refused", detail: "The pool is full." }),
+    crewPressFailedWords({ reason: null, detail: "Not allowed." }),
+  ]).toEqual([
+    "The Mate restarted or went away before it answered. Check the crew's line, then press again.",
+    "The pool is full.",
+    "Not allowed.",
   ]);
 });

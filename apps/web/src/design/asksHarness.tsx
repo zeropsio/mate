@@ -41,7 +41,8 @@ import {
   AskSteps,
 } from "~/components/ask/AskCard";
 import { AskRevealed } from "~/components/ask/AskSecret";
-import { CrewAskCardView } from "~/components/ask/CrewAsk";
+import { CrewAskCardView, type CrewAskStarted } from "~/components/ask/CrewAsk";
+import type { CrewCardRow } from "~/components/ask/crewCard.logic";
 import { CrewRunAskCardView } from "~/components/ask/CrewRunAsk";
 import { parseCrewRunAsk } from "~/components/ask/crewRunAsk.logic";
 import {
@@ -1243,6 +1244,10 @@ const CREW_ASK = parseCrewAsk(
 
 type CrewAskState =
   | "ready"
+  | "main"
+  | "pressing"
+  | "starting"
+  | "working"
   | "several"
   | "signIn"
   | "applied"
@@ -1252,6 +1257,10 @@ type CrewAskState =
   | "off";
 const CREW_ASK_STATES: ReadonlyArray<readonly [CrewAskState, string]> = [
   ["ready", "Waiting"],
+  ["main", "Builds on main"],
+  ["pressing", "Start pressed"],
+  ["starting", "Copies coming, one failed"],
+  ["working", "At work"],
   ["several", "Several dev services"],
   ["signIn", "Not signed in to Codex"],
   ["applied", "Crew set up"],
@@ -1261,9 +1270,51 @@ const CREW_ASK_STATES: ReadonlyArray<readonly [CrewAskState, string]> = [
   ["off", "Crews off"],
 ];
 
+/** The card's crew once Start was pressed: each crewmate's copy coming, one refused. */
+const STARTED_CREW: CrewAskStarted["crewmates"] = [
+  { handle: "lead", displayName: "Lead", tint: "violet", kind: "lead" },
+  { handle: "sol", displayName: "Sol", tint: "coral", kind: "writer" },
+  { handle: "ivo", displayName: "Ivo", tint: "olive", kind: "writer" },
+  { handle: "vera", displayName: "Vera", tint: "rose", kind: "reader" },
+];
+const row = (
+  words: string,
+  tone: CrewCardRow["tone"],
+  extra: Partial<CrewCardRow> = {},
+): CrewCardRow => ({ words, tone, readying: false, retry: false, ...extra });
+const CREW_STARTING: CrewAskStarted = {
+  crewmates: STARTED_CREW,
+  rows: new Map([
+    ["lead", row("Planning", "working")],
+    ["sol", row("Getting its copy ready…", "working", { readying: true })],
+    [
+      "ivo",
+      row(`Its copy of ${MATE}'s code failed: The pool has no free container.`, "failed", {
+        retry: true,
+      }),
+    ],
+    ["vera", row("Reviews each finished part against the goal.", "quiet")],
+  ]),
+  run: null,
+};
+const CREW_WORKING: CrewAskStarted = {
+  crewmates: STARTED_CREW,
+  rows: new Map([
+    ["lead", row("Plans the checkout and reviews each part.", "quiet")],
+    ["sol", row("Building “Payment API”", "working")],
+    ["ivo", row("Asks: Should the receipt go out by e-mail too?", "waiting")],
+    ["vera", row("Reviews each finished part against the goal.", "quiet")],
+  ]),
+  run: { tone: "working", words: "Sol is building · 1 of 3" },
+};
+
 /** Each state's crew as the card reads it: the Mate's own, HQ's last word, or nobody's yet. */
 const CREW_ASK_STANDING: Readonly<Record<CrewAskState, CrewAskStanding>> = {
   ready: { status: "none", from: "mate", ours: false },
+  main: { status: "none", from: "mate", ours: false },
+  pressing: { status: "none", from: "mate", ours: false },
+  starting: { status: "applied", from: "mate", ours: true },
+  working: { status: "applied", from: "mate", ours: true },
   several: { status: "none", from: "mate", ours: false },
   signIn: { status: "none", from: "mate", ours: false },
   applied: { status: "applied", from: "mate", ours: true },
@@ -1275,7 +1326,9 @@ const CREW_ASK_STANDING: Readonly<Record<CrewAskState, CrewAskStanding>> = {
 
 /** The crew card: drawn in the conversation only, so one density. */
 function CrewSetUp({ density }: { readonly density: AskDensity }) {
-  const [state, setState] = useState<CrewAskState>("ready");
+  const [state, setState] = useState<CrewAskState>(
+    () => CREW_ASK_STATES.find(([id]) => id === params.get("crew"))?.[0] ?? "ready",
+  );
   if (density === "compact") return null;
   return (
     <Specimen
@@ -1283,24 +1336,36 @@ function CrewSetUp({ density }: { readonly density: AskDensity }) {
       density={density}
       name="Set up a crew"
     >
-      <CrewAskCardView
-        ask={CREW_ASK}
-        mate={{ name: MATE, tint: "sky" }}
-        onOpenCrew={() => undefined}
-        onSetUp={() => undefined}
-        onSignIn={() => undefined}
-        availability={state === "signIn" ? CODEX_SIGNED_OUT : undefined}
-        draft={null}
-        providers={[CLAUDE_LOGIN, CODEX_LOGIN]}
-        places={
-          state === "unread"
-            ? null
-            : state === "several"
-              ? { devHosts: ["apidev", "webdev"], pools: [] }
-              : { devHosts: ["appdev"], pools: [] }
-        }
-        standing={CREW_ASK_STANDING[state]}
-      />
+      {/* As the conversation holds it: inside an answer's words, at most 34rem (`CrewAskFence`). */}
+      <div className="max-w-[34rem]">
+        <CrewAskCardView
+          ask={CREW_ASK}
+          mate={{ name: MATE, tint: "sky" }}
+          onOpenCrew={() => undefined}
+          onEdit={() => undefined}
+          onRetry={() => undefined}
+          onStart={() => undefined}
+          onSignIn={() => undefined}
+          pressing={state === "pressing"}
+          refused={null}
+          started={state === "starting" ? CREW_STARTING : state === "working" ? CREW_WORKING : null}
+          availability={state === "signIn" ? CODEX_SIGNED_OUT : undefined}
+          draft={
+            state === "main"
+              ? crewDraftLine(undefined, [{ repo: "app", number: 11, title: "Checkout setup" }])
+              : null
+          }
+          providers={[CLAUDE_LOGIN, CODEX_LOGIN]}
+          places={
+            state === "unread"
+              ? null
+              : state === "several"
+                ? { devHosts: ["apidev", "webdev"], pools: [] }
+                : { devHosts: ["appdev"], pools: [] }
+          }
+          standing={CREW_ASK_STANDING[state]}
+        />
+      </div>
     </Specimen>
   );
 }

@@ -77,7 +77,10 @@ const decodeDraftKey = Schema.decodeUnknownOption(CrewRunDraftKey);
 export const crewAskDraftOf = (value: unknown): CrewRunDraftKey | undefined | null =>
   value === undefined ? undefined : Option.getOrNull(decodeDraftKey(value));
 
-/** Where a run's work goes, as its card and its header say it: HQ's title now, the number unread. */
+/**
+ * Where a run's work goes, as its card and its header say it: HQ's title now, the number unread;
+ * with no Draft named, that it builds on main while the Mate has open Drafts.
+ */
 export interface CrewDraftLine {
   readonly words: string;
   /** HQ lists the Mate's open Drafts and this is none of them: nothing starts in it. */
@@ -89,7 +92,18 @@ export function crewDraftLine(
   /** The Mate's open Drafts; `null` while HQ has not said them. */
   open: ReadonlyArray<MateOpenDraft> | null,
 ): CrewDraftLine | null {
-  if (draft === undefined) return null;
+  if (draft === undefined) {
+    // Work with none starts from main: said whenever the Mate has a Draft its work may live on.
+    const [only, ...more] = open ?? [];
+    if (only === undefined) return null;
+    return {
+      words:
+        more.length === 0
+          ? `Builds on main, not on Draft · ${only.title}`
+          : `Builds on main, not on your ${more.length + 1} open Drafts`,
+      closed: false,
+    };
+  }
   const found = open?.find(
     (change) =>
       change.number === draft.number && (draft.repo === undefined || change.repo === draft.repo),

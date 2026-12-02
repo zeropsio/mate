@@ -22,7 +22,7 @@ export interface CrewRunLineState {
 }
 
 /** The Mate's crew as the line reads it: who is on it, its tasks, its hosts, what waits on you. */
-export type CrewRunLineCrew = Pick<CrewSnapshot, "board" | "hosts" | "attention"> & {
+export type CrewRunLineCrew = Pick<CrewSnapshot, "board" | "hosts" | "attention" | "starting"> & {
   readonly crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "displayName" | "kind">>;
 };
 
@@ -84,6 +84,8 @@ const tasksWord = (count: number): string => (count === 1 ? "1 task" : `${count}
  * it ended and what of it landed.
  */
 export type CrewRunStanding =
+  /** Start was pressed and recorded: the run waits for `waiting` builders' copies to hold its Draft. */
+  | { readonly kind: "starting"; readonly waiting: number }
   | { readonly kind: "start"; readonly titles: ReadonlyArray<string> }
   | { readonly kind: "asks"; readonly who: string; readonly question: string }
   | {
@@ -105,6 +107,9 @@ export type CrewRunStanding =
 
 export function crewRunStanding(input: Omit<CrewRunLineInput, "mateName">): CrewRunStanding | null {
   const { run, crew, key } = input;
+  if (crew.starting !== undefined && crew.starting.ask === key) {
+    return { kind: "starting", waiting: crew.starting.waiting };
+  }
   if (run === null || run.ask !== key) return null;
   const startedAt = Date.parse(run.startedAt);
   // The run's own tasks: those made since it started, in their numbers' order.
@@ -160,7 +165,15 @@ export function crewRunStanding(input: Omit<CrewRunLineInput, "mateName">): Crew
 /** The line's words and tone for where its run stands ("Theo is building · 2 of 3"). */
 export function crewRunLineState(input: CrewRunLineInput): CrewRunLineState | null {
   const standing = crewRunStanding(input);
-  if (standing === null || input.run === null) return null;
+  if (standing === null) return null;
+  if (standing.kind === "starting") {
+    const copies = standing.waiting === 1 ? "1 copy" : `${standing.waiting} copies`;
+    return {
+      tone: "working",
+      words: standing.waiting === 0 ? "Starting" : `Bringing ${copies} to the Draft`,
+    };
+  }
+  if (input.run === null) return null;
   switch (standing.kind) {
     case "ended": {
       const how = standing.stopped ? "Stopped" : "Finished";

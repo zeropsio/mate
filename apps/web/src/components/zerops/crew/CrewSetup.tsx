@@ -83,6 +83,7 @@ import type { CrewFailureCause, UseCrewCommand } from "../../../zerops/crew/useC
 import { useCrewHome } from "../../../zerops/crew/useCrewHome";
 import { useCrewProposal } from "../../../zerops/crew/useCrewProposal";
 import { crewDraftLine } from "../../ask/crewAsk.logic";
+import { CREW_CARD_WORDS } from "../../ask/crewCard.logic";
 import { Button } from "../../ui/button";
 import { Failure, FailureDetails } from "../../ui/failure";
 import { Row } from "../../ui/row";
@@ -298,6 +299,8 @@ export function CrewSetup(props: CrewSetupProps) {
       if (firstRun === null) return;
       apply = crewSetupApply(source, firstRun);
     }
+    // The card's conversation waits while the crew starts, so the Mate sees the crew as it stands.
+    if (origin !== undefined) apply = { ...apply, from: origin.from };
     setStartFailure(null);
     const declared = withBuildersPlaced(definition, hostsOf);
     const next = draft.goal === null ? declared : withGoal(declared);
@@ -597,7 +600,13 @@ export function CrewSetup(props: CrewSetupProps) {
         <span className="flex items-center gap-1.5">
           <CrewPress
             disabled={startPress.disabled || (runOnApply && firstRun === null)}
-            label={runOnApply ? CREW_SETUP_WORDS.start : CREW_SET_UP_WORD}
+            label={
+              commands.isPending("apply")
+                ? CREW_CARD_WORDS.starting
+                : runOnApply
+                  ? CREW_SETUP_WORDS.start
+                  : CREW_SET_UP_WORD
+            }
             onPress={() => void start()}
             size="md"
           />

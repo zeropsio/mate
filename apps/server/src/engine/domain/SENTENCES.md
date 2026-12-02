@@ -1,4 +1,4 @@
-next: ED176
+next: ED177
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
@@ -161,4 +161,4 @@ next: ED176
 - ED173 — An opening answer that confirms its task needs no separate task link. An older opening answer can still name the change for the separate link.
 - ED174 — The Mate supplies the taken task UUID as `ZCP_TAKEN_TASK_ID` in the provider session's launch environment before sending its brief.
 - ED175 — A follow-up carries the task taken last before it only when HQ still holds that task on this Mate. A follow-up after the task ends can open a change as ordinary work.
-- ED+1 — A message to a Mate whose crew is starting waits in its queue, drawn as waiting, and runs once the crew's start settled; breaks: the Mate's turn plans against a crew whose copies are not there yet
+- ED176 — A message to a Mate whose crew is starting waits in its queue, drawn as waiting, and runs once the crew's start settled; breaks: the Mate's turn plans against a crew whose copies are not there yet

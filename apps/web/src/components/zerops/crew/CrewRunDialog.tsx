@@ -47,6 +47,7 @@ import { Toggle } from "~/components/ui/toggle";
 import { useServerConfigs } from "~/state/entities";
 import { type UseCrewCommand, useCrewCommand } from "~/zerops/crew/useCrewCommand";
 
+import { crewPressFailedWords } from "../../ask/crewCard.logic";
 import { CrewPress } from "./CrewParts";
 import {
   crewLandingOptions,
@@ -116,14 +117,19 @@ export function CrewRunDialog({
   );
   const run = snapshot?.run ?? null;
   const resuming = ask?.mode === "resume" && run?.state === "paused" ? run : null;
+  // Why the last press did not take, kept until the next press: a refusal in the crew's words, or
+  // a press the Mate never answered (it restarted, or the connection went) — never dropped silently.
+  const [dropped, setDropped] = useState<string | null>(null);
+  const failedWords = () => crewPressFailedWords(commands.lastFailure());
   const submit = (command: CrewCommand) => {
     const card = command._tag === "start" ? ask?.card : undefined;
     const sent: CrewCommand =
       command._tag === "start" && card !== undefined ? crewStartFromCard(command, card) : command;
+    setDropped(null);
     void (async () => {
-      if (card !== undefined && !(await card.before(commands))) return;
+      if (card !== undefined && !(await card.before(commands))) return setDropped(failedWords());
       const result = await commands.send(sent);
-      if (result === null) return;
+      if (result === null) return setDropped(failedWords());
       const after = ask?.after ?? null;
       onClose();
       onDone(after);
@@ -141,7 +147,7 @@ export function CrewRunDialog({
           <CrewStartBody
             canAct={current && !commands.pending}
             current={current}
-            error={commands.error}
+            error={dropped ?? commands.error}
             hasLead={hasLead}
             initial={crewRunDraft(run, hasLead)}
             mateName={mateName}
@@ -153,7 +159,7 @@ export function CrewRunDialog({
         ) : (
           <CrewResumeBody
             canAct={current && !commands.pending}
-            error={commands.error}
+            error={dropped ?? commands.error}
             onCancel={onClose}
             onResume={submit}
             run={resuming}

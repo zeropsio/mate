@@ -115,12 +115,16 @@ it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ
     return said === null ? null : [said.closed, said.words.includes("First page")];
   };
   expect([
-    line(undefined, open),
     line({ number: 3 }, open),
     line({ number: 3, repo: "api" }, open),
     line({ number: 3 }, []),
     line({ number: 3 }, null),
-  ]).toEqual([null, [false, true], [true, false], [true, false], [false, false]]);
+  ]).toEqual([
+    [false, true],
+    [true, false],
+    [true, false],
+    [false, false],
+  ]);
   expect(
     crewStartState({
       goal: "Add a map.",

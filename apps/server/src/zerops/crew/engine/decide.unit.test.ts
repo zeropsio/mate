@@ -1705,7 +1705,7 @@ const copyOf = (w: CrewWorld, handle: string) => {
 };
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts |       if (member.host === null) acquireCopy(b, member); →       if (member.host === null) createLane(b, member);
-it("CD+1: Start the crew answers before any builder's copy exists: a pool builder stands on the crew with its copy coming, its lease is asked for after the press and its copy cut on the lease it got, and a lease refused says why on its row until Rebuild copy asks again; breaks: Start waits minutes on every builder's lease and the panel shows a grey button with nothing moving", () => {
+it("CD110: Start the crew answers before any builder's copy exists: a pool builder stands on the crew with its copy coming, its lease is asked for after the press and its copy cut on the lease it got, and a lease refused says why on its row until Rebuild copy asks again; breaks: Start waits minutes on every builder's lease and the panel shows a grey button with nothing moving", () => {
   const w = new CrewWorld();
   expect(
     w.press({ _tag: "apply" }, PERSON, home(comingWriter("backend"), comingWriter("frontend")))
@@ -1744,7 +1744,7 @@ it("CD+1: Start the crew answers before any builder's copy exists: a pool builde
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |   startTree(b, waiting, member.host, member); →
-it("CD+2: A first run in a Draft waits for its pool builders' copies, brings each copy's tree to the Draft before the copy is cut, and begins once every tree is there; breaks: builders whose copies came after Start work on main, not on the Draft the card named", () => {
+it("CD111: A first run in a Draft waits for its pool builders' copies, brings each copy's tree to the Draft before the copy is cut, and begins once every tree is there; breaks: builders whose copies came after Start work on main, not on the Draft the card named", () => {
   const w = new CrewWorld();
   w.tell(
     {
@@ -1778,7 +1778,7 @@ it("CD+2: A first run in a Draft waits for its pool builders' copies, brings eac
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (to === null || crewStarting(b.state)) return; →   if (to === null) return;
-it("CD+3: The conversation a crew was started from waits while the crew starts: its queue is held at Start and goes on once every copy is ready or failed, never while one is still coming; breaks: a message sent during the start runs the Mate's turn against a half-made crew", () => {
+it("CD112: The conversation a crew was started from waits while the crew starts: its queue is held at Start and goes on once every copy is ready or failed, never while one is still coming; breaks: a message sent during the start runs the Mate's turn against a half-made crew", () => {
   const w = new CrewWorld();
   w.press(
     { _tag: "apply", from: { conversationId: "mate-thread" } },
@@ -1806,7 +1806,7 @@ it("CD+3: The conversation a crew was started from waits while the crew starts: 
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts |     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }), →
-it("CD+4: A run Start recorded in a Draft stands at once on the crew, named by its card, with how many builders' copies are still on their way to the Draft, and is gone once the run begins; breaks: Start hangs until every copy is there, or the card offers Start again while the run gets its copies", () => {
+it("CD113: A run Start recorded in a Draft stands at once on the crew, named by its card, with how many builders' copies are still on their way to the Draft, and is gone once the run begins; breaks: Start hangs until every copy is there, or the card offers Start again while the run gets its copies", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), poolWriter("backend"), poolWriter("frontend", "apppool-2")));
   w.tell(
