@@ -9,6 +9,7 @@ import type { MateLimit } from "@t3tools/client-runtime/data";
  * without importing each other.
  */
 import type {
+  CrewRunEndReceipt,
   EnvironmentId,
   ScopedThreadRef,
   ServerProviderSkill,
@@ -164,6 +165,11 @@ export interface TimelineRowActivityState {
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
 /** What happened that still holds, by id: a notice row draws the one it names (`NoticeLine`). */
 export const TimelineNoticesCtx = createContext<ReadonlyMap<string, ConversationNotice>>(new Map());
+/**
+ * The crew's end reports in the conversation, by the crew-run card each names: the card's line
+ * reads how its run ended from here (`useCrewRunEnds`).
+ */
+export const TimelineCrewEndsCtx = createContext<ReadonlyMap<string, CrewRunEndReceipt>>(new Map());
 export const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
 /** What runs now, for the Mate at work: its own context, so a pipeline stepping on re-renders that row alone. */
 export const TimelineWorkingCtx = createContext<DockModel | null>(null);

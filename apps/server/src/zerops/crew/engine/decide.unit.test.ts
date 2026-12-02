@@ -1729,7 +1729,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 5; → export const CREW_STATE_VERSION = 4;
 it.effect(
-  "CD+1: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
+  "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

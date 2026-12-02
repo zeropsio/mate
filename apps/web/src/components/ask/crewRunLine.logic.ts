@@ -1,6 +1,7 @@
 /**
  * A crew run a Mate's card started, as its conversation keeps it once Start was pressed: one line
- * that links to the run (`CrewRunLine`), saying where the run stands now, read off the Mate's crew.
+ * that links to the run (`CrewRunLine`), saying where the run stands now, read off the Mate's crew,
+ * and once its report arrived, how it ended in the report's words (`crewReportEnd`).
  * The lead's turns that only hold ("Start X in the Crew tab") never reach the Mate's conversation as
  * words; what they wait on is this line's state.
  */
@@ -9,18 +10,26 @@ import type {
   CrewAttention,
   CrewMemberKind,
   CrewRun,
+  CrewRunEndReceipt,
   CrewSnapshot,
   CrewTask,
   Crewmate,
 } from "@t3tools/contracts";
 
+import { type CrewReportEnd, crewReportEnd } from "./crewReport.logic";
+
 /** The line's state: its words and the tone its mark wears. */
 export interface CrewRunLineState {
-  /** `working`: someone is at it · `waiting`: it waits on the reader · `failed`: it broke. */
-  readonly tone: "working" | "waiting" | "failed" | "quiet";
+  /**
+   * `working`: someone is at it · `waiting`: it waits on the reader · `failed`: it broke; an
+   * ended run's report says `added`, `stopped` or `quiet` (`CrewReportEnd`).
+   */
+  readonly tone: "working" | "waiting" | "failed" | "quiet" | "added" | "stopped";
   readonly words: string;
   /** A start that waits past its bound: *Stop* ends it, by its run's id. */
   readonly stop?: string;
+  /** Where the ended run's pieces are now, as its report says; absent before the report. */
+  readonly end?: CrewReportEnd;
 }
 
 /** The Mate's crew as the line reads it: who is on it, its tasks, its hosts, what waits on you. */
@@ -32,7 +41,10 @@ export interface CrewRunLineInput {
   /** The card's ask: the run is this card's while the crew's latest run names it. */
   readonly key: string;
   readonly run: CrewRun | null;
-  readonly crew: CrewRunLineCrew;
+  /** `null` while the crew is unread. */
+  readonly crew: CrewRunLineCrew | null;
+  /** The newest end report in the card's conversation that names the card; `null` before one. */
+  readonly report: CrewRunEndReceipt | null;
   /** The crewmates whose turn runs now, by handle (`CrewmateView.working`). */
   readonly working: ReadonlySet<string>;
   readonly mateName: string;
@@ -83,7 +95,7 @@ const tasksWord = (count: number): string => (count === 1 ? "1 task" : `${count}
  * first on what waits on the reader or broke — the lead's plan waiting for Start (`start`, by its
  * proposed tasks' titles), a crewmate's question (`asks`), any other row (`needs`) — then on who
  * works and on which of the run's own tasks (`working`), else between turns; an ended run on how
- * it ended and what of it landed.
+ * it ended.
  */
 export type CrewRunStanding =
   /** Start was pressed and recorded: the run waits for `waiting` builders' copies to hold its Draft. */
@@ -110,9 +122,13 @@ export type CrewRunStanding =
   | { readonly kind: "between" }
   | { readonly kind: "paused" }
   | { readonly kind: "finishing" }
-  | { readonly kind: "ended"; readonly stopped: boolean; readonly landed: number };
+  | { readonly kind: "ended"; readonly stopped: boolean };
 
-export function crewRunStanding(input: Omit<CrewRunLineInput, "mateName">): CrewRunStanding | null {
+export function crewRunStanding(
+  input: Omit<CrewRunLineInput, "mateName" | "crew" | "report"> & {
+    readonly crew: CrewRunLineCrew;
+  },
+): CrewRunStanding | null {
   const { run, crew, key } = input;
   if (crew.starting !== undefined && crew.starting.ask === key) {
     const late = startRow(crew, key)?.text;
@@ -132,11 +148,7 @@ export function crewRunStanding(input: Omit<CrewRunLineInput, "mateName">): Crew
   switch (run.state) {
     case "finished":
     case "stopped":
-      return {
-        kind: "ended",
-        stopped: run.state === "stopped",
-        landed: tasks.filter((task) => task.state === "landed").length,
-      };
+      return { kind: "ended", stopped: run.state === "stopped" };
     case "paused":
       return { kind: "paused" };
     case "finishing":
@@ -192,9 +204,20 @@ export function crewStartRefused(
   return startRow(crew, key)?.text ?? null;
 }
 
-/** The line's words and tone for where its run stands ("Theo is building · 2 of 3"). */
+/**
+ * The line's words and tone for where its run stands ("Theo is building · 2 of 3"). Its run's
+ * report, once it arrived, says how it ended, unless the card's press started the crew again since.
+ */
 export function crewRunLineState(input: CrewRunLineInput): CrewRunLineState | null {
-  const standing = crewRunStanding(input);
+  const { crew, report, run, key } = input;
+  const again =
+    crew?.starting?.ask === key || (run?.ask === key && report !== null && run.id !== report.run);
+  if (report !== null && !again) {
+    const end = crewReportEnd(report, input.mateName);
+    return { tone: end.tone, words: end.verdict, end };
+  }
+  if (crew === null) return null;
+  const standing = crewRunStanding({ ...input, crew });
   if (standing === null) return null;
   if (standing.kind === "starting") {
     const copies = standing.waiting === 1 ? "1 copy" : `${standing.waiting} copies`;
@@ -208,13 +231,9 @@ export function crewRunLineState(input: CrewRunLineInput): CrewRunLineState | nu
   }
   if (input.run === null) return null;
   switch (standing.kind) {
-    case "ended": {
-      const how = standing.stopped ? "Stopped" : "Finished";
-      return {
-        tone: "quiet",
-        words: standing.landed === 0 ? how : `${how} · landed ${tasksWord(standing.landed)}`,
-      };
-    }
+    // Until its report arrives, which says what of it was added and where.
+    case "ended":
+      return { tone: "quiet", words: standing.stopped ? "Stopped" : "Finished" };
     case "paused":
       return { tone: "waiting", words: crewStoppedWords(input.run) };
     case "finishing":
@@ -236,7 +255,7 @@ export function crewRunLineState(input: CrewRunLineInput): CrewRunLineState | nu
     case "needs":
       return {
         tone: standing.broke ? "failed" : "waiting",
-        words: `${standing.who}: ${crewNeedSentence(standing.row, input.crew, input.mateName)}`,
+        words: `${standing.who}: ${crewNeedSentence(standing.row, crew, input.mateName)}`,
       };
     case "between":
       return { tone: "working", words: "The crew is on it" };

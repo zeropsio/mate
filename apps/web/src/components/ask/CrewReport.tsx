@@ -1,15 +1,23 @@
 /**
- * The crew reports to the Mate that started its run: how the run ended, first, as words with a
- * tone; then where its pieces are now (`crewReportEnd`), each group under its count — added to the
- * Mate's code, still with a crewmate (a row each, its face and its pieces), open with nobody on it.
- * A piece goes by its name, its whole title on hover and in the group's unfolded list. Reports
- * recorded as text keep their original words.
+ * The crew reports to the Mate that started its run. A report that names the card whose press
+ * started the run is that card's line's to draw (`CrewRunLine`): how the run ended, and where its
+ * pieces are now behind its fold; in the conversation it stands as the crew's one line, the turn
+ * the Mate's answer answers. A report recorded before reports named their card draws it all here:
+ * how the run ended, first, as words with a tone; then where its pieces are now (`crewReportEnd`),
+ * each group under its count — added to the Mate's code, still with a crewmate (a row each, its
+ * face and its pieces), open with nobody on it. A piece goes by its name, its whole title on hover
+ * and in the group's unfolded list. Reports recorded as text keep their original words.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { CrewRunEndReceipt, ThreadId } from "@t3tools/contracts";
+import type {
+  CrewRunEndReceipt,
+  EnvironmentId,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, UsersIcon } from "lucide-react";
-import { Fragment, use, useState, type ReactNode } from "react";
+import { Fragment, use, useMemo, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { buildThreadRouteParams } from "~/threadRoutes";
@@ -25,6 +33,7 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateFace } from "../zerops/primitives";
 import type { CrewRunLineFace } from "./CrewRunLine";
+import type { CrewRunLineState } from "./crewRunLine.logic";
 import { crewReportEnd, type CrewReportEnd, type CrewReportPiece } from "./crewReport.logic";
 
 type CrewReportBody =
@@ -34,38 +43,85 @@ type CrewReportBody =
 /** A crewmate's face on the report, with the chat its name opens; `null` before its first turn. */
 export type CrewReportFace = CrewRunLineFace & { readonly chat: ThreadId | null };
 
-export function CrewReport(body: CrewReportBody) {
-  const { threadRef, activeThreadEnvironmentId, speaker } = use(TimelineRowCtx);
-  const { view } = useCrew(activeThreadEnvironmentId);
+/**
+ * The Mate's crew as its reports and its run's line draw it: each crewmate's face and the chat its
+ * name opens, and that chat opened; no chat to open where the conversation draws no Crew tab.
+ */
+export function useCrewReportFaces(
+  environmentId: EnvironmentId,
+  threadRef: ScopedThreadRef | null,
+): {
+  readonly faces: ReadonlyArray<CrewReportFace>;
+  readonly onOpenChat: ((chat: ThreadId) => void) | undefined;
+} {
+  const { view } = useCrew(environmentId);
   const opensCrew = usePanelDraws({ kind: "crew" });
   const navigate = useNavigate();
+  const faces = useMemo(
+    () =>
+      view === null
+        ? []
+        : view.crewmates.map((row) => ({
+            handle: row.crewmate.handle,
+            displayName: row.crewmate.displayName,
+            tint: row.crewmate.tint,
+            working: row.working,
+            chat: row.shell?.id ?? null,
+          })),
+    [view],
+  );
   const opens = threadRef !== null && opensCrew ? threadRef : null;
+  return {
+    faces,
+    onOpenChat:
+      opens === null
+        ? undefined
+        : (chat) =>
+            void navigate({
+              to: "/$environmentId/$threadId",
+              params: buildThreadRouteParams(scopeThreadRef(opens.environmentId, chat)),
+            }),
+  };
+}
+
+export function CrewReport(body: CrewReportBody) {
+  const { threadRef, activeThreadEnvironmentId, speaker } = use(TimelineRowCtx);
+  const opensCrew = usePanelDraws({ kind: "crew" });
+  const { faces, onOpenChat } = useCrewReportFaces(activeThreadEnvironmentId, threadRef);
+  const opens = threadRef !== null && opensCrew ? threadRef : null;
+  // Its card's line says how the run ended and where its pieces are: here, the crew's turn alone.
+  if (body.receipt?.ask !== undefined)
+    return <CrewReportAnchor faces={faces} mateName={speaker.name} />;
   return (
     <CrewReportView
       {...body}
-      faces={
-        view === null
-          ? []
-          : view.crewmates.map((row) => ({
-              handle: row.crewmate.handle,
-              displayName: row.crewmate.displayName,
-              tint: row.crewmate.tint,
-              working: row.working,
-              chat: row.shell?.id ?? null,
-            }))
-      }
+      faces={faces}
       mateName={speaker.name}
       onOpen={opens === null ? undefined : () => openCrewTab(opens, { setUp: false })}
-      onOpenChat={
-        opens === null
-          ? undefined
-          : (chat) =>
-              void navigate({
-                to: "/$environmentId/$threadId",
-                params: buildThreadRouteParams(scopeThreadRef(opens.environmentId, chat)),
-              })
-      }
+      onOpenChat={onOpenChat}
     />
+  );
+}
+
+/**
+ * The crew's report where its card's line draws it: the crew's one line, which the Mate's next
+ * turn answers. It says when the report came; how the run ended stays on the line alone.
+ */
+export function CrewReportAnchor({
+  faces,
+  mateName,
+}: {
+  readonly faces: ReadonlyArray<CrewReportFace>;
+  readonly mateName: string;
+}) {
+  return (
+    <div data-conversation-event="crew-report">
+      <SpeakerTurn
+        face={<CrewFaces faces={faces} />}
+        meta={`reported back to ${mateName}`}
+        name="The crew"
+      />
+    </div>
   );
 }
 
@@ -108,10 +164,14 @@ export function CrewReportView({
   );
 }
 
-const TONE: Readonly<Record<CrewReportEnd["tone"], DotTone>> = {
+/** The mark of a crew run's line and of its report, by tone: an ended run's as its report says. */
+export const CREW_RUN_TONE: Readonly<Record<CrewRunLineState["tone"], DotTone>> = {
+  working: "success",
+  waiting: "warning",
+  failed: "danger",
+  quiet: "neutral",
   added: "success",
   stopped: "warning",
-  quiet: "neutral",
 };
 
 /** At most this many pieces stand on a line; the rest fold behind "+N more". */
@@ -129,14 +189,55 @@ function CrewReportEndView({
   return (
     <div className="grid min-w-0 gap-5">
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <Dot tone={TONE[end.tone]} />
+        <Dot tone={CREW_RUN_TONE[end.tone]} />
         <Text variant="heading">{end.verdict}</Text>
-        {end.drafts.map(({ host, branch }) => (
-          <Text key={host} chip className="break-all" render={<code />} variant="code">
-            {end.drafts.length === 1 ? branch : `${host} · ${branch}`}
-          </Text>
-        ))}
+        <Branches end={end} />
       </p>
+      <CrewReportGroups end={end} faces={faces} onOpenChat={onOpenChat} />
+    </div>
+  );
+}
+
+/** Where the run's work was added: its branch, or each tree's by its host. */
+function Branches({ end }: { readonly end: CrewReportEnd }) {
+  return end.drafts.map(({ host, branch }) => (
+    <Text key={host} chip className="break-all" render={<code />} variant="code">
+      {end.drafts.length === 1 ? branch : `${host} · ${branch}`}
+    </Text>
+  ));
+}
+
+/** Whether an ended run's report says more than its verdict: a branch, or any piece. */
+export const crewReportSaysMore = (end: CrewReportEnd): boolean =>
+  end.drafts.length > 0 || end.added.length > 0 || end.held.length > 0 || end.open.length > 0;
+
+/**
+ * Where an ended run's pieces are now, each group under its count; `branches` heads them with
+ * where the work was added, for a verdict that does not stand beside it.
+ */
+export function CrewReportGroups({
+  end,
+  faces,
+  onOpenChat,
+  branches = false,
+}: {
+  readonly end: CrewReportEnd;
+  readonly faces: ReadonlyArray<CrewReportFace>;
+  readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
+  readonly branches?: boolean;
+}) {
+  return (
+    <div className="grid min-w-0 gap-5">
+      {!branches || end.drafts.length === 0 ? null : (
+        <section className="grid min-w-0 gap-1.5">
+          <Text render={<h4 />} variant="label">
+            {end.drafts.length === 1 ? "Branch" : `Branches · ${end.drafts.length}`}
+          </Text>
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <Branches end={end} />
+          </p>
+        </section>
+      )}
       {end.added.length === 0 ? null : (
         <PieceGroup count={end.added.length} label="Added" lines={[end.added]}>
           {(open, onOpen) => <Pieces onOpen={onOpen} open={open} pieces={end.added} />}
@@ -245,6 +346,24 @@ function PieceGroup({
 /** One way a line of pieces stands, eased into the other: its height and its ink. */
 const REVEAL =
   "grid transition-[grid-template-rows,opacity] duration-200 ease-out-strong *:min-h-0 *:overflow-hidden motion-reduce:transition-none";
+
+/** What a fold holds, its height and ink eased in as it opens and out as it closes. */
+export function CrewFold({
+  open,
+  children,
+}: {
+  readonly open: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(REVEAL, open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0")}
+      inert={!open}
+    >
+      <div>{children}</div>
+    </div>
+  );
+}
 
 /**
  * A line of pieces by their names, the first few, then "+N more", which unfolds its group; its

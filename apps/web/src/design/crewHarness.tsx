@@ -69,7 +69,10 @@ import { createRoot } from "react-dom/client";
 
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
-import { CrewReportView } from "~/components/ask/CrewReport";
+import { CrewReportAnchor, CrewReportView } from "~/components/ask/CrewReport";
+import { CrewRunLine } from "~/components/ask/CrewRunLine";
+import { crewRunLineState } from "~/components/ask/crewRunLine.logic";
+import { TEXT_EDGE } from "~/components/chat/runTray";
 import { CrewGoal } from "~/components/zerops/crew/CrewGoal";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
 import { CrewmateJob } from "~/components/zerops/crew/CrewmateJob";
@@ -811,28 +814,54 @@ const HELD = [
   ].map((piece) => ({ task: `Review ${piece}`, copy: null })),
 ];
 
-/** The crew's report in each way a run ends, as the Mate's conversation draws it. */
+/** The crew-run card whose press started the reported run, by its key in the conversation. */
+const REPORT_ASK = "crew-run-navigation";
+
+/**
+ * The crew's report in each way a run ends, as the Mate's conversation draws it: on the card's
+ * line, with the crew's one line where the report arrived; `old` and `text` as reports recorded
+ * before they named their card draw it.
+ */
 const REPORTS: Readonly<
   Record<string, { readonly receipt: CrewRunEndReceipt } | { readonly text: string }>
 > = {
-  stopped: { receipt: { end: { kind: "not-finished", holding: HELD }, landed: [] } },
+  stopped: {
+    receipt: {
+      run: "run-1",
+      ask: REPORT_ASK,
+      end: { kind: "not-finished", holding: HELD },
+      landed: [],
+    },
+  },
+  old: { receipt: { end: { kind: "not-finished", holding: HELD }, landed: [] } },
   "stopped-landed": {
-    receipt: { end: { kind: "not-finished", holding: HELD.slice(3, 5) }, landed: ADDED },
+    receipt: {
+      run: "run-1",
+      ask: REPORT_ASK,
+      end: { kind: "not-finished", holding: HELD.slice(3, 5) },
+      landed: ADDED,
+    },
   },
   landed: {
     receipt: {
+      run: "run-1",
+      ask: REPORT_ASK,
       end: { kind: "draft", drafts: [{ ...BRANCH, number: 12 }], holding: [] },
       landed: ADDED,
     },
   },
   "landed-holding": {
     receipt: {
+      run: "run-1",
+      ask: REPORT_ASK,
       end: { kind: "draft", drafts: [BRANCH], holding: [HELD[7]!, HELD[16]!] },
       landed: ADDED,
     },
   },
   "two-drafts": {
     receipt: {
+      run: "run-1",
+      ask: REPORT_ASK,
       end: {
         kind: "draft",
         drafts: [BRANCH, { host: "apidev", branch: "api/search", head: "d".repeat(40) }],
@@ -841,7 +870,9 @@ const REPORTS: Readonly<
       landed: [...ADDED, "Search endpoint"],
     },
   },
-  "read-only": { receipt: { end: { kind: "no-draft" }, landed: [] } },
+  "read-only": {
+    receipt: { run: "run-1", ask: REPORT_ASK, end: { kind: "no-draft" }, landed: [] },
+  },
   text: {
     text: "The crew's run finished. Main navigation and Breadcrumbs are in Wren's code, on ui/navigation.",
   },
@@ -978,13 +1009,36 @@ function Harness() {
       >
         <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
         <main className="mx-auto w-full min-w-0 max-w-3xl px-6 py-10">
-          <CrewReportView
-            {...report}
-            faces={REPORT_FACES}
-            mateName="Wren"
-            onOpen={noop}
-            onOpenChat={noop}
-          />
+          {"receipt" in report && report.receipt.ask !== undefined ? (
+            <div className="grid gap-8" data-crew-report-rows="">
+              {/* The line stands in the Mate's answer, on the words' edge, as the turn does. */}
+              <div className={TEXT_EDGE}>
+                <CrewRunLine
+                  faces={REPORT_FACES}
+                  onOpen={noop}
+                  onOpenChat={noop}
+                  state={crewRunLineState({
+                    key: REPORT_ASK,
+                    run: null,
+                    crew: null,
+                    report: report.receipt,
+                    working: new Set(),
+                    mateName: "Wren",
+                  })!}
+                  title="Build the shop's navigation"
+                />
+              </div>
+              <CrewReportAnchor faces={REPORT_FACES} mateName="Wren" />
+            </div>
+          ) : (
+            <CrewReportView
+              {...report}
+              faces={REPORT_FACES}
+              mateName="Wren"
+              onOpen={noop}
+              onOpenChat={noop}
+            />
+          )}
         </main>
       </div>
     );

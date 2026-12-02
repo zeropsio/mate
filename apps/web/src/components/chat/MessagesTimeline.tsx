@@ -90,6 +90,7 @@ import { useEndingsHeld } from "./useEndingsHeld";
 import { useTimelineNewSince } from "./useTimelineNewSince";
 import { useLastWordsClock } from "./useLastWordsClock";
 import { useTimelineProposals } from "./useTimelineProposals";
+import { useCrewRunEnds } from "./useCrewRunEnds";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpenedIntoView } from "./useOpenedIntoView";
 import { useTaskCardReveal } from "./taskCardReveal";
@@ -110,6 +111,7 @@ import { useLoadFill } from "~/lib/loadFills";
 const PAGE_HOLDS_FOR_MENU_MS = 32;
 import { useZeropsThreadActivity } from "../../zerops/useZeropsAgentActivity";
 import {
+  TimelineCrewEndsCtx,
   TimelineNoticesCtx,
   TimelineRowActivityCtx,
   TimelineWorkingCtx,
@@ -528,6 +530,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     return stableRows.filter((row) => !held.has(row.id));
   }, [stableRows, rowsHeldKey]);
   const newestReleaseAsk = useTimelineProposals(stableRows);
+  const crewEnds = useCrewRunEnds(stableRows);
 
   const onLoadEarlier = useEarlierTurnsAnchor(listRef, rows, loadEarlier);
   const earlierInRows = rows.some((row) => row.id === EARLIER_SEAM_ID);
@@ -1139,113 +1142,115 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     <TimelineProviders earlier={earlierTurns} shared={sharedState}>
       <NewestReleaseAskContext value={newestReleaseAsk}>
         <TimelineNoticesCtx value={noticesById}>
-          <TimelineRowActivityCtx value={activityState}>
-            <TimelineWorkingCtx value={working}>
-              {/* A failed notice is said once here, outside the list that remounts its rows. */}
-              <NoticeAnnouncer notices={notices} />
-              <TooltipScrollDismissArea
-                ref={setTimelineViewportElement}
-                className="relative h-full min-h-0"
-                // Whether the list follows its end: a run's fold then keeps its
-                // line in place while the list catches up (`foldAway`).
-                data-timeline-follows-end={followingEnd ? "" : undefined}
-                // Rows waiting their turn to enter (`usePace`): a run's fold waits for them.
-                data-timeline-arriving={rowsHeldKey === "" ? undefined : ""}
-                data-timeline-placing={listPlaced ? undefined : ""}
-                // Its own draft's frame showed these rows: they show again in place, not eased in.
-                data-timeline-from-draft={keepsDraftMessage ? "" : undefined}
-                data-timeline-thread={routeThreadKey}
-              >
-                <LegendList<MessagesTimelineRow>
-                  ref={listRef}
-                  data={rows}
-                  // Each container reads its row again whenever a row comes, goes
-                  // or moves. LegendList (3.3.5) draws `data[indexByKey(key)]`
-                  // once per container and keeps it until that container's own
-                  // data changes: read while a row was being inserted, the index
-                  // was the old one, and the container went on drawing the row
-                  // that slid into it — a row twice, a card's edge gone (Rhea,
-                  // run 11). A row that only changed in place is its container's
-                  // own data, which the list hands it: the rest are not drawn
-                  // again for it, on every streamed update.
-                  extraData={rowOrder}
-                  keyExtractor={keyExtractor}
-                  getItemType={getItemType}
-                  renderItem={renderItem}
-                  estimatedItemSize={90}
-                  // Bootstrap ends at placement: keeping it armed re-pins new rows before their glide.
-                  initialScrollAtEnd={!listPlaced && rememberedPosition?.atEnd !== false}
-                  {...(alwaysRender ? { alwaysRender } : {})}
-                  {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
-                  contentInsetEndAdjustment={contentInsetEndAdjustment}
-                  // Off, no band: an end scroll LegendList queued before the person
-                  // left is dropped once their scroll lands.
-                  maintainScrollAtEndThreshold={followingEnd ? TIMELINE_FOLLOW_THRESHOLD : 0}
-                  // The end is kept here (`createEndFollow`), never by the list: its keeping jumps.
-                  maintainScrollAtEnd={false}
-                  onItemSizeChanged={onItemSizeChanged}
-                  maintainVisibleContentPosition={
-                    restoringReadingPosition || followingEnd
-                      ? false
-                      : MAINTAIN_VISIBLE_CONTENT_POSITION
-                  }
-                  onScroll={handleScroll}
-                  onLoad={onListLoad}
-                  {...(draftRows.length > 0 ? { style: { visibility: "hidden" as const } } : {})}
-                  className={cn(
-                    "timeline-legend-list scrollbar-gutter-both max-sm:scrollbar-none h-full min-h-0 overflow-x-hidden overscroll-y-contain px-3 [overflow-anchor:none] sm:px-5",
-                    topFadeEnabled && "conversation-scroll-fade",
-                  )}
-                  ListHeaderComponent={
-                    // With rows kept from earlier turns, *Load earlier turns* stands where those
-                    // turns go (`seam:earlier`), not above the rows kept.
-                    loadEarlier !== null && !earlierInRows ? (
-                      <TimelineLoadEarlierHeader
-                        loading={loadEarlier.loading}
-                        onLoadEarlier={onLoadEarlier}
-                        fade={topFadeEnabled}
-                      />
-                    ) : topFadeEnabled ? (
-                      TIMELINE_LIST_FADE_HEADER
-                    ) : (
-                      TIMELINE_LIST_HEADER
-                    )
-                  }
-                  ListFooterComponent={
-                    askRoom > 0 ? (
-                      <>
-                        {pauseStageId === null ? TIMELINE_LIST_FOOTER : null}
-                        <div aria-hidden style={{ height: askRoom }} />
-                      </>
-                    ) : pauseStageId === null ? (
-                      TIMELINE_LIST_FOOTER
-                    ) : null
-                  }
-                />
-                {draftRows.length > 0 ? (
-                  <TimelineDraftRows rows={draftRows} renderItem={renderItem} />
-                ) : null}
-                <TimelineMinimap
-                  items={minimapItems}
-                  hasPersistentGutter={minimapHasPersistentGutter}
-                  hitStripWidth={minimapHitStripWidth}
-                  currentIndex={minimapCurrentIndex}
-                  stripMap={minimapStripMap}
-                  onSelect={(item) => {
-                    onManualNavigation();
-                    // The person picked where to go: the list's way there is
-                    // theirs, and landing on the latest follows it.
-                    notePersonSession({ type: "input", at: performance.now() });
-                    void listRef.current?.scrollToIndex({
-                      index: item.rowIndex,
-                      animated: !prefersReducedMotion(),
-                      viewOffset: 24,
-                    });
-                  }}
-                />
-              </TooltipScrollDismissArea>
-            </TimelineWorkingCtx>
-          </TimelineRowActivityCtx>
+          <TimelineCrewEndsCtx value={crewEnds}>
+            <TimelineRowActivityCtx value={activityState}>
+              <TimelineWorkingCtx value={working}>
+                {/* A failed notice is said once here, outside the list that remounts its rows. */}
+                <NoticeAnnouncer notices={notices} />
+                <TooltipScrollDismissArea
+                  ref={setTimelineViewportElement}
+                  className="relative h-full min-h-0"
+                  // Whether the list follows its end: a run's fold then keeps its
+                  // line in place while the list catches up (`foldAway`).
+                  data-timeline-follows-end={followingEnd ? "" : undefined}
+                  // Rows waiting their turn to enter (`usePace`): a run's fold waits for them.
+                  data-timeline-arriving={rowsHeldKey === "" ? undefined : ""}
+                  data-timeline-placing={listPlaced ? undefined : ""}
+                  // Its own draft's frame showed these rows: they show again in place, not eased in.
+                  data-timeline-from-draft={keepsDraftMessage ? "" : undefined}
+                  data-timeline-thread={routeThreadKey}
+                >
+                  <LegendList<MessagesTimelineRow>
+                    ref={listRef}
+                    data={rows}
+                    // Each container reads its row again whenever a row comes, goes
+                    // or moves. LegendList (3.3.5) draws `data[indexByKey(key)]`
+                    // once per container and keeps it until that container's own
+                    // data changes: read while a row was being inserted, the index
+                    // was the old one, and the container went on drawing the row
+                    // that slid into it — a row twice, a card's edge gone (Rhea,
+                    // run 11). A row that only changed in place is its container's
+                    // own data, which the list hands it: the rest are not drawn
+                    // again for it, on every streamed update.
+                    extraData={rowOrder}
+                    keyExtractor={keyExtractor}
+                    getItemType={getItemType}
+                    renderItem={renderItem}
+                    estimatedItemSize={90}
+                    // Bootstrap ends at placement: keeping it armed re-pins new rows before their glide.
+                    initialScrollAtEnd={!listPlaced && rememberedPosition?.atEnd !== false}
+                    {...(alwaysRender ? { alwaysRender } : {})}
+                    {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
+                    contentInsetEndAdjustment={contentInsetEndAdjustment}
+                    // Off, no band: an end scroll LegendList queued before the person
+                    // left is dropped once their scroll lands.
+                    maintainScrollAtEndThreshold={followingEnd ? TIMELINE_FOLLOW_THRESHOLD : 0}
+                    // The end is kept here (`createEndFollow`), never by the list: its keeping jumps.
+                    maintainScrollAtEnd={false}
+                    onItemSizeChanged={onItemSizeChanged}
+                    maintainVisibleContentPosition={
+                      restoringReadingPosition || followingEnd
+                        ? false
+                        : MAINTAIN_VISIBLE_CONTENT_POSITION
+                    }
+                    onScroll={handleScroll}
+                    onLoad={onListLoad}
+                    {...(draftRows.length > 0 ? { style: { visibility: "hidden" as const } } : {})}
+                    className={cn(
+                      "timeline-legend-list scrollbar-gutter-both max-sm:scrollbar-none h-full min-h-0 overflow-x-hidden overscroll-y-contain px-3 [overflow-anchor:none] sm:px-5",
+                      topFadeEnabled && "conversation-scroll-fade",
+                    )}
+                    ListHeaderComponent={
+                      // With rows kept from earlier turns, *Load earlier turns* stands where those
+                      // turns go (`seam:earlier`), not above the rows kept.
+                      loadEarlier !== null && !earlierInRows ? (
+                        <TimelineLoadEarlierHeader
+                          loading={loadEarlier.loading}
+                          onLoadEarlier={onLoadEarlier}
+                          fade={topFadeEnabled}
+                        />
+                      ) : topFadeEnabled ? (
+                        TIMELINE_LIST_FADE_HEADER
+                      ) : (
+                        TIMELINE_LIST_HEADER
+                      )
+                    }
+                    ListFooterComponent={
+                      askRoom > 0 ? (
+                        <>
+                          {pauseStageId === null ? TIMELINE_LIST_FOOTER : null}
+                          <div aria-hidden style={{ height: askRoom }} />
+                        </>
+                      ) : pauseStageId === null ? (
+                        TIMELINE_LIST_FOOTER
+                      ) : null
+                    }
+                  />
+                  {draftRows.length > 0 ? (
+                    <TimelineDraftRows rows={draftRows} renderItem={renderItem} />
+                  ) : null}
+                  <TimelineMinimap
+                    items={minimapItems}
+                    hasPersistentGutter={minimapHasPersistentGutter}
+                    hitStripWidth={minimapHitStripWidth}
+                    currentIndex={minimapCurrentIndex}
+                    stripMap={minimapStripMap}
+                    onSelect={(item) => {
+                      onManualNavigation();
+                      // The person picked where to go: the list's way there is
+                      // theirs, and landing on the latest follows it.
+                      notePersonSession({ type: "input", at: performance.now() });
+                      void listRef.current?.scrollToIndex({
+                        index: item.rowIndex,
+                        animated: !prefersReducedMotion(),
+                        viewOffset: 24,
+                      });
+                    }}
+                  />
+                </TooltipScrollDismissArea>
+              </TimelineWorkingCtx>
+            </TimelineRowActivityCtx>
+          </TimelineCrewEndsCtx>
         </TimelineNoticesCtx>
       </NewestReleaseAskContext>
     </TimelineProviders>

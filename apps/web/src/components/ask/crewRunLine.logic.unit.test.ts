@@ -1,7 +1,8 @@
-import type { CrewAttention, CrewRun, CrewTask } from "@t3tools/contracts";
+import type { CrewAttention, CrewRun, CrewRunEndReceipt, CrewTask } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { type CrewRunLineCrew, crewRunStanding } from "./crewRunLine.logic.ts";
+import { crewReportEnd } from "./crewReport.logic.ts";
+import { type CrewRunLineCrew, crewRunLineState, crewRunStanding } from "./crewRunLine.logic.ts";
 
 const KEY = "card-1";
 const STARTED = "2026-11-27T18:00:00.000Z";
@@ -87,7 +88,7 @@ const crew = (
 const NOBODY: ReadonlySet<string> = new Set();
 
 // witness: apps/web/src/components/ask/crewRunLine.logic.ts | (candidate) => WAITS.has(candidate.kind) || BROKE.has(candidate.kind), → (candidate) => BROKE.has(candidate.kind),
-it("AK8: A crew run card whose run is on stands on what waits on the person first — the lead's plan waiting for Start by its proposed tasks, a crewmate's question, what broke — then on who works and on which of the run's own tasks, and an ended run on how it ended and what of it landed; a run the card did not start stands on nothing; breaks: the line says the crew is at work while the lead holds for the person's Start, or counts another run's tasks", () => {
+it("AK8: A crew run card whose run is on stands on what waits on the person first — the lead's plan waiting for Start by its proposed tasks, a crewmate's question, what broke — then on who works and on which of the run's own tasks, and an ended run on how it ended; a run the card did not start stands on nothing; breaks: the line says the crew is at work while the lead holds for the person's Start, or counts another run's tasks", () => {
   const at = (
     state: CrewRun["state"],
     tasks: ReadonlyArray<CrewTask>,
@@ -144,6 +145,40 @@ it("AK8: A crew run card whose run is on stands on what waits on the person firs
       at: null,
     },
     between: { kind: "between" },
-    finished: { kind: "ended", stopped: false, landed: 1 },
+    finished: { kind: "ended", stopped: false },
+  });
+});
+
+// witness: apps/web/src/components/ask/crewRunLine.logic.ts | (run?.ask === key && report !== null && run.id !== report.run); → (run?.ask === key && report !== null && run.id === report.run);
+it("AK23: A crew run card's line, once its run's end report arrived in the conversation, says how the run ended in the report's own words and tone, whichever run the crew is on since, until the card's press starts the crew again; breaks: the line says Finished while its report says the run stopped with work left, or an earlier run's report stands for the run the card started again", () => {
+  const report: CrewRunEndReceipt = {
+    run: "run-1",
+    ask: KEY,
+    end: { kind: "not-finished", holding: [{ task: "Search: the box", copy: "Theo" }] },
+    landed: ["Task 2"],
+  };
+  const tasks = [task(2, "theo", "landed"), task(3, "theo", "working")];
+  const line = (latest: CrewRun) =>
+    crewRunLineState({
+      key: KEY,
+      run: latest,
+      crew: crew(tasks),
+      report,
+      working: new Set(["theo"]),
+      mateName: "Wren",
+    });
+  const told = crewReportEnd(report, "Wren");
+  const said = (latest: CrewRun) => {
+    const state = line(latest);
+    return state === null ? null : { tone: state.tone, words: state.words === told.verdict };
+  };
+  expect({
+    ended: said(run("finished")),
+    anotherCardsRun: said({ ...run("running", "card-2"), id: "run-2" }),
+    startedAgain: said({ ...run("running"), id: "run-2" }),
+  }).toEqual({
+    ended: { tone: "stopped", words: true },
+    anotherCardsRun: { tone: "stopped", words: true },
+    startedAgain: { tone: "working", words: false },
   });
 });

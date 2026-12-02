@@ -27,6 +27,7 @@ import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { useServerConfigs } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { usePanelDraws } from "../chat/conversationWatch";
+import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useMateCrew } from "~/zerops/crew/useCrew";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
@@ -148,6 +149,7 @@ function CrewAskCard({
   const signIn = use(CrewAskSignInContext);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const opensCrew = usePanelDraws({ kind: "crew" });
+  const report = use(TimelineCrewEndsCtx).get(ask.key) ?? null;
   const draft = crewDraftLine(ask.draft, useMateOpenDrafts(mate));
   const commands = useCrewCommand(environmentId, mate?.tint);
   // Why the last Start was refused: kept until Start is pressed again, never on a timer.
@@ -179,6 +181,7 @@ function CrewAskCard({
             key: ask.key,
             run: snapshot.run,
             crew: snapshot,
+            report,
             working,
             mateName,
           }),

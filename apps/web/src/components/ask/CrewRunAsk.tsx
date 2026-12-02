@@ -5,9 +5,11 @@
  * goal as the crew's brief, starts the crew from this conversation, which the run reports to when
  * it ends, and tells its lead to plan the goal (`crewRunTell`). The run names this card, so the
  * card follows it (`crewRunAskState`): once its run is on, the card is the run's one line
- * (`CrewRunLine`). A viewer who may not run the crew (D6) reads the card with the reason in place
- * of the press. A card in a taken Board task's chapter says the run is for that task, and Start
- * names it, where the Mate keeps it (`crewRunFrom`).
+ * (`CrewRunLine`), and once the run's report arrived in this conversation, the line says how it
+ * ended in the report's words, whichever run the crew is on since. A viewer who may not run the
+ * crew (D6) reads the card with the reason in place of the press. A card in a taken Board task's
+ * chapter says the run is for that task, on the card and on its line, and Start names it, where
+ * the Mate keeps it (`crewRunFrom`).
  */
 import {
   CREW_SETUP_WORDS,
@@ -15,7 +17,7 @@ import {
   crewLockWords,
   crewRoleTag,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { Crewmate, ScopedThreadRef } from "@t3tools/contracts";
+import type { CrewRunEndReceipt, Crewmate, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import {
   CREW_BRIEF_FILE,
   CREW_HOME_FILE,
@@ -26,6 +28,7 @@ import { type ReactNode, use, useMemo, useState } from "react";
 
 import { type ChapterTask, ChapterTaskContext } from "../chat/chapterTask";
 import { usePanelDraws } from "../chat/conversationWatch";
+import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { useServerConfigs } from "~/state/entities";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { withBrief } from "~/zerops/crew/crewHome";
@@ -43,6 +46,7 @@ import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { AskCard, AskFooter } from "./AskCard";
+import { type CrewReportFace, useCrewReportFaces } from "./CrewReport";
 import { CrewRunLine } from "./CrewRunLine";
 import { type CrewRunLineCrew, crewRunLineState, crewStartRefused } from "./crewRunLine.logic";
 import { type CrewDraftLine, crewAskGoalLead, crewDraftLine } from "./crewAsk.logic";
@@ -118,6 +122,8 @@ function CrewRunAskCard({
   const access = useCrewAccess(environmentId, snapshot);
   const commands = useCrewCommand(environmentId);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
+  const { faces, onOpenChat } = useCrewReportFaces(environmentId, threadRef);
+  const report = use(TimelineCrewEndsCtx).get(ask.key) ?? null;
   const lock = access.reach({ kind: "crew" });
   const draft = crewDraftLine(ask.draft, useMateOpenDrafts(mate));
   // `null` while the crew is unread: who is on it is not known yet, never no one.
@@ -141,9 +147,11 @@ function CrewRunAskCard({
         crew={snapshot}
         crewmates={crewmates}
         draft={draft}
+        faces={faces}
         forTask={forTask?.title ?? null}
         lock={access.reading ? null : (lock?.ownership ?? null)}
         mate={mate}
+        onOpenChat={onOpenChat}
         onOpenCrew={() => openCrewTab(threadRef, { setUp: false })}
         onStop={
           !current || access.reading || access.reach({ kind: "stops" }) !== null
@@ -165,6 +173,7 @@ function CrewRunAskCard({
                   },
                 })
         }
+        report={report}
         run={snapshot?.run ?? null}
         status={status}
         working={working}
@@ -191,8 +200,10 @@ export function CrewRunAskCardView({
   mate,
   status,
   run,
+  report,
   crew,
   crewmates,
+  faces,
   draft,
   forTask,
   working,
@@ -200,11 +211,14 @@ export function CrewRunAskCardView({
   onStart,
   onOpenCrew,
   onStop,
+  onOpenChat,
 }: {
   readonly ask: CrewRunAsk;
   readonly mate: { readonly name: string } | undefined;
   readonly status: Parameters<typeof crewRunAskState>[0]["status"];
   readonly run: Parameters<typeof crewRunAskState>[0]["run"];
+  /** The newest end report in this conversation that names this card; `null` before one. */
+  readonly report: CrewRunEndReceipt | null;
   /** What the run's line reads where it stands (`crewRunLineState`); `null` while unread. */
   readonly crew: CrewRunLineCrew | null;
   /** The crewmates whose turn runs now, by handle. */
@@ -213,6 +227,8 @@ export function CrewRunAskCardView({
   readonly crewmates: ReadonlyArray<
     Pick<Crewmate, "handle" | "displayName" | "tint" | "kind" | "jobFirstLine">
   > | null;
+  /** The crew's faces on the run's line, each at work while its turn runs. */
+  readonly faces: ReadonlyArray<CrewReportFace>;
   /** The Draft its run works in; `null` for work of its own. */
   readonly draft: CrewDraftLine | null;
   /** The title of the Board task its run is for; `null` for a run for none. */
@@ -224,6 +240,8 @@ export function CrewRunAskCardView({
   readonly onOpenCrew: () => void;
   /** Ends a start still waiting past its bound; absent where this viewer may not. */
   readonly onStop?: ((runId: string) => void) | undefined;
+  /** A crewmate's chat, by its name in the ended run's groups; absent where there is none to open. */
+  readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
 }) {
   const opensCrew = usePanelDraws({ kind: "crew" });
   const hasLead =
@@ -231,27 +249,22 @@ export function CrewRunAskCardView({
   const state = crewRunAskState({ status, run, hasLead }, ask.key, mate?.name);
   const live = state.kind === "waiting";
   const refused = crewStartRefused(crew, ask.key);
-  const line =
-    crew === null
-      ? null
-      : crewRunLineState({
-          key: ask.key,
-          run,
-          crew,
-          working,
-          mateName: mate?.name ?? "this Mate",
-        });
+  const line = crewRunLineState({
+    key: ask.key,
+    run,
+    crew,
+    report,
+    working,
+    mateName: mate?.name ?? "this Mate",
+  });
   if (line !== null)
     return (
       <CrewRunLine
-        faces={(crewmates ?? []).map((crewmate) => ({
-          handle: crewmate.handle,
-          displayName: crewmate.displayName,
-          tint: crewmate.tint,
-          working: working.has(crewmate.handle),
-        }))}
+        faces={faces}
         onOpen={opensCrew ? onOpenCrew : undefined}
+        onOpenChat={onOpenChat}
         onStop={onStop}
+        forTask={crewRunForWords(forTask)}
         state={line}
         title={ask.title}
       />
@@ -347,9 +360,14 @@ export function CrewRunAskCardView({
   );
 }
 
+/** The Board task a run is for, as its card and its line say it; `null` for a run for none. */
+function crewRunForWords(forTask: string | null): string | null {
+  return forTask === null ? null : `For “${forTask}”`;
+}
+
 /** The card's one line under its title: the Board task its run is for, then where its work goes. */
 function crewRunCardLine(forTask: string | null, draft: CrewDraftLine | null): string | undefined {
-  const words = [forTask === null ? null : `For “${forTask}”`, draft?.words ?? null].filter(
+  const words = [crewRunForWords(forTask), draft?.words ?? null].filter(
     (part): part is string => part !== null,
   );
   return words.length === 0 ? undefined : words.join(" · ");
