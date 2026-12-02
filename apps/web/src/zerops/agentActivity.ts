@@ -3,8 +3,8 @@
  * it, and whether that word is of now — is `mateActivity.ts`'s; it calls these readers.
  *
  * A chat's reading (`threadAgentActivity` off its shell, `rowAgentActivity` off an engine Mate's
- * own row of it) runs its status through `resolveThreadStatus`, the one status resolver, and
- * `threadStatusPill`, the one phrase producer (R5), so a Mate's row, a Mate's card and a thread's
+ * own row of it) reads its kind through `resolveThreadStatus` for shells or `rowKind` for rows.
+ * Both take their words from `threadStatusPill` (R5), so a Mate's row, a Mate's card and a thread's
  * row can never disagree about what "working" looks like. The face comes from the same status
  * (`mateMarkStateForThreadStatus`), and the subject — what it is on, or was last on — is the
  * running plan step while a turn runs and reports one, else the last task as the person put it
@@ -44,6 +44,7 @@ import {
   type ThreadMessagePreview,
 } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
+import { rowKind } from "@t3tools/shared/conversationKind";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
 import {
@@ -664,21 +665,6 @@ const isoOf = (millis: number) => new Date(millis).toISOString();
 const laterOf = (a: number | null, b: number | null) =>
   a === null ? b : b === null ? a : Math.max(a, b);
 
-/** The kind a row's state is, before the person's visit: what the engine says it is on. */
-function kindOf(state: ConversationRow["state"]): ThreadStatusKind {
-  switch (state.kind) {
-    case "queued":
-    case "working":
-      return "working";
-    case "waiting":
-      return state.on === "approval" ? "approval" : state.on === "plan" ? "planReady" : "input";
-    case "failed":
-      return "failed";
-    default:
-      return "idle";
-  }
-}
-
 const firstLine = (text: string): string | undefined =>
   text
     .split("\n")
@@ -708,7 +694,7 @@ export function rowAgentActivity(
       latestTurn: endedAt === null ? null : { completedAt: isoOf(endedAt) },
       lastVisitedAt,
     });
-  const told = kindOf(state);
+  const told = rowKind(state);
   const kind: ThreadStatusKind = told === "idle" && unread ? "done" : told;
   const usageLimited = limit.kind === "limited";
   const asked = row.subject === null ? null : { text: row.subject };

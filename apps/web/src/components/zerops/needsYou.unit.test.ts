@@ -1,7 +1,9 @@
-import { ThreadId, TurnId } from "@t3tools/contracts";
+import { ConversationRow, EnvironmentId, ThreadId, TurnId } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
+import { rowAgentActivity, threadAgentActivity } from "../../zerops/agentActivity.ts";
 import {
   mateWaitLine,
   needsYou,
@@ -63,6 +65,56 @@ const mate = (over: Partial<NeedsYouMate>): NeedsYouMate => ({
 
 const keysOf = (mates: ReadonlyArray<NeedsYouMate>) =>
   needsYou({ mates, order: [], releases: [], dayStart: DAY }).items.map((item) => item.key);
+
+// witness: apps/web/src/zerops/waiting.logic.ts | activity.usageLimited !== true; → true;
+it("MN+1: Needs you leaves out a Mate sleeping at a usage limit, whether the client follows its shell or its engine row; breaks: only one device asks the person to act on a pause", () => {
+  const environmentId = EnvironmentId.make("env-1");
+  const now = "2026-11-27T00:00:00Z";
+  const thread = {
+    id: ThreadId.make("main"),
+    environmentId,
+    title: "Work on payments",
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    hasActionableProposedPlan: false,
+    interactionMode: "default",
+    latestUserMessageAt: null,
+    latestTurn: null,
+    session: { status: "error", lastError: "Claude usage limit reached." },
+    updatedAt: now,
+  } as const;
+  const row = Schema.decodeUnknownSync(ConversationRow)({
+    conversationId: "main",
+    agent: null,
+    revision: { environmentId, epoch: 1, seq: 1 },
+    state: { kind: "paused", resetsAt: null },
+    activeRunId: null,
+    latestRun: null,
+    subject: "Work on payments",
+    snippet: null,
+    at: DAY,
+    askedAt: null,
+  });
+  const following = threadAgentActivity(thread, now, DAY);
+  const relayed = rowAgentActivity(row, environmentId, now, DAY);
+  expect([following.kind, relayed.kind]).toEqual(["failed", "idle"]);
+  for (const activity of [following, relayed]) {
+    expect(activity.usageLimited).toBe(true);
+    expect(keysOf([mate({ activity })])).toEqual([]);
+  }
+  const failed = threadAgentActivity(
+    { ...thread, session: { status: "error", lastError: "Model not found." } },
+    now,
+    DAY,
+  );
+  const needs = needsYou({
+    mates: [mate({ activity: failed })],
+    order: [],
+    releases: [],
+    dayStart: DAY,
+  });
+  expect(needs.items).toMatchObject([{ key: "m:fen", kind: "failed", mate: { kind: "failed" } }]);
+});
 
 // witness: apps/web/src/zerops/waiting.logic.ts | if (crew === undefined || !crew.current || !mate.mine) return []; → if (crew === undefined || !crew.current) return [];
 it("MN119: A crewmate's question on the viewer's own Mate stands as its own item beside the Mate's own question, and a colleague's Mate's crew asks nothing of the viewer; breaks: the person never hears their crew is blocked, or is asked to answer for a colleague's crew", () => {

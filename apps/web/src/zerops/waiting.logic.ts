@@ -329,8 +329,12 @@ function conversationWait(mate: NeedsYouMate): WaitingMate | undefined {
     // Only a face that needs you stands here, and no pose of its life gives that.
     pose: undefined,
   });
-  // Stopped on an error, a Mate of the viewer's waits on them for help: its face stands still.
-  const failed = mine && activity?.remembered !== true && activity?.kind === "failed";
+  // A Mate stopped on an error waits on its owner. An older shell also says failed at a limit.
+  const failed =
+    mine &&
+    activity?.kind === "failed" &&
+    activity.remembered !== true &&
+    activity.usageLimited !== true;
   if (face !== "needs" && !failed && !reviewWaits) return undefined;
   const kind =
     face !== "needs" && !failed
