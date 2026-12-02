@@ -435,9 +435,16 @@ function withRouter(view: ReactElement, route: FlowRoute | undefined): ReactElem
   );
 }
 
-/** Give a legacy harness the same fixture account and router as a flow. */
-export function legacyStateElement(view: ReactElement, evidence: FlowEvidence): ReactElement {
-  return withRouter(withEvidence(evidence, view), undefined);
+/**
+ * Give a legacy harness the same fixture account and router as a flow; a `route` where its views
+ * read the route's match.
+ */
+export function legacyStateElement(
+  view: ReactElement,
+  evidence: FlowEvidence,
+  route?: FlowRoute,
+): ReactElement {
+  return withRouter(withEvidence(evidence, view), route);
 }
 
 type FlowFrame =

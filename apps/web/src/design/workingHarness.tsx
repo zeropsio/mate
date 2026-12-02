@@ -60,6 +60,7 @@ import {
 } from "@t3tools/client-runtime/zerops/activity/standupReading";
 import "../index.css";
 import { harnessAppearance } from "./harnessPage";
+import { legacyStateElement } from "./mount";
 
 const SPEAKER: ConversationSpeaker = { name: "Nova", tint: "sky" };
 const NOW = Date.now();
@@ -1551,13 +1552,17 @@ const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <Standins>
-        <TimelineRowCtx value={{ ...SHARED, resolvedTheme: harnessAppearance }}>
-          <TimelineRowActivityCtx value={WORKING}>
-            <Harness />
-          </TimelineRowActivityCtx>
-        </TimelineRowCtx>
-      </Standins>
+      {legacyStateElement(
+        <Standins>
+          <TimelineRowCtx value={{ ...SHARED, resolvedTheme: harnessAppearance }}>
+            <TimelineRowActivityCtx value={WORKING}>
+              <Harness />
+            </TimelineRowActivityCtx>
+          </TimelineRowCtx>
+        </Standins>,
+        { viewer: { activeOrganization: null, user: null } },
+        { path: "/working", entry: "/working" },
+      )}
     </StrictMode>,
   );
 }
