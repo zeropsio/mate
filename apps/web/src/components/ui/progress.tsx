@@ -1,5 +1,5 @@
 import { CheckIcon, CircleAlertIcon, CircleDashedIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
@@ -57,6 +57,7 @@ function Progress({
   identity = "",
   className,
   label,
+  renderSurface,
 }: {
   /** Each step's words while it runs: "Deploying HQ". */
   readonly steps: readonly string[];
@@ -82,6 +83,8 @@ function Progress({
   readonly className?: string;
   /** The operation's name for assistive technology: "Setting up HQ". */
   readonly label: string;
+  /** Draws the meter as the top edge of the surface accompanying the progress row. */
+  readonly renderSurface?: ((meter: ReactElement) => ReactNode) | undefined;
 }) {
   const state: ProgressState = view.state;
   // A step once reached stays reached: an input that lags behind never takes the row back.
@@ -111,13 +114,29 @@ function Progress({
   const words = view.state === "done" ? view.result : view.state === "failed" ? view.cause : step;
   const action = view.state === "running" ? null : (view.action ?? null);
   const time = [clock.elapsed, clock.note].filter((part) => part !== null).join(" · ");
+  const attached = renderSurface !== undefined;
+  const meter = (
+    <Meter
+      className={attached ? "h-[3px]" : undefined}
+      color={attached && state === "running" ? "var(--foreground)" : undefined}
+      label={label}
+      role="progressbar"
+      tone={state === "failed" ? "danger" : state === "done" ? "success" : "primary"}
+      value={fraction}
+    />
+  );
   return (
     <div
-      className={cn("flex min-w-0 flex-col gap-2", className)}
+      className={cn("flex min-w-0 flex-col", attached ? "gap-4 sm:gap-5" : "gap-2", className)}
       data-progress-state={state}
       data-slot="progress"
     >
-      <div className="flex min-h-7 min-w-0 items-center gap-2">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-2",
+          attached ? "min-h-5 justify-center px-5" : "min-h-7",
+        )}
+      >
         <span
           aria-hidden="true"
           className={cn(
@@ -137,7 +156,7 @@ function Progress({
         </span>
         <span
           aria-live="polite"
-          className="min-w-0 flex-1 text-foreground text-body"
+          className={cn("min-w-0 text-body text-foreground", !attached && "flex-1")}
           data-slot="progress-words"
           role={state === "failed" ? "alert" : "status"}
         >
@@ -156,12 +175,7 @@ function Progress({
         )}
         {action === null ? null : <span className="shrink-0">{action}</span>}
       </div>
-      <Meter
-        label={label}
-        role="progressbar"
-        tone={state === "failed" ? "danger" : state === "done" ? "success" : "primary"}
-        value={fraction}
-      />
+      {renderSurface === undefined ? meter : renderSurface(meter)}
       {view.state === "failed" && view.details !== undefined && view.details !== null ? (
         <FailureDetails>{view.details}</FailureDetails>
       ) : null}

@@ -1,10 +1,17 @@
+import { COMING_UP_LINE, type MateComing } from "@t3tools/client-runtime/data";
 import { Button } from "~/components/ui/button";
 import { ComposerFrame } from "~/components/ui/composer-frame";
 import { Textarea } from "~/components/ui/textarea";
 import { LadderFilmReplay } from "~/components/zerops/ladderFilm";
 import { LadderFilmPanel } from "~/components/zerops/ladderFilm/LadderFilmPanel";
-import { MateComingFrame, MateComingHeader } from "~/components/zerops/ZeropsMateComingPage";
+import {
+  ComingBelow,
+  MateComingFrame,
+  MateComingHeader,
+  type ArrivalProgress,
+} from "~/components/zerops/ZeropsMateComingPage";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
+import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
 
 import type states from "./ladder-film.states";
 
@@ -13,13 +20,33 @@ type State = (typeof states.states)[number]["id"];
 const placeholder = "Describe what you want to build or change…";
 
 const mate = {
-  name: "Your Mate",
+  name: "Vera",
   tint: "slate",
   shape: "squircle",
   connected: false,
-  project: undefined,
+  project: "Acme CRM",
   projectUrl: undefined,
 } as const;
+
+const nowMs = Date.parse("2026-01-01T00:00:48Z");
+const computer = { id: "container", label: "Container", state: "active" } as const;
+const progress: ArrivalProgress = {
+  steps: [
+    { id: "registry", label: mate.project, state: "done" },
+    { id: "project", label: "Project", state: "done" },
+    computer,
+    { id: "public-access", label: "Public access", state: "waiting" },
+    { id: "mate", label: mate.name, state: "waiting" },
+    { id: "connect", label: "Conversation", state: "waiting" },
+  ],
+  active: computer,
+  failed: null,
+  doneCount: 2,
+  total: 6,
+  complete: false,
+  startedAt: "2026-01-01T00:00:00Z",
+};
+const coming = { kind: "coming", line: COMING_UP_LINE } satisfies MateComing;
 
 export function LadderFilmFixture({ frame }: { readonly frame: State }) {
   if (frame === "gave-way") {
@@ -43,12 +70,22 @@ export function LadderFilmFixture({ frame }: { readonly frame: State }) {
   }
 
   return (
-    <MateComingFrame
-      composer={<LadderFilmPanel frame={frame} />}
-      header={<MateComingHeader mate={mate} />}
-    >
+    <MateComingFrame header={<MateComingHeader mate={mate} />}>
       <MateEmptyStateView
-        coming={{ kind: "coming", below: null }}
+        coming={{
+          kind: "coming",
+          pressed: true,
+          sentence: comingSentenceOf({ coming, progress }),
+          below: (
+            <ComingBelow
+              coming={coming}
+              film={<LadderFilmPanel frame={frame} />}
+              mate={mate}
+              nowMs={nowMs}
+              progress={progress}
+            />
+          ),
+        }}
         mate={mate}
         phase={null}
         signIn={null}

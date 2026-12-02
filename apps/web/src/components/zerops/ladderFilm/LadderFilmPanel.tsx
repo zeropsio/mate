@@ -2,14 +2,13 @@ import { Fragment, useId, useState, type CSSProperties, type KeyboardEvent } fro
 import { CheckIcon, PauseIcon, PlayIcon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
-import { SeriesSwatch } from "~/components/ui/chart";
 import { Text } from "~/components/ui/text";
 import { useReducedMotion } from "~/lib/reducedMotion";
 
 import { ACTS, GAINS, PLACE, PRESS, SCENES } from "./copy";
 import { FilmDrawing } from "./FilmDrawing";
 import { FILM_COLORS } from "./palette";
-import { FILM_DURATION, filmTrack } from "./timeline";
+import { FILM_DURATION, filmEmphasis, filmTrack } from "./timeline";
 import "~/styles/motion-ladder-film.css";
 
 const LADDER = [
@@ -23,8 +22,72 @@ const ACT_SCENES = ACTS.map((act) => ({
   scenes: SCENES.flatMap((scene, index) => (scene.act === act ? [{ scene, index }] : [])),
 }));
 const MARK_CLASS = "block size-1.5 shrink-0 rounded-full bg-(--lf-dim-mark)";
+const MID_HIGHLIGHT = 44.32;
 
-type Frame = (typeof SCENES)[number]["id"] | "reduced-motion";
+type Frame = (typeof SCENES)[number]["id"] | "mid-highlight" | "reduced-motion";
+
+function FilmPicture() {
+  return (
+    <div className="absolute inset-x-0 top-0 h-67 bg-(--lf-ground) @min-[720px]/ladder-film:start-[44.55%] @min-[720px]/ladder-film:h-full">
+      {(["draft", "preview", "production"] as const).map((place) => (
+        <div
+          className="absolute inset-0"
+          key={place}
+          style={{
+            ...filmTrack(`ground-${place}`),
+            backgroundColor: `color-mix(in srgb, var(--lf-${place}) 14%, var(--card))`,
+          }}
+        />
+      ))}
+      <FilmDrawing />
+      <div className="absolute inset-x-0 top-60.5 flex items-center justify-center text-[10px] leading-4 font-medium whitespace-nowrap @min-[720px]/ladder-film:top-auto @min-[720px]/ladder-film:bottom-3.25 @min-[720px]/ladder-film:text-2xs">
+        {LADDER.map(({ place, press }, index) => (
+          <Fragment key={place}>
+            {press === null ? null : (
+              <span
+                className="inline-flex items-center gap-px text-3xs font-normal text-(--lf-quiet) before:h-px before:w-0.75 before:bg-(--lf-dim-mark) after:h-px after:w-0.75 after:bg-(--lf-dim-mark) @min-[720px]/ladder-film:gap-0.5 @min-[720px]/ladder-film:text-[10px] @min-[720px]/ladder-film:before:w-1.5 @min-[720px]/ladder-film:after:w-1.5"
+                style={filmTrack(`ladder-press-${index}`)}
+              >
+                <span
+                  className="rounded-full px-0.5 py-px @min-[720px]/ladder-film:px-1"
+                  style={filmEmphasis(`ladder-wash-${index}`)}
+                >
+                  {press}
+                </span>
+              </span>
+            )}
+            {place === "stage" ? (
+              <span className="inline-flex items-center gap-1 px-px py-0.5 font-normal text-(--lf-quiet) @min-[720px]/ladder-film:px-1.25">
+                <span className="size-[7px] rounded-full border border-dashed border-(--lf-quiet)" />
+                {PLACE.stage}
+                <span className="hidden text-3xs @min-[720px]/ladder-film:inline">optional</span>
+              </span>
+            ) : (
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-1.25 py-0.5 text-(--lf-quiet) @min-[720px]/ladder-film:gap-1.25 @min-[720px]/ladder-film:px-2"
+                style={filmTrack(`ladder-name-${index + 1}`)}
+              >
+                <span
+                  className="relative block size-[7px] shrink-0 rounded-full bg-(--lf-dim-mark)"
+                  style={filmTrack(`ladder-mark-${index + 1}`)}
+                >
+                  <span
+                    className="absolute -inset-[1.5px] rounded-full border-[1.5px] opacity-0"
+                    style={{
+                      ...filmEmphasis(`ladder-ring-${index + 1}`),
+                      borderColor: `var(--lf-${place})`,
+                    }}
+                  />
+                </span>
+                {PLACE[place]}
+              </span>
+            )}
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function navigateDots(event: KeyboardEvent<HTMLDivElement>) {
   const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -64,19 +127,24 @@ export function LadderFilmPanel({
   const [paused, setPaused] = useState(false);
   const [seek, setSeek] = useState(() => ({
     seconds:
-      frame === undefined
-        ? elapsed % FILM_DURATION
-        : (SCENES.find((scene) => scene.id === frame)?.start ?? 0),
+      frame === "mid-highlight"
+        ? MID_HIGHLIGHT
+        : frame === undefined
+          ? elapsed % FILM_DURATION
+          : (SCENES.find((scene) => scene.id === frame)?.start ?? 0),
     revision: 0,
   }));
   const selected = SCENES.findLast((scene) => scene.start <= seek.seconds) ?? SCENES[0];
+  const emphasize = frame === "mid-highlight" && seek.revision === 0 && !prefersReducedMotion;
+  const seconds = held && !emphasize ? selected.still : seek.seconds;
   // Recreate just the animated layers on a seek. The focused tab and the panel stay mounted.
   const trackKey = `${seek.revision}-${held}`;
   const panelId = useId();
   const style = {
     ...FILM_COLORS,
-    "--lf-delay": `-${held ? selected.still : seek.seconds}s`,
+    "--lf-delay": `-${seconds}s`,
     "--lf-play-state": held || paused ? "paused" : "running",
+    "--lf-emphasis": held && !emphasize ? "none" : undefined,
   } as CSSProperties;
 
   function seekTo(seconds: number) {
@@ -87,12 +155,12 @@ export function LadderFilmPanel({
     <div className="mx-auto w-full max-w-[55rem] min-w-0 flex-none @container/ladder-film">
       <section
         aria-label="How work flows in Mate"
-        className="relative h-[496px] overflow-hidden border-y border-border bg-card text-start text-card-foreground @min-[720px]/ladder-film:h-[320px] @min-[720px]/ladder-film:rounded-card @min-[720px]/ladder-film:border"
+        className="relative h-[496px] overflow-hidden text-start text-card-foreground @min-[720px]/ladder-film:h-[320px]"
         data-ladder-film=""
         data-ladder-film-frame={frame}
         style={style}
       >
-        <div className="absolute end-3.5 bottom-2 start-5 z-10 flex items-center gap-2.5 @min-[720px]/ladder-film:end-5 @min-[720px]/ladder-film:bottom-3.5 @min-[720px]/ladder-film:start-auto">
+        <div className="absolute end-3.5 bottom-1.5 start-5 z-10 flex items-center gap-2.5 @min-[720px]/ladder-film:end-auto @min-[720px]/ladder-film:bottom-3.5 @min-[720px]/ladder-film:start-[calc(4.55%-4px)]">
           {ACT_SCENES.map(({ act, scenes }) => (
             <div
               aria-label={act}
@@ -149,7 +217,8 @@ export function LadderFilmPanel({
             ))}
           </ol>
           <div aria-hidden="true" className="pointer-events-none absolute inset-0" key={trackKey}>
-            <div className="absolute inset-x-6 top-[272px] h-46 @min-[720px]/ladder-film:end-auto @min-[720px]/ladder-film:start-[4.55%] @min-[720px]/ladder-film:top-0 @min-[720px]/ladder-film:h-69 @min-[720px]/ladder-film:w-[37.5%]">
+            <FilmPicture />
+            <div className="absolute inset-x-6 top-70 @min-[720px]/ladder-film:end-auto @min-[720px]/ladder-film:start-[4.55%] @min-[720px]/ladder-film:top-0 @min-[720px]/ladder-film:h-69 @min-[720px]/ladder-film:w-[36.82%]">
               {SCENES.map((scene, index) => (
                 <div
                   className="absolute inset-x-0 top-0 @min-[720px]/ladder-film:top-1/2 @min-[720px]/ladder-film:-translate-y-1/2"
@@ -161,13 +230,25 @@ export function LadderFilmPanel({
                     onAnimationEnd={index === SCENES.length - 1 ? () => seekTo(0) : undefined}
                     style={filmTrack(`scene-copy-${index + 1}`)}
                   >
-                    <Text className="flex items-center gap-1.5" render={<div />} variant="label">
-                      {scene.place === undefined ? null : (
-                        <SeriesSwatch color={`var(--lf-${scene.place})`} />
+                    <Text render={<div />} variant="label">
+                      {scene.place === undefined ? (
+                        scene.kicker
+                      ) : (
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-full py-0.75 pe-2.5 ps-2 text-(--lf-ink)"
+                          style={{
+                            backgroundColor: `color-mix(in srgb, var(--lf-${scene.place}) 22%, var(--card))`,
+                          }}
+                        >
+                          <span
+                            className="size-[7px] shrink-0 rounded-full"
+                            style={{ backgroundColor: `var(--lf-${scene.place})` }}
+                          />
+                          {scene.kicker}
+                        </span>
                       )}
-                      {scene.kicker}
                     </Text>
-                    <h3 className="mt-1.5 text-title leading-tight font-semibold tracking-tight @min-[720px]/ladder-film:mt-2 @min-[720px]/ladder-film:text-display @min-[720px]/ladder-film:leading-8">
+                    <h3 className="mt-1.5 text-title leading-[26px] font-semibold tracking-tight @min-[720px]/ladder-film:mt-2 @min-[720px]/ladder-film:text-2xl @min-[720px]/ladder-film:leading-[30px]">
                       {scene.headline}
                     </h3>
                     {scene.line === undefined ? (
@@ -185,7 +266,7 @@ export function LadderFilmPanel({
                       </ul>
                     ) : (
                       <Text
-                        className="mt-1.5 @min-[720px]/ladder-film:mt-2"
+                        className="mt-1.5 leading-5 @min-[720px]/ladder-film:mt-2 @min-[720px]/ladder-film:text-[15px] @min-[720px]/ladder-film:leading-[22px]"
                         render={<p />}
                         variant="description"
                       >
@@ -194,7 +275,7 @@ export function LadderFilmPanel({
                     )}
                     {scene.developer === undefined ? null : (
                       <p
-                        className="mt-2 font-mono text-2xs tracking-tight text-(--lf-developer) @min-[720px]/ladder-film:mt-2.5"
+                        className="mt-2 font-mono text-2xs leading-4 tracking-tight text-(--lf-developer) @min-[720px]/ladder-film:mt-2.5 @min-[720px]/ladder-film:text-[11.5px] @min-[720px]/ladder-film:leading-[17px]"
                         style={filmTrack(`scene-developer-${index + 1}`)}
                       >
                         {scene.developer}
@@ -202,36 +283,6 @@ export function LadderFilmPanel({
                     )}
                   </div>
                 </div>
-              ))}
-            </div>
-            <FilmDrawing />
-            <div className="absolute inset-x-0 top-61 flex items-center justify-center text-2xs font-medium whitespace-nowrap @min-[720px]/ladder-film:end-auto @min-[720px]/ladder-film:bottom-5 @min-[720px]/ladder-film:start-[4.55%] @min-[720px]/ladder-film:top-auto">
-              {LADDER.map(({ place, press }, index) => (
-                <Fragment key={place}>
-                  {press === null ? null : (
-                    <span
-                      className="mx-1 inline-flex items-center gap-1 text-3xs font-normal text-(--lf-quiet) before:h-px before:w-1 before:bg-border after:h-px after:w-1 after:bg-border @min-[720px]/ladder-film:mx-1.5 @min-[720px]/ladder-film:before:w-2 @min-[720px]/ladder-film:after:w-2"
-                      style={filmTrack(`ladder-press-${index}`)}
-                    >
-                      {press}
-                    </span>
-                  )}
-                  <span
-                    className="relative inline-flex items-center gap-1 text-(--lf-quiet)"
-                    style={place === "stage" ? undefined : filmTrack(`ladder-name-${index + 1}`)}
-                  >
-                    <span
-                      className={MARK_CLASS}
-                      style={place === "stage" ? undefined : filmTrack(`ladder-mark-${index + 1}`)}
-                    />
-                    {PLACE[place]}
-                    {place === "stage" ? (
-                      <span className="absolute inset-x-0 top-full text-center text-3xs leading-3 font-normal">
-                        optional
-                      </span>
-                    ) : null}
-                  </span>
-                </Fragment>
               ))}
             </div>
           </div>

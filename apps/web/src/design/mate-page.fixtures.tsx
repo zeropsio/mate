@@ -100,6 +100,6 @@ export const matePageFixtures = {
   }),
   link: fixture(
     { kind: "link", draft: null },
-    { linkView: { kind: "reaching", headline: "Reconnecting to Wren.", below: null } },
+    { arrivalView: { kind: "reaching", headline: "Reconnecting to Wren.", below: null } },
   ),
 };

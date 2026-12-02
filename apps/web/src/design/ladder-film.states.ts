@@ -10,6 +10,7 @@ export default {
     { id: "scene-6", label: "Merge and Release to Production" },
     { id: "scene-7", label: "What the path gives you" },
     { id: "scene-8", label: "Recap" },
+    { id: "mid-highlight", label: "Preview ready highlight" },
     { id: "reduced-motion", label: "Still frames" },
     { id: "gave-way", label: "Composer with Replay" },
   ],

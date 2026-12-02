@@ -14,6 +14,7 @@ export default defineFlow(states, {
     "scene-6": { frame: "scene-6" },
     "scene-7": { frame: "scene-7" },
     "scene-8": { frame: "scene-8" },
+    "mid-highlight": { frame: "mid-highlight" },
     "reduced-motion": { frame: "reduced-motion" },
     "gave-way": { frame: "gave-way" },
   },

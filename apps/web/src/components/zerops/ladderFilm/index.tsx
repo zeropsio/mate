@@ -24,7 +24,7 @@ export function LadderFilmReplay() {
       <Text className="mt-2 text-center" data-ladder-film-replay="" render={<p />} variant="note">
         How work flows in Mate · <DialogTrigger render={<InlineButton />}>Replay</DialogTrigger>
       </Text>
-      <DialogPopup className="max-w-4xl overflow-y-auto sm:w-full" placement="center">
+      <DialogPopup className="max-w-[calc(55rem+2px)] overflow-y-auto" placement="center">
         <DialogHeader>
           <DialogTitle>How work flows in Mate</DialogTitle>
         </DialogHeader>

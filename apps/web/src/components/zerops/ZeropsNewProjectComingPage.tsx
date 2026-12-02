@@ -3,7 +3,7 @@ import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
  * A New project's first Mate before the platform has made its project (`/mate/new/$birthId`):
  * where Create lands, at once (the owner, 2026-09-30: "you should go to the mate detail and the
  * only diff would be the progress"). It is the view Add a Mate lands on (`ZeropsMateComingPage`) —
- * the header line with the Mate's face and name, its face asleep a third of the way down, "Vera is
+ * the header line with the Mate's face and name, its face asleep above "Vera is
  * coming up on Acme CRM." — with the project's own steps before the Mate's in its progress
  * (`newProjectBirth.ts`): HQ where the organization had none, then the project, under its name. A step that stops says why here, with *Try again*, which resumes from it; one the platform
  * may have made anyway, with the way to the projects, where it would be listed.
@@ -84,7 +84,7 @@ function SharedNewProjectComingPage({ birth }: { readonly birth: SharedBirth }) 
   return (
     <SharedBirthStage
       birth={birth}
-      composer={ladderFilmVisit !== undefined ? <LadderFilm /> : null}
+      film={ladderFilmVisit !== undefined ? <LadderFilm /> : undefined}
     />
   );
 }
@@ -177,6 +177,11 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
           below: (
             <ComingBelow
               coming={coming}
+              film={
+                ladderFilmVisit !== undefined && coming.kind === "coming" ? (
+                  <LadderFilm />
+                ) : undefined
+              }
               mate={mate}
               nowMs={nowMs}
               onTryAgain={() => {
@@ -206,10 +211,7 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
         };
 
   return (
-    <MateComingFrame
-      composer={ladderFilmVisit !== undefined && coming?.kind === "coming" ? <LadderFilm /> : null}
-      header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}
-    >
+    <MateComingFrame header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}>
       <MateEmptyStateView
         coming={view}
         // Landed on from the press: the dialog is gone, and the headline takes the focus.

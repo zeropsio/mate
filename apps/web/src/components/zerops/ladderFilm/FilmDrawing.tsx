@@ -1,15 +1,15 @@
 import { useId } from "react";
 
 import { COMPOSER_PLACEHOLDER, MERGE_SENTENCE, PLACE, PRESS } from "./copy";
-import { filmTrack } from "./timeline";
+import { filmEmphasis, filmTrack } from "./timeline";
 
-/** Film 4's drawings. Each animated group is a track on the film's single CSS clock. */
+/** The illustrations and their highlights share the same clock as the words. */
 export function FilmDrawing() {
   const clipId = useId();
   return (
     <svg
       aria-hidden="true"
-      className="absolute inset-x-0 top-1 mx-auto block h-[234.5px] w-[calc(100%-4px)] max-w-96 overflow-hidden @min-[720px]/ladder-film:end-auto @min-[720px]/ladder-film:start-[46%] @min-[720px]/ladder-film:top-2 @min-[720px]/ladder-film:h-[271px] @min-[720px]/ladder-film:w-[50.5%] @min-[720px]/ladder-film:max-w-none"
+      className="absolute inset-x-0 top-1 mx-auto block h-[234.5px] w-[calc(100%-4px)] max-w-96 overflow-hidden @min-[720px]/ladder-film:top-2 @min-[720px]/ladder-film:h-[271px] @min-[720px]/ladder-film:w-[91%] @min-[720px]/ladder-film:max-w-none"
       viewBox="-8 -7 416 254"
     >
       <defs>
@@ -21,6 +21,166 @@ export function FilmDrawing() {
       <Opening />
       <PathMap />
     </svg>
+  );
+}
+
+function EmphasisRing({
+  track,
+  x,
+  y,
+  width,
+  height,
+  radius,
+  color,
+  strokeWidth,
+}: {
+  readonly track: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly radius: number;
+  readonly color: string;
+  readonly strokeWidth: number;
+}) {
+  return (
+    <rect
+      x={x}
+      y={y}
+      width={width}
+      height={height}
+      rx={radius}
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      opacity="0"
+      style={filmEmphasis(track, "center")}
+    />
+  );
+}
+
+function LandingPress({
+  track,
+  x,
+  y,
+  width,
+  height = 20,
+  label,
+  quiet = false,
+}: {
+  readonly track: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height?: number;
+  readonly label: string;
+  readonly quiet?: boolean;
+}) {
+  return (
+    <>
+      <EmphasisRing
+        track={`${track}-ring`}
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        radius={6}
+        color={quiet ? "var(--lf-link)" : "var(--lf-ink)"}
+        strokeWidth={1.3}
+      />
+      <g style={filmEmphasis(`${track}-land`, "center")}>
+        <rect
+          x={x}
+          y={y}
+          width={width}
+          height={height}
+          rx="6"
+          fill={quiet ? "var(--card)" : "var(--lf-ink)"}
+          stroke={quiet ? "var(--lf-edge)" : undefined}
+          style={quiet ? undefined : { filter: "var(--lf-button-shadow)" }}
+        />
+        <text
+          x={x + width / 2}
+          y={y + height / 2 + 3.7}
+          fontSize={quiet ? 10 : 10.5}
+          fill={quiet ? "var(--lf-ink)" : "var(--card)"}
+          fontWeight="500"
+          textAnchor="middle"
+        >
+          {label}
+        </text>
+      </g>
+    </>
+  );
+}
+
+function CardEmphasis({
+  track,
+  width,
+  color,
+}: {
+  readonly track: string;
+  readonly width: number;
+  readonly color: string;
+}) {
+  return (
+    <>
+      <rect
+        x="21"
+        y="128"
+        width={width}
+        height="15.5"
+        rx="5"
+        fill={color}
+        opacity="0"
+        style={filmEmphasis(`${track}-wash`)}
+      />
+      <circle
+        cx="28.6"
+        cy="135.6"
+        r="4.4"
+        fill="none"
+        stroke={color}
+        strokeWidth="1.5"
+        opacity="0"
+        style={filmEmphasis(`${track}-ring`, "center")}
+      />
+    </>
+  );
+}
+
+function TabEmphasis({
+  place,
+  x,
+  width,
+}: {
+  readonly place: "draft" | "preview" | "production";
+  readonly x: number;
+  readonly width: number;
+}) {
+  const color = `var(--lf-${place})`;
+  return (
+    <>
+      <rect
+        x={x - 4}
+        y="28"
+        width={width + 10}
+        height="15"
+        rx="5"
+        fill={color}
+        opacity="0"
+        style={filmEmphasis(`${place}-tab-wash`)}
+      />
+      <rect
+        x={x}
+        y="43.4"
+        width={width}
+        height="2.6"
+        rx="1.3"
+        fill={color}
+        style={filmEmphasis(`${place}-tab-underline`, "0 50%")}
+      />
+    </>
   );
 }
 
@@ -219,6 +379,36 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             Releasing v0.1.0…
           </text>
         </g>
+        <EmphasisRing
+          track="pill-review-ring"
+          x={96}
+          y={9}
+          width={72.26}
+          height={18}
+          radius={9}
+          color="var(--lf-blue)"
+          strokeWidth={1.4}
+        />
+        <EmphasisRing
+          track="pill-preview-ring"
+          x={96}
+          y={9}
+          width={85.28}
+          height={18}
+          radius={9}
+          color="var(--lf-preview)"
+          strokeWidth={1.4}
+        />
+        <EmphasisRing
+          track="pill-releasing-ring"
+          x={96}
+          y={9}
+          width={113.315}
+          height={18}
+          radius={9}
+          color="var(--lf-production)"
+          strokeWidth={1.4}
+        />
         <text x="298" y="21.6" fontSize="9.5" fill="var(--lf-quiet)">
           Board
         </text>
@@ -257,7 +447,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
           <g style={filmTrack("run-enters")}>
             <rect x="14" y="69" width="372" height="104" rx="8" fill="var(--lf-run)" />
             <g style={filmTrack("production-progress", "0 50%")}>
-              <rect x="20" y="69" width="360" height="2" rx="1" fill="var(--lf-production)" />
+              <rect x="20" y="69" width="360" height="3" rx="1.5" fill="var(--lf-production)" />
             </g>
             <g transform="translate(24,75) scale(0.429)">
               <path
@@ -375,6 +565,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
                 fill="var(--lf-ink)"
               >{`${PLACE.draft} · your Mate is working`}</text>
             </g>
+            <CardEmphasis track="draft-ready" width={79.7} color="var(--lf-draft)" />
             <g style={filmTrack("card-draft-ready")}>
               <circle
                 cx="28.6"
@@ -392,6 +583,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
                 fill="var(--lf-ink)"
               >{`${PLACE.draft} · ready`}</text>
             </g>
+            <CardEmphasis track="preview-building" width={121.07} color="var(--lf-preview)" />
             <g style={filmTrack("card-preview-building-1")}>
               <circle
                 cx="28.6"
@@ -443,6 +635,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
                 fill="var(--lf-ink)"
               >{`${PLACE.preview} · Build 3 of 3`}</text>
             </g>
+            <CardEmphasis track="preview-ready" width={138.395} color="var(--lf-preview)" />
             <g style={filmTrack("card-preview-ready")}>
               <circle
                 cx="28.6"
@@ -460,6 +653,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
                 fill="var(--lf-ink)"
               >{`${PLACE.preview} · ready to merge`}</text>
             </g>
+            <CardEmphasis track="merged" width={116.45} color="var(--lf-quiet)" />
             <g style={filmTrack("card-merged")}>
               <circle
                 cx="28.6"
@@ -474,6 +668,11 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
                 Merged · not live yet
               </text>
             </g>
+            <CardEmphasis
+              track="production-releasing"
+              width={154.04}
+              color="var(--lf-production)"
+            />
             <g style={filmTrack("card-production-releasing")}>
               <circle
                 cx="28.6"
@@ -490,6 +689,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
                 fill="var(--lf-ink)"
               >{`${PLACE.production} · releasing v0.1.0`}</text>
             </g>
+            <CardEmphasis track="production-live" width={139.025} color="var(--lf-production)" />
             <g style={filmTrack("card-production-live")}>
               <circle cx="28.6" cy="135.6" r="4.3" fill="var(--success-foreground)" />
               <text
@@ -543,25 +743,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
               >
                 Open ↗
               </text>
-              <rect
-                x="332"
-                y="115"
-                width="46"
-                height="20"
-                rx="6"
-                fill="var(--lf-ink)"
-                style={{ filter: "var(--lf-button-shadow)" }}
-              />
-              <text
-                x="355"
-                y="128.7"
-                fontSize="10.5"
-                fill="var(--card)"
-                fontWeight="500"
-                textAnchor="middle"
-              >
-                {PRESS.review}
-              </text>
+              <LandingPress track="review" x={332} y={115} width={46} label={PRESS.review} />
             </g>
             <g style={filmTrack("card-review-release")}>
               <text
@@ -574,46 +756,23 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
               >
                 Open ↗
               </text>
-              <rect
-                x="294"
-                y="115"
-                width="84"
-                height="20"
-                rx="6"
-                fill="var(--lf-ink)"
-                style={{ filter: "var(--lf-button-shadow)" }}
+              <LandingPress
+                track="review-release"
+                x={294}
+                y={115}
+                width={84}
+                label={PRESS.reviewRelease}
               />
-              <text
-                x="336"
-                y="128.7"
-                fontSize="10.5"
-                fill="var(--card)"
-                fontWeight="500"
-                textAnchor="middle"
-              >
-                {PRESS.reviewRelease}
-              </text>
             </g>
             <g style={filmTrack("card-open-production")}>
-              <rect
-                x="334"
-                y="115"
-                width="44"
-                height="20"
-                rx="6"
-                fill="var(--card)"
-                stroke="var(--lf-edge)"
+              <LandingPress
+                track="open-production"
+                x={334}
+                y={115}
+                width={44}
+                label="Open ↗"
+                quiet
               />
-              <text
-                x="356"
-                y="128.7"
-                fontSize="10"
-                fill="var(--lf-ink)"
-                fontWeight="500"
-                textAnchor="middle"
-              >
-                Open ↗
-              </text>
             </g>
           </g>
           <g style={filmTrack("receipt-accepted")}>
@@ -717,7 +876,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
               style={{ filter: "var(--lf-window-shadow)" }}
             />
             <g style={filmTrack("preview-progress", "0 50%")}>
-              <rect x="174" y="6.6" width="212" height="2" rx="1" fill="var(--lf-preview)" />
+              <rect x="174" y="6.6" width="212" height="3" rx="1.5" fill="var(--lf-preview)" />
             </g>
             <g transform="translate(178,15) scale(0.429)">
               <path
@@ -878,25 +1037,14 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
               <text x="185" y="188" fontSize="9.5" fill="var(--lf-muted)">
                 {MERGE_SENTENCE}
               </text>
-              <rect
-                x="334"
-                y="211"
-                width="48"
-                height="19"
-                rx="6"
-                fill="var(--lf-ink)"
-                style={{ filter: "var(--lf-button-shadow)" }}
+              <LandingPress
+                track="merge"
+                x={334}
+                y={211}
+                width={48}
+                height={19}
+                label={PRESS.merge}
               />
-              <text
-                x="358"
-                y="224.2"
-                fontSize="10.5"
-                fill="var(--card)"
-                fontWeight="500"
-                textAnchor="middle"
-              >
-                {PRESS.merge}
-              </text>
             </g>
             <g style={filmTrack("sheet-merge-receipt")}>
               <rect x="178" y="179.5" width="1.6" height="12" rx="0.8" fill="var(--lf-blue)" />
@@ -1037,6 +1185,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             Open without the bar
           </text>
           <g style={filmTrack("app-draft-tab")}>
+            <TabEmphasis place="draft" x={75} width={46.511} />
             <circle cx="78.2" cy="35.6" r="2.2" fill="var(--lf-draft)" />
             <text
               x="84"
@@ -1046,9 +1195,9 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
               fontWeight="600"
               textLength="35.5"
             >{`${PLACE.draft} #1`}</text>
-            <rect x="75" y="44" width="46.511" height="2" rx="1" fill="var(--lf-draft)" />
           </g>
           <g style={filmTrack("app-preview-tab")}>
+            <TabEmphasis place="preview" x={75} width={61.0745} />
             <circle cx="78.2" cy="35.6" r="2.2" fill="var(--lf-preview)" />
             <text
               x="84"
@@ -1058,9 +1207,9 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
               fontWeight="600"
               textLength="50.1"
             >{`${PLACE.preview} #1`}</text>
-            <rect x="75" y="44" width="61.0745" height="2" rx="1" fill="var(--lf-preview)" />
           </g>
           <g style={filmTrack("app-production-tab")}>
+            <TabEmphasis place="production" x={143.69} width={87.9073} />
             <circle cx="78.2" cy="35.6" r="2.2" fill="var(--lf-preview)" />
             <text
               x="84"
@@ -1078,7 +1227,6 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
               fontWeight="600"
               textLength="76.9"
             >{`${PLACE.production} v0.1.0`}</text>
-            <rect x="143.69" y="44" width="87.9073" height="2" rx="1" fill="var(--lf-production)" />
           </g>
           <rect x="16" y="56" width="12" height="12" rx="3" fill="var(--lf-dim-mark)" />
           <rect x="322" y="60" width="18" height="4" rx="2" fill="var(--lf-rule)" />
@@ -1121,6 +1269,16 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             <rect x="142" y="174" width="116" height="20" rx="5" fill="var(--lf-ink)" />
             <rect x="188" y="182.5" width="24" height="3" rx="1.5" fill="var(--card)" />
           </g>
+          <EmphasisRing
+            track="wider-button-ring"
+            x={142}
+            y={174}
+            width={116}
+            height={20}
+            radius={5}
+            color="var(--lf-preview)"
+            strokeWidth={1.8}
+          />
           <g style={filmTrack("app-draft-field")}>
             <rect
               x="142"
@@ -1277,7 +1435,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
         cy="221"
         r="7"
         fill="none"
-        stroke="var(--lf-stage)"
+        stroke="var(--lf-ink)"
         strokeWidth="1.6"
       />
       <circle
@@ -1388,7 +1546,15 @@ function Opening() {
       </g>
       <g style={filmTrack("opening-place-3", "center")}>
         <circle cx="212" cy="120" r="7" fill="var(--card)" />
-        <circle cx="212" cy="120" r="4.6" fill="var(--lf-stage)" />
+        <circle
+          cx="212"
+          cy="120"
+          r="3.9"
+          fill="var(--card)"
+          stroke="var(--lf-quiet)"
+          strokeWidth="1.2"
+          strokeDasharray="2 1.7"
+        />
       </g>
       <g style={filmTrack("opening-place-4", "center")}>
         <circle cx="236" cy="120" r="7" fill="var(--card)" />
@@ -1477,9 +1643,9 @@ function PathMap() {
           rx="12"
           fill="var(--lf-draft-surface)"
           stroke="var(--lf-draft-edge)"
-          strokeWidth="1.2"
+          strokeWidth="1.4"
         />
-        <circle cx="20" cy="69" r="3.6" fill="var(--lf-draft)" />
+        <circle cx="20" cy="69" r="4.2" fill="var(--lf-draft)" />
         <text x="29" y="73" fontSize="11.5" fill="var(--lf-ink)" fontWeight="600">
           {PLACE.draft}
         </text>
@@ -1508,9 +1674,9 @@ function PathMap() {
           rx="12"
           fill="var(--lf-preview-surface)"
           stroke="var(--lf-preview-edge)"
-          strokeWidth="1.2"
+          strokeWidth="1.4"
         />
-        <circle cx="120" cy="69" r="3.6" fill="var(--lf-preview)" />
+        <circle cx="120" cy="69" r="4.2" fill="var(--lf-preview)" />
         <text x="129" y="73" fontSize="11.5" fill="var(--lf-ink)" fontWeight="600">
           {PLACE.preview}
         </text>
@@ -1537,11 +1703,20 @@ function PathMap() {
           width="88"
           height="76"
           rx="12"
-          fill="var(--lf-stage-surface)"
-          stroke="var(--lf-stage-edge)"
+          fill="var(--card)"
+          stroke="var(--lf-dim-mark)"
           strokeWidth="1.2"
+          strokeDasharray="3 3"
         />
-        <circle cx="220" cy="69" r="3.6" fill="var(--lf-quiet)" />
+        <circle
+          cx="220"
+          cy="69"
+          r="3.6"
+          fill="none"
+          stroke="var(--lf-quiet)"
+          strokeWidth="1.2"
+          strokeDasharray="2 1.7"
+        />
         <text x="229" y="73" fontSize="11.5" fill="var(--lf-muted)" fontWeight="600">
           {PLACE.stage}
         </text>
@@ -1552,7 +1727,7 @@ function PathMap() {
           height="26"
           rx="6"
           fill="none"
-          stroke="var(--lf-stage-edge)"
+          stroke="var(--lf-dim-mark)"
           strokeDasharray="2.5 2.5"
         />
       </g>
@@ -1570,18 +1745,18 @@ function PathMap() {
           rx="12"
           fill="var(--lf-production-surface)"
           stroke="var(--lf-production-edge)"
-          strokeWidth="1.2"
+          strokeWidth="1.4"
         />
         <circle
           style={filmTrack("map-live-pulse", "center")}
           cx="320"
           cy="69"
-          r="3.6"
+          r="4.2"
           fill="none"
           stroke="var(--lf-production)"
           strokeWidth="1.4"
         />
-        <circle cx="320" cy="69" r="3.6" fill="var(--lf-production)" />
+        <circle cx="320" cy="69" r="4.2" fill="var(--lf-production)" />
         <text x="329" y="73" fontSize="11.5" fill="var(--lf-ink)" fontWeight="600">
           {PLACE.production}
         </text>

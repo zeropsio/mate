@@ -488,8 +488,8 @@ export type MateFaceSlot = ReactNode | ((face: ReactElement<MateFaceProps>) => R
 /**
  * Every opening state's one composition: the face centred on top, the headline, the line under it
  * and the slot under that. The block hangs from a fixed height in the room above the measured
- * footer, so it only grows downward; each place hands over in place (`ArrivalSwap`) while its
- * words cross-fade.
+ * footer, so it only grows downward. The sign-in and the new project's film centre on their
+ * own height. Each place hands over in place (`ArrivalSwap`).
  */
 function ArrivalComposition({
   kind,
@@ -573,21 +573,21 @@ function ArrivalComposition({
   return (
     <div
       // A scrollbar coming as the options unfold takes no width from the stage: nothing moves.
-      className="group/stage scrollbar-gutter-both flex h-full min-h-0 w-full min-w-0 flex-col items-center overflow-y-auto px-5 py-6 sm:px-6"
+      className="group/stage scrollbar-gutter-both flex h-full min-h-0 w-full min-w-0 flex-col items-center overflow-y-auto px-5 py-6 sm:px-6 has-[[data-arrival-film]]:px-0 has-[[data-arrival-film]]:[scrollbar-gutter:auto]"
       data-zerops-surface="mate-empty-state"
       style={bottomInset === 0 ? undefined : { height: `calc(100% - ${bottomInset}px)` }}
     >
-      {/* The block hangs from a fixed height, a little above the room's centre — never centred on
-          its own height — so steps, a stop's reason or Details that arrive grow it downward and
-          the face and headline stay where they stand, through every state and the hand-over.
-          The sign-in is the exception: its cards stand at once and as tall as the room may
-          be, so it centres on its own height, and from the top once it is taller than the room. */}
+      {/* Steps and Details grow down from a fixed height. The film and the sign-in centre as
+          one block, and scroll from the top when taller than the room. */}
       {signingIn ? null : (
-        <div aria-hidden="true" className="h-[max(0px,calc(50%-12rem))] shrink-0" />
+        <div
+          aria-hidden="true"
+          className="h-[max(0px,calc(50%-12rem))] shrink-0 group-has-[[data-arrival-film]]/stage:hidden"
+        />
       )}
       <div
         className={cn(
-          "flex w-full max-w-2xl shrink-0 flex-col items-center",
+          "flex w-full max-w-2xl shrink-0 flex-col items-center group-has-[[data-arrival-film]]/stage:my-auto group-has-[[data-arrival-film]]/stage:max-w-[55rem]",
           signingIn && "my-auto",
         )}
         data-mate-empty-lead
@@ -626,7 +626,7 @@ function ArrivalComposition({
           className={
             signingIn
               ? "mt-5 w-full max-w-2xl group-has-[[data-arrival-face]_[data-mate-mark]]/stage:mt-8"
-              : "mt-6 w-full max-w-2xl"
+              : "mt-6 w-full max-w-2xl group-has-[[data-arrival-film]]/stage:px-5 max-sm:group-has-[[data-arrival-film]]/stage:mt-4"
           }
           id={clauses.join(" ")}
           kind="words"
@@ -640,7 +640,8 @@ function ArrivalComposition({
               // A press's words on a narrow screen wrap to two lines where a stop's take one: the
               // headline holds two lines' room from the press, set on its last lines, next to its
               // sentence, so a stop and Try again move nothing.
-              pressed === "" && "max-sm:flex max-sm:min-h-16 max-sm:flex-col max-sm:justify-end",
+              pressed === "" &&
+                "max-sm:flex max-sm:min-h-16 max-sm:flex-col max-sm:justify-end max-sm:group-has-[[data-arrival-film]]/stage:min-h-0",
             )}
             ref={headline}
             tabIndex={-1}
@@ -658,7 +659,7 @@ function ArrivalComposition({
         </ArrivalSwap>
         {spokenSentence.length === 0 ? null : (
           <ArrivalSwap
-            className="mt-2 w-full max-w-2xl"
+            className="mt-2 w-full max-w-2xl group-has-[[data-arrival-film]]/stage:px-5"
             domId={sentenceId}
             id={spokenSentence}
             kind="words"
@@ -668,7 +669,8 @@ function ArrivalComposition({
             <p
               className={cn(
                 "text-center text-emphasis leading-5.5 text-balance text-muted-foreground",
-                pressed === "" && "max-sm:min-h-11",
+                pressed === "" &&
+                  "max-sm:min-h-11 max-sm:group-has-[[data-arrival-film]]/stage:min-h-0",
               )}
             >
               {spokenSentence}
@@ -679,7 +681,7 @@ function ArrivalComposition({
         <ArrivalSwap
           className={cn(
             // Signing in, the slot holds two of the sign-in's cards to a line.
-            "w-full text-center",
+            "w-full text-center group-has-[[data-arrival-film]]/stage:mt-2 group-has-[[data-arrival-film]]/stage:max-w-full",
             signingIn ? "mt-9 max-w-178" : ["max-w-126", slot.node !== null && "mt-7"],
           )}
           id={slot.id}
@@ -740,7 +742,11 @@ function arrivalSlot(input: {
         return {
           id: "sign-in",
           node: (
-            <section aria-label="Sign in" data-zerops-surface="mate-sign-in">
+            <section
+              aria-label="Sign in"
+              className="mx-auto max-w-178"
+              data-zerops-surface="mate-sign-in"
+            >
               {signIn}
               {/* The runtimes still coming up: the stand-up's run card carries them from there. */}
               <ArrivalRuntimesLine runtimes={input.runtimes} />

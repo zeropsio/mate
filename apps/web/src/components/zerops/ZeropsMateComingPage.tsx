@@ -202,6 +202,7 @@ import { useMateDetailRead } from "~/zerops/accountEnvironments";
 import { ARRIVAL_ACTS_CLASS, MateLinkLine, MateOpeningLine } from "./MateLinkLine";
 import { ZeropsProjectLink } from "./ZeropsProjectLink";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { HAND_OVER_VERB, mateKeyRefused } from "~/zerops/mateHandOver.logic";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
@@ -267,10 +268,10 @@ export function ZeropsMateComingPage({
 /** A birth's own detail reads the same progress and actions as its row on every device. */
 export function SharedBirthStage({
   birth,
-  composer,
+  film,
 }: {
   readonly birth: SharedBirth;
-  readonly composer?: ReactNode;
+  readonly film?: ReactNode;
 }) {
   const actions = useMateActions({ serverVersions: NO_VERSIONS, levels: NO_LEVELS });
   const candidates = useHeldZeropsDetailCandidates();
@@ -335,17 +336,28 @@ export function SharedBirthStage({
       />
     );
   return (
-    <MateComingFrame
-      composer={presentation.stopped ? null : composer}
-      header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}
-    >
+    <MateComingFrame header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}>
       <MateEmptyStateView
         coming={{
           kind: attention ? "failed" : "coming",
           headline: mate.name,
           sentence: presentation.line,
           severity: attention ? "attention" : "info",
-          below: birthBelow(false),
+          below:
+            presentation.stopped || film == null ? (
+              birthBelow(false)
+            ) : (
+              <>
+                <ComingBelow
+                  coming={undefined}
+                  film={film}
+                  mate={mate}
+                  nowMs={undefined}
+                  progress={undefined}
+                />
+                {birthBelow(false)}
+              </>
+            ),
         }}
         focusOnArrival
         mate={mate}
@@ -988,123 +1000,130 @@ function ExistingMateComingPage({
     attemptId: failedProcess?.id,
     refusal: operationTrouble,
   });
+  const filmInSlot =
+    ladderFilmVisit !== undefined &&
+    (opening.kind === "link" ||
+      opening.kind === "loading" ||
+      opening.kind === "starting-first-conversation") &&
+    shown?.kind !== "failed" &&
+    page?.kind !== "unreachable" &&
+    page?.kind !== "no-container";
   const view: MateEmptyComing | null =
-    page === undefined
-      ? null
-      : shown !== undefined
-        ? mate.name.length === 0
-          ? null
-          : {
-              kind: shown.kind,
-              pressed: made !== undefined,
-              sentence: arrivalWords.secondary,
+    (page !== undefined && shown !== undefined) || filmInSlot
+      ? mate.name.length === 0 && !filmInSlot
+        ? null
+        : {
+            kind: shown?.kind ?? "coming",
+            pressed: made !== undefined,
+            sentence: arrivalWords.secondary,
+            below: (
+              <ComingBelow
+                operationTrouble={operationTrouble}
+                attemptId={failedProcess?.id}
+                coming={shown}
+                film={filmInSlot ? <LadderFilm /> : undefined}
+                mate={mate}
+                nowMs={progress?.nowMs}
+                onRemove={deletion?.kind === "failed" ? undefined : removeEntry?.onSelect}
+                removeDisabled={removeEntry?.disabled}
+                removeLabel={linkWord.exit === "birth" ? removeEntry?.label : undefined}
+                {...(setupOrigin === undefined
+                  ? {}
+                  : { onSetupAgain: () => refreshMateSetup(setupOrigin) })}
+                {...(failedReason === undefined
+                  ? {}
+                  : {
+                      setupFailureDetails: {
+                        details: failedReason.details,
+                        status: failureLog.status,
+                        process: failedProcess!,
+                        projectUrl: mate.projectUrl,
+                        retrying: retryingSetup,
+                      },
+                      onTryAgain: trySetupAgain,
+                    })}
+                progress={lineProgress}
+              />
+            ),
+          }
+      : page === undefined || page.kind === "coming"
+        ? null
+        : page.kind === "no-container"
+          ? {
+              kind: "unreachable",
+              face: "sleep",
+              headline: NO_CONTAINER_LINE,
               below: (
-                <ComingBelow
-                  operationTrouble={operationTrouble}
-                  attemptId={failedProcess?.id}
-                  coming={shown}
-                  mate={mate}
-                  nowMs={progress?.nowMs}
-                  onRemove={deletion?.kind === "failed" ? undefined : removeEntry?.onSelect}
-                  removeDisabled={removeEntry?.disabled}
-                  removeLabel={linkWord.exit === "birth" ? removeEntry?.label : undefined}
-                  {...(setupOrigin === undefined
-                    ? {}
-                    : { onSetupAgain: () => refreshMateSetup(setupOrigin) })}
-                  {...(failedReason === undefined
-                    ? {}
-                    : {
-                        setupFailureDetails: {
-                          details: failedReason.details,
-                          status: failureLog.status,
-                          process: failedProcess!,
-                          projectUrl: mate.projectUrl,
-                          retrying: retryingSetup,
-                        },
-                        onTryAgain: trySetupAgain,
-                      })}
-                  progress={lineProgress}
-                />
+                <Button render={<Link to="/zerops" />} size="md" variant="primary">
+                  Go to projects
+                </Button>
               ),
             }
-        : page.kind === "coming"
-          ? null
-          : page.kind === "no-container"
+          : page.kind === "unreachable"
             ? {
                 kind: "unreachable",
+                severity: linkVoice.surface === "none" ? undefined : linkVoice.severity,
                 face: "sleep",
-                headline: NO_CONTAINER_LINE,
-                below: (
-                  <Button render={<Link to="/zerops" />} size="md" variant="primary">
-                    Go to projects
-                  </Button>
-                ),
-              }
-            : page.kind === "unreachable"
-              ? {
-                  kind: "unreachable",
-                  severity: linkVoice.surface === "none" ? undefined : linkVoice.severity,
-                  face: "sleep",
-                  headline: projectUnavailable
-                    ? recoveryNotice(recovery, named.name)?.headline
-                    : page.reachability === null
-                      ? (mateOpeningPhrase(page, { nowMs, mateName: named.name }).text ?? undefined)
-                      : linkVoice.surface === "none"
-                        ? undefined
-                        : (linkVoice.headline ?? linkVoice.text ?? undefined),
-                  // From the source its headline came from: no machine's verdict, no link's line.
-                  sentence: projectUnavailable
-                    ? recoveryNotice(recovery, named.name)?.secondary
-                    : page.reachability === null || linkVoice.surface === "none"
-                      ? undefined
-                      : linkVoice.secondary,
-                  below: (
-                    <MateOpeningLine
-                      onTryNow={tryNow}
-                      projects={<Link to="/zerops" />}
-                      // Its verbs come with its words, from the one decision (`mateNoticeDecision`).
-                      phrase={
-                        projectUnavailable
-                          ? { ...recoveryNotice(recovery, named.name)!, text: null }
-                          : page.reachability === null || linkVoice.surface === "none"
-                            ? {
-                                ...mateOpeningPhrase(page, { nowMs, mateName: named.name }),
-                                text: null,
-                              }
-                            : { text: null, actions: linkVoice.actions }
-                      }
-                      projectUrl={projectUnavailable ? undefined : mate.projectUrl}
-                      details={
-                        projectUnavailable || linkVoice.surface === "none"
-                          ? undefined
-                          : linkVoice.details
-                      }
-                    />
-                  ),
-                }
-              : {
-                  kind: "reaching",
-                  severity: linkVoice.surface === "none" ? undefined : linkVoice.severity,
-                  face: linkVoice.surface === "none" ? "idle" : linkVoice.face,
-                  headline:
-                    linkVoice.surface === "none"
+                headline: projectUnavailable
+                  ? recoveryNotice(recovery, named.name)?.headline
+                  : page.reachability === null
+                    ? (mateOpeningPhrase(page, { nowMs, mateName: named.name }).text ?? undefined)
+                    : linkVoice.surface === "none"
                       ? undefined
                       : (linkVoice.headline ?? linkVoice.text ?? undefined),
-                  sentence: linkVoice.surface === "none" ? undefined : linkVoice.secondary,
-                  restarting: linkVoice.surface !== "none" && linkVoice.restarting === true,
-                  restartLines: linkVoice.surface === "none" ? undefined : linkVoice.restartLines,
-                  below: (
-                    <MateLinkLine
-                      mateServiceId={mate.serviceId}
-                      onTryNow={tryNow}
-                      projectId={projectId}
-                      projectUrl={projectUnavailable ? undefined : mate.projectUrl}
-                      voice={
-                        linkVoice.surface === "none" ? SILENT_STAGE : { ...linkVoice, text: null }
-                      }
-                    />
-                  ),
-                };
+                // From the source its headline came from: no machine's verdict, no link's line.
+                sentence: projectUnavailable
+                  ? recoveryNotice(recovery, named.name)?.secondary
+                  : page.reachability === null || linkVoice.surface === "none"
+                    ? undefined
+                    : linkVoice.secondary,
+                below: (
+                  <MateOpeningLine
+                    onTryNow={tryNow}
+                    projects={<Link to="/zerops" />}
+                    // Its verbs come with its words, from the one decision (`mateNoticeDecision`).
+                    phrase={
+                      projectUnavailable
+                        ? { ...recoveryNotice(recovery, named.name)!, text: null }
+                        : page.reachability === null || linkVoice.surface === "none"
+                          ? {
+                              ...mateOpeningPhrase(page, { nowMs, mateName: named.name }),
+                              text: null,
+                            }
+                          : { text: null, actions: linkVoice.actions }
+                    }
+                    projectUrl={projectUnavailable ? undefined : mate.projectUrl}
+                    details={
+                      projectUnavailable || linkVoice.surface === "none"
+                        ? undefined
+                        : linkVoice.details
+                    }
+                  />
+                ),
+              }
+            : {
+                kind: "reaching",
+                severity: linkVoice.surface === "none" ? undefined : linkVoice.severity,
+                face: linkVoice.surface === "none" ? "idle" : linkVoice.face,
+                headline:
+                  linkVoice.surface === "none"
+                    ? undefined
+                    : (linkVoice.headline ?? linkVoice.text ?? undefined),
+                sentence: linkVoice.surface === "none" ? undefined : linkVoice.secondary,
+                restarting: linkVoice.surface !== "none" && linkVoice.restarting === true,
+                restartLines: linkVoice.surface === "none" ? undefined : linkVoice.restartLines,
+                below: (
+                  <MateLinkLine
+                    mateServiceId={mate.serviceId}
+                    onTryNow={tryNow}
+                    projectId={projectId}
+                    projectUrl={projectUnavailable ? undefined : mate.projectUrl}
+                    voice={
+                      linkVoice.surface === "none" ? SILENT_STAGE : { ...linkVoice, text: null }
+                    }
+                  />
+                ),
+              };
 
   // Opening it, its link silent or saying just that: the opening stage stands until its
   // conversation takes its place — through its sign-in or stand-up being read, which that
@@ -1131,17 +1150,9 @@ function ExistingMateComingPage({
   // will draw it: a switch here from a conversation keeps it on screen. A new Mate holds it back
   // for its stand-up; one that cannot be opened has nothing to write to.
   const standsInComposer =
+    ladderFilmVisit === undefined &&
     (opening.kind === "loading" || opening.kind === "link" || opening.kind === "ready") &&
     shown === undefined &&
-    page?.kind !== "unreachable" &&
-    page?.kind !== "no-container";
-  const filmInComposer =
-    ladderFilmVisit !== undefined &&
-    (opening.kind === "link" ||
-      opening.kind === "loading" ||
-      opening.kind === "starting-first-conversation" ||
-      opening.kind === "ready") &&
-    shown?.kind !== "failed" &&
     page?.kind !== "unreachable" &&
     page?.kind !== "no-container";
   // What the Mate is on, as its menu row says it: its conversation's own once its conversations
@@ -1340,9 +1351,7 @@ function ExistingMateComingPage({
     <MateFaceAsMark.Provider value={isChief}>
       <MateComingFrame
         composer={
-          chiefRegistration !== null || keyRefusedView !== null ? null : filmInComposer ? (
-            <LadderFilm />
-          ) : standsInComposer ? (
+          chiefRegistration === null && keyRefusedView === null && standsInComposer ? (
             <ConversationFooterStandIn draft={draft} />
           ) : null
         }
@@ -1377,7 +1386,8 @@ function ExistingMateComingPage({
                 mateFeeds?.retry({ family: "mateAgentAuth", environmentId, input: {} });
               changeOpening({ kind: "retry" });
             }}
-            linkView={linkOnlyOpening ? null : view}
+            arrivalView={filmInSlot || (opening.kind === "link" && !linkOnlyOpening) ? view : null}
+            showQuestion={ladderFilmVisit !== undefined && opening.kind === "ready"}
           />
         )}
       </MateComingFrame>
@@ -1544,6 +1554,7 @@ const SILENT_STAGE: Exclude<MateVoice, { readonly surface: "none" }> = {
  */
 export function ComingBelow({
   coming,
+  film,
   progress,
   nowMs,
   mate,
@@ -1571,6 +1582,8 @@ export function ComingBelow({
     readonly retrying: boolean;
   };
   readonly coming: MateComing | undefined;
+  /** What plays in the arrival's slot while the new project's Mate comes up. */
+  readonly film?: ReactNode;
   readonly progress: ArrivalProgress | undefined;
   readonly nowMs: number | undefined;
   readonly mate: Pick<ZeropsMateIdentity, "name" | "project">;
@@ -1597,8 +1610,22 @@ export function ComingBelow({
     progress === undefined || nowMs === undefined
       ? null
       : arrivalRow(arrivalSteps(progress, mate), progress.steps, progress.startedAt);
+  const renderSurface =
+    film == null
+      ? undefined
+      : (meter: ReactNode) => (
+          <Card
+            className="overflow-hidden rounded-none border-x-0 has-[[data-slot=meter]]:border-t-0 @min-[720px]/arrival-film:rounded-sheet @min-[720px]/arrival-film:border-x"
+            variant="flat"
+          >
+            {meter}
+            {film}
+          </Card>
+        );
   const steps =
-    row === null ? null : (
+    row === null ? (
+      (renderSurface?.(null) ?? null)
+    ) : (
       // The slot centres its words; the row's own read from its start edge.
       <div className="w-full text-start">
         <Progress
@@ -1609,6 +1636,7 @@ export function ComingBelow({
           nowMs={nowMs}
           // The waits have different lengths, so elapsed time paces the bar.
           paceMs={ARRIVAL_PACE_MS}
+          renderSurface={renderSurface}
           startedAtMs={row.startedAtMs}
           steps={row.steps}
           view={
@@ -1743,13 +1771,26 @@ export function ComingBelow({
     copy.details === undefined &&
     setupFailureDetails === undefined
   ) {
-    return steps === null ? null : <div data-zerops-surface="mate-coming-progress">{steps}</div>;
+    return steps === null ? null : (
+      <div
+        className={renderSurface === undefined ? undefined : "@container/arrival-film"}
+        data-arrival-film={renderSurface === undefined ? undefined : ""}
+        data-zerops-surface="mate-coming-progress"
+      >
+        {steps}
+      </div>
+    );
   }
   // Under the steps, where nothing is read yet: a stop, and *Try again* taking it back, never move
   // the rows they stand under.
   return (
     <div
-      className="flex flex-col gap-5.5"
+      className={
+        renderSurface === undefined
+          ? "flex flex-col gap-5.5"
+          : "@container/arrival-film flex flex-col gap-5.5"
+      }
+      data-arrival-film={renderSurface === undefined ? undefined : ""}
       data-zerops-surface={
         coming?.kind === "failed" ? "mate-coming-failed" : "mate-coming-progress"
       }
