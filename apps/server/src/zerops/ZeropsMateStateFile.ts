@@ -1,10 +1,10 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+
+import { readHqKept, replaceWhole } from "./keptFile.ts";
 
 /** The `mate` of a link's `state` frame as HQ sent it: any object, read past what this build knows. */
 export const HeardMate = Schema.Record(Schema.String, Schema.Unknown);
@@ -49,16 +49,11 @@ export interface MateStateFile {
  */
 export const makeMateStateFile = (at: string, projectId: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
     const writes = yield* Semaphore.make(1);
-    const directory = path.dirname(at);
-    const staged = path.join(directory, `.${path.basename(at)}.next`);
-
-    const kept = (yield* fs.readFileString(at).pipe(
-      Effect.map(decodeDocument),
-      Effect.orElseSucceed(() => Option.none<MateStateDocument>()),
-    )).pipe(Option.filter((document) => document.mate?.projectId === projectId));
+    const kept = (yield* readHqKept(at, decodeDocument)).pipe(
+      Option.filter((document) => document.mate?.projectId === projectId),
+    );
+    const writeDocument = yield* replaceWhole(at);
     let heard = Option.match(kept, {
       onNone: () => ({ heardAt: null, mate: null }),
       onSome: ({ heardAt, mate }) => ({ heardAt, mate }),
@@ -70,12 +65,9 @@ export const makeMateStateFile = (at: string, projectId: string) =>
       Effect.gen(function* () {
         const json = yield* encodeDocument({ ...link, ...heard });
         if (json === written) return;
-        yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
-        yield* fs.writeFileString(staged, json, { mode: 0o600 });
-        yield* fs.rename(staged, at);
+        yield* writeDocument(json);
         written = json;
       }).pipe(
-        Effect.onError(() => fs.remove(staged, { force: true }).pipe(Effect.ignore)),
         Effect.catch((error) =>
           Effect.logWarning("zerops mate state file: write failed", { reason: error._tag }),
         ),

@@ -10,6 +10,7 @@ import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as PlatformError from "effect/PlatformError";
@@ -445,7 +446,7 @@ it.effect("AM9: A key the Mate could not set never reaches a log line", () => {
   ).pipe(Effect.provide(Logger.layer([logger], { mergeWithExisting: false })));
 });
 
-// witness: apps/server/src/zerops/ZeropsTaskLedger.ts | ).pipe(Effect.andThen(fs.rename(temp, file))); → );
+// witness: apps/server/src/zerops/ZeropsTaskLedger.ts | encodeEntryValue(entry) → encodeEntryValue(emptyTaskEntry)
 it.effect("AM10: A task's stop, limits, spending and turns outlive the Mate's restart", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -483,12 +484,13 @@ it.effect("AM10: A task's stop, limits, spending and turns outlive the Mate's re
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsTaskLedger.ts | const next = yield* fs.open(temp, { flag: "w" }); → const next = yield* fs.open(file, { flag: "w" });
+// witness: apps/server/src/zerops/keptFile.ts | fs.open(staged, { flag: "w", mode: 0o600 }) → fs.open(file, { flag: "w", mode: 0o600 })
 it.effect(
   "AM11: A ledger write the Mate could not finish leaves the last whole ledger, never a half-written one",
   () =>
     Effect.gen(function* () {
       const real = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
       const baseDir = yield* real.makeTempDirectoryScoped({ prefix: "task-ledger-" });
       const crash = { now: false };
       // A disk that dies halfway through a write: half the words land, then the write fails.
@@ -501,14 +503,8 @@ it.effect(
             pathOrDescriptor: path,
           }),
         );
-      const dying = Layer.succeed(FileSystem.FileSystem, {
+      const dying: FileSystem.FileSystem = {
         ...real,
-        writeFileString: (path, data, options) =>
-          crash.now
-            ? real
-                .writeFileString(path, data.slice(0, Math.floor(data.length / 2)), options)
-                .pipe(Effect.andThen(died(path)))
-            : real.writeFileString(path, data, options),
         open: (path, options) =>
           Effect.map(real.open(path, options), (file) => {
             const writeAll = (buffer: Uint8Array) =>
@@ -521,21 +517,19 @@ it.effect(
               get: (target, key) => (key === "writeAll" ? writeAll : Reflect.get(target, key)),
             });
           }),
-      });
+      };
       yield* Effect.gen(function* () {
-        const ledger = yield* ZeropsTaskLedger;
+        const { stateDir } = yield* ServerConfig.ServerConfig;
+        const file = path.join(stateDir, "automated-tasks.json");
+        const ledger = yield* ZeropsTaskLedgerModule.make.pipe(
+          Effect.provideService(FileSystem.FileSystem, dying),
+        );
         yield* ledger.update("task-1", (entry) => ({ ...entry, stopped: "The issue was closed." }));
+        const before = yield* real.readFileString(file);
         crash.now = true;
         yield* ledger.update("task-2", (entry) => ({ ...entry, costNano: "1000000000" }));
-      }).pipe(
-        Effect.provide(
-          ZeropsTaskLedgerModule.layer.pipe(
-            Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
-            Layer.provide(dying),
-            Layer.provide(NodeServices.layer),
-          ),
-        ),
-      );
+        assert.strictEqual(yield* real.readFileString(file), before);
+      }).pipe(Effect.provide(ServerConfig.layerTest(process.cwd(), baseDir)));
       const kept = yield* withLedger(
         Effect.gen(function* () {
           return yield* (yield* ZeropsTaskLedger).entry("task-1");

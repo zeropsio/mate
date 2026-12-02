@@ -9,3 +9,4 @@ next: RH10
 - RH7 — A failed login check reports an inconclusive answer and other checks still finish
 - RH8 — Missing watches and triggers are reported alongside the verdict from sampled resources
 - RH9 — A resource with no reading leaves a quiet sample unknown and names what is missing
+- RH+2 — A Mate sets an unreadable ledger aside before keeping changes, starts empty when absent, and retains entries it cannot decode; breaks: a new task overwrites the only copy of a ledger

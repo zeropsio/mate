@@ -8,8 +8,10 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/engine/read/runTiming.unit.test.ts": [],
   "apps/server/src/provider/launch/launch.unit.test.ts": [],
   "apps/server/src/workspace/workspace.unit.test.ts": [],
+  "apps/server/src/zerops/automation/automation.unit.test.ts": [],
   "apps/server/src/zerops/credentials/credentials.unit.test.ts": [],
   "apps/server/src/zerops/hqLink/hqLink.unit.test.ts": [],
+  "apps/server/src/zerops/keptFile.unit.test.ts": [],
   "packages/client-runtime/src/zerops/applicationLadder.unit.test.ts": [
     "apps/desktop/src/**/*.{ts,tsx}",
     "apps/mobile/src/**/*.{ts,tsx}",

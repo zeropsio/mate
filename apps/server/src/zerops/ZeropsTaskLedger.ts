@@ -12,7 +12,6 @@
 import { MateTaskLimits } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -20,6 +19,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
+import { readKeptLedger, replaceWhole } from "./keptFile.ts";
 
 /** How many tasks the ledger keeps: the oldest go first, long after HQ stopped asking of them. */
 const KEPT_TASKS = 200;
@@ -70,9 +70,8 @@ export type TaskEntry = typeof TaskEntry.Type;
 export const emptyTaskEntry: TaskEntry = { runMs: {}, costNano: "0", turns: [] };
 
 const encodeEntry = Schema.encodeSync(Schema.fromJsonString(TaskEntry));
-const LedgerFile = Schema.fromJsonString(Schema.Record(Schema.String, TaskEntry));
-const decodeLedgerFile = Schema.decodeUnknownOption(LedgerFile);
-const encodeLedgerFile = Schema.encodeSync(LedgerFile);
+const decodeEntry = Schema.decodeUnknownOption(TaskEntry);
+const encodeEntryValue = Schema.encodeSync(TaskEntry);
 
 export class ZeropsTaskLedger extends Context.Service<
   ZeropsTaskLedger,
@@ -125,35 +124,29 @@ const ledgerOver = (
   });
 
 export const make = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { stateDir } = yield* ServerConfig.ServerConfig;
   const file = path.join(stateDir, "automated-tasks.json");
-  // Unreadable or absent: nothing kept.
-  const kept = yield* fs.readFileString(file).pipe(
-    Effect.map((text) => Option.getOrElse(decodeLedgerFile(text), () => ({}))),
-    Effect.orElseSucceed(() => ({})),
-  );
-  const temp = `${file}.next`;
-  const encoder = new TextEncoder();
-  /**
-   * Replaced whole, never written in place: the next ledger goes to a sibling file, is synced to
-   * disk, then takes the ledger's name, so a crash mid-write leaves the last whole one.
-   */
-  const write = (contents: string) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        yield* fs.makeDirectory(stateDir, { recursive: true });
-        const next = yield* fs.open(temp, { flag: "w" });
-        yield* next.writeAll(encoder.encode(contents));
-        yield* next.sync;
+  const read = yield* Effect.result(readKeptLedger(file));
+  if (read._tag === "Failure") return yield* ledgerOver(new Map(), () => Effect.void);
+  const write = yield* replaceWhole(file);
+  const kept = new Map<string, TaskEntry>();
+  const unread = new Map<string, unknown>();
+  for (const [id, value] of Object.entries(read.success)) {
+    const entry = decodeEntry(value);
+    if (Option.isNone(entry)) unread.set(id, value);
+    else kept.set(id, entry.value);
+  }
+  return yield* ledgerOver(kept, (entries) =>
+    write(
+      JSON.stringify({
+        ...Object.fromEntries(unread),
+        ...Object.fromEntries([...entries].map(([id, entry]) => [id, encodeEntryValue(entry)])),
       }),
-    ).pipe(Effect.andThen(fs.rename(temp, file)));
-  return yield* ledgerOver(new Map(Object.entries(kept)), (entries) =>
-    write(encodeLedgerFile(Object.fromEntries(entries))).pipe(
+    ).pipe(
       Effect.catch((error) =>
         Effect.logWarning("zerops tasks: the task ledger could not be kept", {
-          reason: error.message,
+          reason: error.reason._tag,
         }),
       ),
     ),

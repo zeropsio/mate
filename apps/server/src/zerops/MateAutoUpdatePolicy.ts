@@ -11,6 +11,7 @@ import type * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { ServerConfig } from "../config.ts";
+import { readHqKept, replaceWhole } from "./keptFile.ts";
 
 export interface AutoUpdatePolicyLink {
   /**
@@ -75,18 +76,11 @@ const samePolicy = (
 export const makeHeardAutoUpdatePolicyFile = (at: string, hqOrigin: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const directory = path.dirname(at);
-    const staged = path.join(directory, `.${path.basename(at)}.next`);
-    const heard = yield* fs.readFileString(at).pipe(
-      Effect.map((text) =>
-        decodeKept(text).pipe(
-          Option.filter((kept) => kept.hqOrigin === hqOrigin),
-          Option.map((kept) => kept.policy),
-        ),
-      ),
-      Effect.orElseSucceed(() => Option.none<HqAutoUpdatePolicy>()),
+    const heard = (yield* readHqKept(at, decodeKept)).pipe(
+      Option.filter((kept) => kept.hqOrigin === hqOrigin),
+      Option.map((kept) => kept.policy),
     );
+    const writePolicy = yield* replaceWhole(at);
     let written = heard;
     return {
       heard,
@@ -97,13 +91,10 @@ export const makeHeardAutoUpdatePolicyFile = (at: string, hqOrigin: string) =>
             yield* fs.remove(at, { force: true });
           } else {
             const json = yield* encodeKept({ hqOrigin, policy: policy.value });
-            yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
-            yield* fs.writeFileString(staged, json, { mode: 0o600 });
-            yield* fs.rename(staged, at);
+            yield* writePolicy(json);
           }
           written = policy;
         }).pipe(
-          Effect.onError(() => fs.remove(staged, { force: true }).pipe(Effect.ignore)),
           Effect.catch((error) =>
             Effect.logWarning("mate auto-update policy: the file was not written", {
               path: at,

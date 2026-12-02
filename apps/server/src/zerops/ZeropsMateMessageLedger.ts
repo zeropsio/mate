@@ -15,7 +15,6 @@
 import { MateMessage, MateMessageEnd, MateMessageNotAdmittedReason } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -23,6 +22,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
+import { readKeptLedger, replaceWhole } from "./keptFile.ts";
 
 /**
  * How many acknowledged messages the ledger keeps, by id only: one HQ sends again is answered
@@ -78,9 +78,6 @@ export type MessageEntry = typeof MessageEntry.Type;
 const encodeEntry = Schema.encodeSync(Schema.fromJsonString(MessageEntry));
 const encodeEntryValue = Schema.encodeSync(MessageEntry);
 const decodeEntry = Schema.decodeUnknownOption(MessageEntry);
-const decodeLedgerFile = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
-);
 
 /** A change the ledger could not write: kept in memory only until the next one writes. */
 export class MateMessageLedgerUnwritten extends Schema.TaggedError<MateMessageLedgerUnwritten>()(
@@ -151,48 +148,30 @@ const ledgerOver = (
   });
 
 export const make = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { stateDir } = yield* ServerConfig.ServerConfig;
   const file = path.join(stateDir, "mate-messages.json");
-  // Unreadable or absent: nothing kept. Each entry on its own: one this build cannot read stays
-  // as written, written back with the rest.
-  const raw = yield* fs.readFileString(file).pipe(
-    Effect.map((text) => Option.getOrElse(decodeLedgerFile(text), () => ({}))),
-    Effect.orElseSucceed((): Readonly<Record<string, unknown>> => ({})),
-  );
-  const kept = new Map<string, MessageEntry>();
-  const unread: Record<string, unknown> = {};
-  for (const [id, value] of Object.entries(raw)) {
-    const entry = Option.getOrUndefined(decodeEntry(value));
-    if (entry === undefined) unread[id] = value;
-    else kept.set(id, entry);
-  }
-  const temp = `${file}.next`;
-  const encoder = new TextEncoder();
-  /**
-   * Replaced whole, never written in place: the next ledger goes to a sibling file, is synced to
-   * disk, then takes the ledger's name, so a crash mid-write leaves the last whole one.
-   */
-  const write = (contents: string) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        yield* fs.makeDirectory(stateDir, { recursive: true });
-        const next = yield* fs.open(temp, { flag: "w" });
-        yield* next.writeAll(encoder.encode(contents));
-        yield* next.sync;
-      }),
-    ).pipe(
-      Effect.andThen(fs.rename(temp, file)),
-      Effect.mapError((cause) => new MateMessageLedgerUnwritten({ cause })),
+  const read = yield* Effect.result(readKeptLedger(file));
+  if (read._tag === "Failure") {
+    return yield* ledgerOver(new Map(), () =>
+      Effect.fail(new MateMessageLedgerUnwritten({ cause: read.failure })),
     );
+  }
+  const write = yield* replaceWhole(file);
+  const kept = new Map<string, MessageEntry>();
+  const unread = new Map<string, unknown>();
+  for (const [id, value] of Object.entries(read.success)) {
+    const entry = decodeEntry(value);
+    if (Option.isNone(entry)) unread.set(id, value);
+    else kept.set(id, entry.value);
+  }
   return yield* ledgerOver(kept, (entries) =>
     write(
       JSON.stringify({
-        ...unread,
+        ...Object.fromEntries(unread),
         ...Object.fromEntries([...entries].map(([id, entry]) => [id, encodeEntryValue(entry)])),
       }),
-    ),
+    ).pipe(Effect.mapError((cause) => new MateMessageLedgerUnwritten({ cause }))),
   );
 });
 
