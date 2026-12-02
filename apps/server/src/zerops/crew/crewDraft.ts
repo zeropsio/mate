@@ -1,9 +1,9 @@
 /**
  * A crew run in an open Draft of its Mate: the one decision over the run's start, a builder's tree
- * being brought to the Draft, each copy on that tree following it, and a head going back to it: the
- * verified head at finish, or each landing at once where builders' pool trees share the Draft. The
- * engine's
- * effects carry its answer out; the crew's rows and refusals are its answer in words.
+ * being brought to the Draft, each copy on that tree following it, a head going back to it (the
+ * verified head at finish, or each landing at once where builders' pool trees share the Draft), and
+ * a tree taking in a Draft that moved under such a landing. The engine's effects carry its answer
+ * out; the crew's rows and refusals are its answer in words.
  *
  * @module crew/crewDraft
  */
@@ -62,6 +62,16 @@ export type TreeMove =
   /** Contents of the Draft's head the tree still lacks; it did not move. */
   | { readonly kind: "lacking"; readonly objects: ReadonlyArray<string> };
 
+/** What a pool tree's merge of a Draft's new head over its landings did. */
+export type TreeMerge =
+  | { readonly kind: "merged"; readonly head: string }
+  /** The Draft's new head and the tree's landings change the same lines: the merge was undone. */
+  | { readonly kind: "clashes"; readonly paths: ReadonlyArray<string> }
+  /** Git kept the tree as it stood: files are in the way. */
+  | { readonly kind: "kept" }
+  /** Contents of the Draft's new head the tree still lacks; it did not merge. */
+  | { readonly kind: "lacking"; readonly objects: ReadonlyArray<string> };
+
 type PushRead =
   | { readonly kind: "pushed" }
   | { readonly kind: "not-fast-forward" }
@@ -85,6 +95,16 @@ interface DraftReads {
     readonly move: TreeMove;
   };
   readonly "hand-back": PushRead;
+  /**
+   * A pool tree whose landing its Draft refused as moved, after fetching the Draft's branch, read
+   * against the branch's new head; `landed`: the run's landings on the tree the Draft lacks.
+   */
+  readonly "catch-up": {
+    readonly read: Exclude<TreeRead, { readonly kind: "classic" }>;
+    readonly landed: ReadonlyArray<string>;
+  };
+  /** That tree after it merged the Draft's new head. */
+  readonly merge: TreeMerge;
   /**
    * A builder's copy after its tree was brought to the Draft: where it stands against the tree's
    * head. A copy is the tree's worktree, so its task's later turns work on whatever it holds.
@@ -126,6 +146,24 @@ export type HandBackAnswer =
   | { readonly kind: "push-refused"; readonly detail: string };
 
 /**
+ * A tree that took in its Draft's new head stands at `head`, which goes to the Draft as a
+ * fast-forward; one that could not names why and is left as it stood.
+ */
+export type CatchUpAnswer =
+  | { readonly kind: "caught-up"; readonly head: string }
+  | { readonly kind: "clashes"; readonly paths: ReadonlyArray<string> }
+  | Extract<PlaceDraftAnswer, { readonly kind: "holds-work" | "fetch-refused" }>;
+
+/**
+ * A head handed to its Draft, where a landing's Draft that moved is followed once: `followed`, its
+ * tree took in the Draft's new head and that head went to the Draft; otherwise as it was handed,
+ * a tree that could not take the new head in refused in its words (`followRefusalDetail`).
+ */
+export type TreeHandBackAnswer =
+  | HandBackAnswer
+  | { readonly kind: "followed"; readonly head: string };
+
+/**
  * A copy against its tree's new head: it stands there already (its own work on top), it holds
  * nothing of its own and goes there, or it holds work the head lacks and is named, never moved.
  */
@@ -142,6 +180,8 @@ interface DraftAnswers {
   readonly place: PlaceDraftAnswer;
   readonly move: PlaceDraftAnswer;
   readonly "hand-back": HandBackAnswer;
+  readonly "catch-up": CatchUpAnswer | { readonly kind: "merge" };
+  readonly merge: CatchUpAnswer;
   readonly follow: FollowDraftAnswer;
 }
 
@@ -212,6 +252,34 @@ const handBack = (read: DraftReads["hand-back"]): HandBackAnswer => {
   }
 };
 
+// A tree that holds the new head already goes as it stands (run again after its merge, it is
+// there); one holding anything but the run's landings the Draft lacks is never merged.
+const catchUp = ({ read, landed }: DraftReads["catch-up"]): DraftAnswers["catch-up"] => {
+  if (!read.fetched) return { kind: "fetch-refused", detail: read.detail };
+  if (read.contains) return { kind: "caught-up", head: read.tree };
+  const others = read.unsaved.filter((commit) => !landed.includes(commit));
+  if (others.length > 0 || read.dirty) {
+    return { kind: "holds-work", commits: others, dirty: read.dirty };
+  }
+  return { kind: "merge" };
+};
+
+const merge = (merged: TreeMerge): CatchUpAnswer => {
+  switch (merged.kind) {
+    case "merged":
+      return { kind: "caught-up", head: merged.head };
+    case "clashes":
+      return { kind: "clashes", paths: merged.paths };
+    case "kept":
+      return { kind: "holds-work", commits: [], dirty: true };
+    case "lacking":
+      return {
+        kind: "fetch-refused",
+        detail: `${merged.objects.length} of its files did not arrive.`,
+      };
+  }
+};
+
 // A copy resting at its last landing holds nothing of its own: that work is in the tree.
 const follow = (read: DraftReads["follow"]): FollowDraftAnswer => {
   if (read.tip === read.head || read.contains) return { kind: "already-there" };
@@ -223,7 +291,7 @@ const follow = (read: DraftReads["follow"]): FollowDraftAnswer => {
 };
 
 const DRAFT_STEPS: { readonly [S in keyof DraftReads]: (read: DraftReads[S]) => DraftAnswers[S] } =
-  { start, place, move, "hand-back": handBack, follow };
+  { start, place, move, "hand-back": handBack, "catch-up": catchUp, merge, follow };
 
 /** What a run in a Draft may do at a step, over what the step read. */
 export const decideDraft = <S extends keyof DraftReads>(
@@ -278,5 +346,22 @@ export const handBackRefusalWords = (answer: HandBackAnswer, title: string): str
       return `${title} changed while the crew worked, so the crew's work is not in it yet.`;
     case "push-refused":
       return `The crew's work is not in ${title} yet. ${answer.detail}`;
+  }
+};
+
+/** Why a landing's tree could not take in its Draft's new head, after the row's opening words. */
+export const followRefusalDetail = (
+  answer: Exclude<CatchUpAnswer, { readonly kind: "caught-up" }>,
+): string => {
+  switch (answer.kind) {
+    case "clashes":
+      return `It changed meanwhile, and the work clashes with it${answer.paths.length === 0 ? "" : ` in ${answer.paths.join(", ")}`}.`;
+    case "holds-work": {
+      const work = answer.commits.map((commit) => `commit ${commit.slice(0, 7)}`);
+      if (answer.dirty) work.push("edits not committed");
+      return `It changed meanwhile, and the tree holds other work in no Draft (${work.join(", ")}).`;
+    }
+    case "fetch-refused":
+      return `It changed meanwhile, and its newest code did not arrive. ${answer.detail}`;
   }
 };

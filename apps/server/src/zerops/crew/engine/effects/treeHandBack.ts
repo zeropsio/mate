@@ -4,35 +4,66 @@
  * a fast-forward alone; no flag asks for more. The pushed head is its receipt: pushed again it
  * changes nothing.
  *
+ * A landing's Draft that moved meanwhile is followed once: the tree fetches the Draft's branch and
+ * takes in its new head over the run's landings there (`CrewIntegration.catchUpTree`), and the
+ * head it then stands at goes to the Draft. Run again, the first push is refused as moved, the
+ * tree already holds the new head, and the second push changes nothing.
+ *
  * @module zerops/crew/engine/effects/treeHandBack
  */
 import * as Effect from "effect/Effect";
 
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { ZeropsCli } from "../../../ZeropsCli.ts";
-import { decideDraft, type HandBackAnswer } from "../../crewDraft.ts";
+import { CrewIntegration } from "../../CrewIntegration.ts";
+import { decideDraft, followRefusalDetail, type TreeHandBackAnswer } from "../../crewDraft.ts";
 import type { CrewEffectPayload } from "../command.ts";
-import { CREW_EFFECT_KINDS, done, payloadOf } from "./shared.ts";
+import { CREW_EFFECT_KINDS, done, payloadOf, settled } from "./shared.ts";
 
 type TreeHandBackPayload = Extract<CrewEffectPayload, { readonly kind: "crew.tree.handBack" }>;
 
 export const makeTreeHandBack = Effect.gen(function* () {
   const cli = yield* ZeropsCli;
+  const integration = yield* CrewIntegration;
 
   return {
     kind: CREW_EFFECT_KINDS.treeHandBack,
-    run: (row) => {
-      const { host, branch, head } = payloadOf<TreeHandBackPayload>(row);
-      return Effect.map(cli.gitPush({ alias: host, commit: head, branch }), (pushed) =>
-        done(
-          decideDraft(
-            "hand-back",
-            pushed.outcome === "refused"
-              ? { kind: "refused", detail: pushed.detail }
-              : { kind: pushed.outcome },
-          ) satisfies HandBackAnswer,
-        ),
-      );
-    },
+    run: (row) =>
+      settled(
+        Effect.gen(function* () {
+          const { host, branch, head, follow } = payloadOf<TreeHandBackPayload>(row);
+          const push = (commit: string) =>
+            Effect.map(cli.gitPush({ alias: host, commit, branch }), (pushed) =>
+              decideDraft(
+                "hand-back",
+                pushed.outcome === "refused"
+                  ? { kind: "refused", detail: pushed.detail }
+                  : { kind: pushed.outcome },
+              ),
+            );
+          const handed = yield* push(head);
+          if (handed.kind !== "draft-moved" || follow === undefined) {
+            return done(handed satisfies TreeHandBackAnswer);
+          }
+          const refused = (detail: string) =>
+            done({ kind: "push-refused", detail } satisfies TreeHandBackAnswer);
+          const fetched = yield* cli.gitFetch({ alias: host, branch });
+          if (fetched.outcome === "refused") {
+            return refused(followRefusalDetail({ kind: "fetch-refused", detail: fetched.detail }));
+          }
+          const caught = yield* integration.catchUpTree(
+            host,
+            { branch, landed: follow.landed },
+            (objects) => cli.gitFetchContents({ alias: host, objects }),
+          );
+          if (caught.kind !== "caught-up") return refused(followRefusalDetail(caught));
+          const again = yield* push(caught.head);
+          return done(
+            (again.kind === "pushed"
+              ? { kind: "followed", head: caught.head }
+              : again) satisfies TreeHandBackAnswer,
+          );
+        }),
+      ),
   } satisfies EffectHandler;
 });

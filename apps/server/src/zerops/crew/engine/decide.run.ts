@@ -23,8 +23,8 @@ import {
   handBackRefusalWords,
   placeRefusalWords,
   startRefusalWords,
-  type HandBackAnswer,
   type PlaceDraftAnswer,
+  type TreeHandBackAnswer,
 } from "../crewDraft.ts";
 import { runTransition } from "../crewMachines.ts";
 import { answerCard, questionCard, reviewCard, type SentCard } from "./cards.ts";
@@ -648,30 +648,34 @@ const placeWords = (
 
 /**
  * A head handed to the run's Draft answered. Pushed, the Draft holds it and every landing of its
- * tree; a finishing run finishes once every head is in its Draft's branch. Refused, a finish stops
- * and a landing's tree no longer follows the Draft this run, named on its row.
+ * tree; a finishing run finishes once every head is in its Draft's branch. A landing whose Draft
+ * moved meanwhile was followed: its tree took in the Draft's new head, and that head is the
+ * Draft's now. Refused otherwise, a finish stops and a landing's tree no longer follows the Draft
+ * this run, named on its row.
  */
 export const treeHandedBack = (
   b: Builder,
   pending: PendingEffect,
-  answer: HandBackAnswer,
+  answer: TreeHandBackAnswer,
 ): void => {
   const asked = draftAsked(pending, "crew.tree.handBack");
   const run = runOn(b.state);
   if (run?.draft === undefined || run.id !== asked.run) return;
-  const words = handBackRefusalWords(answer, asked.title);
+  const words = answer.kind === "followed" ? undefined : handBackRefusalWords(answer, asked.title);
   if (words !== undefined) {
     if (run.handBack != null) b.emit({ _tag: "RunUpdated", set: { handBack: null } });
     raiseDraftRow(b, run.handBack != null ? "finish" : "follow", asked, words);
     return;
   }
+  const head = answer.kind === "followed" ? answer.head : asked.head;
+  if (answer.kind === "followed") treeAt(b, asked.host, head);
   const handed = new Set(run.draft.handed);
   for (const commit of pieceLandings(pieceTasks(b.state, run)).get(asked.host) ?? []) {
     handed.add(commit);
   }
   b.emit({
     _tag: "RunUpdated",
-    set: { draft: { ...run.draft, head: asked.head, handed: [...handed] } },
+    set: { draft: { ...run.draft, head, handed: [...handed] } },
   });
   if (run.handBack == null) return;
   const { integrations } = run.handBack;
@@ -792,11 +796,16 @@ export const draftHold = (
   return "its tree is getting the Draft's newest code";
 };
 
-/** A pool builder's landing in a Draft pool trees share goes to the Draft at once. */
+/**
+ * A pool builder's landing in a Draft pool trees share goes to the Draft at once; a Draft that
+ * moved under it is followed once, over the run's landings on its tree the Draft lacks.
+ */
 export const handLanding = (b: Builder, member: MemberRecord, commit: string): void => {
   const run = sharedDraftRun(b.state);
   if (run?.draft === undefined || member.pool === null || member.host === null) return;
   treeAt(b, member.host, commit);
+  const handed = new Set(run.draft.handed);
+  const landed = pieceLandings(pieceTasks(b.state, run)).get(member.host) ?? [];
   b.effect(
     {
       kind: "crew.tree.handBack",
@@ -804,6 +813,7 @@ export const handLanding = (b: Builder, member: MemberRecord, commit: string): v
       host: member.host,
       branch: run.draft.branch,
       head: commit,
+      follow: { landed: [...landed].filter((landing) => !handed.has(landing)) },
     },
     member.handle,
     { handle: member.handle, host: member.host },

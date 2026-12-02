@@ -39,7 +39,7 @@ import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 
 import type { DevServerReading } from "../CrewRuntime.ts";
-import type { HandBackAnswer, MateDraftChange, PlaceDraftAnswer } from "../crewDraft.ts";
+import type { MateDraftChange, PlaceDraftAnswer, TreeHandBackAnswer } from "../crewDraft.ts";
 import type { CrewProposedTask, CrewReportInput, CrewReviewInput } from "../crewSeams.ts";
 import type { CrewEventDraft } from "./events.ts";
 import type { CrewTiming } from "./state.ts";
@@ -295,6 +295,11 @@ export type CrewEffectPayload =
       readonly host: string;
       readonly branch: string;
       readonly head: string;
+      /**
+       * A landing's: a Draft that moved under it is followed once, its tree taking in the Draft's
+       * new head over the run's landings there the Draft lacks (`landed`, this one among them).
+       */
+      readonly follow?: { readonly landed: ReadonlyArray<string> };
     }
   /**
    * A pool writer's own copy: its lease, acquired after Apply answered, then its mount read and
@@ -437,7 +442,7 @@ export interface LaneStatsValue {
 export interface CrewEffectValues {
   readonly "crew.deliver": { readonly runId?: RunId };
   readonly "crew.tree.start": PlaceDraftAnswer;
-  readonly "crew.tree.handBack": HandBackAnswer;
+  readonly "crew.tree.handBack": TreeHandBackAnswer;
   readonly "crew.copy.acquire":
     | {
         readonly _tag: "acquired";

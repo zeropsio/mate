@@ -41,7 +41,14 @@ import * as Semaphore from "effect/Semaphore";
 import type { GitFetchResult } from "../ZeropsCli.ts";
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { classifyLandingRefusal, type LandingRefusal } from "./classifyLandingRefusal.ts";
-import { decideDraft, type PlaceDraftAnswer, type TreeMove, type TreeRead } from "./crewDraft.ts";
+import {
+  decideDraft,
+  type CatchUpAnswer,
+  type PlaceDraftAnswer,
+  type TreeMerge,
+  type TreeMove,
+  type TreeRead,
+} from "./crewDraft.ts";
 import { laneBranch, laneDirectory } from "./crewLanes.ts";
 import {
   CrewGitError,
@@ -153,6 +160,17 @@ export interface CrewIntegrationService {
     },
     fetchContents: (objects: ReadonlyArray<string>) => Effect.Effect<GitFetchResult>,
   ) => Effect.Effect<PlaceDraftAnswer, CrewIntegrationError>;
+  /**
+   * A builder's own tree takes in the head of its Draft's branch the fetch just brought
+   * (`FETCH_HEAD`), under its landing lock: merged over the run's `landed` commits the Draft lacks,
+   * a merge that clashes undone. A tree holding anything else is left as it is. File contents of
+   * the head the tree's partial clone lacks come first, in one call of `fetchContents`.
+   */
+  readonly catchUpTree: (
+    host: string,
+    input: { readonly branch: string; readonly landed: ReadonlyArray<string> },
+    fetchContents: (objects: ReadonlyArray<string>) => Effect.Effect<GitFetchResult>,
+  ) => Effect.Effect<CatchUpAnswer, CrewIntegrationError>;
   /** A named integration branch pinned at a head containing every given commit on this host. */
   readonly pieceHead: (
     host: string,
@@ -481,7 +499,7 @@ export const make = Effect.gen(function* () {
         listed("outside", ["rev-list", "--max-count=1", "HEAD", "--not", head]) +
         listed("unsaved", ["rev-list", "HEAD", "--not", head, "--remotes=origin"]),
     ).pipe(
-      Effect.map((out): TreeRead => {
+      Effect.map((out): Exclude<TreeRead, { readonly kind: "classic" }> => {
         const tree = field(out, "tree") ?? "";
         if (field(out, "head") === "missing")
           return { kind: "pool", fetched: false, detail: `Its branch does not hold ${head}.` };
@@ -589,10 +607,90 @@ export const make = Effect.gen(function* () {
       }),
     );
 
+  /**
+   * Merges `head` into a tree read at `from`, once the tree holds every file of `head` (lazy
+   * fetching is off, as in every crew script); a merge that clashes is aborted, so the tree stands
+   * at `from` again, and names the clashing paths.
+   */
+  const mergeTree = (
+    host: string,
+    from: string,
+    head: string,
+    message: string,
+  ): Effect.Effect<TreeMerge, CrewIntegrationError> =>
+    run(
+      host,
+      "mergeTree",
+      `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(from)} ] || { echo 'the tree moved meanwhile' >&2; exit 1; }\n` +
+        `objects=$(mktemp) || exit 1\n` +
+        `trap 'rm -f "$objects"' EXIT\n` +
+        `${git("integration", ["rev-list", "--objects", "--missing=print", `${head}^{tree}`])} >"$objects" || exit 1\n` +
+        `if grep -q '^?' "$objects"; then sed -n 's/^?/lacking\t/p' "$objects"; exit 0; fi\n` +
+        `if out=$(${git("integration", ["merge", "-q", "--no-verify", "--no-edit", "-m", message, head])} 2>&1); then\n` +
+        `  printf 'merged\\t%s\\n' "$(${git("integration", ["rev-parse", "HEAD"])})"; exit 0\n` +
+        `fi\n` +
+        `if ${git("integration", ["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null; then\n` +
+        `  ${git("integration", ["diff", "--name-only", "--diff-filter=U"])} | sed 's/^/path\t/'\n` +
+        `  ${git("integration", ["merge", "--abort"])} || exit 1\n` +
+        `  printf 'clashes\\tyes\\n'; exit 0\n` +
+        `fi\n` +
+        `printf '%s\\n' "$out" | sed 's/^/stderr\t/'\n`,
+    ).pipe(
+      Effect.flatMap((out): Effect.Effect<TreeMerge, CrewIntegrationError> => {
+        const merged = field(out, "merged");
+        if (merged !== undefined) return Effect.succeed({ kind: "merged", head: merged });
+        const lacking = fieldsOf(out, "lacking");
+        if (lacking.length > 0) return Effect.succeed({ kind: "lacking", objects: lacking });
+        if (field(out, "clashes") === "yes") {
+          return Effect.succeed({ kind: "clashes", paths: fieldsOf(out, "path") });
+        }
+        const said = fieldsOf(out, "stderr").join("\n");
+        const refusal = classifyLandingRefusal(said);
+        return refusal.kind === "dirty" || refusal.kind === "untracked"
+          ? Effect.succeed({ kind: "kept" })
+          : Effect.fail(new CrewGitError({ host, operation: "mergeTree", detail: said }));
+      }),
+    );
+
+  const catchUpTree: CrewIntegrationService["catchUpTree"] = (
+    host,
+    { branch, landed },
+    fetchContents,
+  ) =>
+    Semaphore.withPermits(
+      landingLock(host),
+      1,
+    )(
+      Effect.gen(function* () {
+        const refused = (detail: string): CatchUpAnswer => ({ kind: "fetch-refused", detail });
+        const fetched = yield* run(
+          host,
+          "catchUpTree",
+          `D=$(${git("integration", ["rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}"])}) || exit 0\n` +
+            `printf 'draft\\t%s\\n' "$D"\n`,
+        );
+        const head = field(fetched, "draft");
+        if (head === undefined) return refused(`Its branch ${branch} did not arrive.`);
+        const read = yield* readTree(host, head);
+        const decided = decideDraft("catch-up", { read, landed });
+        if (decided.kind !== "merge") return decided;
+        if (!read.fetched) return refused(read.detail);
+        const message = `Merge ${branch}`;
+        let merged = yield* mergeTree(host, read.tree, head, message);
+        if (merged.kind === "lacking") {
+          const contents = yield* fetchContents(merged.objects);
+          if (contents.outcome === "refused") return refused(contents.detail);
+          merged = yield* mergeTree(host, read.tree, head, message);
+        }
+        return decideDraft("merge", merged);
+      }),
+    );
+
   return CrewIntegration.of({
     pieceHead,
     treeBranch,
     placeTree,
+    catchUpTree,
     landingEvidence,
     dropLandingAnchor,
     mergeIn,

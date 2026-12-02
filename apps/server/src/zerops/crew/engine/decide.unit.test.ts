@@ -1148,6 +1148,7 @@ it.effect(
           police: unused,
           treeBranch: unused,
           placeTree: unused,
+          catchUpTree: unused,
         }),
         Effect.provideService(CrewStore, {
           requireLane: (crew, lane) =>
@@ -1512,7 +1513,10 @@ const runDraftEffect = (
             // The rig's trees have no copies on them yet: each stands where its tree put it.
             Effect.provideService(CrewWorkspace, treeOnlyWorkspace),
           )
-        : yield* makeTreeHandBack.pipe(Effect.provideService(ZeropsCli.ZeropsCli, cli));
+        : yield* makeTreeHandBack.pipe(
+            Effect.provideService(ZeropsCli.ZeropsCli, cli),
+            Effect.provideService(CrewIntegration, integration),
+          );
     const result = yield* handler.run(row);
     return result._tag === "Done" && result.outcome.kind === "ok" ? result.outcome.value : result;
   }).pipe(Effect.scoped, Effect.provideService(CrewStore, unusedStore));
@@ -1677,7 +1681,7 @@ const finishedInDraft = () => {
   return { w, pressFinish, reports, pushes };
 };
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const words = handBackRefusalWords(answer, asked.title); → const words = undefined as string | undefined;
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const words = answer.kind === "followed" ? undefined : handBackRefusalWords(answer, asked.title); → const words = undefined as string | undefined;
 it.effect(
   "CD103: A run that names a Draft finishes only once its head is in the Draft's branch, and reports that Draft",
   () =>
@@ -1767,6 +1771,147 @@ it("CD121: In a Draft two builders' pool trees share, a landing goes to the Draf
   w.start("frontend");
   expect(w.turns("frontend")).toEqual(["task"]);
 });
+
+/** Two builders on pool trees in a Draft: the backend's landing is on its way to the Draft. */
+const landingHandedBack = () => {
+  const w = new CrewWorld();
+  w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+    door: { refusal: null },
+    changes: [DRAFT],
+  });
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);
+  finish(w, "backend");
+  landIt(w, 1);
+  return w;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const head = answer.kind === "followed" ? answer.head : asked.head; → const head = asked.head;
+it("CD+2: In a Draft two builders' pool trees share, a landing whose Draft moved meanwhile is followed, not reported: the Draft then stands at the head its tree took the move in at, holding the landing, and the other builder's tree follows it there before the task that depends on it starts; breaks: a Draft that moved under the crew stops that builder for the rest of the run, or the crew hands later work onto a head the Draft no longer has", () => {
+  const w = landingHandedBack();
+  const landed = "c".repeat(40);
+  const merged = "a".repeat(40);
+  expect(w.pending("crew.tree.handBack", "backend")?.payload).toMatchObject({
+    head: landed,
+    follow: { landed: [landed] },
+  });
+  w.settle("crew.tree.handBack", "backend", { kind: "followed", head: merged });
+  expect([
+    w.state.run?.draft?.head,
+    w.state.run?.draft?.handed,
+    w.state.hosts["apppool-1"]?.integration?.head,
+    rows(w),
+  ]).toEqual([merged, [landed], merged, []]);
+  expect(w.pending("crew.tree.start", "frontend")?.payload).toMatchObject({ head: merged });
+  w.settle("crew.tree.start", "frontend", { kind: "fast-forwarded" });
+  w.start("frontend");
+  expect(w.turns("frontend")).toEqual(["task"]);
+});
+
+// witness: apps/server/src/zerops/crew/crewDraft.ts | const others = read.unsaved.filter((commit) => !landed.includes(commit)); → const others = read.unsaved.filter(() => false);
+it.effect(
+  "CD+3: A landing's tree follows a Draft that moved under it only over the run's own landings the Draft lacks: it merges the Draft's new head and hands that head once more, and a second move, a clash or anyone else's commit on the tree ends it refused, never merged past; breaks: someone else's work on the tree goes into the Draft, or the crew pushes to a moving Draft without end",
+  () =>
+    Effect.gen(function* () {
+      const w = landingHandedBack();
+      const landed = "c".repeat(40);
+      const moved = "d".repeat(40);
+      const merged = "a".repeat(40);
+      const follow = (
+        unsaved: ReadonlyArray<string>,
+        merge: "merged" | "clashes",
+        movedPushes: number,
+      ) => {
+        const pushed: Array<string> = [];
+        let merges = 0;
+        const shell = CrewShell.of({
+          repository: () => Effect.die("not read"),
+          run: (_host, body) =>
+            Effect.sync(() => {
+              const tree = [
+                `tree\t${landed}`,
+                `outside\t${landed}`,
+                ...unsaved.map((commit) => `unsaved\t${commit}`),
+              ];
+              if (body.includes("--no-edit")) merges += 1;
+              const stdout = body.includes("FETCH_HEAD")
+                ? `draft\t${moved}`
+                : body.includes("--no-edit")
+                  ? merge === "merged"
+                    ? `merged\t${merged}`
+                    : "path\tsrc/api.ts\nclashes\tyes"
+                  : tree.join("\n");
+              return { stdout, stderr: "", code: 0, timedOut: false };
+            }),
+        });
+        const runner = ProcessRunner.ProcessRunner.of({
+          run: ({ args }) =>
+            Effect.sync(() => {
+              const refused = args.includes("push") && pushed.push(args.at(-1)!) <= movedPushes;
+              return {
+                stdout: "",
+                stderr: refused ? " ! [rejected]        x -> first-page (fetch first)" : "",
+                code: ChildProcessSpawner.ExitCode(refused ? 1 : 0),
+                timedOut: false,
+                stdoutTruncated: false,
+                stderrTruncated: false,
+                stdoutInvalidUtf8: false,
+                stderrInvalidUtf8: false,
+              };
+            }),
+        });
+        const row: EffectRow = {
+          ...w.pending("crew.tree.handBack", "backend")!,
+          conversationId: w.state.ownerId,
+          ownerKind: "crew",
+          state: "running",
+          attempt: 1,
+          availableAt: w.now,
+          claimedBoot: BootId.make("boot-1"),
+          lastError: null,
+          outcome: null,
+          settleAttempt: 0,
+        };
+        return Effect.gen(function* () {
+          const cli = yield* ZeropsCli.make({ command: "zcp", baseArgs: [], cwd: "/var/www" }).pipe(
+            Effect.provideService(ProcessRunner.ProcessRunner, runner),
+          );
+          const integration = yield* makeCrewIntegration.pipe(
+            Effect.provideService(CrewShell, shell),
+          );
+          const handler = yield* makeTreeHandBack.pipe(
+            Effect.provideService(ZeropsCli.ZeropsCli, cli),
+            Effect.provideService(CrewIntegration, integration),
+          );
+          const result = yield* handler.run(row);
+          const answer =
+            result._tag === "Done" && result.outcome.kind === "ok"
+              ? (result.outcome.value as { readonly kind: string }).kind
+              : result._tag;
+          return [answer, merges, pushed];
+        }).pipe(Effect.scoped, Effect.provideService(CrewStore, unusedStore));
+      };
+      const toLanded = `${landed}:refs/heads/first-page`;
+      const toMerged = `${merged}:refs/heads/first-page`;
+      expect([
+        yield* follow([landed], "merged", 1),
+        yield* follow([landed], "merged", 2),
+        yield* follow([landed], "clashes", 1),
+        yield* follow([landed, OWN], "merged", 1),
+      ]).toEqual([
+        ["followed", 1, [toLanded, toMerged]],
+        ["draft-moved", 1, [toLanded, toMerged]],
+        ["push-refused", 1, [toLanded]],
+        ["push-refused", 0, [toLanded]],
+      ]);
+    }),
+);
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | return otherTree ? "draft-run" : undefined; → return undefined;
 it("CD+1: A piece added while no run is on that depends on work landed on another builder's pool copy waits, its row naming that work, and starts once a run's Start in the Draft brought its copy there; breaks: it starts at once on a copy without the work it depends on, and that work is thrown away", () => {
