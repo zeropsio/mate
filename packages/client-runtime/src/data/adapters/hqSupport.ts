@@ -17,15 +17,16 @@ export function supportEntryOf(
       : { kind: "unavailable" };
   }
   if (outcome.error instanceof HqError && outcome.error.kind === "refused") {
-    if (outcome.error.status === 403) return { kind: "denied" };
+    if (outcome.error.code === "forbidden" && outcome.error.reason === "operator_not_listed")
+      return { kind: "denied" };
     if (outcome.error.status === 401) return { kind: "signed-out" };
   }
   return { kind: "unavailable" };
 }
 
-export async function supportEntry(hq: Pick<HqApi, "supportExchange">): Promise<SupportEntry> {
+export async function supportEntry(hq: Pick<HqApi, "operatorExchange">): Promise<SupportEntry> {
   try {
-    const { exchange } = await hq.supportExchange();
+    const { exchange } = await hq.operatorExchange();
     return supportEntryOf({ ok: true, exchange });
   } catch (error) {
     return supportEntryOf({ ok: false, error });

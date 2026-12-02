@@ -185,8 +185,8 @@ it(
   acceptRefusal(403, "change.accept.forbidden", { code: "forbidden", reason: "not_your_change" }),
 );
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | decoded(HqSupportExchange, "a support exchange") → json<{ readonly exchange: string }>
-it("AD88: The exchange is asked for with the session's bearer and no body, and its answer's code is taken as it is; breaks: the request carries something HQ does not read, or a malformed answer is posted to HQ", async () => {
+// witness: packages/client-runtime/src/zerops/hq/client.ts | "/api/operator/exchanges" → "/api/operator-support/exchanges"
+it("AD88: Operator sign-in asks HQ's operator exchange route with the session bearer and no body, and only a readable exchange can be posted back", async () => {
   const requests: Array<{ url: string; init: RequestInit | undefined }> = [];
   const observe = (url: string, init: RequestInit | undefined) => requests.push({ url, init });
   const api = hqAnswering(
@@ -195,16 +195,16 @@ it("AD88: The exchange is asked for with the session's bearer and no body, and i
     observe,
   );
 
-  expect((await api.supportExchange()).exchange).toBe("one-use-code");
+  expect((await api.operatorExchange()).exchange).toBe("one-use-code");
   expect(requests).toHaveLength(1);
-  expect(requests[0]?.url).toBe("https://hq.invalid/api/operator-support/exchanges");
+  expect(requests[0]?.url).toBe("https://hq.invalid/api/operator/exchanges");
   expect(requests[0]?.init?.method).toBe("POST");
   expect(new Headers(requests[0]?.init?.headers).get("Authorization")).toBe("Bearer session");
   expect(requests[0]?.init?.body).toBeUndefined();
 
   let malformed: unknown;
   try {
-    await hqAnswering(201, { expiresAt: "2030-01-01T00:00:00Z" }).supportExchange();
+    await hqAnswering(201, { expiresAt: "2030-01-01T00:00:00Z" }).operatorExchange();
   } catch (error) {
     malformed = error;
   }
@@ -214,7 +214,7 @@ it("AD88: The exchange is asked for with the session's bearer and no body, and i
   await expect(
     hqAnswering(401, { code: "session_required" }, (url, init) =>
       refused.push({ url, init }),
-    ).supportExchange(),
+    ).operatorExchange(),
   ).rejects.toMatchObject({ code: "session_required", status: 401 });
   expect(refused).toHaveLength(1);
 });

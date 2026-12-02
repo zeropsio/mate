@@ -809,7 +809,7 @@ export interface HqApi {
   /** A Mate's face, as HQ records it (`PATCH /api/mates/{projectId}`). */
   readonly updateMate: (projectId: string, change: { readonly face: string }) => Promise<void>;
   /** One use of the person's session to open the support console. */
-  readonly supportExchange: () => Promise<{ readonly exchange: string }>;
+  readonly operatorExchange: () => Promise<{ readonly exchange: string }>;
   readonly webFailure: (report: {
     readonly projectId: string;
     readonly kind: WebFailureKind;
@@ -1558,8 +1558,8 @@ const readTaskPicture = decoded(
   Schema.Struct({ id: Schema.String, path: Schema.String }),
   "a task's picture",
 );
-const HqSupportExchange = Schema.Struct({ exchange: Schema.String });
-const readSupportExchange = decoded(HqSupportExchange, "a support exchange");
+const HqOperatorExchange = Schema.Struct({ exchange: Schema.String });
+const readOperatorExchange = decoded(HqOperatorExchange, "an operator exchange");
 const readChangeCommits = decoded(ChangeCommitsResponse, "a change's commits");
 const readIntakeView = decoded(HqIntakeView, "GitHub issues as tasks");
 const readAiKeys = decoded(Schema.Array(HqAiKeyView), "the organization's AI keys");
@@ -2453,15 +2453,9 @@ export function makeHqApi(input: {
       );
     },
     // A session refusal is the page's answer; never ask for a second exchange.
-    supportExchange: async () =>
-      readSupportExchange(
-        await authorized(
-          "/api/operator-support/exchanges",
-          { method: "POST" },
-          true,
-          false,
-          "no-retry",
-        ),
+    operatorExchange: async () =>
+      readOperatorExchange(
+        await authorized("/api/operator/exchanges", { method: "POST" }, true, false, "no-retry"),
       ),
     webFailure: async (report) => {
       await authorized(

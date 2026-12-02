@@ -81,7 +81,7 @@ function SupportPage() {
     hq === null || hq.address.length === 0 || status === "unavailable"
       ? "HQ did not answer. Reload to try again."
       : status === "denied"
-        ? "This account has no support access."
+        ? "This account has no operator access."
         : status === "signed-out"
           ? "Sign in again to open the operator console."
           : "Opening the operator console…";

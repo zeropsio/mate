@@ -2,8 +2,8 @@ import { expect, it } from "@effect/vitest";
 import { HqError } from "../../zerops/hq/client.ts";
 import { supportEntry, supportEntryOf } from "./hqSupport.ts";
 
-// witness: packages/client-runtime/src/data/adapters/hqSupport.ts | return { kind: "denied" }; → return { kind: "unavailable" };
-it('AD87: The support page goes to HQ\'s console only with a code HQ issued, and says in one sentence each why it does not: no support access, signed out, or HQ not answering; breaks: a person who is not listed is sent to a sign-in that fails with no words, or an HQ outage reads as "no access"', async () => {
+// witness: packages/client-runtime/src/data/adapters/hqSupport.ts | outcome.error.reason === "operator_not_listed" → outcome.error.reason === "support"
+it("AD87: The support page opens the operator console with HQ's exchange, distinguishes the operator allow-list refusal from other failures, and says when the session ended", async () => {
   const rows = [
     {
       outcome: { ok: true, exchange: "one-use-code" },
@@ -16,11 +16,24 @@ it('AD87: The support page goes to HQ\'s console only with a code HQ issued, and
           kind: "refused",
           status: 403,
           code: "forbidden",
-          reason: "support",
+          reason: "operator_not_listed",
           message: "refused",
         }),
       },
       expected: { kind: "denied" },
+    },
+    {
+      outcome: {
+        ok: false,
+        error: new HqError({
+          kind: "refused",
+          status: 403,
+          code: "forbidden",
+          reason: "origin",
+          message: "refused",
+        }),
+      },
+      expected: { kind: "unavailable" },
     },
     {
       outcome: {
@@ -68,7 +81,7 @@ it('AD87: The support page goes to HQ\'s console only with a code HQ issued, and
     let calls = 0;
     await expect(
       supportEntry({
-        supportExchange: async () => {
+        operatorExchange: async () => {
           calls += 1;
           if (!row.outcome.ok) throw row.outcome.error;
           return { exchange: row.outcome.exchange };
