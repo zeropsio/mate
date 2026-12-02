@@ -307,7 +307,7 @@ function admissionAttention(input: {
           ? `${input.mateName}'s ${agentName} sign-in is not finished. Continue authorization to use it.`
           : cause === "expired-login"
             ? `${input.mateName}'s ${agentName} login no longer works. Sign in again to continue.`
-            : `${input.mateName} needs a ${agentName} sign-in to continue.`;
+            : "Your new Mate needs an AI subscription to get started.";
   return {
     ...input,
     key: JSON.stringify([input.environmentId, input.loginKey, cause]),
@@ -331,7 +331,7 @@ function admissionAttention(input: {
               ? "Check again"
               : action === "register-again"
                 ? "Register again"
-                : "Sign in",
+                : "Connect AI subscription",
   };
 }
 
