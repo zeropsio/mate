@@ -269,7 +269,7 @@ next: ZV494
 - ZV331 — Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build
 - ZV332 — A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1
 - ZV333 — The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat
-- ZV334 — The composer shows where a lease started only when HQ confirms the branch has no change; breaks: a start line appears while the change read is unavailable or after a Draft exists
+- ZV334 — The composer shows where a lease started only when it differs from main, built on a change or leaving out open changes, and only when HQ confirms the branch has no change; breaks: a start line appears while the change read is unavailable or after a Draft exists, or a plain start from main stays over the composer for the whole work
 - ZV335 — A numbered reference says Draft for the displayed draft and Change for the accepted row; breaks: a draft is called a change before Accept
 - ZV336 — HQ asks the merger to review an automated Mate's accepted task; breaks: the accepted task disappears from the merger's waiting list.
 - ZV337 — An automated Mate's accepted task stays quiet when HQ does not ask the reader; breaks: every teammate gets a merger's waiting row.

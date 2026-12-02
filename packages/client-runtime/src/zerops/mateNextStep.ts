@@ -510,7 +510,12 @@ export function startCandidateStanding(
   return { kind: change?.state === "merged" ? "merged" : "gone" };
 }
 
-/** The base stays pinned even if that change has accepted a version since the lease began. */
+/**
+ * Where new work started, while its branch has no change yet: only a start that differs from main as
+ * it is, built on an accepted change or leaving out changes still open. A plain start from main is
+ * the default and says nothing, so it never stands over the composer. The base stays pinned even if
+ * that change has accepted a version since the lease began.
+ */
 export function mateStartingFrom(
   start: ZeropsLeaseStart | undefined,
   hasChange: boolean | undefined,
@@ -536,7 +541,7 @@ export function mateStartingFrom(
       title: `Starting from main. This work leaves out ${new Intl.ListFormat("en").format(leftOut)}.`,
     } as const;
   }
-  return { kind: "main", title: "Starting from main." } as const;
+  return undefined;
 }
 
 export type MateStartingFrom = NonNullable<ReturnType<typeof mateStartingFrom>>;
