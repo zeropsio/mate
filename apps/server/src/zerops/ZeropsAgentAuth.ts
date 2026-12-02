@@ -91,6 +91,7 @@ import * as ZeropsProjectSignersModule from "./ZeropsProjectSigners.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
 import { turnAuthFailureAgent } from "./zeropsTurnAuthFailure.ts";
 import {
+  completeLoginCheck,
   spawnAgentAuthProbe,
   verifyAgentAuth,
   type AgentAuthChecks,
@@ -563,7 +564,7 @@ export const make = (options: ZeropsAgentAuthOptions) =>
         const epochAtStart = atStart.signOutEpoch[agentId];
         const generation = atStart.generation[agentId];
         const startedAt = yield* Clock.currentTimeMillis;
-        const verification = yield* refreshProviderAuth(agentId);
+        const verification = yield* completeLoginCheck(() => refreshProviderAuth(agentId));
         const status = verification.status;
         // S7 follow-up F5: this feed's own verification previously logged
         // nothing at all — every check now leaves one record of what it

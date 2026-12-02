@@ -19,10 +19,11 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as Stream from "effect/Stream";
+import * as Stream from "effect/Stream";
 
 import { ProviderInstanceRegistry } from "../provider/Services/ProviderInstanceRegistry.ts";
 import { ProviderRegistry } from "../provider/Services/ProviderRegistry.ts";
+import type { ProviderProbeState } from "../provider/Services/ServerProvider.ts";
 import type { ThreadProfileSupport } from "./threadToolPolicy.ts";
 
 /**
@@ -52,6 +53,11 @@ export interface ProviderInstanceAgent {
    * it never reads one, so a profiled thread would run on it ungated.
    */
   readonly threadProfile: ThreadProfileSupport | undefined;
+}
+
+export interface ProviderProbeSnapshot {
+  readonly provider: ServerProvider;
+  readonly probe: ProviderProbeState;
 }
 
 export class ProviderInstances extends Context.Service<
@@ -93,6 +99,10 @@ export class ProviderInstances extends Context.Service<
     readonly providers: Effect.Effect<ReadonlyArray<ServerProvider>>;
     /** The current instances at subscription, followed by their snapshot changes. */
     readonly snapshots: Stream.Stream<ReadonlyArray<ServerProvider>>;
+    /** Each instance's live snapshot and probe outcome, read from that same instance. */
+    readonly probes: Effect.Effect<ReadonlyArray<ProviderProbeSnapshot>>;
+    /** Notices of membership and probe changes, including failures with no new snapshot. */
+    readonly probeChanges: Stream.Stream<void>;
     /** The private credential fingerprint from this snapshot’s probe, when the driver identified it. */
     readonly usageCredentialOf: (snapshot: ServerProvider) => Effect.Effect<string | null>;
     readonly changes: Stream.Stream<ReadonlyArray<ServerProvider>>;
@@ -104,6 +114,46 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const registry = yield* ProviderRegistry;
     const instanceRegistry = yield* ProviderInstanceRegistry;
+    const probes = Effect.gen(function* () {
+      const instances = yield* instanceRegistry.listInstances;
+      const unavailable = yield* instanceRegistry.listUnavailable;
+      const live = yield* Effect.forEach(instances, ({ snapshot }) =>
+        Effect.gen(function* () {
+          // Read the probe first. An answered probe has already written its live snapshot.
+          const probe = yield* snapshot.probe;
+          return { probe, provider: yield* snapshot.getSnapshot };
+        }),
+      );
+      return [
+        ...live,
+        ...unavailable.map((provider) => ({ provider, probe: "answered" as const })),
+      ];
+    });
+    const probeChanges = Stream.unwrap(
+      instanceRegistry.subscribeChanges.pipe(
+        Effect.map((changes) =>
+          Stream.concat(Stream.succeed(undefined), Stream.fromSubscription(changes)).pipe(
+            Stream.switchMap(() =>
+              Stream.unwrap(
+                instanceRegistry.listInstances.pipe(
+                  Effect.map((instances) =>
+                    Stream.mergeAll(
+                      [
+                        Stream.succeed(undefined),
+                        ...instances.map(({ snapshot }) =>
+                          snapshot.probeChanges.pipe(Stream.map(() => undefined)),
+                        ),
+                      ],
+                      { concurrency: "unbounded" },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     const reconcileInstanceAuth = (
       instanceId: ProviderInstanceId,
       verified: ServerProviderAuthStatus,
@@ -146,6 +196,8 @@ export const layer = Layer.effect(
           .pipe(Effect.map((instance) => instance?.usageCredentialOf?.(snapshot) ?? null)),
       snapshots: registry.snapshots,
       providers: registry.getProviders,
+      probes,
+      probeChanges,
       changes: registry.streamChanges,
     } satisfies ProviderInstances["Service"];
   }),

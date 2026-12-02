@@ -34,8 +34,8 @@ const OPENCODE_PRESENTATION = {
   displayName: "OpenCode",
   showInteractionModeToggle: false,
 } as const;
-/** A Mate's first OpenCode launch sets itself up before it answers its version (over 4 s, seen live). */
-const OPENCODE_VERSION_PROBE_TIMEOUT = "20 seconds";
+/** A Mate's first OpenCode launch sets itself up before it answers (over 4 s, seen live). */
+const OPENCODE_PROBE_TIMEOUT = "20 seconds";
 
 class OpenCodeProbeError extends Data.TaggedError("OpenCodeProbeError")<{
   readonly cause?: unknown;
@@ -469,11 +469,11 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
             (cause) => new OpenCodeProbeError({ cause, detail: openCodeRuntimeErrorDetail(cause) }),
           ),
           Effect.timeoutOrElse({
-            duration: OPENCODE_VERSION_PROBE_TIMEOUT,
+            duration: OPENCODE_PROBE_TIMEOUT,
             orElse: () =>
               Effect.fail(
                 new OpenCodeProbeError({
-                  detail: `OpenCode CLI version probe timed out after ${OPENCODE_VERSION_PROBE_TIMEOUT}.`,
+                  detail: `OpenCode CLI version probe timed out after ${OPENCODE_PROBE_TIMEOUT}.`,
                 }),
               ),
           }),
@@ -540,6 +540,15 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
       Effect.mapError(
         (cause) => new OpenCodeProbeError({ cause, detail: openCodeRuntimeErrorDetail(cause) }),
       ),
+      Effect.timeoutOrElse({
+        duration: OPENCODE_PROBE_TIMEOUT,
+        orElse: () =>
+          Effect.fail(
+            new OpenCodeProbeError({
+              detail: `OpenCode inventory probe timed out after ${OPENCODE_PROBE_TIMEOUT}.`,
+            }),
+          ),
+      }),
     ),
   );
   if (inventoryExit._tag === "Failure") {

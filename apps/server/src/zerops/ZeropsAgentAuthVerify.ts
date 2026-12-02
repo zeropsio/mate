@@ -261,3 +261,14 @@ export interface AgentAuthVerification {
   readonly checkedAt: number;
   readonly reason?: string;
 }
+
+export const inconclusiveVerification = (reason: string): Effect.Effect<AgentAuthVerification> =>
+  Clock.currentTimeMillis.pipe(
+    Effect.map((checkedAt) => ({ status: "unknown", checkedAt, reason })),
+  );
+
+/** A probe defect ends this check without stopping the owner's drain. */
+export const completeLoginCheck = (probe: () => Effect.Effect<AgentAuthVerification>) =>
+  Effect.suspend(probe).pipe(
+    Effect.catchDefect(() => inconclusiveVerification("The login check failed.")),
+  );

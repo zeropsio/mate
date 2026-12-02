@@ -27,6 +27,7 @@
  */
 
 import { classifyZeropsAgentAuth, zeropsLoginTitle } from "@t3tools/shared/zeropsAgentAuth";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -49,6 +50,8 @@ import { readCodexAccountAuth } from "../spi/codexAccount.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 import {
+  completeLoginCheck,
+  inconclusiveVerification,
   spawnAgentAuthProbe,
   verifyAgentAuth,
   type AgentAuthVerification,
@@ -615,23 +618,32 @@ export const make = (options: ZeropsLoginsOptions) =>
       });
 
     const probeCredential = (login: MateLogin) =>
-      fs.exists(mateLoginCredentialPath(login)).pipe(Effect.orElseSucceed(() => false));
+      fs
+        .exists(mateLoginCredentialPath(login))
+        .pipe(
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.undefined,
+          ),
+        );
+    const unreadCredential = inconclusiveVerification("The login credential could not be read.");
 
     const check = (id: string) =>
       Effect.gen(function* () {
         const login = (yield* Ref.get(logins)).find((entry) => entry.id === id);
         if (login === undefined) return;
         const generation = generations.get(id) ?? 0;
-        const credPresent = yield* probeCredential(login);
         const before = (yield* Ref.get(facts))[id] ?? UNKNOWN_FACTS;
+        const present = login.kind === "apiKey" ? false : yield* probeCredential(login);
+        const credPresent = present ?? before.credPresent;
         // An API key has nothing for a CLI to confirm; an absent credential
         // is signed out without asking.
-        const verification: AgentAuthVerification | undefined =
-          login.kind === "apiKey"
-            ? undefined
-            : credPresent
-              ? yield* verify(login)
-              : { status: "unauthenticated", checkedAt: yield* Clock.currentTimeMillis };
+        let verification: AgentAuthVerification | undefined;
+        if (login.kind !== "apiKey") {
+          if (present === undefined) verification = yield* unreadCredential;
+          else if (present) verification = yield* completeLoginCheck(() => verify(login));
+          else
+            verification = { status: "unauthenticated", checkedAt: yield* Clock.currentTimeMillis };
+        }
         // A check belongs to the login home and credential generation it started with.
         if (
           generations.get(id) !== generation ||
@@ -651,9 +663,11 @@ export const make = (options: ZeropsLoginsOptions) =>
           },
         }));
         // An API key login's credential is its stored key, not a file it never has.
-        yield* PubSub.publish(credentialAnswers, [
-          [id, login.kind === "apiKey" ? login.keyStored : credPresent],
-        ]);
+        if (present !== undefined) {
+          yield* PubSub.publish(credentialAnswers, [
+            [id, login.kind === "apiKey" ? login.keyStored : present],
+          ]);
+        }
         yield* publish;
         if (reconcile !== undefined && providerAuth !== before.providerAuth) {
           yield* reconcile(id, providerAuth);
@@ -714,12 +728,16 @@ export const make = (options: ZeropsLoginsOptions) =>
                 Queue.offerUnsafe(checks, undefined);
               }),
             );
-            const credPresent = yield* probeCredential(login);
+            const present = login.kind === "apiKey" ? false : yield* probeCredential(login);
+            const initialFacts =
+              present === undefined
+                ? { ...UNKNOWN_FACTS, verification: yield* unreadCredential }
+                : { ...UNKNOWN_FACTS, credPresent: present };
             yield* Ref.update(facts, (current) => ({
               ...current,
-              [login.id]: { ...UNKNOWN_FACTS, credPresent },
+              [login.id]: initialFacts,
             }));
-            yield* requestCheck(login.id);
+            if (present !== undefined) yield* requestCheck(login.id);
           }
         }
         yield* publish;
