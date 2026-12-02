@@ -1,4 +1,4 @@
-import { type MateTaskSource } from "@t3tools/contracts";
+import { type MateTaskSource, type ScopedThreadRef } from "@t3tools/contracts";
 import type { ChatImageAttachment } from "~/types";
 import { use } from "react";
 import { PublishedPage } from "./PublishedPage";
@@ -21,6 +21,16 @@ import { TaskChapter } from "../zerops/MateTaskCard";
 import { useRightPanelStore } from "~/rightPanelStore";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 
+/** Opens a task's change in the conversation's right panel, from the task's head. */
+export function openTaskChangeIn(threadRef: ScopedThreadRef) {
+  return (change: { readonly appId: string; readonly repo: string; readonly number: number }) =>
+    useRightPanelStore.getState().openChange(threadRef, {
+      groupId: change.appId,
+      repository: change.repo,
+      number: change.number,
+    });
+}
+
 /** A task at its turn's start, read by its own id for the Mate living in its environment. */
 export function TaskCardTimelineRow({
   source,
@@ -39,13 +49,7 @@ export function TaskCardTimelineRow({
     <TaskChapter
       conversationId={threadRef.threadId}
       environmentId={threadRef.environmentId}
-      onOpenChange={(change) =>
-        useRightPanelStore.getState().openChange(threadRef, {
-          groupId: change.appId,
-          repository: change.repo,
-          number: change.number,
-        })
-      }
+      onOpenChange={openTaskChangeIn(threadRef)}
       images={images}
       task={source}
       taskId={taskId}

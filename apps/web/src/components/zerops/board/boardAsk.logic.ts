@@ -28,19 +28,22 @@ export function boardAnswerState(write: TaskWriteAction | undefined): BoardAnswe
   return { kind: "refused", words: write.words };
 }
 
-/** Where a board ask stands in the timeline: the run card it was asked in. */
+/** Where a board ask stands in the timeline: the run card it was asked in, and the task it put. */
 export interface BoardAskPlace {
   readonly requestId: string;
   readonly turnId: TurnId;
   readonly createdAt: string;
+  /** HQ's id of the one task it put (`taskAskHeads`); `null` while not put, or for a plan. */
+  readonly taskId: string | null;
 }
 
 /** The timeline row that holds a board ask's card. */
 export const boardAskRowId = (requestId: string): string => `board-request:${requestId}`;
 
 /**
- * The thread's board asks as one string — a line each: its request, run card and time — so a
- * change elsewhere in the thread draws nothing new in the timeline, an ask settling included.
+ * The thread's board asks as one string — a line each: its request, run card, time and the task it
+ * put — so a change elsewhere in the thread draws nothing new in the timeline; an ask settling
+ * draws anew only once it names its task.
  */
 export function boardAskPlacesKey(
   activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
@@ -49,7 +52,9 @@ export function boardAskPlacesKey(
     .flatMap((activity) => {
       if (activity.kind !== BOARD_ASK_ACTIVITY_KIND || activity.turnId === null) return [];
       const payload = activity.payload as BoardAskActivityPayload;
-      return [[payload.requestId, activity.turnId, activity.createdAt].join("\t")];
+      return [
+        [payload.requestId, activity.turnId, activity.createdAt, payload.taskId ?? ""].join("\t"),
+      ];
     })
     .join("\n");
 }
@@ -58,8 +63,13 @@ export function boardAskPlacesKey(
 export function boardAskPlaces(key: string): ReadonlyArray<BoardAskPlace> {
   if (key === "") return [];
   return key.split("\n").map((line) => {
-    const [requestId = "", turnId = "", createdAt = ""] = line.split("\t");
-    return { requestId, turnId: turnId as TurnId, createdAt };
+    const [requestId = "", turnId = "", createdAt = "", taskId = ""] = line.split("\t");
+    return {
+      requestId,
+      turnId: turnId as TurnId,
+      createdAt,
+      taskId: taskId === "" ? null : taskId,
+    };
   });
 }
 
@@ -116,8 +126,9 @@ export function boardAskState(input: {
 }): AskState {
   switch (input.state) {
     case "put": {
-      // Where the task stands is the Board's and, once taken here, its chapter heading's to say:
-      // the card only says it went there. Stopped or failed, it is off the Board's way, quietly.
+      // Where the task stands is the Board's to say, and once taken here the card's end says it
+      // (`TaskAskHead`): these words only say it went there. Stopped or failed, it is off the
+      // Board's way, quietly.
       const task = input.task ?? null;
       const words = answeredWords(ON_THE_BOARD, input.by, input.at);
       return task !== null && (task.status === "failed" || task.status === "stopped")

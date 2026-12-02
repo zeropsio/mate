@@ -5,7 +5,8 @@
  * Not now. Once put, the card follows the task the engine recorded it became (its answer's
  * `taskId`, or this tab's put before the engine said so) on the Board as HQ answers it, re-read on
  * the application's Board revision: its state on the done line, who has it, its change, and a pool
- * Mate's question with the answer field for its putter (`answerTaskPermission`).
+ * Mate's question with the answer field for its putter (`answerTaskPermission`). Taken into this
+ * conversation's Mate, the card heads the task here (`head`).
  */
 import {
   isAtomCommandInterrupted,
@@ -15,7 +16,7 @@ import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useThreadDetail } from "~/state/entities";
@@ -55,10 +56,13 @@ export function BoardAskCardContainer({
   requestId,
   environmentId,
   threadRef,
+  head,
 }: {
   readonly requestId: string;
   readonly environmentId: EnvironmentId | null;
   readonly threadRef: ScopedThreadRef | null;
+  /** The task it put was taken into this conversation's Mate: its head's end (`TaskAskHead`). */
+  readonly head?: ReactNode;
 }) {
   // The same payload while its revision is: a change elsewhere in the thread draws nothing here.
   const ask = useThreadDetail(
@@ -79,7 +83,7 @@ export function BoardAskCardContainer({
         threadRef={threadRef}
       />
     );
-  return <BoardAsk ask={ask} environmentId={environmentId} threadRef={threadRef} />;
+  return <BoardAsk ask={ask} environmentId={environmentId} head={head} threadRef={threadRef} />;
 }
 
 /** Who answered the ask and when, as its told line says them. */
@@ -100,10 +104,12 @@ function BoardAsk({
   ask,
   environmentId,
   threadRef,
+  head,
 }: {
   readonly ask: BoardAskPayload;
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
+  readonly head: ReactNode | undefined;
 }) {
   const { requestId } = ask;
   const mate = useKnownMate(environmentId);
@@ -124,7 +130,7 @@ function BoardAsk({
   // The task this card put, until the engine took it: a Try again tells the engine, never puts again.
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
-  const task = useFollowedTask(appId, taskId, mateProjectId);
+  const task = useFollowedTask(appId, taskId);
   // Once on the Board, the card's one press takes it into this conversation's Mate, where the
   // Board offers that (its `takeInto`, the one rule its rows read too).
   const offers = useBoardOffers(appId);
@@ -180,6 +186,7 @@ function BoardAsk({
         putTaskId === null &&
         (state.kind === "waiting" || state.kind === "failed" || state.kind === "working")
       }
+      head={head}
       mateName={mateName}
       onBrief={setBrief}
       onNotNow={() => void tell({ outcome: "declined" })}
@@ -406,12 +413,7 @@ function useFollowedTasks(
  * question a pool Mate asks its putter with the field to answer it, offered by the one rule. `null`
  * while none is named, or the Board has not answered it.
  */
-function useFollowedTask(
-  appId: string | null,
-  taskId: string | null,
-  /** The conversation's own Mate: a task taken into it has its chapter here. */
-  mateProjectId: string | undefined,
-) {
+function useFollowedTask(appId: string | null, taskId: string | null) {
   const board = useAppTaskSource("hqAppTasks", taskId === null ? null : appId);
   const released = useReleaseStanding(taskId === null ? null : appId);
   const openChanges = useOpenTaskChanges(taskId === null ? null : appId);
@@ -450,7 +452,6 @@ function useFollowedTask(
   const answerState = boardAnswerState(asked.stops[taskId]);
   return {
     row: shown,
-    here: shown.holder?.kind === "person" && shown.holder.projectId === mateProjectId,
     face: shown.holder === null ? undefined : faces.get(shown.holder.projectId),
     question: shown.lane === "waiting" ? record.detail : null,
     answer:

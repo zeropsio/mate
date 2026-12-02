@@ -1,4 +1,4 @@
-next: MN342
+next: MN343
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -297,3 +297,4 @@ next: MN342
 - MN339 — A finished task's panel says what its Mate said it did, in the Mate's own closing words; breaks: a task an automated Mate finished leaves everyone on the Board with nothing about what was done
 - MN340 — The pill names a failed deploy of a merged change as Stage did not take it
 - MN341 — A merged change's line in its turn says where it runs now, on Stage or live in Production, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live.
+- MN342 — A task proposed in a conversation and taken into that conversation's Mate is headed there by its proposal's card alone; a task taken in from anywhere else, or proposed here but taken by another Mate, is not; breaks: a conversation draws a second element for a task its proposal card already stands for, or a proposal card whose task went elsewhere says where that task stands as if it worked here

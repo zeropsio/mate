@@ -29,7 +29,7 @@ import { ComposerPutOnBoardButton } from "~/components/chat/ComposerPutOnBoardBu
 import { NoticeLine } from "~/components/chat/ConversationRows";
 import { BarFrame } from "./taskColumnHarness";
 import { strandedTakeNotice } from "~/components/chat/conversationNotices";
-import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
+import { MateTaskBarView, TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
 import type { BoardAnswerState } from "~/components/zerops/board/BoardTaskRow";
@@ -158,6 +158,30 @@ const MERGED = task({
   pullRequest: { number: 48, url: "https://github.com/fernhill/plant-shop/pull/48" },
 });
 const STOPPED = task({ state: "stopped", endedAt: ago(30), detail: "Mara stopped it." });
+/** Taken by Mara into Lark, the Mate whose conversation proposed it. */
+const TAKEN_HERE = task({
+  state: "taken",
+  taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
+  takenAt: ago(4),
+  startedAt: ago(4),
+});
+const HERE_SESSION: TaskSession = {
+  status: "taken",
+  taskId: "50",
+  stoppable: false,
+  workedMs: null,
+  spentUsd: null,
+  change: null,
+  pullRequest: null,
+};
+/** Its presses from the conversation it was proposed in: Mark done, Put back, its panel. */
+const HERE_ACTS = {
+  board: { groupId: "acme-store", taskId: "50" },
+  onDone: nothing,
+  onRelease: nothing,
+} as const;
+/** Put by Mara from this very conversation. */
+const HERE = { words: "Put on board by you", here: true } as const;
 
 const OPEN = {
   state: "open" as const,
@@ -179,6 +203,8 @@ interface CardState {
   readonly answer?: BoardAnswerState;
   /** The Board offers Take into this conversation's Mate: the card's one press. */
   readonly takeable?: boolean;
+  /** Taken into this conversation's Mate: the card heads the task here, its end saying so. */
+  readonly head?: ReactNode;
 }
 
 const CARDS: ReadonlyArray<CardState> = [
@@ -242,6 +268,30 @@ const CARDS: ReadonlyArray<CardState> = [
   },
   { id: "taken", title: "Taken by Rhea for her Moss", state: putState(TAKEN), record: TAKEN },
   {
+    id: "taken-here",
+    title: "Taken here, into Lark: the card is the task's head, where it stands at its end",
+    state: putState(TAKEN_HERE),
+    record: TAKEN_HERE,
+    head: (
+      <TaskHeadingEnd acts={HERE_ACTS} origin={HERE} quiet session={HERE_SESSION} task={SOURCE} />
+    ),
+  },
+  {
+    id: "taken-here-answered",
+    title: "Taken here, Lark answered it without a change: Mark done at the card's end",
+    state: putState(TAKEN_HERE),
+    record: TAKEN_HERE,
+    head: (
+      <TaskHeadingEnd
+        acts={HERE_ACTS}
+        origin={HERE}
+        quiet
+        session={{ ...HERE_SESSION, answered: true }}
+        task={SOURCE}
+      />
+    ),
+  },
+  {
     id: "review",
     title: "Draft: Moss linked its work",
     state: putState(REVIEW),
@@ -268,6 +318,7 @@ function Card({ card }: { readonly card: CardState }) {
       onBrief={nothing}
       onNotNow={nothing}
       onPut={nothing}
+      head={card.head}
       onTake={card.takeable === true ? nothing : undefined}
       onTitle={nothing}
       ready
@@ -569,7 +620,8 @@ const STATES: ReadonlyArray<{
   ...PLAN_STATES,
   {
     id: "taken",
-    title: "A taken task's chat: the task, Mark done and Put back, and where it came from",
+    title:
+      "A task taken in from another chat: its card, Mark done and Put back, and where it came from",
     view: (
       <div className="grid gap-3">
         <TaskChapterView
@@ -587,7 +639,7 @@ const STATES: ReadonlyArray<{
   },
   {
     id: "taken-board",
-    title: "A taken task put on the Board itself: who put it, and no chat to go back to",
+    title: "A task taken in from the Board itself: its card, who put it, no chat to go back to",
     view: (
       <div className="grid gap-3">
         <TaskChapterView

@@ -1,11 +1,13 @@
 /**
- * A task, as its conversation shows it: a chapter of the conversation, opened by its heading — the
- * task's title on one line, where it stands, its one next press and ··· for the rest, its brief
- * folded under it with where it came from, how long it worked and what it cost (`TaskChapter`,
- * `TaskHeadingEnd`); the same heading pinned over the column while its chapter is read
- * (`MateTaskBar`); an automated Mate's question as the Mate asking (`TaskQuestionView`). The words the agent got with
- * it are its brief, never the person's, so they are never drawn; what people say about the task
- * afterwards, told to its Mate, is drawn as theirs, said where (`MateTaskMessageRow`).
+ * A task, as its conversation shows it: one card heads it there, in the look of every card of the
+ * conversation (`ConversationCard`) — the card of the board ask that proposed it here, once taken
+ * here (`TaskAskHead` at its end), else its chapter's own (`TaskChapter`): the task's title, where
+ * it came from on one quiet line, where it stands, its press and ··· for the rest, its brief folded
+ * under it with how long it worked and what it cost (`TaskHeadingEnd`); the same head pinned over
+ * the column while its chapter is read (`MateTaskBar`); an automated Mate's question as the Mate
+ * asking (`TaskQuestionView`). The words the agent got with it are its brief, never the person's,
+ * so they are never drawn; what people say about the task afterwards, told to its Mate, is drawn
+ * as theirs, said where (`MateTaskMessageRow`).
  */
 import {
   mateTaskSourceAuthor,
@@ -67,7 +69,7 @@ import { Badge, type BadgeTone } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Separator } from "../ui/separator";
-import { AskCard, AskFooter } from "../ask/AskCard";
+import { AskCard, AskFooter, ConversationCard } from "../ask/AskCard";
 import { type AskState, askKeyOf } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
 import { LineMark } from "../chat/LineMark";
@@ -172,12 +174,12 @@ interface TaskCardOrigin {
 }
 
 /**
- * The end of a task's heading: where it stands, in the word of the lane its Board stands it in and
+ * The end of a task's head: where it stands, in the word of the lane its Board stands it in and
  * that lane's tone (`laneState`); its one next press (`taskChapterPress`); and ··· with the rest —
  * Mark done and Put back for a task a person took, Stop (asked first, in place), Open on the
- * Board, the chat it was put from, where it came from, its pull request. One for the chapter's
- * heading and the bar pinning it, so both say the same words. Until where it stands is read, the
- * word keeps its room unseen.
+ * Board, the chat it was put from, where it came from, its pull request. One for the task's card
+ * and the bar pinning it, so both say the same words. Until where it stands is read, the word
+ * keeps its room unseen.
  */
 export function TaskHeadingEnd({
   task,
@@ -193,9 +195,9 @@ export function TaskHeadingEnd({
   readonly origin?: TaskCardOrigin | undefined;
   readonly onOpenChange?: (() => void) | undefined;
   /**
-   * The chapter's own heading: where the task stands, and its menu on hover. Its next press is
-   * the chapter's body there (the box that waits on the reader); the bar pinning the heading
-   * offers it, with the body out of sight.
+   * The task's own card (its chapter's, or the proposal's that heads it): its Review is the
+   * chapter's body there (the box of its change, which waits on the reader); the bar pinning the
+   * card offers it, with the body out of sight.
    */
   readonly quiet?: boolean;
 }) {
@@ -255,15 +257,8 @@ export function TaskHeadingEnd({
       </Badge>
     </span>
   );
-  // On the chapter's own heading the menu waits for the pointer; its state stays.
   const menu = (
-    <span
-      className={
-        quiet
-          ? "flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/task:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
-          : "flex"
-      }
-    >
+    <span className="flex">
       <Menu>
         <MenuTrigger
           render={<Button aria-label="The task's menu" size="icon-sm" variant="ghost" />}
@@ -313,28 +308,15 @@ export function TaskHeadingEnd({
       </Menu>
     </span>
   );
-  // The chapter's heading says where the task stands right after its title, its menu at the end.
-  // Its Mark done stands on the chapter's own heading too, right after the word it answers: no
-  // box under the answer carries it, and a press at the column's far end reads as nobody's.
-  if (quiet)
-    return (
-      <>
-        <span className="flex shrink-0 items-center gap-2 text-prose">
-          {standing}
-          {press?.kind === "done" ? <ChapterPress onDone={onDone} press={press} /> : null}
-        </span>
-        <span className="ms-auto flex shrink-0 items-center">{menu}</span>
-      </>
-    );
+  // Its Mark done stands on the task's own card too, right after the word it answers: no box
+  // under the answer carries it.
   return (
     <span className="ms-auto flex shrink-0 items-center gap-1.5 text-prose">
-      {quiet ? null : (
-        <>
-          {standing}
-          <ChapterPress onDone={onDone} onOpenChange={onOpenChange} press={press} />
-          {menu}
-        </>
+      {standing}
+      {quiet && press?.kind !== "done" ? null : (
+        <ChapterPress onDone={onDone} onOpenChange={onOpenChange} press={press} />
       )}
+      {menu}
     </span>
   );
 }
@@ -375,21 +357,6 @@ function ChapterPress({
 }
 
 /**
- * A task's heading, the conversation's only heading: its title on the text edge, whole, and its
- * menu at its end on hover (`TaskHeadingEnd`, quiet). The chapter opens with it.
- */
-function TaskHeadingRow({
-  brief,
-  ...props
-}: Parameters<typeof TaskHeadingEnd>[0] & { readonly brief: ChapterBrief | undefined }) {
-  return (
-    <ChapterHeading brief={brief} mark={<TaskMark />} title={props.task.title}>
-      <TaskHeadingEnd {...props} quiet />
-    </ChapterHeading>
-  );
-}
-
-/**
  * A chapter's heading, as every other line of the conversation stands: its mark in the faces'
  * column (where it came from), its title on the names' edge, and what is said of it right after
  * the title (where it stands), never stranded at the column's far end.
@@ -412,16 +379,7 @@ export function ChapterHeading({
       <Text className="min-w-0 truncate" render={<h3 />} variant="headline">
         {title}
       </Text>
-      {brief === undefined ? null : (
-        <InlineButton
-          aria-expanded={brief.open}
-          aria-label="Brief"
-          onClick={brief.onToggle}
-          tone="muted"
-        >
-          <ChevronDownIcon aria-hidden="true" className={brief.open ? "rotate-180" : undefined} />
-        </InlineButton>
-      )}
+      {brief === undefined ? null : <BriefFold brief={brief} />}
       {children}
     </div>
   );
@@ -562,25 +520,67 @@ export function TaskChapter({
     readonly number: number;
   }) => void;
 }) {
+  const head = useTaskHead({ task, taskId, environmentId, conversationId, onOpenChange });
+  return (
+    <TaskChapterView
+      acts={head.acts}
+      attached={{ environmentId, images }}
+      origin={head.origin}
+      session={head.session}
+      task={task}
+      text={text}
+      {...(head.onOpenChange === undefined ? {} : { onOpenChange: head.onOpenChange })}
+    />
+  );
+}
+
+/** A task's head where it is read: the task, its id, and where its conversation stands. */
+export interface TaskHeadOf {
+  readonly task: MateTaskSource;
+  /** HQ's id of the task, as its brief says; `null`: the one the conversation's id names. */
+  readonly taskId: string | null;
+  readonly environmentId: EnvironmentId;
+  readonly conversationId: string;
+  readonly onOpenChange?:
+    | ((change: { readonly appId: string; readonly repo: string; readonly number: number }) => void)
+    | undefined;
+}
+
+/** What a task's head says and offers: its session, its presses, where it came from. */
+function useTaskHead({ task, taskId, environmentId, conversationId, onOpenChange }: TaskHeadOf) {
   const { session, appId, acts } = useTaskActs(
     { source: task, taskId },
     environmentId,
     conversationId,
   );
   const origin = usePutOrigin(task, conversationId);
-  const openChange =
-    onOpenChange === undefined || appId === null || session.change === null
-      ? undefined
-      : () => onOpenChange({ appId, ...session.change! });
+  const change = session.change;
+  return {
+    session,
+    acts,
+    origin,
+    onOpenChange:
+      onOpenChange === undefined || appId === null || change === null
+        ? undefined
+        : () => onOpenChange({ appId, ...change }),
+  };
+}
+
+/**
+ * The end of the card of the board ask that proposed a task in this conversation, once the task
+ * was taken here (`BoardAskCardView`'s `head`): the card is the task's one element here, and says
+ * where it stands, its press and ··· where its told words stood (`TaskHeadingEnd`).
+ */
+export function TaskAskHead(props: TaskHeadOf) {
+  const head = useTaskHead(props);
   return (
-    <TaskChapterView
-      acts={acts}
-      attached={{ environmentId, images }}
-      origin={origin}
-      session={session}
-      task={task}
-      text={text}
-      {...(openChange === undefined ? {} : { onOpenChange: openChange })}
+    <TaskHeadingEnd
+      acts={head.acts}
+      onOpenChange={head.onOpenChange}
+      origin={head.origin}
+      quiet
+      session={head.session}
+      task={props.task}
     />
   );
 }
@@ -618,10 +618,11 @@ function usePutOrigin(task: MateTaskSource, conversationId: string): TaskCardOri
 }
 
 /**
- * The chapter's opening: its heading (`TaskHeadingRow`), then where it came from and "Brief" on
- * one grey line; the brief folded under it — what its asker wrote beyond the title, how long it
- * worked and what it cost. No rule and no box: a heading with air over it, not something that
- * waits on the reader.
+ * The chapter's opening, a task taken into this conversation that was not proposed here: its card
+ * in the look of every card of the conversation (`ConversationCard`) — the Board's mark, its title
+ * with its brief's fold, where it came from on one quiet line, and at its end where it stands, its
+ * press and ··· (`TaskHeadingEnd`); the brief folded under its title — what its asker wrote beyond
+ * the title, how long it worked and what it cost.
  */
 export function TaskChapterView({
   task,
@@ -633,7 +634,7 @@ export function TaskChapterView({
   onOpenChange,
 }: {
   readonly task: MateTaskSource;
-  /** Its presses, at its heading's end (`TaskHeadingEnd`). */
+  /** Its presses, at its card's end (`TaskHeadingEnd`). */
   readonly acts?: TaskActs;
   /** Where it came from in the reader's words, a Put on board's (`usePutOrigin`); else its source's. */
   readonly origin?: TaskCardOrigin | undefined;
@@ -642,7 +643,7 @@ export function TaskChapterView({
   readonly attached?: TaskBriefAttached | undefined;
   /** Where it stands now (`taskSession`); not known: its word keeps its room, unseen. */
   readonly session?: TaskSession;
-  readonly onOpenChange?: () => void;
+  readonly onOpenChange?: (() => void) | undefined;
 }) {
   const said = taskAskBeyondTitle(task.title, text);
   const facts = [
@@ -650,36 +651,60 @@ export function TaskChapterView({
     session.spentUsd === null ? null : spentWords(session.spentUsd),
   ].filter((fact): fact is string => fact !== null);
   const brief = useChapterBrief(said !== "" || facts.length > 0);
+  // Put by the reader from this very conversation, where it came from goes without saying.
+  const words = origin?.here === true ? null : (origin?.words ?? mateTaskCardSource(task));
   return (
-    // A chapter is a section of the conversation: the room over its heading parts it from what
-    // came before (`rowGap`), and the heading hugs the work under it.
     <article className="grid min-w-0" data-zerops-surface="mate-task-chapter">
-      <div className="grid min-w-0">
-        <TaskHeadingRow
-          acts={acts}
-          brief={brief}
-          onOpenChange={onOpenChange}
-          origin={origin}
-          session={session}
-          task={task}
-        />
-        <ChapterCaption
-          open={brief?.open === true}
-          words={origin?.here === true ? null : (origin?.words ?? mateTaskCardSource(task))}
-        >
-          {brief === undefined ? null : (
-            <>
-              {said === "" ? null : <TaskBrief attached={attached} text={said} />}
-              {facts.length === 0 ? null : (
-                <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
-                  {facts.join(" · ")}
-                </Text>
-              )}
-            </>
-          )}
-        </ChapterCaption>
-      </div>
+      <ConversationCard
+        end={
+          <TaskHeadingEnd
+            acts={acts}
+            onOpenChange={onOpenChange}
+            origin={origin}
+            quiet
+            session={session}
+            task={task}
+          />
+        }
+        heading
+        lines={
+          words === null ? null : (
+            <Text className="col-start-2 truncate" render={<p />} variant="remark">
+              {words}
+            </Text>
+          )
+        }
+        mark={<TaskMark />}
+        title={task.title}
+        titleEnd={brief === undefined ? undefined : <BriefFold brief={brief} />}
+        told={false}
+      >
+        {brief?.open === true ? (
+          <>
+            {said === "" ? null : <TaskBrief attached={attached} text={said} />}
+            {facts.length === 0 ? null : (
+              <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
+                {facts.join(" · ")}
+              </Text>
+            )}
+          </>
+        ) : null}
+      </ConversationCard>
     </article>
+  );
+}
+
+/** The press that folds a heading's brief open and shut, right after its title. */
+function BriefFold({ brief }: { readonly brief: ChapterBrief }) {
+  return (
+    <InlineButton
+      aria-expanded={brief.open}
+      aria-label="Brief"
+      onClick={brief.onToggle}
+      tone="muted"
+    >
+      <ChevronDownIcon aria-hidden="true" className={brief.open ? "rotate-180" : undefined} />
+    </InlineButton>
   );
 }
 

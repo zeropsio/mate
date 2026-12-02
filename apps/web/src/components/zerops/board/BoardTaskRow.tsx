@@ -2,7 +2,7 @@
  * A task put on the Board from this conversation, as its put card holds it once it is there: its
  * title, who has it (a pool Mate's face, or a person's face and their Mate), the change it made and,
  * while a pool Mate asks the person who put it, the question with a field to answer it. Where the
- * task stands is the Board's and its chapter heading's. Props only: the card reads its
+ * task stands is the Board's and its head's in a conversation. Props only: the card reads its
  * sources.
  */
 import { ArrowUpIcon, ArrowUpRightIcon } from "lucide-react";
@@ -35,8 +35,8 @@ export function BoardTaskRowView({
 }: {
   readonly row: BoardRow;
   /**
-   * It was taken into this conversation's own Mate: its chapter here says who has it, its change
-   * and where it stands, so the row says its title alone.
+   * It was taken into this conversation's own Mate: its head here (the card holding the row, or
+   * its chapter) says who has it, its change and where it stands, so the row says its title alone.
    */
   readonly here?: boolean;
   /** Its card's title names it (a Board card's one task): the row says only who has it and its change. */

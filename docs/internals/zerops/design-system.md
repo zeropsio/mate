@@ -224,6 +224,11 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   look for its whole life. Answered, put off or replaced, only its presses turn into a quiet line
   in their place saying what became of it, who and when; what it became (the task a Board put
   made) stands under its title. Nothing jumps or changes shape when the person answers.
+- **One card per task in a conversation**: a Board task proposed in a conversation and taken into
+  that conversation's Mate is headed there by its proposal's card alone, where the task stands,
+  its press and ··· in place of its told line; a task taken in from anywhere else opens its
+  chapter with a card of the same look, where it came from on its quiet line. Never a second
+  element for the same task, never a line thrown under a card.
 - **States**: waiting (the main press and Not now), working (the press as a present participle),
   done (the real result and who), Not now (who and when), failed (the source's own sentence and
   the press that retries), someone else's (who can answer, by name, and a press to ask them),

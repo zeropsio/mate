@@ -121,6 +121,7 @@ import { chatItemHasLine, runEndedWell, selectChatItems, slotModelOf } from "./r
 import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace, boardAskRowId } from "../zerops/board/boardAsk.logic";
+import { taskAskHeads } from "../zerops/taskChapter.logic";
 import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
@@ -635,6 +636,11 @@ export type AskRow =
       id: string;
       createdAt: string;
       requestId: string;
+      /**
+       * The task it put, taken into this conversation's Mate (`taskAskHeads`): its card is that
+       * task's head here, and no chapter heading is drawn for it.
+       */
+      task?: { readonly taskId: string; readonly source: MateTaskSource };
     }
   | {
       /**
@@ -1325,6 +1331,19 @@ function closesTurn(row: MessagesTimelineRow): boolean {
 /** The Mate talking to the person: its line of copy and time keeps room under it already. */
 function isMateProse(row: MessagesTimelineRow): boolean {
   return row.kind === "message" && row.message.role === "assistant";
+}
+
+/**
+ * The task a row heads in its conversation: a chapter's opening, or the card of the board ask
+ * that proposed it here (`taskAskHeads`); `null` for every other row. What finds a task's head —
+ * the bar over the column, a conversation opened at a task — reads it here.
+ */
+export function headedTask(
+  row: MessagesTimelineRow,
+): { readonly taskId: string | null; readonly source: MateTaskSource } | null {
+  if (row.kind === "task-ask") return { taskId: row.taskId, source: row.source };
+  if (row.kind === "board-request") return row.task ?? null;
+  return null;
 }
 
 /**
@@ -3243,6 +3262,8 @@ export function deriveMessagesTimelineRows(input: {
     briefTasks.set(taskId, entry.message.task);
     briefIds.add(entry.id);
   }
+  // A task proposed here and taken here is headed by its proposal's card: its brief draws no row.
+  const askHeads = taskAskHeads(input.boardAsks ?? [], [...briefTasks.keys()]);
   // One row per Mate's message: an earlier send of it the conversation took back draws none.
   const lastOfMateMessage = new Map<string, string>();
   const endedChanges = new Set<string>();
@@ -3263,7 +3284,7 @@ export function deriveMessagesTimelineRows(input: {
   ): MessagesTimelineRow | null => {
     const { task: source, taskAsk, taskId } = entry.message;
     if (source !== undefined && entry.message.queued !== true) {
-      return !briefIds.has(entry.id)
+      return !briefIds.has(entry.id) || (taskId != null && askHeads.has(taskId))
         ? null
         : {
             kind: "task-ask",
@@ -4169,11 +4190,17 @@ export function deriveMessagesTimelineRows(input: {
     }
     for (const ask of input.boardAsks ?? []) {
       if (!turnIds.has(ask.turnId)) continue;
+      const source = ask.taskId === null ? undefined : briefTasks.get(ask.taskId);
       asks.push({
         kind: "board-request",
         id: boardAskRowId(ask.requestId),
         createdAt: ask.createdAt,
         requestId: ask.requestId,
+        ...(ask.taskId === null ||
+        source === undefined ||
+        askHeads.get(ask.taskId) !== ask.requestId
+          ? {}
+          : { task: { taskId: ask.taskId, source } }),
       });
     }
     asks.sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
@@ -4491,7 +4518,7 @@ export function deriveMessagesTimelineRows(input: {
   const underTask = new Set<number>();
   let headed = false;
   rows.forEach((row, index) => {
-    if (row.kind === "task-ask") headed = true;
+    if (headedTask(row) !== null) headed = true;
     else if (isPersonRow(row) || opensRun(row)) headed = false;
     else if (headed && isMateProse(row)) underTask.add(index);
   });

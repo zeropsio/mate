@@ -25,7 +25,7 @@ import {
   UserRoundIcon,
   UsersIcon,
 } from "lucide-react";
-import { Children, type ComponentType, type ReactNode, use, useState } from "react";
+import { Children, type ComponentType, type ReactNode, type Ref, use, useState } from "react";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Badge } from "../ui/badge";
@@ -179,7 +179,6 @@ function ConversationAskCard(props: AskCardProps) {
   const cardRef = useReportAskOnScreen(props.askId);
   const { title, why, where } = props;
   const body = bodyOf(props.children);
-  const marks = askMarks(props);
   const kind = ASK_KINDS[props.kind] ?? ANY_KIND;
   const Icon = kind.icon;
   const standing = askStanding(props.state);
@@ -189,93 +188,151 @@ function ConversationAskCard(props: AskCardProps) {
   const told = standing === "told";
   const production = where !== null && isProduction(where);
   return (
+    <ConversationCard
+      cardRef={cardRef}
+      end={asking || told ? props.footer : null}
+      lines={
+        <>
+          {props.line === undefined ? null : (
+            <Text className="col-start-2 line-clamp-2" render={<p />} variant="remark">
+              {props.line}
+            </Text>
+          )}
+          {(why === null || why === undefined) && !production ? null : (
+            <Text className="col-start-2 line-clamp-2" render={<p />} variant="remark" data-ask-why>
+              {production ? (
+                <Badge className="me-1.5 align-middle" tone="danger">
+                  {askWhereWords(where)}
+                </Badge>
+              ) : null}
+              {why?.words}
+            </Text>
+          )}
+        </>
+      }
+      mark={<Icon />}
+      marks={askMarks(props)}
+      title={
+        <>
+          <span className="sr-only">
+            {props.label ?? kind.words}
+            {where === null ? "" : `, ${askWhereWords(where)}`}:{" "}
+          </span>
+          {title}
+        </>
+      }
+      told={told}
+    >
+      {asking || told ? null : props.footer}
+      {body === undefined ? null : <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>}
+      {asking && props.note !== undefined ? (
+        <Text render={<p />} variant="note">
+          {props.note}
+        </Text>
+      ) : null}
+      {asking && props.details !== undefined ? (
+        <Text className="grid min-w-0 justify-items-start gap-2" render={<div />} variant="remark">
+          <InlineButton
+            aria-expanded={detailsOpen}
+            onClick={() => setDetailsOpen((open) => !open)}
+            tone="muted"
+          >
+            Details
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={detailsOpen ? "ms-0.5 rotate-180" : "ms-0.5"}
+            />
+          </InlineButton>
+          {detailsOpen ? (
+            <div className="grid w-full min-w-0 gap-2 text-body text-foreground">
+              {props.details}
+            </div>
+          ) : null}
+        </Text>
+      ) : null}
+    </ConversationCard>
+  );
+}
+
+/**
+ * The one look of a card in the conversation, an ask's and a task's alike: its kind's mark beside
+ * its title, its quiet lines under the title, its end beside them — the presses, or once told what
+ * became of it, quiet, in their place — and under the title's edge what it holds. A thing keeps
+ * this card for its whole life; only its end's words and presses change.
+ */
+export function ConversationCard({
+  cardRef,
+  marks,
+  mark,
+  title,
+  heading = false,
+  titleEnd,
+  lines,
+  end,
+  told,
+  children,
+}: {
+  readonly cardRef?: Ref<HTMLDivElement> | undefined;
+  /** What reads the card finds it by these (`askMarks`). */
+  readonly marks?: Readonly<Record<string, string>> | undefined;
+  /** Its kind's mark: a key, a board, a plug. */
+  readonly mark: ReactNode;
+  readonly title: ReactNode;
+  /** Its title heads a part of the conversation (a task's chapter): a heading, not a paragraph. */
+  readonly heading?: boolean;
+  /** Beside the title, on its line: the fold of what it holds. */
+  readonly titleEnd?: ReactNode;
+  /** Its quiet lines under the title, each a `col-start-2` line. */
+  readonly lines?: ReactNode;
+  /** Its presses, or what became of it; `null`: nothing beside the title. */
+  readonly end: ReactNode;
+  /** The end is what became of it: quiet words where its presses stood. */
+  readonly told: boolean;
+  readonly children?: ReactNode;
+}) {
+  return (
     <Card {...marks} ref={cardRef} variant="flat">
       {/* The box's words stand on the conversation's text edge, 16 px inside its 1 px edge: its
           title, its reason, and under them everything its press needs. */}
       <div className="@container grid min-w-0 px-3 py-3.5 sm:px-4">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 @max-md:grid-cols-1">
           <div className="grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-0.5">
-            {/* Its kind's mark, on the box's text edge beside its title: a key, a board, a plug. */}
+            {/* Its kind's mark, on the box's text edge beside its title. */}
             <span
               aria-hidden="true"
               className="flex h-6 items-center justify-center text-muted-foreground [&_svg]:size-4"
             >
-              <Icon />
+              {mark}
             </span>
-            <Text className="line-clamp-2" render={<p />} variant="headline">
-              <span className="sr-only">
-                {props.label ?? kind.words}
-                {where === null ? "" : `, ${askWhereWords(where)}`}:{" "}
-              </span>
-              {title}
-            </Text>
-            {props.line === undefined ? null : (
-              <Text className="col-start-2 line-clamp-2" render={<p />} variant="remark">
-                {props.line}
-              </Text>
-            )}
-            {(why === null || why === undefined) && !production ? null : (
-              <Text
-                className="col-start-2 line-clamp-2"
-                render={<p />}
-                variant="remark"
-                data-ask-why
-              >
-                {production ? (
-                  <Badge className="me-1.5 align-middle" tone="danger">
-                    {askWhereWords(where)}
-                  </Badge>
-                ) : null}
-                {why?.words}
-              </Text>
-            )}
+            <div className="flex min-w-0 items-start gap-1">
+              {heading ? (
+                <Text className="line-clamp-2" render={<h3 />} variant="headline">
+                  {title}
+                </Text>
+              ) : (
+                <Text className="line-clamp-2" render={<p />} variant="headline">
+                  {title}
+                </Text>
+              )}
+              {titleEnd === undefined ? null : (
+                <span className="flex h-6 shrink-0 items-center">{titleEnd}</span>
+              )}
+            </div>
+            {lines}
           </div>
-          {asking ? <div className="flex min-w-0 justify-end">{props.footer}</div> : null}
-          {/* Told, what became of it stands where its presses stood, quiet: the card keeps its
-              look and only its presses turn into words. */}
-          {told ? (
+          {end === null ? null : told ? (
+            // Told, what became of it stands where its presses stood, quiet: the card keeps its
+            // look and only its presses turn into words.
             <Text className="flex min-w-0 justify-end" render={<div />} variant="remark">
-              {props.footer}
+              {end}
             </Text>
-          ) : null}
-        </div>
-        {/* What the press needs stands under the title, on the title's edge: the kind's mark
-            hangs alone in its column, so the box reads down one line. */}
-        <div className="grid min-w-0 gap-2.5 ps-7 pt-3 empty:hidden">
-          {asking || told ? null : props.footer}
-          {body === undefined ? null : (
-            <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>
+          ) : (
+            <div className="flex min-w-0 justify-end">{end}</div>
           )}
-          {asking && props.note !== undefined ? (
-            <Text render={<p />} variant="note">
-              {props.note}
-            </Text>
-          ) : null}
-          {asking && props.details !== undefined ? (
-            <Text
-              className="grid min-w-0 justify-items-start gap-2"
-              render={<div />}
-              variant="remark"
-            >
-              <InlineButton
-                aria-expanded={detailsOpen}
-                onClick={() => setDetailsOpen((open) => !open)}
-                tone="muted"
-              >
-                Details
-                <ChevronDownIcon
-                  aria-hidden="true"
-                  className={detailsOpen ? "ms-0.5 rotate-180" : "ms-0.5"}
-                />
-              </InlineButton>
-              {detailsOpen ? (
-                <div className="grid w-full min-w-0 gap-2 text-body text-foreground">
-                  {props.details}
-                </div>
-              ) : null}
-            </Text>
-          ) : null}
         </div>
+        {/* What it holds stands under the title, on the title's edge: the kind's mark hangs alone
+            in its column, so the box reads down one line. */}
+        <div className="grid min-w-0 gap-2.5 ps-7 pt-3 empty:hidden">{children}</div>
       </div>
     </Card>
   );

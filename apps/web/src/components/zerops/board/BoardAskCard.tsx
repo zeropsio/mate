@@ -2,16 +2,18 @@
  * Work proposed for the application's Board, as its card in the conversation draws it: where it
  * goes (the project), the task's title and the start of its brief, with **Put on board**, Edit —
  * which opens its title and brief under it as New task writes them (`BoardTaskFields`) — and Not
- * now; on the Board and still free, its one press is Take, into this conversation's Mate. Once it is there, it stays the same card: where the task stands in its presses' place, the
- * task it became under its title: its row (`BoardTaskRowView`) — who has it, its change, a pool
- * Mate's question with the answer field. Props only:
- * `BoardAskCardContainer` reads its sources.
+ * now; on the Board and still free, its one press is Take, into this conversation's Mate. Once it
+ * is there, it stays the same card: what became of it in its presses' place, the task it became
+ * under its title: its row (`BoardTaskRowView`) — who has it, its change, a pool Mate's question
+ * with the answer field. Taken into this conversation's Mate, the card is the task's one element
+ * here, its head: where the task stands, its press and ··· in its presses' place (`head`), and no
+ * row unless its Mate asks. Props only: `BoardAskCardContainer` reads its sources.
  */
-import { use, useState } from "react";
+import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
-import type { AskState } from "../../ask/ask.logic";
+import { type AskState, askStanding } from "../../ask/ask.logic";
 import { Button } from "../../ui/button";
 import { BoardTaskFields } from "./BoardTaskFields";
 import { BoardTaskRowView } from "./BoardTaskRow";
@@ -36,6 +38,7 @@ export function BoardAskCardView({
   onNotNow,
   onTake,
   taking = false,
+  head,
 }: {
   readonly requestId: string;
   /** The application whose Board it goes on; `null` while not known. */
@@ -61,45 +64,55 @@ export function BoardAskCardView({
   readonly onTake?: (() => void) | undefined;
   /** Its Take is under way. */
   readonly taking?: boolean;
+  /**
+   * The task it put was taken into this conversation's Mate (`taskAskHeads`): the end of its head
+   * (`TaskAskHead`), said where its told words stood.
+   */
+  readonly head?: ReactNode;
 }) {
   const watching = use(ConversationWatchContext);
   const editable = mayEdit && !watching;
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
   const fields = editable && (editing || state.kind === "failed");
-  // The task's own row under the told line: none where its chapter in this conversation holds it
-  // and its Mate asks nothing there.
-  const row = task !== null && task.here === true && task.question === null ? null : task;
+  // The task's own row under the told line: none where the card heads it and its Mate asks nothing.
+  const here = head !== undefined;
+  const row = task !== null && here && task.question === null ? null : task;
+  const told = askStanding(state.kind) === "told";
   return (
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <AskCard
         askId={requestId}
         density="full"
         footer={
-          <AskFooter
-            action={
-              state.kind === "failed" ? (
-                <Button onClick={onPut} size="md" variant="secondary">
-                  Try again
-                </Button>
-              ) : state.kind === "done" && onTake !== undefined && !watching ? (
-                <Button disabled={taking} onClick={onTake} size="md" variant="primary">
-                  Take
-                </Button>
-              ) : undefined
-            }
-            also={
-              editable && !fields ? (
-                <Button onClick={() => setEditing(true)} size="sm" variant="ghost">
-                  Edit
-                </Button>
-              ) : undefined
-            }
-            density="full"
-            main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
-            onNotNow={onNotNow}
-            state={state}
-          />
+          here && told ? (
+            head
+          ) : (
+            <AskFooter
+              action={
+                state.kind === "failed" ? (
+                  <Button onClick={onPut} size="md" variant="secondary">
+                    Try again
+                  </Button>
+                ) : state.kind === "done" && onTake !== undefined && !watching ? (
+                  <Button disabled={taking} onClick={onTake} size="md" variant="primary">
+                    Take
+                  </Button>
+                ) : undefined
+              }
+              also={
+                editable && !fields ? (
+                  <Button onClick={() => setEditing(true)} size="sm" variant="ghost">
+                    Edit
+                  </Button>
+                ) : undefined
+              }
+              density="full"
+              main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
+              onNotNow={onNotNow}
+              state={state}
+            />
+          )
         }
         kind="board"
         note={
@@ -126,7 +139,7 @@ export function BoardAskCardView({
             title={title}
           />
         ) : row !== null ? (
-          <BoardTaskRowView {...row} named />
+          <BoardTaskRowView {...row} here={here} named />
         ) : null}
       </AskCard>
     </div>

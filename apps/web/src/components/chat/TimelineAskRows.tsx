@@ -12,6 +12,8 @@ import { ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
 import { ProposalCardContainer } from "../zerops/proposal/ProposalCardContainer";
 import { MirrorAskCardContainer } from "../zerops/mirror/MirrorAskCardContainer";
 import { BoardAskCardContainer } from "../zerops/board/BoardAskCardContainer";
+import { TaskAskHead } from "../zerops/MateTaskCard";
+import { openTaskChangeIn } from "./TimelineLineRows";
 import { OriginAskCardContainer } from "../zerops/origin/OriginAskCardContainer";
 import { VaultRequestCardContainer } from "../zerops/vault/VaultAskContainer";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
@@ -119,14 +121,28 @@ function AskOfRow({ row }: { row: AskRow }) {
       );
     case "start-request":
       return <StartRequestAsk ask={row.ask} />;
-    case "board-request":
+    case "board-request": {
+      const { threadRef } = ctx;
+      // Taken into this conversation's Mate, its card is the task's head here (`taskAskHeads`).
+      const head =
+        row.task === undefined || threadRef === null ? undefined : (
+          <TaskAskHead
+            conversationId={threadRef.threadId}
+            environmentId={threadRef.environmentId}
+            onOpenChange={openTaskChangeIn(threadRef)}
+            task={row.task.source}
+            taskId={row.task.taskId}
+          />
+        );
       return (
         <BoardAskCardContainer
           environmentId={ctx.activeThreadEnvironmentId}
+          head={head}
           requestId={row.requestId}
-          threadRef={ctx.threadRef}
+          threadRef={threadRef}
         />
       );
+    }
     case "proposal":
       return (
         <ProposalCardContainer

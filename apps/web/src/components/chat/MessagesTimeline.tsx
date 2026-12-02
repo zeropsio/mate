@@ -62,6 +62,7 @@ import {
   deriveMessagesTimelineRows,
   livePauseId,
   livePauseStageId,
+  headedTask,
   helperFinishesOf,
   resolveTimelineMinimapHasPersistentGutter,
   resolveTimelineMinimapHitStripWidth,
@@ -684,21 +685,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const taskBar = useMemo(() => {
     if (timelineThread === null) return null;
     const { environmentId, threadId } = timelineThread;
-    const cards = rows.flatMap((row, index) =>
-      row.kind === "task-ask"
-        ? [
-            {
-              index,
-              key: taskCardKey({
-                environmentId,
-                conversationId: threadId,
-                taskId: row.taskId,
-                source: row.source,
-              }),
-            },
-          ]
-        : [],
-    );
+    const cards = rows.flatMap((row, index) => {
+      const task = headedTask(row);
+      return task === null
+        ? []
+        : [{ index, key: taskCardKey({ environmentId, conversationId: threadId, ...task }) }];
+    });
     return { scope: taskBarScope(environmentId, threadId), cards };
   }, [rows, timelineThread]);
   const taskBarScopeKey = taskBar?.scope;
