@@ -495,13 +495,18 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  /** Moves a tree from the commit it was read at; `false`: Git kept it, files stand in the way. */
+  /**
+   * Moves a tree from the commit it was read at; `false`: Git kept it, files stand in the way. A
+   * pool's tree is a partial clone, so the commit it moves to may name file contents it never
+   * fetched: this one move may fetch them from its promisor (every other crew script runs with
+   * lazy fetching off).
+   */
   const moveTree = (host: string, from: string, args: ReadonlyArray<string>) =>
     run(
       host,
       "moveTree",
       `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(from)} ] || { echo 'the tree moved meanwhile' >&2; exit 1; }\n` +
-        `if out=$(${git("integration", args)} 2>&1); then printf 'moved\\tyes\\n'; exit 0; fi\n` +
+        `if out=$(GIT_NO_LAZY_FETCH=0 ${git("integration", args)} 2>&1); then printf 'moved\\tyes\\n'; exit 0; fi\n` +
         `printf '%s\\n' "$out" | sed 's/^/stderr\t/'\n`,
     ).pipe(
       Effect.flatMap((out) => {
