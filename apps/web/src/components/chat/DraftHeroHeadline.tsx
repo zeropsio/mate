@@ -5,7 +5,7 @@ import { shownHqMateDirectoryAtom, isListedMateEnvironment } from "@t3tools/clie
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { FolderPlusIcon } from "lucide-react";
-import { useId, useMemo, type ReactNode } from "react";
+import { useId, useMemo } from "react";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -38,6 +38,8 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateMark } from "../MateMark";
 import { MateFace } from "../zerops/primitives";
+import { PersonaFailure, PersonaWay, personaWayWords } from "../persona/PersonaAsk";
+import type { MatePersonaView } from "../persona/useMatePersonaAsk";
 import { mateFaceFor } from "~/zerops/agentActivity";
 import { draftHeroHeadlineKind, draftHeroProjectName } from "./DraftHeroHeadline.logic";
 
@@ -45,17 +47,16 @@ interface DraftHeroHeadlineProps {
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectTitle: string | null;
   /**
-   * A second, quieter sentence under the headline (how the Mate works with its person). Its line
-   * keeps its room in a Mate's empty conversation whether it is said yet or not, so its coming
-   * moves neither the headline nor the composer.
+   * How the Mate works with its person, where it may be chosen here: the Mate's question ends
+   * with it ("…, its own way?"), its words the choice.
    */
-  readonly under?: ReactNode;
+  readonly persona?: MatePersonaView | null;
 }
 
 export function DraftHeroHeadline({
   activeProjectRef,
   activeProjectTitle,
-  under,
+  persona = null,
 }: DraftHeroHeadlineProps) {
   const allProjects = useProjects();
   const directory = useAtomValue(shownHqMateDirectoryAtom);
@@ -264,6 +265,14 @@ export function DraftHeroHeadline({
   const projectSelectorText = canChooseProject
     ? (selectorLabel ?? "Choose a project")
     : (projectName ?? addProjectLabel);
+  // The Mate's question ends with how it works with its person, the words its choice.
+  const wayLabel = persona === null ? "" : `, ${personaWayWords(persona)}`;
+  const way =
+    persona === null ? null : (
+      <>
+        , <PersonaWay align="center" view={persona} />
+      </>
+    );
   const headingLabel =
     kind === "reading"
       ? undefined
@@ -275,8 +284,8 @@ export function DraftHeroHeadline({
             : mate === undefined
               ? `What should we build in ${projectSelectorText}?`
               : mate.project === undefined
-                ? `What should ${mate.name} do?`
-                : `What should ${mate.name} do on ${projectSelectorText}?`
+                ? `What should ${mate.name} do${wayLabel}?`
+                : `What should ${mate.name} do on ${mate.project}${wayLabel}?`
         : canChooseProject || inlineNewProject
           ? `${projectSelectorText} to start`
           : noProjectHeading;
@@ -313,10 +322,15 @@ export function DraftHeroHeadline({
             ) : mate === undefined ? (
               <>What should we build in {projectSelector}?</>
             ) : mate.project === undefined ? (
-              <>What should {mate.name} do?</>
-            ) : (
               <>
-                What should {mate.name} do on {projectSelector}?
+                What should {mate.name} do{way}?
+              </>
+            ) : (
+              // The Mate's own project, named: the conversation is the Mate's, so there is no
+              // other project to move it to from here.
+              <>
+                What should {mate.name} do on {mate.project}
+                {way}?
               </>
             )
           ) : canChooseProject || inlineNewProject ? (
@@ -335,9 +349,9 @@ export function DraftHeroHeadline({
             {newProjectWhy}
           </Text>
         ) : null}
-        {mate === undefined ? null : (
-          <div className="mt-2 flex min-h-6 justify-center" data-hero-under="">
-            {under}
+        {persona === null || persona.failure === null ? null : (
+          <div className="mt-2 flex justify-center text-center">
+            <PersonaFailure view={persona} />
           </div>
         )}
       </div>

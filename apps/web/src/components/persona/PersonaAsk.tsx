@@ -3,9 +3,8 @@
  * with you its own way." The underlined words open the ways it can work (the templates about the
  * person, each with what it means), and picking one rewrites the sentence and saves it at once;
  * what the sentence says is what the Mate holds, so there is nothing to confirm and nothing that
- * folds away. A Mate's empty conversation says it under its headline, which is a sentence with a
- * choice in it too; while the Mate sets its project up it is a line under its setup's ask
- * (`PersonaAsk`).
+ * folds away. A Mate's empty conversation ends its headline with the choice (`PersonaWay`); while
+ * the Mate sets its project up it is a line under its setup's ask (`PersonaAsk`).
  */
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { UserRoundIcon } from "lucide-react";
@@ -51,7 +50,7 @@ const ENDS: Readonly<Record<string, string>> = {
 };
 
 /** The sentence's last words for what the Mate holds, or for the way just pressed. */
-function sentenceEnd(view: MatePersonaView): string {
+export function personaWayWords(view: MatePersonaView): string {
   const key = view.saving ?? (view.persona === null ? PERSONA_OWN_WAY : view.persona.choice);
   if (key === PERSONA_OWN_WAY) return OWN_WAY_WORDS;
   // One written by hand, or taken from the organization's templates: by its own name.
@@ -60,95 +59,111 @@ function sentenceEnd(view: MatePersonaView): string {
 }
 
 /**
- * The sentence. `who` begins it: "It" under a headline that already named the Mate, the Mate's
- * name on a line of its own. A press that did not take says why under the sentence, with the way
- * to press it again.
+ * The sentence. `who` begins it: the Mate's name on a line of its own. A press that did not take
+ * says why under the sentence, with the way to press it again.
  */
 export function PersonaSentence({
   view,
   who,
-  centred = false,
 }: {
   readonly view: MatePersonaView;
   readonly who: string;
-  readonly centred?: boolean;
+}) {
+  return (
+    <div className="grid min-w-0 gap-1" data-persona-sentence="">
+      <Text render={<p />} variant="voice">
+        {who} works with you <PersonaWay view={view} />.
+      </Text>
+      <PersonaFailure view={view} />
+    </div>
+  );
+}
+
+/**
+ * The sentence's last words as the choice: the underlined words open the ways the Mate can work,
+ * and a press shows as saving beside them until the Mate holds it. A Mate's empty conversation
+ * ends its headline with them ("What should Ada do on Shop, its own way?").
+ */
+export function PersonaWay({
+  view,
+  align = "start",
+}: {
+  readonly view: MatePersonaView;
+  readonly align?: "start" | "center";
 }) {
   const id = useId();
   const held = view.persona === null ? PERSONA_OWN_WAY : (view.persona.choice ?? "");
-  const { failure } = view;
   return (
-    <div
-      className={cn("grid min-w-0 gap-1", centred && "justify-items-center text-center")}
-      data-persona-sentence=""
-    >
-      <Text render={<p />} variant="voice">
-        {who} works with you{" "}
-        <Menu>
-          <MenuTrigger
-            render={
-              <InlineButton
-                aria-label={`How ${view.mateName} works with you: ${sentenceEnd(view)}`}
-                tone="picker"
-              />
-            }
+    <>
+      <Menu>
+        <MenuTrigger
+          render={
+            <InlineButton
+              aria-label={`How ${view.mateName} works with you: ${personaWayWords(view)}`}
+              tone="picker"
+            />
+          }
+        >
+          {personaWayWords(view)}
+        </MenuTrigger>
+        <MenuPopup align={align}>
+          <MenuRadioGroup
+            onValueChange={(value) => {
+              if (typeof value === "string") view.onPick(value);
+            }}
+            value={view.saving ?? held}
           >
-            {sentenceEnd(view)}
-          </MenuTrigger>
-          <MenuPopup align={centred ? "center" : "start"}>
-            <MenuRadioGroup
-              onValueChange={(value) => {
-                if (typeof value === "string") view.onPick(value);
-              }}
-              value={view.saving ?? held}
+            <MenuRadioItem
+              aria-describedby={`${id}-own`}
+              closeOnClick
+              data-persona-way={PERSONA_OWN_WAY}
+              value={PERSONA_OWN_WAY}
             >
+              <MenuItemText
+                description={OWN_WAY_MEANS}
+                descriptionId={`${id}-own`}
+                label="Its own way"
+              />
+            </MenuRadioItem>
+            {PERSONA_CHOICES.map((choice) => (
               <MenuRadioItem
-                aria-describedby={`${id}-own`}
+                aria-describedby={`${id}-${choice.key}`}
                 closeOnClick
-                data-persona-way={PERSONA_OWN_WAY}
-                value={PERSONA_OWN_WAY}
+                data-persona-way={choice.key}
+                key={choice.key}
+                value={choice.key}
               >
                 <MenuItemText
-                  description={OWN_WAY_MEANS}
-                  descriptionId={`${id}-own`}
-                  label="Its own way"
+                  description={choice.description}
+                  descriptionId={`${id}-${choice.key}`}
+                  label={choice.name}
                 />
               </MenuRadioItem>
-              {PERSONA_CHOICES.map((choice) => (
-                <MenuRadioItem
-                  aria-describedby={`${id}-${choice.key}`}
-                  closeOnClick
-                  data-persona-way={choice.key}
-                  key={choice.key}
-                  value={choice.key}
-                >
-                  <MenuItemText
-                    description={choice.description}
-                    descriptionId={`${id}-${choice.key}`}
-                    label={choice.name}
-                  />
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-            <MenuSeparator />
-            <MenuItem onClick={view.onOpenPersonaPage}>Write your own…</MenuItem>
-          </MenuPopup>
-        </Menu>
-        .
-        {view.saving === null ? null : (
-          <>
-            {" "}
-            <Spinner aria-label="Saving" className="inline-block align-[-0.125em]" size="xs" />
-          </>
-        )}
-      </Text>
-      {failure === null ? null : (
-        <Text render={<p />} role="alert" variant="error">
-          {failure.words}
-          {" · "}
-          <InlineButton onClick={() => view.onPick(failure.choice)}>Try again</InlineButton>
-        </Text>
+            ))}
+          </MenuRadioGroup>
+          <MenuSeparator />
+          <MenuItem onClick={view.onOpenPersonaPage}>Write your own…</MenuItem>
+        </MenuPopup>
+      </Menu>
+      {view.saving === null ? null : (
+        <>
+          {" "}
+          <Spinner aria-label="Saving" className="inline-block align-[-0.125em]" size="xs" />
+        </>
       )}
-    </div>
+    </>
+  );
+}
+
+/** Why the last press did not take, with the way to press it again; nothing while none failed. */
+export function PersonaFailure({ view }: { readonly view: MatePersonaView }) {
+  const { failure } = view;
+  return failure === null ? null : (
+    <Text render={<p />} role="alert" variant="error">
+      {failure.words}
+      {" · "}
+      <InlineButton onClick={() => view.onPick(failure.choice)}>Try again</InlineButton>
+    </Text>
   );
 }
 

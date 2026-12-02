@@ -424,7 +424,6 @@ import {
   readComposerFileDataUrl,
 } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
-import { PersonaSentence } from "./persona/PersonaAsk";
 import { useMatePersona } from "./persona/useMatePersonaAsk";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
@@ -7639,11 +7638,7 @@ function ConversationView(props: ChatViewProps) {
                         <DraftHeroHeadline
                           activeProjectRef={activeProjectRef}
                           activeProjectTitle={activeProjectDisplayName ?? null}
-                          under={
-                            heroPersona === null ? undefined : (
-                              <PersonaSentence centred view={heroPersona} who="It" />
-                            )
-                          }
+                          persona={heroPersona}
                         />
                       </div>
                       <NoticesOverComposer notices={conversationNotices} />

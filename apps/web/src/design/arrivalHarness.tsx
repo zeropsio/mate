@@ -56,7 +56,12 @@ import { createRoot } from "react-dom/client";
 import { StandUpAskLine } from "~/components/chat/ConversationRows";
 import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
 import { ClaudeAI } from "~/components/Icons";
-import { PERSONA_CHOICES, PersonaAsk, PersonaSentence } from "~/components/persona/PersonaAsk";
+import {
+  PERSONA_CHOICES,
+  PersonaAsk,
+  PersonaFailure,
+  PersonaWay,
+} from "~/components/persona/PersonaAsk";
 import { PERSONA_OWN_WAY, type MatePersonaView } from "~/components/persona/useMatePersonaAsk";
 import { RunLine } from "~/components/chat/RunChat";
 import {
@@ -265,9 +270,8 @@ interface HarnessState {
   readonly watching?: boolean;
   /**
    * How the Mate works with its person, as its sentence says it: its own way, one way pressed and
-   * saving, a way held, or saved but not shown. An empty conversation's (no `conversation`) is the
-   * sentence under its headline (`PersonaSentence`); while it sets up, its first message
-   * (`PersonaAsk`).
+   * saving, a way held, or saved but not shown. An empty conversation's (no `conversation`) ends
+   * its headline (`PersonaWay`); while it sets up, its first message (`PersonaAsk`).
    */
   readonly persona?: "asked" | "saving" | "answered" | "failed";
   /** A moment of a birth: the page's decision fed what the birth has handed it by then. */
@@ -1503,8 +1507,8 @@ function ComposerStandIn({ mateName }: { readonly mateName: string }) {
 }
 
 /**
- * A Mate's empty conversation, as `ChatView` draws it: its face, its headline, under the headline
- * the sentence that says how it works with its person (`PersonaSentence`), and the composer.
+ * A Mate's empty conversation, as `ChatView` draws it: its face, its headline ending with how it
+ * works with its person (`PersonaWay`), and the composer.
  */
 function NewProjectPersona({ state }: { readonly state: HarnessState }) {
   const view = usePersonaView(state);
@@ -1516,10 +1520,11 @@ function NewProjectPersona({ state }: { readonly state: HarnessState }) {
       <div className="flex w-full max-w-3xl flex-col items-center">
         <MateFace shape={state.mate.shape} size={64} state="idle" tint={state.mate.tint} />
         <h1 className="pt-5 text-center font-normal text-title text-foreground tracking-tight sm:text-display">
-          What should {state.mate.name} do on {state.mate.project}?
+          What should {state.mate.name} do on {state.mate.project},{" "}
+          <PersonaWay align="center" view={view} />?
         </h1>
-        <div className="mt-2 flex min-h-6 justify-center">
-          <PersonaSentence centred view={view} who="It" />
+        <div className="mt-2 flex justify-center text-center">
+          <PersonaFailure view={view} />
         </div>
         <div className="w-full pt-4">
           <ComposerStandIn mateName={state.mate.name} />
