@@ -1256,6 +1256,7 @@ function Harness() {
                     mateName: "Wren",
                     viewer: { kind: "runs" },
                     ready: true,
+                    stops: true,
                     draftClosed: false,
                     meter: METER,
                     plan: "your Claude plan",

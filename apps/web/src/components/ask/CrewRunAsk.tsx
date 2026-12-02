@@ -100,7 +100,7 @@ function CrewRunAskCard({
   const { card, dialog, ...actions } = useCrewRunCard({
     threadRef,
     ask: ask.key,
-    proposal: { why: ask.why ?? null },
+    proposal: { why: ask.why ?? null, goal: ask.goal },
     draftClosed: draft?.closed === true,
     start: {
       key: ask.key,

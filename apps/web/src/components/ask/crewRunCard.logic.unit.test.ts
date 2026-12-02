@@ -2,7 +2,12 @@ import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing
 import type { CrewRun, CrewRunEndReceipt, CrewSnapshot, CrewTask } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { type CrewRunCardInput, type CrewRunViewer, crewRunCard } from "./crewRunCard.logic.ts";
+import {
+  type CrewRunCardInput,
+  type CrewRunViewer,
+  crewRunCard,
+  crewRunTasks,
+} from "./crewRunCard.logic.ts";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
 
 const KEY = "card-a";
@@ -16,13 +21,14 @@ const input = (
   fields: Partial<CrewRunCardInput> = {},
 ): CrewRunCardInput => ({
   key: KEY,
-  proposal: { why: "Two builders can do it at once." },
+  proposal: { why: "Two builders can do it at once.", goal: "Add a map." },
   crew,
   report: null,
   working: new Set(["backend"]),
   mateName: "Fen",
   viewer: OWNER,
   ready: true,
+  stops: true,
   draftClosed: false,
   meter: "plan",
   plan: "your Claude plan",
@@ -56,7 +62,7 @@ it("AK4: A crew run card says it started the crew only once the crew's latest ru
     at(crewOn({ status: "off", run: null })),
   ]).toEqual([
     "running: tab",
-    "ended: no press",
+    "ended: review",
     "elsewhere: no press",
     "elsewhere: no press",
     "proposed: start",
@@ -109,15 +115,18 @@ it("AK23: A crew run card, once its run's end report arrived in the conversation
   });
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     .filter((task) => Date.parse(task.createdAt) >= startedAt) →     .filter((task) => Date.parse(task.createdAt) >= 0)
-it("AK+1: A crew run card draws each piece of its own run once, on the lane it stands in — to come, with its builder, waiting for its review, in the Mate's code — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |         Date.parse(task.createdAt) >= startedAt || →         Date.parse(task.createdAt) >= 0 ||
+it("AK25: A crew run card draws each piece of its own run once, on the lane it stands in — to come, with its builder, waiting for its review, in the Mate's code — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
   const later = { createdAt: "2026-09-27T09:30:00.000Z" };
   const card = crewRunCard(
     input(
       crewOn({
         board: {
           tasks: [
-            ...FIXTURE.board.tasks,
+            // An earlier run's piece, in the code before this run started.
+            ...FIXTURE.board.tasks.map((task) =>
+              task.id === "task-10" ? { ...task, landedAt: "2026-09-27T07:55:00.000Z" } : task,
+            ),
             { ...taskOf("task-11"), ...later, id: "task-18", number: 18, landedCommit: null },
             { ...taskOf("task-12"), ...later, id: "task-19", number: 19, state: "discarded" },
           ],
@@ -143,7 +152,7 @@ it("AK+1: A crew run card draws each piece of its own run once, on the lane it s
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     !runs || →     false ||
-it("AK+2: A crew run card offers one press, for what waits on its reader first — the lead's plan, then a finished piece's review where the run leaves it to the person, a crewmate's question, a stopped piece — and none to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
+it("AK26: A crew run card offers one press, for what waits on its reader first — the lead's plan, then a finished piece's review where the run leaves it to the person, a crewmate's question, a stopped piece — and none to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
   const noPlan = FIXTURE.attention.filter((row) => row.kind !== "plan");
   const without = (...ids: ReadonlyArray<string>) =>
     FIXTURE.board.tasks.filter((task) => !ids.includes(task.id));
@@ -183,5 +192,18 @@ it("AK+2: A crew run card offers one press, for what waits on its reader first �
     { press: "tab", told: false },
     { press: "taskRetry", told: false },
     { press: null, told: true },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | || (task.state !== "discarded" && !inBefore(task)), → || false,
+it("AK27: A crew run started again on what a stopped run left draws the pieces it took over — those made before it and still open when it started — and leaves out what was in the Mate's code before it or taken off the plan; breaks: Finish starts a run whose card shows no pieces and nothing left to do", () => {
+  const again = { startedAt: "2026-09-27T09:30:00.000Z" };
+  expect(crewRunTasks(FIXTURE.board.tasks, again).map((task) => task.id)).toEqual([
+    "task-12",
+    "task-13",
+    "task-14",
+    "task-15",
+    "task-16",
+    "task-17",
   ]);
 });

@@ -124,20 +124,22 @@ const RUN: CrewRun = {
   options: { ...FIXTURE.run!.options, budgetUsd: "unlimited", landing: "person" },
 };
 
+/** An earlier run's pieces: one taken off its plan, one in the code before this run started. */
+const EARLIER: ReadonlyArray<CrewTask> = FIXTURE.board.tasks
+  .filter((task) => task.createdAt < RUN.startedAt)
+  .map((task) => (task.state === "landed" ? { ...task, landedAt: at("07:55") } : task));
+
 const crew = (fields: Partial<CrewSnapshot>): CrewSnapshot =>
   crewSnapshotFixture({
     crewmates: CREWMATES,
     run: RUN,
     attention: [],
-    board: { tasks: FIXTURE.board.tasks.filter((task) => task.createdAt < RUN.startedAt) },
+    board: { tasks: EARLIER },
     ...fields,
   });
 
 const tasks = (...groups: ReadonlyArray<ReadonlyArray<CrewTask> | CrewTask>) => ({
-  tasks: [
-    ...FIXTURE.board.tasks.filter((task) => task.createdAt < RUN.startedAt),
-    ...groups.flat(),
-  ],
+  tasks: [...EARLIER, ...groups.flat()],
 });
 
 const late =
@@ -175,6 +177,7 @@ const state = (
       key: CREW_RUN_CARD_KEY,
       proposal: {
         why: "Six pieces can be built at once; with three builders and a reviewer it is a day, not a week.",
+        goal: "Build the shop's catalogue: a grid of every product with filters, a page per product with its pictures and zoom, and search.\n\n## Done when\n- A shopper finds a product by filter or by name and opens its page on the preview.",
       },
       crew: crewOf,
       report: null,
@@ -189,6 +192,8 @@ const state = (
       opensTab: true,
       opensChanges: true,
       ...input,
+      // A colleague reading along may stop nothing, as the Crew tab's head rules.
+      stops: (input.viewer ?? OWNER).kind === "runs",
     },
   };
 };
@@ -385,9 +390,30 @@ export const CREW_RUN_CARD_STATES = {
     "Stopped with work left",
     crew({
       run: { ...RUN, state: "stopped", elapsedMs: 233 * 60_000, usagePercent: 58 },
-      board: tasks(pieces(1, 6, "landed"), pieces(7, 8, "review"), pieces(9, 17, "queued")),
+      board: tasks(pieces(1, 6, "landed"), pieces(7, 17, "queued")),
     }),
     { unfolded: true },
+  ),
+  stoppedReview: state(
+    "Stopped, reviews waiting",
+    crew({
+      run: { ...RUN, state: "stopped", elapsedMs: 233 * 60_000, usagePercent: 58 },
+      board: tasks(pieces(1, 6, "landed"), pieces(7, 8, "review"), pieces(9, 17, "queued")),
+    }),
+  ),
+  finishing: state(
+    "Started again on what was left",
+    crew({
+      run: { ...RUN, id: "run-5", startedAt: at("09:30"), elapsedMs: 20 * 60_000 },
+      board: tasks(pieces(1, 6, "landed"), piece(7, "working"), pieces(8, 17, "queued")),
+    }),
+    {
+      working: new Set(["backend"]),
+      report: report(
+        { kind: "not-finished", holding: [] },
+        PIECES.slice(0, 6).map(([title]) => title),
+      ),
+    },
   ),
   added: state(
     "Ended, added to the Draft",

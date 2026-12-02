@@ -8,6 +8,7 @@
  * `crewRunCard`'s answer and decides nothing; `useCrewRunCard` reads it for a card in a
  * conversation and wires its presses.
  */
+import { CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { ChevronDownIcon, ClockIcon, EllipsisIcon, GaugeIcon, UsersRoundIcon } from "lucide-react";
 import {
@@ -35,6 +36,7 @@ import { useEnvironmentProjectRef } from "~/zerops/useZeropsFeeds";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { usePanelDraws } from "../chat/conversationWatch";
+import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { Button, InlineButton } from "../ui/button";
 import { Dot, type DotTone } from "../ui/dot";
@@ -56,6 +58,7 @@ import {
   type CrewRunMark,
   type CrewRunMenuItem,
   type CrewRunPress,
+  type CrewRunPressAction,
   type CrewRunTone,
   type CrewRunViewer,
   crewRunCard,
@@ -505,24 +508,37 @@ function Pieces({ card, shown = 4 }: { readonly card: CrewRunCard; readonly show
   );
 }
 
-/** Who is on the crew, before any piece exists: a face, a name, the job in a line. */
+/**
+ * Who is on the crew, before any piece exists: a face, a name, the job in a line; on a proposal,
+ * under them the goal it gives the crew, as its Details once drew it.
+ */
 function CrewList({ card }: { readonly card: CrewRunCard }) {
   return (
-    <div className="grid min-w-0">
-      {card.crew.map((member) => (
-        <div
-          className="grid min-w-0 grid-cols-[1rem_minmax(0,4.5rem)_minmax(0,1fr)] items-center gap-x-2.5 py-1"
-          key={member.handle}
-        >
-          <MateFace size={16} state="idle" tint={member.tint} />
-          <Text truncate variant="remark">
-            <span className="text-foreground">{member.name}</span>
+    <div className="grid min-w-0 gap-4">
+      <div className="grid min-w-0">
+        {card.crew.map((member) => (
+          <div
+            className="grid min-w-0 grid-cols-[1rem_minmax(0,4.5rem)_minmax(0,1fr)] items-center gap-x-2.5 py-1"
+            key={member.handle}
+          >
+            <MateFace size={16} state="idle" tint={member.tint} />
+            <Text truncate variant="remark">
+              <span className="text-foreground">{member.name}</span>
+            </Text>
+            <Text truncate variant="note">
+              {member.tag === null ? member.job : `${member.tag} · ${member.job}`}
+            </Text>
+          </div>
+        ))}
+      </div>
+      {card.goal === null ? null : (
+        <section className="grid min-w-0 gap-1">
+          <Text render={<h3 />} variant="label">
+            {CREW_SETUP_WORDS.goal}
           </Text>
-          <Text truncate variant="note">
-            {member.tag === null ? member.job : `${member.tag} · ${member.job}`}
-          </Text>
-        </div>
-      ))}
+          <p className="line-clamp-3 whitespace-pre-line text-body text-foreground">{card.goal}</p>
+        </section>
+      )}
     </div>
   );
 }
@@ -702,7 +718,7 @@ export function useCrewRunCard({
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly ask: string;
-  readonly proposal: { readonly why: string | null } | null;
+  readonly proposal: { readonly why: string | null; readonly goal: string } | null;
   readonly draftClosed: boolean;
   readonly start: CrewRunCardStart;
 }): CrewRunCardActions & { readonly card: CrewRunCard | null; readonly dialog: ReactNode } {
@@ -736,6 +752,9 @@ export function useCrewRunCard({
     [view],
   );
   const lock = access.reach({ kind: "crew" });
+  // Stop is every member's, as the Crew tab's head offers it; a colleague reading along has none.
+  const run = snapshot?.run ?? null;
+  const stops = crewModePressLock("stop", run, access) === null && !access.reading;
   const viewer: CrewRunViewer =
     lock === null || access.reading
       ? { kind: "runs" }
@@ -753,6 +772,7 @@ export function useCrewRunCard({
     mateName,
     viewer,
     ready: current && !access.reading,
+    stops,
     draftClosed,
     meter: cost.meter,
     plan: cost.plan,
@@ -762,47 +782,48 @@ export function useCrewRunCard({
   });
   const openTab = () => openCrewTab(threadRef, { setUp: false });
   const { after, ...source } = start;
+  const act = (press: CrewRunPressAction, from: HTMLElement | null) => {
+    switch (press.kind) {
+      case "start":
+        setDialog({ mode: "start", after, card: source });
+        return;
+      case "finish":
+        // A new run on what is left, naming this card, so the card follows it.
+        setDialog({ mode: "start", after: null, card: { ...source, before: async () => true } });
+        return;
+      case "goOn":
+        setDialog({ mode: "resume", after: null });
+        return;
+      case "tab":
+        openTab();
+        return;
+      case "review":
+        openReview({ kind: "crew-task", environmentId, taskId: press.taskId }, { from });
+        return;
+      case "changes":
+        if (appId !== null)
+          openReview(
+            {
+              kind: "change",
+              groupId: appId,
+              repository: press.draft.repo,
+              number: press.draft.number,
+            },
+            { from },
+          );
+        return;
+      case "command":
+        void commands.send(press.command);
+        return;
+    }
+  };
   return {
     card,
     onOpen: opensTab ? openTab : undefined,
     faces,
     onOpenChat,
-    onPress: (press, from) => {
-      switch (press.kind) {
-        case "start":
-          setDialog({ mode: "start", after, card: source });
-          return;
-        case "finish":
-          // A new run on what is left, naming this card, so the card follows it.
-          setDialog({ mode: "start", after: null, card: { ...source, before: async () => true } });
-          return;
-        case "goOn":
-          setDialog({ mode: "resume", after: null });
-          return;
-        case "tab":
-          openTab();
-          return;
-        case "review":
-          openReview({ kind: "crew-task", environmentId, taskId: press.taskId }, { from });
-          return;
-        case "changes":
-          if (appId !== null)
-            openReview(
-              {
-                kind: "change",
-                groupId: appId,
-                repository: press.draft.repo,
-                number: press.draft.number,
-              },
-              { from },
-            );
-          return;
-        case "command":
-          void commands.send(press.command);
-          return;
-      }
-    },
-    onMenu: (item) => void commands.send(item.command),
+    onPress: act,
+    onMenu: (item) => act(item.action, null),
     onMark: (mark, from) => {
       if (mark.opens?.kind === "review")
         openReview({ kind: "crew-task", environmentId, taskId: mark.opens.taskId }, { from });
