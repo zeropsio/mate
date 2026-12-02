@@ -52,7 +52,12 @@ import { EmptyState } from "../../ui/empty";
 import { Failure } from "../../ui/failure";
 import { MateFace } from "../primitives";
 import { CrewHead, type CrewHeadMenuItem } from "./CrewHead";
-import { crewModeLine, crewModePressLock, type CrewModePressKind } from "./CrewHead.logic";
+import {
+  crewModeLine,
+  crewModePressLock,
+  crewWhereLine,
+  type CrewModePressKind,
+} from "./CrewHead.logic";
 import { CrewInFensCode } from "./CrewInFensCode";
 import type { CrewmateMenuItemId } from "./CrewmateMenu.logic";
 import { CrewPress } from "./CrewParts";
@@ -150,7 +155,7 @@ export interface CrewSectionProps {
   readonly view: CrewView<EnvironmentThreadShell>;
   /** What the crew's run costs: money only where its logins are metered (`useCrewMeter`). */
   readonly cost: CrewMeterRead;
-  /** Where the run that is on puts its work; `null` for work of its own, or with no run on. */
+  /** Where the run that is on puts its work, or the next run would (`crewDraftLine`); `null`: main. */
   readonly draft: CrewDraftLine | null;
   /** The Board task the run that is on is for; `null` for none, or with no run on. */
   readonly task: CrewRunTask | null;
@@ -222,8 +227,8 @@ export function CrewSection(props: CrewSectionProps) {
     <section className="flex flex-col pb-6" data-crew-section="applied">
       <CrewHead
         crew={snapshot.crew ?? { briefTitle: "", briefExcerpt: "" }}
-        draft={props.draft}
         task={props.task}
+        where={crewWhereLine(props.draft, props.task)}
         error={props.errorAt(CREW_ORIGIN.run) ?? engineError}
         letItWork={run === null || run.state === "finished" || run.state === "stopped"}
         mode={{ ...mode, press }}

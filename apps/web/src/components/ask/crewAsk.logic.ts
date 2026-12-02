@@ -111,7 +111,7 @@ export function crewDraftLine(
   if (open !== null && found === undefined) {
     return { words: "That Draft is no longer open", closed: true };
   }
-  return { words: `Works in Draft · ${found?.title ?? `#${draft.number}`}`, closed: false };
+  return { words: `Builds in Draft · ${found?.title ?? `#${draft.number}`}`, closed: false };
 }
 
 function text(value: unknown, longest: number): string | undefined {

@@ -15,7 +15,8 @@
  * person paused, `run-stopped` a run stopped with work left, `finished` a run done.
  *
  * The crew is on a plan (`&meter=` `metered`, `mixed` or `unknown` for the
- * others). `&panel=811` draws the panel at another width. The board's menus (`RowMenu`, `CrewMenu`) are `idle`
+ * others). `&panel=811` draws the panel at another width. `&from=card` has the run
+ * started from a card in a Board task's chapter, in Draft #11. The board's menus (`RowMenu`, `CrewMenu`) are `idle`
  * with its ··· pressed. `?theme=dark` for the dark theme.
  *
  * `&viewer=other` draws every state for a viewer who may not run the crew's
@@ -94,6 +95,10 @@ import type { CrewTabProposal } from "~/zerops/crew/crewTab";
 import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
 import { threadAgentActivity } from "~/zerops/agentActivity";
 import { environmentActivitiesAtom } from "~/zerops/mateActivityAtoms";
+import { hqPlacementsAtom } from "~/state/zerops";
+import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
+import type { HqPlacement } from "@t3tools/client-runtime/zerops/hq";
+import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import "../index.css";
 import { CrewChat, crewCardFence } from "./crewHarnessChats";
@@ -132,6 +137,8 @@ const LOGINS: ReadonlyArray<ServerProvider> | undefined =
         },
       ]
     : undefined;
+/** The run was started from a card in a Board task's chapter, in a Draft. */
+const FROM_CARD = params.get("from") === "card";
 /** The panel's width: its default 540, or `&panel=`. */
 const PANEL = Number(params.get("panel") ?? 540);
 /** Whose chat the conversation column shows: Fen's own, or a crewmate's by its handle. */
@@ -307,6 +314,12 @@ const RUN_OPTIONS: CrewRun["options"] = {
 };
 
 const run = (fields: Partial<CrewRun>): CrewRun => ({
+  ...(FROM_CARD
+    ? {
+        from: { conversationId: "crew-harness-chat", task: "task-seasons" },
+        draft: { repo: "letopis", number: 11, branch: "draft/seasons" },
+      }
+    : {}),
   id: "run-harness",
   state: "running",
   reason: null,
@@ -1154,13 +1167,39 @@ const ACTIVITIES = new Map(
 
 /** The tab reads its crewmates' chats through the app's atoms: the harness answers them. */
 const ACTIVITIES_ATOM = environmentActivitiesAtom(ENVIRONMENT);
+/** Fen's project in its application, so a run's Board task has a Board to open at. */
+const PLACEMENTS = new Map<string, HqPlacement>([
+  [PROJECT, { appId: "app-letopis", appName: "Letopis", kind: "mate", mate: null }],
+]);
 const TAB_REGISTRY = emptyInventoryRegistry(
   AtomRegistry.make({
-    initialValues: [[ACTIVITIES_ATOM, ACTIVITIES, { skipInitialRun: true }]],
+    initialValues: [
+      [ACTIVITIES_ATOM, ACTIVITIES, { skipInitialRun: true }],
+      [hqPlacementsAtom, PLACEMENTS, { skipInitialRun: true }],
+      [
+        zeropsMatesAtom,
+        new Map([
+          [
+            ENVIRONMENT,
+            {
+              ...FEN,
+              projectId: PROJECT,
+              shape: MATE_SHAPE_OF_TINT[FEN.tint],
+              project: "Letopis",
+              projectUrl: "https://app.zerops.io/project/harness",
+              connected: true,
+            },
+          ],
+        ]),
+        { skipInitialRun: true },
+      ],
+    ],
   }),
 );
 // Held for the page's life: an atom nobody watches yet would drop its answer before the tab reads it.
 TAB_REGISTRY.mount(ACTIVITIES_ATOM);
+TAB_REGISTRY.mount(hqPlacementsAtom);
+TAB_REGISTRY.mount(zeropsMatesAtom);
 
 /** The tab's column over the fixture crew, as the viewer the harness was asked for sees it. */
 function Column() {

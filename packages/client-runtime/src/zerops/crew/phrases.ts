@@ -102,6 +102,12 @@ export const CREW_WORKING_WITH_YOU = "Working with you";
 /** The mode line, and the crew card, while a crewmate's copy is still being made. */
 export const CREW_COPIES_READYING = "Getting the copies ready";
 
+/** Where the crew builds while no Draft is named and none is known to be open. */
+export const CREW_BUILDS_ON_MAIN = "Builds on main";
+
+/** A run's Board task while its Board has not said its title. */
+export const CREW_BOARD_TASK_UNREAD = "its Board task";
+
 /** The mode line while a run ends. */
 export const CREW_WRAPPING_UP = "Wrapping up";
 

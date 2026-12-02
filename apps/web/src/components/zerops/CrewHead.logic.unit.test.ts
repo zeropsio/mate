@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { crewRunStanding } from "./crew/CrewHead.logic";
+import {
+  CREW_BOARD_TASK_UNREAD,
+  CREW_BUILDS_ON_MAIN,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
+
+import { crewRunStanding, crewWhereLine } from "./crew/CrewHead.logic";
 
 const MINUTE = 60_000;
 const READ_AT = Date.parse("2026-11-27T10:00:00Z");
@@ -33,5 +38,22 @@ it("MN124: A running crew is at work only while a crewmate's turn runs, its cloc
     { at: "working", elapsedMs: 17 * MINUTE },
     { at: "waiting-on-you", elapsedMs: 12 * MINUTE },
     { at: "between", elapsedMs: 12 * MINUTE },
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewHead.logic.ts | words: draft?.words ?? CREW_BUILDS_ON_MAIN, → words: CREW_BUILDS_ON_MAIN,
+it("MN352: The Crew tab's head always says where the crew builds — the Draft its run works in, or where the next run would build as the crew card says it, else on main — and, while its run is for a Board task, that task by its title, or as its Board task while the Board is unread; breaks: the head names main while the run works in a Draft, or drops the task the run is for", () => {
+  const inDraft = { words: "Builds in Draft · Seasons", closed: false };
+  const closed = { words: "That Draft is no longer open", closed: true };
+  expect([
+    crewWhereLine(null, null),
+    crewWhereLine(inDraft, null),
+    crewWhereLine(null, { title: "Fix the sign-in redirect" }),
+    crewWhereLine(closed, { title: null }),
+  ]).toEqual([
+    { words: CREW_BUILDS_ON_MAIN, task: null },
+    { words: inDraft.words, task: null },
+    { words: CREW_BUILDS_ON_MAIN, task: "“Fix the sign-in redirect”" },
+    { words: closed.words, task: CREW_BOARD_TASK_UNREAD },
   ]);
 });

@@ -8,9 +8,10 @@
  * The mode line's height is its own: its words change in place, fading in,
  * and nothing under it moves. It leads with the amber dot while anything of
  * the crew waits on the viewer, as the conversation's line does; under it, in
- * every state, the crew's limits (`crewModeLine`). Over it,
- * while a run is on, where its work goes and the Board task it is for, which
- * opens the Board at that task.
+ * every state, the crew's limits (`crewModeLine`). Over it, in every state
+ * too, one line says where the crew builds and, while its run is for one, the
+ * Board task — which opens the Board at that task (`crewWhereLine`): the head
+ * never grows or shrinks.
  *
  * For a viewer who may not change the crew, the goal's title only reads — its
  * first lines on hover still — and neither the ··· nor the mode line's press
@@ -26,21 +27,25 @@ import { Link } from "@tanstack/react-router";
 
 import { cn } from "~/lib/utils";
 
-import type { CrewDraftLine } from "../../ask/crewAsk.logic";
 import type { CrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
 import { Button, InlineButton } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { CrewDots, CrewTextButton, CrewTip, useArrived } from "./CrewParts";
-import { crewGoalTitle, type CrewModeLine, type CrewModePressKind } from "./CrewHead.logic";
+import {
+  crewGoalTitle,
+  type CrewModeLine,
+  type CrewModePressKind,
+  type CrewWhereLine,
+} from "./CrewHead.logic";
 import { Text } from "~/components/ui/text";
 
 export type CrewHeadMenuItem = "goal" | "addCrewmate" | "letItWork" | "removeCrew";
 
 export function CrewHead({
   crew,
-  draft,
+  where,
   task,
   mode,
   waits,
@@ -52,8 +57,9 @@ export function CrewHead({
 }: {
   readonly crew: Pick<CrewSummary, "briefTitle" | "briefExcerpt">;
   /** The Draft the run that is on works in; `null` for work of its own, or with no run on. */
-  readonly draft: CrewDraftLine | null;
-  /** The Board task the run that is on is for; `null` for none, or with no run on. */
+  /** Where the crew builds, and the Board task its run is for (`crewWhereLine`). */
+  readonly where: CrewWhereLine;
+  /** The Board task the run that is on is for, where its link opens; `null` for none. */
   readonly task: CrewRunTask | null;
   readonly mode: CrewModeLine;
   /** Something of the crew waits on the viewer: the mode line's amber dot. */
@@ -148,29 +154,28 @@ export function CrewHead({
           </Menu>
         )}
       </div>
-      {draft === null ? null : (
-        <Text className="truncate" render={<p />} variant="remark">
-          {draft.words}
-        </Text>
-      )}
-      {task === null ? null : (
-        <Text className="flex min-w-0" data-crew-run-task render={<p />} variant="remark">
-          <span className="shrink-0 whitespace-pre">For </span>
-          <InlineButton
-            className="min-w-0"
-            render={
-              <Link
-                params={{ groupId: task.appId }}
-                search={{ task: task.taskId }}
-                to="/group/$groupId/board"
-              />
-            }
-            tone="plain"
-          >
-            <span className="min-w-0 truncate">{task.title ?? "its Board task"}</span>
-          </InlineButton>
-        </Text>
-      )}
+      <Text className="flex min-w-0" data-crew-where render={<p />} variant="remark">
+        <span className="min-w-0 truncate">{where.words}</span>
+        {task === null || where.task === null ? null : (
+          <>
+            <span className="shrink-0 whitespace-pre">{" · For "}</span>
+            <InlineButton
+              className="min-w-0"
+              data-crew-run-task
+              render={
+                <Link
+                  params={{ groupId: task.appId }}
+                  search={{ task: task.taskId }}
+                  to="/group/$groupId/board"
+                />
+              }
+              tone="plain"
+            >
+              <span className="min-w-0 truncate">{where.task}</span>
+            </InlineButton>
+          </>
+        )}
+      </Text>
       <div className="flex h-5 items-center gap-2 text-line">
         {waits ? <Dot aria-hidden="true" size="sm" tone="warning" /> : null}
         <span

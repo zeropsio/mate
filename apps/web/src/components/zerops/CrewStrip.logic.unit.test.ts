@@ -145,7 +145,7 @@ it("MN349: The crew's one item on the line says how far its plan is and carries 
 });
 
 // witness: apps/web/src/components/zerops/crew/CrewHead.logic.ts | crewRunLimitsWords(run, elapsedMs, input.meter, input.plan), → crewRunLimitsWords(run, run.elapsedMs, input.meter, input.plan),
-it("MN+1: The Crew tab's head says how far the crew's plan is and where a run working on its own stands against its limits exactly as the conversation's line does, its clock running on while a crewmate works, and at rest the limits the next run keeps; breaks: the tab and the line disagree on how far the plan is or on the run's time, or the head loses its limits at rest and the rows jump when a run starts", () => {
+it("MN350: The Crew tab's head says how far the crew's plan is and where a run working on its own stands against its limits exactly as the conversation's line does, its clock running on while a crewmate works, and at rest the limits the next run keeps; breaks: the tab and the line disagree on how far the plan is or on the run's time, or the head loses its limits at rest and the rows jump when a run starts", () => {
   const running = crewSnapshotFixture({
     run: { ...crewSnapshotFixture().run!, countingFrom: "2026-09-27T09:50:00.000Z" },
   });
@@ -195,7 +195,7 @@ it("MN+1: The Crew tab's head says how far the crew's plan is and where a run wo
 });
 
 // witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts | if (models.some((model) => model.plan)) return "plan"; → if (models.every((model) => model.plan)) return "plan";
-it("MN+2: The Crew tab fills one press only: the lead's plan's Start while a plan waits, else the first press the viewer is offered of the first crewmate that needs them, in the crew's order; breaks: a crew waiting on three things shows three filled presses, or a question outshouts the plan's Start", () => {
+it("MN351: The Crew tab fills one press only: the lead's plan's Start while a plan waits, else the first press the viewer is offered of the first crewmate that needs them, in the crew's order; breaks: a crew waiting on three things shows three filled presses, or a question outshouts the plan's Start", () => {
   const need = (id: string, kinds: ReadonlyArray<CrewRowAction["kind"]>) => ({
     id,
     line: { text: id, tone: "ink" as const },

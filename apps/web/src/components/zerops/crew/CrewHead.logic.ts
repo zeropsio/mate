@@ -26,7 +26,9 @@
  * Pure: every word comes from the crew phrases.
  */
 import {
+  CREW_BOARD_TASK_UNREAD,
   CREW_BRIEF_EMPTY_WORD,
+  CREW_BUILDS_ON_MAIN,
   CREW_COPIES_READYING,
   CREW_WAITING_ON_YOU,
   CREW_MODE_PRESS,
@@ -46,6 +48,7 @@ import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { CrewRun, CrewSummary, CrewTask } from "@t3tools/contracts";
 import { CREW_BRIEF_TEMPLATE } from "@t3tools/shared/crewTemplates";
 
+import type { CrewDraftLine } from "../../ask/crewAsk.logic";
 import { CREW_RUN_DEFAULT_LIMITS } from "./CrewRunDialog.logic";
 
 export type CrewModePressKind = keyof typeof CREW_MODE_PRESS;
@@ -194,6 +197,29 @@ export function crewModeLine(input: CrewModeInput): CrewModeLine {
       }
     }
   }
+}
+
+/** Where the crew builds, on the head's one line for it, and the Board task its run is for. */
+export interface CrewWhereLine {
+  readonly words: string;
+  /** The Board task the run that is on is for, by its title in quotes; `null` for none. */
+  readonly task: string | null;
+}
+
+/**
+ * The head's where line, in every state with a crew so the head never changes height: the Draft
+ * the run that is on works in, or where the next run would build, as the crew card says it
+ * (`crewDraftLine`), else on main; and, while its run is for one, the Board task — by its title,
+ * or as its Board task while the Board is unread.
+ */
+export function crewWhereLine(
+  draft: CrewDraftLine | null,
+  task: { readonly title: string | null } | null,
+): CrewWhereLine {
+  return {
+    words: draft?.words ?? CREW_BUILDS_ON_MAIN,
+    task: task === null ? null : task.title === null ? CREW_BOARD_TASK_UNREAD : `“${task.title}”`,
+  };
 }
 
 /**
