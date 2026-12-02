@@ -1007,7 +1007,13 @@ const reportRun = (
     return;
   }
   const landed = tasks.flatMap((task) => (task.kind === "landed" ? [task.task] : []));
-  const { text, card } = crewRunReport({ ended, end, landed });
+  const { text, card } = crewRunReport({
+    run: run.id,
+    ...(run.ask === undefined ? {} : { ask: run.ask }),
+    ended,
+    end,
+    landed,
+  });
   const principal = crewAs(run.startedBy);
   b.effect(
     {

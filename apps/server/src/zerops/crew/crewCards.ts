@@ -140,6 +140,7 @@ const workDescription = (end: CrewRunEnd): string => {
 
 export const crewRunReport = (
   run: CrewRunEndReceipt & {
+    readonly run: string;
     readonly ended: "finished" | "stopped";
   },
 ): { readonly text: string; readonly card: CrewCard } => {
@@ -175,7 +176,7 @@ export const crewRunReport = (
       why: summary,
       doneWhen: null,
       links: [],
-      runEnd: { end, landed },
+      runEnd: { run: run.run, ...(run.ask === undefined ? {} : { ask: run.ask }), end, landed },
     },
   };
 };

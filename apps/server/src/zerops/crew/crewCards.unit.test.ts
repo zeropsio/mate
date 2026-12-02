@@ -55,6 +55,7 @@ it("CM59: A task's card and a task carried into a new conversation reach the cre
 // witness: apps/server/src/zerops/crew/crewCards.ts | run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(run.landed)}.`, → run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(holding.map((entry) => entry.task))}.`,
 it("CM63: A run's report names every task that landed together, and every task that did not apart from them; breaks: the Mate ships, or reports as shipped, work that never landed", () => {
   const report = crewRunReport({
+    run: "run-1",
     ended: "finished",
     end: {
       kind: "draft",
@@ -75,7 +76,7 @@ it("CM63: A run's report names every task that landed together, and every task t
   ]).toEqual([[landed], 1, false, false]);
 });
 
-// witness: apps/server/src/zerops/crew/crewCards.ts | runEnd: { end, landed }, → runEnd: { end: end.kind === "not-finished" ? { kind: "no-draft" } : end, landed },
+// witness: apps/server/src/zerops/crew/crewCards.ts | ...(run.ask === undefined ? {} : { ask: run.ask }), end, landed }, → ...(run.ask === undefined ? {} : { ask: run.ask }), end: end.kind === "not-finished" ? { kind: "no-draft" } : end, landed },
 it("CM64: The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row", () => {
   const holding = [{ task: "Search box", copy: "Rin" }];
   const ends: ReadonlyArray<CrewRunEnd> = [
@@ -84,7 +85,7 @@ it("CM64: The crew end card carries the run's end decision intact, including the
     { kind: "not-finished", holding },
   ];
   const rows = ends.map(
-    (end) => crewRunReport({ ended: "finished", end, landed: [] }).card.runEnd?.end,
+    (end) => crewRunReport({ run: "run-1", ended: "finished", end, landed: [] }).card.runEnd?.end,
   );
   expect(rows).toEqual([
     {

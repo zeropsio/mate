@@ -22,7 +22,12 @@ import {
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStore } from "../CrewStore.ts";
 import { CrewWorkspace, dispatchStart } from "../CrewWorkspace.ts";
-import { taskAssignment, type CrewDecision, type CrewPieceHead } from "./command.ts";
+import {
+  taskAssignment,
+  type CrewDecision,
+  type CrewEffectPayload,
+  type CrewPieceHead,
+} from "./command.ts";
 import { crewDomain, type CrewOwnerCommand } from "./CrewOwner.ts";
 import {
   RUN_START_WAIT_MS,
@@ -1194,6 +1199,7 @@ it("CD98: Finishing tells the starting Mate once, at the verified head, even if 
   end();
   expect(reports()).toEqual([
     {
+      run: runId,
       end: {
         kind: "draft",
         drafts: [{ host: "appdev", branch: "ui/navigation", head: COMMIT }],
@@ -1257,6 +1263,7 @@ it("CD99: A crew on two dev services finishes when each head proves its own land
   expect(w.state.run?.state).toBe("finished");
   expect(reports()).toEqual([
     {
+      run: run.id,
       end: { kind: "draft", drafts: [api, web], holding: [] },
       landed: ["Navigation API", "Navigation page"],
     },
@@ -1681,7 +1688,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 4; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 5; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -1717,6 +1724,89 @@ it.effect(
         door: { refusal: null },
       });
       expect([result._tag, started.run?.state]).toEqual(["Accepted", "running"]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 5; → export const CREW_STATE_VERSION = 4;
+it.effect(
+  "CD+1: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = (yield* makeEngineStore()).owner(crewDomain);
+      const press = (n: number, state: CrewState, command: CrewOwnerCommand) => {
+        const envelope = {
+          commandId: CommandId.make(`press-${n}`),
+          conversationId: state.ownerId,
+          principal: PERSON,
+          command,
+        };
+        const decision = crewDomain.decide(state, envelope, n);
+        return store.commit({ envelope, decision, state, now: n });
+      };
+      const applied = yield* press(1, initialCrewState(), {
+        _tag: "Press",
+        press: { _tag: "apply" },
+        door: { refusal: null },
+        home: home(lead()),
+      });
+      const started = yield* press(2, applied.state, {
+        _tag: "Press",
+        press: {
+          _tag: "start",
+          ...OPTIONS,
+          ask: "card-1",
+          from: { conversationId: "mate-thread" },
+        },
+        door: { refusal: null },
+      });
+      const runId = started.state.run!.id;
+      const { state } = yield* press(3, started.state, {
+        _tag: "Press",
+        press: { _tag: "stop", runId },
+        door: { refusal: null },
+      });
+      // The report waits as the crew's pending delivery to the card's conversation.
+      const reportOf = (pending: CrewState["effects"][string]) => {
+        const payload = pending.payload as CrewEffectPayload;
+        return payload.kind === "crew.deliver" && payload.command._tag === "Send"
+          ? payload.command.card?.runEnd
+          : undefined;
+      };
+      const report = (crew: CrewState) =>
+        Object.values(crew.effects).flatMap((pending) => {
+          const runEnd = reportOf(pending);
+          return runEnd === undefined ? [] : [[runEnd.run, runEnd.ask]];
+        });
+      // The snapshot an older build wrote: its waiting report's receipt names neither.
+      const older: CrewState = {
+        ...state,
+        effects: Object.fromEntries(
+          Object.entries(state.effects).map(([id, pending]) => {
+            const payload = pending.payload as CrewEffectPayload;
+            const runEnd = reportOf(pending);
+            if (runEnd === undefined || payload.kind !== "crew.deliver") return [id, pending];
+            if (payload.command._tag !== "Send" || payload.command.card == null)
+              return [id, pending];
+            const { run: _run, ask: _ask, ...unnamed } = runEnd;
+            const card = { ...payload.command.card, runEnd: unnamed };
+            return [
+              id,
+              { ...pending, payload: { ...payload, command: { ...payload.command, card } } },
+            ];
+          }),
+        ),
+      };
+      yield* sql`
+        UPDATE engine_conversation
+        SET snapshot_json = ${JSON.stringify({ v: 4, state: older })},
+          snapshot_seq = ${state.headSeq}
+        WHERE conversation_id = ${state.ownerId}
+      `;
+      expect([report(older), report(yield* store.load(state.ownerId))]).toEqual([
+        [[undefined, undefined]],
+        [[runId, "card-1"]],
+      ]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
@@ -2049,7 +2139,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 4; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 5; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>

@@ -50,9 +50,10 @@ export const KEPT_ENDED_RUNS = 16;
  * every task taken into it (`takenTasks`). 28 keeps every lease bound to it, each with the task
  * whose run acquired it (`leases`). 29 projects each run's task from its message or the run it
  * joins, so a continuation keeps its task after older runs leave state. 30 holds the queue while the
- * crew the conversation set up starts (`heldBy`).
+ * crew the conversation set up starts (`heldBy`). 31 keeps, on a queued crew report's card, the
+ * run and the card it reports on (`card.runEnd.run`, `card.runEnd.ask`).
  */
-export const STATE_VERSION = 30;
+export const STATE_VERSION = 31;
 
 export interface RunRecord {
   readonly id: RunId;

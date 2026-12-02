@@ -35,7 +35,7 @@ import {
 } from "./orchestration.ts";
 import { ThreadTokenUsageSnapshot, ToolPresentation } from "./providerRuntime.ts";
 import { callFields } from "./engineCall.ts";
-import { CrewSeam, CrewTaskId } from "./zeropsCrew.ts";
+import { CrewRunId, CrewSeam, CrewTaskId } from "./zeropsCrew.ts";
 import { MATE_TASK_BODY_MAX, MateTaskMessage, MateTaskSource } from "./mateTask.ts";
 import { MateMessageFrom, MateMessageItem } from "./mateMessage.ts";
 import { MessageAbout } from "./messageAbout.ts";
@@ -474,7 +474,14 @@ export const CrewRunEnd = forwardCompatibleUnion({
 });
 export type CrewRunEnd = typeof CrewRunEnd.Type;
 
+/**
+ * A run's end, as its report to the Mate that started it carries it. `run` and `ask` name the run
+ * and the crew-run card whose press started it, so the card's line finds its own report; a report
+ * recorded before they were carried has neither.
+ */
 export const CrewRunEndReceipt = Schema.Struct({
+  run: Schema.optionalKey(CrewRunId),
+  ask: Schema.optionalKey(TrimmedNonEmptyString),
   end: CrewRunEnd,
   landed: Schema.Array(Schema.String),
 });
