@@ -2441,7 +2441,7 @@ function stretchRecord(input: {
       case "operation": {
         const op = entry.operation;
         // The refusal row owns this answer. Its diagnostics go in the fix draft.
-        if (op.changeRefused !== undefined) break;
+        if (op.changeRefused != null) break;
         const staleAt = staleOperationSince.get(op.key);
         if (op.kind === "browser") {
           // One an older batch left marked open joins where it went stale,
@@ -4355,7 +4355,7 @@ export function deriveMessagesTimelineRows(input: {
         });
       } else if (entry.kind === "work" && isErrorEntry(entry)) {
         rows.push({ kind: "error", id: entry.id, createdAt: entry.createdAt, entry: entry.entry });
-      } else if (entry.kind === "operation" && entry.operation.changeRefused === undefined) {
+      } else if (entry.kind === "operation" && entry.operation.changeRefused == null) {
         // An operation no turn owns has no line to open: its card is all there is.
         rows.push({
           kind: "operation",

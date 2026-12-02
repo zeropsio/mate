@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { RequestId, TurnId } from "@t3tools/contracts";
 import {
+  refusedChangeConversation,
   settledAsksConversation,
   unresolvedChangeConversation,
 } from "../../design/conversation.fixtures";
@@ -8,6 +9,38 @@ import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { fixRequestPrompt } from "../../zerops/fixRequest";
 import { setupFailureEvidence } from "../../design/mate-notice.fixtures";
 import { setupFailedNotice } from "../chat/conversationNotices";
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (op.changeRefused != null) break; → if (op.changeRefused !== undefined) break;
+it("MN+1: Failed handovers without an active refusal stay visible in the conversation's work", () => {
+  const { timelineEntries } = refusedChangeConversation.props.timeline.timeline;
+  const input = {
+    isWorking: false,
+    activeTurnStartedAt: null,
+    mate: { name: "Nova", projectId: "design-nova" },
+  };
+  const rows = deriveMessagesTimelineRows({ ...input, timelineEntries });
+  const failed = rows.flatMap((row) =>
+    row.kind === "record"
+      ? row.items.flatMap((item) =>
+          item.kind === "operation" && item.operation.phase === "failed"
+            ? [item.operation.key]
+            : [],
+        )
+      : [],
+  );
+  expect(failed).toEqual(["op:refused-service", "op:refused-branch", "op:failed-no-error"]);
+  expect(rows.some((row) => row.kind === "event" && row.event.type === "failed")).toBe(false);
+
+  const loose = timelineEntries.flatMap((entry) =>
+    entry.kind === "operation" && entry.operation.key === "op:failed-no-error"
+      ? [{ ...entry, operation: { ...entry.operation, turnId: null } }]
+      : [],
+  );
+  const looseRows = deriveMessagesTimelineRows({ ...input, timelineEntries: loose });
+  expect(looseRows.filter((row) => row.kind === "operation")).toMatchObject([
+    { kind: "operation", operation: { key: "op:failed-no-error", phase: "failed" } },
+  ]);
+});
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | ask: "Find out why, fix it, and try again.", → ask: refusal.error,
 it("MN265: A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer", () => {

@@ -330,7 +330,16 @@ function draftConversation(
   };
 }
 
-export const refusedChangeConversation = draftConversation([...refusals, opened], true);
+export const refusedChangeConversation = draftConversation(
+  [
+    ...refusals,
+    openCall("failed-no-error", "2026-11-20T09:13:45.000Z", { branch }, "failed", {
+      code: "UNKNOWN",
+    }),
+    opened,
+  ],
+  true,
+);
 export const unresolvedChangeConversation = draftConversation(refusals, false);
 export const limitedChangeConversation = draftConversation([overLimit], false);
 
