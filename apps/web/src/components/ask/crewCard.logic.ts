@@ -31,7 +31,6 @@ import { crewRunDraft, crewStartCommand } from "../zerops/crew/CrewRunDialog.log
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
 import type { AskState } from "./ask.logic";
 import { type CrewAsk, type CrewAskStanding, crewAskState } from "./crewAsk.logic";
-import type { CrewRunLineState } from "./crewRunLine.logic";
 
 /** What the card's Start saves as the crew home, and the press that starts it. */
 export type CrewCardStart =
@@ -181,8 +180,9 @@ export function crewCardRow(
 
 /**
  * The card's state, its one place for what became of the crew: waiting for Start, the press
- * under way, the copies being made, then the crew's own line (`crewRunLineState`) or that it is
- * set up. Another crew, or crews off, as `crewAskState` says.
+ * under way, the copies being made, then that it is set up. Once the crew's run this card started
+ * stands, the card is that run's (`crewRunCard`). Another crew, or crews off, as `crewAskState`
+ * says.
  */
 export function crewCardState(input: {
   readonly standing: CrewAskStanding;
@@ -190,8 +190,6 @@ export function crewCardState(input: {
   readonly pressing: boolean;
   /** A crewmate's copy is still being made. */
   readonly readying: boolean;
-  /** The crew's run this card started, as its line says it; `null` with none. */
-  readonly run: CrewRunLineState | null;
 }): AskState {
   const asked = crewAskState(input.standing, input.mateName);
   if (asked.kind === "waiting") {
@@ -201,9 +199,7 @@ export function crewCardState(input: {
   }
   if (asked.kind !== "done") return asked;
   if (input.readying) return { kind: "working", words: CREW_CARD_WORDS.readying, pressed: null };
-  if (input.run === null) return asked;
-  if (input.run.tone === "failed") return { kind: "failed", words: input.run.words };
-  return { kind: "done", words: input.run.words, told: null };
+  return asked;
 }
 
 /**

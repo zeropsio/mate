@@ -4,9 +4,10 @@
  * placed in the setup, an agent this Mate isn't signed in to a warning with a press to sign in —
  * the defaults Start goes with on one quiet line, and *Start the crew* with Edit (the Crew tab's
  * setup, filled in) beside it. Pressed, the same card says each crewmate's copy coming, one that
- * failed with Try again, then the crew at work in its rows and its line (`crewCardState`).
- * Another crew, or one HQ alone names, says only that the Mate has a crew. Its height is settled
- * from its first frame: until the Mate's own crew reads, HQ's last word on it decides.
+ * failed with Try again (`crewCardState`); once the crew's first run this card started stands, the
+ * card is that run's (`CrewRunCardView`), as a crew run ask's is. Another crew, or one HQ alone
+ * names, says only that the Mate has a crew. Its height is settled from its first frame: until the
+ * Mate's own crew reads, HQ's last word on it decides.
  */
 import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { crewPlanOf } from "~/zerops/crew/useCrewMeter";
@@ -27,7 +28,6 @@ import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { useServerConfigs } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { usePanelDraws } from "../chat/conversationWatch";
-import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useMateCrew } from "~/zerops/crew/useCrew";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
@@ -72,7 +72,8 @@ import {
   crewCardState,
   crewPressFailedWords,
 } from "./crewCard.logic";
-import { type CrewRunLineState, crewRunLineState, crewStartRefused } from "./crewRunLine.logic";
+import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
+import { crewStartRefused } from "./crewRunCard.logic";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
@@ -97,7 +98,7 @@ export function CrewAskFence({
   if (ask === null || threadRef === undefined) return children;
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
-    <div className="chat-markdown-island my-4 max-w-[34rem]">
+    <div className="chat-markdown-island my-4">
       <CrewAskCard ask={ask} threadRef={threadRef} />
     </div>
   );
@@ -149,8 +150,25 @@ function CrewAskCard({
   const signIn = use(CrewAskSignInContext);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const opensCrew = usePanelDraws({ kind: "crew" });
-  const report = use(TimelineCrewEndsCtx).get(ask.key) ?? null;
   const draft = crewDraftLine(ask.draft, useMateOpenDrafts(mate));
+  // The crew's run this card started: the card is that run's once it stands.
+  const {
+    card: run,
+    dialog,
+    ...runActions
+  } = useCrewRunCard({
+    threadRef,
+    ask: ask.key,
+    proposal: null,
+    draftClosed: false,
+    start: {
+      key: ask.key,
+      from: { conversationId: threadRef.threadId },
+      ...(ask.draft === undefined ? {} : { draft: ask.draft }),
+      before: async () => true,
+      after: null,
+    },
+  });
   const commands = useCrewCommand(environmentId, mate?.tint);
   // Why the last Start was refused: kept until Start is pressed again, never on a timer.
   const [refused, setRefused] = useState<string | null>(null);
@@ -177,14 +195,6 @@ function CrewAskCard({
               }),
             ]),
           ),
-          run: crewRunLineState({
-            key: ask.key,
-            run: snapshot.run,
-            crew: snapshot,
-            report,
-            working,
-            mateName,
-          }),
         };
 
   const start = async () => {
@@ -206,37 +216,46 @@ function CrewAskCard({
     setRefused(crewPressFailedWords(commands.lastFailure()));
   };
 
+  if (run !== null)
+    return (
+      <>
+        <CrewRunCardView {...runActions} card={run} title={ask.title} />
+        {dialog}
+      </>
+    );
   return (
-    <CrewAskCardView
-      ask={ask}
-      availability={availability}
-      draft={draft}
-      mate={mate}
-      onOpenCrew={opensCrew ? openCrew : undefined}
-      onSignIn={signIn}
-      onEdit={(seats) =>
-        openCrewView(threadRef, {
-          kind: "setup",
-          proposed: {
-            key: ask.key,
-            from: { conversationId: threadRef.threadId },
-            goal: ask.goal,
-            seats,
-            ...(ask.draft === undefined ? {} : { draft: ask.draft }),
-          },
-        })
-      }
-      onStart={() => void start()}
-      onRetry={(handle) => void commands.send({ _tag: "rebuildCopy", handle }, `retry:${handle}`)}
-      places={places}
-      pressing={commands.isPending("filesPut") || commands.isPending("apply")}
-      providers={providers}
-      // A press refused, or a start its Draft refused after it answered: said in place.
-      refused={refused ?? crewStartRefused(snapshot, ask.key)}
-      onStop={(runId) => void commands.send({ _tag: "stop", runId })}
-      standing={standing}
-      started={started}
-    />
+    // The proposal keeps its own width; the run's card, its lanes side by side, the answer's.
+    <div className="max-w-[34rem]">
+      <CrewAskCardView
+        ask={ask}
+        availability={availability}
+        draft={draft}
+        mate={mate}
+        onOpenCrew={opensCrew ? openCrew : undefined}
+        onSignIn={signIn}
+        onEdit={(seats) =>
+          openCrewView(threadRef, {
+            kind: "setup",
+            proposed: {
+              key: ask.key,
+              from: { conversationId: threadRef.threadId },
+              goal: ask.goal,
+              seats,
+              ...(ask.draft === undefined ? {} : { draft: ask.draft }),
+            },
+          })
+        }
+        onStart={() => void start()}
+        onRetry={(handle) => void commands.send({ _tag: "rebuildCopy", handle }, `retry:${handle}`)}
+        places={places}
+        pressing={commands.isPending("filesPut") || commands.isPending("apply")}
+        providers={providers}
+        // A press refused, or a start its Draft refused after it answered: said in place.
+        refused={refused ?? crewStartRefused(snapshot, ask.key)}
+        standing={standing}
+        started={started}
+      />
+    </div>
   );
 }
 
@@ -245,14 +264,12 @@ export interface CrewAskStarted {
   readonly crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "displayName" | "tint" | "kind">>;
   /** Each crewmate's row, by handle (`crewCardRow`). */
   readonly rows: ReadonlyMap<string, CrewCardRow>;
-  /** The run the card started, in its line's words; `null` with none. */
-  readonly run: CrewRunLineState | null;
 }
 
 /**
  * The crew card as it reads the Mate, its sign-ins and its crew (`CrewAskStanding`): the crew it
  * proposes with *Start the crew* and Edit beside it; once pressed, the same card says each
- * crewmate's copy coming, then the crew at work, in its rows and its line.
+ * crewmate's copy coming, then the crew set up, in its rows.
  */
 export function CrewAskCardView({
   ask,
@@ -270,7 +287,6 @@ export function CrewAskCardView({
   onRetry,
   onOpenCrew,
   onSignIn,
-  onStop,
 }: {
   readonly ask: CrewAsk;
   /** The Draft its first run works in, or that it builds on main; `null` for neither. */
@@ -291,8 +307,6 @@ export function CrewAskCardView({
   readonly onStart: () => void;
   /** Opens the setup filled in with the crew, each crewmate on what it runs on here. */
   readonly onEdit: (seats: ReadonlyArray<CrewAskSeat>) => void;
-  /** Ends a start still waiting past its bound, by its run's id. */
-  readonly onStop?: ((runId: string) => void) | undefined;
   /** Asks again for a crewmate's copy that could not be made. */
   readonly onRetry: (handle: string) => void;
   /** The Crew tab; absent where it cannot open here. */
@@ -345,7 +359,6 @@ export function CrewAskCardView({
     mateName: mate?.name,
     pressing,
     readying,
-    run: started?.run ?? null,
   });
   const live = state.kind === "waiting" || (state.kind === "working" && state.pressed !== null);
   const hasLead = ask.crew.some((crewmate) => crewmate.kind === "lead");
@@ -363,9 +376,7 @@ export function CrewAskCardView({
       footer={
         <AskFooter
           action={
-            started?.run?.stop !== undefined && onStop !== undefined ? (
-              <InlineButton onClick={() => onStop(started.run!.stop!)}>Stop</InlineButton>
-            ) : started !== null && onOpenCrew !== undefined ? (
+            started !== null && onOpenCrew !== undefined ? (
               <InlineButton onClick={onOpenCrew}>{CREW_CARD_WORDS.open}</InlineButton>
             ) : undefined
           }

@@ -1,6 +1,6 @@
 /**
  * The crew reports to the Mate that started its run. A report that names the card whose press
- * started the run is that card's line's to draw (`CrewRunLine`): how the run ended, and where its
+ * started the run is that card's to draw (`CrewRunCardView`): how the run ended, and where its
  * pieces are now behind its fold; in the conversation it stands as the crew's one line, the turn
  * the Mate's answer answers. A report recorded before reports named their card draws it all here:
  * how the run ended, first, as words with a tone; then where its pieces are now (`crewReportEnd`),
@@ -15,6 +15,7 @@ import type {
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
+import type { MateTintId } from "@t3tools/shared/brand";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, UsersIcon } from "lucide-react";
 import { Fragment, use, useMemo, useState, type ReactNode } from "react";
@@ -32,8 +33,6 @@ import { Row } from "../ui/row";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateFace } from "../zerops/primitives";
-import type { CrewRunLineFace } from "./CrewRunLine";
-import type { CrewRunLineState } from "./crewRunLine.logic";
 import { crewReportEnd, type CrewReportEnd, type CrewReportPiece } from "./crewReport.logic";
 
 type CrewReportBody =
@@ -41,10 +40,17 @@ type CrewReportBody =
   | { readonly receipt: CrewRunEndReceipt; readonly text?: never };
 
 /** A crewmate's face on the report, with the chat its name opens; `null` before its first turn. */
-export type CrewReportFace = CrewRunLineFace & { readonly chat: ThreadId | null };
+export interface CrewReportFace {
+  readonly handle: string;
+  readonly displayName: string;
+  readonly tint: MateTintId;
+  /** At work while its turn runs. */
+  readonly working: boolean;
+  readonly chat: ThreadId | null;
+}
 
 /**
- * The Mate's crew as its reports and its run's line draw it: each crewmate's face and the chat its
+ * The Mate's crew as its reports and its run's card draw it: each crewmate's face and the chat its
  * name opens, and that chat opened; no chat to open where the conversation draws no Crew tab.
  */
 export function useCrewReportFaces(
@@ -89,7 +95,7 @@ export function CrewReport(body: CrewReportBody) {
   const opensCrew = usePanelDraws({ kind: "crew" });
   const { faces, onOpenChat } = useCrewReportFaces(activeThreadEnvironmentId, threadRef);
   const opens = threadRef !== null && opensCrew ? threadRef : null;
-  // Its card's line says how the run ended and where its pieces are: here, the crew's turn alone.
+  // Its card says how the run ended and where its pieces are: here, the crew's turn alone.
   if (body.receipt?.ask !== undefined)
     return <CrewReportAnchor faces={faces} mateName={speaker.name} />;
   return (
@@ -104,8 +110,8 @@ export function CrewReport(body: CrewReportBody) {
 }
 
 /**
- * The crew's report where its card's line draws it: the crew's one line, which the Mate's next
- * turn answers. It says when the report came; how the run ended stays on the line alone.
+ * The crew's report where its card draws it: the crew's one line, which the Mate's next turn
+ * answers. It says when the report came; how the run ended stays on the card alone.
  */
 export function CrewReportAnchor({
   faces,
@@ -164,11 +170,8 @@ export function CrewReportView({
   );
 }
 
-/** The mark of a crew run's line and of its report, by tone: an ended run's as its report says. */
-export const CREW_RUN_TONE: Readonly<Record<CrewRunLineState["tone"], DotTone>> = {
-  working: "success",
-  waiting: "warning",
-  failed: "danger",
+/** The mark of a crew run's report, by how it ended. */
+const REPORT_TONE: Readonly<Record<CrewReportEnd["tone"], DotTone>> = {
   quiet: "neutral",
   added: "success",
   stopped: "warning",
@@ -189,7 +192,7 @@ function CrewReportEndView({
   return (
     <div className="grid min-w-0 gap-5">
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <Dot tone={CREW_RUN_TONE[end.tone]} />
+        <Dot tone={REPORT_TONE[end.tone]} />
         <Text variant="heading">{end.verdict}</Text>
         <Branches end={end} />
       </p>
@@ -206,10 +209,6 @@ function Branches({ end }: { readonly end: CrewReportEnd }) {
     </Text>
   ));
 }
-
-/** Whether an ended run's report says more than its verdict: a branch, or any piece. */
-export const crewReportSaysMore = (end: CrewReportEnd): boolean =>
-  end.drafts.length > 0 || end.added.length > 0 || end.held.length > 0 || end.open.length > 0;
 
 /**
  * Where an ended run's pieces are now, each group under its count; `branches` heads them with
@@ -445,7 +444,7 @@ export function CrewFaces({
 }: {
   readonly faces: ReadonlyArray<{
     readonly handle: string;
-    readonly tint: CrewRunLineFace["tint"];
+    readonly tint: MateTintId;
     readonly working?: boolean;
   }>;
 }) {

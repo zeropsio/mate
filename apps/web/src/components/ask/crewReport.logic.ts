@@ -72,3 +72,7 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
     open,
   };
 }
+
+/** Whether an ended run's report says more than its verdict: a branch, or any piece. */
+export const crewReportSaysMore = (end: CrewReportEnd): boolean =>
+  end.drafts.length > 0 || end.added.length > 0 || end.held.length > 0 || end.open.length > 0;

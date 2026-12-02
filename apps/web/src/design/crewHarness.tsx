@@ -82,8 +82,8 @@ import { AtomRegistry } from "effect/reactivity";
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { CrewReportAnchor, CrewReportView } from "~/components/ask/CrewReport";
-import { CrewRunLine } from "~/components/ask/CrewRunLine";
-import { crewRunLineState } from "~/components/ask/crewRunLine.logic";
+import { CrewRunCardView } from "~/components/ask/CrewRunCard";
+import { crewRunCard } from "~/components/ask/crewRunCard.logic";
 import { TEXT_EDGE } from "~/components/chat/runTray";
 import { CrewGoal } from "~/components/zerops/crew/CrewGoal";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
@@ -1243,20 +1243,32 @@ function Harness() {
         <main className="mx-auto w-full min-w-0 max-w-3xl px-6 py-10">
           {"receipt" in report && report.receipt.ask !== undefined ? (
             <div className="grid gap-8" data-crew-report-rows="">
-              {/* The line stands in the Mate's answer, on the words' edge, as the turn does. */}
+              {/* The card stands in the Mate's answer, on the words' edge, as the turn does: a run
+                  a later run replaced, told by its report alone. */}
               <div className={TEXT_EDGE}>
-                <CrewRunLine
-                  faces={REPORT_FACES}
-                  onOpen={noop}
-                  onOpenChat={noop}
-                  state={crewRunLineState({
+                <CrewRunCardView
+                  card={crewRunCard({
                     key: REPORT_ASK,
-                    run: null,
+                    proposal: null,
                     crew: null,
                     report: report.receipt,
                     working: new Set(),
                     mateName: "Wren",
+                    viewer: { kind: "runs" },
+                    ready: true,
+                    draftClosed: false,
+                    meter: METER,
+                    plan: "your Claude plan",
+                    nowMs: 0,
+                    opensTab: true,
+                    opensChanges: true,
                   })!}
+                  faces={REPORT_FACES}
+                  onMark={noop}
+                  onMenu={noop}
+                  onOpen={noop}
+                  onOpenChat={noop}
+                  onPress={noop}
                   title="Build the shop's navigation"
                 />
               </div>

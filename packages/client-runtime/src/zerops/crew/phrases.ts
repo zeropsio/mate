@@ -39,7 +39,7 @@ export const crewPossessive = (name: string): string =>
   name.endsWith("s") ? `${name}'` : `${name}'s`;
 
 /** `1 h 12 m`, `45 m`, `8 h`. */
-function formatCrewDuration(ms: number): string {
+export function formatCrewDuration(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;

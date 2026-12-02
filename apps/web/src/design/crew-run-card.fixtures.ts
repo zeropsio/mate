@@ -1,0 +1,462 @@
+/**
+ * The crew run's card in each state of its life, over the crew fixture (`crewSnapshotFixture`) with
+ * made-up names: a lead, three builders and a reviewer on a shop's catalogue. Each state is the
+ * literal input `crewRunCard` reads, so the harness draws what a conversation would. Reached only
+ * by the asks harness (`?crewRun=`, `?crew=`).
+ */
+import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
+import type {
+  CrewAttention,
+  CrewRun,
+  CrewRunEndReceipt,
+  CrewSnapshot,
+  CrewTask,
+  Crewmate,
+} from "@t3tools/contracts";
+
+import type { CrewRunCardInput, CrewRunViewer } from "~/components/ask/crewRunCard.logic";
+
+const FIXTURE = crewSnapshotFixture();
+export const CREW_RUN_CARD_KEY = "card-catalogue";
+const at = (time: string) => `2026-09-27T${time}:00.000Z`;
+/** The harness's now: the run started two hours before. */
+const NOW = Date.parse(at("10:00"));
+
+/** The fixture's crew under made-up names, and a reviewer beside them. */
+const named: Readonly<Record<string, Pick<Crewmate, "displayName" | "jobFirstLine">>> = {
+  lead: {
+    displayName: "Nell",
+    jobFirstLine: "Plans the catalogue and reviews each finished piece.",
+  },
+  backend: { displayName: "Theo", jobFirstLine: "Builds the catalogue's API and its tests." },
+  frontend: { displayName: "Pax", jobFirstLine: "Builds the catalogue's pages." },
+  erik: { displayName: "Edda", jobFirstLine: "Builds the product pictures and their zoom." },
+};
+const CREWMATES: ReadonlyArray<Crewmate> = [
+  ...FIXTURE.crewmates.map((crewmate) => ({ ...crewmate, ...named[crewmate.handle] })),
+  {
+    ...FIXTURE.crewmates[0]!,
+    handle: "vale",
+    displayName: "Vale",
+    tint: "rose",
+    kind: "reader",
+    jobFirstLine: "Reviews each finished piece against the goal.",
+    currentThreadId: null,
+    stints: [],
+  },
+];
+
+/** The catalogue's pieces, in their plan's order, each with whose it is. */
+const PIECES: ReadonlyArray<readonly [string, string]> = [
+  ["Catalogue API: list, filter and page the products", "backend"],
+  ["Product grid: the catalogue's main page", "frontend"],
+  ["Thumbnails: every picture in three sizes", "erik"],
+  ["Filters: size, colour and price", "frontend"],
+  ["Product page: one product with its pictures", "frontend"],
+  ["Image zoom: a closer look on the product page", "erik"],
+  ["Search box: find a product by its name", "backend"],
+  ["Sort: by price and by what is new", "backend"],
+  ["Stock badges: sold out and the last few", "frontend"],
+  ["Related products: three more under each product", "backend"],
+  ["Category pages: one per category", "frontend"],
+  ["Breadcrumbs: where in the catalogue you are", "frontend"],
+  ["Empty states: nothing found, nothing in stock", "frontend"],
+  ["Sitemap: every product for search engines", "backend"],
+  ["Structured data: products as search engines read them", "backend"],
+  ["Prices: in the shopper's currency", "backend"],
+  ["Wish list: keep a product for later", "frontend"],
+];
+
+const TEMPLATE = FIXTURE.board.tasks.find((task) => task.id === "task-12")!;
+
+/** The run's `n`th piece (from 1) in `state`, made after its run started. */
+const piece = (n: number, state: CrewTask["state"], fields: Partial<CrewTask> = {}): CrewTask => {
+  const [title, owner] = PIECES[(n - 1) % PIECES.length]!;
+  return {
+    ...TEMPLATE,
+    id: `piece-${n}`,
+    number: 100 + n,
+    title: n > PIECES.length ? `${title.split(":")[0]} ${Math.ceil(n / PIECES.length)}` : title,
+    owner,
+    state,
+    source: "lead",
+    createdAt: at("08:05"),
+    diffStat: null,
+    landedCommit: state === "landed" ? `c0ffee${n}` : null,
+    ...fields,
+  };
+};
+
+/** Pieces `from`..`to` (from 1) in one state. */
+const pieces = (from: number, to: number, state: CrewTask["state"]): ReadonlyArray<CrewTask> =>
+  Array.from({ length: to - from + 1 }, (_, index) => piece(from + index, state));
+
+const row = (
+  kind: CrewAttention["kind"],
+  handle: string | null,
+  taskId: string | null,
+  time: string,
+  text: string | null = null,
+  ask?: string,
+): CrewAttention => ({
+  id: `${kind}:${taskId ?? handle ?? "crew"}`,
+  kind,
+  handle,
+  taskId,
+  text,
+  paths: [],
+  host: null,
+  ...(ask === undefined ? {} : { ask }),
+  at: at(time),
+});
+
+const RUN: CrewRun = {
+  ...FIXTURE.run!,
+  id: "run-4",
+  state: "running",
+  startedAt: at("08:00"),
+  ask: CREW_RUN_CARD_KEY,
+  elapsedMs: 74 * 60_000,
+  spentUsd: 0,
+  usagePercent: 23,
+  draft: { repo: "app", number: 11, branch: "catalogue" },
+  options: { ...FIXTURE.run!.options, budgetUsd: "unlimited", landing: "person" },
+};
+
+const crew = (fields: Partial<CrewSnapshot>): CrewSnapshot =>
+  crewSnapshotFixture({
+    crewmates: CREWMATES,
+    run: RUN,
+    attention: [],
+    board: { tasks: FIXTURE.board.tasks.filter((task) => task.createdAt < RUN.startedAt) },
+    ...fields,
+  });
+
+const tasks = (...groups: ReadonlyArray<ReadonlyArray<CrewTask> | CrewTask>) => ({
+  tasks: [
+    ...FIXTURE.board.tasks.filter((task) => task.createdAt < RUN.startedAt),
+    ...groups.flat(),
+  ],
+});
+
+const late =
+  "The crew has waited 15 minutes for its copies: Edda's copy is still busy with earlier work. Stop the start, or wait.";
+
+const OWNER: CrewRunViewer = { kind: "runs" };
+const COLLEAGUE: CrewRunViewer = { kind: "reads", lock: "reads-along", owner: "Dana" };
+
+export interface CrewRunCardState {
+  readonly label: string;
+  readonly title: string;
+  readonly input: CrewRunCardInput;
+  /** The Board task the proposal's run is for, on its quiet row. */
+  readonly forTask?: string;
+  /** The fold open from the first frame. */
+  readonly unfolded?: boolean;
+}
+
+const state = (
+  label: string,
+  crewOf: CrewSnapshot | null,
+  fields: Partial<CrewRunCardInput> & {
+    readonly forTask?: string;
+    readonly unfolded?: boolean;
+    readonly title?: string;
+  } = {},
+): CrewRunCardState => {
+  const { forTask, unfolded, title, ...input } = fields;
+  return {
+    label,
+    title: title ?? "Build the shop's catalogue",
+    ...(forTask === undefined ? {} : { forTask }),
+    ...(unfolded === undefined ? {} : { unfolded }),
+    input: {
+      key: CREW_RUN_CARD_KEY,
+      proposal: {
+        why: "Six pieces can be built at once; with three builders and a reviewer it is a day, not a week.",
+      },
+      crew: crewOf,
+      report: null,
+      working: new Set(),
+      mateName: "Juno",
+      viewer: OWNER,
+      ready: true,
+      draftClosed: false,
+      meter: "plan" satisfies CrewMeter,
+      plan: "your Claude plan",
+      nowMs: NOW,
+      opensTab: true,
+      opensChanges: true,
+      ...input,
+    },
+  };
+};
+
+const report = (
+  end: CrewRunEndReceipt["end"],
+  landed: ReadonlyArray<string>,
+): CrewRunEndReceipt => ({
+  run: RUN.id,
+  ask: CREW_RUN_CARD_KEY,
+  end,
+  landed,
+});
+
+const BUILDERS = new Set(["backend", "frontend", "erik"]);
+
+/** Every state of the card, by the `?crewRun=` that shows it. */
+export const CREW_RUN_CARD_STATES = {
+  proposed: state("Proposed", crew({ run: null })),
+  task: state("Proposed, for a Board task", crew({ run: null }), {
+    forTask: "Catalogue for the spring sale",
+  }),
+  colleagueProposed: state("Proposed, a colleague reading", crew({ run: null }), {
+    viewer: COLLEAGUE,
+  }),
+  elsewhere: state("Another run works", crew({ run: { ...RUN, ask: "card-other" } })),
+  noLead: state(
+    "No lead",
+    crew({ run: null, crewmates: CREWMATES.filter((crewmate) => crewmate.kind !== "lead") }),
+  ),
+  starting: state(
+    "Starting",
+    crew({
+      run: null,
+      starting: {
+        run: "run-4",
+        ask: CREW_RUN_CARD_KEY,
+        draft: { repo: "app", number: 11 },
+        waiting: 3,
+      },
+    }),
+  ),
+  late: state(
+    "A copy is late",
+    crew({
+      run: null,
+      starting: {
+        run: "run-4",
+        ask: CREW_RUN_CARD_KEY,
+        draft: { repo: "app", number: 11 },
+        waiting: 1,
+      },
+      attention: [row("draft-refused", "erik", null, "09:45", late, CREW_RUN_CARD_KEY)],
+    }),
+  ),
+  refused: state(
+    "Its Draft refused the start",
+    crew({
+      run: null,
+      attention: [
+        row(
+          "draft-refused",
+          "erik",
+          null,
+          "09:45",
+          "Edda's copy holds 2 files the Draft “catalogue” doesn't have. Add or drop them, then start again.",
+          CREW_RUN_CARD_KEY,
+        ),
+      ],
+    }),
+  ),
+  planning: state("The lead plans", crew({}), { working: new Set(["lead"]) }),
+  plan: state(
+    "The plan waits",
+    crew({
+      board: tasks(pieces(1, 17, "proposed")),
+      attention: [row("plan", "lead", null, "09:54")],
+    }),
+  ),
+  working: state(
+    "Working",
+    crew({
+      board: tasks(pieces(1, 2, "landed"), pieces(3, 6, "working"), pieces(7, 17, "queued")),
+    }),
+    { working: BUILDERS },
+  ),
+  blocked: state(
+    "A piece waits for another",
+    crew({
+      board: tasks(
+        piece(1, "working"),
+        piece(2, "working"),
+        piece(3, "working", { dependsOn: ["piece-1"] }),
+        piece(6, "working", { dependsOn: ["piece-3"] }),
+        pieces(7, 17, "queued"),
+        pieces(4, 5, "queued"),
+      ),
+    }),
+    { working: new Set(["backend", "frontend"]) },
+  ),
+  review: state(
+    "Review waits",
+    crew({
+      board: tasks(pieces(1, 3, "landed"), pieces(4, 7, "review"), pieces(8, 17, "queued")),
+      attention: [4, 5, 6, 7].map((n) =>
+        row("ready-to-land", PIECES[n - 1]![1], `piece-${n}`, "09:08"),
+      ),
+    }),
+  ),
+  question: state(
+    "A question",
+    crew({
+      board: tasks(
+        pieces(1, 2, "landed"),
+        piece(3, "working"),
+        piece(4, "blocked", {
+          question: "Should sold-out sizes still show in the filter, greyed out?",
+        }),
+        pieces(5, 6, "working"),
+        pieces(7, 17, "queued"),
+      ),
+      attention: [
+        row(
+          "question",
+          "frontend",
+          "piece-4",
+          "09:42",
+          "Should sold-out sizes still show in the filter, greyed out?",
+        ),
+      ],
+    }),
+    { working: new Set(["backend", "erik"]) },
+  ),
+  failed: state(
+    "A check fails",
+    crew({
+      board: tasks(
+        pieces(1, 3, "landed"),
+        piece(4, "working"),
+        piece(5, "working"),
+        piece(6, "rework"),
+        pieces(7, 17, "queued"),
+      ),
+      attention: [
+        row("check-failed", "erik", "piece-6", "09:40", "3 tests fail in thumbnails.test.ts"),
+      ],
+    }),
+    { working: new Set(["frontend"]) },
+  ),
+  stalled: state(
+    "A piece isn't moving",
+    crew({
+      board: tasks(
+        pieces(1, 3, "landed"),
+        piece(4, "working"),
+        piece(5, "working"),
+        piece(6, "working"),
+        pieces(7, 17, "queued"),
+      ),
+      attention: [
+        row("stalled", "erik", "piece-6", "09:31", "its last three turns ended with no result"),
+      ],
+    }),
+    { working: new Set(["frontend"]) },
+  ),
+  leadReviews: state(
+    "The lead reviews and adds",
+    crew({
+      run: { ...RUN, options: { ...RUN.options, landing: "lead" } },
+      board: tasks(
+        pieces(1, 6, "landed"),
+        pieces(7, 8, "working"),
+        piece(9, "review"),
+        pieces(10, 17, "queued"),
+      ),
+    }),
+    { working: new Set(["lead", "backend", "frontend"]) },
+  ),
+  paused: state(
+    "Paused",
+    crew({
+      run: { ...RUN, state: "paused", reason: "person" },
+      board: tasks(pieces(1, 6, "landed"), pieces(7, 17, "queued")),
+    }),
+  ),
+  limit: state(
+    "At a limit",
+    crew({
+      run: { ...RUN, state: "paused", reason: "usage", usagePercent: 80 },
+      board: tasks(pieces(1, 8, "landed"), pieces(9, 17, "queued")),
+    }),
+  ),
+  stopped: state(
+    "Stopped with work left",
+    crew({
+      run: { ...RUN, state: "stopped", elapsedMs: 233 * 60_000, usagePercent: 58 },
+      board: tasks(pieces(1, 6, "landed"), pieces(7, 8, "review"), pieces(9, 17, "queued")),
+    }),
+    { unfolded: true },
+  ),
+  added: state(
+    "Ended, added to the Draft",
+    crew({ run: { ...RUN, state: "finished" }, board: tasks(pieces(1, 17, "landed")) }),
+    {
+      report: report(
+        {
+          kind: "draft",
+          drafts: [{ host: "appdev", branch: "catalogue", head: "c".repeat(40) }],
+          holding: [],
+        },
+        PIECES.map(([title]) => title),
+      ),
+    },
+  ),
+  nothing: state("Ended with nothing to add", crew({ run: { ...RUN, state: "finished" } }), {
+    title: "Check the catalogue against the brief",
+    report: report({ kind: "no-draft" }, []),
+  }),
+  replaced: state(
+    "A later run replaced it",
+    crew({ run: { ...RUN, id: "run-5", ask: "card-other" } }),
+    {
+      report: report(
+        {
+          kind: "not-finished",
+          holding: [
+            { task: PIECES[6]![0], copy: "Theo" },
+            { task: PIECES[8]![0], copy: null },
+          ],
+        },
+        PIECES.slice(0, 6).map(([title]) => title),
+      ),
+    },
+  ),
+  colleague: state(
+    "A colleague reading",
+    crew({
+      board: tasks(pieces(1, 3, "landed"), pieces(4, 7, "review"), pieces(8, 17, "queued")),
+      attention: [4, 5, 6, 7].map((n) =>
+        row("ready-to-land", PIECES[n - 1]![1], `piece-${n}`, "09:08"),
+      ),
+    }),
+    { viewer: COLLEAGUE },
+  ),
+  one: state(
+    "One piece",
+    crew({
+      board: tasks(piece(1, "review", { title: "Basket totals: round once, at the end" })),
+      attention: [row("ready-to-land", "backend", "piece-1", "09:56")],
+    }),
+    { title: "Fix the basket's rounding" },
+  ),
+  many: state(
+    "39 pieces",
+    crew({
+      board: tasks(pieces(1, 4, "review"), pieces(5, 39, "queued")),
+      attention: [1, 2, 3, 4].map((n) =>
+        row("ready-to-land", PIECES[n - 1]![1], `piece-${n}`, "09:10"),
+      ),
+    }),
+    { title: "Build the shop's design system" },
+  ),
+} satisfies Readonly<Record<string, CrewRunCardState>>;
+
+export type CrewRunCardStateId = keyof typeof CREW_RUN_CARD_STATES;
+
+/** The "New crew" card once its first run stands: the same run, by a card that proposed no run. */
+export const NEW_CREW_RUN_STATES = {
+  run: { ...CREW_RUN_CARD_STATES.working.input, proposal: null },
+  runReview: { ...CREW_RUN_CARD_STATES.review.input, proposal: null },
+} satisfies Readonly<Record<string, CrewRunCardInput>>;
