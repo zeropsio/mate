@@ -47,6 +47,15 @@ The provider bridge translates runtime evidence into engine terms. Missing provi
 stays unknown. New wire members require forward-compatible readers and an explicit protocol
 compatibility boundary.
 
+- The Mate owns the sign-in answer it sends in the HQ overview. A working personal login, a
+  verified project token or a ready stand-in yields `identity.signIn: "not-needed"`. If every
+  seat has answered no, the Mate sends `"needed"`. If a read is pending and no seat has answered
+  yes, it omits the answer so HQ can keep the last observation for History. The Mate sends
+  `identity.runsWithoutSignIn` when it knows whether a stand-in or project token can run turns.
+- The resource health sample supplies the verdict sent to HQ. Strain seen in a reading yields
+  `strained`. A partial sample with no observed strain yields `unknown`, and four quiet readings
+  yield `ok`. Unread files and failed watches are named in `unavailable`.
+
 The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
 host once each branch head contains the piece's landings on that host. The Mate's conversation
 uses those hosts, branches and heads to describe the Drafts through zcp. HQ owns each Draft's

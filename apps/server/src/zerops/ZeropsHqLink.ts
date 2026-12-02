@@ -62,27 +62,13 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *
  * @module ZeropsHqLink
  */
-import {
-  loginSeat,
-  signInIdentity,
-  standInSeat,
-  tokenSeat,
-} from "@t3tools/shared/mateSignInAnswer";
-import { ProviderInstances, type ProviderProbeSnapshot } from "../spi/providerInstances.ts";
+import { ProviderInstances } from "../spi/providerInstances.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import * as NodeDns from "node:dns";
 import * as NodeNet from "node:net";
 
 import * as NodeWS from "@effect/platform-node/NodeWS";
-import type {
-  ConversationRow,
-  CrewSnapshot,
-  MateAttention,
-  MateHealth,
-  MateHqKey,
-  ModelSelection,
-  OrchestrationThreadShell,
-} from "@t3tools/contracts";
+import type { MateAttention, MateHealth, MateHqKey } from "@t3tools/contracts";
 import {
   InventoryUp,
   KeyLinkDown,
@@ -101,8 +87,6 @@ import {
   MateLinkClosed,
   type MateOverview,
   type MateOverviewSections,
-  type OverviewPreview,
-  type OverviewIdentity,
   TicketDown,
 } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -114,7 +98,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Ref from "effect/Ref";
@@ -129,15 +112,14 @@ import * as Path from "effect/Path";
 
 import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
-import type { ProjectionRepositoryError } from "../persistence/Errors.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
-import { combineAgentAuth, ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
+import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsSignIns } from "./zeropsSignIns.ts";
 import { ZeropsMateChanges } from "./ZeropsMateChanges.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
-import { mateOverviewOf } from "./hqOverview/zeropsHqOverview.ts";
+import { mateOverviewFeed, type OverviewSources } from "./hqOverview/mateOverviewFeed.ts";
 import { readFileJson, watchFiles } from "./fileWatch.ts";
-import { heldPreview, parseZcpStatus, type ZcpStatus } from "./zeropsSetupSteps.ts";
+import { parseZcpStatus } from "./zeropsSetupSteps.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
 import { chatsSource, inventoryWritersOf } from "./engineOverview.ts";
@@ -1227,144 +1209,6 @@ const LINK_STABLE_MS = 30_000;
 export const HQ_TASK_HOLD = Duration.seconds(30);
 /** How long the fresh policy question waits; past it the holder decides on the last policy heard. */
 const HQ_AUTO_UPDATE_VERIFY_BUDGET = Duration.seconds(5);
-
-/** Where a Mate's overview is read from: the services the link's layer finds, by what it reads. */
-interface OverviewSources {
-  readonly lastSigners?: Effect.Effect<Readonly<Record<string, ZeropsUserId>>>;
-  readonly signedAt?: Effect.Effect<Readonly<Record<string, string>>>;
-  readonly environmentId: OverviewIdentity["environmentId"];
-  readonly serverVersion: string;
-  readonly providers?: {
-    readonly probes: Effect.Effect<ReadonlyArray<ProviderProbeSnapshot>>;
-    /** The Mate's default model, whose choice of OpenCode's free models signs it in. */
-    readonly defaultModel: Effect.Effect<ModelSelection | null>;
-    /** The providers' changes and the settings'. */
-    readonly changes: Stream.Stream<unknown>;
-  };
-  /** The thread shells of the project at the workspace root. */
-  readonly threads: Effect.Effect<
-    ReadonlyArray<OrchestrationThreadShell>,
-    ProjectionRepositoryError
-  >;
-  /** The crew engine's snapshot now, then one per change (`CrewEngine`). */
-  readonly crew: {
-    readonly snapshot: Stream.Stream<CrewSnapshot>;
-    readonly inventory?: {
-      readonly snapshot: Effect.Effect<CrewSnapshot>;
-      readonly changes: Stream.Stream<"refresh" | "writers">;
-    };
-  };
-  /** The three feeds the client's agent-auth stream combines: who signed each login in, too. */
-  readonly agentAuth: Pick<ZeropsAgentAuth["Service"], "latest" | "changes">;
-  readonly agentLogin: Pick<ZeropsAgentLogin["Service"], "latest" | "changes">;
-  readonly logins: Pick<ZeropsLogins["Service"], "latest" | "changes">;
-  /** The update line, and when it moves (`ZeropsMateUpdate`). */
-  readonly update: Pick<ZeropsMateUpdate["Service"], "current" | "changes">;
-  /** Every orchestration domain event. */
-  readonly domainEvents: Stream.Stream<unknown>;
-  /** An engine Mate's own rows, sent beside the threads' shell fields; none on a V1 Mate. */
-  readonly conversations?: Effect.Effect<ReadonlyArray<ConversationRow>, ProjectionRepositoryError>;
-  /** The registry's current open roles and refusals, and when they change. */
-  readonly connections?: Pick<ZeropsConnections["Service"], "counts" | "changes">;
-  /** zcp's own status file, read again whenever it changes. */
-  readonly zcpStatus?: {
-    readonly read: Effect.Effect<ZcpStatus | null>;
-    readonly changes: Stream.Stream<unknown>;
-  };
-  /** The engine its conversation runs on, by the protocol its rows speak; none on a V1 Mate. */
-  readonly engine?: { readonly protocol: number };
-  /** Whether its service holds the press's setup marker, read locally at each look; none off Zerops. */
-  readonly setupMarker?: Effect.Effect<boolean>;
-  /** That it runs HQ's `command` frame (`LINK_COMMAND_PROTOCOL`); none where it cannot. */
-  readonly command?: { readonly protocol: number };
-  /** That it takes its person's other Mates' messages (`MATE_MESSAGES_PROTOCOL`); none where it cannot. */
-  readonly messages?: { readonly protocol: number };
-  /** That it takes a task a person put on the Board (`MATE_BOARD_PROTOCOL`). */
-  readonly board?: { readonly protocol: number };
-}
-
-/**
- * The overview as it stands, read from `sources`, and when it may have changed. The crew's
- * snapshot comes as a stream only, so the last one is held for as long as the scope lasts — the
- * first overview of every link already carries it, once the engine has said anything.
- */
-const mateOverviewFeed = (
-  sources: OverviewSources,
-): Effect.Effect<Pick<ZeropsHqLinkOptions, "overview" | "changes">, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    const crew = yield* Ref.make<CrewSnapshot | undefined>(undefined);
-    // Told only once the snapshot is held, so the overview it wakes reads it.
-    const crewMoved = yield* PubSub.unbounded<void>();
-    yield* Effect.forkScoped(
-      Stream.runForEach(sources.crew.snapshot, (snapshot) =>
-        Ref.set(crew, snapshot).pipe(Effect.andThen(PubSub.publish(crewMoved, undefined))),
-      ),
-    );
-    const preview = yield* Ref.make<OverviewPreview | undefined>(undefined);
-    const overview = Effect.gen(function* () {
-      const [snapshot, extras, logins] = yield* Effect.all([
-        sources.agentAuth.latest,
-        sources.logins.latest,
-        sources.agentLogin.latest,
-      ]);
-      const status = sources.zcpStatus === undefined ? undefined : yield* sources.zcpStatus.read;
-      let runsWithoutSignIn: boolean | undefined;
-      if (sources.providers !== undefined) {
-        const defaultModel = yield* sources.providers.defaultModel;
-        const probes = yield* sources.providers.probes;
-        ({ runsWithoutSignIn } = signInIdentity({
-          logins: [...snapshot.agents.map(loginSeat), ...extras.map(loginSeat)],
-          alternatives: [
-            ...snapshot.agents.map(tokenSeat),
-            ...probes.map(({ provider, probe }) => standInSeat(provider, probe, defaultModel)),
-          ],
-        }));
-      }
-      return mateOverviewOf({
-        identity: {
-          environmentId: sources.environmentId,
-          serverVersion: sources.serverVersion,
-          update: (yield* sources.update.current) ?? null,
-          ...(sources.engine === undefined ? {} : { engine: sources.engine }),
-          ...(sources.setupMarker === undefined ? {} : { setupMarker: yield* sources.setupMarker }),
-          ...(sources.command === undefined ? {} : { command: sources.command }),
-          ...(sources.messages === undefined ? {} : { messages: sources.messages }),
-          ...(sources.board === undefined ? {} : { board: sources.board }),
-          ...(runsWithoutSignIn === undefined ? {} : { runsWithoutSignIn }),
-        },
-        threads: yield* sources.threads,
-        auth: combineAgentAuth(snapshot, extras, logins),
-        ...(sources.lastSigners === undefined ? {} : { lastSigners: yield* sources.lastSigners }),
-        ...(sources.signedAt === undefined ? {} : { signedAt: yield* sources.signedAt }),
-        crew: yield* Ref.get(crew),
-        ...(sources.conversations === undefined
-          ? {}
-          : { conversations: yield* sources.conversations }),
-        ...(sources.connections === undefined
-          ? {}
-          : { connections: yield* sources.connections.counts }),
-        ...(status === undefined ? {} : { zcpStatus: status }),
-        preview: yield* Ref.updateAndGet(preview, (held) => heldPreview(held, status ?? null)),
-      });
-    }).pipe(Effect.option);
-    return {
-      overview,
-      changes: Stream.mergeAll(
-        [
-          sources.domainEvents,
-          ...(sources.providers === undefined ? [] : [sources.providers.changes]),
-          ...(sources.zcpStatus === undefined ? [] : [sources.zcpStatus.changes]),
-          ...(sources.connections === undefined ? [] : [sources.connections.changes]),
-          Stream.fromPubSub(crewMoved),
-          sources.agentAuth.changes,
-          sources.agentLogin.changes,
-          sources.logins.changes,
-          sources.update.changes,
-        ],
-        { concurrency: "unbounded" },
-      ),
-    };
-  });
 
 /**
  * The link inside a Zerops container; elsewhere, none: the Mate is never linked. The overview is of the project at the workspace root (the threads the

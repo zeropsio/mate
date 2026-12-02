@@ -116,7 +116,9 @@ export type MateThreadKind = typeof MateThreadKind.Type;
 
 /** Who the Mate is, as its descriptor says it, and its update line (spec-mate §2.9). */
 export const OverviewIdentity = Schema.Struct({
-  /** A ready agent outside Mate's personal sign-in flow; absent on older Mates. */
+  /** The Mate's sign-in verdict. Omitted while the Mate has no answer. */
+  signIn: Schema.optionalKey(Schema.Literals(["needed", "not-needed"])),
+  /** Whether a stand-in or verified project token can run turns. Omitted without an answer. */
   runsWithoutSignIn: Schema.optionalKey(Schema.Boolean),
   environmentId: ExecutionEnvironmentDescriptor.fields.environmentId,
   serverVersion: ExecutionEnvironmentDescriptor.fields.serverVersion,

@@ -1,28 +1,41 @@
+import { expect, it } from "@effect/vitest";
 import {
   ConversationRow,
   CrewSnapshot,
   OrchestrationThreadShell,
+  ServerProvider,
   ZeropsAgentAuthSnapshot,
+  type ZeropsLogin,
   ZeropsUserId,
 } from "@t3tools/contracts";
 import {
+  KeyLinkUp,
   linkFrameBytes,
   MATE_LINK_TEXT_MAX,
   MateOverview,
   type OverviewIdentity,
 } from "@t3tools/shared/mateLink";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { expect, it } from "vite-plus/test";
+import * as Stream from "effect/Stream";
 
-import { mateOverviewOf } from "./zeropsHqOverview.ts";
+import type { ProviderProbeSnapshot } from "../../spi/providerInstances.ts";
 import { heldPreview, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
+import { mateOverviewFeed } from "./mateOverviewFeed.ts";
+import { mateOverviewOf } from "./zeropsHqOverview.ts";
 
 const decodeShell = Schema.decodeUnknownSync(OrchestrationThreadShell);
 const decodeCrew = Schema.decodeUnknownSync(CrewSnapshot);
 const decodeAuth = Schema.decodeUnknownSync(ZeropsAgentAuthSnapshot);
+const decodeProvider = Schema.decodeUnknownSync(ServerProvider);
 /** Every overview here must be one the link can send: decoded by the contract. */
 const decodeOverview = Schema.decodeUnknownSync(MateOverview);
 const decodeRow = Schema.decodeUnknownSync(ConversationRow);
+const linkWire = Schema.fromJsonString(KeyLinkUp);
+const encodeFrame = Schema.encodeSync(linkWire);
+const decodeFrame = Schema.decodeUnknownSync(linkWire);
 
 /** An engine conversation's row, at rest unless `extra` says otherwise. */
 const row = (id: string, extra: object = {}) =>
@@ -85,6 +98,117 @@ const overviewOf = (
   threads: ReadonlyArray<OrchestrationThreadShell>,
   crew: CrewSnapshot = CREW_OFF_SNAPSHOT,
 ) => decodeOverview(mateOverviewOf({ identity: IDENTITY, threads, auth: NO_LOGINS, crew }));
+
+// witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...signInAnswer, → ...{},
+it.effect(
+  "HO44: The overview carries the Mate's observed sign-in answer and whether it can run without sign-in, leaving both absent on restart while the only seat is checking; breaks: a restart reports a sign-out or a real sign-out goes unreported",
+  () =>
+    Effect.gen(function* () {
+      const provider = decodeProvider({
+        instanceId: "opencode",
+        driver: "opencode",
+        enabled: true,
+        installed: false,
+        version: null,
+        status: "warning",
+        auth: { status: "unknown" },
+        checkedAt: "2026-12-02T00:00:00Z",
+        models: [],
+      });
+      const ready: ServerProvider = {
+        ...provider,
+        installed: true,
+        status: "ready",
+        auth: { status: "authenticated" },
+        models: [
+          { slug: "nebius/some-model", name: "Some model", isCustom: false, capabilities: null },
+        ],
+      };
+      const starting = { provider, probe: "pending" } as const;
+      const keyed = { provider: ready, probe: "answered" } as const;
+      const noStandIn = {
+        provider: { ...ready, models: [] },
+        probe: "answered",
+      } as const;
+      const login = {
+        id: "claude-work",
+        agent: "claude-code",
+        label: "Work",
+        kind: "subscription",
+        default: false,
+        token: false,
+      } as const;
+      const signedIn = {
+        ...login,
+        state: "authorized",
+        verification: { status: "authenticated" },
+      } as const;
+      const checking = {
+        ...login,
+        state: "registering",
+        verification: { status: "checking" },
+      } as const;
+      const signedOut = {
+        ...login,
+        state: "not-authorized",
+        verification: { status: "unauthenticated" },
+      } as const;
+      const usesOpenCode = { signIn: "not-needed", runsWithoutSignIn: true } as const;
+      const usesLogin = { signIn: "not-needed", runsWithoutSignIn: false } as const;
+      const needsLogin = { signIn: "needed", runsWithoutSignIn: false } as const;
+      const cases = [
+        ["OpenCode answered before restart", keyed, [], true, usesOpenCode],
+        ["OpenCode pending after restart", starting, [], true, {}],
+        ["same OpenCode key confirmed", keyed, [], false, usesOpenCode],
+        ["extra login answered before restart", noStandIn, [signedIn], true, usesLogin],
+        ["extra login checking after restart", noStandIn, [checking], true, {}],
+        ["same extra login confirmed", noStandIn, [signedIn], false, usesLogin],
+        ["only login signed out", noStandIn, [signedOut], false, needsLogin],
+        ["only login signed in again", noStandIn, [signedIn], false, usesLogin],
+      ] as const;
+      const probes = yield* Ref.make<ReadonlyArray<ProviderProbeSnapshot>>([]);
+      const extras = yield* Ref.make<ReadonlyArray<ZeropsLogin>>([]);
+      const feed = yield* mateOverviewFeed({
+        environmentId: IDENTITY.environmentId,
+        serverVersion: IDENTITY.serverVersion,
+        providers: {
+          probes: Ref.get(probes),
+          defaultModel: Effect.succeed(null),
+          changes: Stream.empty,
+        },
+        threads: Effect.succeed([]),
+        crew: { snapshot: Stream.empty },
+        agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
+        agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
+        logins: { latest: Ref.get(extras), changes: Stream.empty },
+        update: { current: Effect.undefined, changes: Stream.empty },
+        domainEvents: Stream.empty,
+      });
+      for (const [scenario, probe, rows, full, answer] of cases) {
+        yield* Ref.set(probes, [probe]);
+        yield* Ref.set(extras, rows);
+        const overview = Option.getOrThrow(yield* feed.overview);
+        const frame = decodeFrame(
+          encodeFrame(
+            full
+              ? { type: "overview", full, overview }
+              : {
+                  type: "overview",
+                  full,
+                  sections: { identity: overview.identity, logins: overview.logins },
+                },
+          ),
+        );
+        const identity =
+          frame.type === "overview"
+            ? frame.full
+              ? frame.overview.identity
+              : frame.sections.identity
+            : undefined;
+        expect(identity, scenario).toStrictEqual({ ...IDENTITY, ...answer });
+      }
+    }).pipe(Effect.scoped),
+);
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ({ role, count }) → ({ role, count: 1 })
 it("HO39: HQ is told how many connections are open in the Mate by the role each holds and how many entries the Mate itself refused by code with the last one's time, eight rows of each at most, and never who; breaks: HQ's operator cannot see that people are in a Mate or that it turns them away, or a person's id leaves the Mate in a report", () => {

@@ -109,7 +109,7 @@ async function withCgroup(
 }
 
 // witness: apps/server/src/zerops/mateResourceHealth.ts | measured ? "ok" : "unknown" → measured && unavailableEvents.size === 0 ? "ok" : "unknown"
-it("RH+2: Missing watches and triggers are reported alongside the verdict from sampled resources", async () => {
+it("RH8: Missing watches and triggers are reported alongside the verdict from sampled resources", async () => {
   await withCgroup(recordedHealth.cgroup, async (directory) => {
     const sample = await readResourceHealth([directory], directory, undefined, 0);
     const unavailable = new Set(
@@ -146,7 +146,7 @@ it("RH+2: Missing watches and triggers are reported alongside the verdict from s
 });
 
 // witness: apps/server/src/zerops/mateResourceHealth.ts | evidence.disk].every( → evidence.disk].some(
-it("RH+3: A resource with no reading leaves a quiet sample unknown and names what is missing", async () => {
+it("RH9: A resource with no reading leaves a quiet sample unknown and names what is missing", async () => {
   const { "memory.current": _, ...withoutMemory } = recordedHealth.cgroup;
   await withCgroup(withoutMemory, async (directory) => {
     const sample = await readResourceHealth([directory], directory, undefined, 0);

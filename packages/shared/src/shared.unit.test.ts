@@ -566,7 +566,7 @@ it("SH11: OpenCode stands in for a person's sign-in only on a model key they set
 });
 
 // witness: packages/shared/src/mateSignInAnswer.ts | alternativePending || logins.includes("pending") → alternativePending && logins.includes("pending")
-it("SH+1: A Mate reports sign-in needed when every seat says no, not needed once any seat says yes, and no answer while it has a pending seat and none says yes; breaks: a restart reports a sign-out before a read finishes", () => {
+it("SH38: A Mate reports sign-in needed when every seat says no, not needed once any seat says yes, and no answer while it has a pending seat and none says yes; breaks: a restart reports a sign-out before a read finishes", () => {
   const needed = { signIn: "needed", runsWithoutSignIn: false } as const;
   const signedIn = { signIn: "not-needed", runsWithoutSignIn: false } as const;
   const alternative = { signIn: "not-needed", runsWithoutSignIn: true } as const;
@@ -606,7 +606,7 @@ it("SH+1: A Mate reports sign-in needed when every seat says no, not needed once
 });
 
 // witness: packages/shared/src/mateSignInAnswer.ts | row.verification?.status === "checking" && row.providerAuth === "unknown" → false
-it("SH+2: A login check with no earlier answer leaves its seat pending, an inconclusive check follows the login flag when there is one, and a stand-in counts once its probe answers; breaks: an expired login reads signed in at each restart", () => {
+it("SH39: A login check with no earlier answer leaves its seat pending, an inconclusive check follows the login flag when there is one, and a stand-in counts once its probe answers; breaks: an expired login reads signed in at each restart", () => {
   const oauth = { state: "authorized", credPresent: true, providerAuth: "unknown" } as const;
   // Claude's `loggedIn` true and false answers in agentSignIn's ZS1 reach this seam as providerAuth.
   const loggedIn = { ...oauth, providerAuth: "authenticated" } as const;
@@ -682,7 +682,7 @@ it("SH+2: A login check with no earlier answer leaves its seat pending, an incon
 });
 
 // witness: packages/shared/src/readState.ts | return state === "answered" ? state : event; → return event;
-it("SH+3: A failed probe ends its wait, a late answer replaces failure, and a failed refresh keeps a known answer; breaks: a Mate whose provider never answers waits for good", () => {
+it("SH40: A failed probe ends its wait, a late answer replaces failure, and a failed refresh keeps a known answer; breaks: a Mate whose provider never answers waits for good", () => {
   const cases = [
     ["pending", "answered", "answered"],
     ["pending", "failed", "failed"],

@@ -11,7 +11,7 @@ import * as ZeropsLogins from "./ZeropsLogins.ts";
 
 // witness: apps/server/src/zerops/ZeropsAgentAuthVerify.ts | status: "unknown", checkedAt, reason → status: "unauthenticated", checkedAt, reason
 it.effect(
-  "RH+1: A failed login check reports an inconclusive answer and other checks still finish",
+  "RH7: A failed login check reports an inconclusive answer and other checks still finish",
   () => {
     const home = "/mate";
     const broken = "claudeAgent-broken";
