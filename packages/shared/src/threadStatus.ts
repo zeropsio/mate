@@ -129,7 +129,11 @@ export function resolveThreadStatus(
     return { kind: "failed", toneId: "attention" };
   }
   if (thread.session?.status === "starting") return status("connecting");
-  if (thread.session?.status === "error" || thread.latestTurn?.state === "error") {
+  const backgroundWorking = thread.backgroundLiveness === "working";
+  if (
+    thread.session?.status === "error" ||
+    (!backgroundWorking && thread.latestTurn?.state === "error")
+  ) {
     return status("failed");
   }
   if (
@@ -139,7 +143,7 @@ export function resolveThreadStatus(
   ) {
     return status("planReady");
   }
-  if (thread.backgroundLiveness === "working") return status("working");
+  if (backgroundWorking) return status("working");
   if (thread.backgroundLiveness === "monitoring") return status("monitoring");
   if (hasUnseenWake(thread)) return status("woke");
   if (hasUnseenCompletion(thread)) return status("done");

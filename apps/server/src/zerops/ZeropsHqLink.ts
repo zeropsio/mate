@@ -1269,7 +1269,7 @@ export const layer = (crew: OverviewSources["crew"]) =>
         },
         environmentId: descriptor.environmentId,
         serverVersion: descriptor.serverVersion,
-        threads: chats.threads,
+        chats: chats.current,
         crew,
         agentAuth: yield* ZeropsAgentAuth,
         agentLogin: yield* ZeropsAgentLogin,
@@ -1279,8 +1279,7 @@ export const layer = (crew: OverviewSources["crew"]) =>
         update: yield* ZeropsMateUpdate,
         domainEvents: chats.domainEvents,
         connections,
-        ...(chats.conversations === undefined ? {} : { conversations: chats.conversations }),
-        ...(chats.engine === undefined ? {} : { engine: chats.engine }),
+        engine: chats.engine,
         ...(statusFile === undefined || statusFile.length === 0
           ? {}
           : {

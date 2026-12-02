@@ -48,6 +48,16 @@ const baseInput = {
   backgroundLiveness: null,
 } satisfies ThreadStatusInput;
 
+export const backgroundAfterErrorVector = {
+  input: {
+    ...baseInput,
+    latestTurn: { ...completedTurn, state: "error" },
+    session: { ...runningSession, status: "ready", activeTurnId: null },
+    backgroundLiveness: "working",
+  },
+  expected: { kind: "working", toneId: "active" },
+} satisfies { readonly input: ThreadStatusInput; readonly expected: ThreadStatus };
+
 export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
   {
     name: "approval outranks input and a running session",

@@ -23,7 +23,6 @@ import type {
   MateAttention,
   MateHealth,
   OrchestrationEvent,
-  OrchestrationThreadShell,
   ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -50,7 +49,7 @@ import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
-import { engineAttentionReads } from "./engineOverview.ts";
+import { engineAttentionReads, type EngineChat } from "./engineOverview.ts";
 import {
   RESOURCE_HEALTH_SAMPLE_INTERVAL_MS,
   latestAtMostEvery,
@@ -74,11 +73,9 @@ export interface MateAttentionReads<E> {
   /** The project at the workspace root; none until it exists. */
   readonly project: Effect.Effect<Option.Option<ProjectId>, E>;
   /** Every active chat of `project`: read once, when the project is first found. */
-  readonly threadsOf: (
-    project: ProjectId,
-  ) => Effect.Effect<ReadonlyArray<OrchestrationThreadShell>, E>;
+  readonly threadsOf: (project: ProjectId) => Effect.Effect<ReadonlyArray<EngineChat>, E>;
   /** One chat as it stands; none once it is not active. */
-  readonly thread: (id: ThreadId) => Effect.Effect<Option.Option<OrchestrationThreadShell>, E>;
+  readonly thread: (id: ThreadId) => Effect.Effect<Option.Option<EngineChat>, E>;
   /** Every orchestration domain event. */
   readonly domainEvents: Stream.Stream<AttentionEvent>;
   readonly healthDemand?: Effect.Effect<void>;
@@ -115,7 +112,7 @@ export const makeZeropsMateAttention = <E>(
           return SubscriptionRef.set(health, Option.some(next));
         }),
       );
-    const chats = new Map<ThreadId, OrchestrationThreadShell>();
+    const chats = new Map<ThreadId, EngineChat>();
     let project = Option.none<ProjectId>();
     /**
      * Finds the project and reads its chats whole, in the order they were created; nothing while
@@ -127,9 +124,9 @@ export const makeZeropsMateAttention = <E>(
       const threads = yield* reads.threadsOf(found.value);
       chats.clear();
       for (const thread of threads.toSorted(
-        (left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt),
+        (left, right) => Date.parse(left.shell.createdAt) - Date.parse(right.shell.createdAt),
       )) {
-        chats.set(thread.id, thread);
+        chats.set(thread.shell.id, thread);
       }
       project = found;
     }).pipe(Effect.ignore);
@@ -138,7 +135,7 @@ export const makeZeropsMateAttention = <E>(
     const refresh = (id: ThreadId) =>
       reads.thread(id).pipe(
         Effect.map((thread) => {
-          if (Option.isSome(thread) && Option.contains(project, thread.value.projectId)) {
+          if (Option.isSome(thread) && Option.contains(project, thread.value.shell.projectId)) {
             chats.set(id, thread.value);
           } else {
             chats.delete(id);

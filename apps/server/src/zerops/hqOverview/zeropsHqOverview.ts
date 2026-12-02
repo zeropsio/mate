@@ -1,4 +1,3 @@
-import { projectMateLimit, projectLimitError } from "@t3tools/client-runtime/data/mateLimit";
 /**
  * The overview a Mate sends up its link to HQ (`@t3tools/shared/mateLink`, step A): what every
  * surface that draws this Mate without opening it reads — its main chat as the shell fields a menu
@@ -11,16 +10,19 @@ import { projectMateLimit, projectLimitError } from "@t3tools/client-runtime/dat
  *
  * @module zeropsHqOverview
  */
-import type {
-  ConversationRow,
-  CrewSnapshot,
-  OrchestrationThreadShell,
-  ThreadLiveCall,
-  ThreadLiveStep,
-  ZeropsAgentAuthSnapshot,
-  ZeropsLoginState,
-  ZeropsUserId,
+import {
+  PROVIDER_DISPLAY_NAMES,
+  ProviderDriverKind,
+  type ConversationRow,
+  type CrewSnapshot,
+  type OrchestrationThreadShell,
+  type ThreadLiveCall,
+  type ThreadLiveStep,
+  type ZeropsAgentAuthSnapshot,
+  type ZeropsLoginState,
+  type ZeropsUserId,
 } from "@t3tools/contracts";
+import { rowKind } from "@t3tools/shared/conversationKind";
 import {
   MATE_CONNECTIONS_ROWS_MAX,
   MATE_CREW_BOUNDS,
@@ -51,16 +53,16 @@ import * as DateTime from "effect/DateTime";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
 import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
-import { resolveThreadStatus } from "@t3tools/shared/threadStatus";
 
+import type { EngineChat } from "../engineOverview.ts";
 import { extraLoginAgent } from "../zeropsLoginIds.ts";
 import type { ZcpStatus } from "../zeropsSetupSteps.ts";
 import type { ConnectionCounts } from "../ZeropsConnections.ts";
 
 export interface MateOverviewInput {
   readonly identity: OverviewIdentity;
-  /** The thread shells of the project at the workspace root. */
-  readonly threads: ReadonlyArray<OrchestrationThreadShell>;
+  /** The project's chats, with the engine state each shell carries. */
+  readonly threads: ReadonlyArray<EngineChat>;
   /** The agent-auth snapshot the client reads, combined (`combineAgentAuth`). */
   readonly auth: ZeropsAgentAuthSnapshot;
   /** Display history from the server, separate from current credential authority. */
@@ -160,9 +162,8 @@ function liveStepOf(step: ThreadLiveStep | null | undefined): LiveStep | null {
   };
 }
 
-function mainOf(thread: OrchestrationThreadShell): OverviewMain {
-  const error = textOf(thread.session?.lastError?.split("\n")[0]);
-  const limit = projectMateLimit(thread, Date.parse(thread.updatedAt));
+function mainOf({ shell: thread, state }: EngineChat): OverviewMain {
+  const providerName = thread.session?.providerName;
   return {
     id: thread.id,
     title: titleOf(thread.title),
@@ -177,7 +178,7 @@ function mainOf(thread: OrchestrationThreadShell): OverviewMain {
         : {
             status: thread.session.status,
             interruption: thread.session.interruption,
-            lastError: projectLimitError(error) === null ? error : null,
+            lastError: textOf(thread.session.lastError?.split("\n")[0]),
           },
     latestTurn:
       thread.latestTurn === null
@@ -196,17 +197,17 @@ function mainOf(thread: OrchestrationThreadShell): OverviewMain {
     planProgress: withText(thread.planProgress?.step, (step) => ({ step })),
     pendingQuestion: textOf(thread.pendingQuestion),
     refusal:
-      limit.kind === "none"
-        ? null
-        : {
-            turnId: limit.turnId as NonNullable<OverviewMain["latestTurn"]>["turnId"] | null,
-            provider: limit.provider,
-            resetsAt: limit.resetsAt,
-          },
-    usagePause:
-      limit.kind !== "none" && thread.usagePause != null
-        ? { resetsAt: thread.usagePause.resetsAt }
+      state.kind === "paused"
+        ? {
+            turnId: thread.latestTurn?.turnId ?? null,
+            provider:
+              (providerName == null
+                ? undefined
+                : PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make(providerName)]) ?? "coding agent",
+            resetsAt: thread.usagePause?.resetsAt ?? null,
+          }
         : null,
+    usagePause: thread.usagePause == null ? null : { resetsAt: thread.usagePause.resetsAt },
     liveStep: liveStepOf(thread.liveStep),
   };
 }
@@ -227,32 +228,19 @@ const messagePreviewOf = (
     : withText(preview.text, (text) => ({ role: preview.role, text }));
 
 /**
- * A thread's kind as this Mate resolves it, without a visit. A shell carries no visit and no wake,
- * so `done` and `woke` — the reader's (`viewerThreadKind`) — never come out; were they to, they
- * would be the reader's to finish from `idle`.
- */
-function mateKindOf(thread: OrchestrationThreadShell): MateThreadKind {
-  const { kind } = resolveThreadStatus(
-    thread,
-    projectMateLimit(thread, Date.parse(thread.updatedAt)).kind,
-  );
-  return kind === "done" || kind === "woke" ? "idle" : kind;
-}
-
-/**
  * A crewmate's chat's kind on its face: a failed turn rests there, since the crew says what it means
  * for its task — a row of its own, with its press — and is no question for the person to answer.
  */
-function crewmateKindOf(thread: OrchestrationThreadShell): MateThreadKind {
-  const kind = mateKindOf(thread);
+function crewmateKindOf(chat: EngineChat): MateThreadKind {
+  const kind = rowKind(chat.state);
   return kind === "failed" ? "idle" : kind;
 }
 
-function digestOf(thread: OrchestrationThreadShell): ThreadDigest {
+function digestOf(thread: OrchestrationThreadShell, kind: MateThreadKind): ThreadDigest {
   return {
     id: thread.id,
     title: titleOf(thread.title),
-    kind: mateKindOf(thread),
+    kind,
     turnId: thread.latestTurn?.turnId ?? null,
     turnState: thread.latestTurn?.state ?? null,
     completedAt: thread.latestTurn?.completedAt ?? null,
@@ -263,22 +251,22 @@ function digestOf(thread: OrchestrationThreadShell): ThreadDigest {
 const isPersonsChat = (thread: OrchestrationThreadShell) =>
   thread.archivedAt === null && thread.crew === undefined;
 
-const newestFirst = (left: { readonly updatedAt: string }, right: { readonly updatedAt: string }) =>
-  Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
-
 /**
  * The chats an overview lists: every one that is not idle, then the newest, up to
  * {@link MATE_OVERVIEW_THREADS_MAX}; `omitted` counts the rest. A thread leaves the list only
  * while it rests, and comes back the moment it does not.
  */
-function threadsOf(threads: ReadonlyArray<OrchestrationThreadShell>): OverviewThreads {
-  const chats = threads.filter(isPersonsChat);
-  const resting = (thread: OrchestrationThreadShell) => mateKindOf(thread) === "idle";
-  const ranked = [
-    ...chats.filter((thread) => !resting(thread)).toSorted(newestFirst),
-    ...chats.filter(resting).toSorted(newestFirst),
-  ];
-  const list = ranked.slice(0, MATE_OVERVIEW_THREADS_MAX).map(digestOf);
+function threadsOf(threads: ReadonlyArray<EngineChat>): OverviewThreads {
+  const ranked = threads
+    .filter(({ shell }) => isPersonsChat(shell))
+    .map(({ shell, state }) => ({ shell, kind: rowKind(state), at: Date.parse(shell.updatedAt) }))
+    .sort(
+      (left, right) =>
+        Number(left.kind === "idle") - Number(right.kind === "idle") || right.at - left.at,
+    );
+  const list = ranked
+    .slice(0, MATE_OVERVIEW_THREADS_MAX)
+    .map(({ shell, kind }) => digestOf(shell, kind));
   return { list, omitted: ranked.length - list.length };
 }
 
@@ -393,26 +381,24 @@ const loginKeyOf = (login: {
  * The crew as the Mate's menu and its line read it: its status — crew mode off until the engine is
  * heard from — and, once a crew is applied, its digest as the sidebar draws it.
  */
-function crewOf(
-  crew: CrewSnapshot | undefined,
-  threads: ReadonlyArray<OrchestrationThreadShell>,
-): OverviewCrew {
+function crewOf(crew: CrewSnapshot | undefined, threads: ReadonlyArray<EngineChat>): OverviewCrew {
   if (crew === undefined) return { status: "off" };
   if (crew.status !== "applied") return { status: crew.status };
-  const byId = new Map(threads.map((thread) => [thread.id, thread]));
+  const byId = new Map(threads.map((chat) => [chat.shell.id, chat]));
   return {
     status: "applied",
     crewmates: crew.crewmates.slice(0, MATE_CREW_BOUNDS.crewmates).map((mate) => {
-      const thread = mate.currentThreadId === null ? undefined : byId.get(mate.currentThreadId);
+      const chat = mate.currentThreadId === null ? undefined : byId.get(mate.currentThreadId);
+      const turnId = chat?.shell.latestTurn?.turnId;
       return {
         handle: mate.handle,
         displayName: mate.displayName,
         tint: mate.tint,
         lead: mate.kind === "lead",
         threadId: mate.currentThreadId,
-        threadKind: thread === undefined ? null : crewmateKindOf(thread),
+        threadKind: chat === undefined ? null : crewmateKindOf(chat),
         loginKey: loginKeyOf(mate.login),
-        ...(thread?.latestTurn == null ? {} : { turnId: thread.latestTurn.turnId }),
+        ...(turnId === undefined ? {} : { turnId }),
       };
     }),
     attention: crew.attention
@@ -534,7 +520,10 @@ export function mateOverviewOf(
   input: MateOverviewInput,
   maxBytes: number = MATE_LINK_FRAME_MAX,
 ): MateOverview {
-  const { primary } = resolvePrimaryConversation(input.threads);
+  const { primary: primaryShell } = resolvePrimaryConversation(
+    input.threads.map(({ shell }) => shell),
+  );
+  const primary = input.threads.find(({ shell }) => shell === primaryShell);
   return fitted(
     {
       identity: input.identity,

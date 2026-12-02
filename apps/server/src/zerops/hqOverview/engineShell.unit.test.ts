@@ -6,14 +6,15 @@ import * as Stream from "effect/Stream";
 import {
   ConversationId,
   EnvironmentId,
+  ItemId,
   RequestId,
   runId,
   ThreadId,
   TurnId,
-  type OrchestrationThreadShell,
   type RunEnd,
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
+import { rowKind } from "@t3tools/shared/conversationKind";
 import { resolveThreadStatus } from "@t3tools/shared/threadStatus";
 
 import {
@@ -25,7 +26,12 @@ import {
 } from "../../engine/MateEngine.ts";
 import { rowStateOf } from "../../engine/read/conversationRow.ts";
 import { inertMateEngine } from "../../engine/testing/inertEngine.ts";
-import { chatsSource, engineAttentionReads, engineShellOf } from "../engineOverview.ts";
+import {
+  chatsSource,
+  engineAttentionReads,
+  engineChatOf,
+  type EngineChat,
+} from "../engineOverview.ts";
 import { TASKS_CONVERSATION_ID, taskConversationId } from "../ZeropsTasks.ts";
 import { mateAttentionOf } from "../zeropsAttentionValue.ts";
 import { mateOverviewOf } from "./zeropsHqOverview.ts";
@@ -111,7 +117,7 @@ const request = (ask: ViewRequest["ask"]): ViewRequest => ({
 
 const auth: ZeropsAgentAuthSnapshot = { agents: [], logins: [] } as never;
 const identity = { environmentId: "env-1", serverVersion: "0.14.31", update: null } as never;
-const overviewOf = (threads: ReadonlyArray<OrchestrationThreadShell>) =>
+const overviewOf = (threads: ReadonlyArray<EngineChat>) =>
   mateOverviewOf({ identity, threads, auth, crew: undefined });
 
 const liveEngine = (views: ReadonlyArray<ConversationView>): MateEngineService => ({
@@ -123,10 +129,12 @@ const liveEngine = (views: ReadonlyArray<ConversationView>): MateEngineService =
 
 const source = { environmentId: EnvironmentId.make("env-1"), epoch: 3, incarnation: "i" };
 
-// witness: apps/server/src/zerops/engineOverview.ts | status: BEFORE_START.has(run.state) ? "starting" : "running", → status: "running",
-it("HO17: An engine conversation reads to HQ in V1's literals and nothing else: no session and idle before any run, a starting session on a running turn while its run is admitted or being sent, running while it is on, approval or input while it asks, ready and completed after it completed, ready and interrupted after a Stop, a usage limit or a restart that did not continue it, and error after it failed", () => {
+// witness: apps/server/src/zerops/engineOverview.ts | hasPendingApprovals: approval, → hasPendingApprovals: approval && view.activeRun !== null,
+it("HO+1: HQ's digest and the V1 shell carry the engine row's state, with a plan ask carried as V1 input; breaks: a helper's approval disappears when the turn that asked ends", () => {
+  const failed = ended(1, { kind: "failed", reason: "Model not found.", next: null });
+  const done = ended(1, { kind: "completed" });
   const rows: ReadonlyArray<
-    readonly [Partial<ConversationView>, string | null, string | null, string]
+    readonly [Partial<ConversationView>, string | null, string | null, string, string?]
   > = [
     [{}, null, null, "idle"],
     [
@@ -138,11 +146,11 @@ it("HO17: An engine conversation reads to HQ in V1's literals and nothing else: 
     [{ activeRun: run(1) }, "running", "running", "working"],
     [
       {
-        activeRun: run(1, { state: "waiting" }),
+        lastEnded: done,
         openRequests: [request({ kind: "approval", requestKind: "command", detail: "rm" })],
       },
-      "running",
-      "running",
+      "ready",
+      "completed",
       "approval",
     ],
     [
@@ -154,14 +162,21 @@ it("HO17: An engine conversation reads to HQ in V1's literals and nothing else: 
       "running",
       "input",
     ],
-    [{ lastEnded: ended(1, { kind: "completed" }) }, "ready", "completed", "idle"],
-    [{ lastEnded: ended(1, { kind: "stopped", by: ana }) }, "ready", "interrupted", "idle"],
     [
-      { lastEnded: ended(1, { kind: "failed", reason: "Model not found.", next: null }) },
-      "error",
-      "error",
-      "failed",
+      {
+        activeRun: run(1, { state: "waiting" }),
+        openRequests: [request({ kind: "plan", planItemId: ItemId.make("plan-1") })],
+      },
+      "running",
+      "running",
+      "planReady",
+      "input",
     ],
+    [{ lastEnded: failed, background: "working" }, "ready", "error", "working"],
+    [{ lastEnded: done, runDue: true }, "ready", "completed", "working"],
+    [{ lastEnded: done }, "ready", "completed", "idle"],
+    [{ lastEnded: ended(1, { kind: "stopped", by: ana }) }, "ready", "interrupted", "idle"],
+    [{ lastEnded: failed }, "error", "error", "failed"],
     [
       { lastEnded: ended(1, { kind: "usage-limit", resetsAt: null }), pausedUntil: "unknown" },
       "ready",
@@ -177,42 +192,32 @@ it("HO17: An engine conversation reads to HQ in V1's literals and nothing else: 
           words: "Fen restarted.",
         }),
       },
-      "ready",
+      "error",
       "interrupted",
-      "idle",
+      "failed",
     ],
   ];
-  for (const [patch, session, latestTurn, kind] of rows) {
-    const shell = engineShellOf(view(patch));
-    const main = overviewOf([shell]).main;
+  for (const [patch, session, latestTurn, kind, v1 = kind] of rows) {
+    const chat = engineChatOf(view(patch));
+    const { main, threads } = overviewOf([chat]);
     assert.deepStrictEqual(
       [
         main?.session?.status ?? null,
         main?.latestTurn?.state ?? null,
-        resolveThreadStatus(shell).kind,
+        threads.list[0]?.kind,
+        rowKind(chat.state),
+        resolveThreadStatus(chat.shell).kind,
       ],
-      [session, latestTurn, kind],
+      [session, latestTurn, kind, kind, v1],
+    );
+    assert.strictEqual(
+      main?.session?.lastError ?? null,
+      chat.state.kind === "failed" ? chat.state.errorLine : null,
     );
   }
 });
 
-// witness: apps/server/src/zerops/engineOverview.ts | return { ...base, status: "ready", lastError: null }; → return { ...base, status: "ready", lastError: run.end.words };
-it("HO18: A restart that cut a run and did not continue it gives HQ no session failure, and the attention counts nothing waiting on it", () => {
-  const shell = engineShellOf(
-    view({
-      lastEnded: ended(1, {
-        kind: "cut-by-restart",
-        continuedBy: null,
-        notContinued: "archived",
-        words: "Fen was restarted by Ana.",
-      }),
-    }),
-  );
-  assert.strictEqual(overviewOf([shell]).main?.session?.lastError, null);
-  assert.strictEqual(mateAttentionOf([shell], undefined, source).waiting, 0);
-});
-
-// witness: apps/server/src/zerops/engineOverview.ts | asked.some((request) => request.ask.kind !== "approval") || waitsOnCard(view), → asked.some((request) => request.ask.kind !== "approval"),
+// witness: apps/server/src/zerops/engineOverview.ts | pendingQuestion: input ? lineOf(state.words ?? undefined) : null, → pendingQuestion: input && view.activeRun !== null ? lineOf(state.words ?? undefined) : null,
 it("HO19: A value asked of the person reads needs you on its conversation's shell and in the attention wherever the row waits on it, also after the turn that asked ended", () => {
   const rows: ReadonlyArray<Partial<ConversationView>> = [
     { activeRun: run(1, { state: "running" }) },
@@ -232,23 +237,24 @@ it("HO19: A value asked of the person reads needs you on its conversation's shel
       ],
     });
     const row = rowStateOf(asked);
-    const shell = engineShellOf(asked);
+    const chat = engineChatOf(asked);
     assert.deepStrictEqual(
       [
         row.kind,
         row.kind === "waiting" ? row.on : null,
-        shell.hasPendingUserInput,
-        resolveThreadStatus(shell).kind,
-        mateAttentionOf([shell], undefined, source).questions.length,
+        chat.shell.hasPendingUserInput,
+        chat.shell.pendingQuestion,
+        resolveThreadStatus(chat.shell).kind,
+        mateAttentionOf([chat], undefined, source).questions.length,
       ],
-      ["waiting", "vault", true, "input", 1],
+      ["waiting", "vault", true, "Stripe charges cards.", "input", 1],
     );
   }
 });
 
 // witness: apps/server/src/zerops/engineOverview.ts | const personText = person === null ? null : userAskPreviewText(person); → const personText = person === null ? null : person.text;
 it("HO20: HQ previews the person's ask and the agent's last words as V1's shell does, their markdown read and a picture's label never shown: words beside a picture read alone, and a picture alone reads as its count", () => {
-  const plain = overviewOf([engineShellOf(view())]).main;
+  const plain = overviewOf([engineChatOf(view())]).main;
   assert.deepStrictEqual(plain?.latestUserMessagePreview, { text: "Deploy the api" });
   assert.deepStrictEqual(plain?.latestMessagePreview, { role: "assistant", text: "On it." });
 
@@ -268,13 +274,13 @@ it("HO20: HQ previews the person's ask and the agent's last words as V1's shell 
   ];
   for (const { person, said } of people) {
     const lastPerson = { ...person, at: T("2026-10-07T10:05:00.000Z") };
-    const main = overviewOf([engineShellOf(view({ lastPerson }))]).main;
+    const main = overviewOf([engineChatOf(view({ lastPerson }))]).main;
     assert.deepStrictEqual(main?.latestUserMessagePreview, { text: said });
     assert.deepStrictEqual(main?.latestMessagePreview, { role: "user", text: said });
   }
 
   const lastAgent = { text: "The number is **42**.", at: T("2026-10-07T10:04:00.000Z") };
-  const agent = overviewOf([engineShellOf(view({ lastAgent }))]).main;
+  const agent = overviewOf([engineChatOf(view({ lastAgent }))]).main;
   assert.deepStrictEqual(agent?.latestMessagePreview, {
     role: "assistant",
     text: "The number is 42.",
@@ -288,12 +294,12 @@ it("HO21: HQ names a conversation by the first line of what the person typed tha
     attachments: [],
     at: T("2026-10-07T10:05:00.000Z"),
   };
-  const named = overviewOf([engineShellOf(view({ lastPerson: typed }))]).main;
+  const named = overviewOf([engineChatOf(view({ lastPerson: typed }))]).main;
   assert.strictEqual(named?.title, "Start two helpers (sleep 25 && echo done and exit 4)");
 
   const lastPerson = { text: "Open crew ports on appdev", at: T("2026-10-07T10:05:00.000Z") };
   const lastAsked = { text: "Build the tea catalog", at: T("2026-10-07T10:00:00.000Z") };
-  const paged = overviewOf([engineShellOf(view({ lastPerson, lastAsked }))]).main;
+  const paged = overviewOf([engineChatOf(view({ lastPerson, lastAsked }))]).main;
   assert.strictEqual(paged?.title, "Build the tea catalog");
 });
 
@@ -304,13 +310,13 @@ it("HO22: A task's agent asking a person is previewed by its words before the qu
     ["QUESTION: Which one stays?", "Which one stays?"],
   ] as const;
   for (const [text, preview] of rows) {
-    const shell = engineShellOf(
+    const shell = engineChatOf(
       view({
         conversationId: taskConversationId("task-1"),
         lastAgent: { text, at: T("2026-10-07T10:04:00.000Z") },
       }),
     );
-    assert.strictEqual(shell.latestMessagePreview?.text, preview);
+    assert.strictEqual(shell.shell.latestMessagePreview?.text, preview);
   }
 
   const lastAgent = {
@@ -318,23 +324,23 @@ it("HO22: A task's agent asking a person is previewed by its words before the qu
     at: T("2026-10-07T10:04:00.000Z"),
   };
   // A person's run there is theirs: its words are read as they are.
-  const ofPerson = engineShellOf(
+  const ofPerson = engineChatOf(
     view({
       conversationId: TASKS_CONVERSATION_ID,
       lastEnded: ended(1, { kind: "completed" }),
       lastAgent,
     }),
   );
-  assert.include(ofPerson.latestMessagePreview?.text ?? "", "QUESTION:");
+  assert.include(ofPerson.shell.latestMessagePreview?.text ?? "", "QUESTION:");
   const task = { kind: "task", taskId: "task-1" } as const;
-  const ofTask = engineShellOf(
+  const ofTask = engineChatOf(
     view({
       conversationId: TASKS_CONVERSATION_ID,
       lastEnded: { ...ended(1, { kind: "completed" }), principal: task },
       lastAgent,
     }),
   );
-  assert.strictEqual(ofTask.latestMessagePreview?.text, "Two carts hold teas.");
+  assert.strictEqual(ofTask.shell.latestMessagePreview?.text, "Two carts hold teas.");
 });
 
 // witness: apps/server/src/zerops/engineOverview.ts | ? view.activeRun !== null || view.queued.length > 0 → ? view.lastAsked !== null
@@ -344,29 +350,32 @@ it("HO23: The tasks' one conversation is titled by the task at work, and Tasks w
     text: "#43 The teapot is missing\n\nYou have a task",
     at: T("2026-10-07T10:00:00.000Z"),
   };
-  const working = engineShellOf(
+  const working = engineChatOf(
     view({
       conversationId: TASKS_CONVERSATION_ID,
       activeRun: run(2, { principal: task }),
       lastAsked,
     }),
   );
-  const idle = engineShellOf(
+  const idle = engineChatOf(
     view({
       conversationId: TASKS_CONVERSATION_ID,
       lastEnded: { ...ended(2, { kind: "completed" }), principal: task },
       lastAsked,
     }),
   );
-  assert.deepStrictEqual([working.title, idle.title], ["#43 The teapot is missing", "Tasks"]);
+  assert.deepStrictEqual(
+    [working.shell.title, idle.shell.title],
+    ["#43 The teapot is missing", "Tasks"],
+  );
 });
 
 // witness: apps/server/src/zerops/engineOverview.ts | const crewmate = profile?.kind === "crewmate" ? profile : undefined; → const crewmate = profile?.kind === "crewmate" && view.activeRun === null ? profile : undefined;
 it("HO24: A crewmate's conversation is never one of the person's chats in HQ's overview, and the crew digest names it, working while its run is on", () => {
   const crewmate = ConversationId.make("crew-main-backend-1");
   const threads = [
-    engineShellOf(view()),
-    engineShellOf(
+    engineChatOf(view()),
+    engineChatOf(
       view({
         conversationId: crewmate,
         agent: {
@@ -414,7 +423,7 @@ it("HO24: A crewmate's conversation is never one of the person's chats in HQ's o
 
 // witness: apps/server/src/zerops/engineOverview.ts | (view.pausedUntil !== null ? view.lastEnded : (view.queued[0] ?? view.lastEnded)); → (view.queued[0] ?? view.lastEnded);
 it("HO25: While a usage limit holds a waiting message, HQ shows the pause with its reset and the number of messages it holds, never working, also when the reset is unknown", () => {
-  const known = engineShellOf(
+  const known = engineChatOf(
     view({
       lastEnded: ended(1, { kind: "usage-limit", resetsAt: T("2026-10-07T15:00:00.000Z") }),
       queued: [run(2, { state: "queued", startedAt: null, admittedAt: null })],
@@ -423,33 +432,33 @@ it("HO25: While a usage limit holds a waiting message, HQ shows the pause with i
   );
   const main = overviewOf([known]).main;
   assert.deepStrictEqual(
-    [resolveThreadStatus(known).kind, main?.session?.status, main?.latestTurn?.state],
+    [resolveThreadStatus(known.shell).kind, main?.session?.status, main?.latestTurn?.state],
     ["idle", "ready", "interrupted"],
   );
   assert.deepStrictEqual(main?.usagePause, { resetsAt: "2026-10-07T15:00:00.000Z" });
-  assert.strictEqual(known.usagePause?.held, 1);
+  assert.strictEqual(known.shell.usagePause?.held, 1);
 
-  const unknown = engineShellOf(
+  const unknown = engineChatOf(
     view({
       lastEnded: ended(1, { kind: "usage-limit", resetsAt: null }),
       queued: [run(2, { state: "queued", startedAt: null, admittedAt: null })],
       pausedUntil: "unknown",
     }),
   );
-  assert.strictEqual(resolveThreadStatus(unknown).kind, "idle");
+  assert.strictEqual(resolveThreadStatus(unknown.shell).kind, "idle");
 });
 
-// witness: apps/server/src/zerops/engineOverview.ts | : (view.background ?? (rowStateOf(view).kind === "working" ? "working" : null)), → : view.background,
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | if (kind === "working") working += 1; → if (kind === "working" && !(state.kind === "working" && state.turnDue === true)) working += 1;
 it("HO26: A turn due at a run's end, the agent's word on a value the person answered or its own turn on a finished job, counts as working in the attention, never as a result", () => {
   const rows: ReadonlyArray<Partial<ConversationView>> = [{ runDue: true }, { turnDue: true }];
   for (const patch of rows) {
-    const shell = engineShellOf(view({ lastEnded: ended(1, { kind: "completed" }), ...patch }));
-    const attention = mateAttentionOf([shell], undefined, source);
+    const chat = engineChatOf(view({ lastEnded: ended(1, { kind: "completed" }), ...patch }));
+    const attention = mateAttentionOf([chat], undefined, source);
     assert.deepStrictEqual([attention.working, attention.results], [1, []]);
   }
 });
 
-// witness: apps/server/src/zerops/engineOverview.ts | .filter((view) => !view.archived && view.agent?.profile.kind !== "crewmate") → .filter((view) => view.agent?.profile.kind !== "crewmate")
+// witness: apps/server/src/zerops/engineOverview.ts | if (view.archived || view.agent?.profile.kind === "crewmate") { → if (view.agent?.profile.kind === "crewmate") {
 it.effect(
   "HO27: In mate mode the chats carry the engine's own rows of the person's conversations at the Mate's revision, an archived or a crewmate's conversation left out, and the engine's newest protocol",
   () =>
@@ -459,7 +468,8 @@ it.effect(
         liveEngine([view({ activeRun: run(1) }), archived]),
         Effect.succeed(source),
       );
-      const rows = yield* chats.conversations;
+      const { threads, conversations: rows } = yield* chats.current;
+      assert.strictEqual(threads[0]?.state, rows[0]?.state);
       assert.deepStrictEqual(
         rows.map((row) => [row.conversationId, row.state.kind, row.revision]),
         [[c, "working", { environmentId: "env-1", epoch: 3, seq: 9 }]],
@@ -468,7 +478,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/engineOverview.ts | view === undefined || view.archived ? Option.none() : Option.some(engineShellOf(view)), → view === undefined ? Option.none() : Option.some(engineShellOf(view)),
+// witness: apps/server/src/zerops/engineOverview.ts | view === undefined || view.archived ? Option.none() : Option.some(engineChatOf(view)), → view === undefined ? Option.none() : Option.some(engineChatOf(view)),
 it.effect(
   "HO28: The attention reads the engine's conversations as one project's chats: a request waits, keyed by its conversation and its run; an archived conversation is none, one that cannot be read is a failed read, and a moved record is its thread's event",
   () =>

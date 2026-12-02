@@ -30,6 +30,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { ProcessRunner } from "../../processRunner.ts";
+import type { EngineChat } from "../engineOverview.ts";
 import type { InventoryWriters } from "../hqInventory/composeInventory.ts";
 // zcp 046e9c2bc539ec6f1505a92f92da82a4a62ca09b:internal/tools/testdata/mate-contract/inventory.json
 import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type: "json" };
@@ -553,8 +554,13 @@ const decodeShell = Schema.decodeUnknownSync(OrchestrationThreadShell);
 
 const PROJECT = ProjectId.make("project-1");
 
-const shell = (id: string, extra: object = {}) =>
-  decodeShell({
+const chat = (
+  id: string,
+  extra: object = {},
+  state: EngineChat["state"] = { kind: "idle" },
+): EngineChat => ({
+  state,
+  shell: decodeShell({
     id,
     projectId: PROJECT,
     title: id,
@@ -571,11 +577,12 @@ const shell = (id: string, extra: object = {}) =>
     hasPendingUserInput: false,
     hasActionableProposedPlan: false,
     ...extra,
-  });
+  }),
+});
 
 /** A projection the service reads, its chats by id, and each chat read alone (`one`). */
-const projectionOf = (threads: ReadonlyArray<OrchestrationThreadShell>) => ({
-  rows: new Map(threads.map((thread) => [thread.id as string, thread])),
+const projectionOf = (threads: ReadonlyArray<EngineChat>) => ({
+  rows: new Map(threads.map((thread) => [thread.shell.id as string, thread])),
   asked: { one: [] as Array<string> },
   /** The chats whose read fails. */
   failing: new Set<string>(),
@@ -594,7 +601,7 @@ const attentionFor = (projection: ReturnType<typeof projectionOf>) =>
       project: Effect.succeed(Option.some(PROJECT)),
       threadsOf: (projectId) =>
         Effect.sync(() =>
-          [...projection.rows.values()].filter((thread) => thread.projectId === projectId),
+          [...projection.rows.values()].filter((thread) => thread.shell.projectId === projectId),
         ),
       thread: (threadId: ThreadId) =>
         Effect.gen(function* () {
@@ -1137,12 +1144,18 @@ it.effect(
     Effect.gen(function* () {
       yield* Effect.scoped(
         Effect.gen(function* () {
-          const projection = projectionOf([shell("a", { hasPendingApprovals: true })]);
+          const projection = projectionOf([
+            chat(
+              "a",
+              { hasPendingApprovals: true },
+              { kind: "waiting", on: "approval", words: null },
+            ),
+          ]);
           const { attention, threadMoved } = yield* attentionFor(projection);
           projection.rows.delete("a");
           projection.failing.add("a");
           yield* threadMoved("a");
-          projection.rows.set("b", shell("b", { createdAt: "2026-10-02T00:00:00Z" }));
+          projection.rows.set("b", chat("b", { createdAt: "2026-10-02T00:00:00Z" }));
           yield* threadMoved("b");
           const next = yield* atRevision(attention.changes, 1);
           assert.deepStrictEqual(
@@ -1155,10 +1168,24 @@ it.effect(
       for (const now of [undefined, { projectId: "project-2" }]) {
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const projection = projectionOf([shell("a", { hasPendingApprovals: true })]);
+            const projection = projectionOf([
+              chat(
+                "a",
+                { hasPendingApprovals: true },
+                { kind: "waiting", on: "approval", words: null },
+              ),
+            ]);
             const { attention, threadMoved } = yield* attentionFor(projection);
             if (now === undefined) projection.rows.delete("a");
-            else projection.rows.set("a", shell("a", { hasPendingApprovals: true, ...now }));
+            else
+              projection.rows.set(
+                "a",
+                chat(
+                  "a",
+                  { hasPendingApprovals: true, ...now },
+                  { kind: "waiting", on: "approval", words: null },
+                ),
+              );
             yield* threadMoved("a");
             const next = yield* atRevision(attention.changes, 1);
             assert.deepStrictEqual(
@@ -1177,7 +1204,7 @@ it.effect(
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const projection = projectionOf([shell("a")]);
+        const projection = projectionOf([chat("a")]);
         const { attention, threadMoved } = yield* attentionFor(projection);
         const seen = yield* attention.changes.pipe(
           Stream.take(2),
@@ -1188,10 +1215,10 @@ it.effect(
         const readA = yield* Deferred.make<void>();
         projection.reading = (id) =>
           id === "a" ? Effect.asVoid(Deferred.succeed(readA, undefined)) : Effect.void;
-        projection.rows.set("a", shell("a", { title: "renamed" }));
+        projection.rows.set("a", chat("a", { title: "renamed" }));
         yield* threadMoved("a");
         yield* Deferred.await(readA);
-        projection.rows.set("b", shell("b", { createdAt: "2026-10-02T00:00:00Z" }));
+        projection.rows.set("b", chat("b", { createdAt: "2026-10-02T00:00:00Z" }));
         yield* threadMoved("b");
         const revisions = Array.from(yield* Fiber.join(seen), (value) => value.source.revision);
         assert.deepStrictEqual(revisions, [0, 1]);

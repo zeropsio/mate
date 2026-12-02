@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import type { ProviderProbeSnapshot } from "../../spi/providerInstances.ts";
+import type { EngineChat } from "../engineOverview.ts";
 import { heldPreview, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
 import { mateOverviewFeed } from "./mateOverviewFeed.ts";
 import { mateOverviewOf } from "./zeropsHqOverview.ts";
@@ -53,8 +54,13 @@ const row = (id: string, extra: object = {}) =>
     ...extra,
   });
 
-const shell = (id: string, extra: object = {}) =>
-  decodeShell({
+const chat = (
+  id: string,
+  extra: object = {},
+  state: EngineChat["state"] = { kind: "idle" },
+): EngineChat => ({
+  state,
+  shell: decodeShell({
     id,
     projectId: "project-1",
     title: id,
@@ -71,7 +77,13 @@ const shell = (id: string, extra: object = {}) =>
     hasPendingUserInput: false,
     hasActionableProposedPlan: false,
     ...extra,
-  });
+  }),
+});
+
+const APPROVAL = { kind: "waiting", on: "approval", words: null } satisfies EngineChat["state"];
+const QUESTION = { kind: "waiting", on: "question", words: null } satisfies EngineChat["state"];
+const WORKING = { kind: "working", waitsOnHelpers: false, since: 1 } satisfies EngineChat["state"];
+const FAILED = { kind: "failed", errorLine: "boom" } satisfies EngineChat["state"];
 
 const IDENTITY: OverviewIdentity = Schema.decodeUnknownSync(MateOverview.fields.identity)({
   environmentId: "env-1",
@@ -94,10 +106,8 @@ const CREW_OFF_SNAPSHOT: CrewSnapshot = {
   lastError: null,
 };
 
-const overviewOf = (
-  threads: ReadonlyArray<OrchestrationThreadShell>,
-  crew: CrewSnapshot = CREW_OFF_SNAPSHOT,
-) => decodeOverview(mateOverviewOf({ identity: IDENTITY, threads, auth: NO_LOGINS, crew }));
+const overviewOf = (threads: ReadonlyArray<EngineChat>, crew: CrewSnapshot = CREW_OFF_SNAPSHOT) =>
+  decodeOverview(mateOverviewOf({ identity: IDENTITY, threads, auth: NO_LOGINS, crew }));
 
 // witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...signInAnswer, → ...{},
 it.effect(
@@ -176,7 +186,7 @@ it.effect(
           defaultModel: Effect.succeed(null),
           changes: Stream.empty,
         },
-        threads: Effect.succeed([]),
+        chats: Effect.succeed({ threads: [], conversations: [] }),
         crew: { snapshot: Stream.empty },
         agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
         agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
@@ -381,7 +391,7 @@ const engineOverview = (rows: ReadonlyArray<ConversationRow>, maxBytes?: number)
     mateOverviewOf(
       {
         identity: { ...IDENTITY, engine: { protocol: 1 } },
-        threads: [shell("main")],
+        threads: [chat("main")],
         auth: NO_LOGINS,
         crew: CREW_OFF_SNAPSHOT,
         conversations: rows,
@@ -392,25 +402,29 @@ const engineOverview = (rows: ReadonlyArray<ConversationRow>, maxBytes?: number)
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | latestUserMessagePreview: previewOf(thread.latestUserMessagePreview?.text), → latestUserMessagePreview: previewOf(thread.latestMessagePreview?.text),
 it("HO1: HQ shows a Mate's main chat as the Mate's own menu row does: its session, its latest turn, the person's and the agent's last words, the plan's step and what the running turn is on", () => {
-  const main = shell("main", {
-    ...RUNNING,
-    updatedAt: "2026-10-02T10:00:05Z",
-    latestUserMessageAt: "2026-10-02T10:00:00Z",
-    latestUserMessagePreview: {
-      role: "user",
-      text: "Add a login page",
-      createdAt: "2026-10-02T10:00:00Z",
+  const main = chat(
+    "main",
+    {
+      ...RUNNING,
+      updatedAt: "2026-10-02T10:00:05Z",
+      latestUserMessageAt: "2026-10-02T10:00:00Z",
+      latestUserMessagePreview: {
+        role: "user",
+        text: "Add a login page",
+        createdAt: "2026-10-02T10:00:00Z",
+      },
+      latestMessagePreview: {
+        role: "assistant",
+        text: "Reading the router",
+        createdAt: "2026-10-02T10:00:04Z",
+      },
+      planProgress: { step: "Wire the form", completedSteps: 1, totalSteps: 3 },
+      liveStep: { kind: "thinking", since: "2026-10-02T10:00:04Z" },
+      usagePause: null,
     },
-    latestMessagePreview: {
-      role: "assistant",
-      text: "Reading the router",
-      createdAt: "2026-10-02T10:00:04Z",
-    },
-    planProgress: { step: "Wire the form", completedSteps: 1, totalSteps: 3 },
-    liveStep: { kind: "thinking", since: "2026-10-02T10:00:04Z" },
-    usagePause: null,
-  });
-  const overview = overviewOf([main, shell("other")]);
+    WORKING,
+  );
+  const overview = overviewOf([main, chat("other")]);
   expect(overview.main).toEqual({
     id: "main",
     title: "main",
@@ -451,10 +465,10 @@ it("HO2: A chat the Mate finished a turn in reads idle to HQ, never done or woke
     assistantMessageId: null,
   };
   const overview = overviewOf([
-    shell("asks", { hasPendingApprovals: true }),
-    shell("runs", RUNNING),
-    shell("finished", { latestTurn: completed }),
-    shell("broke", { session: { ...RUNNING.session, status: "error", lastError: "boom" } }),
+    chat("asks", { hasPendingApprovals: true }, APPROVAL),
+    chat("runs", RUNNING, WORKING),
+    chat("finished", { latestTurn: completed }),
+    chat("broke", { session: { ...RUNNING.session, status: "error", lastError: "boom" } }, FAILED),
   ]);
   const digest = (id: string) => overview.threads.list.find((entry) => entry.id === id);
   expect(digest("asks")?.kind).toBe("approval");
@@ -470,14 +484,14 @@ it("HO2: A chat the Mate finished a turn in reads idle to HQ, never done or woke
   });
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ranked.slice(0, MATE_OVERVIEW_THREADS_MAX) → ranked.slice(0, MATE_OVERVIEW_THREADS_MAX - 1)
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | .slice(0, MATE_OVERVIEW_THREADS_MAX) → .slice(0, MATE_OVERVIEW_THREADS_MAX - 1)
 it("HO3: HQ lists every chat that is not idle, then the newest idle ones up to forty, and counts the rest", () => {
   const at = (minute: number) => `2026-10-02T10:${String(minute).padStart(2, "0")}:00Z`;
   const waiting = ["w1", "w2", "w3"].map((id) =>
-    shell(id, { hasPendingUserInput: true, updatedAt: at(0) }),
+    chat(id, { hasPendingUserInput: true, updatedAt: at(0) }, QUESTION),
   );
   const resting = Array.from({ length: 45 }, (_, index) =>
-    shell(`r${String(index + 1)}`, { updatedAt: at(index + 1) }),
+    chat(`r${String(index + 1)}`, { updatedAt: at(index + 1) }),
   );
   const { threads } = overviewOf([...resting, ...waiting]);
   const newest = Array.from({ length: 37 }, (_, index) => `r${String(45 - index)}`);
@@ -496,11 +510,15 @@ it("HO4: The crew reads off until the crew engine is heard from, and carries no 
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | thread.archivedAt === null && thread.crew === undefined; → thread.archivedAt === null;
 it("HO5: A crewmate's chat is never listed among the person's chats; the crew digest shows each crewmate with its chat's kind and its login, the crew's attention, its ready tasks and whether the person lands", () => {
-  const leadsChat = shell("crew-lead-1", {
-    hasPendingApprovals: true,
-    crew: { crew: "Shop", crewmate: "lead", stint: 1 },
-  });
-  const overview = overviewOf([shell("main"), leadsChat], CREW);
+  const leadsChat = chat(
+    "crew-lead-1",
+    {
+      hasPendingApprovals: true,
+      crew: { crew: "Shop", crewmate: "lead", stint: 1 },
+    },
+    APPROVAL,
+  );
+  const overview = overviewOf([chat("main"), leadsChat], CREW);
   expect(overview.threads.list.map((entry) => entry.id)).toEqual(["main"]);
   expect(overview.crew).toEqual({
     status: "applied",
@@ -546,14 +564,18 @@ it("HO6: A running turn's live step keeps its four newest calls, each of their w
     files: ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"],
     startedAt: "2026-10-02T10:00:00Z",
   });
-  const main = shell("main", {
-    ...RUNNING,
-    liveStep: {
-      kind: "calls",
-      since: "2026-10-02T10:00:05Z",
-      calls: Array.from({ length: 6 }, (_, index) => call(index + 1)),
+  const main = chat(
+    "main",
+    {
+      ...RUNNING,
+      liveStep: {
+        kind: "calls",
+        since: "2026-10-02T10:00:05Z",
+        calls: Array.from({ length: 6 }, (_, index) => call(index + 1)),
+      },
     },
-  });
+    WORKING,
+  );
   const step = overviewOf([main]).main?.liveStep;
   if (step?.kind !== "calls") throw new Error("expected calls");
   expect(step.calls.map((entry) => entry.id)).toEqual(["call-3", "call-4", "call-5", "call-6"]);
@@ -568,7 +590,7 @@ it("HO6: A running turn's live step keeps its four newest calls, each of their w
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | textOf(title, MATE_TITLE_MAX) ?? "…" → cut(title.trim(), MATE_TITLE_MAX) || "…"
 it("HO7: A secret in a chat's title never leaves the Mate, in the main chat or in the list", () => {
   const secret = "DATABASE_PASSWORD=hunter2-rotated";
-  const overview = overviewOf([shell("main", { title: `Rotate ${secret}` })]);
+  const overview = overviewOf([chat("main", { title: `Rotate ${secret}` })]);
   expect(overview.main?.title).not.toContain("hunter2");
   expect(overview.threads.list[0]?.title).not.toContain("hunter2");
 });
@@ -670,9 +692,9 @@ it("HO9: A signed-out login keeps its last signer for display and is signed in b
 it("HO10: An overview over the link's frame bound drops idle chats, oldest first, and counts them; the main chat and every chat that is not idle stay", () => {
   const at = (minute: number) => `2026-10-02T10:${String(minute).padStart(2, "0")}:00Z`;
   const threads = [
-    shell("waits", { hasPendingUserInput: true, updatedAt: at(0) }),
+    chat("waits", { hasPendingUserInput: true, updatedAt: at(0) }, QUESTION),
     ...Array.from({ length: 5 }, (_, index) =>
-      shell(`r${String(index + 1)}`, { updatedAt: at(index + 1) }),
+      chat(`r${String(index + 1)}`, { updatedAt: at(index + 1) }),
     ),
   ];
   const fitted = (maxBytes: number) =>
@@ -700,7 +722,7 @@ it("HO10: An overview over the link's frame bound drops idle chats, oldest first
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ...(rows === undefined ? {} : { conversations: rows }), → conversations: rows ?? [],
 it("HO11: A V1 Mate's overview carries no conversation rows and names no engine", () => {
-  const overview = overviewOf([shell("main")]);
+  const overview = overviewOf([chat("main")]);
   expect("conversations" in overview).toBe(false);
   expect("engine" in overview.identity).toBe(false);
 });
@@ -783,101 +805,51 @@ it("HO14: Over the frame bound, idle conversations go oldest first after the idl
   expect(ids(1)).toEqual(["works", "main"]);
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | resetsAt: limit.resetsAt, → resetsAt: thread.usagePause?.resetsAt ?? null,
-it("HO15: A usage refusal reaches HQ as its provider and its reset, also after the scheduling pause clears, and the error words that told it are not sent", () => {
-  const paused = overviewOf([
-    shell("main", {
-      session: {
-        threadId: "main",
-        status: "running",
-        providerName: "claudeAgent",
-        activeTurnId: "turn",
-        lastError: null,
-        updatedAt: "2026-10-08T14:20:00Z",
-      },
-      usagePause: {
-        resetsAt: "2026-10-08T16:00:00Z",
-        window: "5-hour",
-        held: 0,
-        pausedAt: "2026-10-08T14:20:00Z",
-        autoResume: true,
-      },
-    }),
-  ]);
-  expect(paused.main).toMatchObject({
-    refusal: { provider: "Claude", resetsAt: "2026-10-08T16:00:00Z" },
-  });
-  expect(paused.main?.session?.lastError).toBeNull();
-  expect(paused.main?.usagePause).toEqual({
-    resetsAt: "2026-10-08T16:00:00Z",
-  });
-
-  const cleared = overviewOf([
-    shell("main", {
-      session: {
-        threadId: "main",
-        status: "stopped",
-        providerName: "claudeAgent",
-        activeTurnId: null,
-        lastError: "Claude usage limit reached.",
-        usageLimitResetAt: "2026-10-07T02:00:00Z",
-        updatedAt: "2026-10-07T02:00:30Z",
-      },
-      usagePause: null,
-    }),
-  ]);
-  expect(cleared.main?.usagePause).toBeNull();
-  expect(cleared.main).toMatchObject({
-    refusal: { provider: "Claude", resetsAt: "2026-10-07T02:00:00Z" },
-  });
-  expect(cleared.main?.session?.lastError).toBeNull();
-
-  const weekly = overviewOf([
-    shell("main", {
-      session: {
-        ...RUNNING.session,
-        providerName: "claudeAgent",
-        lastError: "You've hit your weekly limit · resets 2am (UTC)",
-        usageLimitResetAt: "2026-10-10T02:00:00Z",
-      },
-    }),
-  ]);
-  expect(weekly.main).toMatchObject({
-    refusal: { provider: "Claude", resetsAt: "2026-10-10T02:00:00Z" },
-  });
-  expect(weekly.main?.session?.lastError).toBeNull();
-  expect(weekly.main?.usagePause).toBeNull();
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make(providerName)] → undefined
+it("HO15: A usage pause reaches HQ with its provider and its reset, or a null reset when the engine does not know it", () => {
+  const resetsAt = "2026-10-08T16:00:00Z";
+  for (const reset of [resetsAt, null]) {
+    const overview = overviewOf([
+      chat(
+        "main",
+        {
+          session: {
+            ...RUNNING.session,
+            providerName: "claudeAgent",
+            status: "ready",
+            activeTurnId: null,
+          },
+          usagePause:
+            reset === null
+              ? null
+              : {
+                  resetsAt: reset,
+                  window: "usage",
+                  held: 1,
+                  pausedAt: "2026-10-08T14:20:00Z",
+                  autoResume: true,
+                },
+        },
+        { kind: "paused", resetsAt: reset === null ? null : Date.parse(reset) },
+      ),
+    ]);
+    expect(overview.main?.refusal).toEqual({ turnId: null, provider: "Claude", resetsAt: reset });
+    expect(overview.main?.usagePause).toEqual(reset === null ? null : { resetsAt: reset });
+  }
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | limit.kind !== "none" && thread.usagePause != null → thread.usagePause != null
-it("HO16: A turn admitted after a usage refusal clears the refusal and the pause HQ shows, and the chat reads working", () => {
-  const overview = overviewOf([
-    shell("main", {
-      latestTurn: {
-        ...RUNNING.latestTurn,
-        turnId: "admitted",
-        startedAt: "2026-10-08T11:00:00Z",
-        state: "running",
-      },
-      session: {
-        ...RUNNING.session,
-        providerName: "claudeAgent",
-        lastError: "You've hit your weekly limit",
-        updatedAt: "2026-10-08T10:00:00Z",
-      },
-      usagePause: {
-        resetsAt: "2026-10-10T02:00:00Z",
-        pausedAt: "2026-10-08T10:00:00Z",
-        window: "7-day",
-        held: 0,
-        autoResume: false,
-      },
-    }),
-  ]);
-  expect(overview.main?.session?.lastError).toBeNull();
-  expect(overview.main?.usagePause).toBeNull();
-  expect(overview.main).toMatchObject({ refusal: null });
-  expect(overview.threads.list.find((thread) => thread.id === "main")?.kind).toBe("working");
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | state.kind === "paused" → state.kind === "paused" || thread.latestTurn?.state === "interrupted"
+it("HO16: The pause and refusal clear when the row leaves its pause, and a turn admitted afterwards reads working", () => {
+  const interrupted = {
+    ...RUNNING.latestTurn,
+    state: "interrupted",
+    completedAt: "2026-10-02T10:01:00Z",
+  };
+  const cleared = overviewOf([chat("main", { latestTurn: interrupted })]);
+  expect(cleared.main).toMatchObject({ refusal: null, usagePause: null });
+  const admitted = overviewOf([chat("main", RUNNING, WORKING)]);
+  expect(admitted.main).toMatchObject({ refusal: null, usagePause: null });
+  expect(admitted.threads.list[0]?.kind).toBe("working");
 });
 
 type ZcpStandUp = NonNullable<ZcpStatus["standup"]>;
@@ -1108,10 +1080,14 @@ it("HO37: A failed stand-up names to HQ each service zcp failed with where it fa
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | return kind === "failed" ? "idle" : kind; → return kind;
 it("HO41: A crewmate whose chat's last turn failed rests on its face in the crew digest, its failure left to the crew's own row; breaks: Needs you asks the person to answer a crewmate that asked nothing, with an Answer that opens nothing, long after its task was dropped", () => {
-  const leadsChat = shell("crew-lead-1", {
-    session: { ...RUNNING.session, status: "error", lastError: "boom" },
-    crew: { crew: "Shop", crewmate: "lead", stint: 1 },
-  });
-  const crew = overviewOf([shell("main"), leadsChat], CREW).crew;
+  const leadsChat = chat(
+    "crew-lead-1",
+    {
+      session: { ...RUNNING.session, status: "error", lastError: "boom" },
+      crew: { crew: "Shop", crewmate: "lead", stint: 1 },
+    },
+    FAILED,
+  );
+  const crew = overviewOf([chat("main"), leadsChat], CREW).crew;
   expect(crew.status === "applied" ? crew.crewmates[0]?.threadKind : undefined).toBe("idle");
 });

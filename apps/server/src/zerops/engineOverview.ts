@@ -1,9 +1,7 @@
 /**
  * The dark launch's façade (coexist §4.2): a conversation the Mate engine holds, as the V1 thread
- * shell HQ's overview and the Mate's attention already read — its run mapped onto V1's literals
- * and nothing else — so HQ needs no change. These shells are the only chats the link and the
- * attention read: a thread V1 left running at the flip is not among them, so it never shows
- * working.
+ * shell HQ's overview already reads. The engine row says what the conversation does. The shell
+ * carries that state in V1's literals, with the turn and preview details each reader needs.
  *
  * Pure: the caller reads the engine's views.
  *
@@ -12,7 +10,6 @@
 import {
   ConversationId,
   DEFAULT_MODEL,
-  isCardAsk,
   MATE_ENGINE_PROTOCOLS,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   ProjectId,
@@ -20,6 +17,7 @@ import {
   ThreadId,
   TurnId,
   type ConversationRow,
+  type ConversationRowState,
   type CrewSnapshot,
   type OrchestrationLatestTurn,
   type OrchestrationSession,
@@ -37,7 +35,6 @@ import { userAskPreviewText } from "@t3tools/shared/userAsk";
 
 import {
   attributedLine,
-  brokeOffLine,
   conversationRowOf,
   rowStateOf,
   type ConversationView,
@@ -150,8 +147,6 @@ const latestRunOf = (view: ConversationView): ViewRun | null =>
   view.activeRun ??
   (view.pausedUntil !== null ? view.lastEnded : (view.queued[0] ?? view.lastEnded));
 
-const BEFORE_START: ReadonlySet<string> = new Set(["queued", "admitted", "sending"]);
-
 /** A run's turn in V1's literals: on (`running`), or how it ended. */
 const turnOf = (run: ViewRun): OrchestrationLatestTurn => {
   const turn = {
@@ -166,40 +161,40 @@ const turnOf = (run: ViewRun): OrchestrationLatestTurn => {
   return { ...turn, state: turnStateOfEnd(run.end) ?? "interrupted", completedAt };
 };
 
-/** The session in V1's literals: starting until sent, running while on, ready or error after. */
-const sessionOf = (view: ConversationView, run: ViewRun, at: string): OrchestrationSession => {
-  const base = {
-    threadId: ThreadId.make(view.conversationId),
-    providerName: view.agent?.driver ?? null,
-    ...(view.agent === null
-      ? {}
-      : { providerInstanceId: ProviderInstanceId.make(view.agent.instanceId) }),
-    runtimeMode: "full-access" as const,
-    activeTurnId: view.activeRun === null ? null : TurnId.make(view.activeRun.id),
-    updatedAt: at,
+/** A row's state in the literals of the V1 shell. */
+function shellStateOf(state: ConversationRowState, view: ConversationView) {
+  const approval = state.kind === "waiting" && state.on === "approval";
+  // V1 has no plan offer outside plan mode. A plan ask is still an input to answer.
+  const input = state.kind === "waiting" && state.on !== "approval";
+  const background = state.kind === "working" && state.waitsOnHelpers;
+  const statuses = {
+    idle: "ready",
+    queued: "starting",
+    working: background ? "ready" : "running",
+    waiting: view.activeRun === null ? "ready" : "running",
+    paused: "ready",
+    failed: "error",
+    unknown: "ready",
+  } satisfies Record<ConversationRowState["kind"], OrchestrationSession["status"]>;
+  return {
+    status: statuses[state.kind],
+    lastError: state.kind === "failed" ? lineOf(state.errorLine) : null,
+    hasPendingApprovals: approval,
+    hasPendingUserInput: input,
+    backgroundLiveness: background ? ("working" as const) : null,
+    pendingQuestion: input ? lineOf(state.words ?? undefined) : null,
+    usagePause:
+      state.kind === "paused" && state.resetsAt !== null
+        ? {
+            resetsAt: iso(state.resetsAt),
+            window: "usage",
+            held: view.queued.length,
+            pausedAt: iso(view.lastEnded?.endedAt ?? view.updatedAt),
+            autoResume: true,
+          }
+        : null,
   };
-  if (run.end === null) {
-    return {
-      ...base,
-      status: BEFORE_START.has(run.state) ? "starting" : "running",
-      lastError: null,
-    };
-  }
-  if (run.end.kind === "cut-by-restart") {
-    return { ...base, status: "ready", lastError: null };
-  }
-  const brokeOff = lineOf(brokeOffLine(run.end) ?? undefined);
-  return brokeOff === null
-    ? { ...base, status: "ready", lastError: null }
-    : { ...base, status: "error", lastError: brokeOff };
-};
-
-/** The engine conversation as a V1 thread shell, for HQ's overview and the Mate's attention. */
-/** The row waits on an ask on a card (`rowStateOf`): the one rule for needs you. */
-const waitsOnCard = (view: ConversationView): boolean => {
-  const state = rowStateOf(view);
-  return state.kind === "waiting" && isCardAsk(state.on);
-};
+}
 
 /** Whether the run is a task's: in the tasks' one conversation, its runs' principal says so. */
 const isTaskRun = (run: ViewRun | null): boolean => run?.principal.kind === "task";
@@ -218,15 +213,10 @@ const summaryOf = (view: ConversationView, text: string): string => {
   return question === undefined || rest !== "" ? rest : question;
 };
 
-export const engineShellOf = (view: ConversationView): OrchestrationThreadShell => {
+function shellOf(view: ConversationView, state: ConversationRowState): OrchestrationThreadShell {
   const at = iso(view.updatedAt);
   const run = latestRunOf(view);
-  const asked = view.openRequests.filter((request) => request.runId === view.activeRun?.id);
-  const question = asked.find((request) => request.ask.kind === "question");
-  const firstQuestion =
-    question?.ask.kind === "question"
-      ? (question.ask.questions[0] as { readonly question?: unknown } | undefined)?.question
-      : undefined;
+  const { status, lastError, ...shellState } = shellStateOf(state, view);
   const person = view.lastPerson;
   const agent = view.lastAgent;
   // Its title, from the latest ask: what the person typed (a page's request for them never names
@@ -281,37 +271,29 @@ export const engineShellOf = (view: ConversationView): OrchestrationThreadShell 
     archivedAt: view.archived ? at : null,
     settledOverride: null,
     settledAt: null,
-    session: run === null ? null : sessionOf(view, run, at),
+    session:
+      run === null && state.kind === "idle"
+        ? null
+        : {
+            threadId: ThreadId.make(view.conversationId),
+            providerName: view.agent?.driver ?? null,
+            ...(view.agent === null
+              ? {}
+              : { providerInstanceId: ProviderInstanceId.make(view.agent.instanceId) }),
+            runtimeMode: "full-access",
+            activeTurnId: view.activeRun === null ? null : TurnId.make(view.activeRun.id),
+            updatedAt: at,
+            status,
+            lastError,
+          },
     latestUserMessageAt: person === null ? null : iso(person.at),
     latestMessagePreview: latest,
     latestUserMessagePreview:
       person === null || personText === null
         ? null
         : { role: "user", text: personText, createdAt: iso(person.at) },
-    hasPendingApprovals: asked.some((request) => request.ask.kind === "approval"),
-    // An ask on a card outlives the turn that asked: the row waits on it, and so does every face
-    // and list read off this shell, until the person answers it.
-    hasPendingUserInput:
-      asked.some((request) => request.ask.kind !== "approval") || waitsOnCard(view),
     hasActionableProposedPlan: false,
-    // Nothing on, but the work goes on: its helpers or jobs, or a turn due at once (a finished
-    // job's, an answered value's): the row's word, so the attention never counts it at rest
-    // between the two (Milo's recheck: the face read idle for 27 ms after a Vault answer).
-    backgroundLiveness:
-      view.activeRun !== null
-        ? null
-        : (view.background ?? (rowStateOf(view).kind === "working" ? "working" : null)),
-    pendingQuestion: typeof firstQuestion === "string" ? lineOf(firstQuestion) : null,
-    usagePause:
-      typeof view.pausedUntil === "number"
-        ? {
-            resetsAt: iso(view.pausedUntil),
-            window: "usage",
-            held: view.queued.length,
-            pausedAt: iso(view.lastEnded?.endedAt ?? view.updatedAt),
-            autoResume: true,
-          }
-        : null,
+    ...shellState,
     ...(call === null || view.activeRun?.state !== "running"
       ? {}
       : {
@@ -331,7 +313,21 @@ export const engineShellOf = (view: ConversationView): OrchestrationThreadShell 
           },
         }),
   };
-};
+}
+
+export interface EngineChat {
+  readonly shell: OrchestrationThreadShell;
+  readonly state: ConversationRowState;
+}
+
+/** One view supplies the row's state and the shell that carries it. */
+export function engineChatOf(view: ConversationView): EngineChat {
+  const state = rowStateOf(view);
+  return { shell: shellOf(view, state), state };
+}
+
+export const engineShellOf = (view: ConversationView): OrchestrationThreadShell =>
+  engineChatOf(view).shell;
 
 /** The archive's shell format, including the project Settings uses to group its rows. */
 export const engineArchiveSnapshotOf = (
@@ -371,11 +367,12 @@ export const engineArchiveSnapshotOf = (
 };
 
 /** Where HQ's overview and the attention read the Mate's chats, and learn that they moved. */
-export interface ChatsSource<E> {
-  readonly threads: Effect.Effect<ReadonlyArray<OrchestrationThreadShell>, E>;
+export interface ChatsSource {
+  readonly current: Effect.Effect<{
+    readonly threads: ReadonlyArray<EngineChat>;
+    readonly conversations: ReadonlyArray<ConversationRow>;
+  }>;
   readonly domainEvents: Stream.Stream<unknown>;
-  /** The engine's own rows of the person's conversations. */
-  readonly conversations: Effect.Effect<ReadonlyArray<ConversationRow>, E>;
   /** The engine the rows are of, by the protocol they speak. */
   readonly engine: { readonly protocol: number };
 }
@@ -390,17 +387,25 @@ export type RowRevision = { readonly environmentId: string; readonly epoch: numb
 export const chatsSource = (
   engine: MateEngineService,
   revision: Effect.Effect<RowRevision>,
-): ChatsSource<never> => ({
-  threads: Effect.map(engine.conversations, (list) => list.views.map(engineShellOf)),
+): ChatsSource => ({
   domainEvents: engine.changes,
   // The person's conversations, as the shells' list reads them: a crewmate's speaks through
   // the crew, an archived one is gone.
-  conversations: Effect.gen(function* () {
+  current: Effect.gen(function* () {
     const { environmentId, epoch } = yield* revision;
     const { views } = yield* engine.conversations;
-    return views
-      .filter((view) => !view.archived && view.agent?.profile.kind !== "crewmate")
-      .map((view) => conversationRowOf(view, { environmentId, epoch }));
+    const threads: EngineChat[] = [];
+    const conversations: ConversationRow[] = [];
+    for (const view of views) {
+      if (view.archived || view.agent?.profile.kind === "crewmate") {
+        threads.push(engineChatOf(view));
+        continue;
+      }
+      const row = conversationRowOf(view, { environmentId, epoch });
+      conversations.push(row);
+      threads.push({ shell: shellOf(view, row.state), state: row.state });
+    }
+    return { threads, conversations };
   }),
   engine: { protocol: Math.max(...MATE_ENGINE_PROTOCOLS) },
 });
@@ -411,10 +416,10 @@ export const chatsSource = (
  */
 export const engineAttentionReads = (engine: MateEngineService) => ({
   project: Effect.succeed(Option.some(ENGINE_PROJECT_ID)),
-  threadsOf: () => Effect.map(engine.conversations, (list) => list.views.map(engineShellOf)),
+  threadsOf: () => Effect.map(engine.conversations, (list) => list.views.map(engineChatOf)),
   thread: (id: ThreadId) =>
     Effect.map(engine.conversation(ConversationId.make(id)), (view) =>
-      view === undefined || view.archived ? Option.none() : Option.some(engineShellOf(view)),
+      view === undefined || view.archived ? Option.none() : Option.some(engineChatOf(view)),
     ),
   domainEvents: Stream.map(engine.changes, (conversation) => ({
     aggregateKind: "thread" as const,

@@ -37,7 +37,8 @@ import { nextReadState } from "./readState.ts";
 import { THEME_COLOR_ROLES, ZEROPS_THEME, type ThemeColorRole } from "./themePalettes.ts";
 import { contrastRatio, parseThemeColor } from "./themePreview.ts";
 import { kindForAwarenessPhase, resolveThreadStatus, toneIdForKind } from "./threadStatus.ts";
-import { threadStatusVectors } from "./threadStatus.vectors.ts";
+import { rowKind } from "./conversationKind.ts";
+import { backgroundAfterErrorVector, threadStatusVectors } from "./threadStatus.vectors.ts";
 import {
   addMatePermission,
   answerTaskPermission,
@@ -443,6 +444,33 @@ it("SH3: Every thread status resolves to one phrase through the one resolver, th
     );
     expect(toneIdForKind(kind), vector.name).toBe(vector.expectedAwarenessToneId);
   }
+});
+
+// witness: packages/shared/src/conversationKind.ts | if (state.on === "plan") return "planReady"; → if (state.on === "plan") return "input";
+it("SH+1: A conversation's kind comes from the engine row, with its pause read as idle; breaks: two readers give the same row different kinds", () => {
+  const rows: ReadonlyArray<readonly [Parameters<typeof rowKind>[0], ReturnType<typeof rowKind>]> =
+    [
+      [{ kind: "waiting", on: "approval", words: null }, "approval"],
+      [{ kind: "waiting", on: "plan", words: null }, "planReady"],
+      ...(["question", "vault", "origin", "mirror", "start", "board", "unknown"] as const).map(
+        (on) => [{ kind: "waiting", on, words: null }, "input"] as const,
+      ),
+      [{ kind: "working", waitsOnHelpers: false, since: 1 }, "working"],
+      [{ kind: "working", waitsOnHelpers: true, since: 1 }, "working"],
+      [{ kind: "queued", since: 1 }, "working"],
+      [{ kind: "paused", resetsAt: 1 }, "idle"],
+      [{ kind: "failed", errorLine: "Model not found" }, "failed"],
+      [{ kind: "idle" }, "idle"],
+      [{ kind: "unknown" }, "idle"],
+    ];
+  for (const [state, kind] of rows) expect(rowKind(state), JSON.stringify(state)).toBe(kind);
+});
+
+// witness: packages/shared/src/threadStatus.ts | (!backgroundWorking && thread.latestTurn?.state === "error") → thread.latestTurn?.state === "error"
+it("SH+2: A V1 shell's work on helpers outlasts an ended error; breaks: a running Mate's row turns red after its turn ends", () => {
+  expect(resolveThreadStatus(backgroundAfterErrorVector.input)).toEqual(
+    backgroundAfterErrorVector.expected,
+  );
 });
 
 /** Each named pair: ink on its ground, and the ratio it meets in both appearances. */

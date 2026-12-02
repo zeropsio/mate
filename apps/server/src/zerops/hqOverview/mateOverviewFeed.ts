@@ -1,10 +1,4 @@
-import type {
-  ConversationRow,
-  CrewSnapshot,
-  ModelSelection,
-  OrchestrationThreadShell,
-  ZeropsUserId,
-} from "@t3tools/contracts";
+import type { CrewSnapshot, ModelSelection, ZeropsUserId } from "@t3tools/contracts";
 import type { OverviewIdentity, OverviewPreview } from "@t3tools/shared/mateLink";
 import {
   loginSeat,
@@ -17,8 +11,8 @@ import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
-import type { ProjectionRepositoryError } from "../../persistence/Errors.ts";
 import type { ProviderProbeSnapshot } from "../../spi/providerInstances.ts";
+import type { ChatsSource } from "../engineOverview.ts";
 import type { ZeropsAgentAuth } from "../ZeropsAgentAuth.ts";
 import { combineAgentAuth, type ZeropsAgentLogin } from "../ZeropsAgentLogin.ts";
 import type { ZeropsConnections } from "../ZeropsConnections.ts";
@@ -40,11 +34,8 @@ export interface OverviewSources {
     /** The providers' changes and the settings'. */
     readonly changes: Stream.Stream<unknown>;
   };
-  /** The thread shells of the project at the workspace root. */
-  readonly threads: Effect.Effect<
-    ReadonlyArray<OrchestrationThreadShell>,
-    ProjectionRepositoryError
-  >;
+  /** Shells and conversation rows from the same engine snapshot. */
+  readonly chats: ChatsSource["current"];
   /** The crew engine's snapshot now, then one per change (`CrewEngine`). */
   readonly crew: {
     readonly snapshot: Stream.Stream<CrewSnapshot>;
@@ -61,8 +52,6 @@ export interface OverviewSources {
   readonly update: Pick<ZeropsMateUpdate["Service"], "current" | "changes">;
   /** Every orchestration domain event. */
   readonly domainEvents: Stream.Stream<unknown>;
-  /** An engine Mate's own rows, sent beside the threads' shell fields; none on a V1 Mate. */
-  readonly conversations?: Effect.Effect<ReadonlyArray<ConversationRow>, ProjectionRepositoryError>;
   /** The registry's current open roles and refusals, and when they change. */
   readonly connections?: Pick<ZeropsConnections["Service"], "counts" | "changes">;
   /** zcp's own status file, read again whenever it changes. */
@@ -129,14 +118,11 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ...(sources.board === undefined ? {} : { board: sources.board }),
           ...signInAnswer,
         },
-        threads: yield* sources.threads,
+        ...(yield* sources.chats),
         auth: combineAgentAuth(snapshot, extras, logins),
         ...(sources.lastSigners === undefined ? {} : { lastSigners: yield* sources.lastSigners }),
         ...(sources.signedAt === undefined ? {} : { signedAt: yield* sources.signedAt }),
         crew: yield* Ref.get(crew),
-        ...(sources.conversations === undefined
-          ? {}
-          : { conversations: yield* sources.conversations }),
         ...(sources.connections === undefined
           ? {}
           : { connections: yield* sources.connections.counts }),

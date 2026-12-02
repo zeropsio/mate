@@ -13,10 +13,10 @@ import {
   type MateAttentionSource,
   type OrchestrationThreadShell,
 } from "@t3tools/contracts";
+import { rowKind } from "@t3tools/shared/conversationKind";
 import { linkFrameBytes, MATE_LINK_FRAME_MAX } from "@t3tools/shared/mateLink";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
-import { projectMateLimit } from "@t3tools/client-runtime/data/mateLimit";
-import { mateMarkStateForThreadStatus, resolveThreadStatus } from "@t3tools/shared/threadStatus";
+import type { EngineChat } from "./engineOverview.ts";
 
 /** The person's chats: neither archived nor a crewmate's, which speaks through the crew. */
 const isPersonsChat = (thread: OrchestrationThreadShell) =>
@@ -67,32 +67,25 @@ function fitted(source: Omit<MateAttentionSource, "revision">, body: AttentionBo
  * its creation is stamped with, and a new chat always raises the revision.
  */
 export function mateAttentionOf(
-  threads: Iterable<OrchestrationThreadShell>,
+  threads: Iterable<EngineChat>,
   previous: MateAttention | undefined,
   source: Omit<MateAttentionSource, "revision">,
 ): MateAttention {
-  const chats = [...threads].filter(isPersonsChat);
+  const chats = [...threads].filter(({ shell }) => isPersonsChat(shell));
   let working = 0;
   const questions: Array<MateAttentionQuestion & { readonly at: number }> = [];
   const results: Array<MateAttentionResult> = [];
-  for (const thread of chats) {
-    const { kind } = resolveThreadStatus(
-      thread,
-      projectMateLimit(thread, Date.parse(thread.updatedAt)).kind,
-    );
-    const mark = mateMarkStateForThreadStatus(kind);
-    if (mark === "working") working += 1;
+  for (const { shell: thread, state } of chats) {
+    const kind = rowKind(state);
+    if (kind === "working") working += 1;
     if (isQuestionKind(kind)) {
       questions.push({
         threadId: thread.id,
         kind,
-        ...(thread.session?.interruption?.continuation === "manual"
-          ? { interruption: thread.session.interruption }
-          : {}),
         turnId: thread.latestTurn?.turnId ?? null,
         at: Date.parse(thread.updatedAt),
       });
-    } else if (mark !== "working" && thread.latestTurn?.completedAt != null) {
+    } else if (state.kind === "idle" && thread.latestTurn?.completedAt != null) {
       results.push({
         threadId: thread.id,
         turnId: thread.latestTurn.turnId,
@@ -101,8 +94,8 @@ export function mateAttentionOf(
     }
   }
   const body = fitted(source, {
-    mainThreadId: resolvePrimaryConversation(chats).primary?.id ?? null,
-    lastThreadId: chats.at(-1)?.id ?? null,
+    mainThreadId: resolvePrimaryConversation(chats.map(({ shell }) => shell)).primary?.id ?? null,
+    lastThreadId: chats.at(-1)?.shell.id ?? null,
     working,
     waiting: questions.length,
     results: results
