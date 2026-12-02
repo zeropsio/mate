@@ -150,7 +150,11 @@ export function crewRunLimitParts(
   const spent = dollars(run.spentUsd, true);
   const time = formatCrewDuration(elapsedMs);
   const parts: Array<CrewRunLimitPart> = [];
-  if (crewShowsMoney(meter)) {
+  // A crew whose logins are not known shows money only once there is some to say: a spend, or a
+  // dollar limit set. "$0.00 spent" there says nothing; a metered or mixed crew keeps it at zero.
+  const saysMoney =
+    meter !== "unknown" || budgetUsd !== "unlimited" || Math.round(run.spentUsd * 100) !== 0;
+  if (crewShowsMoney(meter) && saysMoney) {
     parts.push(
       budgetUsd === "unlimited"
         ? { kind: "money", words: `${spent} spent`, used: null, stop: null, reached: false }
