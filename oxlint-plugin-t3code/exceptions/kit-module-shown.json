@@ -40,14 +40,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/ui/progress.tsx",
-    "kind": "kit-module",
-    "fingerprint": "section",
-    "owner": "kit",
-    "reason": "The kit has no section for this module.",
-    "expires": "surface:progress"
-  },
-  {
     "path": "apps/web/src/components/ui/retainedPopup.tsx",
     "kind": "kit-module",
     "fingerprint": "section and playground",
