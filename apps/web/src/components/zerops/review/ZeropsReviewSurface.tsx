@@ -4,10 +4,11 @@ import { isField } from "./ZeropsReview.logic";
  * every state of it without a forge or a crew behind it. The reads and the verbs are the per-kind
  * reviews'.
  *
- * One surface in two frames (`ReviewFrame`), the same sections in the same words in each. As a
+ * One surface in three frames (`ReviewFrame`), the same sections in each. As a
  * sheet over the page — `ZeropsReviewDialog`'s — its top line says whose it is (a Mate's face and
  * "Sage · Tea Shop", or the project), offers its own page where it has one, and × closes it. As a
- * page, at its own address, the page's bar says where it sits, and the review is the page.
+ * page, at its own address, the page's bar says where it sits. In the Work panel, its own bar
+ * holds the state and presses, and the review opens with the work's picture.
  *
  * One reading order, top to bottom: where it acts and whose it is; its title; one line of where
  * it stands in plain words — "#12 · Ready to merge · ✓ checks passed" — and, where that is not
@@ -72,6 +73,7 @@ import {
   changeFileLetter,
   diffFold,
   pressesPrimary,
+  reviewFrameParts,
   type ReleaseChangeRow,
   type ReviewFrame,
   type ReviewKind,
@@ -138,7 +140,7 @@ export interface ReviewQueueLine {
 }
 
 export interface ZeropsReviewSurfaceProps {
-  /** A sheet over the page (the default), or a page of its own. */
+  /** A sheet over the page (the default), a page of its own, or content in the Work panel. */
   readonly frame?: ReviewFrame | undefined;
   readonly kind: ReviewKind;
   /** The top line, beside ×: whose it is and where — "Sage · Tea Shop", or the project's name. */
@@ -162,6 +164,8 @@ export interface ZeropsReviewSurfaceProps {
   readonly titleWords?: ReactNode;
   readonly titleId?: string | undefined;
   readonly headerActions?: ReactNode;
+  /** The Work panel's preview, above the review sections. */
+  readonly picture?: ReactNode;
   /**
    * The one line under the title, where the review says where it stands itself: it takes the
    * place of the verdict's line and its why, and never wraps, so the head keeps its height.
@@ -256,6 +260,7 @@ export function ZeropsReviewSurface({
   titleWords,
   titleId,
   headerActions,
+  picture,
   subtitle,
   meta,
   code,
@@ -288,6 +293,7 @@ export function ZeropsReviewSurface({
   queue,
   onClose,
 }: ZeropsReviewSurfaceProps) {
+  const { kicker, statusLine, foot } = reviewFrameParts(frame);
   const Title = frame === "page" ? "h1" : "h2";
   const buttonsRow = useRef<HTMLDivElement | null>(null);
   const pressed = useHeldButtons(held, buttonsRow);
@@ -333,7 +339,7 @@ export function ZeropsReviewSurface({
   if (statusDetail !== undefined) line.push({ key: "statusDetail", node: statusDetail });
   const content = (
     <>
-      {frame === "page" ? null : (
+      {kicker ? (
         <div className="flex flex-none items-center gap-0.5 ps-6 pe-4 pt-4.5 max-sm:ps-4 max-sm:pe-2.5">
           {back === undefined ? (
             <span className={KIND}>
@@ -387,9 +393,9 @@ export function ZeropsReviewSurface({
             <XIcon aria-hidden="true" />
           </Button>
         </div>
-      )}
+      ) : null}
       <header
-        className={`${frame === "page" ? HEAD_PAGE : HEAD_SHEET} ${QUEUE_IN_SLIDES}`}
+        className={`${kicker ? HEAD_SHEET : HEAD_PAGE} ${QUEUE_IN_SLIDES}`}
         data-queue-in={queue?.arrived}
         data-review-kind={kind}
       >
@@ -401,7 +407,8 @@ export function ZeropsReviewSurface({
         <Title className={frame === "page" ? TITLE_PAGE : TITLE_SHEET} id={titleId} title={title}>
           {titleWords ?? title}
         </Title>
-        {subtitle === undefined ? (
+        {frame === "panel" ? picture : null}
+        {!statusLine ? null : subtitle === undefined ? (
           <p aria-live="polite" className={LINE} data-review-state={verdict.state}>
             {line.map((part, index) => (
               <Fragment key={part.key}>
@@ -466,23 +473,24 @@ export function ZeropsReviewSurface({
         )}
       </header>
       <div
-        className={`${frame === "page" ? BODY_PAGE : BODY_SHEET} ${QUEUE_IN_SLIDES}`}
+        className={`${kicker ? BODY_SHEET : BODY_PAGE} ${QUEUE_IN_SLIDES}`}
         data-queue-in={queue?.arrived}
         data-review-body=""
       >
         {children}
       </div>
       {/* Nothing left to press or say (a merged change on its page): no empty bar. */}
-      {answers === undefined &&
-      primary === undefined &&
-      settled === undefined &&
-      ask === undefined &&
-      secondary === undefined &&
-      undo === undefined &&
-      asked === undefined &&
-      noteAction === undefined &&
-      (dismiss === undefined || frame === "page") &&
-      consequence === "" ? null : (
+      {!foot ||
+      (answers === undefined &&
+        primary === undefined &&
+        settled === undefined &&
+        ask === undefined &&
+        secondary === undefined &&
+        undo === undefined &&
+        asked === undefined &&
+        noteAction === undefined &&
+        (dismiss === undefined || frame === "page") &&
+        consequence === "") ? null : (
         <footer
           className={`${frame === "page" ? FOOT_PAGE : FOOT_SHEET} ${QUEUE_IN_FADES}`}
           data-queue-in={queue?.arrived}
@@ -652,11 +660,9 @@ export function ZeropsReviewSurface({
 }
 
 /*
- * The review: one surface in two frames, a sheet over the page (`ZeropsReviewDialog`) and a
- * change's own page. Its type is the scale's, 20 · 14 · 12; its colour means one thing each. In
- * the sheet the head, body and foot stand 24 in (16 on a phone), the body scrolling between them;
- * on the page they are flush with the page's own edges, the foot's card standing 8 out from the
- * text and staying in view.
+ * The sheet insets its head, body and foot, and scrolls the body between them. The page and
+ * panel follow their container's edges and scroll with it. The panel's parent owns the status
+ * and footer actions.
  */
 /** Whose it is: where it acts, the Mate's face and its words, cut to the line. */
 const KIND =

@@ -16,6 +16,7 @@ import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import {
   changeNoticeLiterals,
+  discussionLiterals,
   failedDraftTold,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -26,7 +27,43 @@ import {
   reviewGithubRecovery,
   reviewProduction,
 } from "./ZeropsChangeReview.logic.ts";
-import { crewLandCommand, descriptionPicture, releaseChangeRows } from "./ZeropsReview.logic.ts";
+import { ReviewComments } from "./ReviewConversation";
+import {
+  crewLandCommand,
+  descriptionPicture,
+  releaseChangeRows,
+  reviewFrameParts,
+  reviewVersionRunOffer,
+} from "./ZeropsReview.logic.ts";
+
+// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | const standalone = frame !== "panel"; → const standalone = frame !== "page";
+it("RV+1: The panel leaves its status and presses to Work while the dialog and page keep theirs.", () => {
+  expect(reviewFrameParts("panel")).toEqual({
+    kicker: false,
+    statusLine: false,
+    foot: false,
+    openDraft: false,
+    runVersion: false,
+  });
+  expect(reviewFrameParts("dialog")).toEqual({
+    kicker: true,
+    statusLine: true,
+    foot: true,
+    openDraft: true,
+    runVersion: true,
+  });
+  expect(reviewFrameParts("page")).toEqual({
+    kicker: false,
+    statusLine: true,
+    foot: true,
+    openDraft: true,
+    runVersion: true,
+  });
+  const start = { kind: "start" } as const;
+  expect(reviewVersionRunOffer("panel", start)).toBeNull();
+  expect(reviewVersionRunOffer("dialog", start)).toBe(start);
+  expect(reviewVersionRunOffer("page", start)).toBe(start);
+});
 
 const reviewNames = new Map([
   ["dana", "Dana"],
@@ -42,6 +79,50 @@ const reviewContext = {
   parts: [],
   viewerId: "dana",
 };
+
+const commentReader = {
+  nameOf: (id: string) => reviewNames.get(id),
+  mateNameOf: (id: string) => (id === "wren" ? "Wren" : undefined),
+};
+
+// witness: apps/web/src/components/zerops/review/ReviewConversation.tsx | if (rows.length === 0) return null; → if (rows.length === 1) return null;
+it("RV+2: A review with no comments has no comments section in any frame.", () => {
+  for (const frame of ["dialog", "page", "panel"] as const) {
+    const markup = renderToStaticMarkup(
+      createElement(ReviewComments, {
+        comments: { state: { kind: "read", comments: [] } },
+        frame,
+        now: NOW,
+        reader: commentReader,
+      }),
+    );
+    expect(markup).toBe("");
+  }
+});
+
+// witness: apps/web/src/components/zerops/review/ReviewConversation.tsx | const fold = useReviewFold(initiallyOpen); → const fold = useReviewFold(true);
+it("RV+3: Comments starts folded and holds HQ messages from people, Mates and GitHub.", () => {
+  const { toldComment, mateReply } = discussionLiterals;
+  const github = {
+    id: "github-check",
+    authorUserId: null,
+    authorMateProjectId: null,
+    body: "All checks passed.",
+    createdAt: mateReply.createdAt,
+  };
+  const comments = [toldComment, mateReply, github];
+  const markup = renderToStaticMarkup(
+    createElement(ReviewComments, {
+      comments: { state: { kind: "read", comments } },
+      frame: "dialog",
+      now: NOW,
+      reader: commentReader,
+    }),
+  );
+  expect(markup).toContain('aria-expanded="false"');
+  expect(markup).toMatch(/Sam R\..*Wren.*GitHub/u);
+  for (const { body } of comments) expect(markup).toContain(body);
+});
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | mergeRoute: change.mergeRoute, → mergeRoute: undefined,
 it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there is a pull request", () => {

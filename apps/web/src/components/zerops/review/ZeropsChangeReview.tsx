@@ -110,7 +110,7 @@ import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
-import { ReviewConversation } from "./ReviewConversation";
+import { ReviewComments } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import {
   changeSheetVerdict,
@@ -122,7 +122,7 @@ import {
   type ChangeReviewDelivery,
   type RelatedChange,
 } from "./ZeropsChangeReview.logic";
-import type { ReviewFrame } from "./ZeropsReview.logic";
+import { reviewFrameParts, reviewVersionRunOffer, type ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewHold } from "./ZeropsReviewDialog";
 import {
   ReviewFailed,
@@ -184,7 +184,7 @@ function LinkedChangeReview({
     setCursor(undefined);
   };
   const onOpenPage =
-    frame === "page"
+    frame !== "dialog"
       ? undefined
       : () => {
           props.onClose();
@@ -282,6 +282,7 @@ function AdmittedChangeReview({
   const runSource = useRunVersionSource(change.mateProjectId);
   const conversation = useMateConversationOffers(runSource.environmentId ?? null, person?.entry);
   const watching = conversation.read && !conversation.write;
+  const canAskMate = conversation.write && person?.mine === true && change.mateGone !== true;
   const showHint = !watching && hint && look.draft && change.standing?.draft?.kind === "ready";
   useEffect(() => {
     if (!hqLive || !showHint || orgId == null || operations === null) return;
@@ -335,11 +336,8 @@ function AdmittedChangeReview({
   };
 
   const commitsFold = useReviewFold();
-  const conversationFold = useReviewFold();
   // HQ chooses the working discussion until the reader explicitly selects a version.
-  const comments = useChangeDiscussion(
-    !conversationFold.open ? null : { ...link, ...(version === undefined ? {} : { version }) },
-  );
+  const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
   const offers = useChangeOffers()(change.appId);
   const lastCommentAt = change.lastComment?.at;
   useEffect(() => {
@@ -424,11 +422,9 @@ function AdmittedChangeReview({
   const reviewView = (
     <ChangeReviewView
       {...props}
-      commentable={offers?.comment === true}
       comments={comments}
       commits={shownCommits}
       commitsFold={commitsFold}
-      conversationFold={conversationFold}
       detail={detail}
       delivery={delivery}
       diffs={diffs}
@@ -468,11 +464,7 @@ function AdmittedChangeReview({
           : { ...related, title: displayChangeTitle(related) };
       }}
       onAskMate={
-        conversation.write &&
-        person?.mine === true &&
-        change.mateGone !== true &&
-        operations !== null &&
-        orgId != null
+        canAskMate && operations !== null && orgId != null
           ? (mateProjectId, prompt, subject, branch = change.branch) =>
               operations.sendBaseRepair(orgId, () =>
                 askMate(mateProjectId, prompt, {
@@ -493,6 +485,25 @@ function AdmittedChangeReview({
                   send: true,
                 }),
               )
+          : undefined
+      }
+      onAskForChanges={
+        frame === "dialog" && canAskMate && look.open
+          ? () =>
+              askMate(change.mateProjectId, `About ${look.title} #${String(change.number)}\n\n`, {
+                branch: change.branch,
+                repositoryUrl:
+                  hqAddress === undefined
+                    ? undefined
+                    : repoUrl(hqAddress, change.appId, change.repo),
+                about: {
+                  kind: "change",
+                  repo: change.repo,
+                  number: change.number,
+                  ...(look.head === null ? {} : { head: look.head }),
+                },
+                send: false,
+              })
           : undefined
       }
       onViewBase={(base, from) => {
@@ -560,6 +571,7 @@ function AdmittedChangeReview({
         cursor === undefined ? undefined : (
           <ReviewVersionPages
             cursor={cursor}
+            frame={frame}
             link={link}
             onCursor={onCursor}
             onSelect={onSelect}
@@ -1001,6 +1013,7 @@ function GitTask({ title, href }: { readonly title: string; readonly href: strin
 
 function ReviewVersionPages({
   link,
+  frame,
   cursor,
   onCursor,
   onSelect,
@@ -1009,6 +1022,7 @@ function ReviewVersionPages({
   versionRuns,
 }: {
   readonly link: { readonly appId: string; readonly repo: string; readonly number: number };
+  readonly frame: ReviewFrame;
   readonly cursor: string | undefined;
   readonly onCursor: (cursor: string | undefined) => void;
   readonly onSelect: NonNullable<ChangeReviewViewProps["onSelect"]>;
@@ -1028,6 +1042,7 @@ function ReviewVersionPages({
       {read.kind === "read" ? (
         <>
           <VersionList
+            frame={frame}
             versions={read.detail.change.versions ?? []}
             selectedVersion={selectedVersion}
             onSelect={onSelect}
@@ -1064,6 +1079,8 @@ export interface ChangeReviewViewProps {
   readonly detail?: ChangeMetadataResponse | undefined;
   readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
+  /** The Work panel supplies its own preview. */
+  readonly picture?: ReactNode;
   readonly trail?: ReactNode;
   readonly reading?: boolean | undefined;
   readonly titleId?: string | undefined;
@@ -1097,9 +1114,7 @@ export interface ChangeReviewViewProps {
     | { readonly diffOf: (path: string) => ReviewDiffState; readonly ask?: (path: string) => void }
     | undefined;
   readonly commitsFold?: ReviewFoldState | undefined;
-  readonly conversationFold?: ReviewFoldState | undefined;
   readonly comments?: ChangeDiscussion | undefined;
-  readonly commentable?: boolean | undefined;
   readonly mirrorPaused?: boolean | undefined;
   readonly pictures?: HqPictureSource | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
@@ -1108,7 +1123,7 @@ export interface ChangeReviewViewProps {
   readonly versionRuns?: ReviewVersionRuns | undefined;
   readonly delivery?: ChangeReviewDelivery | undefined;
   readonly taskHref?: string | undefined;
-  readonly openFold?: "conversation" | "versions" | undefined;
+  readonly openFold?: "comments" | "versions" | undefined;
   readonly openFiles?: ReadonlyArray<string> | undefined;
   readonly queue?: ReviewQueueLine | undefined;
   readonly onOpenDraft?: ((site: AppAddress) => void) | undefined;
@@ -1116,6 +1131,7 @@ export interface ChangeReviewViewProps {
   readonly onOlderVersions?: (() => void) | undefined;
   readonly onOpenRun?: (() => void) | undefined;
   readonly onOpenPage?: (() => void) | undefined;
+  readonly onAskForChanges?: (() => void) | undefined;
   /** Returns the refusal if the base repair cannot be handed to the Mate. */
   readonly onAskMate?:
     | ((
@@ -1158,7 +1174,6 @@ export function ChangeReviewView({
   const [checksShownFor, setChecksShownFor] = useState<string>();
   const versions = useReviewFold(props.openFold === "versions");
   const commits = useReviewFold();
-  const conversation = useReviewFold(props.openFold === "conversation");
   if (detail === undefined) {
     const title = props.reading === true ? "Reading change…" : "Change unavailable";
     return (
@@ -1198,8 +1213,10 @@ export function ChangeReviewView({
     );
   const notes = baseNoteLines(relations, titleOf, look.title);
   const runVersion = look.version;
-  const runOffer =
-    runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
+  const runOffer = reviewVersionRunOffer(
+    frame,
+    runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null),
+  );
   const parts = previewBuildParts(change.previewBuild);
   const githubCheck = reviewGithubCheck(change, look);
   const githubRecovery =
@@ -1225,7 +1242,7 @@ export function ChangeReviewView({
     writeRefused: refused !== undefined,
   });
   const { basePresses, draftSite, firstAccept, writes } = copy;
-  const openDraft = props.onOpenDraft;
+  const openDraft = reviewFrameParts(frame).openDraft ? props.onOpenDraft : undefined;
   const draftPress =
     draftSite === undefined || openDraft === undefined ? undefined : () => openDraft(draftSite);
   const openPreview = props.onOpenPreview;
@@ -1255,7 +1272,10 @@ export function ChangeReviewView({
     action.press === "not-now" ||
     action.press === "try-again";
   const hasFooterPresses =
-    writes.length > 0 || basePresses.length > 0 || githubRecovery !== undefined;
+    writes.length > 0 ||
+    basePresses.length > 0 ||
+    githubRecovery !== undefined ||
+    props.onAskForChanges !== undefined;
   const drop =
     offeredDrop === undefined
       ? undefined
@@ -1332,6 +1352,7 @@ export function ChangeReviewView({
       }
       onClose={props.onClose}
       onOpenPage={props.onOpenPage}
+      picture={props.picture}
       queue={props.queue}
       title={look.title}
       titleId={props.titleId}
@@ -1451,6 +1472,11 @@ export function ChangeReviewView({
                       }
                     >
                       Ask {mateName} to {githubRecovery.label}
+                    </Button>
+                  )}
+                  {props.onAskForChanges === undefined ? null : (
+                    <Button data-review-ask="" onClick={props.onAskForChanges} variant="secondary">
+                      Ask {mateName} to change it…
                     </Button>
                   )}
                   {basePresses
@@ -1591,17 +1617,12 @@ export function ChangeReviewView({
         cut={detail.review.commitsTruncated}
       />
       {props.comments === undefined ? null : (
-        <ReviewConversation
-          change={change}
-          commentable={props.commentable === true}
+        <ReviewComments
           comments={props.comments}
-          count={change.comments}
-          draftKey={JSON.stringify([change.appId, change.repo, change.number, selected])}
-          fold={props.conversationFold ?? conversation}
           frame={frame}
+          initiallyOpen={props.openFold === "comments"}
           now={now}
           reader={{
-            userId: props.viewerId,
             nameOf,
             mateNameOf:
               props.mateNameOf ?? ((id) => (id === change.mateProjectId ? mateName : undefined)),
@@ -1613,6 +1634,7 @@ export function ChangeReviewView({
           {props.versionsPager ?? (
             <>
               <VersionList
+                frame={frame}
                 now={now}
                 onSelect={props.onSelect}
                 previewVersions={props.previewVersions ?? []}
@@ -1694,6 +1716,7 @@ function ChangeRelations({
 }
 
 function VersionList({
+  frame,
   now,
   onSelect,
   previewVersions,
@@ -1701,6 +1724,7 @@ function VersionList({
   versions,
   versionRuns,
 }: {
+  readonly frame: ReviewFrame;
   readonly now: number;
   readonly onSelect: ChangeReviewViewProps["onSelect"];
   readonly previewVersions: ReadonlyArray<number>;
@@ -1713,7 +1737,7 @@ function VersionList({
   ) : (
     <ol>
       {versions.map((version) => {
-        const offer = versionRuns?.offer(version.number) ?? null;
+        const offer = reviewVersionRunOffer(frame, versionRuns?.offer(version.number) ?? null);
         return (
           <li className="flex flex-wrap items-center gap-1" key={version.number}>
             <Button

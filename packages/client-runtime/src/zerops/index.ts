@@ -385,7 +385,6 @@ export {
 export {
   changeAskLabel,
   changeHandedPrompt,
-  changeConversationCount,
   conversationRows,
   type ConversationReader,
   type ConversationRow,

@@ -531,7 +531,11 @@ function ProjectReviews() {
 }
 
 const host = document.getElementById("design");
-if (ONLY_STATE === "open-long-conversation") {
+if (
+  ONLY_STATE === "open-long-conversation" ||
+  ONLY_STATE === "P-panel" ||
+  ONLY_STATE === "P-comments"
+) {
   void import("./changeHarness");
 } else if (host) {
   createRoot(host).render(

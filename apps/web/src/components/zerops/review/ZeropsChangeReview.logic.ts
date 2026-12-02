@@ -452,9 +452,7 @@ export function changeSheetVerdict(
       });
     case "rule-stopped": {
       const explanation = "It did not pass on the Preview again.";
-      const next = look.row?.presses.includes("accept")
-        ? ` Tell ${mateName} what to change, or accept it yourself.`
-        : "";
+      const next = look.row?.presses.includes("accept") ? " You can still accept it yourself." : "";
       return sheet({
         title: "Automatic accept stopped",
         body: `${explanation}${next}`,

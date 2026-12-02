@@ -27,3 +27,6 @@ next: RV38
 - RV35 — A first-version review offers to open the running Preview that holds its work.
 - RV36 — Merge describes HQ T9 and T10 including the rollout only when a Stage follows main
 - RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it
+- RV+1 — The panel leaves its status and presses to Work while the dialog and page keep theirs.
+- RV+2 — A review with no comments has no comments section in any frame.
+- RV+3 — Comments starts folded and holds HQ messages from people, Mates and GitHub.

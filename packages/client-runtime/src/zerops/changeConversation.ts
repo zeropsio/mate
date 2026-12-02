@@ -1,9 +1,8 @@
 /** Names and comments in the discussion HQ admitted. */
 
-import type { HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
+import type { HqChangeComment } from "@t3tools/shared/hqChanges";
 
 export interface ConversationReader {
-  readonly userId: string | undefined;
   readonly nameOf: (userId: string) => string | undefined;
   readonly mateNameOf: (projectId: string) => string | undefined;
 }
@@ -14,14 +13,13 @@ export interface ConversationRow {
   readonly told?: { readonly mate: string };
 }
 
-/** The discussion HQ admitted, in its order, and the people the comment box names. */
+/** The discussion HQ admitted, in its order. */
 export function conversationRows(
   comments: ReadonlyArray<HqChangeComment>,
   reader: ConversationReader,
-  change: Pick<HqChange, "authorUserId" | "mateProjectId">,
 ) {
   const mateName = (id: string) => reader.mateNameOf(id) ?? "Mate";
-  const rows = comments.map((comment): ConversationRow => {
+  return comments.map((comment): ConversationRow => {
     const { authorUserId, authorMateProjectId, told } = comment;
     const by =
       authorUserId !== null
@@ -35,19 +33,6 @@ export function conversationRows(
       ...(told === undefined ? {} : { told: { mate: mateName(told.mateProjectId) } }),
     };
   });
-  const { authorUserId, mateProjectId } = change;
-  const mate = mateName(mateProjectId);
-  const to =
-    authorUserId == null || authorUserId === reader.userId
-      ? ([mate] as const)
-      : ([reader.nameOf(authorUserId) ?? "the author", mate] as const);
-  return { rows, field: { to } };
-}
-
-/** The count on the Conversation fold. */
-export function changeConversationCount(count: number): string {
-  if (count === 0) return "Nothing said yet";
-  return count === 1 ? "1 comment" : `${String(count)} comments`;
 }
 
 /**

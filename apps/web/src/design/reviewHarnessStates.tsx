@@ -57,6 +57,7 @@ import {
   type ChangeReviewViewProps,
 } from "~/components/zerops/review/ZeropsChangeReview";
 import { Button, InlineButton } from "~/components/ui/button";
+import { PictureFrame } from "~/components/ui/picture-frame";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPanel.logic";
 import { RunVersionDialog } from "~/components/zerops/RunVersionDialog";
@@ -90,6 +91,7 @@ import {
   HARNESS_HQ,
   HARNESS_PICTURES,
   HARNESS_PICTURE_REGISTRY,
+  REVIEW_PANEL_PICTURE,
   harnessDescription,
 } from "./reviewHarnessPictures";
 import { runVersionFixtures } from "./run-version.fixtures";
@@ -544,7 +546,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-versions-owner", label: "Versions, Mate's owner", answer: B.mergeableAuthor },
   { id: "B-version-running", label: "Running version", answer: B.mergeableAuthor },
   { id: "B-version-running-reader", label: "Running version, reader", answer: B.mergeableReader },
-  { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
+  { id: "B-conversation", label: "Comments", answer: B.mergeableReader },
 ];
 
 const KIT_TIMES = [
@@ -928,7 +930,6 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       <Stage label={`${id} · ${state.label}`}>
         <ChangeReviewView
           key={value.change.number}
-          commentable
           comments={comments({ kind: "read", comments: kitComments })}
           commits={{ kind: "read", value: commits(3) }}
           confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
@@ -974,9 +975,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           onOpenPreview={noop}
           onReadAgain={noop}
           onSelect={noop}
-          openFold={
-            versionsOpen ? "versions" : id === "B-conversation" ? "conversation" : undefined
-          }
+          openFold={versionsOpen ? "versions" : id === "B-conversation" ? "comments" : undefined}
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
           previewVersions={preview.map(({ version }) => version)}
           previews={previews}
@@ -1062,14 +1061,7 @@ const LONG_TALK: ReadonlyArray<HqChangeComment> = Array.from({ length: 7 }, (_, 
 );
 
 function comments(state: ChangeDiscussion["state"]): ChangeDiscussion {
-  return {
-    state,
-    say: async () => null,
-    saying: false,
-    pending: null,
-    landed: null,
-    retry: noop,
-  };
+  return { state, retry: noop };
 }
 
 /** The organization's members by their Zerops user id. */
@@ -1195,11 +1187,13 @@ function Change({
   conversation = TALKING,
   commentCount = CHANGE.comments,
   frame,
+  picture,
   boardTask,
   onClose = noop,
   back,
   titleId,
-  commentable = true,
+  commentsOpen = true,
+  onAskForChanges,
 }: {
   readonly over?: Partial<FlowPullRequest>;
   readonly described?: boolean;
@@ -1208,11 +1202,13 @@ function Change({
   readonly conversation?: ChangeDiscussion;
   readonly commentCount?: number;
   readonly frame?: ChangeReviewViewProps["frame"];
+  readonly picture?: ChangeReviewViewProps["picture"];
   readonly boardTask?: HqChange["task"];
   readonly onClose?: () => void;
   readonly back?: ChangeReviewViewProps["back"];
   readonly titleId?: string | undefined;
-  readonly commentable?: boolean;
+  readonly commentsOpen?: boolean;
+  readonly onAskForChanges?: ChangeReviewViewProps["onAskForChanges"];
 }) {
   const item = pull(described ? { description: WORDS, ...over } : over);
   const current = readout.kind === "read" ? readout.value : undefined;
@@ -1257,7 +1253,6 @@ function Change({
   return (
     <ChangeReviewView
       back={back}
-      commentable={commentable}
       comments={conversation}
       commits={current === undefined ? READING : { kind: "read", value: current.commits }}
       detail={record}
@@ -1268,12 +1263,14 @@ function Change({
       mateName={NOVA.name}
       nameOf={(id) => MEMBERS.get(id)}
       now={NOW}
+      onAskForChanges={onAskForChanges}
       onClose={onClose}
       onReadAgain={readout.kind === "failed" ? noop : undefined}
       onOpenPage={frame === "page" ? undefined : noop}
       onOpenRun={item.description === undefined ? undefined : noop}
       openFiles={open}
-      openFold="conversation"
+      openFold={commentsOpen ? "comments" : undefined}
+      picture={picture}
       pictures={HARNESS_PICTURES}
       reading={readout.kind === "reading"}
       taskHref={
@@ -1283,6 +1280,31 @@ function Change({
       trail={frame === "page" ? HARNESS_TRAIL : undefined}
       viewerId="u-ada"
     />
+  );
+}
+
+export function ReviewPanelExample() {
+  return (
+    <div className="flex min-h-dvh justify-end bg-background">
+      <aside
+        className="w-full max-w-[435px] border-s border-rule bg-card p-4 text-foreground"
+        data-kit-state="P-panel"
+      >
+        <Change
+          conversation={comments({ kind: "read", comments: [] })}
+          frame="panel"
+          picture={
+            <PictureFrame className="my-2">
+              <img
+                alt="Status page preview"
+                className="block h-auto w-full"
+                src={REVIEW_PANEL_PICTURE}
+              />
+            </PictureFrame>
+          }
+        />
+      </aside>
+    </div>
   );
 }
 
@@ -2722,7 +2744,7 @@ export const REVIEW_STATES: ReadonlyArray<{
   },
   {
     id: "long-conversation",
-    label: "A long conversation, its newest three shown",
+    label: "A long discussion, its newest three comments shown",
     node: <Change conversation={comments({ kind: "read", comments: LONG_TALK })} />,
   },
   {
@@ -2755,8 +2777,8 @@ export const REVIEW_STATES: ReadonlyArray<{
   },
   {
     id: "comment-read-only",
-    label: "Conversation, read only",
-    node: <Change commentable={false} />,
+    label: "Comments, folded",
+    node: <Change commentsOpen={false} />,
   },
   ...RELEASE_SHEETS.map((sheet) => ({
     id: sheet.id,
@@ -2854,6 +2876,7 @@ export function ReviewDialogTry({
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(openAtStart);
   const longConversation = state === "long-conversation";
+  const foldedComments = state === "P-comments";
   const stood = REVIEW_STATES.find((entry) => entry.id === state)?.node;
   const discussion = longConversation ? LONG_TALK : TALK;
   const [read, setRead] = useState(false);
@@ -2891,14 +2914,19 @@ export function ReviewDialogTry({
         ) : (
           <Change
             commentCount={discussion.length}
+            commentsOpen={!foldedComments}
             conversation={comments(
               read ? { kind: "read", comments: discussion } : { kind: "reading" },
             )}
+            onAskForChanges={foldedComments ? noop : undefined}
             onClose={() => setOpen(false)}
             over={{
-              description: longConversation ? WORDS : harnessDescription({ after: TRY_READ_MS }),
+              description:
+                longConversation || foldedComments
+                  ? WORDS
+                  : harnessDescription({ after: TRY_READ_MS }),
             }}
-            readout={read || longConversation ? READ : READING}
+            readout={read || longConversation || foldedComments ? READ : READING}
             titleId="review-try-title"
           />
         )}

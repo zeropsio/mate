@@ -15,16 +15,32 @@ import {
   type ProductionRun,
   type ReviewPrimary,
   type ReleaseReplaces,
+  type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
 
 export type ReviewKind = "change" | "release" | "rollback" | "crew-task";
 
 /**
- * Where a review stands: a dialog over the conversation, a quick look with its way to the page;
- * or the page itself, at its own address. The same sections in both, in the same words.
+ * The same review sections in a dialog, on their own page, or inside the Work panel.
  */
-export type ReviewFrame = "dialog" | "page";
+export type ReviewFrame = "dialog" | "page" | "panel";
+
+/** The panel supplies its own status and actions around the review. */
+export function reviewFrameParts(frame: ReviewFrame) {
+  const standalone = frame !== "panel";
+  return {
+    kicker: frame === "dialog",
+    statusLine: standalone,
+    foot: standalone,
+    openDraft: standalone,
+    runVersion: standalone,
+  };
+}
+
+export function reviewVersionRunOffer(frame: ReviewFrame, offer: RunVersionOffer | null) {
+  return offer?.kind === "start" && !reviewFrameParts(frame).runVersion ? null : offer;
+}
 
 /** The kind line over the title (500 13 muted), after its icon. */
 export function reviewKindLine(kind: ReviewKind, pullKind?: "code" | "recipe"): string {
@@ -65,7 +81,7 @@ export function reviewOrigin(
 /**
  * ⌘↵ (Ctrl+↵ off a Mac) presses the primary — only while it is safe to, and once: a key held
  * down repeats, and Merge would walk on into the release review it hands over to. Typed in a
- * field — the comment box — it is the field's, never the change's.
+ * field, it is the field's.
  */
 export function pressesPrimary(
   event: {

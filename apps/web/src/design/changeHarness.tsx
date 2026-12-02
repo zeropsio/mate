@@ -38,6 +38,7 @@ import {
   ReleaseDialogTry,
   ReviewDialogTry,
   ReviewPageStage,
+  ReviewPanelExample,
   ReviewStage,
 } from "./reviewHarnessStates";
 import { NOW } from "./time.fixtures";
@@ -70,6 +71,8 @@ const SHEET = SEARCH.get("sheet");
 const SHEET_OPEN = SHEET !== null;
 
 function Harness() {
+  if (STATE === "P-panel") return <ReviewPanelExample />;
+  if (STATE === "P-comments") return <ReviewDialogTry openAtStart state={STATE} />;
   if (STATE === "open-long-conversation") {
     return <ReviewDialogTry openAtStart state="long-conversation" />;
   }

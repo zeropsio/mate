@@ -285,9 +285,6 @@ next: ZV502
 - ZV349 — A comment names the Mate HQ told, even if the change moves to a different Mate; breaks: the fold credits the wrong handoff.
 - ZV350 — A colleague's comment without a handoff has no told Mate; breaks: the fold claims delivery before HQ hands over the words.
 - ZV351 — A Mate reply is credited to that Mate without a handoff; breaks: the Mate's own speech is presented as a message sent to it.
-- ZV352 — A colleague's comment field names the author and the Mate; breaks: the comment leaves the colleague unaware that the author reads it.
-- ZV353 — The author addresses their Mate; breaks: the comment field says the author is writing to themselves.
-- ZV354 — An automated Mate's comment field names that Mate alone; breaks: the field adds a person to a change with no human author.
 - ZV355 — Authors and colleagues read the same HQ conversation in order, including the Mate's reply; breaks: a colleague cannot read the response to their comment.
 - ZV356 — The comment notice appears once HQ tells the Mate; breaks: a teammate misses the handoff or sees it before it happens.
 - ZV357 — Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.

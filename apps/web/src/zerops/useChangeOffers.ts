@@ -18,7 +18,6 @@ export function changeOffers(can: HqOffers | undefined) {
   const read = hqOffer(can, "read_change");
   return {
     read: read.kind === "allowed",
-    comment: hqOffer(can, "comment_change").kind === "allowed",
     merge: hqOffer(can, "merge_change").kind === "allowed",
     why: { read: read.kind === "refused" ? hqOfferWords(read) : undefined },
   };
