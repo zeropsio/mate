@@ -4,6 +4,7 @@ import {
   ServerSettingsError,
 } from "@t3tools/contracts";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
+import { nextReadState, type ReadState } from "@t3tools/shared/readState";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -21,7 +22,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "./providerUsageLimits.ts";
-import type { ProviderProbeState, ServerProviderShape } from "./Services/ServerProvider.ts";
+import type { ServerProviderShape } from "./Services/ServerProvider.ts";
 
 interface ProviderSnapshotState {
   readonly snapshot: ServerProvider;
@@ -75,11 +76,12 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     snapshot: initialSnapshot,
     enrichmentGeneration: 0,
   });
-  const probe = yield* SubscriptionRef.make<ProviderProbeState>("pending");
+  const probe = yield* SubscriptionRef.make<ReadState>("pending");
   const finishProbe = (event: "answered" | "failed") =>
-    SubscriptionRef.updateSome(probe, (state) =>
-      state === "answered" || state === event ? Option.none() : Option.some(event),
-    );
+    SubscriptionRef.updateSome(probe, (state) => {
+      const next = nextReadState(state, event);
+      return state === next ? Option.none() : Option.some(next);
+    });
   const settingsRef = yield* Ref.make(initialSettings);
   const enrichmentFiberRef = yield* Ref.make<Fiber.Fiber<void, unknown> | null>(null);
   const scope = yield* Effect.scope;

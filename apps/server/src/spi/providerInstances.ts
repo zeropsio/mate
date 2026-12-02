@@ -16,6 +16,7 @@ import {
   type ServerProviderAuthStatus,
   type ZeropsAgentId,
 } from "@t3tools/contracts";
+import type { ReadState } from "@t3tools/shared/readState";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -23,7 +24,6 @@ import * as Stream from "effect/Stream";
 
 import { ProviderInstanceRegistry } from "../provider/Services/ProviderInstanceRegistry.ts";
 import { ProviderRegistry } from "../provider/Services/ProviderRegistry.ts";
-import type { ProviderProbeState } from "../provider/Services/ServerProvider.ts";
 import type { ThreadProfileSupport } from "./threadToolPolicy.ts";
 
 /**
@@ -57,7 +57,7 @@ export interface ProviderInstanceAgent {
 
 export interface ProviderProbeSnapshot {
   readonly provider: ServerProvider;
-  readonly probe: ProviderProbeState;
+  readonly probe: ReadState;
 }
 
 export class ProviderInstances extends Context.Service<

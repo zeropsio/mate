@@ -62,8 +62,13 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *
  * @module ZeropsHqLink
  */
-import { mateRunsWithoutSignIn } from "@t3tools/shared/openCodeKeyProviders";
-import { ProviderInstances } from "../spi/providerInstances.ts";
+import {
+  loginSeat,
+  signInIdentity,
+  standInSeat,
+  tokenSeat,
+} from "@t3tools/shared/mateSignInAnswer";
+import { ProviderInstances, type ProviderProbeSnapshot } from "../spi/providerInstances.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import * as NodeDns from "node:dns";
 import * as NodeNet from "node:net";
@@ -77,7 +82,6 @@ import type {
   MateHqKey,
   ModelSelection,
   OrchestrationThreadShell,
-  ServerProvider,
 } from "@t3tools/contracts";
 import {
   InventoryUp,
@@ -1231,7 +1235,7 @@ interface OverviewSources {
   readonly environmentId: OverviewIdentity["environmentId"];
   readonly serverVersion: string;
   readonly providers?: {
-    readonly latest: Effect.Effect<ReadonlyArray<ServerProvider>>;
+    readonly probes: Effect.Effect<ReadonlyArray<ProviderProbeSnapshot>>;
     /** The Mate's default model, whose choice of OpenCode's free models signs it in. */
     readonly defaultModel: Effect.Effect<ModelSelection | null>;
     /** The providers' changes and the settings'. */
@@ -1304,6 +1308,18 @@ const mateOverviewFeed = (
         sources.agentLogin.latest,
       ]);
       const status = sources.zcpStatus === undefined ? undefined : yield* sources.zcpStatus.read;
+      let runsWithoutSignIn: boolean | undefined;
+      if (sources.providers !== undefined) {
+        const defaultModel = yield* sources.providers.defaultModel;
+        const probes = yield* sources.providers.probes;
+        ({ runsWithoutSignIn } = signInIdentity({
+          logins: [...snapshot.agents.map(loginSeat), ...extras.map(loginSeat)],
+          alternatives: [
+            ...snapshot.agents.map(tokenSeat),
+            ...probes.map(({ provider, probe }) => standInSeat(provider, probe, defaultModel)),
+          ],
+        }));
+      }
       return mateOverviewOf({
         identity: {
           environmentId: sources.environmentId,
@@ -1314,15 +1330,7 @@ const mateOverviewFeed = (
           ...(sources.command === undefined ? {} : { command: sources.command }),
           ...(sources.messages === undefined ? {} : { messages: sources.messages }),
           ...(sources.board === undefined ? {} : { board: sources.board }),
-          ...(sources.providers === undefined
-            ? {}
-            : {
-                runsWithoutSignIn: mateRunsWithoutSignIn(
-                  yield* sources.providers.latest,
-                  snapshot.agents,
-                  yield* sources.providers.defaultModel,
-                ),
-              }),
+          ...(runsWithoutSignIn === undefined ? {} : { runsWithoutSignIn }),
         },
         threads: yield* sources.threads,
         auth: combineAgentAuth(snapshot, extras, logins),
@@ -1404,13 +1412,16 @@ export const layer = (crew: OverviewSources["crew"]) =>
       const statusFile = zerops.statusFile;
       const feed = yield* mateOverviewFeed({
         providers: {
-          latest: providers.providers,
+          probes: providers.probes,
           // Unread, nothing was chosen: the Mate is told to wait for its person's sign-in.
           defaultModel: settings.getSettings.pipe(
             Effect.map((current) => current.defaultModelSelection),
             Effect.catch(() => Effect.succeed(null)),
           ),
-          changes: Stream.merge(providers.changes, settings.streamChanges),
+          changes: Stream.mergeAll<unknown, never, never>(
+            [providers.changes, providers.probeChanges, settings.streamChanges],
+            { concurrency: "unbounded" },
+          ),
         },
         environmentId: descriptor.environmentId,
         serverVersion: descriptor.serverVersion,

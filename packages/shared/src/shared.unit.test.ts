@@ -24,8 +24,16 @@ import { HqPersonFacts } from "./hqStream.ts";
 import { HqPreview, leaseMayBeOf } from "./hqChanges.ts";
 import { HqAppDetailFields } from "./hqStream.ts";
 import { KeyLinkDown, readLinkUp } from "./mateLink.ts";
+import {
+  loginSeat,
+  signInIdentity,
+  standInSeat,
+  tokenSeat,
+  type SignInSeat,
+} from "./mateSignInAnswer.ts";
 import { standsInForSignIn } from "./openCodeKeyProviders.ts";
 import { conversationOfBranch, type ZeropsConversationCandidate } from "./primaryConversation.ts";
+import { nextReadState } from "./readState.ts";
 import { THEME_COLOR_ROLES, ZEROPS_THEME, type ThemeColorRole } from "./themePalettes.ts";
 import { contrastRatio, parseThemeColor } from "./themePreview.ts";
 import { kindForAwarenessPhase, resolveThreadStatus, toneIdForKind } from "./threadStatus.ts";
@@ -555,6 +563,135 @@ it("SH11: OpenCode stands in for a person's sign-in only on a model key they set
     standsInForSignIn(free, chosen),
     standsInForSignIn(keyed, null),
   ]).toEqual([false, false, true, true]);
+});
+
+// witness: packages/shared/src/mateSignInAnswer.ts | alternativePending || logins.includes("pending") → alternativePending && logins.includes("pending")
+it("SH+1: A Mate reports sign-in needed when every seat says no, not needed once any seat says yes, and no answer while it has a pending seat and none says yes; breaks: a restart reports a sign-out before a read finishes", () => {
+  const needed = { signIn: "needed", runsWithoutSignIn: false } as const;
+  const signedIn = { signIn: "not-needed", runsWithoutSignIn: false } as const;
+  const alternative = { signIn: "not-needed", runsWithoutSignIn: true } as const;
+  const cases: ReadonlyArray<
+    [
+      scenario: string,
+      logins: ReadonlyArray<SignInSeat>,
+      alternatives: ReadonlyArray<SignInSeat>,
+      answer: ReturnType<typeof signInIdentity>,
+    ]
+  > = [
+    ["default login answered authorized", ["yes"], ["no"], signedIn],
+    ["answered OpenCode probe with no stand-in", ["no"], ["no"], needed],
+    ["extra login still registering", ["no", "pending"], ["no"], {}],
+    ["OpenCode with a key before its probe answers", ["no"], ["pending"], {}],
+    ["OpenCode probe failed", ["no"], ["no"], needed],
+    ["free models discovered without a selection", ["no"], ["no"], needed],
+    ["extra login list unreadable with an authorized default", ["yes"], ["no"], signedIn],
+    ["extra login list unreadable with defaults signed out", ["no"], ["no"], needed],
+    ["settings unreadable with OpenCode ready on a key", ["no"], ["yes"], alternative],
+    ["settings unreadable with free models only", ["no"], ["no"], needed],
+    ["project token check pending", ["no"], ["pending"], {}],
+    ["project token checked authenticated", ["no"], ["yes"], alternative],
+    ["default with flag and credential but no check answer yet", ["pending"], ["no"], {}],
+    ["default with flag and an inconclusive check", ["yes"], ["no"], signedIn],
+    ["only extra login checked inconclusive", ["no"], [], needed],
+    [
+      "authorized default and OpenCode probe pending",
+      ["yes"],
+      ["pending"],
+      { signIn: "not-needed" },
+    ],
+  ];
+  for (const [scenario, logins, alternatives, answer] of cases) {
+    expect(signInIdentity({ logins, alternatives }), scenario).toStrictEqual(answer);
+  }
+});
+
+// witness: packages/shared/src/mateSignInAnswer.ts | row.verification?.status === "checking" && row.providerAuth === "unknown" → false
+it("SH+2: A login check with no earlier answer leaves its seat pending, an inconclusive check follows the login flag when there is one, and a stand-in counts once its probe answers; breaks: an expired login reads signed in at each restart", () => {
+  const oauth = { state: "authorized", credPresent: true, providerAuth: "unknown" } as const;
+  // Claude's `loggedIn` true and false answers in agentSignIn's ZS1 reach this seam as providerAuth.
+  const loggedIn = { ...oauth, providerAuth: "authenticated" } as const;
+  const loggedOut = { ...oauth, providerAuth: "unauthenticated" } as const;
+  const checking = { status: "checking" } as const;
+  const unknown = { status: "unknown" } as const;
+  const refused = { status: "unauthenticated" } as const;
+  const authenticated = { status: "authenticated" } as const;
+  const projectToken = { state: "authorized-token" } as const;
+  const extra = { kind: "subscription", state: "registering" } as const;
+  const apiKey = { kind: "apiKey" } as const;
+  const loginCases = [
+    [{ ...loggedIn, verification: authenticated }, "yes"],
+    [{ ...loggedOut, verification: refused }, "no"],
+    [{ ...oauth, verification: checking }, "pending"],
+    [{ ...loggedIn, verification: checking }, "yes"],
+    [{ ...oauth, verification: unknown }, "yes"],
+    [{ ...oauth, state: "not-authorized", verification: unknown }, "no"],
+    [{ ...oauth, state: "reconnect", credPresent: false, verification: checking }, "no"],
+    [{ ...loggedIn, ...projectToken, verification: authenticated }, "no"],
+    [{ ...extra, verification: checking }, "pending"],
+    [{ ...extra, verification: unknown }, "no"],
+    [{ ...extra, state: "authorized", verification: authenticated }, "yes"],
+    [{ ...extra, state: "needs-reauth", verification: refused }, "no"],
+    [{ ...extra, state: "not-authorized", verification: unknown }, "no"],
+    [{ ...apiKey, state: "authorized", verification: checking }, "yes"],
+    [{ ...apiKey, state: "not-authorized", verification: unknown }, "no"],
+  ] as const;
+  for (const [row, seat] of loginCases) expect(loginSeat(row), JSON.stringify(row)).toBe(seat);
+  const tokenCases = [
+    [{ ...projectToken, verification: checking }, "pending"],
+    [{ ...projectToken, verification: authenticated }, "yes"],
+    [{ ...projectToken, verification: refused }, "no"],
+    [{ ...projectToken, verification: unknown }, "no"],
+    [{ ...projectToken }, "no"],
+    [{ state: "authorized", verification: authenticated }, "no"],
+  ] as const;
+  for (const [row, seat] of tokenCases) expect(tokenSeat(row), JSON.stringify(row)).toBe(seat);
+
+  const initial = {
+    instanceId: ProviderInstanceId.make("opencode"),
+    driver: ProviderDriverKind.make("opencode"),
+    enabled: true,
+    installed: false,
+    status: "warning",
+    auth: { status: "unknown" },
+    models: [],
+  } as const;
+  const ready = {
+    ...initial,
+    installed: true,
+    status: "ready",
+    auth: { status: "authenticated" },
+  } as const;
+  const free = { ...ready, models: [{ slug: "opencode/big-pickle" }] };
+  const keyed = { ...ready, models: [{ slug: "nebius/some-model" }] };
+  const chosen = { instanceId: initial.instanceId };
+  const standInCases = [
+    [initial, "pending", null, "pending"],
+    [keyed, "pending", null, "pending"],
+    [keyed, "failed", null, "no"],
+    [initial, "answered", null, "no"],
+    [keyed, "answered", null, "yes"],
+    [free, "answered", null, "no"],
+    [free, "answered", chosen, "yes"],
+    [{ ...initial, driver: ProviderDriverKind.make("claudeAgent") }, "pending", null, "no"],
+  ] as const;
+  for (const [provider, probe, model, seat] of standInCases) {
+    expect(standInSeat(provider, probe, model), JSON.stringify({ provider, probe, model })).toBe(
+      seat,
+    );
+  }
+});
+
+// witness: packages/shared/src/readState.ts | return state === "answered" ? state : event; → return event;
+it("SH+3: A failed probe ends its wait, a late answer replaces failure, and a failed refresh keeps a known answer; breaks: a Mate whose provider never answers waits for good", () => {
+  const cases = [
+    ["pending", "answered", "answered"],
+    ["pending", "failed", "failed"],
+    ["failed", "answered", "answered"],
+    ["failed", "failed", "failed"],
+    ["answered", "answered", "answered"],
+    ["answered", "failed", "answered"],
+  ] as const;
+  for (const [state, event, next] of cases) expect(nextReadState(state, event)).toBe(next);
 });
 
 // witness: packages/shared/src/crewHome.ts | unplaced(member) ? { ...member, ...only } : member → member

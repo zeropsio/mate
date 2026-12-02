@@ -21,7 +21,6 @@ import {
   type ProviderInstanceEnvironmentVariable,
   type ServerSettings,
   type ServerSettingsPatch,
-  type ZeropsAgentAuth,
 } from "@t3tools/contracts";
 
 import {
@@ -240,23 +239,6 @@ export function standsInForSignIn(
       openCodeChosen([provider], defaultModel))
   );
 }
-
-/**
- * Whether a Mate waits on nobody's sign-in (the overview's `runsWithoutSignIn`): an instance
- * stands in for it (`standsInForSignIn`), or an agent's row runs on an environment token its
- * container verified — the token flag set and the agent's own check signed in. Nobody signed that
- * token in, so it seats the Mate's maker like the first. A token the check has not confirmed, or
- * refused, does not count; an interactive sign-in keeps its signer (D6).
- */
-export const mateRunsWithoutSignIn = (
-  providers: ReadonlyArray<OpenCodeProviderFields>,
-  agents: ReadonlyArray<Pick<ZeropsAgentAuth, "state" | "providerAuth">>,
-  defaultModel: Pick<ModelSelection, "instanceId"> | null | undefined,
-): boolean =>
-  providers.some((provider) => standsInForSignIn(provider, defaultModel)) ||
-  agents.some(
-    (agent) => agent.state === "authorized-token" && agent.providerAuth === "authenticated",
-  );
 
 /** An OpenCode model slug (`provider/model`) of the provider's: its default for automated Mates. */
 export const automatedOpenCodeModel = (

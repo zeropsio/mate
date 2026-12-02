@@ -1,9 +1,8 @@
 import type { ProviderUsageLimitsUpdate, ServerProvider } from "@t3tools/contracts";
+import type { ReadState } from "@t3tools/shared/readState";
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
 import type { ProviderMaintenanceCapabilities } from "../providerMaintenance.ts";
-
-export type ProviderProbeState = "pending" | "answered" | "failed";
 
 export interface ServerProviderShape {
   /**
@@ -16,8 +15,8 @@ export interface ServerProviderShape {
   }) => Effect.Effect<ProviderMaintenanceCapabilities>;
   readonly getSnapshot: Effect.Effect<ServerProvider>;
   /** The initial read's outcome, held across refreshes. An answer follows its snapshot write. */
-  readonly probe: Effect.Effect<ProviderProbeState>;
-  readonly probeChanges: Stream.Stream<ProviderProbeState>;
+  readonly probe: Effect.Effect<ReadState>;
+  readonly probeChanges: Stream.Stream<ReadState>;
   readonly refresh: Effect.Effect<ServerProvider>;
   readonly streamChanges: Stream.Stream<ServerProvider>;
   /**

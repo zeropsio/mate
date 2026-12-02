@@ -115,6 +115,14 @@
       "types": "./src/mateLink.ts",
       "import": "./src/mateLink.ts"
     },
+    "./mateSignInAnswer": {
+      "types": "./src/mateSignInAnswer.ts",
+      "import": "./src/mateSignInAnswer.ts"
+    },
+    "./readState": {
+      "types": "./src/readState.ts",
+      "import": "./src/readState.ts"
+    },
     "./hqGithub": {
       "types": "./src/hqGithub.ts",
       "import": "./src/hqGithub.ts"
