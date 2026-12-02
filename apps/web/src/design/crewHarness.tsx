@@ -49,6 +49,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import {
   EnvironmentId,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
   TurnId,
@@ -59,6 +60,7 @@ import {
   type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewTask,
+  type ServerProvider,
   type Crewmate,
   type ThreadLiveStep,
 } from "@t3tools/contracts";
@@ -106,6 +108,30 @@ const SEVERAL = params.get("places") === "2";
 const STATE = params.get("state") ?? "idle";
 /** What the crew's logins cost: a plan by default, as most crews are. */
 const METER = (params.get("meter") ?? "plan") as CrewMeter;
+/**
+ * The crew's one login as its Mate reports it — on Claude's plan, or on an API key — for the views
+ * that read it (the setup's limits); `undefined` while the meter is not known.
+ */
+const LOGINS: ReadonlyArray<ServerProvider> | undefined =
+  METER === "plan" || METER === "metered"
+    ? [
+        {
+          instanceId: ProviderInstanceId.make("claudeAgent"),
+          driver: ProviderDriverKind.make("claudeAgent"),
+          displayName: "Claude",
+          enabled: true,
+          installed: true,
+          version: null,
+          status: "ready",
+          auth: { status: "authenticated", type: METER === "plan" ? "max" : "apiKey" },
+          checkedAt: "2026-12-01T08:00:00.000Z",
+          threadProfile: { tools: true, reportsSpend: true },
+          models: [],
+          slashCommands: [],
+          skills: [],
+        },
+      ]
+    : undefined;
 /** The panel's width: its default 540, or `&panel=`. */
 const PANEL = Number(params.get("panel") ?? 540);
 /** Whose chat the conversation column shows: Fen's own, or a crewmate's by its handle. */
@@ -1110,6 +1136,7 @@ function Tab() {
             onAskPorts={noop}
             proposeWith={PROPOSE_WITH}
             proposed={proposed}
+            providers={LOGINS}
             onClose={noop}
             onEditCrewmate={noop}
           />
