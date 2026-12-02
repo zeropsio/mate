@@ -106,9 +106,10 @@ load it shows no project rows and says so.
   window read that list through `useApplicationAddresses`, which also supplies the conversation's
   browser panel. Drafts and crew copies enter the list only when they serve an open HQ Draft.
   A run of an accepted version stays in the list while it serves. The Draft group comes first,
-  then Preview, Stage and Production, with the reader's Mates first in each place. Unattached
-  inventory belongs to the pill's Not a draft yet list. A crew action can open its serving copy
-  directly. The Sites globe uses the offered Production address from facts the menu
+  then Preview, Stage and Production, with the reader's Mates first in each place. The pill
+  reads work reports from HQ navigation, which carries the lines visible to each reader.
+  Unattached inventory belongs to the pill's Not a draft yet list. A crew action can open its
+  serving copy directly. The Sites globe uses the offered Production address from facts the menu
   already holds. Review selects the addresses for the work or accepted version it shows.
 - The public access projection admits custom routes when their domain faces are live. An active
   certificate still needs a passing DNS check. Both the address sheet and public access read the

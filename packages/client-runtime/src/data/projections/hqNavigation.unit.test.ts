@@ -179,8 +179,8 @@ const read = apply(demanded, [
 
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
 
-// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | value.person?.mine === true → value.person?.mine !== false
-it("PJ185: A work report shows unattached inventory only to the Mate's owner. Work attached to a Draft stays visible to its readers; breaks: a merger or reader sees a private workspace address", () => {
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | return [[id, { work, linked }]]; → return [[id, { work: value.person?.mine === true ? work : { ...work, lines: work.lines.filter((line) => line.change !== undefined) }, linked }]];
+it("PJ188: HQ's work report keeps all its lines and their times when the separate person facts are absent; breaks: the Mate's owner loses the entry for their unattached work", () => {
   const at = "2026-10-06T00:00:00.000Z";
   const workspace = {
     repo: "app",
@@ -191,65 +191,44 @@ it("PJ185: A work report shows unattached inventory only to the Mate's owner. Wo
     unsaved: 3,
     unpushed: 0,
     address: "https://workspace.example.test",
-    at,
+    at: "2026-10-05T23:59:00.000Z",
   };
   const attached = {
     ...workspace,
     branch: "draft",
     change: 7,
     address: "https://draft.example.test",
+    at,
   };
-  const after = (mine: boolean | undefined, may: ReadonlyArray<"merge">) => {
-    const app = rows.filter((row) => row.family === "hqApp").find((row) => row.id === "shop")!;
-    const placement = rows
-      .filter((row) => row.family === "placement")
-      .find((row) => row.id === "ada")!;
-    return apply(read, [
-      {
-        kind: "delivery",
-        via: "hq-stream",
-        scopes: generations,
-        reset: false,
-        removals: [],
-        rows: [
-          {
-            ...app,
-            revision: { ...revision, revision: 2 },
-            value: {
-              ...app.value,
-              changes: [{ ...CHANGE, may }],
-            },
+  const work = { at, lines: [workspace, attached] };
+  const state = apply(read, [
+    {
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: generations,
+      reset: false,
+      removals: [],
+      rows: [
+        {
+          family: "placement",
+          id: "ada",
+          revision: { ...revision, revision: 2 },
+          value: {
+            projectId: "ada",
+            appId: "shop",
+            name: "Ada",
+            kind: "mate",
+            signedInNow: {},
+            everSignedIn: {},
+            mate: { ...mate, work },
           },
-          {
-            ...placement,
-            revision: { ...revision, revision: 2 },
-            value: {
-              projectId: "ada",
-              appId: "shop",
-              name: "Ada",
-              kind: "mate",
-              signedInNow: {},
-              everSignedIn: {},
-              ...(mine === undefined ? {} : { person: { ...person, mine } }),
-              mate: { ...mate, work: { at, lines: [workspace, attached] } },
-            },
-          },
-        ],
-      },
-    ]);
-  };
-  for (const [mine, may] of [
-    [undefined, []],
-    [false, ["merge"]],
-    [false, []],
-    [true, []],
-  ] as const) {
-    const projected = hqAppMateWork.derive(readsOfState(after(mine, may)), {
-      orgId: ORG,
-      appId: "shop",
-    });
-    expect(projected.ada?.work.lines).toEqual(mine === true ? [workspace, attached] : [attached]);
-  }
+        },
+      ],
+    },
+  ]);
+  expect(
+    hqAppMateWork.derive(readsOfState(state), { orgId: ORG, appId: "shop" }).ada?.work,
+  ).toEqual(work);
 });
 
 /** The shop limiting who merges to `people`, read by a Basic user whose Zerops user id is `user`. */

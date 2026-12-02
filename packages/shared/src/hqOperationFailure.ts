@@ -26,6 +26,12 @@ export const HqOperationFailure = Schema.Struct({
   at: Schema.String,
   origin: Schema.String,
   zerops: Schema.optionalKey(HqZeropsAnswer),
+  zeropsObservation: Schema.optionalKey(
+    Schema.Struct({
+      kind: Schema.Literals(["unavailable", "unexpected_answer"]),
+      status: Schema.optionalKey(Schema.Int),
+    }),
+  ),
   tokenId: Schema.optionalKey(Schema.String),
   tokenIds: Schema.optionalKey(Schema.Array(Schema.String)),
 });

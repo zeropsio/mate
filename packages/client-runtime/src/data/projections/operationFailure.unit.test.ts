@@ -367,6 +367,27 @@ it("PJ152: A birth whose Zerops retries are spent decodes with its failure at st
   expect(Option.getOrNull(row)?.failure?.step).toBe("zerops");
 });
 
+// witness: packages/shared/src/hqOperationFailure.ts | zeropsObservation: Schema.optionalKey( → observation: Schema.optionalKey(
+it("PJ189: A birth's create failure keeps HQ's optional Zerops observation and its status when supplied; breaks: the web loses the evidence distinguishing no answer from an unexpected reply", () => {
+  const stopped = failure("hq", "project_create_failed");
+  const decode = Schema.decodeUnknownSync(HqBirthOperation);
+  for (const input of [
+    { ...stopped, zeropsObservation: { kind: "unavailable" } },
+    { ...stopped, zeropsObservation: { kind: "unavailable", status: 503 } },
+    { ...stopped, zeropsObservation: { kind: "unexpected_answer", status: 200 } },
+    stopped,
+  ]) {
+    const operation = decode({
+      kind: "birth",
+      phase: "project_requested",
+      at,
+      acceptedAt: at,
+      failure: input,
+    });
+    expect(operation.failure).toEqual(input);
+  }
+});
+
 // witness: packages/shared/src/hqAccessOperation.ts | "invite", "zerops"]), → "invite", "zerops_"]),
 it("PJ153: An access change whose Zerops retries are spent decodes with its failure at step `zerops`; breaks: the web refuses the row and draws the change as running with no Try again or End while it holds the person", () => {
   const spent = { ...failure("hq", "zerops_not_answering"), step: "zerops" };

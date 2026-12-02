@@ -1,8 +1,7 @@
-next: PJ188
+next: PJ190
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
-- PJ185 — A work report shows unattached inventory only to the Mate's owner. Work attached to a Draft stays visible to its readers; breaks: a merger or reader sees a private workspace address
 - PJ1 — An organization whose balance is below zero is out of credit
 - PJ2 — An organization with a project Zerops stops within eight hours is out of credit, and within three days is low
 - PJ3 — A balance that lasts under three days runs short, unless an automatic top-up refills it
@@ -164,3 +163,5 @@ next: PJ188
 - PJ183 — A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back
 - PJ186 — An active certificate offers a custom domain only after its DNS check passes
 - PJ187 — A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message stays a line of the card it was sent into; breaks: the working card stands above a finished answer and its asks, or the person's message jumps below that answer
+- PJ188 — HQ's work report keeps all its lines and their times when the separate person facts are absent; breaks: the Mate's owner loses the entry for their unattached work
+- PJ189 — A birth's create failure keeps HQ's optional Zerops observation and its status when supplied; breaks: the web loses the evidence distinguishing no answer from an unexpected reply
