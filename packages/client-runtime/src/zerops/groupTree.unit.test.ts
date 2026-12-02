@@ -43,6 +43,7 @@ const treeOf = (making: ZeropsGroupPendingMember): CanonicalGroupTreeView<Mate> 
     group("older", [mate("older-mate", 100)]),
   ],
   ungrouped: [],
+  ungroupedPending: [],
   empty: false,
 });
 
@@ -61,5 +62,32 @@ it("ZV495: Under Last activity a project stands at the moment a Mate of it start
     "recent",
     "older",
     "making",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/groupTree.ts | if (member.failed !== true) note(member.projectId, member.startedAt); → note(member.projectId, member.startedAt);
+it("ZV496: Under Last activity a Mate in no project stands among the Mates in no project at the moment its making started, before it did any work, and falls back once that making failed; breaks: a Mate being made outside any project stays below quieter ones until it is set up", () => {
+  const coming: ZeropsGroupPendingMember = {
+    projectId: "new-mate",
+    kind: "mate",
+    name: "New",
+    startedAt: 300,
+  };
+  const loose = (making: ZeropsGroupPendingMember): CanonicalGroupTreeView<Mate> => ({
+    groups: [],
+    ungrouped: [mate("quiet-mate", 20), mate("recent-mate", 200)],
+    ungroupedPending: [making],
+    empty: true,
+  });
+  const workedAt = (item: Mate) => item.workedAt;
+
+  expect(activityRanking(loose(coming), workedAt)).toEqual([
+    "new-mate",
+    "recent-mate",
+    "quiet-mate",
+  ]);
+  expect(activityRanking(loose({ ...coming, failed: true }), workedAt)).toEqual([
+    "recent-mate",
+    "quiet-mate",
   ]);
 });

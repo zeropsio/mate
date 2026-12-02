@@ -77,6 +77,7 @@ import { RunShimmer } from "../chat/RunShimmer";
 import { useWarmIntent } from "../chat/warmTimeline";
 import {
   assignCandidateMateTints,
+  activityPlaces,
   activityRanking,
   buildCanonicalGroupTree,
   groupFlow,
@@ -1359,20 +1360,22 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           ? 0
           : hqPlace(left.group.groupId) - hqPlace(right.group.groupId),
       ),
+    ungroupedPending: ungroupedComing,
   };
   const byActivity = projectOrder.order === "activity";
   // A project stands at the latest work of the Mates it lists (Mine / Everyone), a Mate coming up
   // from its making's start: under *Mine* a colleague's Mate, hidden, never moves it.
-  const view = byActivity
-    ? inActivityOrder(
-        tree,
-        activityRanking(tree, (item) =>
-          shown?.(item) === false
-            ? undefined
-            : activityMomentOf(getActivity?.(item), getComing?.(item)),
-        ),
+  const ranking = byActivity
+    ? activityRanking(tree, (item) =>
+        shown?.(item) === false
+          ? undefined
+          : activityMomentOf(getActivity?.(item), getComing?.(item)),
       )
-    : tree;
+    : [];
+  const view = byActivity ? inActivityOrder(tree, ranking) : tree;
+  // The Mates in no project stand by the same ranking, those being made among them (`inPlace`
+  // holds them still under the pointer, as it does the projects).
+  const activityPlace = activityPlaces(ranking);
   // One list in the person's order, and none rests apart as an "other" (the owner, 2026-10-11, of
   // the "other projects" fold: "I'd get rid of" it). The overview's cards stand in the same order.
   // A project moves for its work only where the person chose *Last activity*, and not while the
@@ -2096,19 +2099,24 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
 
     if (group === undefined) {
       // Mates in no project: each its own row, its name alone, numbered and walked as drawn; those
-      // HQ is making after them.
-      const rows = inPlace(id, [
-        ...ordered.map(({ item }) => ({
-          key: mateKeyOf(item),
-          mate: item.project.id as string | undefined,
-          draw: () => mateRow(item, "alone"),
-        })),
-        ...coming.map((member) => ({
-          key: memberKeyOf(member),
-          mate: undefined,
-          draw: () => comingRow(member, "alone"),
-        })),
-      ]);
+      // HQ is making after them, but under *Last activity* all by the ranking (`activityPlace`).
+      const rows = inPlace(
+        id,
+        [
+          ...ordered.map(({ item }) => ({
+            key: mateKeyOf(item),
+            mate: item.project.id as string | undefined,
+            place: activityPlace(item.project.id),
+            draw: () => mateRow(item, "alone"),
+          })),
+          ...coming.map((member) => ({
+            key: memberKeyOf(member),
+            mate: undefined,
+            place: activityPlace(member.projectId),
+            draw: () => comingRow(member, "alone"),
+          })),
+        ].sort((left, right) => left.place - right.place),
+      );
       const drawnOrder = rows.flatMap((row) => (row.mate === undefined ? [] : [row.mate]));
       return {
         drawn: drawnOrder,

@@ -21,6 +21,7 @@ import {
   type CanonicalGroupsOptions,
   type CanonicalGroup,
   type CanonicalGroupEnvironment,
+  type ZeropsGroupPendingMember,
 } from "./groups.ts";
 
 /** Anything the client holds that knows which project it is about. */
@@ -40,6 +41,8 @@ export interface CanonicalGroupTreeView<T> {
   }>;
   /** Projects with no group tag — every project that predates this feature. */
   readonly ungrouped: ReadonlyArray<T>;
+  /** Mates still being created in no group, as `group.pending` is a group's: none until a surface draws them. */
+  readonly ungroupedPending: ReadonlyArray<ZeropsGroupPendingMember>;
   /** True when there is nothing but ungrouped projects — the "make your first group" state. */
   readonly empty: boolean;
 }
@@ -96,15 +99,16 @@ export function buildCanonicalGroupTree<T extends ZeropsProjectCarrier>(
       ? ungroupedItems
       : [...ungroupedItems].sort((left, right) => options.rank!(left) - options.rank!(right));
 
-  return { groups, ungrouped, empty: groups.length === 0 };
+  return { groups, ungrouped, ungroupedPending: [], empty: groups.length === 0 };
 }
 
 /**
  * The groups and ungrouped projects whose members ever did something, latest first, by group id
  * and by project id: what `inActivityOrder` puts the tree in. A group stands at the latest of its
  * members. `activeAt` answers in wall ms, `undefined` for a member that never did anything. A Mate
- * still being made (`group.pending`) did something when its making started, until that making
- * failed: a project rises the moment a Mate of it starts coming up, not once it is up.
+ * still being made (`group.pending`, `ungroupedPending`) did something when its making started,
+ * until that making failed: a project, or a Mate in none, rises the moment it starts coming up, not
+ * once it is up.
  */
 export function activityRanking<T extends ZeropsProjectCarrier>(
   view: CanonicalGroupTreeView<T>,
@@ -123,7 +127,18 @@ export function activityRanking<T extends ZeropsProjectCarrier>(
       if (member.failed !== true) note(group.groupId, member.startedAt);
   }
   for (const item of view.ungrouped) note(item.project.id, activeAt(item));
+  for (const member of view.ungroupedPending)
+    if (member.failed !== true) note(member.projectId, member.startedAt);
   return [...moments].sort(([, left], [, right]) => right - left).map(([id]) => id);
+}
+
+/**
+ * Where `ranking` stands a group or ungrouped project by its id, to sort by: the ones it leaves
+ * out all after it, so a stable sort keeps their own order.
+ */
+export function activityPlaces(ranking: ReadonlyArray<string>): (id: string) => number {
+  const places = new Map(ranking.map((id, at) => [id, at]));
+  return (id) => places.get(id) ?? ranking.length;
 }
 
 /**
@@ -134,8 +149,7 @@ export function inActivityOrder<
   T extends ZeropsProjectCarrier,
   V extends CanonicalGroupTreeView<T>,
 >(view: V, ranking: ReadonlyArray<string>): V {
-  const places = new Map(ranking.map((id, at) => [id, at]));
-  const placeOf = (id: string) => places.get(id) ?? ranking.length;
+  const placeOf = activityPlaces(ranking);
   return {
     ...view,
     groups: [...view.groups].sort(

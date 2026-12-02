@@ -99,6 +99,7 @@ export {
 } from "@t3tools/shared/primaryConversation";
 export { defaultAgentForRole, type EnvironmentRecipeChoice } from "./createEnvironment.ts";
 export {
+  activityPlaces,
   activityRanking,
   buildCanonicalGroupTree,
   inActivityOrder,
