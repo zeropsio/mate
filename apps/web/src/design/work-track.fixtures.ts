@@ -1,3 +1,4 @@
+import { HqEnvironmentId } from "@t3tools/contracts";
 import { skippedStageReason } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import {
   composerStandingStates,
@@ -12,7 +13,6 @@ import type {
   MateHeaderReview,
   ReleaseWaiting,
 } from "~/components/zerops/SidebarProjectReview.logic";
-import type { MatePreview } from "~/components/zerops/SidebarProjectSites.logic";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import type { NextReleaseView } from "~/components/zerops/system/NextRelease.logic";
 import type {
@@ -27,10 +27,11 @@ import { harnessPlaceVersion } from "./placeSitesFixtures";
 
 /** A made-up plant shop, its Mate Wren (`mate`), and Wren's changes in its one repository. */
 const MINE = "mate";
+const STAGE_ID = HqEnvironmentId.make("plant-stage");
 const PRODUCTION_SINCE = "2026-12-01T07:15:00.000Z";
 
 const STAGE: PlaceLine = {
-  projectId: "plant-stage",
+  projectId: STAGE_ID,
   kind: "stage",
   name: "stage",
   dot: "running",
@@ -131,19 +132,6 @@ function lineOf(input: {
 
 const PREVIEW_HOST = "preview-web.plantshop.example";
 
-export const trackPreview = (
-  standing: MatePreview["standing"],
-  observation?: MatePreview["observation"],
-  host = PREVIEW_HOST,
-): MatePreview => ({
-  key: host,
-  kind: "preview",
-  service: "web",
-  url: `https://${host}`,
-  standing,
-  observation,
-});
-
 const trackPreviewAddress = (
   line: ReadonlyArray<string>,
   answers: AppAddress["answers"] = "serves",
@@ -161,32 +149,7 @@ const trackPreviewAddress = (
   versionKey: undefined,
 });
 
-const previewVersion = (
-  number: number,
-  title: string,
-  version = 2,
-  at = "2026-12-01T10:42:00.000Z",
-) => ({
-  preview: trackPreview(
-    {
-      kind: "version",
-      has: {
-        phraseKey: "preview-version",
-        title,
-        version,
-        at,
-        change: {
-          repo: "web",
-          number,
-          disposition: "not-merged",
-          mainMoved: false,
-          earlierVersions: true,
-          build: undefined,
-        },
-      },
-    },
-    { kind: "version", repo: "web", part: "web", number, version },
-  ),
+const previewVersion = (title: string, version = 2, at = "2026-12-01T10:42:00.000Z") => ({
   previewAddress: trackPreviewAddress([
     "Preview",
     title,
@@ -201,7 +164,6 @@ function trackOf(input: {
   readonly changes?: ReadonlyArray<TrackChange>;
   readonly stageDeploys?: NonNullable<NonNullable<MateWorkTrack["project"]>["stage"]>["deploys"];
   readonly release?: NextReleaseView;
-  readonly preview?: MatePreview;
   readonly previewAddress?: AppAddress | undefined;
   readonly line: ProjectLineView;
 }): MateWorkTrack {
@@ -210,13 +172,16 @@ function trackOf(input: {
   return {
     project: {
       mine: MINE,
+      ladder: {
+        mainStages: stage ? [{ id: STAGE_ID }] : [],
+        production: production === "absent" ? "none" : "mate",
+      },
       stage: stage ? { place: STAGE, deploys: input.stageDeploys } : undefined,
       production: production === "absent" ? undefined : production,
       changes: input.changes ?? [],
       release: input.release ?? { kind: "none" },
     },
     line: input.line,
-    previews: input.preview === undefined ? [] : [input.preview],
     previewAddresses: input.previewAddress === undefined ? [] : [input.previewAddress],
     onRelease: () => {},
   };
@@ -246,10 +211,12 @@ const rows = (scenario: keyof typeof trackStandingStates) =>
   standingFixture(trackStandingStates[scenario]).rows;
 const ONE_DRAFT = rows("oneDraft");
 const ONE_PREVIEW = rows("onePreview");
-const FIRST_PREVIEW = standingFixture(composerStandingStates["S-first"]!).rows.map((row) => ({
-  ...row,
-  number: 7,
-}));
+const firstPreview = composerStandingStates["S-first"]!;
+const FIRST_PREVIEW = standingFixture({
+  ...firstPreview,
+  changes: firstPreview.changes.map((change) => ({ ...change, number: 7 })),
+  previews: [{ kind: "work", repo: "web", part: "web", number: 7 }],
+}).rows;
 const FIVE = rows("acrossStops");
 const THREE_DRAFTS = rows("threeDrafts");
 const MANY = rows("many");
@@ -261,16 +228,11 @@ function previewBuildTrack(change: HqNavigationChange, asks?: string) {
   const previewFacts =
     accepted === undefined
       ? {
-          preview: trackPreview(
-            failed
-              ? { kind: "unpassed", failed: true, at: "2026-12-01T11:05:00.000Z" }
-              : { kind: "birth" },
-          ),
           previewAddress: failed
             ? trackPreviewAddress(["Preview", "did not pass", "11:05"])
             : undefined,
         }
-      : previewVersion(change.number, accepted.title, accepted.number, accepted.acceptedAt);
+      : previewVersion(accepted.title, accepted.number, accepted.acceptedAt);
   return {
     review: review(rows, asks),
     track: {
@@ -313,7 +275,10 @@ function stageBuildTrack(job: HqNavigationJob) {
     review: review([]),
     track: trackOf({
       changes: [merged({ kind: "merged" })],
-      stageDeploys: { merged: [STAGE_MERGE], jobs: [job] },
+      stageDeploys: {
+        merged: [STAGE_MERGE],
+        environment: { id: STAGE_ID, tier: "stage", jobs: [job] },
+      },
       line: lineOf({ stage: true, toProduction: [bead(STAGE_MERGE.number, STAGE_MERGE.title)] }),
     }),
   };
@@ -334,18 +299,13 @@ export const WORK_TRACK_STATES = {
   preview: {
     review: review(ONE_PREVIEW, "1 change waits for you"),
     track: trackOf({
-      ...previewVersion(58, "Offer pick-up at the greenhouse"),
+      ...previewVersion("Offer pick-up at the greenhouse"),
       line: lineOf({ stage: true, work: [bead(58, "Offer pick-up at the greenhouse", "waits")] }),
     }),
   },
   firstPreview: {
     review: review(FIRST_PREVIEW, "1 draft waits for you"),
     track: trackOf({
-      preview: trackPreview(
-        { kind: "work", title: "Colours" },
-        { kind: "work", repo: FIRST_PREVIEW[0]!.repository, part: "web", number: 7 },
-        "preview.sprig.example",
-      ),
       previewAddress: trackPreviewAddress(
         ["Preview", "Colours", "built while working", "not accepted"],
         "serves",
@@ -378,7 +338,7 @@ export const WORK_TRACK_STATES = {
   quietWithHistory: {
     review: review(ONE_DRAFT.map((row) => ({ ...row, asks: false, button: "View" }))),
     track: trackOf({
-      ...previewVersion(56, "Show opening hours"),
+      ...previewVersion("Show opening hours"),
       changes: [merged({ kind: "released", tag: "v0.4.1", live: true })],
       line: lineOf({ stage: true }),
     }),
@@ -386,7 +346,7 @@ export const WORK_TRACK_STATES = {
   five: {
     review: review(FIVE, "1 draft and 1 change wait for you"),
     track: trackOf({
-      ...previewVersion(59, "Send a reminder to water"),
+      ...previewVersion("Send a reminder to water"),
       changes: [merged({ kind: "on-stage" }), merged({ kind: "on-stage" }, "colleague")],
       release: RELEASE_READY,
       line: lineOf({
@@ -418,7 +378,7 @@ export const WORK_TRACK_STATES = {
   many: {
     review: review(MANY, "2 drafts and 2 changes wait for you"),
     track: trackOf({
-      ...previewVersion(65, "Send a reminder to water"),
+      ...previewVersion("Send a reminder to water"),
       changes: [
         merged({ kind: "on-stage" }),
         merged({ kind: "on-stage" }),

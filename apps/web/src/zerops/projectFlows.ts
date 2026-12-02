@@ -9,6 +9,7 @@ import {
   accountReadsAtom,
   appEnvironments,
   shownHqAppChangesAtom,
+  shownHqNavigationAtom,
   type AppEnvironmentsRead,
   type HqAppFailure,
   projectFlow,
@@ -18,6 +19,7 @@ import type { CanonicalHqEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import {
+  applicationLadder,
   flowReleaseOf,
   gitProductionRuns,
   movedCommits,
@@ -27,6 +29,7 @@ import {
   releaseCandidate,
   releaseReads,
   summarizeEnvironmentServices,
+  type ChangePlacement,
   type GroupStopProject,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -41,6 +44,7 @@ import { Atom } from "effect/reactivity";
 import { useEffect, useMemo } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
+import { useAccountOrgId } from "./accountData";
 import { useDetailProjects } from "./accountEnvironments";
 import { useStatedVersions, useStopDeployments } from "./accountForge";
 import { configuredHq } from "./accountHq";
@@ -103,6 +107,10 @@ type RuntimeEnvironmentsRead = Omit<AppEnvironmentsRead, "environments"> & {
 };
 const NO_ENVIRONMENTS: Readonly<Record<string, RuntimeEnvironmentsRead>> = {};
 const NO_ENVIRONMENTS_ATOM = Atom.make(NO_ENVIRONMENTS);
+const UNREAD_APP_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({
+  environments: undefined,
+  unread: [],
+});
 const NO_APPS: ReadonlyArray<string> = [];
 
 /** The applications a surface draws: those named, or every one HQ's navigation lists. */
@@ -128,6 +136,32 @@ export function useEveryAppId(): ReadonlyArray<string> {
   return useMemo(
     () => (apps === undefined || apps.length === 0 ? NO_APPS : apps.map(({ id }) => id)),
     [apps],
+  );
+}
+
+/** HQ's per-part observations for one Mate's Preview. */
+export function useMatePreview(appId: string | undefined, projectId: string | undefined) {
+  return useAtomValue(
+    shownHqNavigationAtom,
+    (read) =>
+      read.structure?.apps
+        .find((app) => app.id === appId)
+        ?.projects.find((project) => project.projectId === projectId)?.mate?.preview,
+  );
+}
+
+/** The placement facts already delivered by HQ for a change's application and Mate. */
+export function useChangePlacement(appId: string | undefined, projectId?: string): ChangePlacement {
+  const orgId = useAccountOrgId();
+  const read = useProjection(
+    appEnvironments,
+    orgId === null || appId === undefined ? null : { orgId, appId },
+    UNREAD_APP_ENVIRONMENTS,
+  );
+  const previews = useMatePreview(appId, projectId);
+  return useMemo(
+    () => ({ previews, ladder: applicationLadder(read), environments: read.environments }),
+    [previews, read],
   );
 }
 

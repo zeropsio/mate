@@ -196,7 +196,7 @@ export function useAppAddresses(
     ...mateFacts.map(({ mate }) => mate.projectId),
     ...stops.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
   ]);
-  const { addresses, mateReads, previewSitesByMate, placeVersions, crewCopies } = useMemo(() => {
+  const { addresses, mateReads, placeVersions, crewCopies } = useMemo(() => {
     const mateReads = new Map<string, AppMateAddressRead>();
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
       const observedCopies =
@@ -247,12 +247,6 @@ export function useAppAddresses(
       crewCopies: mates.flatMap(({ crewCopies }) => crewCopies),
       placeVersions: appPlaceVersions({ places: stops, addressTime }),
       mateReads,
-      previewSitesByMate: new Map(
-        mates.map(({ projectId, sites }) => [
-          projectId,
-          sites.filter((site) => site.kind === "preview"),
-        ]),
-      ),
     };
   }, [
     addressTime,
@@ -307,7 +301,6 @@ export function useAppAddresses(
     read,
     from,
     changes: standing.history,
-    previewSitesByMate,
     crewCopies,
     placeVersions,
     mateReads,

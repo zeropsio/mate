@@ -1455,7 +1455,7 @@ const waitingChange = (
   title: string,
   mateProjectId: string,
   who: string,
-  place: ChangeStatus["place"],
+  place: NonNullable<ChangeStatus["place"]>,
   short: string,
   move: string | undefined,
   stuck = false,

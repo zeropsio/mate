@@ -49,7 +49,6 @@ export interface MateWorkTrack {
   readonly project: WorkTrackInput["project"];
   /** The project's line for this Mate; `undefined` while unread, its shape held. */
   readonly line: ProjectLineView | undefined;
-  readonly previews?: WorkTrackInput["previews"];
   readonly previewAddresses?: WorkTrackInput["previewAddresses"];
   readonly onStop?: StopTrackBuild | undefined;
   /** Opens the release's review. */
@@ -153,6 +152,9 @@ export function WorkTrackBody({
       />
       {/* The stops scroll under the line, and a scroll that reaches their end stays here. */}
       <div className="-mx-3 min-h-0 overflow-y-auto overscroll-contain px-3">
+        {model.unplaced.length === 0 ? null : (
+          <StandingRows onOpen={onOpenRow} rows={model.unplaced} />
+        )}
         <ol aria-label="Where each change is" className="m-0 grid list-none gap-3 p-0 pt-1">
           {model.stops.map((stop) => (
             <li className="grid min-w-0 gap-1" data-zerops-track-stop={stop.id} key={stop.id}>

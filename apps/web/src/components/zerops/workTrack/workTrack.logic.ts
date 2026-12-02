@@ -3,8 +3,8 @@
  * work passes — Draft, Preview, the stage `main` feeds, Production — each with this Mate's open
  * changes that stand there, and the furthest stop any of its work has reached.
  *
- * - An open change stands at Draft until it runs on Preview or a version is accepted; its row is
- *   the pill's own (`mateStandingRows`).
+ * - An open change's place comes from its own status. Accepted changes away from Preview
+ *   still have a row in the pill.
  * - Stage and Production are places: what they run and their address are their own line
  *   (`placeLineView`). What is merged and not live yet is counted once, on the stage's line, or on
  *   production's where the project has no stage, with the release's one press where the reader may
@@ -20,14 +20,13 @@ import {
   offered,
   type AppAddress,
   type BuildState,
+  type ChangePlacement,
   type ChangeStatus,
   type FlowPullRequest,
   type MateStandingLine,
 } from "@t3tools/client-runtime/zerops";
-import type { HqNavigationJob } from "@t3tools/shared/hqStream";
 
 import type { CardChange, PlaceLine } from "../projects/projectCard.logic";
-import { isPreviewOf, type MateAddressSite } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { NextReleaseView } from "../system/NextRelease.logic";
 import { mergedNotLive } from "../system/projectLine.logic";
 
@@ -46,10 +45,6 @@ export type TrackChange = Pick<CardChange, "open" | "where"> & {
 export interface WorkTrackInput {
   /** This Mate's open changes, as its pill lists them. */
   readonly rows: ReadonlyArray<MateStandingLine>;
-  /** The Preview's parts and what runs on them, as Sites reads them. */
-  readonly previews?:
-    | ReadonlyArray<Pick<Extract<MateAddressSite, { kind: "preview" }>, "observation">>
-    | undefined;
   /** This Mate's Preview addresses, as the application address rule answers them. */
   readonly previewAddresses?: ReadonlyArray<AppAddress> | undefined;
   /** It has work that is no draft yet (its pill's inventory): it stands before Draft. */
@@ -59,13 +54,14 @@ export interface WorkTrackInput {
     | {
         /** The Mate, by its Zerops project. */
         readonly mine: string;
+        readonly ladder?: ChangePlacement["ladder"];
         /** The first Stage the application ladder says a merge feeds, with its place and deploys. */
         readonly stage:
           | {
               readonly place: PlaceLine | undefined;
               readonly deploys?:
                 | {
-                    readonly jobs: ReadonlyArray<HqNavigationJob>;
+                    readonly environment: NonNullable<ChangePlacement["environments"]>[number];
                     readonly merged: ReadonlyArray<
                       Pick<FlowPullRequest, "kind" | "mateProjectId" | "mergeCommitSha" | "title"> &
                         TrackChangeKey
@@ -115,7 +111,7 @@ export type TrackFace =
       readonly word: "Preview" | "Stage";
       readonly progress?: Extract<BuildState, { readonly kind: "building" }>["progress"];
     }
-  | { readonly kind: "failed"; readonly word: "Did not pass" }
+  | { readonly kind: "failed"; readonly word: string }
   | { readonly kind: "reached"; readonly word: string };
 
 export interface WorkTrack {
@@ -123,6 +119,7 @@ export interface WorkTrack {
   /** One per stop, in order: the pill's mini track. */
   readonly dots: ReadonlyArray<{ readonly id: TrackStopId; readonly dot: TrackDot }>;
   readonly stops: ReadonlyArray<TrackStop>;
+  readonly unplaced: ReadonlyArray<MateStandingLine>;
   /** Stage and Production are not known yet: their room is held under the stops. */
   readonly held: boolean;
 }
@@ -160,43 +157,46 @@ function previewLine(preview: AppAddress): PreviewLine {
 
 function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<TrackBuild> {
   if (project?.stage?.deploys === undefined) return [];
-  const { jobs, merged } = project.stage.deploys;
-  const environments = [{ tier: "stage", jobs }] as const;
+  const { environment, merged } = project.stage.deploys;
+  const placement = {
+    ladder: project.ladder,
+    environments: [environment],
+    stageScope: "current",
+  } as const;
   return merged.flatMap((change): ReadonlyArray<TrackBuild> => {
     if (change.kind !== "code" || change.mateProjectId !== project.mine) return [];
     const status = changeStatus(
       {
         repo: change.repository,
+        number: change.number,
         title: change.title,
         state: "merged",
         mergedSha: change.mergeCommitSha,
       },
       undefined,
-      environments,
-      "current",
+      placement,
     );
     return status.kind === "arrived" ? [] : [{ change, title: change.title, status }];
   });
 }
 
 export function workTrack(input: WorkTrackInput): WorkTrack {
-  const { rows, project, previews: placed = [] } = input;
-  const onPreview = (row: MateStandingLine) =>
-    row.kind === "change" ||
-    placed.some((preview) => isPreviewOf(preview, row.repository, row.number));
+  const { rows, project } = input;
   const drafts: MateStandingLine[] = [];
   const previews: MateStandingLine[] = [];
+  const unplaced: MateStandingLine[] = [];
   const previewBuilds: TrackBuild[] = [];
   let hasPreviewDraft = false;
   for (const row of rows) {
     const { status } = row;
-    const building = status.place === "preview" && status.build !== undefined;
-    if (building || onPreview(row)) {
+    if (status.place === "preview") {
       hasPreviewDraft ||= row.kind === "draft";
-      if (building) previewBuilds.push({ change: row, title: row.title, status });
+      if (status.build !== undefined) previewBuilds.push({ change: row, title: row.title, status });
       else previews.push(row);
-    } else {
+    } else if (status.place === "draft") {
       drafts.push(row);
+    } else {
+      unplaced.push(row);
     }
   }
   const stageBuilds = stageTrackBuilds(project);
@@ -252,25 +252,29 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
     };
   });
 
-  const previewFailed = previewBuilds.some(({ status }) => status.kind === "failed");
-  const stageFailed = stageBuilds.some(({ status }) => status.kind === "failed");
-  const active = previewFailed
-    ? "preview"
-    : stageFailed
-      ? "stage"
-      : previewBuilds.length > 0
-        ? "preview"
-        : stageBuilds.length > 0
-          ? "stage"
-          : undefined;
+  const previewFailure = previewBuilds.find(({ status }) => status.failureLabel !== undefined)
+    ?.status.failureLabel;
+  const stageFailure = stageBuilds.find(({ status }) => status.failureLabel !== undefined)?.status
+    .failureLabel;
+  const failure = previewFailure ?? stageFailure;
+  const active =
+    previewFailure !== undefined
+      ? "preview"
+      : stageFailure !== undefined
+        ? "stage"
+        : previewBuilds.length > 0
+          ? "preview"
+          : stageBuilds.length > 0
+            ? "stage"
+            : undefined;
   const reached =
     active === undefined
-      ? furthest(input, previews.length > 0)
+      ? furthest(input, { preview: previews.length > 0, draft: drafts.length > 0 })
       : { word: NAMES[active], at: ids.indexOf(active), here: true };
   const previewBuild = previewBuilds.find(({ status }) => status.kind === "building")?.status.build;
   const face: TrackFace =
-    previewFailed || stageFailed
-      ? { kind: "failed", word: "Did not pass" }
+    failure !== undefined
+      ? { kind: "failed", word: failure }
       : active !== undefined
         ? {
             kind: "building",
@@ -298,7 +302,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
             ? ("ahead" as const)
             : ("passed" as const),
   }));
-  return { face, dots, stops, held: project === undefined };
+  return { face, dots, stops, unplaced, held: project === undefined };
 }
 
 /**
@@ -306,11 +310,12 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
  */
 function furthest(
   { rows, project, notDraftYet }: WorkTrackInput,
-  onPreview: boolean,
+  placed: { readonly preview: boolean; readonly draft: boolean },
 ): Reached | undefined {
-  if (onPreview) return { word: "Preview", at: 1, here: true };
-  if (rows.length > 0) return { word: "Draft", at: 0, here: true };
+  if (placed.preview) return { word: "Preview", at: 1, here: true };
+  if (placed.draft) return { word: "Draft", at: 0, here: true };
   if (notDraftYet) return { word: "Not a draft yet", at: 0, here: false };
+  if (rows.length > 0) return { word: "View", at: -1, here: false };
   const mine = (project?.changes ?? []).filter(
     (change) => change.pull.mateProjectId === project?.mine && change.pull.kind === "code",
   );

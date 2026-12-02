@@ -51,6 +51,7 @@ import { useProductionAddresses } from "./useProductionAddresses";
 import {
   useAppsChanges,
   useAppsEnvironments,
+  useChangePlacement,
   useCompactProjectFlows,
   useHqAddress,
 } from "./projectFlows";
@@ -341,8 +342,8 @@ export function useZeropsConversationChangeNotices(
   const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const changes = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
-  const environments = useAppsEnvironments(appIds)[groupId ?? ""]?.environments;
   const projectId = mate?.project.id;
+  const placement = useChangePlacement(groupId, projectId);
   const readerId = useZeropsSession().user?.id;
   const hqAddress = useHqAddress();
   const left = useMemo(() => changesLeftIn(entries), [entries]);
@@ -369,9 +370,9 @@ export function useZeropsConversationChangeNotices(
             projectId,
             readerId,
             ({ repo, number }) => comments.get(`${repo}#${number}`),
-            environments,
+            placement,
           ),
-    [changes, comments, environments, projectId, readerId],
+    [changes, comments, placement, projectId, readerId],
   );
   return useMemo(
     () => conversationChangeNotices(notices, messages, hqAddress, left, byNumber),

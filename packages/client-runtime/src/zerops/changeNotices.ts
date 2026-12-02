@@ -2,8 +2,11 @@ import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqCh
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { buildProgress } from "./buildProgress.ts";
 import type { BuildState } from "./buildWords.ts";
-import type { HqDeliveryEnvironment } from "./hq/environments.ts";
-import { changeOnStage } from "./stageMarks.ts";
+import {
+  acceptedVersionLine,
+  changeStageDeployment,
+  type ChangePlacement,
+} from "./changeStatus.ts";
 import { acceptanceMode, standingRow } from "./standingTable.ts";
 
 type MergeHint =
@@ -60,13 +63,16 @@ export function previewBuildFailure(build: NonNullable<HqChange["previewBuild"]>
   };
 }
 
-type NoticePhrase =
+type AcceptancePhrase =
   | { readonly phraseKey: "accepted"; readonly mergeHint?: MergeHint | undefined }
   | { readonly phraseKey: "version-accepted"; readonly version: number }
   | {
       readonly phraseKey: "accepted-by-your-setting" | "accepted-by-rule";
       readonly version: number;
-    }
+    };
+
+type NoticePhrase =
+  | (AcceptancePhrase & { readonly line: string })
   | ({ readonly phraseKey: "preview-failed"; readonly buildId: string } & PreviewFailure)
   | { readonly phraseKey: "on-stage" }
   | { readonly phraseKey: "stage-failed"; readonly state: FailedBuild }
@@ -114,7 +120,7 @@ export function changeNoticeRows(
   mateProjectId: string,
   readerId: string,
   commentsOf?: (link: ChangeLink) => ReadonlyArray<HqChangeComment> | undefined,
-  environments?: ReadonlyArray<Pick<HqDeliveryEnvironment, "tier" | "jobs">>,
+  placement: ChangePlacement = {},
 ): ReadonlyArray<ChangeNoticeRow> {
   const rows = new Map<string, ChangeNoticeRow>();
   for (const change of changes ?? []) {
@@ -158,7 +164,7 @@ export function changeNoticeRows(
     const versions = [...(change.versions ?? []), ...(acceptedVersion ? [acceptedVersion] : [])];
     for (const version of versions) {
       const current = acceptedVersion?.number === version.number;
-      let phrase: NoticePhrase = { phraseKey: "version-accepted", version: version.number };
+      let phrase: AcceptancePhrase = { phraseKey: "version-accepted", version: version.number };
       const mode =
         version.byRule === true ? acceptanceMode(change.authorUserId, readerId) : undefined;
       if (mode !== undefined) {
@@ -166,7 +172,12 @@ export function changeNoticeRows(
       } else if (version.number === 1) {
         phrase = { phraseKey: "accepted", mergeHint: current ? mergeHintFor(change) : undefined };
       }
-      put(`accepted:${version.number}`, version.acceptedAt, phrase, version.title);
+      put(
+        `accepted:${version.number}`,
+        version.acceptedAt,
+        { ...phrase, line: acceptedVersionLine(change, version, placement.previews) },
+        version.title,
+      );
     }
 
     if (pullRequest) {
@@ -221,7 +232,7 @@ export function changeNoticeRows(
 
     const mergedAt = change.mergedAt ?? change.closedAt;
     if (accepted?.kind === "merged" && mergedAt !== null) {
-      const stage = changeOnStage(change, environments);
+      const stage = changeStageDeployment(change, placement);
       let phrase: MergedPhrase;
       if (accepted.reason === "on GitHub") {
         phrase = {

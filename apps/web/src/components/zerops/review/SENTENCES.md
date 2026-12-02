@@ -15,7 +15,7 @@ next: RV37
 - RV21 — The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read
 - RV22 — A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released
 - RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
-- RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
+- RV24 — A rule-accepted change keeps its acceptance visible and names the replacement HQ observes even when its change number is lower
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
 - RV27 — Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live
 - RV29 — Review describes HQ T4 and T7 with the GitHub destination before there is a pull request

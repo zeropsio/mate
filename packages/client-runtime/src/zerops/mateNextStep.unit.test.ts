@@ -47,7 +47,7 @@ it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its 
   expect(changeNextWords(change, colleague)).not.toContain("Dana");
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `ready to merge${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `ready to merge${acceptedSuffix}` : accepted + taskWords;
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `${ready}${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `${ready}${acceptedSuffix}` : accepted + taskWords;
 it("ZV365: A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from", () => {
   const { task, pullRequest: _pullRequest, ...change } = taskStandingLiterals.mergeableMerger;
   const { byRule: _byRule, ...personVersion } = change.acceptedVersion;
@@ -116,7 +116,20 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
     ] as const) {
       const row = { ...facts, ...taskFacts };
       const description = `${name} ${suffix.length === 0 ? "without" : "with"} a task`;
-      expect(changeStandingLine(row, viewer)?.words, description).toBe(summary + suffix);
+      expect(
+        changeStandingLine(row, viewer, {
+          previews: [
+            {
+              kind: "version",
+              repo: row.repo,
+              part: "web",
+              number: row.number,
+              version: row.acceptedVersion.number,
+            },
+          ],
+        })?.words,
+        description,
+      ).toBe(summary + suffix);
     }
   }
 });
@@ -191,6 +204,7 @@ it("ZV245: A Draft names the person HQ offers Accept to and the person HQ record
     ...standingLiterals.readyStopped,
     title: "Colours",
     repo: "web",
+    number: cutoverPreviewBuild.number,
     authorUserId: "dana",
   };
   const build = { ...cutoverPreviewBuild, origin: "accept", state: "stopped" } as const;

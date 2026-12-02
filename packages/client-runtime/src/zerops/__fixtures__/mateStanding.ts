@@ -1,4 +1,5 @@
 import type { ZeropsLeaseStart } from "@t3tools/contracts";
+import type { HqPreview } from "@t3tools/shared/hqChanges";
 
 import { mateStandingRows, mateStandingStrip } from "../mateNextStep.ts";
 import type { MateFlowChange } from "../projectFlow.ts";
@@ -76,6 +77,7 @@ interface Scenario {
   /** Who owns the Mate: Dana unless named; null for an automated Mate, which no person owns. */
   readonly ownerUserId?: string | null;
   readonly related?: ReadonlyArray<MateFlowChange>;
+  readonly previews?: ReadonlyArray<HqPreview> | undefined;
 }
 
 const fixturePeople: Readonly<Record<string, string>> = {
@@ -90,14 +92,20 @@ export function standingFixture(scenario: Scenario) {
   const userId = scenario.viewerUserId ?? "dana";
   const ownerId = scenario.ownerUserId === undefined ? "dana" : scenario.ownerUserId;
   const ownerName = ownerId === null ? undefined : (fixturePeople[ownerId] ?? ownerId);
-  const rows = mateStandingRows(scenario.changes, {
-    mateName,
-    userId,
-    person: (id) => fixturePeople[id],
-    clock: (time) => time.slice(11, 16),
-    relatedChange: (repo, number) =>
-      scenario.related?.find((change) => change.repo === repo && change.number === number),
-  });
+  const rows = mateStandingRows(
+    scenario.changes,
+    {
+      mateName,
+      userId,
+      person: (id) => fixturePeople[id],
+      clock: (time) => time.slice(11, 16),
+      relatedChange: (repo, number) =>
+        scenario.related?.find((change) => change.repo === repo && change.number === number),
+    },
+    "pill",
+    undefined,
+    scenario.previews,
+  );
   return {
     mateName,
     ownerName,
@@ -356,7 +364,20 @@ const changesOf = (
     readonly [number, string, Parameters<typeof navigationStandingLiteral>[2]]
   >,
 ): ReadonlyArray<MateFlowChange> =>
-  changes.map(([number, title, answer]) => navigationStandingLiteral(number, title, answer));
+  changes.map(([number, title, answer]) => ({
+    ...navigationStandingLiteral(number, title, answer),
+    ...(answer.standing?.change == null
+      ? {}
+      : { acceptedVersion: { ...version, title, number: 2 } }),
+  }));
+
+const trackVersion = (number: number): HqPreview => ({
+  kind: "version",
+  repo: "web",
+  part: "web",
+  number,
+  version: 2,
+});
 
 const trackBuilding = {
   ...navigationStandingLiteral(58, "Offer pick-up at the greenhouse", hq.acceptingBuilding),
@@ -421,6 +442,7 @@ export const trackStandingStates = {
   onePreview: {
     label: "One on the Preview",
     changes: changesOf([[58, "Offer pick-up at the greenhouse", hq.mergeableAuthor]]),
+    previews: [trackVersion(58)],
   },
   acrossStops: {
     label: "Drafts and changes on the Preview",
@@ -430,6 +452,7 @@ export const trackStandingStates = {
       [59, "Send a reminder to water", hq.mergeableAuthor],
       [57, "Sort the shop by light", hq.githubWaitChecks],
     ]),
+    previews: [trackVersion(59)],
   },
   threeDrafts: {
     label: "Three Drafts",
@@ -440,7 +463,7 @@ export const trackStandingStates = {
     ]),
   },
   many: {
-    label: "Five Drafts and three on the Preview",
+    label: "Five Drafts and three accepted changes",
     changes: changesOf([
       [70, "Add a gift note at checkout", hq.ready],
       [69, "Show stock per greenhouse", hq.working],
@@ -451,5 +474,6 @@ export const trackStandingStates = {
       [64, "Sort the shop by light", hq.githubWaitChecks],
       [63, "Translate the shop to German", hq.mergeableAuthor],
     ]),
+    previews: [trackVersion(65)],
   },
 } satisfies Record<string, Scenario>;

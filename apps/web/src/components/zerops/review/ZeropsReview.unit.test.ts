@@ -342,11 +342,12 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offeri
   });
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | number > change.number, → number < change.number,
-it("RV24: A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview", () => {
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | part.version !== undefined, → part.version !== undefined && part.number > change.number,
+it("RV24: A rule-accepted change keeps its acceptance visible and names the replacement HQ observes even when its change number is lower", () => {
   const change = {
     ...changeNoticeLiterals.acceptedByRule,
     ...standingLiterals.mergeableOtherMerger,
+    number: 2,
   };
   const current = {
     ...standingLiterals.previewVersion,
@@ -354,7 +355,7 @@ it("RV24: A rule-accepted change keeps its acceptance visible and says when HQ r
     number: change.number,
     version: change.acceptedVersion.number,
   };
-  const next = { ...current, number: change.number + 1, version: 1 };
+  const next = { ...current, number: change.number - 1, version: 1 };
   const sheet = (value: HqChange, previews?: ReadonlyArray<HqPreview>) =>
     changeSheetVerdict(value, changeReviewLook(value, undefined), {
       canViewBase: false,
@@ -370,7 +371,9 @@ it("RV24: A rule-accepted change keeps its acceptance visible and says when HQ r
   expect(sheet(change).notes).toEqual([]);
   expect(sheet(change, [{ ...next, repo: "a-different-repo" }]).notes).toEqual([]);
   expect(sheet(change, [current, next]).notes).toEqual([]);
-  expect(sheet(change, [next]).notes).toEqual([expect.stringContaining(`#${next.number}`)]);
+  expect(sheet(change, [next]).notes).toEqual([
+    `This version is no longer on the Preview. Change #${next.number} is there now.`,
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return [MAIN_MOVED_NOTE]; → return [];
@@ -460,7 +463,17 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
       notes: [],
     },
   ];
-  for (const { label, change, title, notes } of rows) {
+  for (const { label, change: row, title, notes } of rows) {
+    const change = {
+      ...row,
+      acceptedVersion: {
+        ...changeNoticeLiterals.accepted.acceptedVersion,
+        number: 1,
+        title: "Colours",
+        head,
+        acceptedAt: at,
+      },
+    };
     const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
       canViewBase: false,
       conflictCount: 0,
@@ -469,6 +482,9 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
       now: Date.parse(at),
       parts: [],
       viewerId: "ada",
+      previews: [
+        { kind: "version", repo: base.repo, part: "web", number: base.number, version: 1 },
+      ],
     });
     expect({ title: verdict.title, notes: verdict.notes }, label).toEqual({ title, notes });
   }
@@ -662,14 +678,16 @@ const renderChangeState = (id: string) =>
 it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage follows main", () => {
   const { accepted } = changeNoticeLiterals;
   const change = { ...accepted, ...standingLiterals.mergeableOtherMerger };
-  const merge = (environments: Parameters<typeof applicationLadder>[0]["environments"]) =>
+  const merge = (environments: ReadonlyArray<{ id: string; tier: "stage"; sources: string[] }>) =>
     changeSheetVerdict(change, changeReviewLook(change, undefined), {
       ...reviewContext,
       delivery: { production: undefined, ladder: applicationLadder({ environments }) },
     }).writes.find(({ press }) => press === "merge")?.sentence;
   const sentence = "Adds this change to main; Stage then builds it by itself.";
-  expect(merge([{ tier: "stage", sources: ["main", "beta"] }])).toBe(sentence);
-  expect(merge([{ tier: "stage", sources: ["beta"] }])).toBe("Adds this change to main.");
+  expect(merge([{ id: "stage", tier: "stage", sources: ["main", "beta"] }])).toBe(sentence);
+  expect(merge([{ id: "stage", tier: "stage", sources: ["beta"] }])).toBe(
+    "Adds this change to main.",
+  );
   expect(merge([])).toBe("Adds this change to main.");
   const markup = renderChangeState("B-mergeable");
   const descriptionId = markup.match(
@@ -700,7 +718,7 @@ it("RV32: Accept and Try show Preview build progress and describe HQ T8 on Stop;
   }
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const stage = changeOnStage(change, delivery?.environments); → const stage = changeOnStage(change, undefined);
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const stage = changeStageDeployment(change, placement); → const stage = changeStageDeployment(change, {});
 it("RV33: A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed", () => {
   const status = (id: string) =>
     renderChangeState(id).match(/<p\b[^>]*role="status"[^>]*>.*?<\/p>/gu) ?? [];

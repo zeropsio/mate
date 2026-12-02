@@ -1,9 +1,11 @@
-import type { HqChange, HqChangeNext, StopBuildPin } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqChangeNext, HqPreview, StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
+import type { ApplicationLadder } from "./applicationLadder.ts";
 import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from "./buildProgress.ts";
-import { buildWords, shortBuildWords, type BuildState } from "./buildWords.ts";
+import { BUILD_SUMMARY_WORDS, buildWords, shortBuildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
+import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
 import type { ReleaseStanding } from "./releaseStanding.ts";
 import { changeOnStage } from "./stageMarks.ts";
@@ -37,23 +39,40 @@ export function changePastActor(
   return userId === reader.userId ? "you" : reader.person(userId);
 }
 
-type ChangeFacts = Pick<HqChange, "repo" | "title"> & {
-  readonly [
-    Field in
-      | "acceptedVersion"
-      | "asks"
-      | "may"
-      | "next"
-      | "previewBuild"
-      | "pullRequest"
-      | "revision"
-      | "standing"
-      | "state"
-  ]?: HqNavigationChange[Field] | undefined;
-} & {
-  readonly mergedSha?: HqChange["mergedSha"] | undefined;
-  readonly release?: ReleaseStanding;
-};
+type ChangeIdentity = Pick<HqChange, "repo" | "number">;
+type ChangeFacts = ChangeIdentity &
+  Pick<HqChange, "title"> & {
+    readonly [
+      Field in
+        | "acceptedVersion"
+        | "asks"
+        | "may"
+        | "next"
+        | "previewBuild"
+        | "pullRequest"
+        | "revision"
+        | "standing"
+        | "state"
+    ]?: HqNavigationChange[Field] | undefined;
+  } & {
+    readonly mergedSha?: HqChange["mergedSha"] | undefined;
+    readonly release?: ReleaseStanding | undefined;
+  };
+
+export interface ChangePlacement {
+  /** HQ's current Preview observations for this change's Mate. */
+  readonly previews?: ReadonlyArray<HqPreview> | undefined;
+  readonly ladder?:
+    | {
+        readonly mainStages: ReadonlyArray<{ readonly id: string }>;
+        readonly production: ApplicationLadder["production"];
+      }
+    | undefined;
+  readonly environments?:
+    | ReadonlyArray<Pick<HqDeliveryEnvironment, "id" | "tier" | "jobs">>
+    | undefined;
+  readonly stageScope?: Parameters<typeof changeOnStage>[2];
+}
 
 export const CHANGE_PLACE_WORDS = {
   draft: "Draft",
@@ -63,7 +82,8 @@ export const CHANGE_PLACE_WORDS = {
 } as const;
 
 export interface ChangeStatus {
-  readonly place: keyof typeof CHANGE_PLACE_WORDS;
+  /** The place reported for the change, or the destination of its displayed build. */
+  readonly place?: keyof typeof CHANGE_PLACE_WORDS;
   readonly kind:
     | "asks"
     | "open"
@@ -75,6 +95,8 @@ export interface ChangeStatus {
     | "arrived"
     | "live";
   readonly build?: BuildState;
+  readonly failureLabel?: string;
+  readonly previewNote?: string;
   readonly short: string;
   readonly sentence: string;
   readonly press?: "Review" | "View" | "Stop" | "See progress" | "See why";
@@ -82,6 +104,79 @@ export interface ChangeStatus {
 }
 
 const PEOPLE = new Intl.ListFormat("en", { type: "disjunction" });
+const ON_PREVIEW = "on the Preview";
+const OFF_PREVIEW = "not on the Preview now";
+
+function versionOnPreview(
+  change: ChangeIdentity,
+  version: number,
+  previews: ChangePlacement["previews"],
+): boolean {
+  return (
+    previews?.some(
+      (part) =>
+        part.kind === "version" &&
+        part.repo === change.repo &&
+        part.number === change.number &&
+        part.version === version,
+    ) ?? false
+  );
+}
+
+/** An Acceptance is a chat fact. Its Preview wording requires a matching running observation. */
+export function acceptedVersionLine(
+  change: ChangeIdentity,
+  version: Pick<NonNullable<HqChange["acceptedVersion"]>, "number" | "title">,
+  previews: ChangePlacement["previews"],
+): string {
+  const title = `"${version.title}"`;
+  const onPreview = versionOnPreview(change, version.number, previews);
+  if (version.number > 1) return `${title}${onPreview ? ` ${ON_PREVIEW}` : ""} has the new version`;
+  return `${title}${onPreview ? ` is ${ON_PREVIEW}` : ""} · it is a change now`;
+}
+
+/** Name what HQ currently reports in place of the accepted version in the sheet. */
+export function previewReplacementNote(
+  change: ChangeIdentity,
+  version: number | undefined,
+  previews: ChangePlacement["previews"],
+): string | undefined {
+  if (version === undefined || versionOnPreview(change, version, previews)) return undefined;
+  const replacement = previews?.find(
+    (part) =>
+      part.kind === "version" &&
+      part.repo === change.repo &&
+      part.number !== undefined &&
+      part.version !== undefined,
+  );
+  if (replacement?.number === undefined) return undefined;
+  const there =
+    replacement.number === change.number
+      ? `Version ${replacement.version}`
+      : `Change #${replacement.number}`;
+  return `This version is no longer ${ON_PREVIEW}. ${there} is there now.`;
+}
+
+/** A deploy counts as Stage for a merge only at an environment the ladder says follows main. */
+export function changeStageDeployment(
+  change: Pick<HqChange, "mergedSha">,
+  { ladder, environments, stageScope }: ChangePlacement,
+) {
+  const mainStages = ladder?.mainStages ?? [];
+  return changeOnStage(
+    change,
+    environments?.filter(({ id }) => mainStages.some((stage) => stage.id === id)),
+    stageScope,
+  );
+}
+
+/** HQ's waiting position names a release only where Mate can deliver production. */
+export function changeWaitsForRelease(
+  release: ReleaseStanding | undefined,
+  production: ApplicationLadder["production"],
+): boolean {
+  return release === "waiting" && production !== "none" && production !== "outside";
+}
 
 /** Resolve only the actor HQ names for this move. */
 export function changeNextActor(
@@ -110,7 +205,9 @@ function previewBuildState(
   change: ChangeFacts,
   row: StandingRow | undefined,
   reader: StandingReader,
-): { readonly origin: "accept" | "rebuild"; readonly state: BuildState } | undefined {
+):
+  | { readonly origin: "accept" | "rebuild"; readonly state: Exclude<BuildState, { kind: "live" }> }
+  | undefined {
   const phrase = row?.phraseKey;
   const draft = change.standing?.draft;
   const build = change.previewBuild;
@@ -220,8 +317,7 @@ const OPEN_WORDS: Partial<Record<StandingPhraseKey, string>> = {
 export function changeStatus(
   change: ChangeFacts,
   reader: StandingReader = unnamedStandingReader,
-  environments?: Parameters<typeof changeOnStage>[1],
-  stageScope?: Parameters<typeof changeOnStage>[2],
+  placement: ChangePlacement = {},
 ): ChangeStatus {
   const title = displayChangeTitle(change);
   if (change.state === "merged") {
@@ -233,12 +329,14 @@ export function changeStatus(
         sentence: `"${title}" is live in Production`,
       };
     }
-    const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments, stageScope);
+    const releaseWait = changeWaitsForRelease(change.release, placement.ladder?.production)
+      ? "waits for a release"
+      : undefined;
+    const build = changeStageDeployment({ mergedSha: change.mergedSha ?? null }, placement);
     if (build === undefined) {
       return {
-        place: "stage",
         kind: "arrived",
-        short: change.release === "waiting" ? "waits for a release" : "merged",
+        short: releaseWait ?? "merged",
         sentence: `Merged "${title}"`,
       };
     }
@@ -248,8 +346,10 @@ export function changeStatus(
       place: "stage",
       kind: build.kind === "live" ? "arrived" : build.kind,
       build,
-      short: shortBuildWords(input),
+      short:
+        build.kind === "live" && releaseWait !== undefined ? releaseWait : shortBuildWords(input),
       sentence: words.line,
+      ...(build.kind === "failed" ? { failureLabel: BUILD_SUMMARY_WORDS.stage.failed } : {}),
       ...(words.verb === undefined ? {} : { press: words.verb }),
     };
   }
@@ -284,6 +384,7 @@ export function changeStatus(
       build,
       short,
       sentence: build.kind === "stopped" ? `"${title}" · ${words.line}` : words.line,
+      ...(build.kind === "failed" ? { failureLabel: "Did not pass" } : {}),
       press:
         stop !== undefined
           ? "Stop"
@@ -293,9 +394,26 @@ export function changeStatus(
       ...(stop === undefined ? {} : { stop }),
     };
   }
-  const place =
-    row?.draft || (row === undefined && change.acceptedVersion === undefined) ? "draft" : "preview";
   const phrase = row?.phraseKey;
+  const version = change.acceptedVersion?.number;
+  const draft = row?.draft || (row === undefined && version === undefined);
+  const onPreview = version !== undefined && versionOnPreview(change, version, placement.previews);
+  const place = draft
+    ? placement.previews?.some(
+        (part) =>
+          part.kind === "work" && part.repo === change.repo && part.number === change.number,
+      )
+      ? "preview"
+      : "draft"
+    : onPreview
+      ? "preview"
+      : undefined;
+  const previewNote =
+    phrase === "mergeable" && placement.previews !== undefined
+      ? onPreview
+        ? ON_PREVIEW
+        : OFF_PREVIEW
+      : undefined;
   const stuck = phrase == null ? undefined : STUCK_WORDS[phrase];
   const asks = row?.tone === "asks";
   const kind =
@@ -316,16 +434,21 @@ export function changeStatus(
       : (stuck ??
         checks ??
         (phrase == null ? undefined : OPEN_WORDS[phrase]) ??
-        (place === "draft"
+        (draft
           ? "ready"
-          : merger === undefined
-            ? "ready to merge"
-            : `waits for ${merger} to merge`));
+          : previewNote === OFF_PREVIEW
+            ? `ready to merge · ${previewNote}`
+            : merger === undefined
+              ? "ready to merge"
+              : `waits for ${merger} to merge`));
   return {
-    place,
+    ...(place === undefined ? {} : { place }),
     kind,
     short,
-    sentence: `"${title}" · ${CHANGE_PLACE_WORDS[place]} · ${short}`,
+    sentence: [`"${title}"`, place === undefined ? undefined : CHANGE_PLACE_WORDS[place], short]
+      .filter(Boolean)
+      .join(" · "),
+    ...(previewNote === undefined ? {} : { previewNote }),
     ...(asks ? { press: "Review" as const } : {}),
   };
 }

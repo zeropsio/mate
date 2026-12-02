@@ -2,7 +2,6 @@ import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import {
   appAddresses,
   baseNoteWords,
-  isPreviewOf,
   mateAddressSites,
   offered,
   type MateAddressFacts,
@@ -573,10 +572,11 @@ it("MN193: Sites names the change running on a work Preview for its author and a
     expect(preview?.standing).toEqual({ kind: "work", title: answer.change.title });
     expect(preview?.progress).toBeUndefined();
     expect(preview?.url).toBe(previewRoute.url);
-    expect(preview && isPreviewOf(preview, answer.change.repo, answer.change.number)).toBe(true);
-    expect(preview && isPreviewOf(preview, answer.change.repo, answer.change.number, 1)).toBe(
-      false,
-    );
+    expect(preview?.observation).toMatchObject({
+      kind: "work",
+      repo: answer.change.repo,
+      number: answer.change.number,
+    });
   }
 });
 

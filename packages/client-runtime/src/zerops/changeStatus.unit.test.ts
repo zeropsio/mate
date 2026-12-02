@@ -1,8 +1,17 @@
 import { expect, it } from "vite-plus/test";
+import * as Schema from "effect/Schema";
+import { HqEnvironmentId } from "@t3tools/contracts";
+import { ChangeMetadataResponse, type HqPreview } from "@t3tools/shared/hqChanges";
+import type { ReleasePosition } from "@t3tools/shared/hqRelease";
 
+import { recordedValue } from "../data/__fixtures__/recorded.ts";
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
+import { stageNoticeEvidence } from "./__fixtures__/changeNotices.ts";
+import { applicationLadder } from "./applicationLadder.ts";
+import { changeNoticeRows } from "./changeNotices.ts";
 import { changeStatus } from "./changeStatus.ts";
 import type { HqJob } from "./hq/environments.ts";
+import { changeReleaseStanding } from "./releaseStanding.ts";
 import { rebuildingPreviewLiteral, standingLiterals } from "./standingLiterals.ts";
 
 const reader = {
@@ -167,20 +176,28 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
     kind: "asks",
     press: "Review",
   });
-  expect(changeStatus({ ...draft, ...standingLiterals.mergeableAuthor }, reader)).toMatchObject({
+  const { acceptedVersion } = rebuildingPreviewLiteral;
+  const accepted = { ...draft, acceptedVersion };
+  const previews = [
+    { kind: "version", repo, part: steps[0].part, number, version: acceptedVersion.number },
+  ] as const;
+  expect(
+    changeStatus({ ...accepted, ...standingLiterals.mergeableAuthor }, reader, { previews }),
+  ).toMatchObject({
     place: "preview",
     kind: "asks",
     press: "Review",
   });
   const other = changeStatus(
-    { ...draft, ...standingLiterals.mergeableReader, next: { move: "merge", who: ["mira"] } },
+    { ...accepted, ...standingLiterals.mergeableReader, next: { move: "merge", who: ["mira"] } },
     reader,
+    { previews },
   );
   expect(other).toMatchObject({ place: "preview", kind: "open" });
   expect(other.short).toContain(reader.person("mira"));
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments, stageScope); → const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments, "all");
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | stageScope, → "all",
 it("ZV482: A merged change reads the build and failure of its matching Stage deploy", () => {
   const mergedSha = "b".repeat(40);
   const merged = { ...building, state: "merged", mergedSha } as const;
@@ -200,15 +217,21 @@ it("ZV482: A merged change reads the build and failure of its matching Stage dep
     endedAt: null,
     supersededBy: null,
   } as const satisfies HqJob;
-  const stage = { tier: "stage", jobs: [job] } as const;
-  expect(changeStatus(merged, reader, [stage])).toMatchObject({
+  const stage = {
+    id: HqEnvironmentId.make("stage"),
+    tier: "stage",
+    sources: ["main"],
+    jobs: [job],
+  } as const;
+  const ladder = applicationLadder({ environments: [stage] });
+  expect(changeStatus(merged, reader, { ladder, environments: [stage] })).toMatchObject({
     place: "stage",
     kind: "building",
     press: "See progress",
   });
   const reason = "port 3000 never opened";
   const failed = { ...stage, jobs: [{ ...job, state: "failed", reason }] } as const;
-  const status = changeStatus(merged, reader, [failed]);
+  const status = changeStatus(merged, reader, { ladder, environments: [failed] });
   expect(status).toMatchObject({ place: "stage", kind: "failed", press: "See why" });
   expect(status.short).toContain(reason);
   expect(status.short).not.toContain(job.service);
@@ -217,10 +240,15 @@ it("ZV482: A merged change reads the build and failure of its matching Stage dep
     ...stage,
     jobs: [{ ...job, id: "current", sha: "c".repeat(40) }, ...failed.jobs],
   } as const;
-  expect(changeStatus(merged, reader, [history])).toMatchObject({ kind: "failed" });
-  expect(changeStatus(merged, reader, [history], "current")).toMatchObject({
-    place: "stage",
+  expect(changeStatus(merged, reader, { ladder, environments: [history] })).toMatchObject({
+    kind: "failed",
+  });
+  expect(
+    changeStatus(merged, reader, { ladder, environments: [history], stageScope: "current" }),
+  ).toEqual({
     kind: "arrived",
+    short: "merged",
+    sentence: 'Merged "About us"',
   });
 });
 
@@ -244,4 +272,128 @@ it("ZV483: A Try reports the accepted version's title, uses different build word
   expect(status.short).not.toBe(changeStatus(building, reader).short);
   expect(status.sentence).toContain(rebuild.acceptedVersion.title);
   expect(status.sentence).not.toContain(rebuild.title);
+});
+
+const decodeChangeMetadata = Schema.decodeUnknownSync(ChangeMetadataResponse);
+const recordedChange = (name: "change.accepted" | "change.merged") =>
+  decodeChangeMetadata(
+    recordedValue("GET /api/apps/:appId/changes/:repo/:n/metadata 200", `mate-hq/${name}`),
+  ).change;
+
+const acceptedChange = recordedChange("change.accepted");
+const accepted = acceptedChange.acceptedVersion!;
+const observation = {
+  kind: "version",
+  repo: acceptedChange.repo,
+  part: acceptedChange.previewBuild!.parts![0]!.part,
+  number: acceptedChange.number,
+  version: accepted.number,
+} satisfies HqPreview;
+
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | part.number === change.number && → part.number !== undefined &&
+it("ZV489: An Acceptance claims Preview only for the change and version HQ observes on this Mate", () => {
+  const displaced = { ...acceptedChange, number: acceptedChange.number + 1 };
+  const previews = [
+    { ...observation, repo: "another-repository", number: displaced.number },
+    {
+      ...observation,
+      part: "another-part",
+      number: displaced.number,
+      version: accepted.number + 1,
+    },
+    observation,
+  ];
+  const notices = changeNoticeRows(
+    [displaced, acceptedChange],
+    acceptedChange.mateProjectId,
+    reader.mateName,
+    undefined,
+    { previews },
+  );
+  expect(
+    notices.flatMap((notice) => ("line" in notice ? [[notice.changeRef.number, notice.line]] : [])),
+  ).toContainEqual([
+    acceptedChange.number,
+    `"${accepted.title}" is on the Preview · it is a change now`,
+  ]);
+  expect(
+    notices.flatMap((notice) =>
+      "line" in notice && notice.line.includes("on the Preview") ? [notice.changeRef.number] : [],
+    ),
+  ).toEqual([acceptedChange.number]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | ? `ready to merge · ${previewNote}` → ? "ready to merge"
+it("ZV490: A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs", () => {
+  const previews = [{ ...observation, version: accepted.number + 1 }];
+  const status = changeStatus(acceptedChange, reader, { previews });
+  expect(status.place).toBeUndefined();
+  expect(status.short).toBe("ready to merge · not on the Preview now");
+  expect(changeStatus(acceptedChange, reader, { previews: [] }).short).toBe(status.short);
+});
+
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | const onPreview = versionOnPreview(change, version.number, previews); → const onPreview = versionOnPreview(change, version.number, previews) || previews?.length === 0;
+it("ZV491: An Accept that passes with no Preview build parts announces the change without a Preview place", () => {
+  // HQ preview_writes.go passes the Accept with Parts: [] when the application has no stage.
+  const stageLess = {
+    ...acceptedChange,
+    previewBuild: { ...acceptedChange.previewBuild!, parts: [], steps: [] },
+  };
+  const notices = changeNoticeRows(
+    [stageLess],
+    stageLess.mateProjectId,
+    reader.mateName,
+    undefined,
+    {
+      previews: [],
+    },
+  );
+  expect(notices.find(({ phraseKey }) => phraseKey === "accepted")).toMatchObject({
+    line: `"${accepted.title}" · it is a change now`,
+  });
+});
+
+const mergedChange = recordedChange("change.merged");
+const stage = {
+  id: HqEnvironmentId.make("stage"),
+  tier: "stage",
+  sources: ["main"],
+  jobs: [{ ...stageNoticeEvidence.jobs.live, sha: mergedChange.mergedSha, ref: null }],
+} as const;
+
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | environments?.filter(({ id }) => mainStages.some((stage) => stage.id === id)), → environments,
+it("ZV492: A merged change names Stage only for a matching deploy to a Stage that follows main", () => {
+  const draftStage = { ...stage, sources: ["mate-project"] };
+  for (const environments of [[], [draftStage]]) {
+    const ladder = applicationLadder({ environments });
+    const status = changeStatus(mergedChange, reader, { ladder, environments });
+    expect(status.place).toBeUndefined();
+    expect(status.short).toBe("merged");
+  }
+  const environments = [stage];
+  const ladder = applicationLadder({ environments });
+  expect(changeStatus(mergedChange, reader, { ladder, environments })).toMatchObject({
+    place: "stage",
+    build: { kind: "live" },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | build.kind === "live" && releaseWait !== undefined ? releaseWait : shortBuildWords(input) → build.kind === "live" ? "waits for a release" : shortBuildWords(input)
+it("ZV493: A deployed merge with no production through Mate never waits for a release", () => {
+  const position: ReleasePosition = {
+    repo: mergedChange.repo,
+    number: mergedChange.number,
+    stage: true,
+    production: [],
+  };
+  const release = changeReleaseStanding(position);
+  expect(release).toBe("final");
+  const environments = [stage];
+  const ladder = applicationLadder({ environments });
+  expect(
+    changeStatus({ ...mergedChange, release }, reader, { ladder, environments }),
+  ).toMatchObject({
+    place: "stage",
+    short: "deployed",
+  });
 });

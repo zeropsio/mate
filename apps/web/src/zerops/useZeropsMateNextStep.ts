@@ -20,6 +20,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { formatShortTimestamp } from "~/timestampFormat";
 import { useAccountDataOptional } from "./accountData";
 import type { ZeropsMateIdentity } from "./mateIdentities";
+import { useMatePreview } from "./projectFlows";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { useHqAppDetails } from "./useHqAppDetail";
 import { useHqPersonNames } from "./useZeropsMateOwners";
@@ -58,6 +59,7 @@ export function useZeropsMateStanding(
       ? mate?.groupId
       : undefined;
   const projectId = mate?.projectId;
+  const previews = useMatePreview(groupId, projectId);
   const changesAtom = useMemo(
     () =>
       Atom.make((get) => {
@@ -104,8 +106,8 @@ export function useZeropsMateStanding(
     return {
       rows:
         surface === "pill"
-          ? mateStandingRows(mateChanges, reader)
-          : mateWorkStandingRows(mateChanges, reader, work),
+          ? mateStandingRows(mateChanges, reader, "pill", undefined, previews)
+          : mateWorkStandingRows(mateChanges, reader, work, previews),
       inventory:
         surface === "pill" && work.notDraftYet.length > 0
           ? {
@@ -120,6 +122,7 @@ export function useZeropsMateStanding(
     detail,
     mateName,
     person,
+    previews,
     projectId,
     report?.work,
     report?.linked,

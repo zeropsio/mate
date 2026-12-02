@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatShortTimestamp } from "~/timestampFormat";
 import { menuTreeAtom } from "~/zerops/menuRows";
-import { useHqAddress } from "~/zerops/projectFlows";
+import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
@@ -14,6 +14,7 @@ import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { overviewSections } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
+import { boardStagesOf } from "./taskBoard.logic";
 
 /**
  * The application's changes for this reader, as the Board draws them: HQ's standing of each
@@ -26,6 +27,7 @@ export function useAppChanges(
 ) {
   const address = useHqAddress();
   const releaseOf = useChangeReleaseStanding(groupId);
+  const placement = useChangePlacement(groupId);
   const { user, activeOrganization } = useZeropsSession();
   const person = useHqPersonNames(activeOrganization?.id);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -54,6 +56,7 @@ export function useAppChanges(
               shape: face?.shape,
               mine: member.placement.person?.mine,
               automated: member.placement.mate.automated === true,
+              previews: member.placement.mate.preview,
             },
           ] as const,
         ];
@@ -62,6 +65,10 @@ export function useAppChanges(
     return (projectId: string) => mates.get(projectId);
   }, [appName, faceOf, members]);
   const changes = detail.changes;
+  const stages = useMemo(
+    () => boardStagesOf(changes, placement, releaseOf),
+    [changes, placement, releaseOf],
+  );
   const sections = useMemo(
     () =>
       overviewSections({
@@ -72,13 +79,24 @@ export function useAppChanges(
             : applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
         mateOf,
         releaseOf,
+        ladder: placement.ladder,
         reader: {
           userId: user?.id,
           person,
           clock: (at) => formatShortTimestamp(at, timestampFormat),
         },
       }),
-    [address, changes, mateOf, members, person, releaseOf, timestampFormat, user?.id],
+    [
+      address,
+      changes,
+      mateOf,
+      members,
+      person,
+      placement.ladder,
+      releaseOf,
+      timestampFormat,
+      user?.id,
+    ],
   );
-  return { sections, mateOf };
+  return { sections, stages, mateOf };
 }

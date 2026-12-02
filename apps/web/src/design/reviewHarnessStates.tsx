@@ -2,6 +2,7 @@
  * The review in every state it reaches (pass 16, R1–R8), for `design-change.html`: the views
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
+import { HqEnvironmentId } from "@t3tools/contracts";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
@@ -349,8 +350,9 @@ const DRAFT_WITH_PREVIEW = {
   label: "First version ready",
   answer: { ...B.readyFirstVersion, may: B.readyAcceptFirst.may },
 } satisfies ChangeKitStateEntry;
+const REVIEW_STAGE_ID = HqEnvironmentId.make("stage");
 const MERGEABLE_LADDER = applicationLadder({
-  environments: [{ tier: "stage", sources: ["main"] }],
+  environments: [{ id: REVIEW_STAGE_ID, tier: "stage", sources: ["main"] }],
 });
 
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
@@ -937,7 +939,10 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
               : merged
                 ? {
                     environments:
-                      stageJob === undefined ? undefined : [{ tier: "stage", jobs: [stageJob] }],
+                      stageJob === undefined
+                        ? undefined
+                        : [{ id: REVIEW_STAGE_ID, tier: "stage", jobs: [stageJob] }],
+                    ladder: MERGEABLE_LADDER,
                     production: "release",
                   }
                 : id === "B-mergeable"

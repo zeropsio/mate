@@ -19,6 +19,7 @@ export const MATE_CHANGE =
  * lifted with its buttons, answered in place (`CardMateWrite`).
  */
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
+import { useMatePreview } from "~/zerops/projectFlows";
 import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import {
   mateArrivingUntil,
@@ -161,6 +162,7 @@ export function OverviewCardMate({
   readonly spent?: string | undefined;
 }) {
   const projectId = candidate.project.id;
+  const previews = useMatePreview(groupId, projectId);
   // What its row in the menu reads (`useProjectMateActivity`): HQ's word, or its socket's.
   const activity: ZeropsAgentActivity | undefined = useProjectMateActivity(projectId);
   const people = useHqProjectPerson(projectId);
@@ -192,7 +194,7 @@ export function OverviewCardMate({
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
-  const row = change === undefined ? undefined : flowStandingLine(change, reader);
+  const row = change === undefined ? undefined : flowStandingLine(change, reader, { previews });
   const says = row?.words;
   const inReview = standingRows.filter((row) => row.tone === "asks").length;
   const reviewWaits = inReview > 0;

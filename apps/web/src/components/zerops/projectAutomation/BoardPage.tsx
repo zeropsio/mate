@@ -14,7 +14,7 @@ import { MOTION } from "@t3tools/shared/brand";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { useAppsEnvironments, useProjectFlows } from "~/zerops/projectFlows";
+import { useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { cn } from "~/lib/utils";
@@ -30,7 +30,7 @@ import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
 import { BoardAutomation, CrewLine, CrewLineHeld, useAppBoard } from "./ProjectAutomation";
-import { boardStagesOf, finalLaneLine, LANES, type BoardRow } from "./taskBoard.logic";
+import { finalLaneLine, LANES, type BoardRow } from "./taskBoard.logic";
 import { TaskPanel } from "./TaskPanel";
 import { useAppChanges } from "./useAppChanges";
 
@@ -78,13 +78,8 @@ export function BoardPage({
     ...(ending === null ? {} : { ending }),
   };
   const detail = useHqAppDetail(groupId);
-  const environments = useAppsEnvironments(appIds)[groupId]?.environments;
-  const stages = useMemo(
-    () => boardStagesOf(detail.changes, environments),
-    [detail.changes, environments],
-  );
   const openReview = useOpenReview();
-  const { sections, mateOf } = useAppChanges(groupId, detail, board.faceOf);
+  const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf);
   const changes: BoardChangesView = {
     sections,
     stages,

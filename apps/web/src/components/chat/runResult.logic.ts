@@ -24,6 +24,7 @@
 import {
   changeLineTone,
   changeStandingLine,
+  type ChangePlacement,
   type ChangeStatus,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
@@ -106,6 +107,7 @@ export interface ResultFacts {
          */
         readonly ended?: ReadonlyArray<HqChange> | undefined;
         readonly reader: StandingReader;
+        readonly placement?: ChangePlacement | undefined;
       }
     | undefined;
   /** The Mate's project's services, by hostname. */
@@ -527,9 +529,10 @@ export function chatStandingRow(
   change: HqNavigationChange | HqChange,
   groupId: string,
   reader: StandingReader,
+  placement?: ChangePlacement,
 ): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
   if (change.repo === RECIPE_REPO) return null;
-  const line = changeStandingLine(change, reader);
+  const line = changeStandingLine(change, reader, placement);
   if (line === undefined) return null;
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
   const { status } = line;
@@ -587,7 +590,9 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
           ? detail
           : undefined;
     const row =
-      change === undefined ? null : chatStandingRow(change, changes.groupId, changes.reader);
+      change === undefined
+        ? null
+        : chatStandingRow(change, changes.groupId, changes.reader, changes.placement);
     return row === null ? [] : [row];
   });
 }
@@ -628,7 +633,7 @@ function standupStopRow(
   const line =
     change === undefined || facts.changes === undefined
       ? undefined
-      : changeStandingLine(change, facts.changes.reader);
+      : changeStandingLine(change, facts.changes.reader, facts.changes.placement);
   // What it waits on is the setup change: its Review, where the person may act on it.
   if (change !== undefined && line !== undefined && facts.changes !== undefined) {
     return {

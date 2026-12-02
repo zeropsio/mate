@@ -7,7 +7,8 @@ import {
   changeNextActor,
   changeNextWords,
   changeNoticeWords,
-  changeOnStage,
+  changeStageDeployment,
+  changeWaitsForRelease,
   changePressWords,
   changeUsesGithub,
   changeStatus,
@@ -17,6 +18,7 @@ import {
   historyAge,
   newerWorkTitle,
   previewNotYetWords,
+  previewReplacementNote,
   previewPartPhases,
   reviewAddresses,
   standingWords,
@@ -24,10 +26,11 @@ import {
   type AcceptedRunVersion,
   type AppAddress,
   type ApplicationLadder,
+  type ChangePlacement,
   type ReleaseStanding,
 } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { reviewPreviewOf, type PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
+import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
 import {
   ACCEPTANCE_MODE_WORDS,
   notMergedReasonWords,
@@ -101,8 +104,8 @@ export interface RelatedChange {
 }
 
 export interface ChangeReviewDelivery {
-  readonly ladder?: ApplicationLadder | undefined;
-  readonly environments?: Parameters<typeof changeOnStage>[1];
+  readonly ladder?: (ApplicationLadder & NonNullable<ChangePlacement["ladder"]>) | undefined;
+  readonly environments?: ChangePlacement["environments"];
   readonly production: "outside" | "release" | "live" | { readonly liveTag: string } | undefined;
 }
 
@@ -127,7 +130,7 @@ export function reviewProduction(
   if (liveTag !== undefined) return { liveTag };
   if (position === "live") return "live";
   if (production === "outside") return "outside";
-  if (position === "waiting") return "release";
+  if (changeWaitsForRelease(position, production)) return "release";
   return undefined;
 }
 
@@ -317,8 +320,16 @@ export function changeSheetVerdict(
     working: chatWorking,
   });
   const { authorSubject, accept, acceptor, acceptedVersion, newerWork } = readerWords;
+  const placement = { previews, ladder, environments: delivery?.environments };
+  const status = () => changeStatus(change, reader, placement);
   const wordsOf = (row: NonNullable<ChangeReviewLook["row"]>) =>
-    standingWords(change, { reader, readerWords, github: change.pullRequest, row });
+    standingWords(change, {
+      reader,
+      readerWords,
+      github: change.pullRequest,
+      row,
+      status: status(),
+    });
   const titleOf = (number: number) => relatedChange?.(number)?.title;
   const baseNumber = change.base?.number;
   const baseTitle = baseNumber === undefined ? undefined : titleOf(baseNumber);
@@ -370,7 +381,6 @@ export function changeSheetVerdict(
       whySaid: true,
       previewProgress: reviewPreviewProgress(parts, running, build?.at),
     });
-  const status = () => changeStatus(change, reader);
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
   // The sheet says where the change stands in the words of the row that opened it.
@@ -410,12 +420,16 @@ export function changeSheetVerdict(
       });
     }
     case "ready-first-version":
-    case "ready-built-while-working":
+    case "ready-built-while-working": {
+      const onPreview = status().place === "preview";
       return sheet({
-        title: `${key === "ready-first-version" ? "First version ready" : readyTitle} · already on the Preview`,
-        body: `${mateName} built it there while working.${previewLinks.length === 0 ? "" : " Open the Preview, then accept it."} Accept only checks that it still answers.`,
-        whySaid: true,
+        title: `${key === "ready-first-version" ? "First version ready" : readyTitle}${onPreview ? " · already on the Preview" : ""}`,
+        body: onPreview
+          ? `${mateName} built it there while working.${previewLinks.length === 0 ? "" : " Open the Preview, then accept it."} Accept only checks that it still answers.`
+          : "",
+        ...(onPreview ? { whySaid: true } : {}),
       });
+    }
     case "accepting-already-built":
     case "accepting-building":
     case "accepting-waiting-offline":
@@ -423,7 +437,7 @@ export function changeSheetVerdict(
     case "accepting-unavailable": {
       const state = status().build;
       const words =
-        state === undefined
+        state === undefined || state.kind === "live"
           ? undefined
           : buildWords({ place: "preview", origin: "accept", title: look.title, state });
       const detail =
@@ -521,24 +535,10 @@ export function changeSheetVerdict(
                 : "Mate is putting it on GitHub.",
       });
     case "mergeable": {
-      const version = look.version?.number;
-      const replacement =
-        version === undefined ||
-        reviewPreviewOf(change, previews).some((preview) => preview.version === version)
-          ? undefined
-          : previews?.find(
-              ({ kind, repo, number }) =>
-                kind === "version" &&
-                repo === change.repo &&
-                number !== undefined &&
-                number > change.number,
-            );
-      const previewNotes =
-        replacement?.number === undefined
-          ? []
-          : [
-              `This version is no longer on the Preview. Change #${replacement.number} is there now.`,
-            ];
+      const replaced = previewReplacementNote(change, look.version?.number, previews);
+      const current = status();
+      const previewNote = current.place === "preview" ? undefined : current.previewNote;
+      const previewNotes = replaced === undefined ? [] : [replaced];
       const at = reviewAge(acceptedAt, now);
       const accepted =
         acceptor === undefined
@@ -550,7 +550,8 @@ export function changeSheetVerdict(
         const who = change.next?.move === "merge" && next !== undefined ? `${next}.` : "";
         const offersTry = writes.some(({ press }) => press === "rebuild");
         return sheet({
-          title: "Waiting for a merge",
+          title:
+            previewNote === undefined ? "Waiting for a merge" : `Ready to merge · ${previewNote}`,
           body: [
             accepted,
             who,
@@ -578,7 +579,7 @@ export function changeSheetVerdict(
             ? ["GitHub's checks failed."]
             : [];
       return sheet({
-        title: "Ready to merge",
+        title: previewNote === undefined ? "Ready to merge" : `Ready to merge · ${previewNote}`,
         ...(rule === undefined ? {} : { statusDetail: rule }),
         body,
         ...(body.length === 0 ? {} : { whySaid: true }),
@@ -679,7 +680,7 @@ export function changeSheetVerdict(
     case "merged-in-mate":
     case "merged-on-github": {
       const at = reviewAge(change.mergedAt ?? undefined, now);
-      const stage = changeOnStage(change, delivery?.environments);
+      const stage = changeStageDeployment(change, placement);
       const place = delivery?.production;
       const production =
         typeof place === "object"

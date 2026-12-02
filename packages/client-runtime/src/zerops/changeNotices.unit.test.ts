@@ -2,7 +2,11 @@ import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 import { HqChange } from "@t3tools/shared/hqChanges";
 import { changeNoticeRows } from "./changeNotices.ts";
-import { failedTryOnMain, stageNoticeEvidence } from "./__fixtures__/changeNotices.ts";
+import {
+  failedTryOnMain,
+  stageNoticeEvidence,
+  stageNoticePlacement,
+} from "./__fixtures__/changeNotices.ts";
 import {
   changeNoticeLiterals as N,
   discussionLiterals as D,
@@ -191,7 +195,7 @@ it("ZV426: The Merge fact keeps its key and gains Stage progress when matching b
       change.mateProjectId,
       "ada",
       undefined,
-      state === undefined ? undefined : [{ tier: "stage", jobs: [{ ...job, state }] }],
+      state === undefined ? undefined : stageNoticePlacement([{ ...job, state }]),
     ).find((row) => row.phraseKey === "merged-by-you");
   const merged = read();
   expect(merged).toMatchObject({
@@ -223,7 +227,7 @@ it("ZV427: A Stage success enters chat once per change and job at its completion
     change.mateProjectId,
     "ada",
     undefined,
-    [{ tier: "stage", jobs: [job, superseded] }],
+    stageNoticePlacement([job, superseded]),
   );
   expect(rows.filter((row) => row.phraseKey === "on-stage")).toMatchObject(
     [bundled, replaced, change].map(({ number, title }) => ({
@@ -239,9 +243,13 @@ it("ZV427: A Stage success enters chat once per change and job at its completion
 it("ZV428: A Stage failure leaves one chat fact with the failed part and the matching job's reason.", () => {
   const { failed: change } = stageNoticeEvidence.changes;
   const { failed: job } = stageNoticeEvidence.jobs;
-  const rows = changeNoticeRows([change, change], change.mateProjectId, "ada", undefined, [
-    { tier: "stage", jobs: [job] },
-  ]);
+  const rows = changeNoticeRows(
+    [change, change],
+    change.mateProjectId,
+    "ada",
+    undefined,
+    stageNoticePlacement([job]),
+  );
   expect(rows.filter((row) => row.phraseKey === "stage-failed")).toMatchObject([
     {
       key: `app:web#${change.number}:stage:${job.id}`,
@@ -259,9 +267,13 @@ it("ZV474: Stage jobs that HQ skips or leaves unresolved report their own reason
     ["skipped", "its deploy failed at 2026-12-01T21:14:00Z; Run again to retry"],
     ["unresolved", "A person must inspect the original handle in Zerops"],
   ] as const) {
-    const rows = changeNoticeRows([change], change.mateProjectId, "ada", undefined, [
-      { tier: "stage", jobs: [{ ...job, state, reason }] },
-    ]);
+    const rows = changeNoticeRows(
+      [change],
+      change.mateProjectId,
+      "ada",
+      undefined,
+      stageNoticePlacement([{ ...job, state, reason }]),
+    );
     expect(rows.filter((row) => row.phraseKey === "stage-failed")).toMatchObject([
       { key: `app:web#${change.number}:stage:${job.id}`, state: { kind: "failed", reason } },
     ]);

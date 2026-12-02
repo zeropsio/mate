@@ -1,4 +1,4 @@
-next: ZV489
+next: ZV494
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -398,3 +398,8 @@ next: ZV489
 - ZV483 — A Try reports the accepted version's title, uses different build words and pins Stop to that version
 - ZV484 — A Preview build with Stop gives way to its visible card and the strip keeps Ask Mate
 - ZV488 — A Preview, Stage or Production address carries the type of the service its route names.
+- ZV489 — An Acceptance claims Preview only for the change and version HQ observes on this Mate
+- ZV490 — A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs
+- ZV491 — An Accept that passes with no Preview build parts announces the change without a Preview place
+- ZV492 — A merged change names Stage only for a matching deploy to a Stage that follows main
+- ZV493 — A deployed merge with no production through Mate never waits for a release

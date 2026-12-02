@@ -68,7 +68,7 @@ import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
 import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
 import { useOpenAddressForMates, useOpenDraft } from "~/zerops/openInMatePanel";
-import { useAppsEnvironments } from "~/zerops/projectFlows";
+import { useAppsEnvironments, useMatePreview } from "~/zerops/projectFlows";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
 import {
@@ -312,13 +312,7 @@ function AdmittedChangeReview({
     address: hqAddress,
     onOpenPanel: props.onClose,
   });
-  const previews = useAtomValue(
-    shownHqNavigationAtom,
-    (read) =>
-      read.structure?.apps
-        .find((app) => app.id === change.appId)
-        ?.projects.find((project) => project.projectId === change.mateProjectId)?.mate?.preview,
-  );
+  const previews = useMatePreview(change.appId, change.mateProjectId);
   const openDraft = useOpenDraft(change.appId, change.mateProjectId);
   const openAddress = useOpenAddressForMates();
   const application = useApplicationPlaces(change.appId);

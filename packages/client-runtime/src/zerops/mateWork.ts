@@ -1,6 +1,6 @@
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 
-import type { StandingReader } from "./changeStatus.ts";
+import type { ChangePlacement, StandingReader } from "./changeStatus.ts";
 import { mateStandingRows, type MateStandingLine } from "./mateNextStep.ts";
 import { displayChangeTitle, type MateFlowChange } from "./projectFlow.ts";
 
@@ -130,12 +130,14 @@ export function mateWorkStandingRows(
   changes: ReadonlyArray<MateFlowChange>,
   reader: StandingReader,
   work: MateWorkRows,
+  previews?: ChangePlacement["previews"],
 ): ReadonlyArray<MateStandingLine> {
   return mateStandingRows(
     changes,
     reader,
     "strip",
     ({ repo, number }) => work.writersByChange.get(repo)?.get(number)?.crewmates,
+    previews,
   );
 }
 

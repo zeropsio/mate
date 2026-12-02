@@ -424,22 +424,13 @@ export function ChangeNoticeWords({ notice }: { readonly notice: DrawnChangeNoti
   const changeTitle = notice.changeRef.title;
   const title = `"${changeTitle}"`;
   const stage = "stageBuilding" in notice && notice.stageBuilding ? " · Stage is building" : "";
-  const acceptedPreview = (version: number) =>
-    buildWords({
-      place: "preview",
-      title: changeTitle,
-      origin: "accept",
-      version,
-      state: { kind: "live" },
-    }).line;
   switch (notice.phraseKey) {
     case "accepted":
-      return acceptedPreview(1);
     case "version-accepted":
-      return acceptedPreview(notice.version);
+      return notice.line;
     case "accepted-by-your-setting":
     case "accepted-by-rule":
-      return `${acceptedPreview(notice.version)} · ${ACCEPTANCE_MODE_WORDS[notice.phraseKey]}`;
+      return `${notice.line} · ${ACCEPTANCE_MODE_WORDS[notice.phraseKey]}`;
     case "on-stage":
       return buildWords({ place: "stage", title: changeTitle, state: { kind: "live" } }).line;
     case "preview-failed":

@@ -58,7 +58,7 @@ export type BuildWordsInput =
       readonly origin: "accept" | "rebuild";
       readonly title: string;
       readonly version?: number;
-      readonly state: BuildState;
+      readonly state: Exclude<BuildState, { kind: "live" }>;
     }
   | {
       readonly place: "stage";
@@ -119,7 +119,6 @@ function previewWaitWords(reason: BuildWait): string {
 
 /** A build on a line that already identifies the change. The sheet supplies the part detail. */
 export function shortBuildWords(input: Extract<BuildWordsInput, { place: "preview" | "stage" }>) {
-  const { state } = input;
   if (input.place === "stage") {
     switch (input.state.kind) {
       case "waiting":
@@ -129,9 +128,10 @@ export function shortBuildWords(input: Extract<BuildWordsInput, { place: "previe
       case "failed":
         return join("did not take it", input.state.reason ?? undefined);
       case "live":
-        return "waits for a release";
+        return "deployed";
     }
   }
+  const { state } = input;
   const again = input.origin === "rebuild" ? "again" : undefined;
   switch (state.kind) {
     case "waiting":
@@ -163,8 +163,6 @@ export function shortBuildWords(input: Extract<BuildWordsInput, { place: "previe
       return join("did not pass", failureWords(state.step, state.reason));
     case "stopped":
       return previewStopWords(state.stoppedBy, "stopped");
-    case "live":
-      return "ready to merge";
   }
 }
 
@@ -207,14 +205,6 @@ export function buildWords(input: BuildWordsInput) {
             progress === undefined ? undefined : `step ${progress.number} of ${progress.total}`;
           return say(putting, join(stepName(state.step), count), "Stop");
         }
-        case "live":
-          if (!rebuild && input.version !== undefined && input.version > 1) {
-            return say(`${title} on the Preview has the new version`);
-          }
-          return say(
-            `${title} is on the Preview`,
-            rebuild ? (state.at ? `rebuilt ${state.at}` : "") : "it is a change now",
-          );
         case "failed":
           return say(
             `${title} ${BUILD_SUMMARY_WORDS.preview.failed[input.origin]}`,

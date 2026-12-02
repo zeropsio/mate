@@ -1,5 +1,10 @@
-import { deployedVersion, mateStandingRows } from "@t3tools/client-runtime/zerops";
 import {
+  deployedVersion,
+  mateStandingRows,
+  type ChangePlacement,
+} from "@t3tools/client-runtime/zerops";
+import {
+  changeNoticeLiterals,
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -7,7 +12,7 @@ import { expect, it } from "vite-plus/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { trackPreview, WORK_TRACK_STATES } from "~/design/work-track.fixtures";
+import { WORK_TRACK_STATES } from "~/design/work-track.fixtures";
 import { harnessPlaceVersion } from "~/design/placeSitesFixtures";
 import { formatShortTimestamp } from "~/timestampFormat";
 import type { PlaceLine } from "./projects/projectCard.logic";
@@ -41,15 +46,26 @@ const production: PlaceLine = {
   }),
 };
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
-const draft = (number: number) =>
+const draft = (number: number, previews?: ChangePlacement["previews"]) =>
   mateStandingRows(
     [navigationStandingLiteral(number, "A draft", standingLiterals.ready)],
     reader,
+    "pill",
+    undefined,
+    previews,
   )[0]!;
-const accepted = (number: number) =>
+const accepted = (number: number, observed = number) =>
   mateStandingRows(
-    [navigationStandingLiteral(number, "A change", standingLiterals.mergeableReader)],
+    [
+      {
+        ...navigationStandingLiteral(number, "A change", standingLiterals.mergeableReader),
+        acceptedVersion: changeNoticeLiterals.accepted.acceptedVersion,
+      },
+    ],
     reader,
+    "pill",
+    undefined,
+    [{ kind: "version", repo: "web", part: "web", number: observed, version: 1 }],
   )[0]!;
 const landed = (where: TrackChange["where"], mateProjectId = "wren"): TrackChange => ({
   open: false,
@@ -88,7 +104,7 @@ it("MN298: The header hides the work pill for seed-only or undescribed work and 
   expect(header(mateHeaderReview(quiet, "Wren"))).toContain(">View<");
 });
 
-// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (rows.length > 0) return { word: "Draft", at: 0, here: true }; → if (rows.length > 0 && project?.changes.length === 0) return { word: "Draft", at: 0, here: true };
+// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (placed.draft) return { word: "Draft", at: 0, here: true }; → if (placed.draft && project?.changes.length === 0) return { word: "Draft", at: 0, here: true };
 it("MN297: The track shows open work before past results, places Drafts running on the Preview there, and counts merged changes that still wait for production; breaks: a release takes the place of an open Draft", () => {
   const cases = [
     {
@@ -105,13 +121,7 @@ it("MN297: The track shows open work before past results, places Drafts running 
     },
     {
       input: {
-        rows: [draft(9), draft(8)],
-        previews: [
-          trackPreview(
-            { kind: "work", title: "Labels" },
-            { kind: "work", repo: "web", part: "web", number: 8 },
-          ),
-        ],
+        rows: [draft(9), draft(8, [{ kind: "work", repo: "web", part: "web", number: 8 }])],
         notDraftYet: false,
         project: project([]),
       },
@@ -127,12 +137,13 @@ it("MN297: The track shows open work before past results, places Drafts running 
     },
     {
       input: {
-        rows: [draft(9), accepted(8)],
+        rows: [draft(9), accepted(8), accepted(10, 8)],
         notDraftYet: false,
         project: project([landed({ kind: "on-stage" }), landed({ kind: "on-stage" }, "moss")]),
       },
       expected: {
         face: { kind: "reached", word: "Preview" },
+        unplaced: [10],
         stops: [
           ["draft", [9], undefined],
           ["preview", [8], undefined],
@@ -220,10 +231,12 @@ it("MN297: The track shows open work before past results, places Drafts running 
   ];
   for (const { input, expected } of cases) {
     const track = workTrack(input);
+    const { unplaced = [], ...expectedAtStops } = expected;
+    expect(track.unplaced.map(({ number }) => number)).toEqual(unplaced);
     expect({
       face: track.face,
       stops: track.stops.map((stop) => [stop.id, stop.rows.map((row) => row.number), stop.release]),
-    }).toEqual(expected);
+    }).toEqual(expectedAtStops);
   }
 });
 
@@ -243,7 +256,6 @@ it("MN332: The pill's Preview stop shows the address owner's version line and li
       notDraftYet: false,
       project: state.track.project,
       previewAddresses: state.track.previewAddresses,
-      previews: state.track.previews,
     });
     expect(preview).toBeDefined();
     expect(track.stops.find((stop) => stop.id === "preview")?.previews).toEqual([
@@ -277,7 +289,6 @@ it("MN309: The track's Production address keeps the active release and its activ
     rows: review?.rows ?? [],
     notDraftYet: false,
     project: track.project,
-    previews: track.previews,
   });
   const markup = renderToStaticMarkup(
     createElement(WorkTrackBody, {
@@ -303,7 +314,6 @@ function modelOf({ review, track }: HeaderState) {
   return workTrack({
     rows: review?.rows ?? [],
     notDraftYet: false,
-    previews: track.previews,
     project: track.project,
   });
 }
@@ -331,7 +341,7 @@ it("MN329: Only a Stage failure for this Mate can turn its pill red and offer Se
   const model = modelOf({ review, track });
   const project = track.project!;
   const stageDeploys = project.stage!.deploys!;
-  const reason = stageDeploys.jobs[0]!.reason!;
+  const reason = stageDeploys.environment.jobs[0]!.reason!;
   const change = stageDeploys.merged[0]!;
   const build = model.stops.find((stop) => stop.id === "stage")?.builds[0];
   expect(model.face.kind).toBe("failed");
@@ -343,6 +353,11 @@ it("MN329: Only a Stage failure for this Mate can turn its pill red and offer Se
     track: { ...track, project: { ...project, mine: "colleague" } },
   });
   expect(colleague.face.kind).toBe("none");
+});
+
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | failureLabel: BUILD_SUMMARY_WORDS.stage.failed → failureLabel: "Did not pass"
+it("MN340: The pill names a failed deploy of a merged change as Stage did not take it", () => {
+  expect(headerOf(WORK_TRACK_STATES.stageFailed)).toContain(">Stage did not take it<");
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | rows.length > 0 && (asks || !buildFace) → rows.length > 0 && !buildFace

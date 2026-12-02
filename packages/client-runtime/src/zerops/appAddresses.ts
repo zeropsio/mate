@@ -315,22 +315,6 @@ function previewRebuiltAt(standing: PreviewAtAddress, service: string): string |
     : undefined;
 }
 
-/** The placement must name the work or accepted version the reader is looking at. */
-export function isPreviewOf(
-  { observation }: Pick<MatePreviewSite, "observation">,
-  repo: string,
-  number: number,
-  version?: number,
-): boolean {
-  return (
-    observation?.repo === repo &&
-    observation.number === number &&
-    (version === undefined
-      ? observation.kind === "work"
-      : observation.kind === "version" && observation.version === version)
-  );
-}
-
 type AddressTime = (at: string | undefined, prefix?: string) => string | undefined;
 type DraftAddressVersion = Omit<Extract<AddressVersion, { role: "draft" }>, "role">;
 

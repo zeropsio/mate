@@ -4,6 +4,7 @@ import {
   changeStatus,
   flowStandingLine,
   readerMoveWords,
+  type ChangePlacement,
   type ChangeStandingLine,
   type ChangeStatus,
   type FlowPullRequest,
@@ -45,6 +46,7 @@ export type BoardChangeMateOf = (projectId: string) =>
       readonly mine?: boolean | undefined;
       /** An automated Mate: its rows name it, not a person. */
       readonly automated?: boolean | undefined;
+      readonly previews?: ChangePlacement["previews"];
     }
   | undefined;
 
@@ -59,6 +61,7 @@ export function overviewSections(input: {
   readonly mateOf?: BoardChangeMateOf;
   readonly reader: Omit<StandingReader, "mateName">;
   readonly releaseOf?: (pull: FlowPullRequest) => ReleaseStanding | undefined;
+  readonly ladder?: ChangePlacement["ladder"];
 }) {
   const active = (input.changes ?? []).filter(
     (pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined),
@@ -69,7 +72,7 @@ export function overviewSections(input: {
       ...input.reader,
       mateName: mate?.name ?? "Its Mate",
     };
-    const line = flowStandingLine(pull, reader);
+    const line = flowStandingLine(pull, reader, { previews: mate?.previews });
     return line === undefined || pull.standing === undefined
       ? []
       : [{ pull, standing: pull.standing, line, mate, reader }];
@@ -107,7 +110,10 @@ export function overviewSections(input: {
         numberLabel: `#${pull.number}`,
         status: line.status,
         next:
-          asks || (line.phraseKey === "mergeable" && pull.next?.move === "merge")
+          asks ||
+          (line.phraseKey === "mergeable" &&
+            (line.status.place === "preview" || line.status.previewNote === undefined) &&
+            pull.next?.move === "merge")
             ? undefined
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
@@ -129,12 +135,17 @@ export function overviewSections(input: {
         pull,
         who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
         numberLabel: `#${pull.number}`,
-        status: changeStatus({
-          repo: pull.repository,
-          title: pull.title,
-          state: "merged",
-          release,
-        }),
+        status: changeStatus(
+          {
+            repo: pull.repository,
+            number: pull.number,
+            title: pull.title,
+            state: "merged",
+            release,
+          },
+          undefined,
+          { ladder: input.ladder },
+        ),
         next: undefined,
         button: undefined,
         stuck: false,

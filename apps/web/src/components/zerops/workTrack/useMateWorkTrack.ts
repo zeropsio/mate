@@ -30,9 +30,8 @@ export function useMateWorkTrack(
   const groupId = mate?.groupId;
   const application = useApplicationPlaces(groupId ?? "");
   const { places, next, groupFlow, flow } = application;
-  const { addresses, previewSitesByMate } = useApplicationAddresses(groupId ?? "", application);
+  const { addresses } = useApplicationAddresses(groupId ?? "", application);
   const projectId = mate?.projectId;
-  const previews = projectId === undefined ? undefined : previewSitesByMate.get(projectId);
   const tint = mate?.tint;
   const stop = useStopPreviewBuild();
   const onStop = useMemo<MateWorkTrack["onStop"]>(() => {
@@ -57,13 +56,14 @@ export function useMateWorkTrack(
       line: projectLine(line),
       project: {
         mine: projectId,
+        ladder: flow.ladder,
         stage:
           mainStage === undefined
             ? undefined
             : {
                 place: places.find((place) => place.projectId === mainStage.id),
                 deploys:
-                  deploys === undefined ? undefined : { merged: flow.merged, jobs: deploys.jobs },
+                  deploys === undefined ? undefined : { merged: flow.merged, environment: deploys },
               },
         production:
           groupFlow.production.kind === "absent"
@@ -79,13 +79,12 @@ export function useMateWorkTrack(
     () => ({
       project: read?.project,
       line: read?.line,
-      previews,
       previewAddresses: addresses.filter(
         (address) => address.kind === "preview" && address.mate?.projectId === projectId,
       ),
       onStop,
       onRelease,
     }),
-    [addresses, onRelease, onStop, previews, projectId, read],
+    [addresses, onRelease, onStop, projectId, read],
   );
 }

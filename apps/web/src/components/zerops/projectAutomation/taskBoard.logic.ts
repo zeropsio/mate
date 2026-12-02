@@ -40,6 +40,7 @@ import {
   RELEASE_NO_PRODUCTION,
   type ChangeStageState,
   type ChangeStatus,
+  type ChangePlacement,
   type ReleaseStanding,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -710,13 +711,17 @@ export type BoardStages = ReadonlyMap<string, ChangeStatus>;
 /** Stage jobs are matched once per change, for the task-backed and standalone rows. */
 export function boardStagesOf(
   changes: ReadonlyArray<HqChange> | undefined,
-  environments: Parameters<typeof changeStatus>[2],
+  placement: ChangePlacement,
+  releaseOf?: (change: {
+    readonly repository: string;
+    readonly number: number;
+  }) => ReleaseStanding | undefined,
 ): BoardStages {
   const stages = new Map<string, ChangeStatus>();
   for (const change of changes ?? []) {
-    const stage = changeStatus(change, undefined, environments);
-    if (stage.place === "stage" && stage.build !== undefined)
-      stages.set(lineChangeKey({ repository: change.repo, number: change.number }), stage);
+    const key = { repository: change.repo, number: change.number };
+    const stage = changeStatus({ ...change, release: releaseOf?.(key) }, undefined, placement);
+    if (stage.place === "stage" && stage.build !== undefined) stages.set(lineChangeKey(key), stage);
   }
   return stages;
 }
@@ -1157,7 +1162,11 @@ export function changeLine(
   const ongoing = status.kind === "building" || status.kind === "waiting";
   const tone = status.kind === "failed" ? "failed" : change.stuck ? "attention" : undefined;
   return [
-    ...parts(change.who, change.numberLabel, CHANGE_PLACE_WORDS[status.place]),
+    ...parts(
+      change.who,
+      change.numberLabel,
+      status.place === undefined ? undefined : CHANGE_PLACE_WORDS[status.place],
+    ),
     { text: status.short, ...(tone === undefined ? {} : { tone }) },
     ...parts(ongoing ? undefined : change.move, ongoing ? undefined : change.next),
   ];

@@ -1,5 +1,7 @@
+import { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
+import { applicationLadder } from "../applicationLadder.ts";
 import { changeNoticeRows, type ChangeNoticeRow } from "../changeNotices.ts";
 import type { HqJob } from "../hq/environments.ts";
 import {
@@ -123,6 +125,13 @@ export const stageNoticeEvidence = {
 
 export const skippedStageReason = "its deploy failed at 2026-01-15 08:14 UTC; Run again to retry";
 
+export function stageNoticePlacement(jobs: ReadonlyArray<HqJob>) {
+  const environments = [
+    { id: HqEnvironmentId.make("stage"), tier: "stage", sources: ["main"], jobs },
+  ] as const;
+  return { ladder: applicationLadder({ environments }), environments };
+}
+
 export function stageNoticeFixtureRows() {
   const { building, live, failed } = stageNoticeEvidence.jobs;
   return changeNoticeRows(
@@ -130,12 +139,11 @@ export function stageNoticeFixtureRows() {
     failedTryOnMain.mateProjectId,
     "ada",
     undefined,
-    [
-      {
-        tier: "stage",
-        jobs: [building, live, { ...failed, state: "skipped", reason: skippedStageReason }],
-      },
-    ],
+    stageNoticePlacement([
+      building,
+      live,
+      { ...failed, state: "skipped", reason: skippedStageReason },
+    ]),
   );
 }
 

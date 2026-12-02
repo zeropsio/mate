@@ -257,7 +257,6 @@ export function HeaderReviewDoor({
     rows: review?.rows ?? [],
     notDraftYet: review?.inventory !== undefined,
     previewAddresses: track?.previewAddresses,
-    previews: track?.previews,
     project: track?.project,
   });
   const asks = review !== undefined && !review.quiet;

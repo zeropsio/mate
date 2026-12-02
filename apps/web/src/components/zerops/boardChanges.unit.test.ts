@@ -1,4 +1,5 @@
 import {
+  applicationLadder,
   BUILD_SUMMARY_WORDS,
   CHANGE_PLACE_WORDS,
   flowChange,
@@ -32,13 +33,15 @@ const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
   });
 const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => pull.number);
 
-function stageLines(environments: Parameters<typeof boardStagesOf>[1]) {
+function stageLines(environments: typeof boardStageEvidence.environments | undefined) {
   const { changes, stageTask } = boardStageEvidence;
-  const stages = boardStagesOf(changes, environments);
+  const ladder = applicationLadder({ environments });
+  const stages = boardStagesOf(changes, { ladder, environments }, () => "waiting");
   const sections = overviewSections({
     changes: changes.map((change) => flowChange(change, "https://hq.example")),
     reader: { person: () => undefined, clock: (at) => at },
     releaseOf: () => "waiting",
+    ladder,
   });
   const now = Date.parse("2026-01-20T08:15:00Z");
   const board = boardOf([stageTask], now, { released: () => "waiting" });
@@ -130,6 +133,18 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; an o
         "https://hq.example",
       ),
     ),
+    mateOf: () => ({
+      name: "Mate",
+      previews: [
+        {
+          kind: "version",
+          repo: change.repo,
+          part: "web",
+          number: change.number,
+          version: change.acceptedVersion.number,
+        },
+      ],
+    }),
     reader: {
       userId: "lee",
       person: (id) => (id === "sam" ? "Sam" : id === "dana" ? "Dana" : undefined),

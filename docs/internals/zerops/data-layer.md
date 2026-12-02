@@ -183,9 +183,14 @@ whether a Mate notice is waiting or taken. The notice comes from standing and a 
 build. These IDs supply the names in past-action copy, including after a hand-over.
 `standingTable` supplies task wording from that task's selected open change. HQ's task state
 `review` names the open link, while the change's standing supplies Draft or Ready to merge.
-`changeStatus` owns a change's current place and build status. It carries the reported phase,
-progress, wait or failure reason and the pinned Stop offer to each surface. A merged change
-reads the matching Stage deploy through `changeOnStage`.
+`changeStatus` owns a change's current place and build status. It matches the accepted version
+to HQ's per-part Preview observations for that Mate by repository, change number and version.
+When HQ reports no match, the change has no Preview place. While the report is absent, the
+change can give its merge standing. For a merged change `changeStatus` matches the deploy to
+the merge commit on the application's Stage destinations that follow `main`. Release wording
+follows HQ's release position and the ladder's production destination.
+It carries the reported phase, progress, wait or failure reason and the pinned Stop offer to
+each surface.
 
 A conversation's code folder is its leased checkout, then its worktree, then its workspace, as
 `conversationCodeFolder` in `packages/client-runtime/src/zerops/gitTab.ts` decides.

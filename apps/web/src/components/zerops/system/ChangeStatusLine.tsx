@@ -37,7 +37,8 @@ export function ChangeStatusLine({
   readonly place?: "shown" | "hidden";
   readonly subject?: string | { readonly title: string; readonly number: number };
 }) {
-  const placeWord = place === "shown" ? CHANGE_PLACE_WORDS[status.place] : undefined;
+  const placeWord =
+    place === "shown" && status.place !== undefined ? CHANGE_PLACE_WORDS[status.place] : undefined;
   const subjectTitle = typeof subject === "string" ? subject : subject?.title;
   const numberLabel = typeof subject === "object" ? `#${subject.number}` : undefined;
   return (
