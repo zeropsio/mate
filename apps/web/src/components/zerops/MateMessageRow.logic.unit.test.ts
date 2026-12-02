@@ -42,7 +42,7 @@ it("MN262: A delivered check notice says only that the Mate was told; breaks: de
 });
 
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | const [, name = "", conclusion = "", url] = match; → const [, conclusion = "", name = "", url] = match;
-it("MN+1: A delivered check notice names each failed check its words list, with how it ended and its page on GitHub; breaks: a check reads under another's name or opens another's page", () => {
+it("MN362: A delivered check notice names each failed check its words list, with how it ended and its page on GitHub; breaks: a check reads under another's name or opens another's page", () => {
   const words =
     "GitHub's checks failed on change #7 (repository code, branch work): pull request #8 https://github.com/pr/8, commit 1234567890abcdef1234567890abcdef12345678.\n- build: failure, check run 101, https://github.com/check/101\n- test: timed_out, check run 102, https://github.com/check/102";
   expect(noticeChecksOf(words)).toEqual([

@@ -192,7 +192,8 @@ function CommandCode({
       lines="code"
       onCut={onCut}
       open={open}
-      {...(whole ? { className: cn(WELL, "px-3 py-3") } : {})}
+      // Capped, its lines are the code's own, so the cap never shows a sliver of the next one.
+      className={whole ? cn(WELL, "px-3 py-3") : META}
     >
       <code
         ref={inSlot || whole ? undefined : watch}

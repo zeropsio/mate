@@ -48,7 +48,9 @@ function capClassName(box: {
           : "max-h-[6lh]"
         : box.lines === "thought"
           ? box.log
-            ? "max-h-[2lh]"
+            ? // Its two lines are whole lines: the room between its paragraphs closes, so the
+              // cap never cuts a third line to a sliver under its first.
+              "max-h-[2lh] [&_.grid]:gap-0 [&_p]:my-0!"
             : "max-h-[5lh]"
           : box.detail
             ? "max-h-60"
