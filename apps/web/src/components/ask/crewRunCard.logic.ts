@@ -255,6 +255,13 @@ export type CrewRunPressAction =
       readonly draft: { readonly repo: string; readonly number: number };
     };
 
+/**
+ * The press goes somewhere else — the Crew tab, a review, the run dialog, the run's change — rather
+ * than acting where it stands: a popover it stands in closes first.
+ */
+export const crewRunPressLeaves = (action: CrewRunPressAction): boolean =>
+  action.kind !== "command";
+
 /** The card's one press. */
 export type CrewRunPress = CrewRunPressAction & {
   readonly label: string;

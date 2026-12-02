@@ -14,7 +14,7 @@
  */
 import { CREW_STRIP_OPEN_TAB, crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { ArrowRightIcon, ChevronDownIcon } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
@@ -26,7 +26,12 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { CrewStripPress } from "~/components/zerops/crew/CrewStrip.logic";
 
 import { Lanes, Press, Roster, Say, Usage } from "../ask/CrewRunCard";
-import type { CrewRunCard, CrewRunMark, CrewRunPress } from "../ask/crewRunCard.logic";
+import {
+  type CrewRunCard,
+  type CrewRunMark,
+  type CrewRunPress,
+  crewRunPressLeaves,
+} from "../ask/crewRunCard.logic";
 import { MateDot } from "../zerops/MateDot";
 import { MateFace } from "../zerops/primitives";
 import type { LineCrewmate } from "./ConversationStrip.logic";
@@ -106,10 +111,12 @@ export function ConversationCrewStanding({
   onOpenTab,
 }: ConversationCrewStandingProps) {
   const popup = useRef<HTMLDivElement>(null);
+  // A press that goes somewhere else closes the popover first, so it never stays over where it went.
+  const [open, setOpen] = useState(false);
   return (
     <span className="flex shrink-0 items-center gap-3.5" data-conversation-standing>
       <Separator aria-hidden="true" className="h-4 shrink-0" orientation="vertical" />
-      <Popover>
+      <Popover onOpenChange={setOpen} open={open}>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -141,7 +148,14 @@ export function ConversationCrewStanding({
             </div>
             {card === null ? null : (
               <>
-                <Lanes card={card} onMark={onMark} steady={false} />
+                <Lanes
+                  card={card}
+                  onMark={(mark, from) => {
+                    setOpen(false);
+                    onMark(mark, from);
+                  }}
+                  steady={false}
+                />
                 <Say card={card} />
                 {card.watch === null ? null : (
                   <Text render={<p />} variant="note">
@@ -153,10 +167,26 @@ export function ConversationCrewStanding({
             )}
             {card?.press == null && onOpenTab === undefined ? null : (
               <div className="flex min-w-0 items-center justify-between gap-3">
-                {card?.press == null ? <span /> : <Press onPress={onPress} press={card.press} />}
+                {card?.press == null ? (
+                  <span />
+                ) : (
+                  <Press
+                    onPress={(pressed, from) => {
+                      if (crewRunPressLeaves(pressed)) setOpen(false);
+                      onPress(pressed, from);
+                    }}
+                    press={card.press}
+                  />
+                )}
                 {onOpenTab === undefined ? null : (
                   <Text variant="note">
-                    <InlineButton onClick={onOpenTab} tone="muted">
+                    <InlineButton
+                      onClick={() => {
+                        setOpen(false);
+                        onOpenTab();
+                      }}
+                      tone="muted"
+                    >
                       {CREW_STRIP_OPEN_TAB}
                       <ArrowRightIcon />
                     </InlineButton>
