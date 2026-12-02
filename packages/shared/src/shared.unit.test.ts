@@ -447,7 +447,7 @@ it("SH3: Every thread status resolves to one phrase through the one resolver, th
 });
 
 // witness: packages/shared/src/conversationKind.ts | if (state.on === "plan") return "planReady"; → if (state.on === "plan") return "input";
-it("SH+1: A conversation's kind comes from the engine row, with its pause read as idle; breaks: two readers give the same row different kinds", () => {
+it("SH41: A conversation's kind comes from the engine row, with its pause read as idle; breaks: two readers give the same row different kinds", () => {
   const rows: ReadonlyArray<readonly [Parameters<typeof rowKind>[0], ReturnType<typeof rowKind>]> =
     [
       [{ kind: "waiting", on: "approval", words: null }, "approval"],
@@ -467,7 +467,7 @@ it("SH+1: A conversation's kind comes from the engine row, with its pause read a
 });
 
 // witness: packages/shared/src/threadStatus.ts | (!backgroundWorking && thread.latestTurn?.state === "error") → thread.latestTurn?.state === "error"
-it("SH+2: A V1 shell's work on helpers outlasts an ended error; breaks: a running Mate's row turns red after its turn ends", () => {
+it("SH42: A V1 shell's work on helpers outlasts an ended error; breaks: a running Mate's row turns red after its turn ends", () => {
   expect(resolveThreadStatus(backgroundAfterErrorVector.input)).toEqual(
     backgroundAfterErrorVector.expected,
   );

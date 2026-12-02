@@ -107,7 +107,9 @@ const CREW_OFF_SNAPSHOT: CrewSnapshot = {
 };
 
 const overviewOf = (threads: ReadonlyArray<EngineChat>, crew: CrewSnapshot = CREW_OFF_SNAPSHOT) =>
-  decodeOverview(mateOverviewOf({ identity: IDENTITY, threads, auth: NO_LOGINS, crew }));
+  decodeOverview(
+    mateOverviewOf({ identity: IDENTITY, threads, conversations: [], auth: NO_LOGINS, crew }),
+  );
 
 // witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...signInAnswer, → ...{},
 it.effect(
@@ -178,6 +180,7 @@ it.effect(
       ] as const;
       const probes = yield* Ref.make<ReadonlyArray<ProviderProbeSnapshot>>([]);
       const extras = yield* Ref.make<ReadonlyArray<ZeropsLogin>>([]);
+      const engine = { protocol: 1 };
       const feed = yield* mateOverviewFeed({
         environmentId: IDENTITY.environmentId,
         serverVersion: IDENTITY.serverVersion,
@@ -187,6 +190,7 @@ it.effect(
           changes: Stream.empty,
         },
         chats: Effect.succeed({ threads: [], conversations: [] }),
+        engine,
         crew: { snapshot: Stream.empty },
         agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
         agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
@@ -215,7 +219,7 @@ it.effect(
               ? frame.overview.identity
               : frame.sections.identity
             : undefined;
-        expect(identity, scenario).toStrictEqual({ ...IDENTITY, ...answer });
+        expect(identity, scenario).toStrictEqual({ ...IDENTITY, engine, ...answer });
       }
     }).pipe(Effect.scoped),
 );
@@ -243,6 +247,7 @@ it("HO39: HQ is told how many connections are open in the Mate by the role each 
     const result = mateOverviewOf({
       identity: IDENTITY,
       threads: [],
+      conversations: [],
       auth: NO_LOGINS,
       crew: CREW_OFF_SNAPSHOT,
       ...(counts === undefined ? {} : { connections: counts }),
@@ -258,6 +263,7 @@ it("HO39: HQ is told how many connections are open in the Mate by the role each 
   const older = mateOverviewOf({
     identity: IDENTITY,
     threads: [],
+    conversations: [],
     auth: NO_LOGINS,
     crew: undefined,
   });
@@ -502,7 +508,9 @@ it("HO3: HQ lists every chat that is not idle, then the newest idle ones up to f
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | if (crew === undefined) return { status: "off" }; → if (crew === undefined) return { status: "none" };
 it("HO4: The crew reads off until the crew engine is heard from, and carries no digest until a crew is applied", () => {
   const crewOf = (crew: CrewSnapshot | undefined) =>
-    decodeOverview(mateOverviewOf({ identity: IDENTITY, threads: [], auth: NO_LOGINS, crew })).crew;
+    decodeOverview(
+      mateOverviewOf({ identity: IDENTITY, threads: [], conversations: [], auth: NO_LOGINS, crew }),
+    ).crew;
   expect(crewOf(CREW_OFF_SNAPSHOT)).toEqual({ status: "off" });
   expect(crewOf({ ...CREW_OFF_SNAPSHOT, status: "none" })).toEqual({ status: "none" });
   expect(crewOf(undefined)).toEqual({ status: "off" });
@@ -639,7 +647,13 @@ it("HO8: Each login reaches HQ under the key its signer goes by, the agents' own
     ],
   });
   const { logins } = decodeOverview(
-    mateOverviewOf({ identity: IDENTITY, threads: [], auth, crew: CREW_OFF_SNAPSHOT }),
+    mateOverviewOf({
+      identity: IDENTITY,
+      threads: [],
+      conversations: [],
+      auth,
+      crew: CREW_OFF_SNAPSHOT,
+    }),
   );
   expect(Object.keys(logins)).toEqual(["claude-code", "codex", "claudeAgent-work"]);
   expect(logins["claude-code"]).toMatchObject({
@@ -674,6 +688,7 @@ it("HO9: A signed-out login keeps its last signer for display and is signed in b
     mateOverviewOf({
       identity: IDENTITY,
       threads: [],
+      conversations: [],
       auth,
       crew: CREW_OFF_SNAPSHOT,
       lastSigners: { "claude-code": ZeropsUserId.make("user-ada") },
@@ -700,7 +715,13 @@ it("HO10: An overview over the link's frame bound drops idle chats, oldest first
   const fitted = (maxBytes: number) =>
     decodeOverview(
       mateOverviewOf(
-        { identity: IDENTITY, threads, auth: NO_LOGINS, crew: CREW_OFF_SNAPSHOT },
+        {
+          identity: IDENTITY,
+          threads,
+          conversations: [],
+          auth: NO_LOGINS,
+          crew: CREW_OFF_SNAPSHOT,
+        },
         maxBytes,
       ),
     );
@@ -720,11 +741,17 @@ it("HO10: An overview over the link's frame bound drops idle chats, oldest first
   expect(none.main).not.toBeNull();
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ...(rows === undefined ? {} : { conversations: rows }), → conversations: rows ?? [],
-it("HO11: A V1 Mate's overview carries no conversation rows and names no engine", () => {
-  const overview = overviewOf([chat("main")]);
-  expect("conversations" in overview).toBe(false);
-  expect("engine" in overview.identity).toBe(false);
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | conversations: rows, → ...(rows.length === 0 ? {} : { conversations: rows }),
+it("HO46: A Mate whose engine has no conversation rows sends an empty list in its overview, so HQ can tell the engine answered", () => {
+  const overview = mateOverviewOf({
+    identity: { ...IDENTITY, engine: { protocol: 1 } },
+    threads: [],
+    conversations: [],
+    auth: NO_LOGINS,
+    crew: CREW_OFF_SNAPSHOT,
+  });
+  const frame = decodeFrame(encodeFrame({ type: "overview", full: true, overview }));
+  expect(frame).toMatchObject({ type: "overview", full: true, overview: { conversations: [] } });
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | .slice(0, MATE_OVERVIEW_CONVERSATIONS_MAX) → .slice(0, MATE_OVERVIEW_CONVERSATIONS_MAX - 1)
@@ -875,6 +902,7 @@ const overviewWithStatus = (zcpStatus: ZcpStatus | null) =>
     mateOverviewOf({
       identity: IDENTITY,
       threads: [],
+      conversations: [],
       auth: NO_LOGINS,
       crew: undefined,
       zcpStatus,
@@ -931,6 +959,7 @@ it("HO42: HQ is told which app version each stage half runs, as zcp wrote it, an
       mateOverviewOf({
         identity: IDENTITY,
         threads: [],
+        conversations: [],
         auth: NO_LOGINS,
         crew: undefined,
         preview: parseZcpStatus({ version: 1, ...file })?.preview,
@@ -999,7 +1028,13 @@ it("HO36: HQ is told how zcp's stand-up of the Mate stands, running, done or fai
     expect(overviewWithStatus(status).standUp, label).toEqual(expected);
   }
   const older = decodeOverview(
-    mateOverviewOf({ identity: IDENTITY, threads: [], auth: NO_LOGINS, crew: undefined }),
+    mateOverviewOf({
+      identity: IDENTITY,
+      threads: [],
+      conversations: [],
+      auth: NO_LOGINS,
+      crew: undefined,
+    }),
   );
   expect("standUp" in older).toBe(false);
   const future = {

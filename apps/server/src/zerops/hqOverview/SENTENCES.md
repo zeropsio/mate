@@ -1,4 +1,4 @@
-next: HO45
+next: HO47
 
 - HO44 — The overview carries the Mate's observed sign-in answer and whether it can run without sign-in, leaving both absent on restart while the only seat is checking; breaks: a restart reports a sign-out or a real sign-out goes unreported
 - HO42 — HQ is told which app version each stage half runs, as zcp wrote it, and nothing when zcp has not said; breaks: Sites names no running change, or names a version the stage does not run
@@ -17,7 +17,6 @@ next: HO45
 - HO8 — Each login reaches HQ under the key its signer goes by, the agents' own first and the default logins left out, with who signed it in, whether its credential is there and whether it is an API key
 - HO9 — A signed-out login keeps its last signer for display and is signed in by nobody
 - HO10 — An overview over the link's frame bound drops idle chats, oldest first, and counts them; the main chat and every chat that is not idle stay
-- HO11 — A V1 Mate's overview carries no conversation rows and names no engine
 - HO12 — An engine Mate's overview carries every conversation that is not idle, then the newest, up to forty
 - HO13 — A conversation's error line and the words it waits on are masked and cut before they leave the Mate
 - HO14 — Over the frame bound, idle conversations go oldest first after the idle chats; the main chat's conversation and every one that is not idle stay
@@ -41,4 +40,5 @@ next: HO45
 - HO34 — An attention over one frame of the link drops the oldest entries of its longer list, marked cut, until it fits
 - HO38 — HQ is told since when a conversation's run stopped answering, on that conversation's row; breaks: the mark stays in the Mate and its operator sees a working chat
 - HO41 — A crewmate whose chat's last turn failed rests on its face in the crew digest, its failure left to the crew's own row; breaks: Needs you asks the person to answer a crewmate that asked nothing, with an Answer that opens nothing, long after its task was dropped
-- HO+1 — HQ's digest and the V1 shell carry the engine row's state, with a plan ask carried as V1 input; breaks: a helper's approval disappears when the turn that asked ends
+- HO45 — HQ's digest and the V1 shell carry the engine row's state, with a plan ask carried as V1 input; breaks: a helper's approval disappears when the turn that asked ends
+- HO46 — A Mate whose engine has no conversation rows sends an empty list in its overview, so HQ can tell the engine answered

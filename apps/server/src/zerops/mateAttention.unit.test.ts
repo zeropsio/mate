@@ -50,7 +50,7 @@ const chat = (
 });
 
 // witness: apps/server/src/zerops/zeropsAttentionValue.ts | state.kind === "idle" && thread.latestTurn?.completedAt != null → (state.kind === "idle" || state.kind === "paused") && thread.latestTurn?.completedAt != null
-it("RH+1: Attention counts working, questions and results from engine rows, and a paused row counts as none; breaks: Needs you asks a person to act on a usage pause", () => {
+it("RH10: Attention counts working, questions and results from engine rows, and a paused row counts as none; breaks: Needs you asks a person to act on a usage pause", () => {
   const attention = mateAttentionOf(
     [
       chat("running", { latestTurn: turn("t-run", "running") }, WORKING),

@@ -67,7 +67,7 @@ const keysOf = (mates: ReadonlyArray<NeedsYouMate>) =>
   needsYou({ mates, order: [], releases: [], dayStart: DAY }).items.map((item) => item.key);
 
 // witness: apps/web/src/zerops/waiting.logic.ts | activity.usageLimited !== true; → true;
-it("MN+1: Needs you leaves out a Mate sleeping at a usage limit, whether the client follows its shell or its engine row; breaks: only one device asks the person to act on a pause", () => {
+it("MN371: Needs you leaves out a Mate sleeping at a usage limit, whether the client follows its shell or its engine row; breaks: only one device asks the person to act on a pause", () => {
   const environmentId = EnvironmentId.make("env-1");
   const now = "2026-11-27T00:00:00Z";
   const thread = {

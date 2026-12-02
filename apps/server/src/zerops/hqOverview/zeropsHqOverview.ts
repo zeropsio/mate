@@ -3,10 +3,10 @@
  * surface that draws this Mate without opening it reads — its main chat as the shell fields a menu
  * row reads, a digest of its other chats, its logins and its crew — and who it is.
  *
- * An engine Mate also sends its own rows (`conversations`) beside the shell fields, which an HQ
- * from before them drops; a V1 Mate sends none.
+ * The overview carries the person's engine conversation rows beside the shell fields from the
+ * same snapshot.
  *
- * Pure: the caller reads the thread shells, the agent-auth snapshot and the crew's.
+ * The caller supplies the engine snapshot, agent-auth snapshot and crew snapshot.
  *
  * @module zeropsHqOverview
  */
@@ -63,6 +63,8 @@ export interface MateOverviewInput {
   readonly identity: OverviewIdentity;
   /** The project's chats, with the engine state each shell carries. */
   readonly threads: ReadonlyArray<EngineChat>;
+  /** The person's conversation rows from the same engine snapshot as the threads. */
+  readonly conversations: ReadonlyArray<ConversationRow>;
   /** The agent-auth snapshot the client reads, combined (`combineAgentAuth`). */
   readonly auth: ZeropsAgentAuthSnapshot;
   /** Display history from the server, separate from current credential authority. */
@@ -71,8 +73,6 @@ export interface MateOverviewInput {
   readonly signedAt?: Readonly<Record<string, string>>;
   /** The crew engine's snapshot; none before its first. */
   readonly crew: CrewSnapshot | undefined;
-  /** An engine Mate's own rows of its person's conversations; none on a V1 Mate. */
-  readonly conversations?: ReadonlyArray<ConversationRow>;
   readonly connections?: ConnectionCounts;
   /** zcp's status, or null when the named file could not be read. */
   readonly zcpStatus?: ZcpStatus | null;
@@ -489,16 +489,25 @@ const wholeFrameBytes = (overview: MateOverview): number =>
 
 /**
  * The overview within `maxBytes` sent whole: resting chats go, the oldest first, counted in
- * `omitted`; then an engine Mate's resting rows, the oldest first. The main chat and its row, the
+ * `omitted`; then resting conversation rows, the oldest first. The main chat and its row, the
  * chats and rows that are not idle, and the crew are never dropped.
  */
-function fitted(overview: MateOverview, maxBytes: number): MateOverview {
-  let { list, omitted } = overview.threads;
-  let rows = overview.conversations;
+function fitted(
+  {
+    threads,
+    conversations,
+    ...overview
+  }: MateOverview & {
+    readonly conversations: OverviewConversations;
+  },
+  maxBytes: number,
+): MateOverview {
+  let { list, omitted } = threads;
+  let rows = conversations;
   const sized = (): MateOverview => ({
     ...overview,
     threads: { list, omitted },
-    ...(rows === undefined ? {} : { conversations: rows }),
+    conversations: rows,
   });
   const within = () => wholeFrameBytes(sized()) <= maxBytes;
   for (let oldest = list.findLastIndex(isResting); !within() && oldest >= 0;) {
@@ -508,9 +517,9 @@ function fitted(overview: MateOverview, maxBytes: number): MateOverview {
   }
   const droppable = (row: ConversationRow) =>
     restingRow(row) && (row.conversationId as string) !== overview.main?.id;
-  for (let oldest = rows?.findLastIndex(droppable) ?? -1; !within() && oldest >= 0;) {
-    rows = rows?.toSpliced(oldest, 1);
-    oldest = rows?.findLastIndex(droppable) ?? -1;
+  for (let oldest = rows.findLastIndex(droppable); !within() && oldest >= 0;) {
+    rows = rows.toSpliced(oldest, 1);
+    oldest = rows.findLastIndex(droppable);
   }
   return sized();
 }
@@ -531,9 +540,7 @@ export function mateOverviewOf(
       threads: threadsOf(input.threads),
       logins: loginsOf(input.auth, input.lastSigners, input.signedAt),
       crew: crewOf(input.crew, input.threads),
-      ...(input.conversations === undefined
-        ? {}
-        : { conversations: conversationsOf(input.conversations) }),
+      conversations: conversationsOf(input.conversations),
       ...(input.connections === undefined ? {} : { connections: connectionsOf(input.connections) }),
       ...(input.zcpStatus === undefined ? {} : { standUp: standUpOf(input.zcpStatus) }),
       ...(input.preview === undefined ? {} : { preview: input.preview }),

@@ -11,7 +11,7 @@ import { make, emptyTaskEntry } from "./ZeropsTaskLedger.ts";
 
 // witness: apps/server/src/zerops/keptFile.ts | reason._tag === "NotFound" → reason._tag === "NotFound" || reason._tag === "PermissionDenied"
 it.effect(
-  "RH+2: A Mate sets an unreadable ledger aside before keeping changes, starts empty when absent, and retains entries it cannot decode; breaks: a new task overwrites the only copy of a ledger",
+  "RH11: A Mate sets an unreadable ledger aside before keeping changes, starts empty when absent, and retains entries it cannot decode; breaks: a new task overwrites the only copy of a ledger",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

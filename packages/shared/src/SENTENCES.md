@@ -1,4 +1,4 @@
-next: SH41
+next: SH43
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH36 — A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable
@@ -39,5 +39,5 @@ next: SH41
 - SH38 — A Mate reports sign-in needed when every seat says no, not needed once any seat says yes, and no answer while it has a pending seat and none says yes; breaks: a restart reports a sign-out before a read finishes
 - SH39 — A login check with no earlier answer leaves its seat pending, an inconclusive check follows the login flag when there is one, and a stand-in counts once its probe answers; breaks: an expired login reads signed in at each restart
 - SH40 — A failed probe ends its wait, a late answer replaces failure, and a failed refresh keeps a known answer; breaks: a Mate whose provider never answers waits for good
-- SH+1 — A conversation's kind comes from the engine row, with its pause read as idle; breaks: two readers give the same row different kinds
-- SH+2 — A V1 shell's work on helpers outlasts an ended error; breaks: a running Mate's row turns red after its turn ends
+- SH41 — A conversation's kind comes from the engine row, with its pause read as idle; breaks: two readers give the same row different kinds
+- SH42 — A V1 shell's work on helpers outlasts an ended error; breaks: a running Mate's row turns red after its turn ends

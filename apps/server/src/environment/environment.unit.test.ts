@@ -99,7 +99,7 @@ it.effect(
 
 // witness: apps/server/src/environment/ServerEnvironment.ts | { updateRead: mateUpdate.read } → { updateRead: "answered" as const }
 it.effect(
-  "EV+1: The descriptor says whether the update read answered and carries only observed update facts; breaks: failed tooling reads as no newer Mate",
+  "EV6: The descriptor says whether the update read answered and carries only observed update facts; breaks: failed tooling reads as no newer Mate",
   () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig.pipe(

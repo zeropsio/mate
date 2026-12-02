@@ -3,7 +3,7 @@ import { parseSync, Visitor } from "oxc-parser";
 import { expect, it } from "vite-plus/test";
 
 // witness: oxlint-plugin-t3code/rules/no-failure-to-empty.ts | fallback.value === false → fallback.value === true
-it("GA+1: A failure turned into a value in the Mate's Zerops code is reported unless the ledger holds it; breaks: the next reader's failure reads as no", () => {
+it("GA16: A failure turned into a value in the Mate's Zerops code is reported unless the ledger holds it; breaks: the next reader's failure reads as no", () => {
   const findings = [
     "Effect.orElseSucceed(() => false)",
     'Effect.catch(() => Effect.succeed("off"))',

@@ -36,6 +36,8 @@ export interface OverviewSources {
   };
   /** Shells and conversation rows from the same engine snapshot. */
   readonly chats: ChatsSource["current"];
+  /** The protocol the engine's conversation rows speak. */
+  readonly engine: ChatsSource["engine"];
   /** The crew engine's snapshot now, then one per change (`CrewEngine`). */
   readonly crew: {
     readonly snapshot: Stream.Stream<CrewSnapshot>;
@@ -59,8 +61,6 @@ export interface OverviewSources {
     readonly read: Effect.Effect<ZcpStatus | null>;
     readonly changes: Stream.Stream<unknown>;
   };
-  /** The engine its conversation runs on, by the protocol its rows speak; none on a V1 Mate. */
-  readonly engine?: { readonly protocol: number };
   /** Whether its service holds the press's setup marker, read locally at each look; none off Zerops. */
   readonly setupMarker?: Effect.Effect<boolean>;
   /** That it runs HQ's `command` frame (`LINK_COMMAND_PROTOCOL`); none where it cannot. */
@@ -111,7 +111,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           environmentId: sources.environmentId,
           serverVersion: sources.serverVersion,
           update: (yield* sources.update.current) ?? null,
-          ...(sources.engine === undefined ? {} : { engine: sources.engine }),
+          engine: sources.engine,
           ...(sources.setupMarker === undefined ? {} : { setupMarker: yield* sources.setupMarker }),
           ...(sources.command === undefined ? {} : { command: sources.command }),
           ...(sources.messages === undefined ? {} : { messages: sources.messages }),

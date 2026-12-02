@@ -118,7 +118,7 @@ const request = (ask: ViewRequest["ask"]): ViewRequest => ({
 const auth: ZeropsAgentAuthSnapshot = { agents: [], logins: [] } as never;
 const identity = { environmentId: "env-1", serverVersion: "0.14.31", update: null } as never;
 const overviewOf = (threads: ReadonlyArray<EngineChat>) =>
-  mateOverviewOf({ identity, threads, auth, crew: undefined });
+  mateOverviewOf({ identity, threads, conversations: [], auth, crew: undefined });
 
 const liveEngine = (views: ReadonlyArray<ConversationView>): MateEngineService => ({
   ...inertMateEngine,
@@ -130,7 +130,7 @@ const liveEngine = (views: ReadonlyArray<ConversationView>): MateEngineService =
 const source = { environmentId: EnvironmentId.make("env-1"), epoch: 3, incarnation: "i" };
 
 // witness: apps/server/src/zerops/engineOverview.ts | hasPendingApprovals: approval, → hasPendingApprovals: approval && view.activeRun !== null,
-it("HO+1: HQ's digest and the V1 shell carry the engine row's state, with a plan ask carried as V1 input; breaks: a helper's approval disappears when the turn that asked ends", () => {
+it("HO45: HQ's digest and the V1 shell carry the engine row's state, with a plan ask carried as V1 input; breaks: a helper's approval disappears when the turn that asked ends", () => {
   const failed = ended(1, { kind: "failed", reason: "Model not found.", next: null });
   const done = ended(1, { kind: "completed" });
   const rows: ReadonlyArray<
@@ -391,6 +391,7 @@ it("HO24: A crewmate's conversation is never one of the person's chats in HQ's o
   const overview = mateOverviewOf({
     identity,
     threads,
+    conversations: [],
     auth,
     crew: {
       status: "applied",
