@@ -1,4 +1,5 @@
-import { OUTSIDE_MATE } from "@t3tools/client-runtime/zerops/groupFlow";
+import { activeStopVersion, OUTSIDE_MATE } from "@t3tools/client-runtime/zerops/groupFlow";
+import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
 import type { GitDelivery } from "@t3tools/client-runtime/zerops";
 import type { HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
@@ -954,6 +955,7 @@ export function stageMenu(input: {
   }>;
   /** Stages being created that the listing does not hold yet. */
   readonly creating: ReadonlyArray<{ readonly projectId: string; readonly name: string }>;
+  readonly merged: Parameters<typeof stageAddressVersion>[1];
   readonly nowMs: number;
 }): ChipMenuModel {
   const listed = input.stages.map((stage): ChipMenuStop => {
@@ -999,8 +1001,11 @@ export function stageMenu(input: {
         ...(stop.state === "empty" ? { empty: true as const } : {}),
       };
     }
+    const version = activeStopVersion(stop);
+    const title = stageAddressVersion(version?.sha, input.merged).title;
+    const service = stop.addresses.length === 1 ? stop.addresses[0]?.service : undefined;
     const serving =
-      stop.version === undefined || stop.state === "deploying" ? undefined : "The previous version";
+      version === undefined ? undefined : (title ?? service ?? "The previous version");
     const problem = { chip, failure: undefined, down: stage.down, serving };
     return {
       ...base,
@@ -1063,7 +1068,7 @@ export function fixProblemOf(input: {
       ? "The stage"
       : `The ${input.name} stage`;
   const failure = production ? input.failure : undefined;
-  const runs = input.serving ?? chip.version;
+  const runs = production ? (input.serving ?? chip.version) : input.serving;
   if (chip.state === "down") {
     const which = input.down.length === 0 ? "its services" : joined(input.down);
     const last = production && runs !== undefined ? `${runs} was the last release. ` : "";

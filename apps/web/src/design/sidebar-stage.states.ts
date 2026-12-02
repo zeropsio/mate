@@ -3,6 +3,6 @@ export default {
   area: "Menu",
   states: [
     { id: "deploying", label: "A change deploying to Stage" },
-    { id: "failed", label: "A change that did not reach Stage" },
+    { id: "failed", label: "A change that missed Stage while a previous version serves" },
   ],
 } as const;

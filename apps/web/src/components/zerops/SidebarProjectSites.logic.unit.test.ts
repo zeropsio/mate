@@ -7,6 +7,7 @@ import {
   type MateAddressFacts,
   type AppAddress,
   type AppAddressesInput,
+  type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
 import {
   classicDevRead,
@@ -26,11 +27,22 @@ import {
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { renderToStaticMarkup } from "react-dom/server";
-import { sidebarStageChange, sidebarStageJobs } from "../../design/sidebar-stage.fixtures.ts";
+import {
+  sidebarStageActive,
+  sidebarStageChange,
+  sidebarStageJobs,
+  sidebarStagePreviousChange,
+} from "../../design/sidebar-stage.fixtures.ts";
 import sites from "../../design/sites.flow.tsx";
 import { stateElement } from "../../design/mount.tsx";
 import { expect, it } from "vite-plus/test";
-import { outsideProductionMenu, type ChipMenuStop } from "./SidebarProductionChip.logic.ts";
+import {
+  drawnChip,
+  outsideProductionMenu,
+  stageMenu,
+  stageStopChip,
+  type ChipMenuStop,
+} from "./SidebarProductionChip.logic.ts";
 import {
   applicationSetupOf,
   mateAddressRows,
@@ -159,6 +171,51 @@ it("MN313: Sites shows which merged change a Stage did not take, with HQ's reaso
   expect(view).toMatchObject({ tone: "amber", dot: "attention", section: "stage:qa" });
   expect(view?.word).toContain(sidebarStageChange.title);
   expect(view?.sentence).toContain(failed.reason);
+});
+
+// witness: apps/web/src/components/zerops/SidebarProductionChip.logic.ts | const title = stageAddressVersion(version?.sha, input.merged).title; → const title = stageAddressVersion(undefined, input.merged).title;
+it("MN+2: A failed Stage names the active change Sites shows or the one service its address reaches", () => {
+  const merged = [sidebarStageChange, sidebarStagePreviousChange];
+  const stop = {
+    id: "sprig-stage",
+    name: "Stage",
+    state: "failed",
+    source: "main",
+    version: sidebarStageActive.version,
+    addresses: [{ service: "web", url: "https://sprig-stage.example.test" }],
+  } as const satisfies GroupFlowStop;
+  const menu = (stageStop: GroupFlowStop, changes = merged) =>
+    stageMenu({
+      stages: [
+        {
+          projectId: stageStop.id,
+          name: stageStop.name,
+          stop: stageStop,
+          chip: drawnChip(
+            stageStopChip({
+              stop: stageStop,
+              serving: { kind: "serving" },
+              releases: { kind: "answered", failure: undefined },
+            }),
+          ),
+          down: [],
+          routes: [],
+        },
+      ],
+      creating: [],
+      merged: changes,
+      nowMs: Date.parse(AT),
+    }).stops[0];
+  const still = `${sidebarStagePreviousChange.title} is still serving.`;
+  expect(menu(stop)?.note).toBe(`The last deploy failed. ${still}`);
+  expect(menu(stop)?.fix?.ask).toContain(still);
+  expect(menu(stop, [sidebarStageChange])?.note).toBe(
+    "The last deploy failed. web is still serving.",
+  );
+  const second = { service: "api", url: "https://api.sprig-stage.example.test" };
+  expect(
+    menu({ ...stop, addresses: [...stop.addresses, second] }, [sidebarStageChange])?.note,
+  ).toBe("The last deploy failed. The previous version is still serving.");
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId)); → const drafts = yourApp?.history ?? [];

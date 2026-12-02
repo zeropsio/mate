@@ -1,5 +1,7 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { sitesDraftLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
+import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 
@@ -9,6 +11,7 @@ import {
   projectApp,
   projectDetail,
   projectEvidence,
+  stopServices,
   zeropsProject,
 } from "./project-page.fixtures";
 
@@ -18,6 +21,14 @@ const mateId = "sprig-wren";
 const at = "2026-11-25T10:00:00.000Z";
 const previous = "1".repeat(40);
 const mergedSha = "2".repeat(40);
+const stageVersion = (sha: string) => ({
+  name: undefined,
+  branch: "main",
+  commit: sha.slice(0, 7),
+  sha,
+  taggedBy: undefined,
+  label: sha.slice(0, 7),
+});
 
 export const sidebarStageChange = {
   ...sitesDraftLiterals.change,
@@ -30,6 +41,25 @@ export const sidebarStageChange = {
   mergedSha,
   mergedAt: at,
 } satisfies HqChange;
+
+const previousAt = "2026-11-25T09:00:00.000Z";
+export const sidebarStagePreviousChange = {
+  ...sidebarStageChange,
+  number: sidebarStageChange.number - 1,
+  title: "Sort notes by date",
+  mergedSha: previous,
+  mergedAt: previousAt,
+} satisfies HqChange;
+export const sidebarStageActive = {
+  kind: "running",
+  version: stageVersion(previous),
+  activatedAt: previousAt,
+} as const satisfies Deployment;
+const sidebarStageBuilding = {
+  kind: "deploying",
+  version: stageVersion(mergedSha),
+  previous: sidebarStageActive,
+} as const satisfies Deployment;
 
 const mergeJob = {
   id: "merge-web-2",
@@ -62,11 +92,19 @@ export const sidebarStageJobs = {
     sha: previous,
     ref: previous,
     appVersionId: "previous-web",
-    endedAt: at,
+    at: previousAt,
+    endedAt: previousAt,
   },
 } as const satisfies Record<string, HqNavigationJob>;
 
 function fixture(job: HqNavigationJob): EvidenceFixture<Record<string, never>> {
+  const deployment: Shown<Deployment> = {
+    state: "known",
+    asOf: { ordinal: 1, atMs: Date.parse(at) },
+    coverage: "complete",
+    freshness: { kind: "live" },
+    value: job.state === "building" ? sidebarStageBuilding : sidebarStageActive,
+  };
   const stage = {
     id: HqEnvironmentId.make(stageId),
     target: { kind: "zerops", projectId: ProjectId.make(stageId) },
@@ -88,7 +126,21 @@ function fixture(job: HqNavigationJob): EvidenceFixture<Record<string, never>> {
       apps: [projectApp(appId, "Sprig", { projectIds: [mateId, stageId], environments: [stage] })],
       placements: [matePlacement(appId, mateId, "Wren")],
       projects: [zeropsProject(mateId, "Wren", ["mate"]), zeropsProject(stageId, "Stage")],
-      commits: [projectDetail(appId, [{ kind: "changes", value: [sidebarStageChange] }])],
+      services: [
+        {
+          id: `${stageId}-web`,
+          projectId: stageId,
+          name: "web",
+          base: "nodejs@22",
+          status: "ACTIVE",
+        },
+      ],
+      stopServices: { [stageId]: stopServices(stageId, deployment) },
+      commits: [
+        projectDetail(appId, [
+          { kind: "changes", value: [sidebarStageChange, sidebarStagePreviousChange] },
+        ]),
+      ],
     }),
   };
 }

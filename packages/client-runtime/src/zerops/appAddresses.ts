@@ -5,7 +5,12 @@ import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import { answersOf, knownNotServing, offered } from "./addressAnswers.ts";
 import { runVersionSite } from "./addressRunning.ts";
 import type { ZeropsService } from "./api/service.ts";
-import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "./groupFlow.ts";
+import {
+  activeStopVersion,
+  type GroupFlow,
+  type GroupFlowAddress,
+  type GroupFlowStop,
+} from "./groupFlow.ts";
 import type { Known } from "./knowledge/known.ts";
 import {
   draftAtAddress,
@@ -107,7 +112,7 @@ export function appPlaceStops(
   const place = (stop: GroupFlowStop, role: "production" | "stage"): ReadonlyArray<AddressStop> => {
     if (stop.git !== undefined || stop.state === "empty") return [];
     const environment = flow?.environments.find(({ id }) => id === stop.id);
-    const version = stop.state === "deploying" ? stop.activeWhileDeploying?.version : stop.version;
+    const version = activeStopVersion(stop);
     if (version === undefined && stop.addresses.length === 0) return [];
     const evidence = {
       environmentId: stop.id,

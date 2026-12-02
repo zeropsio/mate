@@ -225,6 +225,11 @@ export interface GroupFlowStop {
   readonly birth?: EnvironmentBirth | null;
 }
 
+/** A build leaves its previous deployment active until the new version goes live. */
+export function activeStopVersion(stop: GroupFlowStop): DeployedVersion | undefined {
+  return stop.state === "deploying" ? stop.activeWhileDeploying?.version : stop.version;
+}
+
 export type GroupFlowProduction =
   | { readonly kind: "pushed"; readonly stop: GroupFlowStop; readonly line: string }
   /** No production: nothing is said of it, and nothing waits on it. */

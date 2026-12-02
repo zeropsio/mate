@@ -1894,6 +1894,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 projectId: creation.projectId,
                 name: creation.name,
               })),
+              merged: flow?.merged,
               nowMs,
             });
     const dragOf =

@@ -338,7 +338,7 @@ const webService = (projectId: string, status = "ACTIVE"): Service => ({
   base: "nodejs@22",
 });
 
-const stopServices = (projectId: string, deployment: Shown<Deployment>) =>
+export const stopServices = (projectId: string, deployment: Shown<Deployment>) =>
   ({
     state: "known",
     asOf: stamp,
