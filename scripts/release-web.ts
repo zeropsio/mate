@@ -6,14 +6,14 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
-import { ciRefusal, type WorkflowJob, type WorkflowRun } from "./ci-blame.ts";
+import { githubApi, releaseVerdict } from "./ci-blame.ts";
 import { buildGateGraph, stageInputSets } from "./gate-changed.ts";
 import { nextVersion, parseVersion } from "./release-mate.ts";
 
 const repository = "zeropsio/mate";
-const gh = process.env.MATE_GH || "gh";
 const options = NodeUtil.parseArgs({
   options: {
+    "ci-run-id": { type: "string" },
     "dry-run": { type: "boolean" },
     "from-sha": { type: "string" },
     minor: { type: "boolean" },
@@ -152,24 +152,8 @@ function main(): void {
       return;
     }
 
-    const api = <T>(endpoint: string, jq?: string): T =>
-      JSON.parse(
-        NodeChildProcess.execFileSync(gh, ["api", endpoint, ...(jq ? ["--jq", jq] : [])], {
-          cwd: root,
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "inherit"],
-        }),
-      ) as T;
-    const runs = api<{ workflow_runs: WorkflowRun[] }>(
-      `repos/${repository}/actions/workflows/ci.yml/runs?head_sha=${source}&branch=main&per_page=10`,
-    );
-    const refusal = ciRefusal(runs.workflow_runs, source, (run) =>
-      api<WorkflowJob[]>(
-        `repos/${repository}/actions/runs/${run.id}/jobs?per_page=100`,
-        "[.jobs[] | {name, conclusion}]",
-      ),
-    );
-    if (refusal) throw new Error(refusal);
+    const verdict = releaseVerdict(githubApi(root), repository, source, options["ci-run-id"]);
+    if ("refusal" in verdict) throw new Error(verdict.refusal);
 
     const latest = tags.at(-1);
     if (latest) {

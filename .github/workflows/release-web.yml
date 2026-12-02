@@ -48,8 +48,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_MINOR: ${{ inputs.minor }}
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+          RELEASE_CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           args=()
           if [[ "$RELEASE_MINOR" == "true" ]]; then args+=(--minor); fi
           if [[ -n "$RELEASE_SHA" ]]; then args+=(--from-sha "$RELEASE_SHA"); fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then args+=(--ci-run-id "$RELEASE_CI_RUN_ID"); fi
           node scripts/release-web.ts "${args[@]}"

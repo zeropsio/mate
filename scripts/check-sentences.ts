@@ -604,7 +604,7 @@ function imports(program: unknown, at: (offset: number) => number) {
   return found;
 }
 
-/** Admission of a unit file and every test helper it reaches through relative imports. */
+/** Admission of a unit file and the executable test helpers it reaches through relative imports. */
 function admission(root: string, unitFile: string): Problem[] {
   const problems: Problem[] = [];
   const queue = [unitFile];
@@ -626,7 +626,8 @@ function admission(root: string, unitFile: string): Problem[] {
         problems.push({ file, line: entry.line, what: `imports ${entry.source}${reached}` });
       if (!entry.source.startsWith(".")) continue;
       const helper = resolveRelative(root, file, entry.source);
-      if (helper && testHelper(helper) && !visited.has(helper)) {
+      // JSON imports carry recording data. The source parser reads executable helpers.
+      if (helper && !helper.endsWith(".json") && testHelper(helper) && !visited.has(helper)) {
         visited.add(helper);
         queue.push(helper);
       }

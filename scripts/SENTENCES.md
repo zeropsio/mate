@@ -1,4 +1,4 @@
-next: GA14
+next: GA15
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -13,3 +13,4 @@ next: GA14
 - GA11 — A diff that changes a surface no flow draws removes its ledger entry; breaks: a surface is restyled and the kit still does not show it
 - GA12 — a release that finds another clone's tag waits for that tag's publication
 - GA13 — T1 budgets the total Vitest worker user and system time across packages
+- GA14 — A release verifies the triggering main CI run by ID or searches the latest 100 main CI runs for its source

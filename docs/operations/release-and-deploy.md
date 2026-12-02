@@ -35,8 +35,9 @@ How mate reaches users. Each step names the file that owns its detail.
   `<unit>: <old> → <new>` is printed to stderr and added to that commit's body; a landing that does
   not land leaves its branch on its own rebased commit, before the numbering.
 - **Hosted web client.** A `web-v*` tag deploys https://mate.zerops.io through `zerops.yml`'s `prod`
-  setup. A successful CI run on `main` runs the release cutter for its commit automatically. For a
-  minor release or a chosen green `main` commit, run **Release hosted web** on `main` in GitHub
+  setup. A successful CI run on `main` runs the release cutter for its commit automatically.
+  The cutter verifies the triggering run and its jobs by run ID. For a minor release or a chosen
+  green `main` commit, run **Release hosted web** on `main` in GitHub
   Actions or use `node scripts/release-web.ts` with `--minor` or `--from-sha <sha>` (`--dry-run`
   prints the plan).
   The script uses `gh`; set `MATE_GH` to a release-token wrapper if needed. It requires the same
@@ -70,12 +71,11 @@ How mate reaches users. Each step names the file that owns its detail.
 - **Mate server release.** `node scripts/release-mate.ts` (`--minor` when the client's compatibility
   floor rises, `--dry-run` prints the plan). It calls GitHub through `gh`; set `MATE_GH` to use a
   wrapper that holds the release token instead. zcp installs the latest stable release in containers by itself.
-  A `main` commit may be released once its newest `ci.yml` run on `main` has completed with every
+  The server cutter, bundle verification and manual hosted web releases look for the source in
+  the latest 100 `ci.yml` runs on `main`. The newest matching run must have completed with every
   required job green (`checkJobIds` in `scripts/ci-blame.ts`, the checks Release Smoke's verdict
-  demands); a red informative job (tests, smokes, mobile) does not hold it. A missing run, a run
-  still in progress and a required job not green are each refused with their own words. The
-  release workflow asks the same verdict (`node scripts/ci-blame.ts --release-verdict`), and the
-  lockfile policy check is part of `Check`.
+  demands). Informative jobs (tests, smokes, mobile) do not affect this verdict. The lockfile
+  policy check is part of `Check`.
   A source that changed no server artifact input since the last release (the sources the published
   artifact's sourcemaps name, plus the build tooling in `scripts/lib/server-artifact-inputs.ts`)
   cuts no release: the script prints `nothing to release` and exits 0; version-only edits never count.

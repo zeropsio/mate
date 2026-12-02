@@ -34,70 +34,88 @@ export const checkJobNames = checkJobIds.map((id) => jobNames[id]);
 
 export interface WorkflowRun {
   readonly id: number;
+  readonly path: string;
   readonly head_sha: string;
   readonly head_branch: string;
   readonly status: string;
 }
 
-export interface WorkflowJob {
+interface WorkflowJob {
   readonly name: string;
   readonly conclusion: string | null;
 }
 
 /**
- * Why a source may not release, or undefined: its newest main CI run completed with every required
- * job (`checkJobNames`) green. The run's own conclusion also counts informative jobs, so it is not
- * read; a skipped required job is not green, as in Release Smoke's verdict.
+ * A release needs a completed run with every required job (`checkJobNames`) green.
+ * The run's conclusion includes informative jobs. Release Smoke also refuses skipped required jobs.
  */
-export function ciRefusal(
-  runs: ReadonlyArray<WorkflowRun>,
-  sha: string,
-  jobsOf: (run: WorkflowRun) => ReadonlyArray<WorkflowJob>,
+function ciRefusal(
+  run: WorkflowRun,
+  readJobs: () => ReadonlyArray<WorkflowJob>,
 ): string | undefined {
-  const latest = runs.find((run) => run.head_sha === sha && run.head_branch === "main");
-  if (latest === undefined) return `source ${sha} has no main CI run`;
-  if (latest.status !== "completed") return `source ${sha} main CI is still ${latest.status}`;
-  const jobs = jobsOf(latest);
+  if (run.status !== "completed") return `source ${run.head_sha} main CI is still ${run.status}`;
+  const jobs = readJobs();
   const red = checkJobNames.flatMap((name) => {
     const conclusion = jobs.find((job) => job.name === name)?.conclusion;
     return conclusion === "success" ? [] : [`${name} ${conclusion ?? "missing"}`];
   });
   return red.length === 0
     ? undefined
-    : `source ${sha} main CI has required jobs not green: ${red.join(", ")}`;
+    : `source ${run.head_sha} main CI has required jobs not green: ${red.join(", ")}`;
 }
 
-// The release workflow asks the rule release-mate.ts applies before it cuts a tag.
-// A failed API call throws after the CLI wrote its error to stderr: never a green verdict.
-function releaseVerdict(sha: string): boolean {
-  const repository = process.env.GITHUB_REPOSITORY;
-  if (!/^[0-9a-f]{40}$/u.test(sha)) throw new Error(`--release-verdict needs a full sha: ${sha}`);
-  if (!repository) throw new Error("--release-verdict needs GITHUB_REPOSITORY");
-  const api = <T>(endpoint: string, jq?: string): T =>
+type GitHubApi = <T>(endpoint: string, jq?: string) => T;
+
+export function githubApi(cwd?: string): GitHubApi {
+  return <T>(endpoint: string, jq?: string): T =>
     JSON.parse(
       NodeChildProcess.execFileSync(
         process.env.MATE_GH || "gh",
         ["api", endpoint, ...(jq ? ["--jq", jq] : [])],
-        { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+        { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
       ),
     ) as T;
-  const runs = api<{ workflow_runs: WorkflowRun[] }>(
-    `repos/${repository}/actions/workflows/ci.yml/runs?head_sha=${sha}&branch=main&per_page=10`,
-  ).workflow_runs;
-  let verified: WorkflowRun | undefined;
-  const refusal = ciRefusal(runs, sha, (run) => {
-    verified = run;
-    return api<WorkflowJob[]>(
-      `repos/${repository}/actions/runs/${run.id}/jobs?per_page=100`,
-      "[.jobs[] | {name, conclusion}]",
-    );
-  });
-  if (refusal !== undefined) {
-    console.error(refusal);
-    return false;
+}
+
+const ciWorkflowPath = ".github/workflows/ci.yml";
+const ciRunFields = "{id, path, head_branch, head_sha, status}";
+const ciRunLimit = 100;
+const ciRunPageSize = 50;
+
+/** Automatic releases use the triggering run. Manual releases search the newest main CI runs. */
+export function releaseVerdict(
+  api: GitHubApi,
+  repository: string,
+  sha: string,
+  runId?: string,
+): { runId: number } | { refusal: string } {
+  const actions = `repos/${repository}/actions`;
+  let run: WorkflowRun | undefined;
+  if (runId === undefined) {
+    for (let page = 1; page <= ciRunLimit / ciRunPageSize; page++) {
+      const { workflow_runs: runs } = api<{ workflow_runs: WorkflowRun[] }>(
+        `${actions}/workflows/ci.yml/runs?branch=main&per_page=${ciRunPageSize}&page=${page}`,
+        `{workflow_runs: [.workflow_runs[] | ${ciRunFields}]}`,
+      );
+      run = runs.find((candidate) => candidate.head_sha === sha);
+      if (run || runs.length < ciRunPageSize) break;
+    }
+  } else {
+    if (!/^[1-9][0-9]*$/u.test(runId))
+      throw new Error("--ci-run-id requires a GitHub Actions run ID");
+    run = api<WorkflowRun>(`${actions}/runs/${runId}`, ciRunFields);
   }
-  console.log(`releasable ${sha}: run ${verified!.id}`);
-  return true;
+  if (!run) return { refusal: `source ${sha} has no main CI run in the latest ${ciRunLimit} runs` };
+  if (run.path !== ciWorkflowPath || run.head_branch !== "main" || run.head_sha !== sha) {
+    return {
+      refusal: `CI run ${run.id} does not match ${ciWorkflowPath} on main for source ${sha}`,
+    };
+  }
+  const jobsEndpoint = `${actions}/runs/${run.id}/jobs?per_page=100`;
+  const refusal = ciRefusal(run, () =>
+    api<WorkflowJob[]>(jobsEndpoint, "[.jobs[] | {name, conclusion}]"),
+  );
+  return refusal === undefined ? { runId: run.id } : { refusal };
 }
 // Test suites run only when someone asks for them: a manual dispatch or a kh-bisect manifest.
 const testJobIds = new Set([
@@ -272,7 +290,17 @@ if (
     console.log(`CI selection: ${JSON.stringify(manifest)}`);
     NodeFS.appendFileSync(process.env.GITHUB_OUTPUT!, outputs.join("\n") + "\n");
   } else if (process.argv[2] === "--release-verdict") {
-    if (!releaseVerdict(process.argv[3] ?? "")) process.exitCode = 1;
+    const repository = process.env.GITHUB_REPOSITORY;
+    const sha = process.argv[3] ?? "";
+    if (!/^[0-9a-f]{40}$/u.test(sha)) throw new Error(`--release-verdict needs a full sha: ${sha}`);
+    if (!repository) throw new Error("--release-verdict needs GITHUB_REPOSITORY");
+    const verdict = releaseVerdict(githubApi(), repository, sha);
+    if ("refusal" in verdict) {
+      console.error(verdict.refusal);
+      process.exitCode = 1;
+    } else {
+      console.log(`releasable ${sha}: run ${verdict.runId}`);
+    }
   } else {
     const path = ".ci-blame-jobs";
     const manifest = NodeFS.existsSync(path) ? NodeFS.readFileSync(path, "utf8") : undefined;

@@ -1,0 +1,975 @@
+{
+  "$provenance": {
+    "producer": "GitHub Actions REST API",
+    "target": "zeropsio/mate (public)",
+    "recordedAt": "2026-12-02T17:30:57.924Z",
+    "command": "gh-mate api \"<response key>\" --jq \"<projection>\"",
+    "steps": [
+      "Read the triggering run with {id,path,head_branch,head_sha,status}.",
+      "Read the main CI pages with {workflow_runs: [.workflow_runs[] | {id,path,head_branch,head_sha,status}]}. Retain only the first entry on page 3 for the search boundary.",
+      "Read each candidate's jobs with [.jobs[] | {name,conclusion}]. Store the projected answers under their request paths."
+    ]
+  },
+  "responses": {
+    "repos/zeropsio/mate/actions/runs/46927003466": {
+      "head_branch": "main",
+      "head_sha": "b63aa448ce3cc46e1660ccdbd58e40f2da5f57b5",
+      "id": 46927003466,
+      "path": ".github/workflows/ci.yml",
+      "status": "completed"
+    },
+    "repos/zeropsio/mate/actions/runs/46927003466/jobs?per_page=100": [
+      {
+        "conclusion": "success",
+        "name": "CI selection"
+      },
+      {
+        "conclusion": "success",
+        "name": "Mate HQ pin"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check Types"
+      },
+      {
+        "conclusion": "success",
+        "name": "T1"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check cache"
+      },
+      {
+        "conclusion": "success",
+        "name": "CI promotion"
+      },
+      {
+        "conclusion": "success",
+        "name": "Changes"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check Guards"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Client Runtime ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Web ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Scripts ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Server ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check Build"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Mobile"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Mobile Native Static Analysis"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Packages"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test"
+      },
+      {
+        "conclusion": "success",
+        "name": "Release Smoke"
+      }
+    ],
+    "repos/zeropsio/mate/actions/workflows/ci.yml/runs?branch=main&per_page=50&page=1": {
+      "workflow_runs": [
+        {
+          "head_branch": "main",
+          "head_sha": "a95ab8bc1916183b3d9f9be247258d0c5455ea5c",
+          "id": 46923639386,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "82b8d326d101aa54d2c3598a3571fba9656c934a",
+          "id": 46923129713,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "182ee4dca506b290a214ab5e7df3c938677763dd",
+          "id": 46922260623,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "3ab3b33e8c10c70d0a807b22622b5efe70ee0471",
+          "id": 46922012648,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "989afba131fff7b594688b4550319b18f7d31a36",
+          "id": 46912620658,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "608ae472076fdbb853a3a1f075452f13437c14e4",
+          "id": 46911966318,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "46f2a18309efeb477f8a1abac1eb4814d3232b84",
+          "id": 46911367009,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "9efff2b42254df4bd9ac74f66ad8c3b0c28da000",
+          "id": 46909801160,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "c672ba4566a0f91a12aee8124bdb9f33782ae887",
+          "id": 46907974420,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "4f2cfb0858f111dd9afd785a21442e68a1b7b93f",
+          "id": 46907496461,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a61173797d733931a5dfec8140ddbc3078e24932",
+          "id": 46906683163,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "bc2ac9e5c8d7ba700f32ed6b927fbea210f739ee",
+          "id": 46905846246,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "7ddf1b53a346a740a03604c32bfa39ed76011a33",
+          "id": 46903855728,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a8200f0f9a952626d7f8c30d754b10a0341b2cb7",
+          "id": 46903777545,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "b50bef2c7eba37b6f5f788008d6e40c6b6b96198",
+          "id": 46900722526,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "f98efe899475266c12dd83351b8f5c64aaee45a1",
+          "id": 46897307519,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "c3830bb07f52de46dcb1a760eb0eb136afaac38c",
+          "id": 46895239728,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "d42c3b047b3589b22d22ed1c0e86c92e33a76195",
+          "id": 46894992103,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "6e9afef1fefed353c9f714da266aeaad30a5e864",
+          "id": 46887147966,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "b192968e963099609744906a546f0c7d31084bed",
+          "id": 46885572933,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "487ab6b266cb012084ba2aea3a234f85549f57c2",
+          "id": 46885135489,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "390bc1f876f01d2f3fbcffe70c3a4b4376d5aad1",
+          "id": 46884758557,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "6d2a6cbd743cd6486e179cea45e655371f04afd9",
+          "id": 46883809082,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "c2e9e3d3b3200a2f0bcf509b07fa01720b2669e5",
+          "id": 46881365463,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "609bcdea9b8ea65357993282c2d3c22454eeebdb",
+          "id": 46879601880,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "c0331812251752e4b01a57306d41a652f115e798",
+          "id": 46878869414,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "6142e39c29935b86d4207159d7a5b0cf24b45316",
+          "id": 46878341432,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "1fb59302387f1c7d875a38f286196a01d336e703",
+          "id": 46876281472,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "dbcb69bc356d25dcfdd59bd558eb8589105bd751",
+          "id": 46872940485,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "e8c7827a5639b047942b181329df749660accbbd",
+          "id": 46872592612,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "142a011b56556ae8978a02025c05ccae82aa4672",
+          "id": 46872075098,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "f865da2c550c3d9a74ac2586c70d37510f4dee59",
+          "id": 46871412240,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "319dcf66d907c65a2f9ea3a6980a940516b2c1c0",
+          "id": 46870897911,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "4e6ca83714a81f4f2af3683d37b5db5f4f532c25",
+          "id": 46869719565,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "5d9a825be809260259943a1bb95f939553c18773",
+          "id": 46869270528,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "8fc8879d7a81012617caf226e31a112f74a83e87",
+          "id": 46867509577,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "b7086f3a7e597b9ec60adab67d251353bd7b281e",
+          "id": 46865612492,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "edc82b62c559123cea2ff80ffe75e35167cee5d8",
+          "id": 46863721056,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "124eed0185061d16dc519ca1773981ebb39b66e0",
+          "id": 46863603329,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "c28a9ae903fae376fdb2601443c1a25a419a24a9",
+          "id": 46859657507,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "83ca08c971548db71f648b0ffe4d1e7beda3e2b5",
+          "id": 46848620845,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a1367fcdaaf48f04792142f70dd1e27d294f2e77",
+          "id": 46847242596,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a4f61028f7001bb69d778aa8b87d411acbc0cea7",
+          "id": 46842907277,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "b366bd3870842aead3d7590d5e672fe4aac1958f",
+          "id": 46834170767,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "87489266eaaba9b99b5e65bf244972ea5641b5ed",
+          "id": 46779697472,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "1c968643a1ff05470b41e441b11578a3032b0c68",
+          "id": 46774487147,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "cf6a717e46e54b89416490db009e723d4426a50f",
+          "id": 46774037424,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "61fc6a27f0e7a0dcb2556389829a7039f290d21d",
+          "id": 46771392904,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "9b50b5436e1b24e801c25df8803ec62a8eef77a2",
+          "id": 46769827265,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "0d1b22eea644531cd249a9b5f30f9599e41f8283",
+          "id": 46769043353,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        }
+      ]
+    },
+    "repos/zeropsio/mate/actions/workflows/ci.yml/runs?branch=main&per_page=50&page=2": {
+      "workflow_runs": [
+        {
+          "head_branch": "main",
+          "head_sha": "cbc1885db05140ee25e434cb8fc7ac06ae094ede",
+          "id": 46760312803,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "63984a4ec194da9e0a346b54edfde068c858c73b",
+          "id": 46758567059,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "8dc530239007e7e1c7755d8078f0f395dee4eab6",
+          "id": 46758327277,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "1b21e6eca2042d7403b41216c8d3675f09f88fbe",
+          "id": 46752449721,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "bc476a1e656e3ddba04b8a3604b695f8d3915075",
+          "id": 46747192891,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "e4a9e1bb311e5758f02da86e798aa33dca7f1eea",
+          "id": 46743161106,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a4703e760209edb4d2a2cb8ffe36d8810f6d366d",
+          "id": 46739519322,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a189670fd0ed78dcd4c6fa7e6e54a574619ee445",
+          "id": 46730499338,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "9807ac421bb23d7738ef36acbc0a0037281ee524",
+          "id": 46716321458,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "0f96d56d5739dce5cc5f6ca10b0fe8d5d8b6fdd4",
+          "id": 46711912686,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "7c942ea97e9862492ac70a32669b59bb6966d6e2",
+          "id": 46708974610,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "028518b6824602c9815b2ff2f560998c55d8e661",
+          "id": 46702016117,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a2951bddcc18a85c297ccacb71941eee7d9f78a6",
+          "id": 46696530976,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "26cb22529581084a81923b33a9366dbca662fd7b",
+          "id": 46696179759,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "55dff0460cf99e4b4e3fafff713b288bebf9380f",
+          "id": 46694448125,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "de6105f24490991367d3d4ef6137232a8e9741d1",
+          "id": 46691450368,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "ef6751c844107d6a2e19ca4397ea7ec6194f8f13",
+          "id": 46688438343,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "fa657169fa286186a16eaf00ff8276a35ff7e15c",
+          "id": 46683753011,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "9e933ecc6092d92425bdeac92e671a62ca38d2c8",
+          "id": 46671932134,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "1f3ad6e31de108eb27dfc14b0cdc34ec2aadc6b1",
+          "id": 46669234290,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "53f2b24be85c9a5abd1f68cdd1cc98bd5f23d40e",
+          "id": 46665520293,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "36a1643aa9a39d05c07c2e73bde80ff73e8fe7fa",
+          "id": 46651112103,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "87187d5a8e606f1714ab7d3a1880628947c37562",
+          "id": 46633102136,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "fce3c83bb269f3a42d184efdd80bb78a1950062c",
+          "id": 46627394695,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "48020b7b27691806bc651ed54eac6d28fb90f476",
+          "id": 46625826460,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "319304b23200ba5fcaa1ecf8651cf61f5538707b",
+          "id": 46565488148,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "ba510b8ca1b45d3705ae82311370a2f76beabff2",
+          "id": 46561136374,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "b07844bd530f4114fee7ef5bb043c1c678cddf19",
+          "id": 46560380103,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "62dd9a9821d5b949788f1dbc141923e40f8855de",
+          "id": 46559921982,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "131fcd2f9a702eb5040d4b38922b4659ddeb8309",
+          "id": 46559374707,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "1f102e2da878cf6a642e29730fe186a73f4aecb3",
+          "id": 46557074205,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a429c55471e210a1d5463459085f2d492c9032fe",
+          "id": 46556090681,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "cd04961d7a9c85bb8a76543679640a3386c7bc93",
+          "id": 46555755669,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "8c451eb10043061e9713f24a9e6e779c10bfe39a",
+          "id": 46555496321,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a8936eccd73e9c4016424eb865bda077d04b0393",
+          "id": 46554576506,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "111d0f85f43ebf15b22cdbb22311cbf57b5307f0",
+          "id": 46552227949,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "153035ed975b41bb845fe1761cf72a529afca35d",
+          "id": 46551974630,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "e093a9f85e0545a1e0b27deeb7d6f827cc49e760",
+          "id": 46551492832,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "37369516424c4bee78c67883cbeaffa3d13db54d",
+          "id": 46551137462,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "f205d3be624d6362a5a41e84f229dcbba3641489",
+          "id": 46550647616,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "f36b6b05bc34e8b3614e6d4bb390996e07449d67",
+          "id": 46549681684,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a5a0c5f11b8b227e5da3123315424fe05db0fcd5",
+          "id": 46549324539,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "2d549308efc7767b67b42d82847df1fd7c66491c",
+          "id": 46545973084,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "27ca5684a4c22dcaf92b5d7faab8ebc19bc678a1",
+          "id": 46545017489,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "2f96997d561dd620f2b6fba90bd9515209219697",
+          "id": 46543957501,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "d370e3fc22126de86ad318e38fad485c04587f65",
+          "id": 46541763620,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "8457ae0afb2c69652f3c1853c5c4287aa40d146f",
+          "id": 46534805853,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a40bb5e57e535a2168e32886e1aaf94cd69fb7d3",
+          "id": 46525441158,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "a8eeb2620166efd18c5fcf2c00f78036140f22cd",
+          "id": 46524289754,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        },
+        {
+          "head_branch": "main",
+          "head_sha": "ef4d1afc357df240d5df177f9718668dbab4ce8e",
+          "id": 46523593468,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        }
+      ]
+    },
+    "repos/zeropsio/mate/actions/runs/46523593468/jobs?per_page=100": [
+      {
+        "conclusion": "success",
+        "name": "CI selection"
+      },
+      {
+        "conclusion": "success",
+        "name": "Mate HQ pin"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check cache"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check Guards"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check Types"
+      },
+      {
+        "conclusion": "success",
+        "name": "CI promotion"
+      },
+      {
+        "conclusion": "success",
+        "name": "Changes"
+      },
+      {
+        "conclusion": "success",
+        "name": "T1"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Client Runtime ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Scripts ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Web ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Server ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check Build"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Mobile"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Packages"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Mobile Native Static Analysis"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test"
+      },
+      {
+        "conclusion": "success",
+        "name": "Release Smoke"
+      }
+    ],
+    "repos/zeropsio/mate/actions/workflows/ci.yml/runs?branch=main&per_page=50&page=3": {
+      "workflow_runs": [
+        {
+          "head_branch": "main",
+          "head_sha": "ce1883984f06f9f4c8c75bded56c30b7a8389e77",
+          "id": 46517573426,
+          "path": ".github/workflows/ci.yml",
+          "status": "completed"
+        }
+      ]
+    },
+    "repos/zeropsio/mate/actions/runs/46517573426/jobs?per_page=100": [
+      {
+        "conclusion": "success",
+        "name": "CI selection"
+      },
+      {
+        "conclusion": "success",
+        "name": "Mate HQ pin"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check Types"
+      },
+      {
+        "conclusion": "success",
+        "name": "CI promotion"
+      },
+      {
+        "conclusion": "success",
+        "name": "T1"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check Guards"
+      },
+      {
+        "conclusion": "success",
+        "name": "Changes"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check cache"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Scripts ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Server ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Web ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Client Runtime ${{ matrix.shard }}"
+      },
+      {
+        "conclusion": "success",
+        "name": "Check Build"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Mobile Native Static Analysis"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Mobile"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test Packages"
+      },
+      {
+        "conclusion": "skipped",
+        "name": "Test"
+      },
+      {
+        "conclusion": "success",
+        "name": "Release Smoke"
+      }
+    ]
+  }
+}

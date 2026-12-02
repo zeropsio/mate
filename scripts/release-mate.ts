@@ -23,7 +23,7 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as Effect from "effect/Effect";
 import { readReleaseSource, VERSIONED_RELEASE_PACKAGES } from "@t3tools/shared/releaseSource";
-import { ciRefusal, type WorkflowJob, type WorkflowRun } from "./ci-blame.ts";
+import { githubApi, releaseVerdict, type WorkflowRun } from "./ci-blame.ts";
 import { serverArtifactInputs } from "./lib/server-artifact-inputs.ts";
 
 /** The release workflow checks server == desktop and tag == server; web moves with them. */
@@ -110,16 +110,6 @@ interface PublishedRelease {
   readonly draft: boolean;
   readonly prerelease: boolean;
 }
-
-// `jq` keeps only the fields read here: a full page of releases outgrows execFileSync's buffer.
-const github = <T>(repo: string, endpoint: string, jq?: string): T =>
-  JSON.parse(
-    NodeChildProcess.execFileSync(GH, ["api", endpoint, ...(jq ? ["--jq", jq] : [])], {
-      cwd: repo,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "inherit"],
-    }),
-  ) as T;
 
 // Signed in through the same CLI: anonymous github.com downloads can connect and never answer.
 // Without a tag `gh release download` reads the latest release, as `releases/latest/download` does.
@@ -258,13 +248,13 @@ async function waitForManifest(
   repo: string,
   { tag, commit: releaseSHA, newest }: ReleaseTag,
 ): Promise<void> {
+  const api = githubApi(repo);
   const version = tag.slice(1);
   const deadline = Date.now() + 45 * 60_000;
   let retried: ReleaseWorkflowRun | undefined;
   while (Date.now() < deadline) {
-    const runs = github<{ workflow_runs: ReleaseWorkflowRun[] }>(
-      repo,
-      `repos/${REPOSITORY}/actions/workflows/release.yml/runs?event=push&head_sha=${releaseSHA}&per_page=10`,
+    const runs = api<{ workflow_runs: ReleaseWorkflowRun[] }>(
+      `repos/${REPOSITORY}/actions/workflows/release.yml/runs?event=push&branch=${tag}&per_page=10`,
     ).workflow_runs;
     const run = runs.find((run) => run.head_sha === releaseSHA && run.head_branch === tag);
     // GitHub can return the completed old attempt after accepting the rerun.
@@ -295,8 +285,7 @@ async function waitForManifest(
     let manifest: Manifest | undefined;
     if (run?.status === "completed" && run.conclusion === "success") {
       try {
-        const published = github<PublishedRelease>(
-          repo,
+        const published = api<PublishedRelease>(
           `repos/${REPOSITORY}/releases/tags/${tag}`,
           "{tag_name, draft, prerelease}",
         );
@@ -380,6 +369,7 @@ async function main(args: ReadonlySet<string>): Promise<void> {
     throw new Error("--from-sha requires a full commit SHA");
   git(repo, "merge-base", "--is-ancestor", source, mainHead);
   const query = args.has("--would-release");
+  const api = githubApi(repo);
   // One release at a time per clone: the lock is held until the run ends, the manifest wait included.
   const lock = query || args.has("--dry-run") ? undefined : takeReleaseLock(repo);
   try {
@@ -395,23 +385,12 @@ async function main(args: ReadonlySet<string>): Promise<void> {
       return;
     }
     if (!query) {
-      const runs = github<{ workflow_runs: WorkflowRun[] }>(
-        repo,
-        `repos/${REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${source}&branch=main&per_page=10`,
-      );
-      const refusal = ciRefusal(runs.workflow_runs, source, (run) =>
-        github<WorkflowJob[]>(
-          repo,
-          `repos/${REPOSITORY}/actions/runs/${run.id}/jobs?per_page=100`,
-          "[.jobs[] | {name, conclusion}]",
-        ),
-      );
-      if (refusal !== undefined) throw new Error(refusal);
+      const verdict = releaseVerdict(api, REPOSITORY, source);
+      if ("refusal" in verdict) throw new Error(verdict.refusal);
     }
     const releases: PublishedRelease[] = [];
     for (let page = 1; ; page++) {
-      const batch = github<PublishedRelease[]>(
-        repo,
+      const batch = api<PublishedRelease[]>(
         `repos/${REPOSITORY}/releases?per_page=100&page=${page}`,
         "[.[] | {tag_name, draft, prerelease}]",
       );
