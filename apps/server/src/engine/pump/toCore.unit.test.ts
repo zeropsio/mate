@@ -41,7 +41,7 @@ it("PU8: A compaction with no post-compaction token count leaves the context siz
 });
 
 // witness: apps/server/src/engine/pump/toCore.ts | words: mcp ? null : (body.title ?? null), → words: body.title ?? null,
-it("PU+1: An MCP tool call's record carries no words from its driver's title, which names only its kind or its tool, while another call keeps the title its driver gave it; breaks: a running browser call's card reads \"MCP tool call\" instead of the page it checks", () => {
+it("PU9: An MCP tool call's record carries no words from its driver's title, which names only its kind or its tool, while another call keeps the title its driver gave it; breaks: a running browser call's card reads \"MCP tool call\" instead of the page it checks", () => {
   const session = SessionId.make("s1");
   const turn = "r1" as TurnHandle;
   const core = makeToCore();

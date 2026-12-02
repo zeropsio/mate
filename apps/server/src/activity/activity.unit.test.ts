@@ -10,12 +10,19 @@ import {
   type SpiToolCall,
   type ZeropsBrowserStreamEvent,
 } from "@t3tools/contracts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { makeBrowserCallFrames } from "../zerops/ZeropsBrowserCallFrames.ts";
-import { type BrowserSocket, make as makeBrowserStream } from "../zerops/ZeropsBrowserStream.ts";
+import {
+  type BrowserSocket,
+  make as makeBrowserStream,
+  streamPortFiles,
+} from "../zerops/ZeropsBrowserStream.ts";
 import { make, type CompletedWrite } from "../zerops/ThreadFileWrites.ts";
 import { readFileWrites } from "../zerops/fileWrites.ts";
 import { projectActivityPayload } from "./ActivityPayloadProjection.ts";
@@ -144,7 +151,7 @@ it("AC4: A browser call's result seen with no subscriber and no captured image i
 
 // witness: apps/server/src/zerops/ZeropsBrowserCallFrames.ts | return { ...frame, ...card, revision: call.revision, completeness: "complete" }; → return { ...frame, callId: holder, threadId: call.providerThread, revision: call.revision, completeness: "complete" };
 it.effect(
-  "AC+1: A live browser frame goes to the record's item of the running call zcp names as holding the browser, in its conversation, never under the provider's own ids nor to another running call, and to no card while zcp names none or the record holds no item for it; breaks: a browser call's card in a conversation never shows the live picture",
+  "AC8: A live browser frame goes to the record's item of the running call zcp names as holding the browser, in its conversation, never under the provider's own ids nor to another running call, and to no card while zcp names none or the record holds no item for it; breaks: a browser call's card in a conversation never shows the live picture",
   () =>
     Effect.gen(function* () {
       const sockets = yield* Queue.unbounded<BrowserSocket>();
@@ -210,6 +217,26 @@ it.effect(
         threadId: "conversation",
       });
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsBrowserStream.ts | Effect.map((target) => [portFile, path.resolve(path.dirname(portFile), target)]), → Effect.map(() => [portFile]),
+it.effect(
+  "AC9: With the browser's port file a link, the relay watches the file it points to as well as the link, and a plain port file alone; breaks: a call that starts the browser behind zcp's link leaves its card on no browser for the whole call",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const link = path.join(root, "home", ".agent-browser", "default.stream");
+      const target = path.join(root, "run", "zcp-browser", "default.stream");
+      yield* fs.makeDirectory(path.dirname(link), { recursive: true });
+      // zcp's link dangles while no browser runs.
+      yield* fs.symlink(target, link);
+      expect(yield* streamPortFiles(fs, path, link)).toEqual([link, target]);
+      const plain = path.join(root, "plain.stream");
+      yield* fs.writeFileString(plain, "4100");
+      expect(yield* streamPortFiles(fs, path, plain)).toEqual([plain]);
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 // witness: apps/server/src/zerops/fileWrites.ts | return typeof value === "string" && value.trim().length > 0 ? value : null; → return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;

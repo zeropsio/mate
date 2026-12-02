@@ -20,7 +20,8 @@
  * connection (daemon restart) retries with backoff, re-reading the port file
  * every attempt, so a daemon that comes back on a new port is picked up
  * without restarting mate; while no port is published (no browser open yet)
- * the port file is read again at its change, never on a timer.
+ * the port file is read again at its change, or at the change of the file it
+ * links to, never on a timer.
  *
  * ## Wire shapes — agent-browser's own streaming reference
  *
@@ -470,13 +471,19 @@ export const make = (options: ZeropsBrowserStreamOptions) =>
           }
         }),
       );
-      const portChanges = yield* options.watchPort;
       let attempt = 0;
       while (true) {
         const port = yield* options.readStreamPort;
         if (port === undefined) {
           yield* publishState({ status: "no-browser" });
-          yield* portChanges.next;
+          // Armed for this wait, then read again: a link may point elsewhere now, and a port
+          // published between the read above and the arming still wakes it.
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const portChanges = yield* options.watchPort;
+              if ((yield* options.readStreamPort) === undefined) yield* portChanges.next;
+            }),
+          );
           attempt = 0;
           continue;
         }
@@ -620,6 +627,21 @@ const readStreamPortFromFile = (
     Effect.orElseSucceed(() => undefined),
   );
 
+/**
+ * The files to watch for the port: the port file and, where it is a link, the file it points to.
+ * zcp's is a link into the browser's runtime directory that stays put while the browser stops and
+ * starts behind it (spec §2.6), so only its target changes when a browser starts.
+ */
+export const streamPortFiles = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  portFile: string,
+): Effect.Effect<ReadonlyArray<string>> =>
+  fs.readLink(portFile).pipe(
+    Effect.map((target) => [portFile, path.resolve(path.dirname(portFile), target)]),
+    Effect.orElseSucceed(() => [portFile]),
+  );
+
 /** zcp's, written while a call holds the browser: zcp `docs/spec-mate.md` §5.6 "Whose call it is". */
 const HOLDER_FILE = "/run/zcp-browser/default.call";
 
@@ -648,7 +670,11 @@ export const layer = (cardOf: ZeropsBrowserStreamOptions["cardOf"]) =>
       const config = yield* ServerConfig;
       const service = yield* make({
         readStreamPort: readStreamPortFromFile(fs, path, config.homeDir),
-        watchPort: watchFiles([path.join(config.homeDir, ...STREAM_PORT_FILE_SEGMENTS)]),
+        // Read at each arming: the link may come, or point elsewhere, after the server started.
+        watchPort: Effect.flatMap(
+          streamPortFiles(fs, path, path.join(config.homeDir, ...STREAM_PORT_FILE_SEGMENTS)),
+          (files) => watchFiles(files),
+        ),
         readHolder: readHolderFromFile(fs),
         watchHolder: watchFiles([HOLDER_FILE]),
         cardOf,
