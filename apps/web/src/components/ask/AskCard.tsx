@@ -84,6 +84,12 @@ interface AskCardProps {
    * why; in the conversation, under what the press needs while it waits.
    */
   readonly note?: ReactNode;
+  /**
+   * In the conversation: its one status line, in the note's place and in every standing — what to
+   * know before the press while it asks, what became of it once told. A card with it keeps its
+   * height as it moves on, and its end holds presses only: told, its footer is a press or none.
+   */
+  readonly status?: ReactNode;
   /** In the conversation: its kind's words where the kind's own do not fit ("Crew run"). */
   readonly label?: string | undefined;
   /** In the conversation: what explains it, folded behind Details while it waits. */
@@ -220,7 +226,8 @@ function ConversationAskCard(props: AskCardProps) {
   const asking = standing === "asking";
   const told = standing === "told";
   const production = where !== null && isProduction(where);
-  const { open } = props;
+  const { open, status } = props;
+  const note = status ?? (asking ? props.note : undefined);
   return (
     <ConversationCard
       cardRef={cardRef}
@@ -267,15 +274,15 @@ function ConversationAskCard(props: AskCardProps) {
           )}
         </>
       }
-      told={told}
+      told={told && status === undefined}
     >
       {asking || told ? null : props.footer}
       {body === undefined ? null : <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>}
-      {asking && props.note !== undefined ? (
+      {note === undefined ? null : (
         <Text render={<p />} variant="note">
-          {props.note}
+          {note}
         </Text>
-      ) : null}
+      )}
       {asking && props.details !== undefined ? (
         <Text className="grid min-w-0 justify-items-start gap-2" render={<div />} variant="remark">
           <InlineButton

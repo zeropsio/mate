@@ -137,6 +137,9 @@ export function taskBeside(appId: string | null, taskId: string | null): OpenedT
   return { groupId: appId, taskId };
 }
 
+/** The pressed Put on board's words while HQ takes it. */
+export const PUTTING_ON_BOARD = "Putting on board…";
+
 /** The card's done line once it is on the Board. */
 export const ON_THE_BOARD = "On the board";
 
@@ -176,12 +179,12 @@ export function boardAskState(input: {
   if (input.refusal !== null) return { kind: "failed", words: input.refusal };
   switch (input.put.kind) {
     case "working":
-      return { kind: "working", words: "Putting it on the Board…", pressed: "main" };
+      return { kind: "working", words: PUTTING_ON_BOARD, pressed: "main" };
     case "failed":
     case "unresolved":
       return { kind: "failed", words: input.put.words };
     case "done":
-      return { kind: "working", words: "Putting it on the Board…", pressed: "main" };
+      return { kind: "working", words: PUTTING_ON_BOARD, pressed: "main" };
     case "idle":
       return { kind: "waiting" };
   }
