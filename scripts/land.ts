@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalTimers:off -- landing CLI run by a lander.
 /**
- * Lands the checked-out HEAD on `origin/main`. It verifies first, without the lock: fetch, rebase
+ * Lands the checked-out HEAD on `origin/main`. It verifies first, without the landing lock: fetch, rebase
  * onto `origin/main`, the sentence delta, the mate-hq pin, sentence numbering, the dependency
  * check and one gate (`gate-changed.ts --full`, under `nice`, so it yields to the landing that
  * holds the lock). Every refusal those steps give is given there, without ever taking the lock.
@@ -61,12 +61,14 @@ import * as NodeTimersPromises from "node:timers/promises";
 import type { numberSentences } from "./check-sentences.ts";
 import { staleDependencies } from "./gate-installed-dependencies.ts";
 import { readHqRef, requireHqMain } from "./hq-ref.ts";
+import { landFetchScript } from "./land-fetch.ts";
 import { recordingsDirectory, recordingsOffPin } from "./sync-recordings.ts";
 
 const attempts = 3;
 const pollMs = 5_000;
 const noticeMs = 30_000;
 const termGraceMs = 2_000;
+const fetchMs = 20_000;
 const remoteReadMs = 2_000;
 /** The gate before the lock runs at this niceness, so the landing holding the lock gets the CPU. */
 const verifyNiceness = "5";
@@ -227,6 +229,18 @@ async function gitOk(args: ReadonlyArray<string>, failure: string, cwd?: string)
   const result = await git(args, cwd);
   if (result.status !== 0) throw new Refusal("git", failure);
   return result.stdout;
+}
+
+const fetchArgs = (root: string, ref: string, timeoutMs: number) => [
+  landFetchScript,
+  String(timeoutMs),
+  root,
+  ref,
+];
+
+async function fetchMain(root: string, failure: string): Promise<void> {
+  const result = await run(process.execPath, fetchArgs(root, target, fetchMs));
+  if (result.status !== 0) throw new Refusal("git", failure);
 }
 
 /** A process's start time as `ps` reports it; with the pid it names one process, never a reused pid. */
@@ -551,10 +565,7 @@ async function fetchHq(): Promise<string> {
   const unset = "set MATE_HQ_CHECKOUT to a mate-hq clone (the pin must be on its origin/main)";
   if (!checkout || (await git(["-C", checkout, "rev-parse", "--git-dir"])).status !== 0)
     throw new Refusal("env", unset);
-  await gitOk(
-    ["-C", checkout, "fetch", "-q", "origin", "main"],
-    "git fetch of mate-hq main failed",
-  );
+  await fetchMain(checkout, "git fetch of mate-hq main failed");
   return checkout;
 }
 
@@ -597,10 +608,9 @@ async function requireInstalledDependencies(root: string): Promise<void> {
  */
 function remoteHas(root: string, sha: string): boolean | undefined {
   const fetch = NodeChildProcess.spawnSync(
-    "git",
-    ["fetch", "-q", "origin", `refs/heads/${target}`],
+    process.execPath,
+    fetchArgs(root, `refs/heads/${target}`, remoteReadMs),
     {
-      cwd: root,
       timeout: remoteReadMs,
       stdio: "ignore",
     },
@@ -801,7 +811,7 @@ async function land(args: ReadonlyArray<string>): Promise<string> {
   );
   landRoot = root;
   const fetchSeen = async (): Promise<Seen> => {
-    await gitOk(["fetch", "-q", "origin", "main"], "git fetch origin main failed", root);
+    await fetchMain(root, "git fetch origin main failed");
     // Read by name once: waiters' probes and other fetches share the ref.
     const main = await gitOk(
       ["rev-parse", "refs/remotes/origin/main"],

@@ -5,7 +5,7 @@ How mate reaches users. Each step names the file that owns its detail.
 - **CI.** Run suites beyond T1 and test machinery by manually dispatching CI or selecting the
   suites in a manifest as described in the [CI workflow](../../.github/workflows/ci.yml).
 - **Landing.** `node scripts/land.ts` lands the commit checked out when it starts on `main`.
-  First, without the lock, it fetches, rebases onto `origin/main`, checks the sentence delta and
+  Before it takes the landing lock, it fetches, rebases onto `origin/main`, checks the sentence delta and
   that `.mate-hq-ref` is on mate-hq's `main`, numbers the branch's sentences and runs
   `scripts/gate-changed.ts --full` under `nice`: every refusal those steps give (`conflict`,
   `sentences`, `pin`, `env`, `gate`) comes without the lock. Then it queues for a lock shared by
@@ -15,7 +15,10 @@ How mate reaches users. Each step names the file that owns its detail.
   that read a file `main`'s new commits changed (every stage when a gate selection input changed),
   then fast-forward pushes, printing `LANDED <sha>`. Nothing carries the first gate's verdict but
   that commit id inside the landing's own process. It needs `MATE_HQ_CHECKOUT` set to a mate-hq
-  clone; a refusal (`land: refused <class>: <reason>`, non-zero exit) pushes nothing unless its
+  clone and `flock` on the host (Homebrew `flock` or Linux util-linux). Each fetch holds an exclusive
+  flock on `zboard-fetch.lock` in that repository's common Git directory. The lookup, wait and
+  transfer share a 20 s budget, or 2 s when checking the outcome of a push. A refusal
+  (`land: refused <class>: <reason>`, non-zero exit) pushes nothing unless its
   reason says the push may have landed; a `gate` refusal names each red stage with its full log
   (`gate red on <tip>: <stage> (<log path>)[; …]`, the gate's own last stderr line). The line before
   the last one is `land: waited <s> s, held the lock <s> s`. When a rebase, before the lock or

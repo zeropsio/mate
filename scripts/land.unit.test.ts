@@ -1,5 +1,10 @@
+// @effect-diagnostics nodeBuiltinImport:off -- compare native flock descriptors by inode.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 import { numberLocalEntries } from "./check-sentences.ts";
+import { lockedFetch } from "./land-fetch.ts";
 import { landingArguments } from "./land.ts";
 
 // witness: scripts/check-sentences.ts | return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index}`])); → return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index + 1}`]));
@@ -9,4 +14,56 @@ it("GA2: A landing numbers a branch's lane-local sentence from the list's next n
   expect([
     ...numberLocalEntries([{ id: "AB+1", local: true, sentence: "A branch adds this" }], "AB", 7),
   ]).toEqual([[JSON.stringify(["AB+1", "A branch adds this"]), "AB7"]]);
+});
+
+// witness: scripts/land-fetch.ts | const path = NodePath.join(common, "zboard-fetch.lock"); → const path = NodePath.join(repo, "zboard-fetch.lock");
+it("GA15: Concurrent landing fetches from linked worktrees both advance the shared tracking ref in turn", async () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "land-fetch-"));
+  try {
+    const checkout = NodePath.join(root, "checkout");
+    const worktree = NodePath.join(root, "worktree");
+    const common = NodePath.join(checkout, ".git");
+    NodeFS.mkdirSync(common, { recursive: true });
+    NodeFS.mkdirSync(worktree);
+
+    let ref = "base";
+    let firstLock: number | undefined;
+    const firstStarted = Promise.withResolvers<void>();
+    const letFirstFinish = Promise.withResolvers<void>();
+    const firstFinished = Promise.withResolvers<void>();
+    const commands =
+      (before: string, after: "first" | "second"): Parameters<typeof lockedFetch>[2] =>
+      async (command, args, { lockFd }) => {
+        if (command === "flock") {
+          const inode = NodeFS.fstatSync(lockFd!).ino;
+          if (after === "first") firstLock = inode;
+          else if (firstLock === inode) {
+            letFirstFinish.resolve();
+            await firstFinished.promise;
+          }
+        } else if (args[0] === "rev-parse") {
+          return { status: 0, stdout: `${common}\n` };
+        } else if (args[0] === "fetch") {
+          if (after === "first") {
+            firstStarted.resolve();
+            await letFirstFinish.promise;
+          }
+          if (ref !== before) return { status: 1, stdout: "" };
+          ref = after;
+        }
+        return { status: 0, stdout: "" };
+      };
+
+    const first = lockedFetch(checkout, "main", commands("base", "first")).finally(
+      firstFinished.resolve,
+    );
+    await Promise.race([firstStarted.promise, first]);
+    const second = lockedFetch(worktree, "main", commands("first", "second")).finally(
+      letFirstFinish.resolve,
+    );
+    expect(await Promise.all([first, second])).toEqual([0, 0]);
+    expect(ref).toBe("second");
+  } finally {
+    NodeFS.rmSync(root, { force: true, recursive: true });
+  }
 });
