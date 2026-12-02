@@ -2,11 +2,11 @@
  * "In Fen's code": the crew's work that went into the Mate's code, newest
  * first — the crewmate's face at 20 px, what it was, and when — the last
  * three, and *Show all N*, which opens every one (D4: every fold opens). A
- * line opens that work's review. While some of it has not shipped, the list
- * ends in "Fen hasn't shipped these yet · Ask Fen to ship them" — "one of
- * these" where it is not all of it, each such line marked *Not shipped* — the
- * ask only where Fen's chat is the viewer's to run. Nothing is drawn while
- * nothing went in.
+ * line opens that work's review. While some of it has not shipped, each such
+ * line is marked *Not shipped* and the list ends in *Ask Fen to ship them* —
+ * the ask only where Fen's chat is the viewer's to run; where the lines can't
+ * carry the marks, the footer says it: "Fen hasn't shipped these yet" ("one
+ * of these" where it is not all of it). Nothing is drawn while nothing went in.
  *
  * The engine's board holds each crewmate's newest finished work only: while a
  * crewmate's board is full, more may have gone in past it, so *Show all* is
@@ -98,6 +98,9 @@ export function CrewInFensCode({
   // "these" only when the count is every line the list holds.
   const allPending = !more && notShipped === work.length;
   const shown = all ? work : work.slice(0, SHOWN);
+  // What hasn't shipped is said once: by its lines' marks where they carry them, else by the footer.
+  const says = notShipped > 0 && pending.size === 0;
+  const offers = onShip !== null && notShipped + unread > 0;
   const showAll = () => {
     if (pressed.current) return;
     pressed.current = true;
@@ -143,10 +146,10 @@ export function CrewInFensCode({
           <CrewTextButton label={crewShowAllWord(more ? null : work.length)} onPress={showAll} />
         </div>
       )}
-      {notShipped === 0 && (unread === 0 || onShip === null) ? null : (
+      {!says && !offers ? null : (
         <div className="mt-0.5 flex h-7 items-center gap-1.5 ps-14 pe-4 text-line leading-4.5 text-muted-foreground @max-md:h-8">
           {/* A phone's width says it short. Work not read yet is offered, and claims nothing. */}
-          {notShipped === 0 ? null : (
+          {says ? (
             <>
               <span className="truncate @max-md:hidden">
                 {crewNotShippedWords(mateName, notShipped, allPending)}
@@ -155,10 +158,10 @@ export function CrewInFensCode({
                 {crewNotShippedShort(notShipped, allPending)}
               </span>
             </>
-          )}
-          {onShip === null ? null : (
+          ) : null}
+          {offers ? (
             <>
-              {notShipped === 0 ? null : <span aria-hidden="true">·</span>}
+              {says ? <span aria-hidden="true">·</span> : null}
               <CrewTextButton
                 disabled={busy === true}
                 label={crewShipWord(mateName, notShipped + unread)}
@@ -166,7 +169,7 @@ export function CrewInFensCode({
                 onPress={onShip}
               />
             </>
-          )}
+          ) : null}
         </div>
       )}
       {error === null ? null : (
