@@ -468,9 +468,21 @@ export interface AppliedCrew {
  * crew holds (`holding`); 4 the Board task a run is for (`run.from.task`) and the words of
  * progress told of it (`crew.taskProgress` effects); 5 a pending report's run and card keys in
  * its card's receipt (`runEnd.run`, `runEnd.ask`); 6 the landings a run handed to its Draft
- * (`run.draft.handed`).
+ * (`run.draft.handed`); 7 what the last error is about (`lastError.about`).
  */
-export const CREW_STATE_VERSION = 6;
+export const CREW_STATE_VERSION = 7;
+
+/**
+ * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a
+ * removal's leftovers). The note clears once that subject moves on (`evolve`), so it never
+ * outlives the condition it names.
+ */
+export type NoteSubject = `task:${string}` | `host:${string}` | "crew";
+
+export interface CrewNote {
+  readonly text: string;
+  readonly about: NoteSubject;
+}
 
 export interface CrewState {
   readonly ownerId: ConversationId;
@@ -515,7 +527,7 @@ export interface CrewState {
   /** A landing held, and the words it was held in: said once. */
   readonly heldLandings: Readonly<Record<string, string>>;
   readonly attention: ReadonlyArray<AttentionRecord>;
-  readonly lastError: string | null;
+  readonly lastError: CrewNote | null;
   /** The crew's timing as the wiring set it; absent, the defaults. */
   readonly timing?: CrewTiming;
 }

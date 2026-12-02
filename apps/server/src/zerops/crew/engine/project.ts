@@ -499,7 +499,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       seq: state.headSeq,
       revision,
       devHosts: devHostsOf(view),
-      lastError: state.lastError,
+      lastError: state.lastError?.text ?? null,
     };
   }
   const tasks = boardTasks(state);
@@ -569,7 +569,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     landedUnread: [...landingsToRead(state, view.nowMs).values()]
       .flat()
       .filter((task) => shipped(task) === undefined).length,
-    lastError: state.lastError,
+    lastError: state.lastError?.text ?? null,
   };
 };
 

@@ -133,12 +133,8 @@ export const thaw = (
     b.emit({
       _tag: "ErrorNoted",
       text: `${host} came back from its deploy without crew work: ${losses.join(", ")}`,
+      about: `host:${host}`,
     });
-  } else if (
-    b.state.lastError === frozenWords(host, "running") ||
-    b.state.lastError === frozenWords(host, "unreadable")
-  ) {
-    b.emit({ _tag: "ErrorNoted", text: null });
   }
   for (const handle of lost) {
     const member = b.state.members[handle];

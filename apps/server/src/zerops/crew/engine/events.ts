@@ -33,6 +33,7 @@ import type {
   HostRecord,
   LeadRecord,
   MemberRecord,
+  NoteSubject,
   PendingEffect,
   RunRecord,
   StartingRun,
@@ -121,7 +122,8 @@ export type CrewDomainEventDraft =
   | { readonly _tag: "LandingHeld"; readonly taskId: string; readonly words: string | null }
   | { readonly _tag: "AttentionRaised"; readonly row: AttentionRecord }
   | { readonly _tag: "AttentionCleared"; readonly id: string }
-  | { readonly _tag: "ErrorNoted"; readonly text: string | null }
+  /** The section's last error, about its subject: it stands until that subject moves on. */
+  | { readonly _tag: "ErrorNoted"; readonly text: string; readonly about: NoteSubject }
   /** A row became due with the clock (a question, an unattended task): the snapshot moves. */
   | { readonly _tag: "Due"; readonly key: string }
   /** A crewmate's memory changed; the memory projection applies `op`. */

@@ -219,6 +219,7 @@ const finishStart = (b: Builder, host: string, claim: ClaimRecord, servesLane: b
   b.emit({
     _tag: "ErrorNoted",
     text: `${member.displayName}'s preview didn't start on ${host}. Open its conversation for the reason.`,
+    about: `host:${host}`,
   });
   sendTurn(
     b,
@@ -246,6 +247,7 @@ export const claimReadFailed = (b: Builder, pending: PendingEffect): void => {
         b.emit({
           _tag: "ErrorNoted",
           text: `Couldn't confirm what ${host} serves. Ask your Mate to check its dev server.`,
+          about: `host:${host}`,
         });
   }
 };

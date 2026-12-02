@@ -1,4 +1,4 @@
-next: CD131
+next: CD133
 
 - CD108 — A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one
 - CD122 — A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes
@@ -129,3 +129,5 @@ next: CD131
 - CD128 — A tree's merge of a moved Draft that did not reach the Draft is undone, so the tree holds only its landings for the next try; one that reached it stays; breaks: every later try finds the crew's own merge on the tree and refuses it as someone else's work
 - CD129 — A builder whose landing its Draft refused waits on a row whose Try again hands its tree's landings the Draft lacks once more, a moved Draft followed, and the row is gone once the Draft holds them; breaks: the row's press lets the builder follow the Draft without its landing and refuses again
 - CD130 — A landing made with no run on reaches the Draft before the next run in it begins: its tree hands it there first, and a piece that depends on it starts on another builder's tree only once that tree followed the Draft holding it; breaks: the next run counts the landing as in the Draft and the piece builds on a copy without it
+- CD131 — A noted error about a piece stands while the piece is held and clears once the piece lands; breaks: the Crew tab says a piece waits to land hours after it landed
+- CD132 — A noted error about a redeploying host stands while its copies are frozen and clears once the host is back; breaks: the Crew tab says a dev service is still redeploying after its deploy ended

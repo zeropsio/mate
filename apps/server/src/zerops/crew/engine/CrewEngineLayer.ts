@@ -1075,8 +1075,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const after = yield* stateWhere((current) => !keeping(current));
         const task = after.tasks[taskId];
         if (task === undefined || task.state === "discarded") return;
-        const words = after.lastError?.startsWith(`#${task.number} was not discarded`)
-          ? after.lastError
+        const words = after.lastError?.text.startsWith(`#${task.number} was not discarded`)
+          ? after.lastError.text
           : null;
         if (words !== null) return yield* refuse("io", words);
       });

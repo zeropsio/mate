@@ -372,6 +372,23 @@ it("CD37: A zerops_deploy call a restart cut off is no end of the deploy, so its
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | return `host:${event.host}`; → return `host:${event._tag}`;
+it("CD132: A noted error about a redeploying host stands while its copies are frozen and clears once the host is back; breaks: the Crew tab says a dev service is still redeploying after its deploy ended", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
+  w.tell({ _tag: "ProcessesMoved" });
+  w.settle("crew.deploy.poll", "appdev", { phase: "running" });
+  const frozen = w.state.lastError?.about;
+  w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
+  w.settle("crew.recover", "appdev", { lost: [] });
+  expect([frozen, w.state.hosts.appdev?.frozenSince, w.state.lastError]).toEqual([
+    "host:appdev",
+    null,
+    null,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | result.migratedToSupervisor !== true → result.migratedToSupervisor !== "true"
 it("CD38: A dev server start that moved the dev service onto the supervisor is a deploy of that host: frozen, then recovered", () => {
   const w = new CrewWorld();
@@ -473,6 +490,38 @@ it("CD11: With Land when the check passes, a run lands a task without a press", 
   finish(w, "backend");
   w.settle("crew.land", "backend", LANDED);
   expect([w.task(1).state, w.task(1).landedCommit]).toEqual(["landed", COMMIT]);
+});
+
+/** A run of the Mate's own conversation is admitted (`RunAdmitted`) or ends (`RunEnded`). */
+const mateRun = (w: CrewWorld, seq: number, tag: "RunAdmitted" | "RunEnded") =>
+  w.observe("mate-thread", [
+    {
+      _tag: tag,
+      v: 1,
+      conversationId: "mate-thread",
+      seq,
+      at: 0,
+      commandId: "engine",
+      runId: "mate-thread/r/1",
+    },
+  ] as never);
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | return `task:${event.taskId}`; → return `task:${event.to}`;
+it("CD131: A noted error about a piece stands while the piece is held and clears once the piece lands; breaks: the Crew tab says a piece waits to land hours after it landed", () => {
+  const w = new CrewWorld();
+  working(w);
+  run(w, "check");
+  mateRun(w, 1, "RunAdmitted");
+  finish(w, "backend");
+  const held = w.state.lastError?.about;
+  mateRun(w, 2, "RunEnded");
+  w.settle("crew.land", "backend", LANDED);
+  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  expect([held, w.task(1).state, crewSnapshotOf(w.state, view).lastError]).toEqual([
+    `task:${w.task(1).id}`,
+    "landed",
+    null,
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.advance.ts | landing === "check" || (landing === "lead" → landing !== "lead" || (landing === "lead"
@@ -668,8 +717,8 @@ it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is 
     detail: "commit abc123 saved locally",
   });
   expect(w.state.members.bob).toBeUndefined();
-  expect(w.state.lastError).toContain("tinypool-1");
-  expect(w.state.lastError).toContain("commit abc123 saved locally");
+  expect(w.state.lastError?.text).toContain("tinypool-1");
+  expect(w.state.lastError?.text).toContain("commit abc123 saved locally");
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | leaseId: writer ? (spec.leaseId ?? null) : null → leaseId: writer && existing === undefined ? (spec.leaseId ?? null) : null
@@ -689,8 +738,8 @@ it("CD23: A copy whose lease had already ended is removed and says so", () => {
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
   w.settle("crew.lane.remove", "bob", { _tag: "lease-ended" });
   expect(w.state.members.bob).toBeUndefined();
-  expect(w.state.lastError).toContain("@bob's copy on tinypool-1 had already ended");
-  expect(w.state.lastError).toContain("Bob is removed");
+  expect(w.state.lastError?.text).toContain("@bob's copy on tinypool-1 had already ended");
+  expect(w.state.lastError?.text).toContain("Bob is removed");
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | tasksOf(b.state, member.handle).map(taskAssignment) → Object.values(b.state.tasks).map(taskAssignment)
@@ -2086,7 +2135,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 6; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 7; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2125,7 +2174,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 6; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 7; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2537,7 +2586,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 6; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 7; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>

@@ -161,7 +161,11 @@ export const settled = (
       const kept = valueOf("crew.lane.keep", value);
       if (kept._tag === "kept") step(b, task, { type: "discard" }, { cantStart: null });
       else
-        b.emit({ _tag: "ErrorNoted", text: `#${task.number} was not discarded: ${kept.detail}` });
+        b.emit({
+          _tag: "ErrorNoted",
+          text: `#${task.number} was not discarded: ${kept.detail}`,
+          about: `task:${task.id}`,
+        });
       return;
     }
     case "crew.lane.remove": {
@@ -170,17 +174,20 @@ export const settled = (
         b.emit({
           _tag: "ErrorNoted",
           text: `@${pending.handle}'s copy is removed; its lease ${pending.host} stays: ${removed.detail}`,
+          about: "crew",
         });
       } else if (removed._tag === "lease-ended") {
         const { displayName } = pending.payload as { displayName: string };
         b.emit({
           _tag: "ErrorNoted",
           text: `@${pending.handle}'s copy on ${pending.host} had already ended (its lease was lost); ${displayName} is removed.`,
+          about: "crew",
         });
       } else if (removed._tag === "unlanded-commits") {
         b.emit({
           _tag: "ErrorNoted",
           text: `@${pending.handle}'s copy kept: it has work not landed`,
+          about: "crew",
         });
       }
       return;
@@ -223,6 +230,7 @@ export const settled = (
           b.emit({
             _tag: "ErrorNoted",
             text: `#${task.number}'s copy could not be committed (${saved._tag})`,
+            about: `task:${task.id}`,
           });
           return;
         }
@@ -293,6 +301,7 @@ export const settled = (
           b.emit({
             _tag: "ErrorNoted",
             text: `${member.host} is redeploying; #${task.number} merges when it is back.`,
+            about: `task:${task.id}`,
           });
           return;
         case "lane-missing":
@@ -405,7 +414,9 @@ export const settled = (
         b.emit({ _tag: "HostUpdated", host, set: { unknownSince } });
       }
       const words = frozenWords(host, phase);
-      if (b.state.lastError !== words) b.emit({ _tag: "ErrorNoted", text: words });
+      if (b.state.lastError?.text !== words) {
+        b.emit({ _tag: "ErrorNoted", text: words, about: `host:${host}` });
+      }
       const offered = b.state.attention.some((row) => row.id === `deploy-unreadable:${host}`);
       if (unknownSince === null) {
         b.cancel("thaw-offer", host, "its redeploy reads again");
@@ -612,8 +623,12 @@ const landSettled = (
       return;
     case "index-lock":
       held(INDEX_LOCK);
-      b.emit({ _tag: "ErrorNoted", text: `#${task.number} waits to land: ${INDEX_LOCK}` });
       step(b, task, { type: "index-lock" });
+      b.emit({
+        _tag: "ErrorNoted",
+        text: `#${task.number} waits to land: ${INDEX_LOCK}`,
+        about: `task:${task.id}`,
+      });
       return;
     case "missing-object": {
       held("an object the landing needs was missing; it lands again");

@@ -10,6 +10,7 @@ import {
   attemptRowsOf,
   type CrewState,
   type MemberRecord,
+  type NoteSubject,
   type TaskRecord,
 } from "./state.ts";
 
@@ -46,7 +47,29 @@ export const evolveCrew = (
 ): CrewState => {
   const moved: CrewState = { ...state, headSeq: event.seq };
   if (!isKnownCrewEvent(event)) return moved;
-  return fold(moved, event);
+  const folded = fold(moved, event);
+  return folded.lastError !== null && folded.lastError.about === movedSubject(event)
+    ? { ...folded, lastError: null }
+    : folded;
+};
+
+/**
+ * The subject an event moves on: a task that steps (it landed, was discarded, or the step that
+ * failed went on), a host whose record or claim changes (it thawed, its claim was answered), the
+ * crew applied again. A note about it no longer stands.
+ */
+const movedSubject = (event: CrewEvent): NoteSubject | null => {
+  switch (event._tag) {
+    case "TaskStepped":
+      return `task:${event.taskId}`;
+    case "HostUpdated":
+    case "ClaimUpdated":
+      return `host:${event.host}`;
+    case "CrewApplied":
+      return "crew";
+    default:
+      return null;
+  }
 };
 
 const fold = (state: CrewState, event: CrewEvent): CrewState => {
@@ -242,7 +265,7 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
     case "AttentionCleared":
       return { ...state, attention: state.attention.filter((row) => row.id !== event.id) };
     case "ErrorNoted":
-      return { ...state, lastError: event.text };
+      return { ...state, lastError: { text: event.text, about: event.about } };
     case "CrewConfigured":
       return { ...state, timing: event.timing };
     case "Due":

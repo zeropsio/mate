@@ -64,7 +64,11 @@ export const land = (
     if (by === "press") throw wrongState(hold);
     if (b.state.heldLandings[task.id] !== hold) {
       b.emit({ _tag: "LandingHeld", taskId: task.id, words: hold });
-      b.emit({ _tag: "ErrorNoted", text: `#${task.number} waits to land: ${hold}` });
+      b.emit({
+        _tag: "ErrorNoted",
+        text: `#${task.number} waits to land: ${hold}`,
+        about: `task:${task.id}`,
+      });
     }
     return;
   }
