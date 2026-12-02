@@ -8,10 +8,44 @@ import { TaskGlyph } from "../board/TaskGlyph";
 
 const MARK = "size-3.5 shrink-0 in-data-[variant=meta]:size-3";
 
-function StatusMark({ kind }: { readonly kind: ChangeStatus["kind"] }) {
+/**
+ * A build's progress as a still ring in the busy ink, filled to the step it is on: a result card
+ * says where its build stands without motion, the live work being the working card's.
+ */
+function BuildRing({ share }: { readonly share: number }) {
+  // The arc's length on a ring of radius 5.25 (a circumference of 33).
+  const arc = 33 * Math.min(1, Math.max(0, share));
+  return (
+    <svg
+      aria-hidden="true"
+      className={cn(MARK, "-rotate-90 text-status-busy")}
+      data-build-ring=""
+      fill="none"
+      viewBox="0 0 14 14"
+    >
+      <circle cx="7" cy="7" r="5.25" stroke="currentColor" strokeOpacity={0.25} strokeWidth={1.5} />
+      <circle
+        className="transition-[stroke-dasharray] duration-260 ease-out-strong motion-reduce:transition-none"
+        cx="7"
+        cy="7"
+        r="5.25"
+        stroke="currentColor"
+        strokeDasharray={`${arc} 33`}
+        strokeLinecap="round"
+        strokeWidth={1.5}
+      />
+    </svg>
+  );
+}
+
+function StatusMark({ status, still }: { readonly status: ChangeStatus; readonly still: boolean }) {
+  const { kind } = status;
   switch (kind) {
-    case "building":
-      return <Spinner aria-hidden="true" className={MARK} tone="busy" />;
+    case "building": {
+      if (!still) return <Spinner aria-hidden="true" className={MARK} tone="busy" />;
+      const progress = status.build?.kind === "building" ? status.build.progress : undefined;
+      return <BuildRing share={progress === undefined ? 0 : progress.number / progress.total} />;
+    }
     case "waiting":
       return <TaskGlyph className={MARK} glyph="held" />;
     case "failed":
@@ -29,6 +63,14 @@ function StatusMark({ kind }: { readonly kind: ChangeStatus["kind"] }) {
   }
 }
 
+/** Its state's words without the step count its ring draws: "Build", not "Build · 1 of 3". */
+function withoutCount(status: ChangeStatus): string {
+  const progress = status.build?.kind === "building" ? status.build.progress : undefined;
+  if (progress === undefined) return status.short;
+  const count = ` · ${progress.number} of ${progress.total}`;
+  return status.short.endsWith(count) ? status.short.slice(0, -count.length) : status.short;
+}
+
 /**
  * A change's mark and where it stands: its place, its state, and, where the place is shown, how a
  * merged change was merged. With `unfolds`, inside a `Collapsible`, its place and state are the
@@ -39,11 +81,17 @@ export function ChangeStatusLine({
   place = "shown",
   subject,
   unfolds = false,
+  still = false,
 }: {
   readonly status: ChangeStatus;
   readonly place?: "shown" | "hidden";
   readonly subject?: string | { readonly title: string; readonly number: number };
   readonly unfolds?: boolean;
+  /**
+   * Its build is drawn still, its progress in its ring and not in words: where the live work
+   * stands elsewhere (a turn's result, under which the Mate works on).
+   */
+  readonly still?: boolean;
 }) {
   const placeWord =
     place === "shown" && status.place !== undefined ? CHANGE_PLACE_WORDS[status.place] : undefined;
@@ -56,7 +104,7 @@ export function ChangeStatusLine({
           <span className="font-medium text-foreground">{placeWord}</span> ·{" "}
         </>
       )}
-      {status.short}
+      {still ? withoutCount(status) : status.short}
     </>
   );
   // A line that names its subject is a tight one: how it was merged is its sheet's.
@@ -68,7 +116,7 @@ export function ChangeStatusLine({
       className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top"
       role="group"
     >
-      <StatusMark kind={status.kind} />
+      <StatusMark status={status} still={still} />
       <span
         aria-hidden={unfolds ? undefined : "true"}
         className={cn(

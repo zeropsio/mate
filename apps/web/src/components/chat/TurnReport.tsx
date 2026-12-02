@@ -297,7 +297,7 @@ function ResultBox({
               render={<p />}
               variant="remark"
             >
-              <ChangeStatusLine status={change.status} unfolds={unfolds} />
+              <ChangeStatusLine status={change.status} still unfolds={unfolds} />
             </Text>
           ) : row.words === null || row.words === "" ? null : (
             <Text className={standingInk} render={<p />} variant="remark">
