@@ -2,7 +2,7 @@
  * Work proposed for the application's Board, as its card in the conversation draws it: where it
  * goes (the project), the task's title and the start of its brief, with **Put on board**, Edit —
  * which opens its title and brief under it as New task writes them (`BoardTaskFields`) — and Not
- * now. Once it is there, it stays the same card: where the task stands in its presses' place, the
+ * now; on the Board and still free, its one press is Take, into this conversation's Mate. Once it is there, it stays the same card: where the task stands in its presses' place, the
  * task it became under its title: its row (`BoardTaskRowView`) — who has it, its change, a pool
  * Mate's question with the answer field. Props only:
  * `BoardAskCardContainer` reads its sources.
@@ -34,6 +34,8 @@ export function BoardAskCardView({
   onBrief,
   onPut,
   onNotNow,
+  onTake,
+  taking = false,
 }: {
   readonly requestId: string;
   /** The application whose Board it goes on; `null` while not known. */
@@ -55,6 +57,10 @@ export function BoardAskCardView({
   readonly onBrief: (brief: string) => void;
   readonly onPut: () => void;
   readonly onNotNow: () => void;
+  /** Takes the task it put into this conversation's Mate, where the Board offers that. */
+  readonly onTake?: (() => void) | undefined;
+  /** Its Take is under way. */
+  readonly taking?: boolean;
 }) {
   const watching = use(ConversationWatchContext);
   const editable = mayEdit && !watching;
@@ -75,6 +81,10 @@ export function BoardAskCardView({
               state.kind === "failed" ? (
                 <Button onClick={onPut} size="md" variant="secondary">
                   Try again
+                </Button>
+              ) : state.kind === "done" && onTake !== undefined && !watching ? (
+                <Button disabled={taking} onClick={onTake} size="md" variant="primary">
+                  Take
                 </Button>
               ) : undefined
             }

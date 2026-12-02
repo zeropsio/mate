@@ -22,7 +22,7 @@ import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
-import { useBoardOffers, useMateFaces } from "~/zerops/useBoardTasks";
+import { useBoardOffers, useMateFaces, useTakeTask } from "~/zerops/useBoardTasks";
 import { useNowMs } from "~/zerops/useNowMs";
 import {
   useAppTaskPut,
@@ -125,6 +125,15 @@ function BoardAsk({
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
   const task = useFollowedTask(appId, taskId, mateProjectId);
+  // Once on the Board, the card's one press takes it into this conversation's Mate, where the
+  // Board offers that (its `takeInto`, the one rule its rows read too).
+  const offers = useBoardOffers(appId);
+  const { take } = useTakeTask(appId);
+  const [taking, setTaking] = useState(false);
+  const takeable =
+    taskId !== null &&
+    mateProjectId !== undefined &&
+    (offers?.tasks?.[taskId]?.takeInto ?? []).includes(mateProjectId);
 
   const tell = async (said: { outcome: "put"; taskId: string } | { outcome: "declined" }) => {
     setRefusal(null);
@@ -175,11 +184,20 @@ function BoardAsk({
       onBrief={setBrief}
       onNotNow={() => void tell({ outcome: "declined" })}
       onPut={() => void putOnBoard()}
+      onTake={
+        takeable
+          ? () => {
+              setTaking(true);
+              void take(taskId, mateProjectId).finally(() => setTaking(false));
+            }
+          : undefined
+      }
       onTitle={setTitle}
       ready={ready}
       requestId={requestId}
       state={state}
       task={task}
+      taking={taking}
       title={title.trim() === "" ? ask.title : title}
     />
   );
