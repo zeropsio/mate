@@ -311,7 +311,8 @@ export function canViewChange(row: StandingRow): boolean {
 
 /** The same reading as the strip's list, including rows it has no reason to surface. */
 export function changeStandingLine(
-  change: ChangeStandingFacts & Pick<Parameters<typeof changeStatus>[0], "mergedSha" | "release">,
+  change: ChangeStandingFacts &
+    Pick<Parameters<typeof changeStatus>[0], "mergedSha" | "release" | "liveIn" | "merge">,
   reader: StandingReader = unnamedStandingReader,
   placement?: ChangePlacement,
 ): ChangeStandingLine | undefined {

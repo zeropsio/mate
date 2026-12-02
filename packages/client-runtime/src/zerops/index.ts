@@ -146,6 +146,7 @@ export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./c
 export {
   changeStatus,
   CHANGE_PLACE_WORDS,
+  changeMerger,
   changeNextActor,
   changePastActor,
   changeStageDeployment,
@@ -156,6 +157,14 @@ export {
   type ChangeStatus,
   type StandingReader,
 } from "./changeStatus.ts";
+export {
+  changeHistory,
+  changeLiveRelease,
+  stageDidNotTakeWords,
+  type ChangeHistoryInput,
+  type ChangeHistoryStep,
+  type ChangeLiveRelease,
+} from "./changeHistory.ts";
 export {
   zeropsAccountDisplay,
   zeropsInitials,

@@ -17,7 +17,6 @@ import {
 import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
 import {
-  CHANGE_PLACE_WORDS,
   changeNoticeRows,
   canViewChange,
   changeReviewActions,
@@ -165,19 +164,25 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
   ).toMatchObject({ label: "View" });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | !merged || status.short === "merged" → !merged || status.short !== ""
-it("MN341: A merged change's line in its turn says where it runs now, on Stage or live in Production, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live.", () => {
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (change.release === "live") { → if (change.release === "waiting") {
+it("MN341: A merged change's line in its turn says where it runs now, on Stage or live in Production with the release it went out in, who merged it, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live, or who merged it takes a click.", () => {
   const { failed: change } = stageNoticeEvidence.changes;
   const { failed: job } = stageNoticeEvidence.jobs;
-  const merged = chatStandingRow(change, groupId, reader);
-  expect(merged?.change?.status.place).toBeUndefined();
-  const live = chatStandingRow({ ...change, release: "live" }, groupId, reader);
-  expect(live?.words).toContain(CHANGE_PLACE_WORDS.production);
-  expect(live?.words).not.toBe(merged?.words);
-  const stage = chatStandingRow(change, groupId, reader, stageNoticePlacement([job]));
-  expect(stage?.words).toContain(CHANGE_PLACE_WORDS.stage);
-  expect(stage?.tone).toBe("failed");
-  expect(merged?.tone).not.toBe("failed");
+  const named = { ...reader, person: (id: string) => (id === "ada" ? "Ada K." : undefined) };
+  const status = (row: ReturnType<typeof chatStandingRow>) => row?.change?.status;
+  const merged = status(chatStandingRow(change, groupId, named));
+  expect(merged?.place).toBeUndefined();
+  expect(merged?.short).toContain("Ada K.");
+  const live = status(
+    chatStandingRow({ ...change, release: "live", live: { tag: "v0.1.0" } }, groupId, named),
+  );
+  expect(live?.place).toBe("production");
+  expect(live?.short).toContain("v0.1.0");
+  expect(live?.merged).toContain("Ada K.");
+  const stage = status(chatStandingRow(change, groupId, named, stageNoticePlacement([job])));
+  expect(stage?.place).toBe("stage");
+  expect(stage?.kind).toBe("failed");
+  expect(merged?.kind).not.toBe("failed");
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, repo, number))) return null; → if (endedChanges.has(changeRoutePath(appId, repo, number)) && fromMate.settled !== undefined) return null;

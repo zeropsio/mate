@@ -1,7 +1,9 @@
-import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
+import { EnvironmentId, HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
@@ -198,6 +200,122 @@ export const mergedLiveReport = {
   },
   facts: {
     changes: { ...mergedAutomaticallyReport.facts.changes, releaseOf: () => "live" as const },
+  },
+} satisfies ComponentProps<typeof TurnReport>;
+
+/** A change a colleague merged after you accepted it twice: its card's line names them. */
+const { byRule: _byRule, ...personVersion } = automaticChangeRecords.merged.acceptedVersion;
+const kanbanTitle = "Build a simple Bun Kanban board";
+const kanbanVersions = [
+  {
+    ...personVersion,
+    number: 2,
+    title: kanbanTitle,
+    acceptedAt: minutesAgo(41),
+    acceptedBy: "dana",
+  },
+  {
+    ...personVersion,
+    number: 1,
+    title: kanbanTitle,
+    acceptedAt: minutesAgo(58),
+    acceptedBy: "dana",
+  },
+] as const;
+const kanbanMergedAt = minutesAgo(34);
+const kanbanChange = {
+  ...automaticChangeRecords.merged,
+  number: 2,
+  title: kanbanTitle,
+  standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+  merge: { id: "merge-kanban", by: "ola", version: 2, via: "hq", state: "merged" },
+  mergedSha: "e".repeat(40),
+  mergedAt: kanbanMergedAt,
+  closedAt: kanbanMergedAt,
+  updatedAt: kanbanMergedAt,
+  acceptedVersion: kanbanVersions[0],
+  versions: kanbanVersions,
+} satisfies HqChange;
+const kanbanStageJob = {
+  id: "stage-kanban",
+  kind: "deploy",
+  service: "web",
+  sha: kanbanChange.mergedSha,
+  ref: kanbanChange.mergedSha,
+  state: "live",
+  cause: "merge",
+  reason: null,
+  appVersionId: null,
+  processId: null,
+  requestedBy: null,
+  at: minutesAgo(33),
+  endedAt: minutesAgo(31),
+  supersededBy: null,
+} as const satisfies HqJob;
+const kanbanEnvironments = [
+  { id: HqEnvironmentId.make("stage"), tier: "stage", sources: ["main"], jobs: [kanbanStageJob] },
+  {
+    id: HqEnvironmentId.make("production"),
+    tier: "production",
+    sources: "release",
+    jobs: [],
+    release: {
+      id: "rollout-v0.1.0",
+      tag: "v0.1.0",
+      planned: true,
+      ended: true,
+      landed: true,
+      endedAt: minutesAgo(12),
+      leftOut: [],
+    },
+  },
+] as const;
+const kanbanHistory = {
+  ranges: [],
+  changes: [{ repo: kanbanChange.repo, number: kanbanChange.number, title: kanbanTitle }],
+  commitCount: 3,
+  outsideCommitCount: 0,
+};
+
+export const mergedOnStageReport = {
+  ...mergedAutomaticallyReport,
+  outcome: {
+    ...mergedAutomaticallyReport.outcome,
+    key: "outcome:merged-stage",
+    turnKey: "merged-stage",
+    changes: [{ repository: kanbanChange.repo, number: kanbanChange.number }],
+  },
+  facts: {
+    changes: {
+      ...mergedAutomaticallyReport.facts.changes,
+      reader: {
+        ...mergedAutomaticallyReport.facts.changes.reader,
+        person: (id) => (id === "ola" ? "Ola M." : id === "ada" ? "Ada K." : undefined),
+      },
+      ended: [kanbanChange],
+      placement: {
+        ladder: { mainStages: [kanbanEnvironments[0]], production: "mate" },
+        environments: kanbanEnvironments,
+      },
+      releaseOf: () => "waiting" as const,
+    },
+  },
+} satisfies ComponentProps<typeof TurnReport>;
+
+/** The same change once its release is live in Production, the release it went out in named. */
+export const mergedLiveHistoryReport = {
+  ...mergedOnStageReport,
+  outcome: {
+    ...mergedOnStageReport.outcome,
+    key: "outcome:merged-live-history",
+    turnKey: "merged-live-history",
+  },
+  facts: {
+    changes: {
+      ...mergedOnStageReport.facts.changes,
+      releaseOf: () => "live" as const,
+      releases: [{ tag: "v0.1.0", history: kanbanHistory }],
+    },
   },
 } satisfies ComponentProps<typeof TurnReport>;
 

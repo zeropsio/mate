@@ -6,7 +6,8 @@ import {
   buildWords,
   changeNextActor,
   changeNextWords,
-  changePastActor,
+  changeLiveRelease,
+  changeMerger,
   changeNoticeWords,
   changeStageDeployment,
   changeWaitsForRelease,
@@ -22,6 +23,7 @@ import {
   previewReplacementNote,
   previewPartPhases,
   reviewAddresses,
+  stageDidNotTakeWords,
   standingWords,
   PREVIEW_BUILD_MAY_FINISH,
   type AcceptedRunVersion,
@@ -114,20 +116,11 @@ export interface ChangeReviewDelivery {
 export function reviewProduction(
   change: Pick<HqChange, "repo" | "number">,
   releases: ReadonlyArray<Pick<Release, "tag" | "history">> | undefined,
-  liveTags: ReadonlySet<string>,
+  environments: Parameters<typeof changeLiveRelease>[2],
   position: ReleaseStanding | undefined,
   production: ApplicationLadder["production"],
 ): ChangeReviewDelivery["production"] {
-  const liveTag =
-    liveTags.size === 0
-      ? undefined
-      : releases?.find(
-          (release) =>
-            liveTags.has(release.tag) &&
-            release.history?.changes.some(
-              ({ repo, number }) => repo === change.repo && number === change.number,
-            ) === true,
-        )?.tag;
+  const liveTag = changeLiveRelease(change, releases, environments)?.tag;
   if (liveTag !== undefined) return { liveTag };
   if (position === "live") return "live";
   if (production === "outside") return "outside";
@@ -693,9 +686,7 @@ export function changeSheetVerdict(
               : place === "release"
                 ? "It reaches Production with a release."
                 : "";
-      // Who merged it, as HQ recorded it: the change's box says only that it merged.
-      const merger =
-        change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined;
+      const merger = changeMerger(change, reader);
       const by = merger === undefined ? "" : ` by ${merger}`;
       return sheet({
         title:
@@ -714,7 +705,7 @@ export function changeSheetVerdict(
                 kind: stage.kind,
                 line:
                   stage.kind === "failed"
-                    ? `Stage did not take it${stage.reason ? `: ${stage.reason}` : ""}`
+                    ? stageDidNotTakeWords(stage.reason)
                     : buildWords({ place: "stage", title: look.title, state: stage }).line,
               },
             }),

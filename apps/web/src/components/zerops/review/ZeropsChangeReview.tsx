@@ -328,11 +328,7 @@ function AdmittedChangeReview({
     production: reviewProduction(
       change,
       releases,
-      new Set(
-        environments?.environments?.flatMap(({ release }) =>
-          release?.landed === true ? [release.tag] : [],
-        ),
-      ),
+      environments?.environments,
       releaseStanding({ repository: change.repo, number: change.number }),
       ladder?.production,
     ),

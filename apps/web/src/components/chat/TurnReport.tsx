@@ -1,8 +1,9 @@
 /**
- * What a finished run left, under its words: the conversation's one box for what is the reader's
- * to open or decide (a change to review, with its preview and the picture the run took of it; a
- * crew task ready to land; apps to restart for a new value), a grey line with one mark for
- * anything still wrong, a plain grey line for what runs where no box carries its way in, and the
+ * What a finished run left, under its words: the conversation's one box for each change it made,
+ * kept whatever became of it (the picture the run took of it, its preview while it is to review,
+ * what happened to it unfolding under its line), and for what else is the reader's to open or
+ * decide (a crew task ready to land; apps to restart for a new value), a grey line with one mark
+ * for anything still wrong, a plain grey line for what runs where no box carries its way in, and the
  * pictures the run took where nothing else shows them. A healthy service says nothing beyond its
  * box's Preview. Not pills, not rows and not a log: a failure the run came back from, a retry and
  * what its calls came to are the work's, one press away. Each part follows the real thing: the
@@ -11,6 +12,7 @@
  */
 import { useImageIntent } from "~/assets/MateImages";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
+import { changeHistory } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { ArrowUpRightIcon } from "lucide-react";
 import {
@@ -59,7 +61,10 @@ import { LineMark } from "./LineMark";
 import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
 import { PressWithSentence, StopPreviewBuildPress } from "../zerops/PressWithSentence";
+import { ChangeHistoryList } from "../zerops/system/ChangeHistoryList";
 import { ChangeStatusLine } from "../zerops/system/ChangeStatusLine";
+import { useChangeRecord } from "../zerops/review/reviewReads";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
 
 type MateOfRun = ResultFacts["mate"];
@@ -201,6 +206,7 @@ function ResultBox({
   preview,
   picture,
   untitled = false,
+  unfolded = false,
 }: {
   readonly row: ResultRow;
   readonly mate: MateOfRun;
@@ -209,6 +215,8 @@ function ResultBox({
   readonly picture: ReactNode;
   /** A task heading over it already names the work. */
   readonly untitled?: boolean;
+  /** Its change's history stands unfolded from the start (a harness shows it so). */
+  readonly unfolded?: boolean;
 }) {
   const openReview = useOpenReview();
   const stop = useStopPreviewBuild();
@@ -223,6 +231,24 @@ function ResultBox({
   const { action, tryIt, change } = row;
   const target = action?.kind === "review" ? action.target : undefined;
   const changeTarget = target?.kind === "change" ? target : undefined;
+  const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
+  const timestampFormat = timeline?.timestampFormat ?? "locale";
+  // Its history unfolds from the change's own record, read while the reader reaches for its line
+  // or has it open.
+  const [open, setOpen] = useState(unfolded);
+  const [reaching, setReaching] = useState(false);
+  const record = useChangeRecord(open || reaching ? (change?.link ?? null) : null);
+  const history = useMemo(
+    () =>
+      change === undefined
+        ? []
+        : changeHistory(
+            record === undefined ? change.history : { ...change.history, change: record },
+          ),
+    [change, record],
+  );
+  const unfolds = history.length > 0;
+  const reach = (to: boolean) => (unfolds ? () => setReaching(to) : undefined);
   const pin = change?.status.stop;
   const building = change?.status.kind === "building" || change?.status.kind === "waiting";
   // In view, a change's box is where it is reviewed: the strip above the composer gives way.
@@ -236,7 +262,7 @@ function ResultBox({
         ? "text-status-busy-text"
         : "text-muted-foreground";
   return (
-    <div data-result-box={row.mark} ref={inView}>
+    <Collapsible data-result-box={row.mark} onOpenChange={setOpen} open={open} ref={inView}>
       <div
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-3 py-3",
@@ -263,8 +289,15 @@ function ResultBox({
             )}
           </Text>
           {change !== undefined ? (
-            <Text render={<p />} variant="remark">
-              <ChangeStatusLine status={change.status} />
+            <Text
+              onBlur={reach(false)}
+              onFocus={reach(true)}
+              onPointerEnter={reach(true)}
+              onPointerLeave={reach(false)}
+              render={<p />}
+              variant="remark"
+            >
+              <ChangeStatusLine status={change.status} unfolds={unfolds} />
             </Text>
           ) : row.words === null || row.words === "" ? null : (
             <Text className={standingInk} render={<p />} variant="remark">
@@ -338,13 +371,28 @@ function ResultBox({
           )}
         </span>
       </div>
-    </div>
+      {!unfolds ? null : (
+        <CollapsiblePanel>
+          <div className={cn("pb-3", picture !== null ? "px-3" : ANSWER_CARD_EDGE)}>
+            <ChangeHistoryList
+              steps={history}
+              timeOf={(at) => formatDayAwareTimestamp(at, timestampFormat)}
+            />
+          </div>
+        </CollapsiblePanel>
+      )}
+    </Collapsible>
   );
 }
 
-/** Whether a row is the reader's to open or decide: a change or a crew task to review, a restart. */
+/**
+ * Whether a row is a box: a change, which keeps its box for its whole life, or what is the
+ * reader's to open or decide (a crew task to review, a restart).
+ */
 function isBox(row: ResultRow): boolean {
-  return row.action?.kind === "review" || row.action?.kind === "restart";
+  return (
+    row.change !== undefined || row.action?.kind === "review" || row.action?.kind === "restart"
+  );
 }
 
 /** Whether a row says something is still wrong: broken, not done, a check that did not finish. */
@@ -580,6 +628,8 @@ type TurnReportProps = {
    * number and where it stands, never the title a second time.
    */
   readonly underTask?: boolean;
+  /** Each change's history stands unfolded from the start (a harness shows it so). */
+  readonly unfolded?: boolean;
 };
 
 export function TurnReport(props: TurnReportProps) {
@@ -640,6 +690,7 @@ function Report({
   wordsShowPictures = false,
   inCard = false,
   underTask = false,
+  unfolded = false,
 }: Omit<TurnReportProps, "files"> & {
   /** The pictures' files; null where there is no workspace to read one from. */
   readonly files: ResultFiles | null;
@@ -663,8 +714,8 @@ function Report({
   const boxes = rows.filter(isBox);
   const wrong = rows.filter((row) => !isBox(row) && isWrong(row));
   const runs = rows.filter((row) => !isBox(row) && !isWrong(row));
-  // A run with one change can show its running service inside the change's box.
-  const changes = boxes.filter((row) => row.change !== undefined);
+  // A run with one change still to open or decide can show its running service inside its box.
+  const changes = boxes.filter((row) => row.change !== undefined && row.action !== null);
   const changeBox = changes.length === 1 ? changes[0] : undefined;
   const preview = changeBox === undefined ? null : (runs.find((row) => row.url !== null) ?? null);
   const lines = runs.filter((row) => row !== preview);
@@ -723,6 +774,7 @@ function Report({
             {inCard || index > 0 ? <Separator /> : null}
             <ResultBox
               untitled={underTask}
+              unfolded={unfolded}
               mate={now.mate}
               picture={index === 0 && pictures.length > 0 ? strip(1) : null}
               preview={row === changeBox ? preview : null}

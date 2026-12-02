@@ -22,9 +22,11 @@
  * left it until its fact is known.
  */
 import {
-  CHANGE_PLACE_WORDS,
   changeLineTone,
+  changeLiveRelease,
   changeStandingLine,
+  type ChangeHistoryInput,
+  type ChangeLiveRelease,
   type ChangePlacement,
   type ChangeStatus,
   type ReleaseStanding,
@@ -36,8 +38,9 @@ import {
   type StandingRow,
 } from "@t3tools/client-runtime/zerops/standingTable";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { Release } from "@t3tools/shared/hqRelease";
 import type { VaultView } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import {
@@ -120,6 +123,8 @@ export interface ResultFacts {
               readonly number: number;
             }) => ReleaseStanding | undefined)
           | undefined;
+        /** The application's releases, for the one a merged change went live in. */
+        readonly releases?: ReadonlyArray<Pick<Release, "tag" | "history">> | undefined;
       }
     | undefined;
   /** The Mate's project's services, by hostname. */
@@ -206,11 +211,16 @@ export interface ResultRow {
    * tried before it lands (`useCrewTry`). Absent on every other row.
    */
   readonly tryIt?: { readonly environmentId: EnvironmentId; readonly handle: string };
-  /** The two lines of a change box name the work and then give its current status. */
+  /**
+   * The two lines of a change box name the work and then give its current status; what happened to
+   * it unfolds under them (`changeHistory`, over these facts).
+   */
   readonly change?: {
     readonly numberLabel: string;
     readonly title: string;
     readonly status: ChangeStatus;
+    readonly link: ChangeLink;
+    readonly history: ChangeHistoryInput;
   };
 }
 
@@ -538,27 +548,28 @@ const CHANGE_RESULT_TONES = {
 
 /** The change row as HQ reads it for this conversation's reader. */
 export function chatStandingRow(
-  change: (HqNavigationChange | HqChange) & { readonly release?: ReleaseStanding | undefined },
+  change: (HqNavigationChange | HqChange) & {
+    readonly release?: ReleaseStanding | undefined;
+    readonly live?: ChangeLiveRelease | undefined;
+  },
   groupId: string,
   reader: StandingReader,
   placement?: ChangePlacement,
 ): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
   if (change.repo === RECIPE_REPO) return null;
-  const line = changeStandingLine(change, reader, placement);
+  const { live, ...facts } = change;
+  const line = changeStandingLine(
+    live === undefined ? facts : { ...facts, liveIn: live.tag },
+    reader,
+    placement,
+  );
   if (line === undefined) return null;
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
   const { status } = line;
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
+  // Ended, a change keeps its box: its line says where it went; nothing is left to press.
   const ended = standingEnded(line);
-  // Merged, its line follows it on: to Stage, and into Production, as its status says.
-  const merged = phraseKey?.startsWith("merged-") === true;
-  const onward =
-    !merged || status.short === "merged"
-      ? undefined
-      : status.place === undefined
-        ? `${words ?? "Merged"} · ${status.short}`
-        : `${CHANGE_PLACE_WORDS[status.place]} · ${status.short}`;
   return {
     phraseKey,
     presses,
@@ -568,14 +579,18 @@ export function chatStandingRow(
     tone:
       phraseKey === "preview-not-yet" && line.tone === "asks"
         ? "asks"
-        : merged && status.kind === "failed"
-          ? "failed"
-          : CHANGE_RESULT_TONES[changeLineTone(line)],
+        : CHANGE_RESULT_TONES[changeLineTone(line)],
     title: `${title} #${number}`,
-    change: { numberLabel: `#${number}`, title, status },
-    words: onward ?? words ?? null,
+    change: {
+      numberLabel: `#${number}`,
+      title,
+      status,
+      link: { appId: groupId, repo: repository, number },
+      history: { change, reader, placement, release: change.release, live },
+    },
+    words: words ?? null,
     version: null,
-    sub: ended ? textSub(line.detail ?? null) : null,
+    sub: null,
     url: null,
     action:
       ended || (!review && label === undefined)
@@ -611,16 +626,20 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
         : detail?.task == null && standingEnded(standingRow(detail))
           ? detail
           : undefined;
-    // Only a merged change has a position in production; its status alone reads it.
+    // Only a merged change has a position in production, and a release it went live in.
     const release =
       change === undefined
         ? undefined
         : changes.releaseOf?.({ repository: change.repo, number: change.number });
+    const live =
+      change === undefined || release !== "live"
+        ? undefined
+        : changeLiveRelease(change, changes.releases, changes.placement?.environments);
     const row =
       change === undefined
         ? null
         : chatStandingRow(
-            release === undefined ? change : { ...change, release },
+            release === undefined ? change : { ...change, release, live },
             changes.groupId,
             changes.reader,
             changes.placement,

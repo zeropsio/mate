@@ -154,7 +154,9 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
     groupId === undefined ? undefined : apps[groupId],
   );
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
-  const ended = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
+  const detail = useHqAppDetails(appIds)[groupId ?? ""];
+  const ended = detail?.changes;
+  const releases = detail?.releases;
   const placement = useChangePlacement(groupId, projectId);
   const releaseOf = useChangeReleaseStanding(groupId ?? null);
   const session = useZeropsSessionOptional();
@@ -171,6 +173,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
             rows,
             placement,
             releaseOf,
+            releases,
             ...(ended === undefined ? {} : { ended }),
             reader: {
               mateName,
@@ -179,7 +182,18 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
               clock: (at) => formatShortTimestamp(at, timestampFormat),
             },
           },
-    [ended, groupId, mateName, person, placement, releaseOf, rows, timestampFormat, userId],
+    [
+      ended,
+      groupId,
+      mateName,
+      person,
+      placement,
+      releaseOf,
+      releases,
+      rows,
+      timestampFormat,
+      userId,
+    ],
   );
   // The crew's feed only for a run that worked a crew task.
   const crew = useCrew((outcome?.crewTask ?? null) === null ? null : environmentId);

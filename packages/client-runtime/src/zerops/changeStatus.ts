@@ -39,6 +39,31 @@ export function changePastActor(
   return userId === reader.userId ? "you" : reader.person(userId);
 }
 
+/** Who merged a change, as HQ recorded it: "you" for that person, none where it named no one. */
+export function changeMerger(
+  change: { readonly merge?: HqChange["merge"] | undefined },
+  reader: Pick<StandingReader, "userId" | "person">,
+): string | undefined {
+  return change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined;
+}
+
+/**
+ * How a merged change was merged, in the words its line says after its state: "merged by Ada K.",
+ * "merged automatically", "merged on GitHub"; none where HQ recorded neither a rule nor a person.
+ */
+export function changeMergedWords(
+  change: Pick<ChangeFacts, "merge" | "standing">,
+  reader: Pick<StandingReader, "userId" | "person">,
+): string | undefined {
+  const ended = change.standing?.change;
+  const merged = ended?.kind === "merged" ? ended : undefined;
+  if (merged?.note === "by rule") return "merged automatically";
+  const merger = changeMerger(change, reader);
+  const by = merger === undefined ? "" : ` by ${merger}`;
+  if (merged?.reason === "on GitHub") return `merged on GitHub${by}`;
+  return merger === undefined ? undefined : `merged${by}`;
+}
+
 type ChangeIdentity = Pick<HqChange, "repo" | "number">;
 type ChangeFacts = ChangeIdentity &
   Pick<HqChange, "title"> & {
@@ -47,6 +72,7 @@ type ChangeFacts = ChangeIdentity &
         | "acceptedVersion"
         | "asks"
         | "may"
+        | "merge"
         | "next"
         | "previewBuild"
         | "pullRequest"
@@ -57,6 +83,8 @@ type ChangeFacts = ChangeIdentity &
   } & {
     readonly mergedSha?: HqChange["mergedSha"] | undefined;
     readonly release?: ReleaseStanding | undefined;
+    /** The release that carries it live, where one is read (`changeLiveRelease`). */
+    readonly liveIn?: string | undefined;
   };
 
 export interface ChangePlacement {
@@ -69,7 +97,10 @@ export interface ChangePlacement {
       }
     | undefined;
   readonly environments?:
-    | ReadonlyArray<Pick<HqDeliveryEnvironment, "id" | "tier" | "jobs">>
+    | ReadonlyArray<
+        Pick<HqDeliveryEnvironment, "id" | "tier" | "jobs"> &
+          Partial<Pick<HqDeliveryEnvironment, "release">>
+      >
     | undefined;
   readonly stageScope?: Parameters<typeof changeOnStage>[2];
 }
@@ -98,6 +129,11 @@ export interface ChangeStatus {
   readonly failureLabel?: string;
   readonly previewNote?: string;
   readonly short: string;
+  /**
+   * How a merged change was merged, said after its state ("merged by Ada K."), where its state is
+   * not that already.
+   */
+  readonly merged?: string;
   readonly sentence: string;
   readonly press?: "Review" | "View" | "Stop" | "See progress" | "See why";
   readonly stop?: StopBuildPin;
@@ -309,12 +345,17 @@ export function changeStatus(
 ): ChangeStatus {
   const title = displayChangeTitle(change);
   if (change.state === "merged") {
+    const merged = changeMergedWords(change, reader);
+    const by = merged === undefined ? {} : { merged };
+    const after = merged === undefined ? "" : `, ${merged}`;
     if (change.release === "live") {
+      const release = change.liveIn;
       return {
         place: "production",
         kind: "live",
-        short: "live",
-        sentence: `"${title}" is live in Production`,
+        short: release === undefined ? "live" : `live ${release}`,
+        ...by,
+        sentence: `"${title}" is live in Production${release === undefined ? "" : ` in ${release}`}${after}`,
       };
     }
     const releaseWait = changeWaitsForRelease(change.release, placement.ladder?.production)
@@ -322,11 +363,15 @@ export function changeStatus(
       : undefined;
     const build = changeStageDeployment({ mergedSha: change.mergedSha ?? null }, placement);
     if (build === undefined) {
-      return {
-        kind: "arrived",
-        short: releaseWait ?? "merged",
-        sentence: `Merged "${title}"`,
-      };
+      // Merged and nowhere further: how it was merged is its state.
+      return releaseWait === undefined && merged !== undefined
+        ? { kind: "arrived", short: merged, sentence: `"${title}" ${merged}` }
+        : {
+            kind: "arrived",
+            short: releaseWait ?? "merged",
+            ...by,
+            sentence: `Merged "${title}"${after}`,
+          };
     }
     const input = { place: "stage", title, state: build } as const;
     const words = buildWords(input);
@@ -336,7 +381,8 @@ export function changeStatus(
       build,
       short:
         build.kind === "live" && releaseWait !== undefined ? releaseWait : shortBuildWords(input),
-      sentence: words.line,
+      ...by,
+      sentence: `${words.line}${after}`,
       ...(build.kind === "failed" ? { failureLabel: BUILD_SUMMARY_WORDS.stage.failed } : {}),
       ...(words.verb === undefined ? {} : { press: words.verb }),
     };

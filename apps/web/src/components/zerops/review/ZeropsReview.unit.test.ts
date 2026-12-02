@@ -137,7 +137,7 @@ it("RV31: Review credits a rule acceptance to the rule for every reader; breaks:
   expect(verdict(changeNoticeLiterals.accepted, "ada").statusDetail).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | liveTags.has(release.tag) → liveTags.size > 0
+// witness: packages/client-runtime/src/zerops/changeHistory.ts | landed.some((rollout) => rollout.tag === release.tag) && → landed.length > 0 &&
 it("RV27: Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live", () => {
   const change = changeNoticeLiterals.merged;
   const history = {
@@ -150,7 +150,7 @@ it("RV27: Review names a live release only when its own recorded history contain
     { tag: "v0.1.1", history },
     { tag: "v0.1.0", history },
   ];
-  const live = new Set(["v0.1.0"]);
+  const live = [{ release: { tag: "v0.1.0", landed: true, endedAt: null } }];
   expect(reviewProduction(change, undefined, live, undefined, undefined)).toBeUndefined();
   expect(reviewProduction(change, undefined, live, "live", "mate")).toBe("live");
   expect(reviewProduction(change, undefined, live, "merged", "mate")).toBeUndefined();
@@ -172,7 +172,7 @@ it("RV27: Review names a live release only when its own recorded history contain
   expect(verdict.body).toContain("v0.1.0");
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined; → change.merge?.state === "merged" ? undefined : undefined;
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | return change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined; → return change.merge?.state === "merged" ? undefined : undefined;
 it("RV37: A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it", () => {
   const change = changeNoticeLiterals.merged;
   const title = (viewerId: string) =>
