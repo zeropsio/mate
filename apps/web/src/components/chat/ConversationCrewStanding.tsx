@@ -5,9 +5,9 @@
  * something of the crew waits on you, amber, with what waits in words — only how many where the
  * header is narrow.
  *
- * Its popover is the run's card without its frame: the same lanes, the one sentence where they
- * cannot say it, what the run used of its limits, the card's one press, and the Crew tab. Names
- * stand in each mark's tooltip and in the Crew tab, never in a list here.
+ * Its popover is the run's card without its frame: the same lanes in one row, the one sentence
+ * where they cannot say it, what the run used of its limits, the card's one press, and the Crew
+ * tab. Names stand in each mark's tooltip and in the Crew tab, never in a list here.
  *
  * It draws `crewStripPress` and `crewRunNow`'s answers and decides nothing; a change of either
  * redraws in place and never moves the faces before it.
@@ -137,7 +137,7 @@ export function ConversationCrewStanding({
           // A press opens it calm, no mark's name up; keys land on its first stop.
           initialFocus={(openType) => (openType === "keyboard" ? true : (popup.current ?? true))}
           ref={popup}
-          width="xl"
+          width="2xl"
         >
           <div className="@container flex min-w-0 flex-col gap-3 [--row-ground:var(--color-popover)]">
             <div className="flex min-w-0 items-center gap-2">
@@ -154,7 +154,7 @@ export function ConversationCrewStanding({
                     setOpen(false);
                     onMark(mark, from);
                   }}
-                  steady={false}
+                  track
                 />
                 <Say card={card} />
                 {card.watch === null ? null : (

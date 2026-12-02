@@ -218,7 +218,10 @@ function Lane({
   onMark,
 }: {
   readonly lane: CrewRunLane;
-  /** The rows the fullest lane of this run ever needs: every lane keeps that height. */
+  /**
+   * The rows the fullest lane of this run ever needs: every lane keeps that height. `0` holds
+   * none: an empty lane is its name and its bar alone.
+   */
   readonly rows: number;
   readonly roster: ReadonlyArray<CrewRunFace>;
   readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
@@ -251,50 +254,56 @@ function Lane({
           </span>
         )}
       </span>
-      <div
-        className="flex min-w-0 flex-wrap content-start items-center gap-y-1"
-        style={{ minHeight: `${rows + (rows - 1) * 0.25}rem` }}
-      >
-        {worker === undefined ? null : (
-          <span className="me-1 flex">
-            <MateFace size={16} state="working" tint={worker.tint} />
-          </span>
-        )}
-        {drawn.map((mark) => (
-          <PieceMark key={mark.id} mark={mark} onMark={onMark} />
-        ))}
-        {drawn.length === lane.marks.length ? null : (
-          <span className="ps-0.5">
-            <Text variant="meta">{`+${lane.marks.length - drawn.length}`}</Text>
-          </span>
-        )}
-      </div>
+      {rows === 0 && worker === undefined && drawn.length === 0 ? null : (
+        <div
+          className="flex min-w-0 flex-wrap content-start items-center gap-y-1"
+          style={rows === 0 ? undefined : { minHeight: `${rows + (rows - 1) * 0.25}rem` }}
+        >
+          {worker === undefined ? null : (
+            <span className="me-1 flex">
+              <MateFace size={16} state="working" tint={worker.tint} />
+            </span>
+          )}
+          {drawn.map((mark) => (
+            <PieceMark key={mark.id} mark={mark} onMark={onMark} />
+          ))}
+          {drawn.length === lane.marks.length ? null : (
+            <span className="ps-0.5">
+              <Text variant="meta">{`+${lane.marks.length - drawn.length}`}</Text>
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
 /**
- * The four lanes side by side; two by two where the card is narrow. `steady`: they hold the height
- * the whole run needs, as the card does; a popover that is not held lets them take what they hold.
+ * The four lanes side by side; two by two where the card is narrow. They hold the height the whole
+ * run needs, as the card does. `track`: the header's popover, one row of four that holds nothing —
+ * an empty lane is its name and its bar — two by two only on a phone-width screen.
  */
 export function Lanes({
   card,
   onMark,
-  steady = true,
+  track = false,
 }: {
   readonly card: CrewRunCard;
   readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
-  readonly steady?: boolean;
+  readonly track?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useTravel(box);
   if (card.lanes === null) return null;
   // Every piece starts on the first lane, eleven to a row: the lanes hold that height for the
   // whole run, so a row of marks emptying never moves what stands under the card.
-  const rows = steady ? Math.max(1, Math.ceil(Math.min(card.total, LANE_HOLDS) / LANE_ROW)) : 1;
+  const rows = track ? 0 : Math.max(1, Math.ceil(Math.min(card.total, LANE_HOLDS) / LANE_ROW));
   return (
     <div
-      className="grid min-w-0 grid-cols-4 gap-x-2 gap-y-4 @max-lg:grid-cols-2"
+      className={cn(
+        "grid min-w-0 grid-cols-4 gap-x-2 gap-y-4",
+        track ? "max-sm:grid-cols-2" : "@max-lg:grid-cols-2",
+      )}
       ref={box}
       role="list"
     >
