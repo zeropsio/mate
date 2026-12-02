@@ -1,144 +1,28 @@
 /**
- * crewCards — the text the engine writes into a crewmate's conversation.
+ * crewCards — the words of a crewmate's seam lines and the run report.
  *
- * A card is a user message the server sends, never the person: it opens with
- * `CREW_CARD_OPENER`, its first line after the opener titles it (`#12 Camera
- * rig · from you`) and the rest is its text; the client renders it as an
- * event (`readCrewCard`). Every card the engine sends is built here:
+ * The cards the engine sends a crewmate are built in `engine/cards.ts`. Here:
  *
- * - the **task card** a task starts with — the whole brief, never a summary
- *   (fan-out without a lead is deliberately dumb, PRD §5.3);
- * - the one turn a press sends as the person: **continue** after *Save and
- *   apply now*, **resolve** a merge-in's conflicts, **fix** a failed check,
- *   **restart the dev server** after a landing, **show** the copy on dev and
- *   **give dev back**;
- * - a run's own turns: the **nudge** after a turn that ended without a
- *   report, and the lead's wakes — a task to **review**, a crewmate's
- *   **question** — and the lead's **answer** to its crewmate;
- * - the **carried** card a new conversation's first turn on an open task
- *   starts from, so every stint begins with a card for its seam line.
- *
- * The **run report** is the one card a run sends the conversation that started it, with the
- * run's typed receipt for the client and the words the Mate reads under `CREW_REPORT_OPENER`.
- *
- * A stint's seam line — why its conversation is new — is `stintReasonWords`;
- * the chat shows it verbatim above the stint's first card. The seam lines no
- * card carries — a landing, a save that reaches the conversation later, a
- * conversation opened between turns — are thread activities; their words
- * are here too.
+ * - the **run report**, the one card a run sends the conversation that started it, with the run's
+ *   typed receipt for the client and the words the Mate reads under `CREW_REPORT_OPENER`;
+ * - a stint's seam line, why its conversation is new (`stintReasonWords`), which the chat shows
+ *   verbatim above the stint's first card;
+ * - the seam lines no card carries (a landing, a save that reaches the conversation later, a boot
+ *   sweep, a piece closed with nothing to land), which are thread activities.
  *
  * @module crewCards
  */
-import type {
-  CrewApplyChoice,
-  CrewCard,
-  CrewRunEnd,
-  CrewRunEndReceipt,
-  CrewTaskSource,
-} from "@t3tools/contracts";
-import { CREW_CARD_OPENER, CREW_REPORT_OPENER } from "@t3tools/shared/userAsk";
+import type { CrewApplyChoice, CrewCard, CrewRunEnd, CrewRunEndReceipt } from "@t3tools/contracts";
+import { CREW_REPORT_OPENER } from "@t3tools/shared/userAsk";
 
-import type { TaskCard } from "./crewTaskData.ts";
 import type { PromptVersions } from "./crewVersions.ts";
 import type { RotationReason } from "./rotationDecision.ts";
-
-interface CardTask {
-  readonly number: number;
-  readonly title: string;
-}
-
-const card = (task: CardTask, label: string, lines: ReadonlyArray<string>): string =>
-  [CREW_CARD_OPENER, `#${task.number} ${task.title} · ${label}`, ...lines].join("\n");
-
-const short = (sha: string): string => sha.slice(0, 7);
-
-const SOURCE_LABELS: Readonly<Record<CrewTaskSource, string>> = {
-  you: "from you",
-  message: "from your message",
-  lead: "from the lead",
-};
-
-export const taskCard = (
-  task: CardTask & {
-    readonly source: CrewTaskSource;
-    readonly card: TaskCard;
-    /** The integration head the copy was reset to before this task, if it was. */
-    readonly resetTo: string | null;
-  },
-): string =>
-  card(task, SOURCE_LABELS[task.source], [
-    ...(task.card.doneWhen.trim() === "" ? [] : [`Done when: ${task.card.doneWhen.trim()}`]),
-    ...(task.card.note === null ? [] : [task.card.note]),
-    ...(task.resetTo === null
-      ? []
-      : [`Your copy starts again from your tree's head (${short(task.resetTo)}).`]),
-    "",
-    task.card.brief.trim(),
-  ]);
 
 /** What changed under a crewmate: its prompt's brief or job, at the new version. */
 export interface PromptChange {
   readonly kind: "brief" | "job";
   readonly version: number;
 }
-
-export const continueCard = (task: CardTask & { readonly change: PromptChange }): string =>
-  card(task, "continue", [
-    `${task.change.kind === "job" ? "Your job" : "The brief"} changed (v${task.change.version}), ` +
-      "so this is a new conversation. Continue your task from your copy and its history.",
-  ]);
-
-export const resolveCard = (task: CardTask & { readonly paths: ReadonlyArray<string> }): string =>
-  card(task, "resolve the conflicts", [
-    "Merging your tree's head into your copy stopped on conflicts in:",
-    ...task.paths.map((path) => `- ${path}`),
-    "Resolve them in your copy, keeping what both sides meant. The merge is committed once no " +
-      "conflict marker is left; then report with crew_report.",
-  ]);
-
-export const fixCard = (
-  task: CardTask & { readonly command: string; readonly output: string },
-): string =>
-  card(task, "fix the check", [
-    `The check (${task.command}) failed on the tree that would land:`,
-    "```",
-    task.output.trimEnd(),
-    "```",
-    "Fix it in your copy, then report with crew_report.",
-  ]);
-
-/** The lead's wake for a task in review (PRD §5.4 step 6). */
-export const reviewCard = (
-  task: CardTask & { readonly owner: string; readonly report: string | null },
-): string =>
-  card(task, `review @${task.owner}'s work`, [
-    ...(task.report === null ? [] : [`@${task.owner} reports: ${task.report}`]),
-    "Its check passed on the tree that would land.",
-    `Read its changes with crew_diff (handle ${task.owner}) and give your verdict on #${task.number} ` +
-      "with crew_review.",
-  ]);
-
-/** The lead's wake for a crewmate's question (PRD §5.4 step 8). */
-export const questionCard = (
-  task: CardTask & { readonly owner: string; readonly question: string },
-): string =>
-  card(task, `@${task.owner} asks`, [
-    task.question.trim(),
-    "",
-    `Your reply goes to @${task.owner} as the answer. If only the person can answer it, call ` +
-      "crew_report with status blocked and the question instead.",
-  ]);
-
-/** The lead's answer, as its crewmate's next turn. */
-export const answerCard = (task: CardTask & { readonly lead: string; readonly answer: string }) =>
-  card(task, `answer from @${task.lead}`, [task.answer.trim()]);
-
-/** The one nudge a run sends when a turn ended without a report (CONCEPT §5 *Endings*). */
-export const nudgeCard = (task: CardTask): string =>
-  card(task, "no report yet", [
-    "Your turn ended without crew_report. If the task is done, report done. If only the person " +
-      "or the lead can unblock you, report blocked with your question. Otherwise carry on.",
-  ]);
 
 /**
  * The seam line a new stint opens with (PRD §4.5 *Seam lines*): the client
@@ -230,15 +114,6 @@ export const sweptSeamWords = (
 
 /** The seam line of a piece closed with nothing of its own to land, under its card. */
 export const CLOSED_SEAM_WORDS = "Its piece closed — nothing to land";
-
-/**
- * A new conversation's first turn on a task already open: the task and why
- * the conversation is new, then the words the turn was sent with — so the
- * stint starts from a card, which its seam line stands above.
- */
-export const carriedCard = (
-  task: CardTask & { readonly reason: string; readonly text: string },
-): string => card(task, "continues", [task.reason, "", task.text.trim()]);
 
 const quoted = (titles: ReadonlyArray<string>): string =>
   titles.map((title) => `“${title}”`).join(", ");

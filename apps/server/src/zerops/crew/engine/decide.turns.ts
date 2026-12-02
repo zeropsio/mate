@@ -43,7 +43,7 @@ export const RUN_PAUSED = "The run was paused, which stopped your last turn; it 
 
 /** Why a task left `working` with no turn running goes on when a run starts. */
 export const STOPPED_MIDWAY =
-  "Your task stopped mid-way, with no turn of yours running; the run carries it on now.";
+  "Your piece stopped mid-way, with no turn of yours running; the run carries it on now.";
 /** Why a turn a restart cut off goes on. */
 /** A died turn's carry-on, in V1's words: its agent continues in the copy it left. */
 export const RESTART_CUT = "Continue where you stopped. Your edits remain in your copy.";

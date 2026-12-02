@@ -465,7 +465,7 @@ export const saveHome = (
         handle,
         set: {
           carryOn: {
-            why: "Your job or the crew's goal changed, so a new session goes on with your task now.",
+            why: "Your job or the crew's goal changed, so a new session goes on with your piece now.",
             // Carried on by the crew for whoever saved it (V1's AS_CREW).
             as: crewAs(userOf(as)),
           },

@@ -1,25 +1,53 @@
 import { expect, it } from "vite-plus/test";
 import type { CrewRunEnd } from "@t3tools/contracts";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
-import { carriedCard, crewRunReport, taskCard } from "./crewCards.ts";
+import { crewRunReport } from "./crewCards.ts";
+import { carriedCard, taskCard } from "./engine/cards.ts";
+import type { TaskRecord } from "./engine/state.ts";
 import { landingMessage } from "./crewTrailers.ts";
 
-// witness: apps/server/src/zerops/crew/crewCards.ts | [CREW_CARD_OPENER, `#${task.number} ${task.title} · ${label}`, ...lines] → [`#${task.number} ${task.title} · ${label}`, CREW_CARD_OPENER, ...lines]
+// witness: apps/server/src/zerops/crew/engine/cards.ts | [CREW_CARD_OPENER, head, ...body].join("\n"); → [head, CREW_CARD_OPENER, ...body].join("\n");
 it("CM59: A task's card and a task carried into a new conversation reach the crewmate under the crew card opener, with the person's brief, Done when and text whole", () => {
-  const task = { number: 12, title: "Camera rig" };
   const brief = "Follow the player.";
   const doneWhen = "the camera follows the player; `npm test` passes";
-  const card = taskCard({
-    ...task,
+  const task: TaskRecord = {
+    id: "task-12",
+    number: 12,
+    title: "Camera rig",
+    owner: "backend",
+    state: "queued",
     source: "you",
+    createdBy: "user-1",
+    createdAt: 0,
+    updatedAt: 0,
+    dependsOn: [],
+    fresh: false,
     card: { brief, doneWhen, note: null },
-    resetTo: null,
-  });
+    counters: { attempt: 1, reworks: 0, remerges: 0, requeues: 0, rotations: 0 },
+    started: false,
+    wait: null,
+    report: null,
+    askedAt: null,
+    review: null,
+    check: null,
+    landedCommit: null,
+    landedHost: null,
+    landedAt: null,
+    cantStart: null,
+    midway: null,
+    starting: null,
+    landAs: null,
+    nudgedAttempt: null,
+    landRetriedAttempt: null,
+    checkpointing: false,
+    runId: null,
+  };
+  const card = taskCard(task, null).text;
   expect(card.split("\n")[0]).toBe(CREW_CARD_OPENER);
   expect(card).toContain(brief);
   expect(card).toContain(doneWhen);
   const text = "Now also sort them.";
-  const carried = carriedCard({ ...task, reason: "Its job changed", text });
+  const carried = carriedCard(task, "Its job changed", text).text;
   expect(carried.split("\n")[0]).toBe(CREW_CARD_OPENER);
   expect(carried).toContain(text);
 });
