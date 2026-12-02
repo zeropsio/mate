@@ -10,7 +10,7 @@ import {
   VERSION_PIN,
 } from "../__fixtures__/hqProtocol2.ts";
 import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
-import { makeHqWire } from "./hqWire.ts";
+import { classifyHqCall, makeHqWire } from "./hqWire.ts";
 
 const hqAnswering = (
   status: number,
@@ -293,6 +293,16 @@ it.effect(
       expect(failure).toMatchObject({ outcome: "definitive-refusal", code: "session_required" });
     }),
 );
+
+// witness: packages/client-runtime/src/data/adapters/hqWire.ts | cause instanceof Error ? cause.message : "HQ could not be reached." → cause instanceof Error ? `${cause.message} Reload Mate to get the current version.` : "HQ could not be reached."
+it("AD+1: An unreadable HQ answer passes on the read failure as reported, without offering a reload", () => {
+  const error = new HqError({
+    kind: "unavailable",
+    code: "unreadable",
+    message: "HQ returned an unreadable change.",
+  });
+  expect(classifyHqCall(error)).toEqual({ outcome: "transient", message: error.message });
+});
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | { zerops: refusal.zerops } : {} → {} : {}
 it.effect(

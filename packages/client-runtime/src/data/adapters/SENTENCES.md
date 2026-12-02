@@ -120,3 +120,4 @@ next: AD122
 - AD119 — Releasing the last HQ detail demand cancels its outstanding read
 - AD120 — A Take receipt replaces its queued task on the Board, preserving needs and history and surviving a Board read begun before the receipt.
 - AD121 — A conversation's chapters ask HQ for the records of only the tasks they name that the application's Board read does not hold, each once and in one order, and for none before that read is known; breaks: a task's record is held twice, by the Board's read and by its chapter's, or an older chapter never learns where its task stands
+- AD+1 — An unreadable HQ answer passes on the read failure as reported, without offering a reload

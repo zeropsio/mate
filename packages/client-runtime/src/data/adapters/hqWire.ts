@@ -23,12 +23,7 @@ const encodeRequest = Schema.encodeSync(Schema.fromJsonString(HqStreamRequest));
 
 /** The API renews rejected sessions before returning: its final refusal, or an outage. */
 export function classifyHqCall(cause: unknown): StreamFault {
-  const message =
-    cause instanceof HqError && cause.code === "unreadable"
-      ? `${cause.message} Reload Mate to get the current version.`
-      : cause instanceof Error
-        ? cause.message
-        : "HQ could not be reached.";
+  const message = cause instanceof Error ? cause.message : "HQ could not be reached.";
   if (!(cause instanceof HqError) || cause.kind !== "refused")
     return {
       outcome: "transient",
