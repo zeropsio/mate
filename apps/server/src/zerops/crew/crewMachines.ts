@@ -39,6 +39,7 @@ export type ClaimEvent =
   | "request"
   | "grant"
   | "deny"
+  | "refused"
   | "timeout"
   | "serves-lane"
   | "serves-other"
@@ -53,7 +54,7 @@ const CLAIM_TABLE: Readonly<
   Record<CrewClaimState, Partial<Readonly<Record<ClaimEvent, CrewClaimState>>>>
 > = {
   none: { request: "requested" },
-  requested: { grant: "starting", deny: "none", timeout: "none" },
+  requested: { grant: "starting", deny: "none", refused: "none", timeout: "none" },
   starting: { "serves-lane": "held", "turn-failed": "releasing", "serves-other": "releasing" },
   held: {
     report: "releasing",

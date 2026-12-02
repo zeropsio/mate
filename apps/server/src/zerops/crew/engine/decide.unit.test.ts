@@ -187,7 +187,7 @@ it("CD3: Allow pressed while the crewmate's turn runs is kept and sent when the 
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.claims.ts | || claim.requestId !== requestId →
-it("CD108: A Crew preview grant follows its own request and member. A missing dev server offers recovery and a late read from an ended request cannot grant the next one", () => {
+it("CD108: A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one", () => {
   const w = new CrewWorld();
   workingOnHud(w);
   asksToShow(w);
@@ -208,12 +208,14 @@ it("CD108: A Crew preview grant follows its own request and member. A missing de
   w.settle("crew.claim.read", "appdev", { ...READ, devServer: null });
   expect(w.state.claims.appdev).toMatchObject({ refusal: "missing-server", grantWaiting: false });
   expect(w.pending("crew.claim.read", "appdev")).toBeUndefined();
-  expect(w.turns("backend")).toEqual(["task"]);
+  expect(w.turns("backend")).toEqual(["task", "answer"]);
 
   w.press({ _tag: "claimGrant", host: "appdev", requestId: second });
   w.settle("crew.claim.read", "appdev", READ);
   turnEnds(w);
-  expect(w.turns("backend")).toEqual(["task", "claim-start"]);
+  w.run("backend");
+  turnEnds(w);
+  expect(w.turns("backend")).toEqual(["task", "answer", "claim-start"]);
   w.run("backend");
   turnEnds(w);
   w.settle("crew.claim.read", "appdev", { ...READ, served: { by: "crewmate", handle: "other" } });
@@ -230,6 +232,35 @@ it("CD108: A Crew preview grant follows its own request and member. A missing de
     claim: { state: "releasing", handle: "backend" },
     served: { by: "unknown" },
   });
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.claims.ts | if (claim.grantedBy?.kind === "crew") { → if (claim.grantedBy?.kind === "person") {
+it("CD122: A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes", () => {
+  const declined = new CrewWorld();
+  workingOnHud(declined);
+  asksToShow(declined);
+  declined.press({ _tag: "claimDeny", host: "appdev" });
+
+  const timedOut = new CrewWorld();
+  workingOnHud(timedOut);
+  asksToShow(timedOut);
+  timedOut.fire("claim-timeout", "appdev");
+
+  const noServer = new CrewWorld();
+  noServer.apply(home(writer("backend")));
+  noServer.press({ _tag: "start", ...OPTIONS, devGrant: true }, OTHER);
+  noServer.quiet();
+  newTask(noServer, "backend", "HUD");
+  noServer.start("backend");
+  asksToShow(noServer);
+  turnEnds(noServer);
+  noServer.settle("crew.claim.read", "appdev", { ...READ, devServer: null });
+
+  expect([declined, timedOut, noServer].map((w) => [claim(w), w.turns("backend")])).toEqual([
+    ["none", ["task", "answer"]],
+    ["none", ["task", "answer"]],
+    ["none", ["task", "answer"]],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | end.reason === AGENT_STOPPED_ITSELF && event.detail === undefined → end.reason === AGENT_STOPPED_ITSELF && event.detail === "provider-error"

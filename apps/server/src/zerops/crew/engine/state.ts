@@ -363,6 +363,7 @@ export interface ClaimRecord {
   readonly requestedAt: number;
   readonly requestId?: string;
   readonly refusal?: "missing-server" | "unreadable" | undefined;
+  /** What the crewmate asked it for; `null` when the person's own *Show on dev* asked. */
   readonly reason: string | null;
   /** Allowed while the crewmate's turn ran: the claim turn goes out at its end. */
   readonly grantWaiting: boolean;
