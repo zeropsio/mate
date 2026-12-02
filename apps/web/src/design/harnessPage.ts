@@ -48,13 +48,14 @@ export const harnessAppearance = flowThemeOf(location.search);
 export const harnessFramed = flowFramedOf(location.search);
 
 const here = KIT_FLOWS.find(({ href }) => href === location.pathname);
+const state = new URLSearchParams(location.search).get("state");
+const flowModule = here?.states?.find(({ id }) => id === state)?.module ?? here?.module;
 const load = here === undefined ? undefined : modules[here.module];
-const loadFlow = here === undefined ? undefined : flows[here.module];
+const loadFlow = flowModule === undefined ? undefined : flows[flowModule];
 
 if (here !== undefined && (loadFlow !== undefined || load !== undefined)) {
   document.title = `Mate — ${here.title}`;
   holdAppearance(harnessAppearance);
-  const state = new URLSearchParams(location.search).get("state");
   if (loadFlow !== undefined) {
     void mount(
       Promise.all([loadFlow(), import("./mount")]).then(([{ default: flow }, { stateElement }]) =>

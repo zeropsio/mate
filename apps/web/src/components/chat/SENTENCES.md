@@ -1,3 +1,3 @@
-next: CW+
+next: CW2
 
-- CW+1 — Context offers archive without usage data and sends compaction and archive to their own actions when usage arrives.
+- CW1 — Context offers archive without usage data and sends compaction and archive to their own actions when usage arrives.

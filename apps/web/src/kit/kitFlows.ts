@@ -50,6 +50,8 @@ export interface KitFlowState {
   readonly label: string;
   /** The query, without `?` and without its theme, that shows it; empty for the page's default. */
   readonly search: string;
+  /** The flow module for a typed state when the page also has an HTML renderer. */
+  readonly module?: string;
 }
 
 export interface KitFlow {
@@ -136,20 +138,26 @@ const flowNameOf = (path: string): string =>
   path.slice(path.lastIndexOf("/") + 1, -".states.ts".length);
 
 const flowsById = new Map(htmlFlows.map((flow) => [flow.id, flow]));
-for (const [path, flow] of Object.entries(definitions)) {
+for (const [path, definition] of Object.entries(definitions)) {
   const id = `design-${flowNameOf(path)}`;
-  flowsById.set(id, {
-    id,
-    title: flow.title,
-    area: flow.area,
-    href: `${import.meta.env.BASE_URL}${id}.html`,
-    // Work's generated HTML names its renderer. Its typed definition owns the state addresses.
-    module: flowsById.get(id)?.module ?? path.replace(/\.states\.ts$/u, ".flow.tsx"),
-    states: flow.states.map(({ id, label }) => ({
+  const flowModule = path.replace(/\.states\.ts$/u, ".flow.tsx");
+  const legacy = flowsById.get(id);
+  const states = new Map(legacy?.states?.map((state) => [state.id, state]));
+  for (const { id, label } of definition.states) {
+    states.set(id, {
       id,
       label,
       search: new URLSearchParams({ state: id }).toString(),
-    })),
+      ...(legacy === undefined ? {} : { module: flowModule }),
+    });
+  }
+  flowsById.set(id, {
+    id,
+    title: definition.title,
+    area: definition.area,
+    href: `${import.meta.env.BASE_URL}${id}.html`,
+    module: legacy?.module ?? flowModule,
+    states: [...states.values()],
   });
 }
 

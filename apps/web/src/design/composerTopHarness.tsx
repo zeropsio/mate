@@ -34,7 +34,6 @@ import { CrewRunDockView } from "~/components/ask/CrewRunDock";
 import { crewRunNow } from "~/components/ask/crewRunCard.logic";
 import { crewRunDock } from "~/components/ask/crewRunDock.logic";
 import { conversationReadOnly, type ZeropsConversationReadOnly } from "~/components/ChatView.logic";
-import { ComposerFooterPrimaryActions } from "~/components/chat/ComposerFooterPrimaryActions";
 import { ComposerPendingApprovalActions } from "~/components/chat/ComposerPendingApprovalActions";
 import { ComposerPendingApprovalPanel } from "~/components/chat/ComposerPendingApprovalPanel";
 import {
@@ -55,7 +54,6 @@ import { ZeropsNextStepStrip, ZeropsStartStrip } from "~/components/zerops/Zerop
 import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { CREW_RUN_CARD_STATES, type CrewRunCardStateId } from "./crew-run-card.fixtures";
-import { composerContextArchive } from "./composerTopHarness.fixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -250,23 +248,19 @@ function stripOf(count: number): MateStandingStrip | undefined {
 }
 
 function Composer({
-  footer,
   name,
   readOnly,
   state,
   top,
 }: {
-  readonly footer?: ReactNode;
-  readonly name?: string;
+  readonly name: string;
   readonly readOnly?: ZeropsConversationReadOnly | undefined;
   readonly state: string;
   readonly top: ReactNode;
 }) {
   return (
     <section className="flex w-full max-w-3xl flex-col gap-2" data-composer-top-harness={state}>
-      {name === undefined ? null : (
-        <span className="text-caption font-medium text-muted-foreground">{name}</span>
-      )}
+      <span className="text-caption font-medium text-muted-foreground">{name}</span>
       <div
         className="w-full max-w-3xl overflow-hidden rounded-sheet border border-border bg-card"
         data-chat-composer-main-surface="true"
@@ -275,7 +269,6 @@ function Composer({
           <div data-chat-composer-surface="true">
             {top}
             <div className="px-4 pt-3 pb-12 text-placeholder text-body">Ask anything...</div>
-            {footer}
           </div>
         ) : (
           <ZeropsReadOnlyConversationFooter
@@ -292,26 +285,6 @@ function Composer({
 }
 
 function Harness() {
-  if (ONLY_STATE === "context-archive") {
-    return (
-      <TooltipProvider>
-        <div
-          className="flex min-h-screen flex-col items-center justify-end bg-background p-10 text-foreground"
-          data-kit-state="composer-top/context-archive"
-        >
-          <Composer
-            state="context-archive"
-            top={null}
-            footer={
-              <div className="flex items-center justify-end gap-1 px-2.5 pb-2.5">
-                <ComposerFooterPrimaryActions {...composerContextArchive} contextDefaultOpen />
-              </div>
-            }
-          />
-        </div>
-      </TooltipProvider>
-    );
-  }
   const startLease = Object.entries(composerLeaseStarts).find(([key]) => key === ONLY_STATE)?.[1];
   const start =
     ONLY_STATE === "S-question"
