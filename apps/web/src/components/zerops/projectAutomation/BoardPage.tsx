@@ -236,8 +236,11 @@ export function BoardPageView({
         >
           <div className="flex min-w-0 flex-col">{list}</div>
           {split ? (
-            // A pane beside the list, held in view as the list scrolls under the page's top.
-            <div className="sticky top-6 flex max-h-[calc(100dvh-3rem)] min-w-0 flex-col motion-safe:animate-board-panel-in">
+            // A pane beside the list, held in view as the list scrolls under the page's top. Its one
+            // row fits the task up to a height that leaves room for the page's head above it, so its
+            // foot is never below the window; that row is a definite height, so a long task scrolls
+            // inside the panel (a max-height alone gives its scroll area nothing to fill).
+            <div className="sticky top-6 grid min-w-0 grid-rows-[fit-content(calc(100dvh-9rem))] motion-safe:animate-board-panel-in">
               <Card className="flex min-h-0 flex-col">{panel}</Card>
             </div>
           ) : null}
