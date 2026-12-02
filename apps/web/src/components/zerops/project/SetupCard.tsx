@@ -35,8 +35,10 @@ export function SetupCard({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * One setup: its label, its one action at the label's end, then what it says. `rows`: it holds
- * rows with padding of their own. `empty`: nothing is set up yet — what it is for, its one verb.
+ * One setup: its quiet label, then what it says, its one action a secondary button. Inside the
+ * setup card the action stands at the label's end; on its own, at its card's end. `rows`: it
+ * holds rows with padding of their own. `empty`: nothing is set up yet — what it is for, its one
+ * verb.
  */
 export function SetupRow({
   label,
@@ -101,7 +103,7 @@ export function SetupRow({
       className={PAGE_GROUP}
       data-zerops-surface={surface}
     >
-      <SectionHeader action={action} title={label} />
+      <SectionHeader size="panel" title={label} />
       {empty ? (
         // A setup nobody made yet: a dashed slot saying what it is for, beside its one verb.
         <Card variant="slot">
@@ -112,7 +114,16 @@ export function SetupRow({
       ) : (
         <Card>
           {/* A card of rows (the code repositories): the rows' own padding stands in for its. */}
-          <div className={rows ? "grid gap-3 px-2 py-1" : "grid gap-3 px-4 py-3.5"}>{children}</div>
+          <div
+            className={
+              rows ? "flex items-center gap-3 px-2 py-1" : "flex items-center gap-3.5 px-4 py-3.5"
+            }
+          >
+            <div className="grid min-w-0 flex-1 gap-3">{children}</div>
+            {action === undefined || action === null ? null : (
+              <div className="flex shrink-0 items-center">{action}</div>
+            )}
+          </div>
         </Card>
       )}
     </section>

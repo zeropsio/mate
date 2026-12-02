@@ -28,7 +28,6 @@ import { Label } from "../../ui/label";
 import { Radio, RadioGroup } from "../../ui/radio-group";
 import { Skeleton } from "../../ui/skeleton";
 import { SetupRow } from "../project/SetupCard";
-import { SectionAction } from "../system";
 import { ProjectDraftModes } from "./ProjectDraftModes";
 import {
   draftPicked,
@@ -80,9 +79,15 @@ export function ProjectMergingRow({
         // Where nothing is limited the line is all a reader's section would say.
         people === undefined ||
         (!hasDraftModes && editable === false && people === null) ? undefined : (
-          <SectionAction onClick={onManage}>
-            {editable === false && !hasDraftModes ? "View" : "Manage"}
-          </SectionAction>
+          <Button
+            onClick={(event) => {
+              onManage(event.currentTarget);
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            {editable === false && !hasDraftModes ? "View merging" : "Manage merging"}
+          </Button>
         )
       }
       busy={people === undefined}
