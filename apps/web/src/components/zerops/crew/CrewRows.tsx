@@ -5,8 +5,13 @@
  * from you with the presses that settle it, right there; a row opens its
  * crewmate's conversation, and its ··· holds the rest.
  *
+ * A crewmate that needs you says so the way it does on the conversation's
+ * line: its face asks and wears the amber mark on its corner — red while
+ * something of it is broken (`crewStripFace`). One press in the tab is filled
+ * (`crewPrimaryNeed`): the plan's Start, else the first thing that needs you.
+ *
  * Motion (T-rules): rows never reorder. When a row starts needing you, its
- * face greets once, its dot fades in, what it needs unfolds from the top, and
+ * face greets once, its mark comes in, what it needs unfolds from the top, and
  * the rows below slide down by transform (FLIP, 220 ms). Answer opens its box
  * right in the row, with the focus in it. Nothing moves on a first paint.
  *
@@ -18,7 +23,6 @@ import { useAtomValue } from "@effect/atom-react";
 import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
-  CREW_MINI_NEEDS_WORD,
   CREW_NEXT_WORD,
   CREW_THEN_WORD,
   CREW_ROW_VERBS,
@@ -56,11 +60,12 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { formatRelativeTimeLabel, formatWorkingTime } from "../../../timestampFormat";
 import { compactSidebarTimeLabel } from "../../Sidebar.logic";
 import { Failure } from "../../ui/failure";
-import { Badge } from "../../ui/badge";
 import { Button, InlineButton } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Menu, MenuTrigger } from "../../ui/menu";
+import { MateDot } from "../MateDot";
 import { MateFace } from "../primitives";
+import { crewStripFace } from "./CrewStrip.logic";
 import { crewmateMenuModel, type CrewmateMenuItemId } from "./CrewmateMenu.logic";
 import { CrewmateMenuPopup } from "./CrewmateMenu";
 import { CrewDots, CrewPress, CrewTextButton, CrewTip, useArrived } from "./CrewParts";
@@ -68,6 +73,7 @@ import {
   CREW_ORIGIN,
   crewActionOffered,
   crewNeedsByHandle,
+  crewPrimaryNeed,
   crewRowModel,
   crewRowThread,
   type CrewRowAction,
@@ -192,33 +198,43 @@ export function CrewRows(props: CrewRowsProps) {
   );
   const list = useRef<HTMLDivElement>(null);
   useRowsFlip(list);
+  const rows = view.crewmates.map((row) => {
+    const shell = row.shell;
+    const thread = crewRowThread(
+      shell,
+      shell === null ? undefined : activityByThread.get(shell.id),
+      steps.get(row.crewmate.handle),
+    );
+    return {
+      row,
+      shell,
+      model: crewRowModel({
+        row,
+        snapshot,
+        view,
+        thread,
+        attention: needs.get(row.crewmate.handle) ?? [],
+        mateName,
+      }),
+    };
+  });
+  // The tab's one filled press; *Try it* is never a need's first press, so the list reads none.
+  const primary = crewPrimaryNeed(
+    rows.map((each) => each.model),
+    (action) => crewActionOffered(action, props.access, props.askLock, false),
+  );
   return (
     <div className="mt-5 flex flex-col gap-0.5 @max-md:mt-4" data-crew-rows ref={list}>
-      {view.crewmates.map((row) => {
-        const shell = row.shell;
-        const thread = crewRowThread(
-          shell,
-          shell === null ? undefined : activityByThread.get(shell.id),
-          steps.get(row.crewmate.handle),
-        );
-        const model = crewRowModel({
-          row,
-          snapshot,
-          view,
-          thread,
-          attention: needs.get(row.crewmate.handle) ?? [],
-          mateName,
-        });
-        return (
-          <CrewRow
-            {...props}
-            key={row.crewmate.handle}
-            leadWords={model.plan && shell !== null ? (agentActivitySnippet(shell) ?? null) : null}
-            model={model}
-            row={row}
-          />
-        );
-      })}
+      {rows.map(({ row, shell, model }) => (
+        <CrewRow
+          {...props}
+          key={row.crewmate.handle}
+          leadWords={model.plan && shell !== null ? (agentActivitySnippet(shell) ?? null) : null}
+          model={model}
+          primary={primary}
+          row={row}
+        />
+      ))}
     </div>
   );
 }
@@ -294,9 +310,15 @@ function CrewRow(
     readonly row: CrewmateView<EnvironmentThreadShell>;
     readonly model: CrewRowModel;
     readonly leadWords: string | null;
+    /** The need whose first press is the tab's one filled press (`crewPrimaryNeed`). */
+    readonly primary: string | null;
   },
 ) {
   const { model, row, mateName } = props;
+  // Its face and mark, as the conversation's line wears them; a crew the viewer may not change
+  // asks nothing of them, so only what is broken keeps its mark.
+  const face = crewStripFace(model);
+  const mark = face.mark === "attention" && props.access.crew !== null ? null : face.mark;
   const tries = useCrewTry(props.environmentId, model.lead ? null : model.handle);
   const needed = useArrived(model.needsYou);
   // What the row needed when the tab first drew it stands still; only what arrives after unfolds.
@@ -332,7 +354,17 @@ function CrewRow(
       )}
       data-crew-row={model.handle}
     >
-      <MateFace greets size={24} state={model.pose} tint={model.tint} />
+      <span className="relative flex">
+        <MateFace greets size={24} state={face.face} tint={model.tint} />
+        {mark === null ? null : (
+          <span
+            className="contents data-arrived:*:motion-safe:animate-crew-dot-in data-arrived:*:motion-reduce:animate-zerops-appear"
+            data-arrived={needed ? "" : undefined}
+          >
+            <MateDot ground="row" place="corner" tone={mark} />
+          </span>
+        )}
+      </span>
       <div className="flex min-w-0 flex-col">
         <div className="flex h-5 items-center gap-2">
           {open === null ? (
@@ -355,15 +387,6 @@ function CrewRow(
             </CrewTip>
           )}
           <span className="grow" />
-          {model.needsYou ? (
-            // What needs you scales in before the time.
-            <span
-              className="flex data-arrived:motion-safe:animate-crew-dot-in data-arrived:motion-reduce:animate-zerops-appear"
-              data-arrived={needed ? "" : undefined}
-            >
-              <Badge aria-label={CREW_MINI_NEEDS_WORD} dot tone="warning" />
-            </span>
-          ) : null}
           <RowTime slot={model.slot} />
           {menu.items.length === 0 ? null : (
             <Menu>
@@ -408,6 +431,7 @@ function CrewRow(
             {...props}
             arrived={!firstNeeds.has(need.id)}
             first={index === 0}
+            primary={need.id === props.primary}
             key={need.id}
             need={{ ...need, actions: need.actions.filter(offered) }}
             origin={origin}
@@ -441,8 +465,8 @@ function CrewRow(
               {task.title}
             </span>
             {offered(task.drop) ? (
-              <span className="shrink-0">
-                <span aria-hidden="true">{" · "}</span>
+              <span className="shrink-0 ps-1">
+                <span aria-hidden="true">{"· "}</span>
                 <Action {...props} action={task.drop} origin={origin} quiet="text" />
               </span>
             ) : null}
@@ -463,6 +487,8 @@ function CrewNeed(
     /** It arrived while the tab watched: it unfolds. */
     readonly arrived: boolean;
     readonly first: boolean;
+    /** Its first press is the tab's one filled press. */
+    readonly primary: boolean;
     readonly origin: string;
     readonly tryPress: (() => void) | null;
     readonly tryEnabled: boolean;
@@ -496,7 +522,7 @@ function CrewNeed(
               action={action}
               key={action.label}
               onAnswer={() => setAnswering(true)}
-              quiet={index === 0 ? "no" : "yes"}
+              quiet={index === 0 && props.primary ? "no" : "yes"}
             />
           ))}
         </div>
@@ -509,7 +535,7 @@ function Action(
   props: CrewRowsProps & {
     readonly action: CrewRowAction;
     readonly origin: string;
-    /** The first press of a row is filled; the rest are its words; `text` is a word in a line. */
+    /** The tab's one filled press; the rest are quiet; `text` is a word in a line. */
     readonly quiet: "no" | "yes" | "text";
     readonly onAnswer?: () => void;
     readonly tryPress?: (() => void) | null;

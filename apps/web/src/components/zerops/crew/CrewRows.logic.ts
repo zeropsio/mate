@@ -488,6 +488,23 @@ export function crewNeedActions(
 }
 
 /**
+ * The one filled press of the Crew tab (one primary action per view): the lead's plan's Start while
+ * a plan waits, else the first offered press of the first thing that needs you, in the crew's
+ * order — its need's id; `null` while nothing offered needs you. Every other press is quiet.
+ */
+export function crewPrimaryNeed(
+  models: ReadonlyArray<Pick<CrewRowModel, "plan" | "needs">>,
+  offered: (action: CrewRowAction) => boolean,
+): string | "plan" | null {
+  if (models.some((model) => model.plan)) return "plan";
+  for (const model of models) {
+    const need = model.needs.find((each) => each.actions.some(offered));
+    if (need !== undefined) return need.id;
+  }
+  return null;
+}
+
+/**
  * Whether a need's press is offered to this viewer (D6): nothing that runs or
  * changes what runs on a login they may not run. A command by its own reach;
  * an answer by its crewmate's; a review by its task's crewmate's, whose
@@ -515,7 +532,7 @@ export function crewActionOffered(
 }
 
 /**
- * A need's line: its sentence in ink, red for failing checks, finished work
+ * A need's line: its sentence in ink, red for failing checks or a copy gone, finished work
  * muted with its size. A need about another task than the one the row is on
  * names that task first.
  */
@@ -536,7 +553,8 @@ function needLine(
   }
   return {
     text: `${about}${crewNeedSentence(row, snapshot, mateName)}`,
-    tone: row.kind === "check-failed" ? "failed" : "ink",
+    // Something broken is red: failing checks, a copy gone.
+    tone: row.kind === "check-failed" || row.kind === "copy-missing" ? "failed" : "ink",
   };
 }
 
@@ -649,7 +667,11 @@ export function crewRowModel(input: {
   const open = row.openTask;
   const needsOnOpen = open !== null && asked.some((entry) => entry.taskId === open.id);
   const standsAt = open === null || needsOnOpen ? null : standing(open, view, mateName);
-  const broken = mate.lane === null ? null : crewBrokenCopyWord(mate.lane, mateName);
+  // A copy gone that you are asked to rebuild is said once, by its need.
+  const broken =
+    mate.lane === null || asked.some((entry) => entry.kind === "copy-missing")
+      ? null
+      : crewBrokenCopyWord(mate.lane, mateName);
   const readying = mate.lane?.state === "creating" || mate.lane?.state === "setting-up";
   const pending = snapshot.operations?.findLast(
     (operation) =>

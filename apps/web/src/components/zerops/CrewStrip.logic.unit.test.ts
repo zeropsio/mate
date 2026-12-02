@@ -14,7 +14,7 @@ import {
   type CrewStripStanding,
 } from "./crew/CrewStrip.logic";
 import { crewModeLine } from "./crew/CrewHead.logic";
-import { CREW_ROW_NO_THREAD } from "./crew/CrewRows.logic";
+import { CREW_ROW_NO_THREAD, crewPrimaryNeed, type CrewRowAction } from "./crew/CrewRows.logic";
 
 const NOW = Date.parse("2026-09-27T10:00:00.000Z");
 
@@ -185,4 +185,35 @@ it("MN+1: The Crew tab's head says how far the crew's plan is and where a run wo
   expect(
     [head(running), head(atRest)].map(({ progress, limits }) => ({ progress, limits })),
   ).toEqual([line(running), { progress: line(atRest).progress, limits: null }]);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts | if (models.some((model) => model.plan)) return "plan"; → if (models.every((model) => model.plan)) return "plan";
+it("MN+2: The Crew tab fills one press only: the lead's plan's Start while a plan waits, else the first press the viewer is offered of the first crewmate that needs them, in the crew's order; breaks: a crew waiting on three things shows three filled presses, or a question outshouts the plan's Start", () => {
+  const need = (id: string, kinds: ReadonlyArray<CrewRowAction["kind"]>) => ({
+    id,
+    line: { text: id, tone: "ink" as const },
+    actions: kinds.map(
+      (kind) => ({ kind, label: kind, line: kind, handle: "x", taskId: id }) as CrewRowAction,
+    ),
+  });
+  const offered = (action: CrewRowAction) => action.kind !== "ask";
+  expect([
+    crewPrimaryNeed(
+      [
+        { plan: false, needs: [] },
+        { plan: false, needs: [need("only-ask", ["ask"])] },
+        { plan: false, needs: [need("question", ["answer"]), need("ready", ["review"])] },
+        { plan: false, needs: [need("conflict", ["command"])] },
+      ],
+      offered,
+    ),
+    crewPrimaryNeed(
+      [
+        { plan: true, needs: [] },
+        { plan: false, needs: [need("question", ["answer"])] },
+      ],
+      offered,
+    ),
+    crewPrimaryNeed([{ plan: false, needs: [need("only-ask", ["ask"])] }], offered),
+  ]).toEqual(["question", "plan", null]);
 });

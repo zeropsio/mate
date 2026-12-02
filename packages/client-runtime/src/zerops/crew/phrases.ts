@@ -474,9 +474,9 @@ export const CREW_NEXT_WORD = "Next";
 /** Before each queued piece after the next one. */
 export const CREW_THEN_WORD = "Then";
 
-/** Finished work, still in the crewmate's own copy. */
+/** Finished work, not in the Mate's code yet: it waits for your review. */
 export const crewReadyWords = (mateName: string): string =>
-  `Done, in its own copy · not in ${crewPossessive(mateName)} code yet`;
+  `Done · not in ${crewPossessive(mateName)} code yet`;
 
 /** Its work is being checked on the tree it would go into. */
 export const CREW_CHECKING_ITS_WORK = "Checking its work";
@@ -566,7 +566,7 @@ export function crewNeedSentence(
     case "draft-refused":
       return row.text ?? "";
     case "copy-missing":
-      return "Its crew copy is missing";
+      return `Its copy of ${mate} code is missing`;
     case "conversation-copy":
       return "Conversation points elsewhere";
     case "deploy-unreadable":
@@ -636,7 +636,7 @@ export function crewNeedSentence(
 
 /** What a row lets you press about what it needs. */
 export const CREW_ROW_VERBS = {
-  rebuildCopy: "Rebuild crew copy",
+  rebuildCopy: "Rebuild its copy",
   useCrewCopy: "Use crew copy",
   thawHost: "Thaw it",
   answer: "Answer",
