@@ -84,12 +84,6 @@ interface AskCardProps {
    * why; in the conversation, under what the press needs while it waits.
    */
   readonly note?: ReactNode;
-  /**
-   * In the conversation: its one status line, in the note's place and in every standing — what to
-   * know before the press while it asks, what became of it once told. A card with it keeps its
-   * height as it moves on, and its end holds presses only: told, its footer is a press or none.
-   */
-  readonly status?: ReactNode;
   /** In the conversation: its kind's words where the kind's own do not fit ("Crew run"). */
   readonly label?: string | undefined;
   /** In the conversation: what explains it, folded behind Details while it waits. */
@@ -143,7 +137,9 @@ export function AskCard(props: AskCardProps) {
 }
 
 /** What reads the card (the dock's "Show in conversation", the composer's top) finds it by these. */
-function askMarks(props: AskCardProps) {
+export function askMarks(
+  props: Pick<AskCardProps, "title" | "askId" | "kind" | "density" | "state">,
+) {
   return {
     "aria-label": props.title,
     role: "group",
@@ -226,8 +222,7 @@ function ConversationAskCard(props: AskCardProps) {
   const asking = standing === "asking";
   const told = standing === "told";
   const production = where !== null && isProduction(where);
-  const { open, status } = props;
-  const note = status ?? (asking ? props.note : undefined);
+  const { open } = props;
   return (
     <ConversationCard
       cardRef={cardRef}
@@ -274,15 +269,15 @@ function ConversationAskCard(props: AskCardProps) {
           )}
         </>
       }
-      told={told && status === undefined}
+      told={told}
     >
       {asking || told ? null : props.footer}
       {body === undefined ? null : <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>}
-      {note === undefined ? null : (
+      {asking && props.note !== undefined ? (
         <Text render={<p />} variant="note">
-          {note}
+          {props.note}
         </Text>
-      )}
+      ) : null}
       {asking && props.details !== undefined ? (
         <Text className="grid min-w-0 justify-items-start gap-2" render={<div />} variant="remark">
           <InlineButton

@@ -1,13 +1,12 @@
 /**
  * The Board's rows, on its page. One box first, of what waits on the reader: its Mates' questions,
  * the changes that ask them, and the next release. Under it the lanes, plain, each led by its
- * heading. Every row is two lines — its title, and one quiet line under it (`rowLine`,
- * `changeLine`): who, its change's number, where it stands — led by who has it wearing its state,
- * else its own mark (`rowLead`). In the box the row is the press, ended by a chevron, and the box's
- * head holds the one press that reviews its changes (`waitingHead`). In a lane a row ends with its
- * age, and its press (Take, Mark done) shows there where the row is pointed at or focused, and on
- * a touch screen always. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel, a
- * change's review, the release's review.
+ * heading. Every row is one line: led by the Mate that has it in its menu's mood, else its own
+ * mark (`rowLead`), its title, and beside it its line — a task's life drawn (`TaskLine`), a
+ * change's words (`changeLine`). In the box the row is the press, ended by a chevron, and the
+ * box's head holds the one press that reviews its changes (`waitingHead`). In a lane a row ends
+ * with the reader's press (Take, Mark done), else its age. The keyboard walks every row (↑ ↓ or
+ * j k): Enter opens a task's panel, a change's review, the release's review.
  */
 import { displayChangeTitle, SEND_TAKEN_LABEL, waitingHead } from "@t3tools/client-runtime/zerops";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
@@ -37,6 +36,7 @@ import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { MateFace } from "../primitives";
 import { TaskGlyph } from "../board/TaskGlyph";
+import { TaskLeadMark, TaskLine, useTaskLife } from "../board/TaskLine";
 import { boardReleaseRow } from "../system/NextRelease.logic";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
@@ -46,8 +46,7 @@ import {
   activeTask,
   boardLanes,
   changeLine,
-  rowLead,
-  rowLine,
+  taskStageWords,
   taskVerbs,
   type BoardChangeItem,
   type BoardItem,
@@ -92,51 +91,24 @@ export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | unde
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
 }
 
-/**
- * A row's line under its title: its parts one after another, each state in its own ink; its crew's
- * word a press where `onOpenCrew` leads there. The keyboard reaches that crew from the task's
- * panel, so the press is no stop of the Board's list.
- */
-function LineWords({
-  parts,
-  wraps = false,
-  onOpenCrew,
-}: {
-  readonly parts: ReadonlyArray<LinePart>;
-  /** A question runs to two lines; every other line is cut to one. */
-  readonly wraps?: boolean | undefined;
-  readonly onOpenCrew?: (() => void) | undefined;
-}) {
+/** A change's line beside its title: its parts one after another, each state in its own ink. */
+function LineWords({ parts }: { readonly parts: ReadonlyArray<LinePart> }) {
   return (
     <span
-      className={wraps === true ? QUESTION : META}
+      className={META}
       role={parts.some((part) => part.tone === "failed") ? "alert" : undefined}
     >
       {parts.map((part, at) => (
         <Fragment key={part.text}>
           {at === 0 ? null : " · "}
-          {part.crew === true && onOpenCrew !== undefined ? (
-            <InlineButton
-              onClick={(event) => {
-                // The crew's word opens the crew; the rest of the row opens the task.
-                event.stopPropagation();
-                onOpenCrew();
-              }}
-              tabIndex={-1}
-              tone="muted"
-            >
-              {part.text}
-            </InlineButton>
-          ) : (
-            <span
-              className={cn(
-                part.tone === "attention" && "text-status-attention-text",
-                part.tone === "failed" && "text-status-failed-text",
-              )}
-            >
-              {part.text}
-            </span>
-          )}
+          <span
+            className={cn(
+              part.tone === "attention" && "text-status-attention-text",
+              part.tone === "failed" && "text-status-failed-text",
+            )}
+          >
+            {part.text}
+          </span>
         </Fragment>
       ))}
     </span>
@@ -408,31 +380,27 @@ interface RowOption {
 }
 
 /**
- * One row of the Board: a press across it — which opens what the row is, `onOpen` — and at its end
- * what `end` holds: the reader's press, or the row's age.
+ * One row of the Board, one line: a press across it — which opens what the row is, `onOpen` — its
+ * lead, its title and beside it its line (`line`), and at its end what `end` holds: the reader's
+ * press, or the row's age. On a phone the line stands under the title.
  */
 function BoardItemRow({
   rowKey,
   lead,
   title,
   line,
-  wraps,
   end,
   onOpen,
   picked = false,
   option,
   task,
   state,
-  onOpenCrew,
 }: {
   /** The key the keyboard finds the row by. */
   readonly rowKey: string;
   readonly lead: ReactNode;
   readonly title: string;
-  readonly line: ReadonlyArray<LinePart>;
-  readonly wraps?: boolean | undefined;
-  /** Opens the crew its line names (`LinePart.crew`); absent: its words only. */
-  readonly onOpenCrew?: (() => void) | undefined;
+  readonly line: ReactNode;
   readonly end: ReactNode;
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
   readonly picked?: boolean;
@@ -469,9 +437,9 @@ function BoardItemRow({
         tabIndex={option.tabIndex}
       >
         <span className={LEAD}>{lead}</span>
-        <span className={TEXT}>
+        <span className={ONE_LINE}>
           <span className={TITLE}>{title}</span>
-          <LineWords onOpenCrew={onOpenCrew} parts={line} wraps={wraps} />
+          <span className={LINE_SLOT}>{line}</span>
         </span>
       </Row>
       {end === null ? null : <span className={SEAT}>{end}</span>}
@@ -479,26 +447,13 @@ function BoardItemRow({
   );
 }
 
-/**
- * A row's end in a lane: its age at rest, and the reader's press (Take, Mark done) in its place
- * where the row is pointed at or holds the focus, and on a touch screen, which points at nothing.
- */
-function LaneEnd({ age, press }: { readonly age: string; readonly press: ReactNode }) {
-  if (press === null) return <Age age={age} />;
-  return (
-    <span className="grid justify-items-end *:col-start-1 *:row-start-1">
-      <span className={HIDES_ON_POINT}>
-        <Age age={age} />
-      </span>
-      <span className={SHOWS_ON_POINT}>{press}</span>
-    </span>
-  );
-}
-
-/** The presses a lane row offers on point: Take and Mark done; anything else is the box's. */
+/** The presses a lane row offers: Take and Mark done; anything else is the box's. */
 const LANE_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "done"]);
 
-/** One task of the Board, in the box (its press always shown) or in its lane. */
+/**
+ * One task of the Board, in the box (its press always shown) or in its lane: led by the Mate that
+ * has it or its own mark, its title, and its life drawn beside it (`TaskLine`).
+ */
 function TaskItem({
   row,
   board,
@@ -514,6 +469,7 @@ function TaskItem({
 }) {
   const { verbs } = board;
   const face = faceOfRow(row, board);
+  const { life, state, holderWords } = useTaskLife(row, face, null, taskStageWords(row, stages));
   const press = verbs?.pressOf(row.id) ?? RESTS;
   const { primary } = taskVerbs({
     row,
@@ -526,26 +482,41 @@ function TaskItem({
     verbs === undefined || primary === null ? null : (
       <VerbPress board={board} row={row} variant="secondary" verb={primary} verbs={verbs} />
     );
-  // Picked, its panel's foot holds the press: one press for one act, the row's room kept.
-  const shown = picked ? null : verb;
   const pick = board.onPick;
-  // In the box the row is the press, opening the task's panel, whose foot holds its verb.
+  // Picked, its panel holds the press: one press for one act, the row's room kept. In the box the
+  // row is the press, opening the task's panel, whose head holds its verb.
   const end =
     inBox && pick !== undefined ? (
       CHEVRON
-    ) : inBox || primary === "open" ? (
-      <span aria-hidden={picked ? true : undefined} className={cn(picked && "invisible")}>
-        {verb ?? <Age age={row.age} />}
-      </span>
     ) : (
-      <LaneEnd age={row.age} press={primary !== null && LANE_VERBS.has(primary) ? shown : null} />
+      <span aria-hidden={picked ? true : undefined} className={cn(picked && "invisible")}>
+        {(inBox || primary === "open" || (primary !== null && LANE_VERBS.has(primary))
+          ? verb
+          : null) ?? <Age age={row.age} />}
+      </span>
     );
   return (
     <BoardItemRow
       end={end}
-      lead={<TaskLead face={face} lead={rowLead(row)} />}
-      line={rowLine(row, press, holderName(row, face), stages)}
-      onOpenCrew={crewPress(row, board)}
+      lead={
+        <TaskLeadMark
+          board="glyph"
+          face={face}
+          holderWords={holderWords}
+          row={row}
+          size={24}
+          state={state}
+        />
+      }
+      line={
+        press.kind === "refused" ? (
+          <LineWords parts={[{ text: press.words, tone: "failed" }]} />
+        ) : press.kind === "working" ? (
+          <LineWords parts={[{ text: press.words ?? "…" }]} />
+        ) : (
+          <TaskLine life={life} putBy={{ kind: "origin", origin: row.origin }} />
+        )
+      }
       onOpen={
         pick === undefined
           ? undefined
@@ -559,7 +530,6 @@ function TaskItem({
       state={`${row.lane}:${row.status}`}
       task={row.id}
       title={row.title}
-      wraps={row.lane === "waiting" && row.question !== null}
     />
   );
 }
@@ -592,7 +562,7 @@ function ChangeItem({
       // In the box, where it asks the reader, the row is the press: its chevron says so.
       end={change.button === undefined ? <Age age={task?.age ?? item.age ?? ""} /> : CHEVRON}
       lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}
-      line={changeLine(change, item.stage)}
+      line={<LineWords parts={changeLine(change, item.stage)} />}
       onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}
@@ -618,7 +588,7 @@ function ReleaseItem({
     <BoardItemRow
       end={CHEVRON}
       lead={<TaskGlyph glyph="release" />}
-      line={row.line}
+      line={<LineWords parts={row.line} />}
       onOpen={release.release.onReview}
       option={option}
       rowKey={RELEASE_KEY}
@@ -638,9 +608,13 @@ function Placeholders({ count }: { readonly count: number }) {
             <span className={LEAD}>
               <Skeleton className="size-5" surface="card" />
             </span>
-            <span className={cn(TEXT, "gap-2 py-0.5")}>
-              <Skeleton className="h-3.5 w-1/2" surface="card" />
-              <Skeleton className="h-3 w-1/3" surface="card" />
+            <span className={ONE_LINE}>
+              <span className={TITLE}>
+                <Skeleton className="h-3.5 w-1/2" surface="card" />
+              </span>
+              <span className={LINE_SLOT}>
+                <Skeleton className="h-3 w-2/3" surface="card" />
+              </span>
             </span>
           </Row>
         </li>
@@ -970,10 +944,13 @@ function NoTasks() {
 
 /**
  * A lane's rows: one grid whose columns run down it — the lead, the words, the press — every row
- * 2 px from the next, no rule between them: the lane's heading parts the groups.
+ * 2 px from the next, no rule between them: the lane's heading parts the groups. The press's
+ * column is as wide in every lane (a press wider than it widens its own), so every row's line
+ * starts on one edge down the page; on a phone, where the line stands under the title, it is as
+ * wide as its press.
  */
 const ROWS =
-  "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]";
+  "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_minmax(7rem,auto)] gap-y-0.5 max-sm:grid-cols-[auto_minmax(0,1fr)_auto] p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]";
 
 /**
  * A row: its press across it, its end over it. It stays lit while its press is pointed at, unless
@@ -986,24 +963,22 @@ const PRESS = "row-start-1 items-center";
 /** Who has it, or its mark: one 24 px slot, so every title starts on one edge. */
 const LEAD = "col-start-1 row-start-1 me-3 grid size-6 place-items-center";
 
-/** The title, and its one line under it. */
+/** The title, and its one line under it: a source's row. */
 const TEXT = "col-start-2 row-start-1 grid min-w-0";
 const TITLE =
-  "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
+  "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
-/** A Mate's question under its task: two lines at most, its words whole where they fit. */
-const QUESTION =
-  "line-clamp-2 text-line leading-4.5 text-muted-foreground [text-wrap-style:pretty]";
+/**
+ * A task's or a change's row: its title, and its line beside it in a slot as wide on every row,
+ * so every line starts on one edge; on a phone, under the title.
+ */
+const ONE_LINE =
+  "col-start-2 row-start-1 flex min-w-0 items-center gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
+const LINE_SLOT = "flex h-5 w-88 min-w-0 shrink-0 items-center max-sm:w-auto";
 
 /** The row's end, inside its ground: the reader's press, or its age. */
 const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";
 const AGE = "block min-w-8 text-end text-line leading-4.5 text-muted-foreground tabular-nums";
-
-/** A lane row's age gives way to its press where the row is pointed at, focused, or touched. */
-const HIDES_ON_POINT =
-  "group-hover/task:invisible group-focus-within/task:invisible [@media(hover:none)]:invisible";
-const SHOWS_ON_POINT =
-  "invisible group-hover/task:visible group-focus-within/task:visible [@media(hover:none)]:visible";
 
 /**
  * The box and the lanes: each lane a group 32 px under the last, its heading hugging its rows, so

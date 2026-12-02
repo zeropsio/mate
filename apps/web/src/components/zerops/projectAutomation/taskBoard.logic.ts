@@ -2,8 +2,8 @@
  * An application's Board, in words. One box holds what waits on the reader (`boardBox`): its Mates'
  * questions, the changes that ask them, and the next release. Under it the lanes: In progress,
  * Ready to merge, Queued (by place, then the tasks that wait for others), then what ended — On main,
- * Live or Merged, and Done. A task and the change it became are one row. Every row says one line
- * under its title (`rowLine`, `changeLine`): who, its change's number, and where it stands. The
+ * Live or Merged, and Done. A task and the change it became are one row. A task's row draws its
+ * life (`taskLife`); a change's says who, its number and where it stands (`changeLine`). The
  * Board's head names its automated Mates, which are free, and the organization's spend this month
  * against its budget (`poolLine`).
  */
@@ -29,7 +29,7 @@ import {
   TASK_CHANGE_WORDS,
   type TaskChangeStanding,
 } from "@t3tools/client-runtime/zerops/standingTable";
-import type { BoardSource, ConversationSource } from "@t3tools/contracts";
+import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
 
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
@@ -155,9 +155,13 @@ export type BoardHolder =
 
 /** Where a task came from, as its row says it, and the way there where there is one. */
 export interface BoardOrigin {
+  /** What sent it to the Board: a person's put (a conversation's or the Board's own), else its source. */
+  readonly kind: MateTaskSource["kind"] | null;
   readonly words: string;
   /** Who put it, for a person's Put on board or New task: "you", their name; `null` otherwise. */
   readonly putBy: string | null;
+  /** Their Zerops user id, for their face; `null` where no person put it. */
+  readonly putter: string | null;
   /** Whose chat it was put from, where the reader's list holds that Mate: its name; else `null`. */
   readonly chat: string | null;
   /** Said in full where there is room, and to a screen reader: whose chat a Put on board came from. */
@@ -266,12 +270,14 @@ export interface BoardRow {
   /** What happened to it so far, oldest first (`historyOf`). */
   readonly history: ReadonlyArray<BoardEvent>;
   /**
-   * A taken task's crew, as its Mate last told HQ: its words (`crewWords`), the Mate it works in,
-   * and whether that Mate opens for the reader, whose press then leads to its Crew tab; `null`
-   * where its Mate told none.
+   * A taken task's crew, as its Mate last told HQ: where it stands and its count of pieces, the
+   * Mate it works in, and whether that Mate opens for the reader, whose press then leads to its
+   * Crew tab; `null` where its Mate told none.
    */
   readonly crew: {
-    readonly words: string;
+    readonly state: HqTaskProgress["state"];
+    readonly done: number;
+    readonly total: number;
     readonly projectId: string;
     readonly opens: boolean;
   } | null;
@@ -456,8 +462,10 @@ export function originOf(task: HqAppTask, context: BoardContext): BoardOrigin {
   const source = task.source;
   if (source?.kind !== "conversation" && source?.kind !== "board")
     return {
+      kind: source?.kind ?? null,
       words: task.label,
       putBy: null,
+      putter: null,
       chat: null,
       full: task.label,
       url: task.url,
@@ -473,12 +481,24 @@ export function putOrigin(
 ): BoardOrigin {
   const putBy = personWords(source.putBy, context);
   const words = `Put on board by ${putBy}`;
+  const putter = source.putBy;
   if (source.kind === "board")
-    return { words, putBy, chat: null, full: words, url: null, conversation: null };
+    return {
+      kind: source.kind,
+      words,
+      putBy,
+      putter,
+      chat: null,
+      full: words,
+      url: null,
+      conversation: null,
+    };
   const mate = (context.mateName ?? nobody)(source.mateProjectId);
   return {
+    kind: source.kind,
     words,
     putBy,
+    putter,
     chat: mate ?? null,
     full: mate === undefined ? words : `${words} in ${mate}’s chat`,
     url: null,
@@ -558,31 +578,6 @@ function stateOf(
     case "queued":
     case "working":
       return null;
-  }
-}
-
-/**
- * A taken task's crew in words, as its Mate last told HQ, for the reader (`taker`: "you" where they
- * took it, else the taker's name): how many of its pieces are done while at work, whom it waits on,
- * paused, finished or stopped. A crew with no piece yet says no count.
- */
-export function crewWords(progress: HqTaskProgress, taker: string): string {
-  const count =
-    progress.total === 0 ? null : `${String(progress.done)} of ${String(progress.total)}`;
-  const joined = (state: string) => (count === null ? state : `${state} · ${count}`);
-  switch (progress.state) {
-    case "working":
-      return count === null
-        ? "Crew at work"
-        : `Crew · ${count} ${progress.total === 1 ? "piece" : "pieces"} done`;
-    case "waiting":
-      return taker === "you" ? "Needs you" : `Waits on ${taker}`;
-    case "paused":
-      return joined("Crew paused");
-    case "finished":
-      return "Crew finished";
-    case "stopped":
-      return joined("Crew stopped");
   }
 }
 
@@ -699,7 +694,9 @@ export function boardOf(
       crew:
         holder?.kind === "person" && task.progress != null
           ? {
-              words: crewWords(task.progress, holder.name),
+              state: task.progress.state,
+              done: task.progress.done,
+              total: task.progress.total,
               projectId: holder.projectId,
               opens: context.mateOpens?.(holder.projectId) === true,
             }
@@ -1034,53 +1031,22 @@ export function refLead(
 }
 
 /**
- * One part of a row's line under its title, said one after another with " · " between them; a part
- * that carries a state that needs the reader wears its ink.
+ * One part of a change's line, said one after another with " · " between them; a part that carries
+ * a state that needs the reader wears its ink.
  */
 export interface LinePart {
   readonly text: string;
   readonly tone?: "attention" | "failed" | undefined;
-  /** It names a taken task's crew (`BoardRow.crew`), which a reader its Mate opens for presses. */
-  readonly crew?: true | undefined;
 }
 
 const parts = (...said: ReadonlyArray<string | null | undefined>): Array<LinePart> =>
   said.flatMap((text) => (text === null || text === undefined || text === "" ? [] : [{ text }]));
 
-/** "Taken by you" says "you"; a line that starts with it says "You". */
-const capital = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
-
-/** "2nd", "3rd", "11th", "21st". */
-function ordinal(place: number): string {
-  const tens = place % 100;
-  const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
-  return `${String(place)}${suffix}`;
-}
-
-/** Where a queued task stands in line: next, else its place. */
-const inLine = (place: number): string =>
-  place === 1 ? "Next in line" : `${ordinal(place)} in line`;
-
-/** Where a queued task came from: who put it on the Board, else its source ("from acme/web#31"). */
-function fromWords(origin: BoardOrigin): string | null {
-  if (origin.putBy !== null) return `put on the Board by ${origin.putBy}`;
-  return origin.words === "" ? null : `from ${origin.words}`;
-}
-
-/** A cost worth saying: a pool Mate's report, never "—". */
-const spent = (cost: string): string | null => (cost === "" || cost === "—" ? null : cost);
-
-/**
- * Who a row names first: the person who took it ("You" for the reader), else the pool Mate that
- * has it (`mate`, its face's name), else what HQ named it.
- */
-function rowWho(row: BoardRow, mate: string | null): string | null {
-  if (row.holder?.kind === "person") return capital(row.holder.name);
-  return mate ?? row.holder?.name ?? null;
-}
-
 /** A task can carry several changes. Its row shows trouble or work underway before success. */
-function taskStage(row: BoardRow, stages: BoardStages | undefined) {
+function taskStage(
+  row: Pick<BoardRow, "changeKeys" | "onStage">,
+  stages: BoardStages | undefined,
+): ChangeStageState["kind"] | undefined {
   const linked = row.changeKeys?.map((key) => stages?.get(key)?.build?.kind) ?? [];
   if (linked.includes("failed")) return "failed";
   if (linked.includes("building")) return "building";
@@ -1090,108 +1056,18 @@ function taskStage(row: BoardRow, stages: BoardStages | undefined) {
   return undefined;
 }
 
-function stageLine(stage: ChangeStageState["kind"]): LinePart {
-  return {
-    text: BUILD_SUMMARY_WORDS.stage[stage],
-    ...(stage === "failed" ? { tone: "attention" } : {}),
-  };
-}
-
 /**
- * The line under a task's title, by the lane it stands in. Where it matters, one thing in place of
- * the rest: the reader's write under way or refused, a need that broke, what its Mate asks. Else
- * who and where it stands: a pool Mate on it and what it spent so far, or who took it into which
- * Mate; its place in line and where it came from, or what it waits for; who, its change and — on
- * a merged row — where it stands on Stage; how it ended. The lane's heading says the rest.
+ * Where a merged task's changes stand on Stage, in a line's words (`BUILD_SUMMARY_WORDS`), and
+ * whether its deploy failed there; `null` while nothing says.
  */
-export function rowLine(
-  row: BoardRow,
-  press: RowPress,
-  /** The name of the Mate that has it (its face's). */
-  mate: string | null,
-  stages?: BoardStages,
-): ReadonlyArray<LinePart> {
-  if (press.kind === "refused") return [{ text: press.words, tone: "failed" }];
-  if (press.kind === "working") return parts(press.words ?? "…");
-  if (row.broken.length > 0) return [{ text: brokenWords(row.broken), tone: "attention" }];
-  const who = rowWho(row, mate);
-  const change = row.change?.said ?? null;
-  switch (row.lane) {
-    case "waiting": {
-      const asker = mate ?? "Its Mate";
-      const whom = row.asks === null || row.asks === "you" ? "" : ` ${row.asks}`;
-      return parts(
-        row.question === null
-          ? `${asker} asks ${row.asks ?? "you"}`
-          : `${asker} asks${whom}: ${row.question}`,
-      );
-    }
-    case "progress": {
-      if (row.status === "review")
-        return parts(who, change, taskStatusWords(row.status, row.linkedStanding));
-      if (row.holder?.kind === "person") {
-        // Its crew's word stands where its Mate's name stood: the row moves no more than its words.
-        if (row.crew !== null)
-          return [...parts(`Taken by ${row.holder.name}`), { text: row.crew.words, crew: true }];
-        const into = row.holder.mate;
-        return parts(
-          `Taken by ${row.holder.name}`,
-          into === null ? null : row.briefQueued ? `${into} starts it next` : into,
-        );
-      }
-      const name = who ?? "Its Mate";
-      const doing =
-        row.status === "starting"
-          ? `${name} is starting`
-          : row.status === "stopping"
-            ? `${name} is stopping`
-            : `${name} is on it`;
-      const cost = spent(row.cost);
-      return parts(doing, cost === null ? null : `${cost} so far`);
-    }
-    case "queued": {
-      if (row.status === "held") {
-        const waiting = row.needs.filter((need) => need.state === "waiting");
-        const [first] = waiting;
-        return parts(
-          first === undefined
-            ? TASK_STATUS_WORDS.held
-            : `After ${quoted(first.title)}${waiting.length > 1 ? ` and ${String(waiting.length - 1)} more` : ""}`,
-        );
-      }
-      // In no line (no automated Mate takes the Board's tasks), where it came from leads the line.
-      const from = fromWords(row.origin);
-      return row.position === null
-        ? parts(from === null ? null : capital(from))
-        : parts(inLine(row.position), from);
-    }
-    case "review":
-    case "live":
-      return parts(who, change);
-    case "main":
-    case "final": {
-      const stage = taskStage(row, stages);
-      return stage === undefined ? parts(who, change) : [...parts(who, change), stageLine(stage)];
-    }
-    case "done":
-      if (row.status === "failed")
-        return [
-          ...parts(who),
-          {
-            text: row.why === null ? TASK_STATUS_WORDS.failed : `Failed: ${row.why}`,
-            tone: "failed",
-          },
-        ];
-      if (row.status === "stopped")
-        return parts(who, row.why === null ? TASK_STATUS_WORDS.stopped : `Stopped: ${row.why}`);
-      if (row.status === "done") return parts(who, spent(row.cost));
-      // Closed unmerged, or merged with nothing more said of production: its change and how.
-      if (row.status === "merged") {
-        const stage = taskStage(row, stages);
-        if (stage !== undefined) return [...parts(who, change), stageLine(stage)];
-      }
-      return parts(who, change, taskStatusWords(row.status, row.linkedStanding));
-  }
+export function taskStageWords(
+  row: Pick<BoardRow, "changeKeys" | "onStage">,
+  stages: BoardStages | undefined,
+): { readonly words: string; readonly failed: boolean } | null {
+  const stage = taskStage(row, stages);
+  return stage === undefined
+    ? null
+    : { words: BUILD_SUMMARY_WORDS.stage[stage], failed: stage === "failed" };
 }
 
 /** The line under a change's title: who, its number, its status and any separate next move. */

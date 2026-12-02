@@ -1,62 +1,75 @@
 /**
- * Work proposed for the application's Board, as its card in the conversation draws it: where it
- * goes (the project), the task's title and the start of its brief, with **Put on board**, Edit —
- * which opens its title and brief under it as New task writes them (`BoardTaskFields`) — and Not
- * now; on the Board and still free, its one press is Take, into this conversation's Mate. It keeps
- * its card, look and place for its whole life: its status line says who can read it while it
- * asks, then what became of it and the task's standing (`taskStandingOf`: who has it, its change);
- * its end holds presses only, as wide in every standing as while it asks (`EndWidth`), so its
- * title and brief never re-wrap. Under them only what asks something: a pool Mate's question with
- * the answer field. Taken into this conversation's Mate, the card is the task's one element here,
- * its head: its press and ··· at its end (`head`). Once on the Board, its title opens the task
- * beside the conversation, and so does the card wherever nothing else is pressed. Props only:
- * `BoardAskCardContainer` reads its sources.
+ * A task for the Board, as its card in the conversation draws it, the one look of every card there
+ * (`ConversationCard`) for its whole life: its mark is the face of the Mate that has it, in the
+ * mood of its work, or the Board's mark while nobody has it and once it landed or ended; under the
+ * title one drawn line (`TaskLine`) — who put it (the proposing Mate's face while it is a
+ * proposal), its five stops, where it stands in a few words, its crew's count. While it is a
+ * proposal the first lines of its brief stand under it, with **Put on board** and Edit — which
+ * opens its title and brief under it as New task writes them (`BoardTaskFields`) — at its end and
+ * Not now beside its title. On the Board, its end holds the reader's one press (Take, Review), and
+ * taken into this conversation's Mate, the press and ··· of the task's head here (`TaskAskHead`).
+ * Under it only what asks something: a Mate's question with the answer field. Once on the Board
+ * its title opens the task beside the conversation, and so does the card wherever nothing else is
+ * pressed. Props only: `BoardAskCardContainer` reads its sources.
  */
+import { Link } from "@tanstack/react-router";
+import { EllipsisIcon } from "lucide-react";
+import { messageWords } from "@t3tools/shared/messagePreview";
 import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
-import { AskCard, AskFooter } from "../../ask/AskCard";
-import { type AskState, askStanding } from "../../ask/ask.logic";
-import { PUTTING_ON_BOARD } from "./boardAsk.logic";
+import { AskCard, AskFooter, ConversationCard, askMarks } from "../../ask/AskCard";
+import type { AskState } from "../../ask/ask.logic";
+import { NOT_NOW } from "../../ask/ask.logic";
+import { useReportAskOnScreen } from "../../ask/askReveal";
 import { Button } from "../../ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
+import { Text } from "../../ui/text";
 import { BoardTaskFields } from "./BoardTaskFields";
-import {
-  BoardTaskQuestion,
-  type BoardTaskRowView,
-  holderWords,
-  taskStandingOf,
-} from "./BoardTaskRow";
-import { messageWords } from "@t3tools/shared/messagePreview";
+import { BoardTaskQuestion, type BoardAnswerState } from "./BoardTaskRow";
+import { TaskLine, type TaskPutBy } from "./TaskLine";
+import type { TaskLife } from "./taskLife.logic";
 
 /** The card's main press and its title: what it does. */
 export const PUT_ON_BOARD = "Put on board";
 
+/** What a Mate asks of the task's putter, with the field that answers it where it is theirs. */
+export interface BoardCardQuestion {
+  readonly asker: string;
+  readonly question: string;
+  readonly answer?:
+    | { readonly state: BoardAnswerState; readonly onSend: (text: string) => void }
+    | undefined;
+}
+
 export function BoardAskCardView({
   requestId,
   appName,
-  mateName,
   title,
   brief,
   state,
   editable: mayEdit,
   ready,
-  task,
+  life,
+  mark,
+  putBy,
+  question,
+  press,
+  menu,
+  onBoard = null,
   onTitle,
   onBrief,
   onPut,
   onNotNow,
-  onTake,
-  taking = false,
-  head,
   onOpenTask,
   dock = null,
 }: {
   readonly requestId: string;
   /** The application whose Board it goes on; `null` while not known. */
   readonly appName: string | null;
-  readonly mateName: string;
   readonly title: string;
   readonly brief: string;
+  /** Where its asking stands: waiting, its put under way or refused, or told (put, put off, closed). */
   readonly state: AskState;
   /**
    * Its title and brief stand as fields: it waits, its put is under way (held), or failed before
@@ -65,21 +78,24 @@ export function BoardAskCardView({
   readonly editable: boolean;
   /** Put on board may be pressed: both are written and the application is known. */
   readonly ready: boolean;
-  /** The task it became, once on the Board and read (`BoardTaskRowView`'s props). */
-  readonly task: Parameters<typeof BoardTaskRowView>[0] | null;
+  /** Its life, drawn under its title (`taskLife`). */
+  readonly life: TaskLife;
+  /** Its mark: the face of the Mate that has it, or the Board's (`TaskLeadMark`). */
+  readonly mark: ReactNode;
+  /** Who put it, at the start of its line. */
+  readonly putBy: TaskPutBy | null;
+  /** What its Mate asks of its putter; `null`: nothing. */
+  readonly question: BoardCardQuestion | null;
+  /** On the Board, the reader's one press at its end (Take, Review, the head's); `null`: none. */
+  readonly press: ReactNode | null;
+  /** Taken here, its quiet presses beside its title (the head's ···); absent: its place's. */
+  readonly menu?: ReactNode | undefined;
+  /** Where it stands on its application's Board, once there: ··· offers its place there. */
+  readonly onBoard?: { readonly groupId: string; readonly taskId: string } | null | undefined;
   readonly onTitle: (title: string) => void;
   readonly onBrief: (brief: string) => void;
   readonly onPut: () => void;
   readonly onNotNow: () => void;
-  /** Takes the task it put into this conversation's Mate, where the Board offers that. */
-  readonly onTake?: (() => void) | undefined;
-  /** Its Take is under way. */
-  readonly taking?: boolean;
-  /**
-   * The task it put was taken into this conversation's Mate (`taskAskHeads`): the end of its head
-   * (`TaskAskHead`), said where its told words stood.
-   */
-  readonly head?: ReactNode;
   /** Opens the task it put beside the conversation (`taskBeside`); absent for a proposal. */
   readonly onOpenTask?: (() => void) | undefined;
   /** Above the composer while it waits: the asking Mate's face and the way to its card. */
@@ -94,88 +110,133 @@ export function BoardAskCardView({
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
   const fields = editable && (editing || state.kind === "failed");
-  const here = head !== undefined;
-  const standing = askStanding(state.kind);
-  const told = standing === "told";
-  const full = dock === null;
+  const cardRef = useReportAskOnScreen(requestId);
   const shownTitle = title.trim() === "" ? "A task for the Board" : title;
-  const note =
-    appName === null
-      ? "Everyone in the project can read it."
-      : `Everyone in ${appName} can read it.`;
-  // Where the task stands past its put, after what became of it; taken here, its head says it.
-  const taskStanding = task === null || here ? null : taskStandingOf(task);
-  const action =
-    state.kind === "failed" ? (
-      <Button onClick={onPut} size="md" variant="secondary">
-        Try again
-      </Button>
-    ) : state.kind === "done" && onTake !== undefined && !watching ? (
-      <Button disabled={taking} onClick={onTake} size="md" variant="primary">
-        Take
-      </Button>
-    ) : undefined;
-  const presses =
-    here && told ? (
-      head
-    ) : told && full ? (
-      // Told, its words are the status line's: its end keeps its one press, if any.
-      (action ?? null)
-    ) : (
-      <AskFooter
-        action={action}
-        also={
-          editable && !fields ? (
-            <Button onClick={() => setEditing(true)} size="sm" variant="ghost">
-              Edit
-            </Button>
-          ) : undefined
-        }
-        density={full ? "full" : "compact"}
-        main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
-        onNotNow={onNotNow}
-        state={state}
-      />
-    );
-  return (
-    <div data-board-request={requestId} data-board-request-face={state.kind}>
+  const asking = state.kind === "waiting" || state.kind === "working";
+  const presses = (density: "full" | "compact") => (
+    <AskFooter
+      also={
+        editable && !fields ? (
+          <Button onClick={() => setEditing(true)} size="sm" variant="ghost">
+            Edit
+          </Button>
+        ) : undefined
+      }
+      density={density}
+      main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
+      // In the conversation Not now stands beside the title, under ···.
+      onNotNow={density === "compact" ? onNotNow : undefined}
+      state={state}
+    />
+  );
+  if (dock !== null)
+    return (
       <AskCard
         askId={requestId}
-        density={dock === null ? "full" : "compact"}
-        face={dock?.face}
-        onShowInConversation={dock?.onShowInConversation}
-        footer={
-          // Failed, its line and Try again stand under the title, not at its end.
-          full && standing !== "open" ? <EndWidth>{presses}</EndWidth> : presses
-        }
+        density="compact"
+        face={dock.face}
+        footer={presses("compact")}
         kind="board"
-        note={note}
-        open={
-          onOpenTask === undefined
-            ? undefined
-            : { name: `Open task ${shownTitle}`, onOpen: onOpenTask }
+        note={
+          appName === null
+            ? "Everyone in the project can read it."
+            : `Everyone in ${appName} can read it.`
         }
+        onShowInConversation={dock.onShowInConversation}
         state={state.kind}
-        status={
-          // Every state but waiting has its words; told, they are what became of it.
-          told && state.kind !== "waiting" ? (
-            <>
-              {state.words}
-              {taskStanding === null ? null : (
-                <>
-                  {" · "}
-                  {taskStanding}
-                </>
-              )}
-            </>
-          ) : (
-            note
-          )
-        }
         title={shownTitle}
         where={{ scope: "project", detail: appName }}
-        // The brief is markdown for whoever takes the task; its one line here reads as words.
-        why={brief.trim() === "" ? null : { who: mateName, words: messageWords(brief) }}
+      />
+    );
+  const end = asking ? (
+    presses("full")
+  ) : state.kind === "failed" ? (
+    <Button onClick={onPut} size="sm" variant="secondary">
+      Try again
+    </Button>
+  ) : (
+    // On the Board its end is as wide whichever press it holds, or none: the title keeps its lines
+    // as the task moves on.
+    <span className="flex min-w-24 justify-end">{press}</span>
+  );
+  return (
+    <div data-board-request={requestId} data-board-request-face={state.kind}>
+      <ConversationCard
+        cardRef={cardRef}
+        end={end}
+        lines={
+          <span className="col-start-2 flex h-5 min-w-0 items-center">
+            <TaskLine life={life} putBy={putBy} />
+          </span>
+        }
+        mark={mark}
+        marks={askMarks({
+          askId: requestId,
+          density: "full",
+          kind: "board",
+          state: state.kind,
+          title: shownTitle,
+        })}
+        onGround={onOpenTask}
+        title={
+          <>
+            <span className="sr-only">For the Board: </span>
+            {onOpenTask === undefined ? (
+              shownTitle
+            ) : (
+              <Button
+                aria-label={`Open task ${shownTitle}`}
+                className="text-start"
+                onClick={onOpenTask}
+                variant="bare"
+              >
+                {shownTitle}
+              </Button>
+            )}
+          </>
+        }
+        titleEnd={
+          asking && !watching ? (
+            <Menu>
+              <MenuTrigger
+                disabled={state.kind === "working"}
+                render={<Button aria-label="More" size="icon-sm" variant="ghost" />}
+              >
+                <EllipsisIcon aria-hidden="true" />
+              </MenuTrigger>
+              <MenuPopup align="end">
+                <MenuItem data-ask-not-now="" onClick={onNotNow}>
+                  {NOT_NOW}
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+          ) : (
+            (menu ??
+            (onBoard === null ? undefined : (
+              <Menu>
+                <MenuTrigger
+                  render={<Button aria-label="The task's menu" size="icon-sm" variant="ghost" />}
+                >
+                  <EllipsisIcon aria-hidden="true" />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem
+                    render={
+                      <Link
+                        params={{ groupId: onBoard.groupId }}
+                        search={{ task: onBoard.taskId }}
+                        to="/group/$groupId/board"
+                      />
+                    }
+                  >
+                    Open on the Board
+                  </MenuItem>
+                </MenuPopup>
+              </Menu>
+            )))
+          )
+        }
+        told={false}
       >
         {fields ? (
           <BoardTaskFields
@@ -189,48 +250,26 @@ export function BoardAskCardView({
             room="card"
             title={title}
           />
-        ) : task !== null && task.question !== null ? (
-          <BoardTaskQuestion
-            answer={task.answer}
-            asker={(here ? null : holderWords(task.row, task.face)) ?? "Its Mate"}
-            question={task.question}
-          />
+        ) : asking && brief.trim() !== "" ? (
+          // A proposal is judged by its brief: its first lines stand here, the whole of it in its
+          // fields at Edit. Once on the Board the card draws where it stands instead.
+          <Text className="line-clamp-2" render={<p />} variant="remark">
+            {messageWords(brief)}
+          </Text>
         ) : null}
-      </AskCard>
+        {state.kind === "failed" ? (
+          <Text render={<p />} role="alert" variant="error">
+            {state.words}
+          </Text>
+        ) : null}
+        {question === null ? null : (
+          <BoardTaskQuestion
+            answer={question.answer}
+            asker={question.asker}
+            question={question.question}
+          />
+        )}
+      </ConversationCard>
     </div>
   );
 }
-
-/**
- * The card's end, as wide in every standing as its widest presses while it asks (Edit, Put on
- * board and ···; Putting on board… and ···), drawn unseen under what it holds now: the title and
- * brief beside it keep their lines as it moves on, and its told press (Take) fits inside it.
- */
-function EndWidth({ children }: { readonly children: ReactNode }) {
-  const press = (state: AskState) => (
-    <span className="[grid-area:1/1]">
-      <AskFooter
-        also={
-          <Button size="sm" variant="ghost">
-            Edit
-          </Button>
-        }
-        density="full"
-        main={{ label: PUT_ON_BOARD, onPress: nothing }}
-        onNotNow={nothing}
-        state={state}
-      />
-    </span>
-  );
-  return (
-    <span className="grid min-w-0 justify-items-end">
-      <span aria-hidden="true" className="invisible grid [grid-area:1/1]" inert>
-        {press({ kind: "waiting" })}
-        {press({ kind: "working", words: PUTTING_ON_BOARD, pressed: "main" })}
-      </span>
-      <span className="flex min-w-0 justify-end [grid-area:1/1]">{children}</span>
-    </span>
-  );
-}
-
-const nothing = () => {};

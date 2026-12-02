@@ -15,15 +15,16 @@ import {
   laneState,
   predictedBoard,
   rowLead,
-  rowLine,
   taskConversationRoute,
 } from "./projectAutomation/taskBoard.logic.ts";
 import { boardAskToDock } from "./board/boardAsk.logic.ts";
+import { taskLife } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
+const NOW_ISO = "2026-11-27T12:00:00Z";
 
 const task = (patch: Partial<HqAppTask> & Pick<HqAppTask, "id" | "state">): HqAppTask => ({
   title: `Task ${patch.id}`,
@@ -168,7 +169,6 @@ it("MN136: A task that waits for others stands in Queued after the tasks the que
   });
 });
 
-const IDLE = { kind: "idle" } as const;
 const sol = { projectId: "p-sol", name: "Sol" };
 const shopChange = { repo: "shop", number: 4, standing: standingLiterals.mergeableReader.standing };
 
@@ -228,67 +228,6 @@ it("MN148: A row leads with the Mate that has the task wearing its state — a p
     ["stopped", "stopped"],
     ["closed", "closed"],
   ]);
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (row.broken.length > 0) return [{ text: brokenWords(row.broken), tone: "attention" }]; → if (row.broken.length > 1) return [{ text: brokenWords(row.broken), tone: "attention" }];
-it("MN149: The line under a row's title says, in place of the rest, what its Mate asks and of whom, or which need broke in the attention ink; else who has it and where it stands: a pool Mate on it and what it spent, its place in line and who put it, what it waits for, who and its change, and how it ended, a failure and why in the failure ink; breaks: a question to the reader is hidden behind where the task came from, a broken need reads like a quiet wait, or a failure like any other ended task", () => {
-  const { lanes } = boardOf(
-    [
-      task({ id: "a", state: "waiting", mate: sol, detail: "Paid at checkout?", source: put }),
-      task({ id: "s", state: "stopped", title: "Store balances" }),
-      task({
-        id: "h",
-        state: "held",
-        needs: [
-          { taskId: "a", state: "waiting" },
-          { taskId: "w", state: "waiting" },
-        ],
-      }),
-      task({ id: "b", state: "held", needs: [{ taskId: "s", state: "broken" }] }),
-      task({ id: "w", state: "working", mate: sol, spentUsd: 0.31 }),
-      task({ id: "q", state: "queued", position: 2, source: put }),
-      task({
-        id: "f",
-        state: "failed",
-        mate: sol,
-        detail: "No catalogue file.",
-        endedAt: "2026-11-27T11:00:00Z",
-      }),
-      task({ id: "r", state: "review", mate: sol, change: { repo: "shop", number: 4 } }),
-    ],
-    NOW,
-    {
-      appId: "shop",
-      viewerId: "u-mara",
-      personName: (userId) => ({ "u-rhea": "Rhea" })[userId],
-      openChanges: [{ ...shopChange, standing: standingLiterals.ready.standing }],
-    },
-  );
-  const all = LANES.flatMap((lane) => lanes[lane.id]);
-  const line = (id: string) => {
-    const row = all.find((each) => each.id === id);
-    return row === undefined ? [] : rowLine(row, IDLE, "Sol");
-  };
-  const says = (id: string, ...said: ReadonlyArray<string>) =>
-    said.every((words) => line(id).some((part) => part.text.includes(words)));
-  const tones = (id: string) => line(id).map((part) => part.tone ?? null);
-  expect({
-    asks: [says("a", "Sol", "Rhea", "Paid at checkout?"), says("a", "Put on board")],
-    broken: [tones("b"), says("b", "Store balances")],
-    held: says("h", "Task a"),
-    working: says("w", "Sol", "$0.31"),
-    queued: [says("q", "2nd", "Rhea"), says("q", "a conversation")],
-    draft: [says("r", "Sol", "#4", "Draft"), line("r").length],
-    failed: [tones("f"), says("f", "Sol", "No catalogue file.")],
-  }).toEqual({
-    asks: [true, false],
-    broken: [["attention"], true],
-    held: true,
-    working: true,
-    queued: [true, false],
-    draft: [true, 3],
-    failed: [[null, "failed"], true],
-  });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   return [...events].sort((a, b) => a.ms - b.ms).map(({ event }) => event); →   return events.map(({ event }) => event);
@@ -432,52 +371,6 @@ it("MN250: The Board's pool line names its automated Mates, which of them are fr
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       return taker === "you" ? "Needs you" : `Waits on ${taker}`; →       return taker !== "you" ? "Needs you" : `Waits on ${taker}`;
-it("MN348: A task a person took says its crew's latest word in its row's line, where its Mate's name stood, and in its panel: how far its pieces got while at work, paused or stopped, that it finished, and while it waits Needs you to its taker and whom it waits on to anyone else; a task whose Mate told none keeps its line; the word opens that Mate's Crew tab only for a reader the Mate opens for; breaks: a colleague reads Needs you for a crew that waits on the taker, or the Board leads a reader into a Mate that does not open for them", () => {
-  // Ivo took task 1 for his Fern, whose crew tells HQ how far it got; Mara reads the same Board.
-  const word = (state: NonNullable<HqAppTask["progress"]>["state"]) => ({
-    state,
-    done: 3,
-    total: 17,
-    at: "2026-11-27T11:50:00Z",
-  });
-  const rowFor = (patch: Partial<HqAppTask>, viewerId: string) =>
-    boardOf([{ ...taken, ...patch }], NOW, {
-      viewerId,
-      personName: (userId) => (userId === "u-ivo" ? "Ivo" : undefined),
-      mateName: (projectId) => (projectId === "p-fern" ? "Fern" : undefined),
-      mateOpens: (projectId) => viewerId === "u-ivo" && projectId === "p-fern",
-    }).lanes.progress[0];
-  const said = (state: Parameters<typeof word>[0], viewerId = "u-mara") =>
-    rowFor({ progress: word(state) }, viewerId)?.crew?.words;
-  const ended = [said("working"), said("paused"), said("stopped"), said("finished")];
-  const toTaker = said("waiting", "u-ivo");
-  const toOther = said("waiting");
-  const working = (viewerId: string) => rowFor({ progress: word("working") }, viewerId);
-  const lineOf = (row: ReturnType<typeof working>) =>
-    row === undefined ? [] : rowLine(row, { kind: "idle" }, null).map((part) => part.crew === true);
-  expect({
-    counts: ended.map((words) => words?.includes("3 of 17")),
-    distinct: new Set(ended).size,
-    taker: [toTaker?.includes("Ivo"), toTaker === toOther],
-    other: toOther?.includes("Ivo"),
-    none: rowFor({ progress: null }, "u-mara")?.crew,
-    lines: [lineOf(working("u-mara")), lineOf(rowFor({}, "u-mara"))],
-    opens: [working("u-ivo")?.crew?.opens, working("u-mara")?.crew?.opens],
-  }).toEqual({
-    counts: [true, true, true, false],
-    distinct: 4,
-    taker: [false, false],
-    other: true,
-    none: null,
-    lines: [
-      [false, true],
-      [false, false],
-    ],
-    opens: [true, false],
-  });
-});
-
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return route === null ? null : `${route}${atCard}`; → return route;
 it("MN158: Open its conversation for a task a person took opens at the task's card: in the conversation of their Mate it was taken into, where the reader's page holds it, and through HQ's link to their Mate otherwise; breaks: the press opens the Mate's newest conversation, or its end, far from the task", () => {
   // HQ links Ivo's taken task to his Fern; he took it into his Fern's main conversation c-main.
@@ -527,25 +420,6 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     review: { words: LANES.find((lane) => lane.id === "review")?.name, tone: "review" },
     merged: { words: "On main", tone: "finished" },
   });
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           into === null ? null : row.briefQueued ? `${into} starts it next` : into, →           into,
-it("MN164: The line under the row of a task a person took names who took it and their Mate, and says the Mate starts it next while HQ has heard no start of it, as its panel's head says Next; breaks: the Board's row reads as under way while the panel beside it says Next", () => {
-  const line = (startedAt: string | null) => {
-    const [row] = boardOf([{ ...taken, startedAt }], NOW, {
-      viewerId: "u-ivo",
-      mateName: (projectId) => ({ "p-fern": "Fern" })[projectId],
-    }).lanes.progress;
-    return row === undefined ? [] : rowLine(row, IDLE, null).map((part) => part.text);
-  };
-  const waiting = line(null);
-  const reached = line("2026-11-27T10:01:00Z");
-  expect({
-    named: [waiting, reached].every(
-      (said) => said.join(" ").includes("you") && said.join(" ").includes("Fern"),
-    ),
-    differ: waiting.join() !== reached.join(),
-  }).toEqual({ named: true, differ: true });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "main"; → return "done";
@@ -780,4 +654,169 @@ it("MN356: A Board proposal still waiting on the person docks above the composer
     boardAskToDock([proposed("r/29", "r/29", "put"), proposed("r/30", "r/30", "declined")]),
     boardAskToDock(undefined),
   ]).toEqual(["r/29", "r/29", null, null]);
+});
+
+// Mara reads her Board: Sol is the pool's, Ivo took tasks into his Fern, Rhea put some from Moss.
+const lifeRows = (tasks: ReadonlyArray<HqAppTask>, released?: "waiting" | "live" | "final") =>
+  LANES.flatMap(
+    (lane) =>
+      boardOf(tasks, NOW, {
+        appId: "shop",
+        viewerId: "u-mara",
+        personName: (userId) => ({ "u-rhea": "Rhea", "u-ivo": "Ivo" })[userId],
+        mateName: (projectId) => ({ "p-fern": "Fern", "p-moss": "Moss" })[projectId],
+        ...(released === undefined ? {} : { released: () => released }),
+      }).lanes[lane.id],
+  );
+const lifeOf = (
+  row: ReturnType<typeof lifeRows>[number],
+  mood: "working" | "needs" | "idle" | null = null,
+) =>
+  taskLife({
+    proposal: null,
+    row,
+    holder: row.holder?.kind === "pool" ? row.holder.name : (row.holder?.mate ?? null),
+    mood,
+  });
+const stopOf = (life: ReturnType<typeof taskLife>) =>
+  life.at === -1 ? "none" : (life.stops[life.at] ?? "none");
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const reached: TaskStop = row.change !== null ? "draft" : row.holder !== null ? "taken" : "board"; →   const reached: TaskStop = row.holder !== null ? "taken" : "board";
+it("MN363: A Board task's line stands at the stop it reached: before the Board while proposed, On the Board while queued or waiting for other tasks, Taken while a Mate has it and no Draft is linked yet, Draft once one is, Merged once merged and Live once its change runs in production; breaks: a Mate's linked Draft reads as still only taken, or a merged task as still in review", () => {
+  const rows = lifeRows([
+    task({ id: "q", state: "queued", position: 1, source: put }),
+    task({ id: "h", state: "held", needs: [{ taskId: "q", state: "waiting" }] }),
+    task({ id: "w", state: "working", mate: sol }),
+    task({ id: "d", state: "working", mate: sol, change: { repo: "shop", number: 9 } }),
+    task({ id: "r", state: "review", mate: sol, change: { repo: "shop", number: 4 } }),
+  ]);
+  const at = (id: string) => {
+    const row = rows.find((each) => each.id === id);
+    return row === undefined ? null : stopOf(lifeOf(row));
+  };
+  const [merged] = lifeRows([task({ id: "m", state: "merged", mate: sol })], "waiting");
+  const [live] = lifeRows([task({ id: "l", state: "merged", mate: sol })], "live");
+  expect({
+    proposed: stopOf(taskLife({ proposal: "asking", row: null, holder: null, mood: null })),
+    queued: at("q"),
+    held: at("h"),
+    working: at("w"),
+    drafted: at("d"),
+    review: at("r"),
+    merged: merged === undefined ? null : stopOf(lifeOf(merged)),
+    live: live === undefined ? null : stopOf(lifeOf(live)),
+  }).toEqual({
+    proposed: "none",
+    queued: "board",
+    held: "board",
+    working: "taken",
+    drafted: "draft",
+    review: "draft",
+    merged: "merged",
+    live: "live",
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const stops = standing.endsMerged === true ? MERGED_STOPS : LIVE_STOPS; →   const stops = LIVE_STOPS;
+it("MN364: A merged task's line ends at Merged where nothing says it goes live — HQ has not answered its release, or its application has no production Mate delivers to — and keeps Live ahead of it while it waits for the next release; breaks: a task whose release nobody reports stands one stop short of Live forever", () => {
+  const merged = (released?: "waiting" | "live" | "final") => {
+    const [row] = lifeRows([task({ id: "m", state: "merged", mate: sol })], released);
+    return row === undefined ? null : lifeOf(row).stops;
+  };
+  expect({
+    unanswered: merged(),
+    final: merged("final"),
+    waiting: merged("waiting"),
+    live: merged("live"),
+  }).toEqual({
+    unanswered: ["board", "taken", "draft", "merged"],
+    final: ["board", "taken", "draft", "merged"],
+    waiting: ["board", "taken", "draft", "merged", "live"],
+    live: ["board", "taken", "draft", "merged", "live"],
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       const yours = row.asks === "you"; →       const yours = row.asks !== null;
+it("MN365: A task waits on the reader, in the attention's ink and words, only where it asks them: its Mate's question to the person who put it, their crew's question to its taker, the need they put that broke; the same wait on someone else says whom, quietly; breaks: a reader is called to answer a colleague's question, or misses their own", () => {
+  const mine = { ...put, putBy: "u-mara" };
+  const rows = lifeRows([
+    task({ id: "a", state: "waiting", mate: sol, detail: "Paid at checkout?", source: mine }),
+    task({ id: "b", state: "waiting", mate: sol, detail: "Paid at checkout?", source: put }),
+    task({ id: "s", state: "stopped", title: "Store balances" }),
+    task({ id: "n", state: "held", source: mine, needs: [{ taskId: "s", state: "broken" }] }),
+    task({
+      id: "c",
+      state: "taken",
+      source: put,
+      taker: { ...ivo, userId: "u-mara" },
+      progress: { state: "waiting", done: 3, total: 17, at: NOW_ISO },
+    }),
+    task({
+      id: "i",
+      state: "taken",
+      source: put,
+      taker: ivo,
+      progress: { state: "waiting", done: 3, total: 17, at: NOW_ISO },
+    }),
+  ]);
+  const said = (id: string) => {
+    const row = rows.find((each) => each.id === id);
+    if (row === undefined) return null;
+    const life = lifeOf(row);
+    return [life.yours, life.tone, life.words];
+  };
+  expect({
+    asksYou: said("a"),
+    asksRhea: said("b"),
+    yourNeed: said("n"),
+    yourCrew: said("c"),
+    ivosCrew: said("i"),
+  }).toEqual({
+    asksYou: [true, "warning", "Waiting for you"],
+    asksRhea: [false, "neutral", "Waits on Rhea"],
+    yourNeed: [true, "warning", "Waiting for you"],
+    yourCrew: [true, "warning", "Waiting for you"],
+    ivosCrew: [false, "neutral", "Waits on Ivo"],
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood === "working"; →       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood !== "idle";
+it("MN366: A task says its Mate is at work, its stop breathing, only while that is known: a person's Mate while the reader's menu draws it working, a pool Mate while the Board says it works; a person's Mate at rest, or one the menu does not list, says only who has it; breaks: a task reads as under way while its Mate sits idle, or a Mate nobody can see is guessed busy", () => {
+  const [ivos] = lifeRows([taken]);
+  const [pool] = lifeRows([task({ id: "w", state: "working", mate: sol })]);
+  const said = (row: typeof ivos, mood: "working" | "needs" | "idle" | null) => {
+    if (row === undefined) return null;
+    const life = lifeOf(row, mood);
+    return [life.words, life.pulse];
+  };
+  expect({
+    working: said(ivos, "working"),
+    resting: said(ivos, "idle"),
+    unlisted: said(ivos, null),
+    pool: said(pool, null),
+  }).toEqual({
+    working: ["Fern is at work", true],
+    resting: ["With Ivo’s Fern", false],
+    unlisted: ["With Ivo’s Fern", false],
+    pool: ["Sol is at work", true],
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |     crew: crew === null || crew.total === 0 ? null : { done: crew.done, total: crew.total }, →     crew: crew === null ? null : { done: crew.done, total: crew.total },
+it("MN367: A task's crew is counted on its line only where its Mate told HQ how many pieces it has: none without a word, none for a crew with no piece yet; breaks: a task shows an empty 0/0 meter, or a meter for a crew nobody reported", () => {
+  const progress = (done: number, total: number) => ({
+    state: "working" as const,
+    done,
+    total,
+    at: NOW_ISO,
+  });
+  const crewOf = (patch: Partial<HqAppTask>) => {
+    const [row] = lifeRows([{ ...taken, ...patch }]);
+    return row === undefined ? undefined : lifeOf(row).crew;
+  };
+  expect({
+    counted: crewOf({ progress: progress(9, 17) }),
+    noPiece: crewOf({ progress: progress(0, 0) }),
+    untold: crewOf({ progress: null }),
+  }).toEqual({ counted: { done: 9, total: 17 }, noPiece: null, untold: null });
 });

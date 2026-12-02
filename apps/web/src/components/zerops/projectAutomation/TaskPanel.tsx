@@ -1,70 +1,58 @@
 /**
- * A task opened on the Board's page: its head (who has it, wearing its state, and its lane's word
- * in that lane's tone, `laneState`), its title whole, what it waits on the reader for — its Mate's question, answered here
- * where the Board answers it, or a need that broke — or, done, what its Mate said it did; then where it came from, who has it, its
- * crew where a person's Mate works it with one (its Mate's Crew tab for a reader that Mate opens
- * for), what it needs and what waits on it, its change, its brief in full and its history, and at its foot every
- * press the reader may make, their next act in the primary ink. It reads the Board's row and nothing
- * more: nothing here is fetched or kept. The Board's page draws it beside its list; a conversation,
- * in its side panel (`TaskBeside`).
+ * A task opened on the Board's page, its head first: its title whole, its life with every stop
+ * named under its mark (`TaskStopsNamed`), who has it — the face of its Mate — and who put it,
+ * its crew's count (its Mate's Crew tab for a reader that Mate opens for); then what waits on the
+ * reader — its Mate's question, answered here where the Board answers it, or a need that broke —
+ * or why it failed; then the reader's next act in the primary ink, Edit or Tell beside it and ···
+ * with the rest. Under the head: what its Mate said it did, what it needs and what waits on it,
+ * its change, its brief in full and its history. It reads the Board's row and nothing more:
+ * nothing here is fetched or kept. The Board's page draws it beside its list; a conversation, in
+ * its side panel (`TaskBeside`).
  *
  * Its words — the title and the brief — are edited in place by whoever may (`taskEditable`) while no
- * Mate works on it: _Edit_ beside the title turns the title into a field and the brief into the
- * field it is written in, each where it stood, Save and Cancel under the brief (⌘Enter saves, Esc
- * cancels), a refusal in HQ's words over them. Once a Mate has it, its putter tells that Mate
- * instead: _Tell ‹Mate›…_ opens the message box under the title.
+ * Mate works on it: _Edit_ turns the title into a field and the brief into the field it is written
+ * in, each where it stood, Save and Cancel under the brief (⌘Enter saves, Esc cancels), a refusal
+ * in HQ's words over them. Once a Mate has it, its putter tells that Mate instead: _Tell ‹Mate›…_
+ * opens the message box under its presses.
  */
-import type { TaskTone } from "~/zerops/taskStatus";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
-import { ArrowUpRightIcon, PenLineIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, EllipsisIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { takeAnswerOnArrival } from "~/zerops/useBoardTasks";
-import { cn } from "~/lib/utils";
 
 import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Fact, Facts } from "../../ui/facts";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { ScrollArea } from "../../ui/scroll-area";
-import { Separator } from "../../ui/separator";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion, TaskMessageBox } from "../board/BoardTaskRow";
+import { CrewMeter, PutByMark, TaskLeadMark, TaskStopsNamed, useTaskLife } from "../board/TaskLine";
 import type { BoardVerbs, BoardView } from "./boardView";
 import { crewPress, faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardList";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   brokenWords,
-  isEndedLane,
   refLead,
-  rowLead,
-  laneState,
   taskVerbs,
   type BoardNeed,
   type BoardRow,
   type BoardTaskRef,
   TAKEN_TASK_PRESSES,
   LANES,
+  type TaskVerb,
   type WordsPress,
 } from "./taskBoard.logic";
 import { TaskBrief } from "../TaskBrief";
 
 const RESTS: RowPress = { kind: "idle" };
 const READING: WordsPress = { kind: "reading" };
-
-/** The ink a state's word stands in, by what it means. */
-const TONE_INK: Readonly<Record<TaskTone, string>> = {
-  working: "text-status-ok-text",
-  needs: "text-status-attention-text",
-  review: "text-status-busy-text",
-  finished: "text-status-ok-text",
-  failed: "text-status-failed-text",
-  quiet: "text-muted-foreground",
-};
 
 /** Every row of the Board, by its task. */
 export function boardRows(board: BoardView): ReadonlyMap<string, BoardRow> {
@@ -99,8 +87,8 @@ export function TaskPanel({
   const press = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
   const offer = verbs?.offerOf(row.id);
   const can = taskVerbs({ row, offer, press, stranded: verbs?.strandedOf(row.id) === true });
-  const state = laneState(row.lane, row.status, row.briefQueued, row.linkedStanding);
-  const asker = holderName(row, face) ?? "Its Mate";
+  const { life, state: faceState, holder, holderWords } = useTaskLife(row, face, null);
+  const asker = holder ?? "Its Mate";
   const answersHere =
     verbs !== undefined && row.answeredHere && row.question !== null && offer?.answer === true;
   const route = row.route;
@@ -131,6 +119,11 @@ export function TaskPanel({
         Open conversation
       </InlineButton>
     ) : null;
+  // Its next act and the rest the rules let the reader do, at its head under where it stands.
+  const primary = can.primary === "answer" ? null : can.primary;
+  const quiet = verbs !== undefined && (can.release || can.done || can.stop);
+  const editable = verbs !== undefined && offer?.words === "edit";
+  const tellable = verbs !== undefined && tells && words.kind !== "telling";
   return (
     <div
       aria-label={row.title}
@@ -138,172 +131,182 @@ export function TaskPanel({
       data-zerops-surface="board-task-panel"
       role="region"
     >
-      <div className="flex min-h-13 shrink-0 items-center gap-2.5 ps-5 pe-3">
-        <span className="grid size-5 place-items-center">
-          <TaskLead face={face} lead={rowLead(row)} size={20} />
-        </span>
-        <span className={cn("min-w-0 flex-1 truncate text-body font-medium", TONE_INK[state.tone])}>
-          {state.words}
-        </span>
-        {headEnd}
-        {onClose === undefined ? null : (
-          <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost">
-            <XIcon aria-hidden="true" />
-          </Button>
-        )}
-      </div>
       <ScrollArea className="min-h-0 flex-1" scrollFade>
-        <div className="grid min-w-0 gap-6 px-5 pt-1 pb-6">
-          {editing ? (
-            <Input
-              aria-label="Title"
-              autoFocus
-              disabled={words.saving}
-              onChange={(event) => draft.setTitle(event.target.value)}
-              onKeyDown={(event) => {
-                draft.keys(event, () => verbs.onWordsClose(), save);
-              }}
-              size="lg"
-              value={draft.title}
-            />
-          ) : (
-            <div className="flex min-w-0 items-start gap-3">
-              <h2
-                className="m-0 min-w-0 flex-1 text-title leading-7 font-semibold text-balance text-foreground outline-none"
-                ref={headingRef}
-                tabIndex={-1}
-              >
-                {row.title}
-              </h2>
-              {verbs !== undefined && offer?.words === "edit" ? (
-                <Button
-                  aria-label="Edit its title and brief"
-                  className="mt-0.5 shrink-0"
-                  onClick={() => {
-                    verbs.onWords(row.id, "editing");
-                  }}
-                  size="xs"
-                  variant="ghost-muted"
+        <div className="grid min-w-0 gap-6 px-5 pt-3.5 pb-6">
+          <div className="grid min-w-0 gap-4">
+            <div className="flex min-w-0 items-start gap-2">
+              {editing ? (
+                <span className="min-w-0 flex-1">
+                  <Input
+                    aria-label="Title"
+                    autoFocus
+                    disabled={words.saving}
+                    onChange={(event) => draft.setTitle(event.target.value)}
+                    onKeyDown={(event) => {
+                      draft.keys(event, () => verbs.onWordsClose(), save);
+                    }}
+                    size="lg"
+                    value={draft.title}
+                  />
+                </span>
+              ) : (
+                <h2
+                  className="m-0 min-w-0 flex-1 pt-0.5 text-title leading-7 font-semibold text-balance text-foreground outline-none"
+                  ref={headingRef}
+                  tabIndex={-1}
                 >
-                  <PenLineIcon aria-hidden="true" />
-                  Edit
-                </Button>
-              ) : verbs !== undefined && tells && words.kind !== "telling" ? (
-                <Button
-                  className="mt-0.5 shrink-0"
-                  onClick={() => {
-                    verbs.onWords(row.id, "telling");
-                  }}
-                  size="xs"
-                  variant="ghost-muted"
-                >
-                  {`Tell ${asker}…`}
-                </Button>
-              ) : null}
+                  {row.title}
+                </h2>
+              )}
+              {headEnd}
+              {onClose === undefined ? null : (
+                <span className="-me-1.5 flex shrink-0">
+                  <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost">
+                    <XIcon aria-hidden="true" />
+                  </Button>
+                </span>
+              )}
             </div>
-          )}
-          {verbs !== undefined && tells && words.kind === "telling" ? (
-            <TaskMessageBox
-              autoFocus
-              label={`Tell ${asker}`}
-              onEscape={verbs.onWordsClose}
-              onSend={(text) => {
-                verbs.onAnswer(row.id, text);
-              }}
-              placeholder={`Tell ${asker}…`}
-              sendLabel={`Send it to ${asker}`}
-              sent={`Sent. ${asker} reads it next.`}
-              state={verbs.answerOf(row.id)}
-            />
-          ) : null}
-          {asking ? (
-            <Question
-              asker={asker}
-              board={board}
-              row={row}
-              verbs={answersHere ? verbs : undefined}
-            />
-          ) : row.status === "failed" && row.why !== null ? (
-            // Why it failed, in its Mate's words; the head already says it failed.
-            <Card size="sm" tone="failed" variant="wash">
-              <Text className="text-foreground" render={<p />} role="alert" variant="description">
+            <TaskStopsNamed life={life} />
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+              {row.holder === null ? null : (
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <TaskLeadMark
+                    board="glyph"
+                    face={face}
+                    holderWords={null}
+                    row={{ lane: "progress", status: "taken", holder: row.holder }}
+                    size={20}
+                    state={faceState}
+                  />
+                  <Text render={<span />} truncate variant="remark">
+                    {[
+                      `${holderWords ?? ""}${row.time === "" ? "" : ` · ${row.time}`}`,
+                      row.worked === null ? null : `worked ${row.worked}`,
+                      row.cost === "" || row.cost === "—" ? null : row.cost,
+                    ]
+                      .filter((said) => said !== null && said !== "")
+                      .join(" · ")}
+                    {conversation === null ? null : <> · {conversation}</>}
+                  </Text>
+                </span>
+              )}
+              <Origin board={board} row={row} />
+              {row.holder !== null || conversation === null ? null : (
+                <Text render={<span />} variant="remark">
+                  {conversation}
+                </Text>
+              )}
+              {row.crew === null || life.crew === null ? null : openCrew === undefined ? (
+                <CrewMeter life={life} />
+              ) : (
+                <InlineButton aria-label="Open its crew" onClick={openCrew} tone="plain">
+                  <CrewMeter life={life} />
+                </InlineButton>
+              )}
+            </div>
+            {asking ? (
+              // What waits on the reader comes first, before any other way to act.
+              <Question
+                asker={asker}
+                board={board}
+                row={row}
+                verbs={answersHere ? verbs : undefined}
+              />
+            ) : row.status === "failed" && row.why !== null ? (
+              // Why it failed, in its Mate's words; its line already says it failed.
+              <Card size="sm" tone="failed" variant="wash">
+                <Text className="text-foreground" render={<p />} role="alert" variant="description">
+                  {row.why}
+                </Text>
+              </Card>
+            ) : row.status === "stopped" && row.why !== null ? (
+              <Text render={<p />} variant="description">
                 {row.why}
               </Text>
-            </Card>
-          ) : row.status === "stopped" && row.why !== null ? (
-            <Text render={<p />} variant="description">
-              {row.why}
-            </Text>
-          ) : row.result !== null ? (
+            ) : row.broken.length > 0 ? (
+              <Card size="sm" tone="attention" variant="wash">
+                <Text render={<p />} variant="description">
+                  <span className="text-foreground">{`${brokenWords(row.broken)}.`}</span> Drop the
+                  need and it goes on without it, or stop this task.
+                </Text>
+              </Card>
+            ) : null}
+            <Presses
+              board={board}
+              can={can}
+              edit={
+                editable && !editing ? (
+                  <Button
+                    onClick={() => {
+                      verbs.onWords(row.id, "editing");
+                    }}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Edit
+                  </Button>
+                ) : null
+              }
+              press={press}
+              primary={primary}
+              quiet={quiet}
+              row={row}
+              tell={
+                tellable ? (
+                  <Button
+                    onClick={() => {
+                      verbs.onWords(row.id, "telling");
+                    }}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {`Tell ${asker}…`}
+                  </Button>
+                ) : null
+              }
+              verbs={verbs}
+            />
+            {verbs !== undefined && tells && words.kind === "telling" ? (
+              <TaskMessageBox
+                autoFocus
+                label={`Tell ${asker}`}
+                onEscape={verbs.onWordsClose}
+                onSend={(text) => {
+                  verbs.onAnswer(row.id, text);
+                }}
+                placeholder={`Tell ${asker}…`}
+                sendLabel={`Send it to ${asker}`}
+                sent={`Sent. ${asker} reads it next.`}
+                state={verbs.answerOf(row.id)}
+              />
+            ) : null}
+          </div>
+          {row.result === null ? null : (
             // What its Mate said it did, for everyone: what a reader opens a finished task for.
             <Part title="Result">
               <TaskBrief surface={false} text={row.result} />
             </Part>
-          ) : row.broken.length > 0 ? (
-            <Card size="sm" tone="attention" variant="wash">
-              <Text render={<p />} variant="description">
-                <span className="text-foreground">{`${brokenWords(row.broken)}.`}</span> Drop the
-                need and it goes on without it, or stop this task.
-              </Text>
-            </Card>
-          ) : null}
-          <Facts>
-            <Origin board={board} row={row} />
-            {row.holder === null ? null : (
-              <Fact label={isEndedLane(row.lane) ? "Had it" : "Has it"}>
-                <span className="inline-flex max-w-full items-center gap-2 align-top">
-                  <span className="grid size-5 shrink-0 place-items-center">
-                    <TaskLead
-                      face={face}
-                      // Its Mate at rest: the head's face already wears the task's state.
-                      lead={{ kind: "mate", projectId: row.holder.projectId, state: "idle" }}
-                      size={20}
-                    />
-                  </span>
-                  <span className="min-w-0 tabular-nums">
-                    {[
-                      holderWords(row, face),
-                      row.time,
-                      row.worked === null ? null : `worked ${row.worked}`,
-                      row.cost,
-                    ]
-                      .filter((said) => said !== null && said !== "")
-                      .join(" · ")}
-                  </span>
-                  {conversation}
-                </span>
-              </Fact>
-            )}
-            {row.holder !== null || conversation === null ? null : (
-              <Fact label="Conversation">{conversation}</Fact>
-            )}
-            {row.crew === null ? null : (
-              <Fact label="Progress">
-                {openCrew === undefined ? (
-                  row.crew.words
-                ) : (
-                  <InlineButton onClick={openCrew} tone="plain">
-                    {row.crew.words}
-                  </InlineButton>
-                )}
-              </Fact>
-            )}
-            {row.needs.length === 0 ? null : (
-              <Fact label="Needs">
-                <Refs board={board} refs={row.needs} rows={rows} />
-              </Fact>
-            )}
-            {row.waiters.length === 0 ? null : (
-              <Fact label="Waiting on it">
-                <Refs board={board} refs={row.waiters} rows={rows} />
-              </Fact>
-            )}
-            {row.change === null ? null : (
-              <Fact label="Change">
-                <ChangeLink board={board} change={row.change} />
-              </Fact>
-            )}
-          </Facts>
+          )}
+          {row.needs.length === 0 && row.waiters.length === 0 && row.change === null ? null : (
+            <Facts>
+              {row.needs.length === 0 ? null : (
+                <Fact label="Needs">
+                  <Refs board={board} refs={row.needs} rows={rows} />
+                </Fact>
+              )}
+              {row.waiters.length === 0 ? null : (
+                <Fact label="Waiting on it">
+                  <Refs board={board} refs={row.waiters} rows={rows} />
+                </Fact>
+              )}
+              {row.change === null ? null : (
+                <Fact label="Change">
+                  <ChangeLink board={board} change={row.change} />
+                </Fact>
+              )}
+            </Facts>
+          )}
           {editing ? (
             <Part title="Brief">
               <Textarea
@@ -371,7 +374,6 @@ export function TaskPanel({
           )}
         </div>
       </ScrollArea>
-      <Actions board={board} can={can} press={press} row={row} verbs={verbs} />
     </div>
   );
 }
@@ -437,15 +439,6 @@ function useWordsDraft(row: BoardRow, open: boolean) {
   };
 }
 
-/** Who has it, in the panel's words: a pool Mate by name, a person and their Mate. */
-function holderWords(row: BoardRow, face: Parameters<typeof holderName>[1]): string | null {
-  const { holder } = row;
-  if (holder === null) return null;
-  if (holder.kind === "pool") return holderName(row, face);
-  const whose = holder.name === "you" ? "Your" : `${holder.name}’s`;
-  return holder.mate === null ? holder.name : `${whose} ${holder.mate}`;
-}
-
 /** A labelled part of the panel: its label 8 px over what it holds. */
 function Part({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
@@ -459,8 +452,8 @@ function Part({ title, children }: { readonly title: string; readonly children: 
 }
 
 /**
- * Where it came from: who put it, from whose chat (back to it where the reader can open that
- * Mate), else its source, linked out; and how long ago.
+ * Who put it, beside who has it: their face (or its source's mark), who and from whose chat (back
+ * to it where the reader can open that Mate), else its source, linked out; and how long ago.
  */
 function Origin({ row, board }: { readonly row: BoardRow; readonly board: BoardView }) {
   const { origin } = row;
@@ -468,41 +461,42 @@ function Origin({ row, board }: { readonly row: BoardRow; readonly board: BoardV
   const { conversation } = origin;
   const open = board.onOpenConversation;
   return (
-    <Fact label={origin.putBy === null ? "Came from" : "Put on board"}>
-      {origin.putBy === null ? (
-        origin.url === null ? (
-          origin.words
+    <span className="flex min-w-0 items-center gap-1.5">
+      <PutByMark putBy={{ kind: "origin", origin }} />
+      <Text render={<span />} truncate variant="remark">
+        {origin.putBy === null ? (
+          origin.url === null ? (
+            origin.words
+          ) : (
+            <InlineButton render={<a href={origin.url} rel="noreferrer" target="_blank" />}>
+              {origin.words}
+              <ArrowUpRightIcon aria-hidden="true" />
+            </InlineButton>
+          )
         ) : (
-          <InlineButton render={<a href={origin.url} rel="noreferrer" target="_blank" />}>
-            {origin.words}
-            <ArrowUpRightIcon aria-hidden="true" />
-          </InlineButton>
-        )
-      ) : (
-        <>
-          {origin.putBy === "you" ? "You" : origin.putBy}
-          {origin.chat === null ? null : (
-            <>
-              {", in "}
-              {conversation !== null && open !== undefined ? (
-                <InlineButton
-                  onClick={() => {
-                    open(conversation);
-                  }}
-                >
-                  {origin.chat}’s chat
-                </InlineButton>
-              ) : (
-                `${origin.chat}’s chat`
-              )}
-            </>
-          )}
-        </>
-      )}
-      {put === undefined ? null : (
-        <span className="text-muted-foreground tabular-nums">{` · ${put}`}</span>
-      )}
-    </Fact>
+          <>
+            {`Put by ${origin.putBy}`}
+            {origin.chat === null ? null : (
+              <>
+                {", in "}
+                {conversation !== null && open !== undefined ? (
+                  <InlineButton
+                    onClick={() => {
+                      open(conversation);
+                    }}
+                  >
+                    {origin.chat}’s chat
+                  </InlineButton>
+                ) : (
+                  `${origin.chat}’s chat`
+                )}
+              </>
+            )}
+          </>
+        )}
+        {put === undefined ? null : <span className="tabular-nums">{` · ${put}`}</span>}
+      </Text>
+    </span>
   );
 }
 
@@ -644,108 +638,122 @@ function Question({
 }
 
 /**
- * The panel's foot: Stop on its own at the start (asked first, in place: Keep or Stop), the rest at
- * the end — Put back, Mark done, its conversation — and the reader's next act last, in the primary
- * ink, where the foot holds it (Take, Review, Mark done, Drop the need, a stranded Take's conversation); where
- * the body holds it (an answer), every press here is secondary. A refusal is said over them in HQ's
- * words; a write under way, in its own.
+ * Its presses, at its head under where it stands: the reader's next act in the primary ink where
+ * the head holds it (Take, Review, Mark done, Drop the need, a stranded Take's conversation; an
+ * answer is the question's own), Edit or Tell beside it, and ··· with the rest the rules let them
+ * — Put back, Mark done, Stop, which asks first, in place: Keep or Stop. A refusal is said under
+ * them in HQ's words; a write under way, in its own.
  */
-function Actions({
+function Presses({
   row,
   board,
   verbs,
   press,
   can,
+  primary,
+  quiet,
+  edit,
+  tell,
 }: {
   readonly row: BoardRow;
   readonly board: BoardView;
   readonly verbs: BoardVerbs | undefined;
   readonly press: RowPress;
   readonly can: ReturnType<typeof taskVerbs>;
+  readonly primary: TaskVerb | null;
+  /** Put back, Mark done or Stop is the reader's: ··· holds them. */
+  readonly quiet: boolean;
+  readonly edit: ReactNode;
+  readonly tell: ReactNode;
 }) {
-  // The answer is the question's own: its field, or its way to the conversation.
-  const primary = can.primary === "answer" ? null : can.primary;
-  const asking = press.kind === "asking";
-  const nothing = primary === null && !can.release && !can.done && !can.stop;
-  if (nothing && press.kind === "idle") return null;
-  return (
-    <div className="shrink-0">
-      <Separator />
-      <div className="grid gap-2 px-5 py-3">
-        {press.kind === "refused" ? (
-          <Text render={<p />} role="alert" variant="error">
-            {press.words}
-          </Text>
-        ) : press.kind === "working" ? (
-          <Text render={<p />} variant="note">
-            {press.words ?? "…"}
-          </Text>
-        ) : null}
-        {asking && verbs !== undefined ? (
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            <Text className="me-auto min-w-0" render={<p />} variant="description">
-              {stopQuestion(row, holderName(row, faceOfRow(row, board)))}
-            </Text>
-            <Button onClick={verbs.onKeep} size="sm" variant="ghost">
-              Keep
-            </Button>
-            <Button
-              onClick={() => {
-                verbs.onStop(row.id);
-              }}
-              size="sm"
-              variant="destructive"
-            >
-              Stop
-            </Button>
-          </div>
-        ) : (
-          // The kit's foot: the quiet press on its edge, then what else the rules allow, the one
-          // press last.
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            {verbs !== undefined && can.stop ? (
-              <Button
-                className="me-auto"
-                onClick={() => {
-                  verbs.onAsk(row.id);
-                }}
-                size="sm"
-                variant="ghost"
-              >
-                Stop…
-              </Button>
-            ) : null}
-            {verbs !== undefined && can.release ? (
-              <Button
-                aria-label={TAKEN_TASK_PRESSES.releaseName}
-                onClick={() => {
-                  verbs.onRelease(row.id);
-                }}
-                size="sm"
-                variant="secondary"
-              >
-                {TAKEN_TASK_PRESSES.release}
-              </Button>
-            ) : null}
-            {verbs !== undefined && can.done ? (
-              <Button
-                onClick={() => {
-                  verbs.onDone(row.id);
-                }}
-                size="sm"
-                variant="secondary"
-              >
-                {TAKEN_TASK_PRESSES.done}
-              </Button>
-            ) : null}
-            {verbs === undefined || primary === null ? null : (
-              <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
-            )}
-          </div>
-        )}
+  if (press.kind === "asking" && verbs !== undefined)
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <Text className="me-auto min-w-0" render={<p />} variant="description">
+          {stopQuestion(row, holderName(row, faceOfRow(row, board)))}
+        </Text>
+        <Button onClick={verbs.onKeep} size="sm" variant="ghost">
+          Keep
+        </Button>
+        <Button
+          onClick={() => {
+            verbs.onStop(row.id);
+          }}
+          size="sm"
+          variant="destructive"
+        >
+          Stop
+        </Button>
       </div>
+    );
+  if (verbs === undefined || (primary === null && edit === null && tell === null && !quiet))
+    return press.kind === "idle" ? null : <PressWords press={press} />;
+  return (
+    <div className="grid min-w-0 gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        {primary === null ? null : (
+          <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
+        )}
+        {edit}
+        {tell}
+        {quiet ? (
+          <Menu>
+            <MenuTrigger render={<Button aria-label="More" size="icon-sm" variant="ghost" />}>
+              <EllipsisIcon aria-hidden="true" />
+            </MenuTrigger>
+            <MenuPopup align="start">
+              {can.release ? (
+                <MenuItem
+                  aria-label={TAKEN_TASK_PRESSES.releaseName}
+                  onClick={() => {
+                    verbs.onRelease(row.id);
+                  }}
+                >
+                  {TAKEN_TASK_PRESSES.release}
+                </MenuItem>
+              ) : null}
+              {can.done ? (
+                <MenuItem
+                  onClick={() => {
+                    verbs.onDone(row.id);
+                  }}
+                >
+                  {TAKEN_TASK_PRESSES.done}
+                </MenuItem>
+              ) : null}
+              {can.stop ? (
+                <MenuItem
+                  onClick={() => {
+                    verbs.onAsk(row.id);
+                  }}
+                >
+                  Stop…
+                </MenuItem>
+              ) : null}
+            </MenuPopup>
+          </Menu>
+        ) : null}
+      </div>
+      <PressWords press={press} />
     </div>
   );
+}
+
+/** Where the reader's write stands: refused in HQ's words, or under way in its own. */
+function PressWords({ press }: { readonly press: RowPress }) {
+  if (press.kind === "refused")
+    return (
+      <Text render={<p />} role="alert" variant="error">
+        {press.words}
+      </Text>
+    );
+  if (press.kind === "working")
+    return (
+      <Text render={<p />} variant="note">
+        {press.words ?? "…"}
+      </Text>
+    );
+  return null;
 }
 
 /** What Stop asks: who stops, and what of it is lost. */

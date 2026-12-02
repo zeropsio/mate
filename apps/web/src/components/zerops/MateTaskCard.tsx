@@ -188,6 +188,7 @@ export function TaskHeadingEnd({
   origin,
   onOpenChange,
   quiet = false,
+  parts,
 }: {
   readonly task: MateTaskSource;
   readonly session: TaskSession;
@@ -200,6 +201,14 @@ export function TaskHeadingEnd({
    * card offers it, with the body out of sight.
    */
   readonly quiet?: boolean;
+  /**
+   * Lays its presses out where a card wants them, in place of the end: its one press (or, while
+   * Stop is asked, the question with Keep and Stop) and ··· apart. Where the task stands is then
+   * the card's own to draw.
+   */
+  readonly parts?:
+    | ((parts: { readonly press: ReactNode; readonly menu: ReactNode }) => ReactNode)
+    | undefined;
 }) {
   const { status } = session;
   // Answered without a change, a taken task waits for its taker's Mark done: it says so.
@@ -219,8 +228,8 @@ export function TaskHeadingEnd({
   const press = taskChapterPress(session, onOpenChange !== undefined, onDone !== undefined);
   const link = mateTaskSourceLink(task);
   const { pullRequest } = session;
-  if (asking && onStop !== undefined)
-    return (
+  const stopAsk =
+    asking && onStop !== undefined ? (
       <span
         className="ms-auto flex min-w-0 items-center gap-1 text-prose"
         data-zerops-surface="mate-task-stop-ask"
@@ -242,7 +251,12 @@ export function TaskHeadingEnd({
           Stop
         </Button>
       </span>
+    ) : null;
+  const chapterPress =
+    quiet && press?.kind !== "done" ? null : (
+      <ChapterPress onDone={onDone} onOpenChange={onOpenChange} press={press} />
     );
+  if (stopAsk !== null && parts === undefined) return stopAsk;
   // Where the task stands, in its state's colour: what tells one chapter from the next.
   const standing = (
     <span
@@ -308,14 +322,14 @@ export function TaskHeadingEnd({
       </Menu>
     </span>
   );
+  if (parts !== undefined)
+    return parts({ press: stopAsk ?? chapterPress, menu: stopAsk === null ? menu : null });
   // Its Mark done stands on the task's own card too, right after the word it answers: no box
   // under the answer carries it.
   return (
     <span className="ms-auto flex shrink-0 items-center gap-1.5 text-prose">
       {standing}
-      {quiet && press?.kind !== "done" ? null : (
-        <ChapterPress onDone={onDone} onOpenChange={onOpenChange} press={press} />
-      )}
+      {chapterPress}
       {menu}
     </span>
   );
@@ -567,17 +581,24 @@ function useTaskHead({ task, taskId, environmentId, conversationId, onOpenChange
 }
 
 /**
- * The end of the card of the board ask that proposed a task in this conversation, once the task
- * was taken here (`BoardAskCardView`'s `head`): the card is the task's one element here, and says
- * where it stands, its press and ··· where its told words stood (`TaskHeadingEnd`).
+ * The presses of the card of the board ask that proposed a task in this conversation, once the
+ * task was taken here (`BoardAskCardView`'s `press` and `menu`): the card is the task's one element
+ * here; its line says where the task stands, and `children` lays out its press and ···
+ * (`TaskHeadingEnd`'s `parts`).
  */
-export function TaskAskHead(props: TaskHeadOf) {
+export function TaskAskHead({
+  children,
+  ...props
+}: TaskHeadOf & {
+  readonly children: (parts: { readonly press: ReactNode; readonly menu: ReactNode }) => ReactNode;
+}) {
   const head = useTaskHead(props);
   return (
     <TaskHeadingEnd
       acts={head.acts}
       onOpenChange={head.onOpenChange}
       origin={head.origin}
+      parts={children}
       quiet
       session={head.session}
       task={props.task}

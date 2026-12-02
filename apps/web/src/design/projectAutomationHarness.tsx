@@ -59,6 +59,8 @@ import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { TaskBesideView } from "~/components/zerops/projectAutomation/TaskBeside";
 import { boardRows } from "~/components/zerops/projectAutomation/TaskPanel";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
+import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
+import { taskLife } from "~/components/zerops/board/taskLife.logic";
 import { boardAskState } from "~/components/zerops/board/boardAsk.logic";
 import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
@@ -2124,15 +2126,31 @@ function BesideAt({ task, open }: { readonly task: string; readonly open: string
             appName="Plant shop"
             brief={GIFT_WRAP.brief ?? ""}
             editable={false}
-            mateName="Lark"
+            life={taskLife({ proposal: null, row, holder: null, mood: null })}
+            mark={
+              <TaskLeadMark
+                board="mark"
+                face={undefined}
+                holderWords={null}
+                row={row}
+                size={20}
+                state="idle"
+              />
+            }
             onBrief={nothing}
             onNotNow={nothing}
             onOpenTask={() => {
               setShown(task);
             }}
             onPut={nothing}
-            onTake={nothing}
             onTitle={nothing}
+            press={
+              <Button onClick={nothing} size="sm" variant="secondary">
+                Take
+              </Button>
+            }
+            putBy={{ kind: "origin", origin: row.origin }}
+            question={null}
             ready
             requestId="beside"
             state={boardAskState({
@@ -2141,9 +2159,7 @@ function BesideAt({ task, open }: { readonly task: string; readonly open: string
               refusal: null,
               by: "you",
               at: "10:42",
-              task: row,
             })}
-            task={{ row, face: undefined, question: null }}
             title={row.title}
           />
         </div>

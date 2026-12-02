@@ -194,6 +194,24 @@ export function useZeropsMateOwners(): (candidate: ZeropsCandidate) => ZeropsMat
 }
 
 /**
+ * A person's face, as the menu draws them where they own a Mate (`ownerMark`): what every surface
+ * calls them, and the platform's picture of them where HQ names them as some Mate's owner; `null`
+ * while the member list does not name them.
+ */
+export function usePersonFace(
+  userId: string | null,
+): { readonly name: string; readonly picture: string | null } | null {
+  const people = useAtomValue(hqPeopleAtom);
+  const picture = useAtomValue(mateOwnersAtom, (owners) =>
+    userId === null
+      ? null
+      : (Object.values(owners).find((owner) => owner?.userId === userId)?.avatarUrl ?? null),
+  );
+  const person = userId === null ? undefined : people?.[userId];
+  return person === undefined ? null : { name: person.called, picture };
+}
+
+/**
  * Whether a project's Mate waits on the viewer, by its id, as HQ says it (`waitsOnViewer`): they
  * signed its agent in. Only what one's own Mate waits on waits on them — its question, its
  * change's review; a colleague's waits on its owner. Nobody's, before HQ says.

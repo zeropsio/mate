@@ -4,9 +4,11 @@
  * person's own write to HQ (`useBoardTaskWrites`), after which the engine hears the task's id — and
  * Not now. Once put, the card follows the task the engine recorded it became (its answer's
  * `taskId`, or this tab's put before the engine said so) on the Board as HQ answers it, re-read on
- * the application's Board revision: its state on the done line, who has it, its change, and a pool
- * Mate's question with the answer field for its putter (`answerTaskPermission`). Taken into this
- * conversation's Mate, the card heads the task here (`head`).
+ * the application's Board revision: its life (`taskLife`), the face of the Mate that has it, a
+ * Mate's question with the answer field for its putter (`answerTaskPermission`), and the reader's
+ * one press — Take into this conversation's Mate, Review its change. Taken into this
+ * conversation's Mate, the card heads the task here: its press and ··· are the head's
+ * (`TaskAskHead`).
  */
 import {
   isAtomCommandInterrupted,
@@ -17,6 +19,7 @@ import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
+import { ArrowUpRightIcon } from "lucide-react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
 import { hqPlacementsAtom } from "~/state/zerops";
@@ -39,8 +42,12 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { useReleaseStanding } from "~/zerops/useReleaseStanding";
 import { useOpenTaskChanges } from "~/zerops/useTaskChangeStanding";
-import { boardOf } from "../projectAutomation/taskBoard.logic";
+import { boardOf, type BoardRow } from "../projectAutomation/taskBoard.logic";
+import { TaskAskHead, type TaskHeadOf } from "../MateTaskCard";
+import { Button } from "../../ui/button";
 import { BoardAskCardView } from "./BoardAskCard";
+import { TaskLeadMark, useTaskLife } from "./TaskLine";
+import type { TaskProposal } from "./taskLife.logic";
 import type { AskDensity } from "../../ask/AskCard";
 import { showAskInConversation } from "../../ask/askReveal";
 import { ComposerAskFace } from "../../chat/ComposerAsk";
@@ -74,8 +81,8 @@ export function BoardAskCardContainer({
   readonly requestId: string;
   readonly environmentId: EnvironmentId | null;
   readonly threadRef: ScopedThreadRef | null;
-  /** The task it put was taken into this conversation's Mate: its head's end (`TaskAskHead`). */
-  readonly head?: ReactNode;
+  /** The task it put was taken into this conversation's Mate: its head here (`TaskAskHead`). */
+  readonly head?: TaskHeadOf | undefined;
   /** `compact`: above the composer while it waits (`BoardAskWatch`), nothing once answered. */
   readonly density?: AskDensity;
 }) {
@@ -153,7 +160,7 @@ function BoardAsk({
   readonly ask: BoardAskPayload;
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
-  readonly head: ReactNode | undefined;
+  readonly head: TaskHeadOf | undefined;
   readonly dock: DockProps | null;
 }) {
   const { requestId } = ask;
@@ -215,8 +222,14 @@ function BoardAsk({
     put,
     refusal,
     ...answered,
-    task: task?.row ?? null,
   });
+  // The Mate that proposed it, while it is a proposal: who put it on its line.
+  const faces = useMateFaces();
+  const proposer = mateProjectId === undefined ? undefined : faces.get(mateProjectId);
+  const proposal = proposalOf(ask.state, state);
+  const row = proposal === null ? (task?.row ?? null) : null;
+  const holderFace = row?.holder == null ? undefined : faces.get(row.holder.projectId);
+  const { life, state: faceState, holder, holderWords } = useTaskLife(row, holderFace, proposal);
   // The editor holds no length cap of its own: a brief past what HQ keeps waits to be cut.
   const ready =
     writes !== null &&
@@ -224,7 +237,7 @@ function BoardAsk({
     title.trim() !== "" &&
     brief.trim() !== "" &&
     briefOverBy(brief) === 0;
-  return (
+  const view = (presses: { readonly press: ReactNode; readonly menu: ReactNode } | null) => (
     <BoardAskCardView
       appName={app?.name ?? null}
       brief={brief}
@@ -233,28 +246,111 @@ function BoardAsk({
         putTaskId === null &&
         (state.kind === "waiting" || state.kind === "failed" || state.kind === "working")
       }
-      head={head}
-      mateName={mateName}
+      life={life}
+      mark={
+        <TaskLeadMark
+          board="mark"
+          face={holderFace}
+          holderWords={holderWords}
+          row={row}
+          size={20}
+          state={faceState}
+        />
+      }
+      menu={presses?.menu}
+      onBoard={opens}
       onBrief={setBrief}
       onNotNow={() => void tell({ outcome: "declined" })}
       onOpenTask={opens === null ? undefined : openBeside(threadRef, opens)}
       onPut={() => void putOnBoard()}
-      onTake={
-        takeable
-          ? () => {
+      onTitle={setTitle}
+      press={
+        presses !== null ? (
+          presses.press
+        ) : takeable ? (
+          <Button
+            disabled={taking}
+            onClick={() => {
               setTaking(true);
               void take(taskId, mateProjectId).finally(() => setTaking(false));
-            }
-          : undefined
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            Take
+          </Button>
+        ) : row === null ? null : (
+          <ReviewPress onOpenChange={task?.onOpenChange} row={row} />
+        )
       }
-      onTitle={setTitle}
+      putBy={
+        row !== null
+          ? { kind: "origin", origin: row.origin }
+          : { kind: "mate", face: proposer ?? { name: mateName, tint: "slate", shape: undefined } }
+      }
+      question={
+        row === null || task === null || task.question === null
+          ? null
+          : { asker: holder ?? "Its Mate", question: task.question, answer: task.answer }
+      }
       ready={ready}
       requestId={requestId}
       state={state}
-      task={task}
-      taking={taking}
       title={title.trim() === "" ? ask.title : title}
     />
+  );
+  // Taken here, the card heads the task: its press and ··· are the head's.
+  if (head !== undefined && proposal === null)
+    return <TaskAskHead {...head}>{(presses) => view(presses)}</TaskAskHead>;
+  return view(null);
+}
+
+/**
+ * Where a board ask stands before the Board holds its task (`TaskProposal`); `null` once it was
+ * put. The engine's record first, then this card's put as it stands.
+ */
+function proposalOf(
+  recorded: BoardAskPayload["state"],
+  state: ReturnType<typeof boardAskState>,
+): TaskProposal | null {
+  switch (recorded) {
+    case "put":
+      return null;
+    case "declined":
+      return "declined";
+    case "closed":
+      return "closed";
+    case "open":
+      return state.kind === "failed" ? "refused" : state.kind === "working" ? "putting" : "asking";
+  }
+}
+
+/** Review, where the task's change waits to be looked at: in Mate, or its pull request on GitHub. */
+function ReviewPress({
+  row,
+  onOpenChange,
+}: {
+  readonly row: BoardRow;
+  readonly onOpenChange: ((href: string) => void) | undefined;
+}) {
+  const { change } = row;
+  if (row.status !== "review" || change === null) return null;
+  if (change.external)
+    return (
+      <Button
+        render={<a href={change.href} rel="noreferrer" target="_blank" />}
+        size="sm"
+        variant="secondary"
+      >
+        Review
+        <ArrowUpRightIcon aria-hidden="true" />
+      </Button>
+    );
+  if (onOpenChange === undefined) return null;
+  return (
+    <Button onClick={() => onOpenChange(change.href)} size="sm" variant="secondary">
+      Review
+    </Button>
   );
 }
 
@@ -293,7 +389,7 @@ function BoardPlan({
   // The tasks this card put, until the engine took them: a Try again tells the engine, never puts again.
   const [putTaskIds, setPutTaskIds] = useState<ReadonlyArray<string> | null>(null);
   const taskIds = ask.taskIds ?? putTaskIds;
-  const followed = useFollowedTasks(appId, taskIds, mateProjectId, threadRef);
+  const followed = useFollowedTasks(appId, taskIds, threadRef);
 
   const tell = async (
     said: { outcome: "put"; taskIds: ReadonlyArray<string> } | { outcome: "declined" },
@@ -369,16 +465,14 @@ function BoardPlan({
 }
 
 /**
- * The tasks a plan's card put, as the Board reads them, each in its row's words (who has it, its
- * change, what it waits for), by id; a task the Board has not answered is not in it.
+ * The tasks a plan's card put, as the Board reads them, each its row (`BoardTaskRowView`'s props),
+ * by id; a task the Board has not answered is not in it.
  */
 const NO_IDS: ReadonlyArray<string> = [];
 
 function useFollowedTasks(
   appId: string | null,
   taskIds: ReadonlyArray<string> | null,
-  /** The conversation's own Mate: a task taken into it has its chapter here. */
-  mateProjectId: string | undefined,
   /** The conversation the plan's card stands in: each task's title opens it beside it. */
   threadRef: ScopedThreadRef,
 ) {
@@ -390,7 +484,6 @@ function useFollowedTasks(
   const personName = useHqPersonNames(session?.activeOrganization?.id);
   const faces = useMateFaces();
   const nowMs = useNowMs(setting.state === "known");
-  const navigate = useNavigate();
   const offers = useBoardOffers(appId);
   const writes = useBoardTaskWrites(appId);
   const asked = useAppTaskStops(appId, taskIds ?? NO_IDS);
@@ -421,16 +514,13 @@ function useFollowedTasks(
     });
     for (const row of Object.values(lanes).flat()) {
       if (!wanted.has(row.id)) continue;
-      // A pool Mate's question on it, with the field its putter answers it in (the one rule).
-      const record = setting.held.find((each) => each.id === row.id);
+      // A Mate's question on it, with the field its putter answers it in (the one rule).
       const opens = taskBeside(appId, row.id);
       followed.set(row.id, {
         row,
         onOpen: opens === null ? undefined : openBeside(threadRef, opens),
-        here: row.holder?.kind === "person" && row.holder.projectId === mateProjectId,
         face: row.holder === null ? undefined : faces.get(row.holder.projectId),
-        question:
-          row.lane === "waiting" && row.broken.length === 0 ? (record?.detail ?? null) : null,
+        question: row.question,
         answer:
           offers?.tasks?.[row.id]?.answer === true && writes !== null
             ? {
@@ -438,9 +528,6 @@ function useFollowedTasks(
                 onSend: (text: string) => writes.answer(row.id, text),
               }
             : undefined,
-        onOpenChange: (href: string) => {
-          void navigate({ href });
-        },
       });
     }
     return followed;
@@ -448,7 +535,6 @@ function useFollowedTasks(
     appId,
     asked.stops,
     faces,
-    navigate,
     nowMs,
     offers,
     personName,
@@ -459,15 +545,14 @@ function useFollowedTasks(
     setting,
     taskIds,
     writes,
-    mateProjectId,
     threadRef,
   ]);
 }
 
 /**
- * The task a card put, as the Board reads it, in its row's words: who has it, its change, and the
- * question a pool Mate asks its putter with the field to answer it, offered by the one rule. `null`
- * while none is named, or the Board has not answered it.
+ * The task a card put, as the Board reads it (its row), the question its Mate asks its putter with
+ * the field to answer it, offered by the one rule, and the way to its change. `null` while none is
+ * named, or the Board has not answered it.
  */
 function useFollowedTask(appId: string | null, taskId: string | null) {
   const board = useAppTaskSource("hqAppTasks", taskId === null ? null : appId);
@@ -508,8 +593,7 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   const answerState = boardAnswerState(asked.stops[taskId]);
   return {
     row: shown,
-    face: shown.holder === null ? undefined : faces.get(shown.holder.projectId),
-    question: shown.lane === "waiting" ? record.detail : null,
+    question: shown.question,
     answer:
       offers?.tasks?.[taskId]?.answer === true && writes !== null
         ? { state: answerState, onSend: (text: string) => writes.answer(taskId, text) }

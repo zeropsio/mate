@@ -140,7 +140,7 @@ export function taskBeside(appId: string | null, taskId: string | null): OpenedT
 /** The pressed Put on board's words while HQ takes it. */
 export const PUTTING_ON_BOARD = "Putting on board…";
 
-/** The card's done line once it is on the Board. */
+/** A plan card's done line once its tasks are on the Board. */
 export const ON_THE_BOARD = "On the board";
 
 /**
@@ -155,20 +155,11 @@ export function boardAskState(input: {
   /** Who answered and when, in the reader's words; `null` where unknown. */
   readonly by: string | null;
   readonly at: string | null;
-  /** The task it put, as the Board reads it; `null` while not read, or not known. */
-  readonly task?: BoardRow | null;
 }): AskState {
   switch (input.state) {
-    case "put": {
-      // Where the task stands is the Board's to say, and once taken here the card's end says it
-      // (`TaskAskHead`): these words only say it went there. Stopped or failed, it is off the
-      // Board's way, quietly.
-      const task = input.task ?? null;
-      const words = answeredWords(ON_THE_BOARD, input.by, input.at);
-      return task !== null && (task.status === "failed" || task.status === "stopped")
-        ? { kind: "replaced", words }
-        : { kind: "done", words, told: null };
-    }
+    case "put":
+      // Where the task stands is its line's to say (`taskLife`): these words only say it went there.
+      return { kind: "done", words: answeredWords(ON_THE_BOARD, input.by, input.at), told: null };
     case "declined":
       return { kind: "notNow", words: notNowWords(input.by, input.at) };
     case "closed":
@@ -239,7 +230,7 @@ export function boardPlanState(input: {
       ? { kind: "replaced", words }
       : { kind: "done", words, told: null };
   }
-  const single = boardAskState({ ...input, task: null });
+  const single = boardAskState(input);
   return single.kind === "working"
     ? { ...single, words: "Putting the plan on the Board…" }
     : single;

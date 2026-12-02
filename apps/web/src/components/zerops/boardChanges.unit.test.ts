@@ -16,7 +16,7 @@ import {
   boardOf,
   boardStagesOf,
   changeLine,
-  rowLine,
+  taskStageWords,
   type BoardItem,
 } from "./projectAutomation/taskBoard.logic";
 import { boardPreviewChanges, boardStageEvidence } from "../../design/project-board.fixtures";
@@ -50,7 +50,12 @@ function stageLines(environments: typeof boardStageEvidence.environments | undef
   const lines = new Map(
     items.map((item) =>
       item.kind === "task"
-        ? [stageTask.change.number, rowLine(item.row, { kind: "idle" }, null, stages)]
+        ? [
+            stageTask.change.number,
+            [taskStageWords(item.row, stages)].flatMap((said) =>
+              said === null ? [] : [{ text: said.words }],
+            ),
+          ]
         : [item.change.pull.number, changeLine(item.change, item.stage)],
     ),
   );

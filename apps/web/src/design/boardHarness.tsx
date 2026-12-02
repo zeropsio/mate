@@ -31,6 +31,13 @@ import { BarFrame } from "./taskColumnHarness";
 import { strandedTakeNotice } from "~/components/chat/conversationNotices";
 import { MateTaskBarView, TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
+import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
+import {
+  taskHolderWords,
+  taskLife,
+  type TaskProposal,
+} from "~/components/zerops/board/taskLife.logic";
+import { Button } from "~/components/ui/button";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
 import type { BoardAnswerState } from "~/components/zerops/board/BoardTaskRow";
 import {
@@ -92,10 +99,19 @@ const task = (patch: Partial<HqAppTask>): HqAppTask => ({
 });
 
 /** The task's row as the card reads it from the Board, in Mara's words. */
-function rowOf(record: HqAppTask, waiting = false): BoardRow {
+function rowOf(record: HqAppTask, waiting = false, released?: "unreleased" | "live"): BoardRow {
   const lanes = boardOf([record], NOW, {
+    ...(released === undefined
+      ? {}
+      : { released: () => (released === "live" ? ("live" as const) : ("waiting" as const)) }),
     openChanges: [
       { repo: "shop", number: 47, standing: { draft: { kind: "ready" }, change: null } },
+      {
+        repo: "shop",
+        number: 46,
+        standing: { draft: { kind: "ready" }, change: null },
+        acceptedVersion: { number: 2, head: "4be1c0d", title: TITLE, acceptedAt: ago(20) },
+      },
     ],
     live: waiting
       ? new Map([[record.id, { id: record.id, title: TITLE, url: null, waiting: true as const }]])
@@ -104,8 +120,7 @@ function rowOf(record: HqAppTask, waiting = false): BoardRow {
     personName: (userId) => PEOPLE[userId],
     mateName: (projectId) => FACES[projectId]?.name,
   }).lanes;
-  const row =
-    lanes.queued[0] ?? lanes.progress[0] ?? lanes.waiting[0] ?? lanes.review[0] ?? lanes.done[0];
+  const row = Object.values(lanes).flat()[0];
   if (row === undefined) throw new Error("no row");
   return row;
 }
@@ -165,6 +180,39 @@ const TAKEN_HERE = task({
   takenAt: ago(4),
   startedAt: ago(4),
 });
+/** Lark's crew builds it: 9 of 17 pieces added, or stopped on a question for Mara. */
+const CREW_AT_WORK = task({
+  ...TAKEN_HERE,
+  progress: { state: "working", done: 9, total: 17, at: ago(1) },
+});
+const CREW_ASKS = task({
+  ...TAKEN_HERE,
+  progress: { state: "waiting", done: 9, total: 17, at: ago(1) },
+});
+/** Wren's Draft, then accepted: ready to merge. */
+const POOL_DRAFT = task({
+  state: "review",
+  mate: WREN,
+  taker: POOL,
+  startedAt: ago(60),
+  change: { repo: "shop", number: 47 },
+});
+const POOL_READY = task({ ...POOL_DRAFT, change: { repo: "shop", number: 46 } });
+/** Merged and live in production, as the release standing says it. */
+const LIVE = task({ ...MERGED, state: "merged", endedAt: ago(200) });
+/** Put from a GitHub issue: no person behind it. */
+const FROM_ISSUE = task({
+  source: {
+    kind: "github-issue",
+    repo: "fernhill/plant-shop",
+    number: 44,
+    url: "https://github.com/fernhill/plant-shop/issues/44",
+    author: "nova-dev",
+    title: TITLE,
+  },
+  label: "fernhill/plant-shop#44",
+  position: 2,
+});
 const HERE_SESSION: TaskSession = {
   status: "taken",
   taskId: "50",
@@ -190,34 +238,42 @@ const OPEN = {
   by: null,
   at: null,
 };
-const putState = (record: HqAppTask, waiting = false): AskState =>
-  boardAskState({ ...OPEN, state: "put", task: rowOf(record, waiting) });
+/** On the Board: its card's asking is told; where the task stands is its line's. */
+const PUT: AskState = boardAskState({ ...OPEN, state: "put" });
 
 interface CardState {
   readonly id: string;
   readonly title: string;
   readonly state: AskState;
+  /** Before the Board holds it: its proposal as it stands. */
+  readonly proposal?: TaskProposal;
   readonly editable?: boolean;
   readonly record?: HqAppTask;
   readonly waiting?: boolean;
+  /** Where its change stands in production, for a merged task. */
+  readonly released?: "unreleased" | "live";
+  /** How the reader's menu draws the Mate that has it; absent: the menu does not list it. */
+  readonly face?: "working" | "needs" | "idle";
   readonly answer?: BoardAnswerState;
   /** The Board offers Take into this conversation's Mate: the card's one press. */
   readonly takeable?: boolean;
-  /** Taken into this conversation's Mate: the card heads the task here, its end saying so. */
-  readonly head?: ReactNode;
+  /** Taken into this conversation's Mate: the card heads the task here, its presses the head's. */
+  readonly head?: TaskSession;
 }
 
 const CARDS: ReadonlyArray<CardState> = [
   {
     id: "waiting",
-    title: "Proposed: title and brief to read and change",
+    title: "Proposed: its brief's first lines, Put on board and Edit",
     state: boardAskState(OPEN),
+    proposal: "asking",
     editable: true,
   },
   {
     id: "putting",
     title: "Put on board pressed",
     state: boardAskState({ ...OPEN, put: { kind: "working", verb: "task-put" } }),
+    proposal: "putting",
     editable: true,
   },
   {
@@ -227,117 +283,231 @@ const CARDS: ReadonlyArray<CardState> = [
       ...OPEN,
       put: { kind: "failed", words: "That task is no longer on the Board." },
     }),
+    proposal: "refused",
     editable: true,
   },
   {
     id: "queued",
-    title: "On the board, queued: Take it into this Mate",
-    state: putState(QUEUED),
+    title: "On the Board, next in line: Take it into this Mate",
+    state: PUT,
     record: QUEUED,
     takeable: true,
   },
   {
+    id: "issue",
+    title: "From a GitHub issue, 2nd in line: the issue's mark where a person's face stands",
+    state: PUT,
+    record: FROM_ISSUE,
+  },
+  {
     id: "pool",
-    title: "In progress: the pool's Wren took it",
-    state: putState(AT_WORK),
+    title: "An automated Mate at work: Wren took it",
+    state: PUT,
     record: AT_WORK,
+    face: "working",
   },
   {
     id: "asks",
-    title: "Wren asks its putter: the answer field",
-    state: putState(ASKING, true),
+    title: "Wren asks you: the answer field",
+    state: PUT,
     record: ASKING,
     waiting: true,
+    face: "needs",
     answer: { kind: "idle" },
   },
   {
     id: "answered",
     title: "Answer sent",
-    state: putState(ASKING, true),
+    state: PUT,
     record: ASKING,
     waiting: true,
+    face: "needs",
     answer: { kind: "sent" },
   },
   {
     id: "answer-refused",
     title: "Answer refused",
-    state: putState(ASKING, true),
+    state: PUT,
     record: ASKING,
     waiting: true,
+    face: "needs",
     answer: { kind: "refused", words: "That task moved meanwhile. Look at the Board again." },
   },
-  { id: "taken", title: "Taken by Rhea for her Moss", state: putState(TAKEN), record: TAKEN },
+  {
+    id: "taken",
+    title: "A colleague's Mate has it: Rhea's Moss, at rest",
+    state: PUT,
+    record: TAKEN,
+    face: "idle",
+  },
+  {
+    id: "taken-unlisted",
+    title: "A colleague's Mate your menu does not list: a neutral face",
+    state: PUT,
+    record: TAKEN,
+  },
   {
     id: "taken-here",
-    title: "Taken here, into Lark: the card is the task's head, where it stands at its end",
-    state: putState(TAKEN_HERE),
+    title: "Taken here, Lark at work: the head's ··· beside the title",
+    state: PUT,
     record: TAKEN_HERE,
-    head: (
-      <TaskHeadingEnd acts={HERE_ACTS} origin={HERE} quiet session={HERE_SESSION} task={SOURCE} />
-    ),
+    face: "working",
+    head: HERE_SESSION,
   },
   {
     id: "taken-here-answered",
     title: "Taken here, Lark answered it without a change: Mark done at the card's end",
-    state: putState(TAKEN_HERE),
+    state: PUT,
     record: TAKEN_HERE,
-    head: (
-      <TaskHeadingEnd
-        acts={HERE_ACTS}
-        origin={HERE}
-        quiet
-        session={{ ...HERE_SESSION, answered: true }}
-        task={SOURCE}
-      />
-    ),
+    face: "idle",
+    head: { ...HERE_SESSION, answered: true },
+  },
+  {
+    id: "crew",
+    title: "Lark's crew at work: 9 of 17 pieces added",
+    state: PUT,
+    record: CREW_AT_WORK,
+    face: "working",
+    head: HERE_SESSION,
+  },
+  {
+    id: "crew-asks",
+    title: "Lark's crew waits on you",
+    state: PUT,
+    record: CREW_ASKS,
+    face: "needs",
+    head: HERE_SESSION,
   },
   {
     id: "review",
-    title: "Draft: Moss linked its work",
-    state: putState(REVIEW),
+    title: "A Draft to look at: Moss linked its work",
+    state: PUT,
     record: REVIEW,
+    face: "idle",
   },
-  { id: "merged", title: "Merged", state: putState(MERGED), record: MERGED },
-  { id: "stopped", title: "Stopped", state: putState(STOPPED), record: STOPPED },
+  {
+    id: "pool-draft",
+    title: "Wren's Draft: Review",
+    state: PUT,
+    record: POOL_DRAFT,
+    face: "idle",
+  },
+  {
+    id: "ready",
+    title: "Accepted: ready to merge",
+    state: PUT,
+    record: POOL_READY,
+    face: "idle",
+  },
+  {
+    id: "merged",
+    title: "Merged, waiting for the next release",
+    state: PUT,
+    record: MERGED,
+    released: "unreleased",
+  },
+  {
+    id: "live",
+    title: "Live",
+    state: PUT,
+    record: LIVE,
+    released: "live",
+  },
+  {
+    id: "merged-unknown",
+    title: "Merged, nothing says whether it went live: its line ends at Merged",
+    state: PUT,
+    record: MERGED,
+  },
+  { id: "stopped", title: "Stopped", state: PUT, record: STOPPED },
   {
     id: "not-now",
     title: "Not now",
     state: boardAskState({ ...OPEN, state: "declined", by: "Mara", at: "15:04" }),
+    proposal: "declined",
   },
 ];
 
 function Card({ card }: { readonly card: CardState }) {
   const record = card.record;
-  const row = record === undefined ? null : rowOf(record, card.waiting === true);
-  return (
+  const row =
+    record === undefined || card.proposal !== undefined
+      ? null
+      : rowOf(record, card.waiting === true, card.released);
+  const face = row?.holder == null ? undefined : FACES[row.holder.projectId];
+  const listed = card.face !== undefined;
+  const life = taskLife({
+    proposal: card.proposal ?? null,
+    row,
+    holder: face?.name ?? null,
+    mood: listed ? (card.face ?? null) : null,
+  });
+  const view = (head: { readonly press: ReactNode; readonly menu: ReactNode } | null) => (
     <BoardAskCardView
       appName="Plant Shop"
       brief={BRIEF}
       editable={card.editable === true}
-      mateName="Lark"
+      life={life}
+      mark={
+        <TaskLeadMark
+          board="mark"
+          face={listed ? face : undefined}
+          holderWords={row === null ? null : taskHolderWords(row, face?.name ?? null)}
+          row={row}
+          size={20}
+          state={card.face ?? "idle"}
+        />
+      }
+      menu={head?.menu}
+      onBoard={row === null ? null : { groupId: "plant-shop", taskId: row.id }}
       onBrief={nothing}
       onNotNow={nothing}
-      onPut={nothing}
-      head={card.head}
       onOpenTask={record === undefined ? undefined : nothing}
-      onTake={card.takeable === true ? nothing : undefined}
+      onPut={nothing}
       onTitle={nothing}
+      press={
+        head !== null ? (
+          head.press
+        ) : card.takeable === true ? (
+          <Button onClick={nothing} size="sm" variant="secondary">
+            Take
+          </Button>
+        ) : row?.status === "review" ? (
+          <Button onClick={nothing} size="sm" variant="secondary">
+            Review
+          </Button>
+        ) : null
+      }
+      putBy={
+        row === null
+          ? { kind: "mate", face: FACES["p-lark"]! }
+          : { kind: "origin", origin: row.origin }
+      }
+      question={
+        row === null || row.question === null
+          ? null
+          : {
+              asker: face?.name ?? "Its Mate",
+              question: row.question,
+              answer:
+                card.answer === undefined ? undefined : { state: card.answer, onSend: nothing },
+            }
+      }
       ready
       requestId={`board-${card.id}`}
       state={card.state}
-      task={
-        row === null || record === undefined
-          ? null
-          : {
-              row,
-              face: row.holder === null ? undefined : FACES[row.holder.projectId],
-              question: row.lane === "waiting" ? record.detail : null,
-              answer:
-                card.answer === undefined ? undefined : { state: card.answer, onSend: nothing },
-              onOpenChange: nothing,
-            }
-      }
       title={TITLE}
+    />
+  );
+  if (card.head === undefined) return view(null);
+  return (
+    <TaskHeadingEnd
+      acts={HERE_ACTS}
+      origin={HERE}
+      parts={view}
+      quiet
+      session={card.head}
+      task={SOURCE}
     />
   );
 }
@@ -476,7 +646,7 @@ function PlanCard({
                   row,
                   face: row.holder === null ? undefined : FACES[row.holder.projectId],
                   question: null,
-                  onOpenChange: nothing,
+                  onOpen: nothing,
                 },
         };
       })}
