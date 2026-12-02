@@ -18,6 +18,9 @@
  * A run's pieces are the crew's tasks made since it started (`crewRunTasks`): the crew's plan
  * names no run. A run whose end report arrived says how it ended in the report's words until the
  * card's press starts the crew again; one a later run replaced has only that report.
+ *
+ * The conversation's header reads the same answer for the crew's current run, whichever card
+ * named it (`crewRunNow`): its count, its lanes and what waits on the reader are the card's.
  */
 import type { CrewLockOwnership } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
@@ -73,8 +76,11 @@ export type CrewRunViewer =
     };
 
 export interface CrewRunCardInput {
-  /** The card's ask: the run is this card's while it names it. */
-  readonly key: string;
+  /**
+   * The card's ask: the run is this card's while it names it. `null` stands for no card: the
+   * crew's current run and its start, whichever card named them (`crewRunNow`).
+   */
+  readonly key: string | null;
   /**
    * The run the card proposes: its why, or `null` without one. `null` for a card that proposes no
    * run of its own (the "New crew" card), which draws only a run its press started.
@@ -215,6 +221,18 @@ export interface CrewRunSay {
   readonly words: string;
 }
 
+/**
+ * What of the run waits on this reader first, which the card's one press is about: the lead's
+ * plan, finished pieces to review, a builder's question, a failing check, a stuck piece, a broken
+ * copy, a pause, a limit reached, a late copy. `count`: everything of the run that waits on them.
+ */
+export type CrewRunWait = CrewRunWaitAbout & { readonly count: number };
+
+type CrewRunWaitAbout =
+  | { readonly kind: "plan" | "fails" | "stuck" | "copy" | "paused" | "limit" | "late" }
+  | { readonly kind: "review"; readonly pieces: number }
+  | { readonly kind: "asks"; readonly who: string };
+
 /** What the card's one press does. */
 export type CrewRunPressAction =
   | { readonly kind: "start" }
@@ -276,6 +294,8 @@ export interface CrewRunCard {
   readonly total: number;
   /** What the picture cannot say; `null` where it says it all. */
   readonly say: CrewRunSay | null;
+  /** What waits on this reader first; `null` for nothing, and for a reader who may not act. */
+  readonly waits: CrewRunWait | null;
   readonly press: CrewRunPress | null;
   /** The quiet ways on, behind ···. */
   readonly menu: ReadonlyArray<CrewRunMenuItem>;
@@ -369,8 +389,10 @@ export function crewRunTasks(
 }
 
 /** A start's row the card pressed: why it still waits, or why its Draft refused it. */
-const startRow = (crew: Pick<CrewSnapshot, "attention">, key: string) =>
-  crew.attention.find((row) => row.kind === "draft-refused" && row.ask === key);
+const startRow = (crew: Pick<CrewSnapshot, "attention">, key: string | undefined) =>
+  key === undefined
+    ? undefined
+    : crew.attention.find((row) => row.kind === "draft-refused" && row.ask === key);
 
 /**
  * Why this card's start did not begin, in its Draft's words — a copy holding work the Draft lacks,
@@ -392,6 +414,18 @@ interface Placed {
   readonly kind: CrewMarkKind | null;
   /** What it waits on this reader for, or why it broke: its rows. */
   readonly row: CrewAttention | undefined;
+}
+
+/** What a run is read from where no card stands: the card's input without a card's own. */
+export type CrewRunNowInput = Omit<CrewRunCardInput, "key" | "proposal" | "report" | "draftClosed">;
+
+/**
+ * The crew's current run as a card would draw it, whichever card named it, for a surface that
+ * stands for no card (the conversation's header): its start, its lanes, its sentence, what waits
+ * on the reader and its press; `null` while the crew has no run and none is starting.
+ */
+export function crewRunNow(input: CrewRunNowInput): CrewRunCard | null {
+  return crewRunCard({ ...input, key: null, proposal: null, report: null, draftClosed: false });
 }
 
 export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
@@ -420,6 +454,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     lanes: null,
     total: 0,
     say: null,
+    waits: null,
     press: null,
     menu: [],
     crew: members,
@@ -450,7 +485,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       : [{ label: "Stop", action: { kind: "command", command: { _tag: "stop", runId } } }];
 
   // The pieces of the card's run and where each stands; none before its run.
-  const ours = run !== null && run.ask === key ? run : null;
+  const ours = run !== null && (key === null || run.ask === key) ? run : null;
   const placed = ours === null || crew === null ? [] : placePieces(crew, ours, input);
   const onPlan = placed.filter((piece) => piece.lane !== "off");
   const of = (...kinds: ReadonlyArray<CrewMarkKind>) =>
@@ -557,14 +592,15 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
   }
 
   // 2. Start was pressed: the copies on their way, or late past its bound.
-  if (crew.starting !== undefined && crew.starting.ask === key) {
-    const late = startRow(crew, key);
+  if (crew.starting !== undefined && (key === null || crew.starting.ask === key)) {
+    const late = startRow(crew, crew.starting.ask);
     if (late !== undefined && late.text !== null)
       return {
         ...base,
         phase: "late",
         roster: roster("late", { late: late.handle }),
         say: { tone: runs ? "waiting" : "held", words: late.text },
+        waits: runs ? { kind: "late", count: 1 } : null,
         press:
           crew.starting.run === undefined
             ? null
@@ -598,8 +634,8 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
   }
 
   // 4. No run of this card: why it did not start, else the proposal.
+  if (input.proposal === null || key === null) return null;
   const refused = startRow(crew, key);
-  if (input.proposal === null) return null;
   if (refused?.text != null)
     return {
       ...base,
@@ -854,51 +890,89 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
             does: "Starts the crew again on what is left; work in the builders' copies carries on.",
           }
         : null;
-    const thePress: CrewRunPress | null =
+    // What waits on this reader first, in this order, and the press that is about it.
+    const waitingOnYou = Math.max(
+      1,
+      (planRow === undefined ? 0 : 1) +
+        ready.length +
+        of("asks").length +
+        broke.length +
+        (brokenCopy === undefined ? 0 : 1),
+    );
+    const waiting = (
+      about: CrewRunWaitAbout,
+      thePress: CrewRunPress | null,
+    ): { readonly waits: CrewRunWait; readonly press: CrewRunPress | null } => ({
+      waits: { ...about, count: waitingOnYou },
+      press: thePress,
+    });
+    const first =
       phase === "running"
         ? planRow !== undefined
-          ? press(
-              "See the plan",
-              "Opens the lead's plan in the Crew tab; Start there lets the crew build it.",
-              { kind: "tab" },
+          ? waiting(
+              { kind: "plan" },
+              press(
+                "See the plan",
+                "Opens the lead's plan in the Crew tab; Start there lets the crew build it.",
+                { kind: "tab" },
+              ),
             )
-          : reviewPress !== null
-            ? reviewPress
+          : firstReview !== undefined
+            ? waiting({ kind: "review", pieces: ready.length }, reviewPress)
             : question !== undefined
-              ? press(
-                  `Answer ${nameOf(question.task.owner)}`,
-                  "Opens its question in the Crew tab, where you answer it.",
-                  { kind: "tab" },
+              ? waiting(
+                  { kind: "asks", who: nameOf(question.task.owner) },
+                  press(
+                    `Answer ${nameOf(question.task.owner)}`,
+                    "Opens its question in the Crew tab, where you answer it.",
+                    { kind: "tab" },
+                  ),
                 )
-              : theFix !== undefined
-                ? press(theFix.label, theFix.does, { kind: "command", command: theFix.command })
+              : failure !== undefined && theFix !== undefined
+                ? waiting(
+                    { kind: failure.row?.kind === "check-failed" ? "fails" : "stuck" },
+                    press(theFix.label, theFix.does, { kind: "command", command: theFix.command }),
+                  )
                 : copyAction !== undefined
-                  ? press(CREW_CARD_WORDS.retry, "Asks for its copy of the code once more.", {
-                      kind: "command",
-                      command: copyAction,
-                    })
+                  ? waiting(
+                      { kind: "copy" },
+                      press(CREW_CARD_WORDS.retry, "Asks for its copy of the code once more.", {
+                        kind: "command",
+                        command: copyAction,
+                      }),
+                    )
                   : null
         : phase === "paused"
-          ? press("Resume", "The crew goes on where it was.", {
-              kind: "command",
-              command: { _tag: "resume", runId: on.id },
-            })
+          ? waiting(
+              { kind: "paused" },
+              press("Resume", "The crew goes on where it was.", {
+                kind: "command",
+                command: { _tag: "resume", runId: on.id },
+              }),
+            )
           : phase === "limit"
-            ? press("Go on…", "Opens the run's limits to raise them; the crew goes on.", {
-                kind: "goOn",
-              })
-            : (phase === "stopped" || phase === "ended") && reviewPress !== null
-              ? reviewPress
-              : finish !== null
-                ? press(finish.label, finish.does, { kind: "finish" }, "secondary")
-                : phase === "ended" && on.draft !== undefined && of("added").length > 0
-                  ? press(
-                      "See the changes",
-                      "Opens the change the run made.",
-                      { kind: "changes", draft: { repo: on.draft.repo, number: on.draft.number } },
-                      "secondary",
-                    )
-                  : null;
+            ? waiting(
+                { kind: "limit" },
+                press("Go on…", "Opens the run's limits to raise them; the crew goes on.", {
+                  kind: "goOn",
+                }),
+              )
+            : (phase === "stopped" || phase === "ended") && firstReview !== undefined
+              ? waiting({ kind: "review", pieces: ready.length }, reviewPress)
+              : null;
+    const thePress: CrewRunPress | null =
+      first !== null
+        ? first.press
+        : finish !== null
+          ? press(finish.label, finish.does, { kind: "finish" }, "secondary")
+          : phase === "ended" && on.draft !== undefined && of("added").length > 0
+            ? press(
+                "See the changes",
+                "Opens the change the run made.",
+                { kind: "changes", draft: { repo: on.draft.repo, number: on.draft.number } },
+                "secondary",
+              )
+            : null;
 
     // What the quiet menu offers is what the Crew tab's head offers (`crewModeLine`): Stop alone
     // while a run is under way, no Pause; nothing for a run that stands paused or at a limit,
@@ -924,6 +998,8 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       lanes,
       total: onPlan.length,
       say,
+      // A reader who may not run the crew is waited on for nothing.
+      waits: runs ? (first?.waits ?? null) : null,
       press: thePress,
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",

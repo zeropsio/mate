@@ -1,4 +1,4 @@
-import { crewRunKeepsWords, crewStripPlanWord } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewRunKeepsWords, crewRunLimitsWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import { deriveCrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import type { CrewAttention, CrewSnapshot } from "@t3tools/contracts";
@@ -6,12 +6,8 @@ import { expect, it } from "vite-plus/test";
 
 import { readCrewThread } from "~/zerops/crew/useCrew";
 
-import {
-  crewStripItem,
-  crewStripModels,
-  crewStripStanding,
-  type CrewStripStanding,
-} from "./crew/CrewStrip.logic";
+import { type CrewRunViewer, crewRunNow } from "../ask/crewRunCard.logic";
+import { crewStripModels, crewStripPress } from "./crew/CrewStrip.logic";
 import { crewModeLine } from "./crew/CrewHead.logic";
 import { CREW_RUN_DEFAULT_LIMITS } from "./crew/CrewRunDialog.logic";
 import { CREW_ROW_NO_THREAD, crewPrimaryNeed, type CrewRowAction } from "./crew/CrewRows.logic";
@@ -34,33 +30,36 @@ const row = (
   at: "2026-09-27T09:30:00.000Z",
 });
 
-/** The crew as the line reads it: its rows, nobody's turn running. */
-function read(snapshot: CrewSnapshot) {
+/** Each crewmate's row as the line reads it, nobody's turn running. */
+function modelsOf(snapshot: CrewSnapshot) {
   const view = deriveCrewView(snapshot, [], readCrewThread);
-  const models = crewStripModels({
+  return crewStripModels({
     snapshot,
     view,
     mateName: "Fen",
     threadOf: () => CREW_ROW_NO_THREAD,
   });
-  return {
-    models,
-    standing: crewStripStanding({
-      snapshot,
-      models,
-      handles: view.crewmates.map((each) => each.crewmate.handle),
-      workingCount: 0,
-      mateName: "Fen",
-      meter: "plan",
-      plan: "your Claude plan",
-      nowMs: NOW,
-    }),
-  };
 }
+
+/** The crew's current run as the header reads it, Backend at work. */
+const runNow = (snapshot: CrewSnapshot, viewer: CrewRunViewer = { kind: "runs" }) =>
+  crewRunNow({
+    crew: snapshot,
+    working: new Set(["backend"]),
+    mateName: "Fen",
+    viewer,
+    ready: true,
+    stops: true,
+    meter: "plan",
+    plan: "your Claude plan",
+    nowMs: NOW,
+    opensTab: true,
+    opensChanges: true,
+  });
 
 // witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts | return { face, mark: broken ? "failed" : needsYou ? "attention" : null, needsYou }; → return { face, mark: needsYou ? "attention" : broken ? "failed" : null, needsYou };
 it("MN345: A crewmate on the conversation's line wears its Crew tab row's face, marked amber while it needs the viewer and red while something of it is broken, red outranking amber; breaks: the line shows a crewmate idle while it asks the viewer, or amber while its checks fail", () => {
-  const { models } = read(
+  const models = modelsOf(
     crewSnapshotFixture({
       attention: [
         row("check-failed", "backend", "task-12", "2 tests fail"),
@@ -82,76 +81,9 @@ it("MN345: A crewmate on the conversation's line wears its Crew tab row's face, 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts | const waits = (task: CrewTask) => WAITS.has(task.state) || asked.has(task.id); → const waits = (task: CrewTask) => WAITS.has(task.state);
-it("MN346: The crew's plan on the line counts every piece but a dropped or only proposed one, done the ones in the Mate's code; a piece the viewer is asked about waits on them and is not also being built, and queued pieces come next; breaks: the line counts a dropped piece, or work waiting on the person reads as being built", () => {
-  const { plan } = read(crewSnapshotFixture()).standing;
-  expect({
-    done: plan?.done,
-    total: plan?.total,
-    building: plan?.building.map((piece) => piece.id),
-    next: plan?.next.map((piece) => piece.id),
-  }).toEqual({
-    done: 2,
-    total: 7,
-    building: [],
-    next: ["task-15"],
-  });
-});
-
-// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts | piece: model.line2?.tone === "ink-2" ? model.line2.text : null, → piece: model.line2?.tone === "muted" ? model.line2.text : null,
-it("MN347: What needs the viewer on the line is one row per crewmate that needs them, in the crew's order, naming the piece it is on, with Review only where what it needs first is finished work; breaks: a crewmate with two needs counts twice, Review is offered for a question, or the row cannot say what the crewmate is on", () => {
-  const { needs } = read(
-    crewSnapshotFixture({
-      attention: [
-        row("question", "erik", "task-14", "Which market first?"),
-        row("ready-to-land", "frontend", "task-13"),
-        row("parked", "erik", "task-17", "the check timed out twice"),
-      ],
-    }),
-  ).standing;
-  expect(
-    needs.map((need) => ({ handle: need.handle, piece: need.piece, review: need.review })),
-  ).toEqual([
-    { handle: "frontend", piece: "HUD shows the ammo count", review: "task-13" },
-    { handle: "erik", piece: "Write the business plan", review: null },
-  ]);
-});
-
-const standingOf = (
-  needs: number,
-  plan: { readonly done: number; readonly total: number } | null,
-): CrewStripStanding => ({
-  needs: Array.from({ length: needs }, (_, index) => ({
-    handle: `crewmate-${index}`,
-    piece: null,
-    line: { text: "It asks you something.", tone: "ink" },
-    review: null,
-  })),
-  plan: plan === null ? null : { ...plan, building: [], next: [], moreNext: 0 },
-  run: null,
-});
-
-// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts | const waits = standing.needs.length > 0; → const waits = standing.needs.length > 1;
-it("MN349: The crew's one item on the line says how far its plan is and carries the amber dot while even one crewmate waits on the viewer, and with no plan it stands only while something waits; breaks: a crew whose one crewmate asks the person shows a plain count and the question goes unseen", () => {
-  expect([
-    crewStripItem(standingOf(1, { done: 0, total: 39 })),
-    crewStripItem(standingOf(0, { done: 3, total: 17 })),
-    crewStripItem(standingOf(1, null)),
-    crewStripItem(standingOf(0, null)),
-  ]).toEqual([
-    { plan: { done: 0, total: 39 }, waits: true },
-    { plan: { done: 3, total: 17 }, waits: false },
-    { plan: null, waits: true },
-    null,
-  ]);
-});
-
 // witness: apps/web/src/components/zerops/crew/CrewHead.logic.ts | crewRunLimitsWords(run, elapsedMs, input.meter, input.plan), → crewRunLimitsWords(run, run.elapsedMs, input.meter, input.plan),
-it("MN350: The Crew tab's head says how far the crew's plan is and where a run working on its own stands against its limits exactly as the conversation's line does, its clock running on while a crewmate works, and at rest the limits the next run keeps; breaks: the tab and the line disagree on how far the plan is or on the run's time, or the head loses its limits at rest and the rows jump when a run starts", () => {
-  const running = crewSnapshotFixture({
-    run: { ...crewSnapshotFixture().run!, countingFrom: "2026-09-27T09:50:00.000Z" },
-  });
-  const atRest = crewSnapshotFixture({ run: null });
+it("MN350: The Crew tab's head says where a run working on its own stands against its limits, its clock running on while a crewmate works, and at rest the limits the next run keeps; breaks: the head's clock stands still while the crew works, or the head loses its limits at rest and the rows jump when a run starts", () => {
+  const run = { ...crewSnapshotFixture().run!, countingFrom: "2026-09-27T09:50:00.000Z" };
   const head = (snapshot: CrewSnapshot) =>
     crewModeLine({
       run: snapshot.run,
@@ -161,38 +93,11 @@ it("MN350: The Crew tab's head says how far the crew's plan is and where a run w
       nowMs: NOW,
       meter: "plan",
       plan: "your Claude plan",
-    });
-  const line = (snapshot: CrewSnapshot) => {
-    const view = deriveCrewView(snapshot, [], readCrewThread);
-    const standing = crewStripStanding({
-      snapshot,
-      models: crewStripModels({
-        snapshot,
-        view,
-        mateName: "Fen",
-        threadOf: () => CREW_ROW_NO_THREAD,
-      }),
-      handles: view.crewmates.map((each) => each.crewmate.handle),
-      workingCount: 1,
-      mateName: "Fen",
-      meter: "plan",
-      plan: "your Claude plan",
-      nowMs: NOW,
-    });
-    return {
-      progress:
-        standing.plan === null ? null : crewStripPlanWord(standing.plan.done, standing.plan.total),
-      limits: standing.run,
-    };
-  };
-  expect(
-    [head(running), head(atRest)].map(({ progress, limits }) => ({ progress, limits })),
-  ).toEqual([
-    line(running),
-    {
-      progress: line(atRest).progress,
-      limits: crewRunKeepsWords(CREW_RUN_DEFAULT_LIMITS, "plan", "your Claude plan"),
-    },
+    }).limits;
+  expect([head(crewSnapshotFixture({ run })), head(crewSnapshotFixture({ run: null }))]).toEqual([
+    // Ten minutes on the clock since it last counted, a crewmate at work all of them.
+    crewRunLimitsWords(run, run.elapsedMs + 10 * 60_000, "plan", "your Claude plan"),
+    crewRunKeepsWords(CREW_RUN_DEFAULT_LIMITS, "plan", "your Claude plan"),
   ]);
 });
 
@@ -225,4 +130,64 @@ it("MN351: The Crew tab fills one press only: the lead's plan's Start while a pl
     ),
     crewPrimaryNeed([{ plan: false, needs: [need("only-ask", ["ask"])] }], offered),
   ]).toEqual(["question", "plan", null]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   const ours = run !== null && (key === null || run.ask === key) ? run : null; →   const ours = run !== null && run.ask === key ? run : null;
+it("MN368: The crew's press on the conversation's line counts the crew's current run as the run's card does, whichever card started it — its pieces in the Mate's code against all its pieces — and never a piece an earlier run added; breaks: the header says 2 of 7 while the run's card says 1 of 7, or shows nothing for a run started from the Crew tab", () => {
+  // The run started at 08:00 from the Crew tab: Camera shake went in at 07:55, before it.
+  const fixture = crewSnapshotFixture();
+  const snapshot = crewSnapshotFixture({
+    attention: [],
+    board: {
+      tasks: fixture.board.tasks.map((task) =>
+        task.id === "task-10" ? { ...task, landedAt: "2026-09-27T07:55:00.000Z" } : task,
+      ),
+    },
+  });
+  const press = crewStripPress({
+    card: runNow(snapshot),
+    models: modelsOf(snapshot),
+    watching: true,
+    mateName: "Fen",
+  });
+  expect(press?.look === "quiet" ? press.meter : press).toEqual({ inCode: 1, total: 7 });
+});
+
+const reviewWaits: CrewAttention = {
+  id: "ready-to-land:task-13",
+  kind: "ready-to-land",
+  handle: "frontend",
+  taskId: "task-13",
+  text: null,
+  paths: [],
+  host: null,
+  at: "2026-09-27T09:30:00.000Z",
+};
+
+// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts |   if (card.waits !== null && !watching) { →   if (card.waits !== null) {
+it("MN369: The crew's press on the conversation's line turns amber exactly while the run's card offers its one press for something that waits on the viewer, and says what that press is about; a viewer who may not run the crew, or only reads along, sees the same run quiet; with no run it turns amber only while a crewmate needs the viewer; breaks: the header stays quiet while the card asks for a review, or a colleague reading along is told 1 to review", () => {
+  const waits = crewSnapshotFixture({ attention: [reviewWaits] });
+  const atRest = crewSnapshotFixture({ run: null, attention: [] });
+  const noRunAsks = crewSnapshotFixture({ run: null, attention: [reviewWaits] });
+  const reads: CrewRunViewer = { kind: "reads", lock: "someone-else", owner: "Dana" };
+  const seen = (snapshot: CrewSnapshot, viewer: CrewRunViewer, watching: boolean) => {
+    const card = runNow(snapshot, viewer);
+    const press = crewStripPress({ card, models: modelsOf(snapshot), watching, mateName: "Fen" });
+    return [press?.look ?? null, card?.waits?.kind ?? null, card?.press?.kind ?? null];
+  };
+  expect([
+    seen(waits, { kind: "runs" }, false),
+    seen(waits, reads, false),
+    seen(waits, { kind: "runs" }, true),
+    seen(noRunAsks, { kind: "runs" }, false),
+    seen(noRunAsks, { kind: "runs" }, true),
+    seen(atRest, { kind: "runs" }, false),
+  ]).toEqual([
+    ["waits", "review", "review"],
+    ["quiet", null, null],
+    ["quiet", "review", "review"],
+    ["waits", null, null],
+    [null, null, null],
+    [null, null, null],
+  ]);
 });

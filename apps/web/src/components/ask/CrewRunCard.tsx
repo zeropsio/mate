@@ -6,10 +6,11 @@
  * the run's pieces, travelling from lane to lane as they move, then the sentence where the picture
  * cannot say it, and a fold with every piece by name and what the run used of its limits. It draws
  * `crewRunCard`'s answer and decides nothing; `useCrewRunCard` reads it for a card in a
- * conversation and wires its presses.
+ * conversation and wires its presses, and `useCrewRunNow` the same for the crew's current run,
+ * whose lanes, sentence, usage and press the conversation's header draws with this file's parts.
  */
 import { CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { ChevronDownIcon, ClockIcon, EllipsisIcon, GaugeIcon, UsersRoundIcon } from "lucide-react";
 import {
   type ReactNode,
@@ -60,8 +61,10 @@ import {
   type CrewRunPress,
   type CrewRunPressAction,
   type CrewRunTone,
+  type CrewRunNowInput,
   type CrewRunViewer,
   crewRunCard,
+  crewRunNow,
 } from "./crewRunCard.logic";
 
 /** A lane's bar: grey while nothing on it matters to anyone, then the tone of what stands there. */
@@ -251,20 +254,25 @@ function Lane({
   );
 }
 
-/** The four lanes side by side; two by two where the card is narrow. */
-function Lanes({
+/**
+ * The four lanes side by side; two by two where the card is narrow. `steady`: they hold the height
+ * the whole run needs, as the card does; a popover that is not held lets them take what they hold.
+ */
+export function Lanes({
   card,
   onMark,
+  steady = true,
 }: {
   readonly card: CrewRunCard;
   readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
+  readonly steady?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useTravel(box);
   if (card.lanes === null) return null;
   // Every piece starts on the first lane, eleven to a row: the lanes hold that height for the
   // whole run, so a row of marks emptying never moves what stands under the card.
-  const rows = Math.max(1, Math.ceil(Math.min(card.total, LANE_HOLDS) / LANE_ROW));
+  const rows = steady ? Math.max(1, Math.ceil(Math.min(card.total, LANE_HOLDS) / LANE_ROW)) : 1;
   return (
     <div
       className="grid min-w-0 grid-cols-4 gap-x-2 gap-y-4 @max-lg:grid-cols-2"
@@ -307,7 +315,7 @@ function RosterFace({ face }: { readonly face: CrewRunFace }) {
 }
 
 /** The rest of the crew as overlapped faces, after the title. */
-function Roster({ faces }: { readonly faces: ReadonlyArray<CrewRunFace> }) {
+export function Roster({ faces }: { readonly faces: ReadonlyArray<CrewRunFace> }) {
   return (
     <span className="flex shrink-0 items-center">
       {faces.map((face, index) => (
@@ -323,7 +331,7 @@ function Roster({ faces }: { readonly faces: ReadonlyArray<CrewRunFace> }) {
   );
 }
 
-function Press({
+export function Press({
   press,
   onPress,
 }: {
@@ -376,7 +384,7 @@ function More({
 }
 
 /** What the picture cannot say, in one line behind its tone's dot. */
-function Say({ card }: { readonly card: CrewRunCard }) {
+export function Say({ card }: { readonly card: CrewRunCard }) {
   if (card.say === null) return null;
   return (
     <Text className="line-clamp-2" render={<p />} variant="remark">
@@ -544,7 +552,7 @@ function CrewList({ card }: { readonly card: CrewRunCard }) {
 }
 
 /** What the run has used of its limits: a meter each, the plan's with a mark where it stops. */
-function Usage({ card }: { readonly card: CrewRunCard }) {
+export function Usage({ card }: { readonly card: CrewRunCard }) {
   if (card.usage.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5">
@@ -703,26 +711,44 @@ export type CrewRunCardStart = NonNullable<CrewRunDialogAsk["card"]> & {
   readonly after: CrewRunDialogAsk["after"];
 };
 
+/** What a surface's Start and Finish name: the card and its Draft, and what follows Start. */
+interface CrewRunSurfaceStart {
+  readonly card: NonNullable<CrewRunDialogAsk["card"]>;
+  readonly after: CrewRunDialogAsk["after"];
+}
+
+/** A crew run's answer, read for one surface, with its presses wired and its dialog to mount. */
+interface CrewRunSurface {
+  readonly card: CrewRunCard | null;
+  readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
+  readonly onMenu: (item: CrewRunMenuItem) => void;
+  readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
+  /** The Crew tab; absent where it cannot open here. */
+  readonly onOpen: (() => void) | undefined;
+  readonly dialog: ReactNode;
+}
+
 /**
- * The card of a crew run in a conversation, read off the Mate's crew, with its presses wired: the
- * Crew tab, a piece's review, the crew's commands, the run dialog — mounted beside the card as
- * `dialog`. `proposal`: the run the card proposes, or `null` for a card that draws only a run its
- * own press started. `start`: what Start begins, for a card that may start a run.
+ * A crew run read off the Mate's crew, for its card or for the conversation's header, with its
+ * presses wired: the Crew tab, a piece's review, the crew's commands, the run dialog. `ask`: the
+ * card's, or `null` for the crew's current run. `start`: what Start and Finish name; `null` names
+ * the card the current run names, where it names one.
  */
-export function useCrewRunCard({
+function useCrewRunSurface({
+  environmentId,
   threadRef,
   ask,
-  proposal,
-  draftClosed,
   start,
+  opensTab,
+  derive,
 }: {
-  readonly threadRef: ScopedThreadRef;
-  readonly ask: string;
-  readonly proposal: { readonly why: string | null; readonly goal: string } | null;
-  readonly draftClosed: boolean;
-  readonly start: CrewRunCardStart;
-}): CrewRunCardActions & { readonly card: CrewRunCard | null; readonly dialog: ReactNode } {
-  const { environmentId } = threadRef;
+  readonly environmentId: EnvironmentId;
+  readonly threadRef: ScopedThreadRef | null;
+  readonly ask: string | null;
+  readonly start: CrewRunSurfaceStart | null;
+  readonly opensTab: boolean;
+  readonly derive: (input: CrewRunNowInput) => CrewRunCard | null;
+}): CrewRunSurface {
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const mateName = mate?.name ?? "this Mate";
@@ -731,17 +757,15 @@ export function useCrewRunCard({
   const commands = useCrewCommand(environmentId);
   const cost = useCrewMeter(environmentId, snapshot);
   const openReview = useOpenReview();
-  const opensTab = usePanelDraws({ kind: "crew" });
   const appId = useMateAppId(environmentId);
-  const report = use(TimelineCrewEndsCtx).get(ask) ?? null;
-  const { faces, onOpenChat } = useCrewReportFaces(environmentId, threadRef);
   const viewerSubject = useZeropsSessionOptional()?.user?.id;
   const project = useEnvironmentProjectRef(environmentId);
   const people = useHqProjectPerson(project?.projectId ?? "");
   const owner = zeropsMateOwnerOf(people?.owner, viewerSubject);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
+  const run = snapshot?.run ?? null;
   // The run's clock and how long a wait stood move on, by the minute, while the run works.
-  const nowMs = useNowMs(snapshot?.run?.ask === ask && snapshot.run.state === "running");
+  const nowMs = useNowMs(run?.state === "running" && (ask === null || run.ask === ask));
   const working = useMemo(
     () =>
       new Set(
@@ -753,7 +777,6 @@ export function useCrewRunCard({
   );
   const lock = access.reach({ kind: "crew" });
   // Stop is every member's, as the Crew tab's head offers it; a colleague reading along has none.
-  const run = snapshot?.run ?? null;
   const stops = crewModePressLock("stop", run, access) === null && !access.reading;
   const viewer: CrewRunViewer =
     lock === null || access.reading
@@ -763,33 +786,54 @@ export function useCrewRunCard({
           lock: lock.ownership,
           owner: owner === undefined || owner.isViewer ? null : owner.name,
         };
-  const card = crewRunCard({
-    key: ask,
-    proposal,
+  const card = derive({
     crew: snapshot,
-    report,
     working,
     mateName,
     viewer,
     ready: current && !access.reading,
     stops,
-    draftClosed,
     meter: cost.meter,
     plan: cost.plan,
     nowMs,
-    opensTab,
+    opensTab: opensTab && threadRef !== null,
     opensChanges: appId !== null,
   });
-  const openTab = () => openCrewTab(threadRef, { setUp: false });
-  const { after, ...source } = start;
+  const openTab = () => {
+    if (threadRef !== null) openCrewTab(threadRef, { setUp: false });
+  };
+  // Finish on the crew's current run names the card that run named, so that card follows it.
+  const named: CrewRunSurfaceStart | null =
+    start ??
+    (run?.ask === undefined || run.from === undefined
+      ? null
+      : {
+          card: {
+            key: run.ask,
+            from: run.from,
+            ...(run.draft === undefined
+              ? {}
+              : { draft: { repo: run.draft.repo, number: run.draft.number } }),
+            before: async () => true,
+          },
+          after: null,
+        });
   const act = (press: CrewRunPressAction, from: HTMLElement | null) => {
     switch (press.kind) {
       case "start":
-        setDialog({ mode: "start", after, card: source });
+        setDialog(
+          named === null
+            ? { mode: "start", after: null }
+            : { mode: "start", after: named.after, card: named.card },
+        );
         return;
       case "finish":
-        // A new run on what is left, naming this card, so the card follows it.
-        setDialog({ mode: "start", after: null, card: { ...source, before: async () => true } });
+        // A new run on what is left, naming the card, so the card follows it.
+        setDialog(
+          named === null
+            ? { mode: "start", after: null }
+            : { mode: "start", after: null, card: { ...named.card, before: async () => true } },
+        );
         return;
       case "goOn":
         setDialog({ mode: "resume", after: null });
@@ -819,9 +863,7 @@ export function useCrewRunCard({
   };
   return {
     card,
-    onOpen: opensTab ? openTab : undefined,
-    faces,
-    onOpenChat,
+    onOpen: opensTab && threadRef !== null ? openTab : undefined,
     onPress: act,
     onMenu: (item) => act(item.action, null),
     onMark: (mark, from) => {
@@ -844,4 +886,61 @@ export function useCrewRunCard({
       />
     ),
   };
+}
+
+/**
+ * The card of a crew run in a conversation, read off the Mate's crew, with its presses wired and
+ * the run dialog mounted beside the card as `dialog`. `proposal`: the run the card proposes, or
+ * `null` for a card that draws only a run its own press started. `start`: what Start begins, for a
+ * card that may start a run.
+ */
+export function useCrewRunCard({
+  threadRef,
+  ask,
+  proposal,
+  draftClosed,
+  start,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly ask: string;
+  readonly proposal: { readonly why: string | null; readonly goal: string } | null;
+  readonly draftClosed: boolean;
+  readonly start: CrewRunCardStart;
+}): CrewRunCardActions & { readonly card: CrewRunCard | null; readonly dialog: ReactNode } {
+  const report = use(TimelineCrewEndsCtx).get(ask) ?? null;
+  const { faces, onOpenChat } = useCrewReportFaces(threadRef.environmentId, threadRef);
+  const { after, ...card } = start;
+  const surface = useCrewRunSurface({
+    environmentId: threadRef.environmentId,
+    threadRef,
+    ask,
+    start: { card, after },
+    opensTab: usePanelDraws({ kind: "crew" }),
+    derive: (input) => crewRunCard({ ...input, key: ask, proposal, report, draftClosed }),
+  });
+  return { ...surface, faces, onOpenChat };
+}
+
+/**
+ * The crew's current run, whichever card named it, as the conversation's header reads it
+ * (`crewRunNow`), with the same presses as its card; `null` card while the crew has no run.
+ */
+export function useCrewRunNow({
+  environmentId,
+  threadRef,
+  opensTab,
+}: {
+  readonly environmentId: EnvironmentId;
+  /** The conversation on screen, whose Crew tab a press opens; `null` for one being started. */
+  readonly threadRef: ScopedThreadRef | null;
+  readonly opensTab: boolean;
+}): CrewRunSurface {
+  return useCrewRunSurface({
+    environmentId,
+    threadRef,
+    ask: null,
+    start: null,
+    opensTab,
+    derive: crewRunNow,
+  });
 }

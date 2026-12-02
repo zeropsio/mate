@@ -6,8 +6,7 @@
  * nothing moves when a run starts or stops (the owner, 2026-12-02: "simplify,
  * unify, make clearer"; state changes in place): where a run stands while it
  * is on, where it stood once paused or stopped, the limits the next run keeps
- * at rest. How far the plan is and the limits are the conversation's line's
- * words (`crewPlanProgress`, `crewRunLimitsWords`): one fact, said one way.
+ * at rest (`crewPlanProgress`, `crewRunLimitsWords`).
  *
  * - No run on: it works when you give it something; while someone works, it
  *   works with you, and *Let it work on its own…* starts a run; while nobody
@@ -63,7 +62,7 @@ export interface CrewModePress {
 export interface CrewModeLine {
   /** What the crew is doing. */
   readonly words: string;
-  /** How far its plan is, as the conversation's line says it; `null` while the plan holds no piece. */
+  /** How far its plan is (`crewPlanProgress`); `null` while the plan holds no piece. */
   readonly progress: string | null;
   /**
    * The crew's limits, in every state, so the head never changes height: where a run stands against
@@ -134,8 +133,7 @@ export function crewRunStanding(
 
 /**
  * How far a crew's plan is: its pieces in the Mate's code of every piece on it — a piece the lead
- * only proposed, or one dropped, is not on it; `null` while it holds none. The conversation's line
- * and the Crew tab's head both say this.
+ * only proposed, or one dropped, is not on it; `null` while it holds none.
  */
 export function crewPlanProgress(
   tasks: ReadonlyArray<Pick<CrewTask, "state">>,

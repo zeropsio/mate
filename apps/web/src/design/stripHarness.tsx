@@ -9,9 +9,13 @@
  * `crewmateMenuModel` and the crew address rule; the header around it is drawn with
  * `ChatHeader`'s own classes, since the real header reads the app's stores.
  *
+ * The crew's press after the faces is the real `ConversationCrewStanding` over the real
+ * `crewRunNow` and `crewStripPress` answers of a fixture crew's run, in each state a run has.
+ *
  * Served by the dev server at `/design-strip.html` (`?theme=dark`,
  * `?width=<px>` for every full-width frame, `?open=<frame>` to open that
- * frame's menu — the writer's by default, `none` for none). The `reload`
+ * frame's menu, or for a run's frame its press's popover — the writer's menu
+ * by default, `none` for none). The `reload`
  * frame paints the crew this browser remembers and turns to the feed's a
  * moment later, as a reload does. The first frame switches on a press
  * (`SwitchFrame`). Fixtures only: nothing here ships, and no route imports
@@ -31,6 +35,7 @@ import {
   type CrewAttention,
   type CrewHost,
   type CrewRun,
+  type CrewRunStarting,
   type CrewSnapshot,
   type CrewTask,
   type Crewmate,
@@ -60,7 +65,8 @@ import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import type { MateStatusAsk } from "~/zerops/mateStatus.logic";
 import { CrewmateMenuPopup } from "~/components/zerops/crew/CrewmateMenu";
 import { crewmateMenuModel } from "~/components/zerops/crew/CrewmateMenu.logic";
-import { crewStripModels, crewStripStanding } from "~/components/zerops/crew/CrewStrip.logic";
+import { crewStripModels, crewStripPress } from "~/components/zerops/crew/CrewStrip.logic";
+import { crewRunNow, type CrewRunViewer } from "~/components/ask/crewRunCard.logic";
 import { crewRowThread } from "~/components/zerops/crew/CrewRows.logic";
 import { crewCopyAddress } from "@t3tools/client-runtime/zerops";
 import { crewTryPress, crewTryStops } from "@t3tools/client-runtime/zerops/crew/crewTry";
@@ -316,11 +322,12 @@ const need = (
   at: at(26),
 });
 
-/** What the crew's feed holds of its plan, what it needs and its run. */
+/** What the crew's feed holds of its plan, what it needs, its run and a start under way. */
 interface CrewBoard {
   readonly tasks: ReadonlyArray<CrewTask>;
   readonly attention: ReadonlyArray<CrewAttention>;
   readonly run: CrewRun | null;
+  readonly starting?: CrewRunStarting;
 }
 
 const CATALOGUE: CrewBoard = {
@@ -380,6 +387,111 @@ const CATALOGUE: CrewBoard = {
     },
   },
 };
+
+const CATALOGUE_RUN = CATALOGUE.run!;
+
+/** The catalogue's seventeen pieces, each in the state `at` gives it by number, queued otherwise. */
+const catalogue = (at: Readonly<Record<number, CrewTask["state"]>>): ReadonlyArray<CrewTask> =>
+  CATALOGUE.tasks.map((task) =>
+    piece(task.number, task.title, task.owner, at[task.number] ?? "queued", {
+      dependsOn: task.dependsOn,
+    }),
+  );
+
+/** The catalogue's run in another state. */
+const runOf = (fields: Partial<CrewRun>): CrewRun => ({ ...CATALOGUE_RUN, ...fields });
+
+const BUILDING = catalogue({ 1: "landed", 2: "landed", 4: "working", 7: "working" });
+
+/** The crew at work and nothing waiting on the person: two of seventeen in Fen's code. */
+const RUN_WORKING: CrewBoard = { tasks: BUILDING, attention: [], run: CATALOGUE_RUN };
+
+/** Four finished pieces wait for the person's review. */
+const RUN_REVIEW: CrewBoard = {
+  tasks: catalogue({
+    1: "landed",
+    2: "landed",
+    3: "landed",
+    4: "ready",
+    5: "ready",
+    6: "ready",
+    7: "ready",
+    8: "working",
+  }),
+  attention: [4, 5, 6, 7].map((number) =>
+    need("ready-to-land", CATALOGUE.tasks[number - 1]!.owner, `task-${number}`),
+  ),
+  run: CATALOGUE_RUN,
+};
+
+const RUN_QUESTION: CrewBoard = {
+  tasks: catalogue({ 1: "landed", 2: "landed", 4: "working", 6: "blocked" }),
+  attention: [
+    need(
+      "question",
+      "filters",
+      "task-6",
+      "Should sold-out sizes still show in the filter, greyed out?",
+    ),
+  ],
+  run: CATALOGUE_RUN,
+};
+
+const RUN_FAILED: CrewBoard = {
+  tasks: catalogue({ 1: "landed", 2: "landed", 3: "landed", 4: "working", 7: "rework" }),
+  attention: [need("check-failed", "images", "task-7", "3 tests fail in thumbnails.test.ts")],
+  run: CATALOGUE_RUN,
+};
+
+const RUN_PLAN: CrewBoard = {
+  tasks: CATALOGUE.tasks.map((task) => ({
+    ...task,
+    state: "proposed" as const,
+    landedCommit: null,
+    landedAt: null,
+  })),
+  attention: [{ ...need("plan", "lead", "plan"), id: "plan:lead", taskId: null }],
+  run: CATALOGUE_RUN,
+};
+
+const RUN_PLANNING: CrewBoard = { tasks: [], attention: [], run: CATALOGUE_RUN };
+
+const RUN_STARTING: CrewBoard = {
+  tasks: [],
+  attention: [],
+  run: null,
+  starting: { run: "run-catalogue", ask: "card-catalogue", draft: { number: 3 }, waiting: 4 },
+};
+
+const RUN_LIMIT: CrewBoard = {
+  tasks: BUILDING,
+  attention: [],
+  run: runOf({ state: "paused", reason: "usage", usagePercent: 80 }),
+};
+
+const RUN_STOPPED: CrewBoard = {
+  tasks: catalogue({
+    1: "landed",
+    2: "landed",
+    3: "landed",
+    4: "landed",
+    5: "landed",
+    7: "working",
+  }),
+  attention: [],
+  run: runOf({ state: "stopped", reason: "person" }),
+};
+
+const RUN_ENDED: CrewBoard = {
+  tasks: catalogue(Object.fromEntries(CATALOGUE.tasks.map((task) => [task.number, "landed"]))),
+  attention: [],
+  run: runOf({
+    state: "finished",
+    draft: { repo: "shop", number: 3, branch: "catalogue" },
+  }),
+};
+
+const RUN_NONE: CrewBoard = { tasks: [], attention: [], run: null };
 
 const crewThread = (seat: CrewSeat) => `thread-crew-${seat.handle}-1`;
 
@@ -482,6 +594,7 @@ function crewSnapshot(seats: ReadonlyArray<CrewSeat>, board: CrewBoard | undefin
     board: { ...base.board, tasks: [...tasks] },
     attention: [...(board?.attention ?? [])],
     run: board?.run ?? null,
+    ...(board?.starting === undefined ? {} : { starting: board.starting }),
   };
 }
 
@@ -520,6 +633,8 @@ interface HeadState {
   readonly review?: number;
   /** The Mate waits on an answer: its status after the line. */
   readonly asks?: true;
+  /** The viewer reads along in a colleague's Mate. */
+  readonly watching?: true;
 }
 
 const LONG_SUBJECT =
@@ -527,17 +642,74 @@ const LONG_SUBJECT =
 
 const STATES: ReadonlyArray<HeadState> = [
   {
-    id: "crew-plan",
+    id: "run-none",
     title:
-      "The lead's chat, its crew mid-run on the catalogue on a Claude plan: its faces, then 3 of 17 done with the dot of what waits on you",
+      "No run — or only a proposal in the conversation, which the header cannot see: nothing after the faces",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
-    board: CATALOGUE,
+    board: RUN_NONE,
     on: "lead",
   },
   {
-    id: "crew-plan-metered",
-    title: "The same crew on an API key: its plan's popover says what it spent",
+    id: "run-starting",
+    title: "Start pressed, the builders' copies coming: Starting",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_STARTING,
+    on: "lead",
+  },
+  {
+    id: "run-planning",
+    title: "The lead plans, no piece yet: Planning",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_PLANNING,
+    on: "lead",
+  },
+  {
+    id: "run-plan",
+    title: "The lead's plan waits for the person's go: amber, Plan to start",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_PLAN,
+    on: "lead",
+  },
+  {
+    id: "run-working",
+    title: "At work, nothing waits on the person: the meter and 2/17",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_WORKING,
+    on: "lead",
+  },
+  {
+    id: "run-review",
+    title: "Four finished pieces wait for the person's review: amber, 4 to review",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_REVIEW,
+    on: "lead",
+  },
+  {
+    id: "run-question",
+    title: "A builder asks the person: amber, Filters asks",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_QUESTION,
+    on: "lead",
+  },
+  {
+    id: "run-failed",
+    title: "A piece's checks fail: amber, A check fails",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_FAILED,
+    on: "lead",
+  },
+  {
+    id: "run-mixed",
+    title:
+      "A review, a question and a failing check at once, on an API key: what the card's press is about first",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: CATALOGUE,
@@ -545,23 +717,65 @@ const STATES: ReadonlyArray<HeadState> = [
     on: "lead",
   },
   {
-    id: "crew-plan-asks",
+    id: "run-asks",
     title:
       "With the Mate's review door after its name and its own question after the line: nothing clips",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
-    board: CATALOGUE,
+    board: RUN_REVIEW,
     on: "lead",
     review: 76,
     asks: true,
   },
   {
-    id: "crew-plan-tab",
-    title: "Beside the Crew tab: the faces fold, the plan's item stays whole",
+    id: "run-limit",
+    title: "Paused at its plan's limit: amber, At its limit",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_LIMIT,
+    on: "lead",
+  },
+  {
+    id: "run-stopped",
+    title: "Stopped with work left: the meter and 5/17, Stopped on hover",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_STOPPED,
+    on: "lead",
+  },
+  {
+    id: "run-ended",
+    title: "Ended, every piece in Fen's code: the full meter and 17/17",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_ENDED,
+    on: "lead",
+  },
+  {
+    id: "run-watching",
+    title: "A colleague reading along while four pieces wait for review: the same run, quiet",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_REVIEW,
+    on: "lead",
+    watching: true,
+  },
+  {
+    id: "run-narrow",
+    title: "Beside the Crew tab: the faces fold, the amber press keeps only its count",
     width: 811,
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
-    board: CATALOGUE,
+    board: RUN_REVIEW,
+    on: "lead",
+  },
+  {
+    id: "run-narrow-quiet",
+    title: "Beside the Crew tab, nothing waiting: the meter and its figures stay whole",
+    width: 811,
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_WORKING,
     on: "lead",
   },
   {
@@ -801,9 +1015,11 @@ function Frame({
       const frame = document.querySelector(`[data-head-frame="${state.id}"]`);
       frame
         ?.querySelector<HTMLElement>(
-          state.chats.length > 1 && state.crew.length === 0
-            ? "[data-conversation-chats]"
-            : '[data-conversation-crewmate][data-current="true"]',
+          state.board !== undefined
+            ? "[data-conversation-plan]"
+            : state.chats.length > 1 && state.crew.length === 0
+              ? "[data-conversation-chats]"
+              : '[data-conversation-crewmate][data-current="true"]',
         )
         ?.click();
     }, 300);
@@ -868,7 +1084,7 @@ function Frame({
             );
           },
         });
-  const crew = lineCrew({
+  const lined = lineCrew({
     view,
     remembered:
       state.reload === true
@@ -887,23 +1103,41 @@ function Frame({
     activityByThread,
     models,
   });
-  const standing =
-    models === null || snapshot === null || view === null
+  // A colleague's crew asks nothing of the viewer, as `ConversationStrip` reads it.
+  const watching = state.watching === true;
+  const crew =
+    watching && lined !== null
+      ? lined.map((crewmate) =>
+          crewmate.mark === "attention" ? { ...crewmate, mark: null } : crewmate,
+        )
+      : lined;
+  const viewer: CrewRunViewer = watching
+    ? { kind: "reads", lock: "reads-along", owner: "Dana" }
+    : { kind: "runs" };
+  const card =
+    view === null
       ? null
-      : {
-          read: crewStripStanding({
-            snapshot,
-            models,
-            handles: view.crewmates.map((row) => row.crewmate.handle),
-            workingCount: view.workingCount,
-            mateName: FEN.name,
-            meter: state.meter ?? "plan",
-            plan: "your Claude plan",
-            nowMs: Date.parse(at(30)),
-          }),
-          onOpenTab: () => {},
-          onReview: () => {},
-        };
+      : crewRunNow({
+          crew: snapshot,
+          working: new Set(
+            view.crewmates.filter((row) => row.working).map((row) => row.crewmate.handle),
+          ),
+          mateName: FEN.name,
+          viewer,
+          ready: true,
+          stops: !watching,
+          meter: state.meter ?? "plan",
+          plan: "your Claude plan",
+          nowMs: Date.parse(at(30)),
+          opensTab: true,
+          opensChanges: true,
+        });
+  const press =
+    models === null ? null : crewStripPress({ card, models, watching, mateName: FEN.name });
+  const standing =
+    press === null
+      ? null
+      : { press, card, onPress: () => {}, onMark: () => {}, onOpenTab: () => {} };
   const menu = (crewmate: LineCrewmate): ReactNode => {
     const row = view?.crewmates.find((each) => each.crewmate.handle === crewmate.handle);
     if (row === undefined || snapshot === null) return null;

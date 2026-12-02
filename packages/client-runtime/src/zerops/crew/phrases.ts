@@ -1803,31 +1803,9 @@ export function crewPendingOperationWord(
 
 /* ------------------------------------------------------------ the crew on the conversation's line */
 
-/** How far the crew's plan is: "3 of 17 done". */
+/** How far the crew's plan is, on the Crew tab's head: "3 of 17 done". */
 export const crewStripPlanWord = (done: number, total: number): string =>
   `${String(done)} of ${String(total)} done`;
-
-/** The same, for assistive technology: "The crew's plan: 3 of 17 pieces done". */
-export const crewStripPlanLabel = (done: number, total: number): string =>
-  `The crew's plan: ${String(done)} of ${String(total)} pieces done`;
-
-/** The plan's popover, by where each piece stands. */
-export const CREW_STRIP_PLAN = {
-  title: "The crew's plan",
-  waiting: "Waiting on you",
-  building: "Being built",
-  next: "Up next",
-} as const;
-
-/** Queued past the ones the plan's popover names: "and 6 more". */
-export const crewStripMoreWord = (count: number): string => `and ${String(count)} more`;
-
-/** What of the plan is done: "3 pieces in Fen's code". */
-export const crewStripInCodeWord = (mateName: string, count: number): string =>
-  `${String(count)} ${count === 1 ? "piece" : "pieces"} in ${crewPossessive(mateName)} code`;
-
-/** A crewmate's conversation, from its row in what waits on you: its question waits there. */
-export const CREW_STRIP_OPEN_CONVERSATION = "Open conversation";
 
 /** Where every press on the crew stands: the Crew tab. */
 export const CREW_STRIP_OPEN_TAB = "Open the Crew tab";

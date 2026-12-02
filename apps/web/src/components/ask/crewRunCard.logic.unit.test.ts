@@ -44,7 +44,7 @@ const crewOn = (fields: Partial<CrewSnapshot> = {}): CrewSnapshot =>
 
 const taskOf = (id: string): CrewTask => FIXTURE.board.tasks.find((task) => task.id === id)!;
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   const ours = run !== null && run.ask === key ? run : null; →   const ours = run !== null ? run : null;
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   const ours = run !== null && (key === null || run.ask === key) ? run : null; →   const ours = run !== null ? run : null;
 it("AK4: A crew run card says it started the crew only once the crew's latest run names that card, and then what became of that run; another run under way took its place, and a Mate with no crew, or crews off, has nothing to start; breaks: a card nobody pressed says the crew is on it, or a card offers Start while another run works", () => {
   const at = (crew: CrewSnapshot | null) => {
     const card = crewRunCard(input(crew));

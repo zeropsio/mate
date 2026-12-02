@@ -24,16 +24,10 @@ import { ThreadArchiveBlockedError, useThreadActions } from "~/hooks/useThreadAc
 import { useThreadShells } from "~/state/entities";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useCrew, useMateCrew } from "~/zerops/crew/useCrew";
-import { openCrewView } from "~/zerops/crew/crewTab";
-import { useOpenReview } from "~/zerops/review";
-import { useNowMs } from "~/zerops/useNowMs";
-import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
-import {
-  crewStripModels,
-  crewStripStanding,
-  type CrewStripStanding,
-} from "../zerops/crew/CrewStrip.logic";
+import { crewStripModels, crewStripPress } from "../zerops/crew/CrewStrip.logic";
 import { crewRowThread } from "../zerops/crew/CrewRows.logic";
+import { panelDraws } from "../zerops/watcherPanel.logic";
+import { useCrewRunNow } from "../ask/CrewRunCard";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
@@ -78,7 +72,10 @@ import {
   type LineStage,
 } from "./ConversationStrip.logic";
 import { LineMotion } from "./ConversationStripMotion";
-import { ConversationCrewStanding } from "./ConversationCrewStanding";
+import {
+  ConversationCrewStanding,
+  type ConversationCrewStandingProps,
+} from "./ConversationCrewStanding";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 
@@ -622,15 +619,10 @@ interface ConversationStripViewProps {
   /** The open crewmate's menu: its popup, or `null` while its crew is not read. */
   readonly renderCrewmateMenu: (crewmate: LineCrewmate) => ReactNode;
   /**
-   * After the faces (`ConversationCrewStanding`): the crew's one item — how far its plan is, and
-   * whether anything waits on you — and its popover's presses; `null` while the crew's feed has
-   * not answered.
+   * After the faces (`ConversationCrewStanding`): the crew's one press for its current run, and
+   * its popover's presses; `null` while the crew's feed has not answered, or has nothing to say.
    */
-  readonly standing?: {
-    readonly read: CrewStripStanding;
-    readonly onOpenTab: () => void;
-    readonly onReview: (taskId: string, from: HTMLElement) => void;
-  } | null;
+  readonly standing?: Omit<ConversationCrewStandingProps, "crew" | "mateName"> | null;
   readonly onOpen: (threadId: ThreadId) => void;
   readonly onCloseChat: (chat: NonNullable<LineChats["close"]>) => void;
   readonly onRename: (() => void) | null;
@@ -730,14 +722,7 @@ export function ConversationStripView({
             <MoreCrew folded={folded} onOpen={onOpen} shown={more} />
           </div>
           {standing === null ? null : (
-            <ConversationCrewStanding
-              crew={crew}
-              mateName={mate.name}
-              onOpen={onOpen}
-              onOpenTab={standing.onOpenTab}
-              onReview={standing.onReview}
-              standing={standing.read}
-            />
+            <ConversationCrewStanding {...standing} crew={crew} mateName={mate.name} />
           )}
         </>
       )}
@@ -830,12 +815,13 @@ export function ConversationStrip({
           }),
     [activityByThread, mateName, snapshot, view],
   );
-  // The run's minutes move on while it works on its own; nothing ticks otherwise.
-  const nowMs = useNowMs(snapshot?.run?.state === "running");
   const tabRef = currentThreadId === null ? null : scopeThreadRef(environmentId, currentThreadId);
-  // What the run costs: money only where the crew's logins are metered, else its plan's usage.
-  const cost = useCrewMeter(environmentId, snapshot);
-  const openReview = useOpenReview();
+  // The crew's current run as its card draws it, with the card's presses.
+  const run = useCrewRunNow({
+    environmentId,
+    threadRef: tabRef,
+    opensTab: panelDraws({ kind: "crew" }, watching),
+  });
   if (mate === null) return null;
 
   const lined = lineCrew({
@@ -854,19 +840,10 @@ export function ConversationStrip({
           crewmate.mark === "attention" ? { ...crewmate, mark: null } : crewmate,
         )
       : lined;
-  const read =
-    models === null || snapshot === null || view === null
+  const press =
+    models === null
       ? null
-      : crewStripStanding({
-          snapshot,
-          models,
-          handles: view.crewmates.map((row) => row.crewmate.handle),
-          workingCount: view.workingCount,
-          mateName: mate.name,
-          meter: cost.meter,
-          plan: cost.plan,
-          nowMs,
-        });
+      : crewStripPress({ card: run.card, models, watching, mateName: mate.name });
 
   const open = (threadId: ThreadId) => {
     void router.navigate({
@@ -912,40 +889,44 @@ export function ConversationStrip({
   });
   const shownChats = lineChats(chats, currentThreadId, activityByThread);
   return (
-    // Another Mate's line is a line of its own: it is drawn anew, never travelled into.
-    <ConversationStripView
-      chats={watching && shownChats !== null ? { ...shownChats, close: null } : shownChats}
-      crew={crew}
-      key={environmentId}
-      renderCrewmateMenu={(crewmate) =>
-        watching || !crewmate.known ? null : (
-          <CrewmateMenu
-            environmentId={environmentId}
-            handle={crewmate.handle}
-            mateName={mate.name}
-            onEditBrief={onEditBrief}
-            onEditJob={onEditJob}
-          />
-        )
-      }
-      mate={{ ...shownMate, cues: [...opened, ...(shownMate.cues ?? [])] }}
-      standing={
-        read === null || tabRef === null
-          ? null
-          : {
-              read: watching ? { ...read, needs: [] } : read,
-              onOpenTab: () => openCrewView(tabRef, null),
-              onReview: (taskId, from) =>
-                openReview({ kind: "crew-task", environmentId, taskId }, { from }),
-            }
-      }
-      onCloseChat={(chat) => void close(chat)}
-      onOpen={open}
-      onRename={onRename}
-      owner={badge}
-      renameField={renameField}
-      trailing={trailing}
-    />
+    <>
+      {/* Another Mate's line is a line of its own: it is drawn anew, never travelled into. */}
+      <ConversationStripView
+        chats={watching && shownChats !== null ? { ...shownChats, close: null } : shownChats}
+        crew={crew}
+        key={environmentId}
+        renderCrewmateMenu={(crewmate) =>
+          watching || !crewmate.known ? null : (
+            <CrewmateMenu
+              environmentId={environmentId}
+              handle={crewmate.handle}
+              mateName={mate.name}
+              onEditBrief={onEditBrief}
+              onEditJob={onEditJob}
+            />
+          )
+        }
+        mate={{ ...shownMate, cues: [...opened, ...(shownMate.cues ?? [])] }}
+        standing={
+          press === null
+            ? null
+            : {
+                press,
+                card: run.card,
+                onPress: run.onPress,
+                onMark: run.onMark,
+                onOpenTab: run.onOpen,
+              }
+        }
+        onCloseChat={(chat) => void close(chat)}
+        onOpen={open}
+        onRename={onRename}
+        owner={badge}
+        renameField={renameField}
+        trailing={trailing}
+      />
+      {run.dialog}
+    </>
   );
 }
 
