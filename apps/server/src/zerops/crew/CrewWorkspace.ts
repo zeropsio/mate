@@ -198,9 +198,13 @@ export type KeepOutcome =
   | { readonly _tag: "kept"; readonly ref: string; readonly tip: string }
   | Exclude<LaneCommit, { readonly _tag: "committed" | "unchanged" }>;
 
-/** Where an attempt's tip is kept. */
+/**
+ * Where an attempt's tip is kept. A run's id is the command id that started it
+ * (`crew-Press:<ms>:<nonce>`), and git refuses a ref name holding `:`, so the run
+ * segment keeps only the characters a ref name always accepts.
+ */
 export const attemptRef = (input: Pick<KeepInput, "run" | "assignment" | "attempt">): string =>
-  `refs/t3/crew/${input.run ?? "manual"}/${input.assignment}/${input.attempt}`;
+  `refs/t3/crew/${(input.run ?? "manual").replace(/[^A-Za-z0-9._-]/g, "-")}/${input.assignment}/${input.attempt}`;
 
 export type RebuildOutcome =
   | { readonly _tag: "rebuilt"; readonly tip: string }

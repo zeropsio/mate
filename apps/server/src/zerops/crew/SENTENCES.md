@@ -1,4 +1,4 @@
-next: CM66
+next: CM67
 
 - CM1 — A task the lead plans waits as a proposal for the person's Start unless the run lets the lead start tasks; a task from the person or from a message is queued at once, and Start queues a proposal
 - CM2 — A crewmate's turn that fails for infrastructure queues its task again once, as its next attempt; a second such ending parks the task
@@ -65,3 +65,4 @@ next: CM66
 - CM63 — A run's report names every task that landed together, and every task that did not apart from them; breaks: the Mate ships, or reports as shipped, work that never landed
 - CM64 — The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row
 - CM65 — The landing's final paragraph carries both crew trailers in the form HQ's and GitHub's squash retain, so a Mate can find the same assignments on main
+- CM66 — The person's discard of a started task keeps its attempt under a ref name git accepts whatever the run's id, so the discard never fails on the name
