@@ -79,10 +79,17 @@ export function githubApi(cwd?: string): GitHubApi {
 
 const ciWorkflowPath = ".github/workflows/ci.yml";
 const ciRunFields = "{id, path, head_branch, head_sha, status}";
-const ciRunLimit = 100;
-const ciRunPageSize = 50;
+const ciRunLimit = 300;
+const ciRunPageSize = 100;
 
-/** Automatic releases use the triggering run. Manual releases search the newest main CI runs. */
+function isMainCiRun(run: WorkflowRun, sha: string): boolean {
+  return run.path === ciWorkflowPath && run.head_branch === "main" && run.head_sha === sha;
+}
+
+/**
+ * Automatic releases use the triggering run. Manual releases search the newest repository runs:
+ * GitHub's workflow-, branch- and sha-filtered run lists lag minutes behind its unfiltered one.
+ */
 export function releaseVerdict(
   api: GitHubApi,
   repository: string,
@@ -94,22 +101,26 @@ export function releaseVerdict(
   if (runId === undefined) {
     for (let page = 1; page <= ciRunLimit / ciRunPageSize; page++) {
       const { workflow_runs: runs } = api<{ workflow_runs: WorkflowRun[] }>(
-        `${actions}/workflows/ci.yml/runs?branch=main&per_page=${ciRunPageSize}&page=${page}`,
+        `${actions}/runs?per_page=${ciRunPageSize}&page=${page}`,
         `{workflow_runs: [.workflow_runs[] | ${ciRunFields}]}`,
       );
-      run = runs.find((candidate) => candidate.head_sha === sha);
+      run = runs.find((candidate) => isMainCiRun(candidate, sha));
       if (run || runs.length < ciRunPageSize) break;
+    }
+    if (!run) {
+      return {
+        refusal: `source ${sha} has no main CI run in the latest ${ciRunLimit} repository runs`,
+      };
     }
   } else {
     if (!/^[1-9][0-9]*$/u.test(runId))
       throw new Error("--ci-run-id requires a GitHub Actions run ID");
     run = api<WorkflowRun>(`${actions}/runs/${runId}`, ciRunFields);
-  }
-  if (!run) return { refusal: `source ${sha} has no main CI run in the latest ${ciRunLimit} runs` };
-  if (run.path !== ciWorkflowPath || run.head_branch !== "main" || run.head_sha !== sha) {
-    return {
-      refusal: `CI run ${run.id} does not match ${ciWorkflowPath} on main for source ${sha}`,
-    };
+    if (!isMainCiRun(run, sha)) {
+      return {
+        refusal: `CI run ${run.id} does not match ${ciWorkflowPath} on main for source ${sha}`,
+      };
+    }
   }
   const jobsEndpoint = `${actions}/runs/${run.id}/jobs?per_page=100`;
   const refusal = ciRefusal(run, () =>

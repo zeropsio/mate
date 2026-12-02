@@ -11,16 +11,16 @@ function recordedApi<T>(endpoint: string): T {
 }
 
 // witness: scripts/ci-blame.ts | if (run || runs.length < ciRunPageSize) break; → if (run || runs.length <= ciRunPageSize) break;
-it("GA14: A release verifies the triggering main CI run by ID or searches the latest 100 main CI runs for its source", () => {
+it("GA14: A release verifies the triggering main CI run by ID or finds its source's main CI run among the latest 300 repository runs", () => {
   const repository = "zeropsio/mate";
   const triggeringSha = "b63aa448ce3cc46e1660ccdbd58e40f2da5f57b5";
-  const lastEligibleSha = "ef4d1afc357df240d5df177f9718668dbab4ce8e";
-  const firstIneligibleSha = "ce1883984f06f9f4c8c75bded56c30b7a8389e77";
+  const lastEligibleSha = "7dad11c4be757f0cde373a9f12424a9663919a34";
+  const firstIneligibleSha = "4b865b9823246756cdff9c5fb9020811440a9ddb";
 
   expect(releaseVerdict(recordedApi, repository, triggeringSha, "46927003466")).toEqual({
     runId: 46927003466,
   });
-  expect(releaseVerdict(recordedApi, repository, lastEligibleSha)).toEqual({ runId: 46523593468 });
+  expect(releaseVerdict(recordedApi, repository, lastEligibleSha)).toEqual({ runId: 46437846718 });
   expect(releaseVerdict(recordedApi, repository, firstIneligibleSha)).toHaveProperty("refusal");
   expect(releaseVerdict(recordedApi, repository, lastEligibleSha, "46927003466")).toHaveProperty(
     "refusal",

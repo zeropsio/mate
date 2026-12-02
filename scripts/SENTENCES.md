@@ -13,5 +13,5 @@ next: GA16
 - GA11 — A diff that changes a surface no flow draws removes its ledger entry; breaks: a surface is restyled and the kit still does not show it
 - GA12 — a release that finds another clone's tag waits for that tag's publication
 - GA13 — T1 budgets the total Vitest worker user and system time across packages
-- GA14 — A release verifies the triggering main CI run by ID or searches the latest 100 main CI runs for its source
+- GA14 — A release verifies the triggering main CI run by ID or finds its source's main CI run among the latest 300 repository runs
 - GA15 — Concurrent landing fetches from linked worktrees both advance the shared tracking ref in turn
