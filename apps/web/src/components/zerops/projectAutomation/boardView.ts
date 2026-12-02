@@ -18,7 +18,7 @@ import type { Board, BoardRow, BoardStages, PredictedBoard, WordsPress } from ".
 /** How many rows each lane will hold while the Board reads (`predictedBoard`); none, no lane. */
 export interface Predicted extends PredictedBoard {
   /** The line that opens the ones that ended earlier, under each ended lane. */
-  readonly mainMore?: boolean | undefined;
+  readonly mergedMore?: boolean | undefined;
   readonly liveMore?: boolean | undefined;
   readonly doneMore?: boolean | undefined;
 }
@@ -95,8 +95,8 @@ export interface BoardView {
   /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
   readonly pickHref?: ((taskId: string) => string) | undefined;
   /**
-   * What goes to production next, which On main's head offers with its one door (`NextRelease`):
-   * the tasks there are merged, and how many changes are not live yet is the release's to say.
+   * What goes to production next, which the box's last row offers with its one door
+   * (`NextRelease`): how many changes are not live yet is the release's to say.
    * Absent: none waits or is on its way, or the view offers none (the project page's short Board).
    */
   readonly release?: NextReleaseInput | undefined;

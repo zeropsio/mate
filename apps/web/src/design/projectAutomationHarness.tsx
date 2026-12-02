@@ -427,7 +427,7 @@ function board(
     readonly stranded?: ReadonlyArray<string>;
     /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn: HQ has heard no start. */
     readonly queued?: ReadonlyArray<string>;
-    /** What goes to production next, which On main's head offers (the Board's page only). */
+    /** What goes to production next, which the box's last row offers (the Board's page only). */
     readonly release?: NextReleaseInput;
   } = {},
 ): BoardView {
@@ -1081,7 +1081,7 @@ const STATES: ReadonlyArray<{
     [
       [
         "board-release",
-        "The next release waiting: the last row of the box, Review release; On main below says its tasks are merged and not released",
+        "The next release waiting: the last row of the box, Review release; its tasks stand under Merged below",
         RELEASE_READY,
       ],
       [
@@ -1112,7 +1112,7 @@ const STATES: ReadonlyArray<{
   {
     id: "board-live",
     title:
-      "Live: the tasks whose change runs in production, this week's first and the earlier ones asked for; On main above it, Done below",
+      "Live: the tasks whose change runs in production, this week's first and the earlier ones asked for; Merged above it, Done below",
     view: (
       <Automation
         admin={ADMIN}
@@ -1124,13 +1124,13 @@ const STATES: ReadonlyArray<{
   {
     id: "board-live-moving",
     title:
-      "A release goes live: every two and a half seconds the newest merged task moves from On main to Live and back",
+      "A release goes live: every two and a half seconds the newest merged task moves from Merged to Live and back",
     view: <ReleaseGoesLive />,
   },
   {
     id: "board-merged-unknown",
     title:
-      "A merge whose production says nothing more (a release from before HQ kept history): it stands in Done as Merged",
+      "A merge whose production says nothing more (a release from before HQ kept history): it stands under Merged, never Live",
     view: (
       <Automation
         admin={ADMIN}
@@ -1142,7 +1142,7 @@ const STATES: ReadonlyArray<{
   {
     id: "board-merged-outside",
     title:
-      "Production deployed outside Mate, or none yet: the flow ends at merge, so merged tasks stand under Merged, the last lane; no On main, no Live",
+      "Production deployed outside Mate, or none yet: the flow ends at merge, so merged tasks stand under Merged, the last lane; no Live",
     view: (
       <Automation
         admin={ADMIN}
@@ -1359,9 +1359,8 @@ const STATES: ReadonlyArray<{
               progress: 1,
               waiting: 1,
               review: 0,
-              main: 1,
+              merged: 1,
               live: 2,
-              final: 0,
               done: 3,
             },
           },
@@ -1897,6 +1896,16 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
       workedMs: 1_500_000,
       spentUsd: 2.05,
       pullRequest: { ...PR, state: "open", checks: "failing" },
+    },
+  ],
+  [
+    "Merged, waits for the next release",
+    {
+      ...AT,
+      status: "unreleased",
+      workedMs: 3_840_000,
+      spentUsd: 6.44,
+      pullRequest: { ...PR, state: "merged" },
     },
   ],
   [

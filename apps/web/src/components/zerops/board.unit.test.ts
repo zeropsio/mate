@@ -173,21 +173,20 @@ const sol = { projectId: "p-sol", name: "Sol" };
 const shopChange = { repo: "shop", number: 4, standing: standingLiterals.mergeableReader.standing };
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "waiting", name: TASK_STATUS_WORDS.waiting }, →   { id: "queued", name: TASK_STATUS_WORDS.waiting },
-it("MN146: The Board draws what waits for the reader first, then In progress, Ready to merge, Queued, On main, Live, Merged and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
+it("MN146: The Board draws what waits for the reader first, then In progress, Ready to merge, Queued, Merged, Live and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
   expect(LANES.map((lane) => lane.id)).toEqual([
     "waiting",
     "progress",
     "review",
     "queued",
-    "main",
+    "merged",
     "live",
-    "final",
     "done",
   ]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (holder !== null && row.lane !== "queued") →   if (holder?.kind === "pool" && row.lane !== "queued")
-it("MN148: A row leads with the Mate that has the task wearing its state — a pool Mate or the Mate a person took it into, at work, asking or at rest, never the person — and, where no Mate has it now, the task's own mark: queued, waiting for others, on main, done, failed, stopped or closed; breaks: a person's Mate's work wears the person's face, an ended task wears its Mate's face and its failure cannot be told from a merge at a glance, or a task back in the queue still shows the Mate that dropped it", () => {
+it("MN148: A row leads with the Mate that has the task wearing its state — a pool Mate or the Mate a person took it into, at work, asking or at rest, never the person — and, where no Mate has it now, the task's own mark: queued, waiting for others, merged, done, failed, stopped or closed; breaks: a person's Mate's work wears the person's face, an ended task wears its Mate's face and its failure cannot be told from a merge at a glance, or a task back in the queue still shows the Mate that dropped it", () => {
   const { lanes } = boardOf(
     [
       task({ id: "work", state: "working", mate: sol }),
@@ -256,7 +255,7 @@ it("MN150: A task's history says where it came from, who took it or which Mate i
     { appId: "shop" },
   );
   expect({
-    merged: lanes.done[0]?.history.map((event) => event.kind),
+    merged: lanes.merged[0]?.history.map((event) => event.kind),
     taken: lanes.progress[0]?.history.map((event) => event.kind),
   }).toEqual({
     merged: ["put", "handed", "ended"],
@@ -411,19 +410,19 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     cardWaiting: onCard(null),
     cardReached: onCard("2026-11-27T10:01:00Z"),
     review: laneState("review", "review", true, "accepted"),
-    merged: laneState("main", "merged", true),
+    merged: laneState("merged", "merged", true),
   }).toEqual({
     waiting: [{ words: "Next", tone: "quiet" }],
     reached: [{ words: "In progress", tone: "working" }],
     cardWaiting: { words: "Next", tone: "quiet" },
     cardReached: { words: "In progress", tone: "working" },
     review: { words: LANES.find((lane) => lane.id === "review")?.name, tone: "review" },
-    merged: { words: "On main", tone: "finished" },
+    merged: { words: "Merged", tone: "finished" },
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "main"; → return "done";
-it("MN231: A task whose change merged and waits for every production stands under On main, apart from the tasks that ended any other way under Done, says On main wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "merged"; → return "done";
+it("MN231: A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended", () => {
   const { lanes } = boardOf(
     [
       task({ id: "m", state: "merged", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
@@ -434,15 +433,15 @@ it("MN231: A task whose change merged and waits for every production stands unde
     NOW,
     { appId: "shop", released: () => "waiting" },
   );
-  const ids = (rows: typeof lanes.main) => rows.map((row) => row.id);
+  const ids = (rows: typeof lanes.merged) => rows.map((row) => row.id);
   expect({
-    main: ids(lanes.main),
+    merged: ids(lanes.merged),
     done: ids(lanes.done),
     said: laneState(laneOf("unreleased"), "unreleased", false),
   }).toEqual({
-    main: ["m"],
+    merged: ["m"],
     done: ["c", "f"],
-    said: { words: "On main", tone: "finished" },
+    said: { words: "Merged", tone: "finished" },
   });
 });
 
@@ -465,11 +464,11 @@ it("MN232: While the Board reads, the merged tasks hold as many rows as navigati
       ],
       0,
     ),
-  ).toMatchObject({ main: 5, done: 2 });
+  ).toMatchObject({ merged: 5, done: 2 });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "merged"; → return "done";
-it("MN233: A row under On main leads with the merge mark the change marks draw, never Done's check, which a task ended done keeps; breaks: On main and Done read as one list with a heading in the middle", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (lane === "merged" || lane === "live") return lane; → if (lane === "live") return lane;
+it("MN233: A row under Merged leads with the merge mark the change marks draw, never Done's check, which a task ended done keeps; breaks: Merged and Done read as one list with a heading in the middle", () => {
   const { lanes } = boardOf(
     [
       task({ id: "m", state: "merged", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
@@ -479,10 +478,10 @@ it("MN233: A row under On main leads with the merge mark the change marks draw, 
     { appId: "shop", released: () => "waiting" },
   );
   expect({
-    main: lanes.main.map((row) => rowLead(row)),
+    merged: lanes.merged.map((row) => rowLead(row)),
     done: lanes.done.map((row) => rowLead(row)),
   }).toEqual({
-    main: [{ kind: "glyph", glyph: "merged" }],
+    merged: [{ kind: "glyph", glyph: "merged" }],
     done: [{ kind: "glyph", glyph: "done" }],
   });
 });
@@ -499,7 +498,7 @@ const mergedTask = (id: string, number: number, endedAt: string) =>
   });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return Number.isFinite(at) && nowMs - at < LIVE_SHOWN_MS; → return Number.isFinite(at);
-it("MN234: A task whose change runs in production stands under Live, between On main and Done, says Live with a live mark wherever it is drawn, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done", () => {
+it("MN234: A task whose change runs in production stands under Live, between Merged and Done, says Live with a live mark wherever it is drawn, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done", () => {
   const board = boardOf(
     [
       mergedTask("a", 1, "2026-11-26T12:00:00Z"),
@@ -511,15 +510,15 @@ it("MN234: A task whose change runs in production stands under Live, between On 
     { appId: "shop", released: (each) => (each.change?.number === 4 ? "waiting" : "live") },
   );
   expect({
-    after: LANES.map((lane) => lane.id).slice(-4),
-    main: board.lanes.main.map((row) => row.id),
+    after: LANES.map((lane) => lane.id).slice(-3),
+    merged: board.lanes.merged.map((row) => row.id),
     live: board.lanes.live.map((row) => row.id),
     shown: board.shown.live,
     said: laneState("live", "live", false),
     lead: board.lanes.live.map((row) => rowLead(row))[0],
   }).toEqual({
-    after: ["main", "live", "final", "done"],
-    main: ["d"],
+    after: ["merged", "live", "done"],
+    merged: ["d"],
     live: ["a", "b", "c"],
     shown: 2,
     said: { words: "Live", tone: "finished" },
@@ -536,49 +535,49 @@ it("MN343: A Merged or Live lane that merged nothing this week still shows its l
     NOW,
     { appId: "shop", released: () => "final" },
   );
-  const final = boardLanes({ state: "known", board }, undefined, new Set(), NOW).lanes.find(
-    (lane) => lane.id === "final",
+  const merged = boardLanes({ state: "known", board }, undefined, new Set(), NOW).lanes.find(
+    (lane) => lane.id === "merged",
   );
-  expect({ shown: final?.items.length, count: final?.count, earlier: final?.earlier }).toEqual({
+  expect({ shown: merged?.items.length, count: merged?.count, earlier: merged?.earlier }).toEqual({
     shown: 5,
     count: "8",
     earlier: 3,
   });
 });
 
-// witness: apps/web/src/zerops/taskStatus.ts | merged: "Merged", → merged: "On main",
-it("MN235: A merged task whose production says nothing more — a release with no recorded history decides it — stands in Done and says Merged, with the merge mark; breaks: the Board claims a change waits for a release or runs in production when nobody knows", () => {
+// witness: apps/web/src/zerops/taskStatus.ts | merged: "Merged", → merged: "Done",
+it("MN235: A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, with the merge mark, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done", () => {
   const { lanes } = boardOf([mergedTask("m", 9, "2026-11-27T11:00:00Z")], NOW, {
     appId: "shop",
     released: () => "merged",
   });
   expect({
-    done: lanes.done.map((row) => row.id),
-    said: lanes.done.map((row) => laneState(row.lane, row.status, false))[0],
-    lead: lanes.done.map((row) => rowLead(row))[0],
+    merged: lanes.merged.map((row) => row.id),
+    said: lanes.merged.map((row) => laneState(row.lane, row.status, false))[0],
+    lead: lanes.merged.map((row) => rowLead(row))[0],
   }).toEqual({
-    done: ["m"],
+    merged: ["m"],
     said: { words: "Merged", tone: "finished" },
     lead: { kind: "glyph", glyph: "merged" },
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       final: thisWeek(lanes.final), →       final: RECENT_SHOWN,
-it("MN237: Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, its last lane, never under On main or Live; it says Merged with the merge mark and shows the ones that merged this week until the earlier ones are asked for; breaks: a merge that nothing will release reads as waiting for a release for ever, or sits among the failed and stopped tasks in Done", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       merged: thisWeek(lanes.merged), →       merged: RECENT_SHOWN,
+it("MN237: Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, never under Live; it says Merged with the merge mark and shows the ones that merged this week until the earlier ones are asked for; breaks: a merge that nothing will release reads as live, or sits among the failed and stopped tasks in Done", () => {
   const board = boardOf(
     [mergedTask("a", 1, "2026-11-26T12:00:00Z"), mergedTask("b", 2, "2026-11-10T12:00:00Z")],
     NOW,
     { appId: "shop", released: () => "final" },
   );
   expect({
-    final: board.lanes.final.map((row) => row.id),
-    elsewhere: [board.lanes.main.length, board.lanes.live.length, board.lanes.done.length],
-    shown: board.shown.final,
-    said: laneState("final", "final", false),
-    lead: board.lanes.final.map((row) => rowLead(row))[0],
+    merged: board.lanes.merged.map((row) => row.id),
+    elsewhere: [board.lanes.live.length, board.lanes.done.length],
+    shown: board.shown.merged,
+    said: laneState("merged", "final", false),
+    lead: board.lanes.merged.map((row) => rowLead(row))[0],
   }).toEqual({
-    final: ["a", "b"],
-    elsewhere: [0, 0, 0],
+    merged: ["a", "b"],
+    elsewhere: [0, 0],
     shown: 1,
     said: { words: "Merged", tone: "finished" },
     lead: { kind: "glyph", glyph: "merged" },
@@ -586,7 +585,7 @@ it("MN237: Where an application has no production Mate delivers to — deployed 
 });
 
 // witness: apps/web/src/zerops/taskSession.logic.ts | const status = recorded === undefined ? undefined : releasedStatus(recorded, input.released); → const status = recorded;
-it("MN236: A merged task says the same word in its conversation's chapter and on Usage as on the Board — Live, On main or Merged — and its chapter says nothing of it until HQ answered where its change stands; breaks: a chapter says a task waits for a release that went live, or says Merged and then changes its mind", () => {
+it("MN236: A merged task says the same word in its conversation's chapter and on Usage as on the Board — Live or Merged — and its chapter says nothing of it until HQ answered where its change stands; breaks: a chapter says a task waits for a release that went live, or says Merged and then changes its mind", () => {
   const merged = mergedTask("m", 9, "2026-11-27T11:00:00Z");
   const chapter = (released: "live" | "waiting" | "merged" | undefined) => {
     const session = taskSession({
@@ -614,8 +613,8 @@ it("MN236: A merged task says the same word in its conversation's chapter and on
     chapter: [chapter("live"), chapter("waiting"), chapter("merged"), chapter(undefined)],
     usage: [usage("live"), usage("waiting"), usage("merged")],
   }).toEqual({
-    chapter: ["Live", "On main", "Merged", null],
-    usage: ["Live", "On main", "Merged"],
+    chapter: ["Live", "Merged", "Merged", null],
+    usage: ["Live", "Merged", "Merged"],
   });
 });
 

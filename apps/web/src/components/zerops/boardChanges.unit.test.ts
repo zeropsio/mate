@@ -46,7 +46,7 @@ function stageLines(environments: typeof boardStageEvidence.environments | undef
   const now = Date.parse("2026-01-20T08:15:00Z");
   const board = boardOf([stageTask], now, { released: () => "waiting" });
   const { lanes } = boardLanes({ state: "known", board }, sections, new Set(), now, stages);
-  const items = lanes.find(({ id }) => id === "main")?.items ?? [];
+  const items = lanes.find(({ id }) => id === "merged")?.items ?? [];
   const lines = new Map(
     items.map((item) =>
       item.kind === "task"
@@ -254,9 +254,8 @@ it("MN205: The Board's box holds its Mates' questions, then the changes that ask
       progress: 0,
       review: 0,
       queued: 0,
-      main: 0,
+      merged: 0,
       live: 0,
-      final: 0,
       done: 0,
     },
   };
@@ -375,7 +374,7 @@ it("MN299: The Board hides a Draft held by a combination, and merged chat work j
     ),
   ).toEqual([
     ["review", [`${change.repo}#${String(change.number)}`]],
-    ["main", [`${change.repo}#30`]],
+    ["merged", [`${change.repo}#30`]],
     ["live", [`${change.repo}#31`]],
   ]);
 });

@@ -301,8 +301,8 @@ function usePool(groupId: string): {
 const landed = new Map<
   string,
   {
-    readonly main: number;
-    readonly mainMore: boolean;
+    readonly merged: number;
+    readonly mergedMore: boolean;
     readonly live: number;
     readonly liveMore: boolean;
     readonly done: number;
@@ -324,8 +324,8 @@ function predictedFor(groupId: string, predicted: Predicted): Predicted {
     ...predicted,
     queued: predicted.queued + last.held,
     waiting: predicted.waiting + last.broken,
-    main: last.main,
-    mainMore: last.mainMore,
+    merged: last.merged,
+    mergedMore: last.mergedMore,
     live: last.live,
     liveMore: last.liveMore,
     done: last.done,
@@ -431,8 +431,8 @@ function useTaskBoard(
       mateOpens: (projectId) => crewOpens[projectId] === "open",
     });
     landed.set(groupId, {
-      main: Math.min(made.lanes.main.length, made.shown.main),
-      mainMore: made.lanes.main.length > made.shown.main,
+      merged: Math.min(made.lanes.merged.length, made.shown.merged),
+      mergedMore: made.lanes.merged.length > made.shown.merged,
       live: Math.min(made.lanes.live.length, made.shown.live),
       liveMore: made.lanes.live.length > made.shown.live,
       done: Math.min(made.lanes.done.length, made.shown.done),

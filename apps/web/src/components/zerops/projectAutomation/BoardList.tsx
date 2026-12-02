@@ -658,9 +658,8 @@ export function LaneHeading({
 /**
  * The Board's box and its lanes. The box holds what waits on the reader — its Mates' questions,
  * the changes that ask them, the next release — counted in its heading, and stands only while
- * something does. Each lane follows, led by its heading; On main says what its rows have in
- * common, Merged why it is the last lane; an ended lane shows its latest few until the rest are
- * asked for, in place. The keyboard walks every row across the box and the lanes with ↑ ↓ or j k
+ * something does. Each lane follows, led by its heading; an ended lane shows its latest few until
+ * the rest are asked for, in place. The keyboard walks every row across the box and the lanes with ↑ ↓ or j k
  * and opens one with Enter or Space (`activeTask`).
  */
 export function BoardLanes({
@@ -864,17 +863,12 @@ export function BoardLanes({
             {lane.named ? (
               <LaneHeading count={lane.count} id={heading} name={lane.name} />
             ) : (
-              // The merged tasks' lane is named once HQ said where their changes stand: On main,
-              // Live or Merged. Until then its heading holds its place unnamed.
+              // The merged tasks' lane is named once HQ said where their changes stand: Merged or
+              // Live. Until then its heading holds its place unnamed.
               <div aria-hidden="true" className={LANE_HEADING} id={heading}>
                 <Skeleton className="my-1 h-3.5 w-28" surface="card" />
               </div>
             )}
-            {lane.note !== null && lane.named ? (
-              <Text className={NOTE} render={<p />} variant="remark">
-                {lane.note}
-              </Text>
-            ) : null}
             {lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
                 {lane.items.map((item) => itemRow(item, false))}
@@ -991,9 +985,6 @@ const LANE = "grid min-w-0 px-1.75";
 const LANE_HEADING = "px-3 pb-1";
 /** The box's head, inside the box, on the rows' edges: its words, and its one press at the end. */
 const BOX_HEADING = "flex min-h-8 items-center justify-between gap-3 px-3 pt-1.5 pb-1";
-
-/** A lane's note under its heading: On main's, Merged's. */
-const NOTE = "-mt-0.5 px-3 pb-1.5";
 
 /** An ended lane past its latest few, and its stand-in while read. */
 const MORE = "flex min-h-8 items-center ps-12 pe-3 pt-0.5";

@@ -53,7 +53,8 @@ One word for each thing:
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
   A change that reached main is **merged**. Its merge says **Adds this change to main**. Squash and commit counts
-  belong in the Commits fold.
+  belong in the Commits fold. A Board task whose change merged says **Merged** until a production runs it, then
+  **Live**; never "On main".
 - **Accept**, **Stop**, **Merge**, **Rebuild Preview**, **Ask to merge**, **Drop it** — the change presses.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
   own object stays a **change**.

@@ -45,7 +45,7 @@ export const TASK_STATUS_WORDS: Readonly<Record<Exclude<TaskStatus, "review">, s
   waiting: "Waiting for you",
   stopping: "Stopping",
   merged: "Merged",
-  unreleased: "On main",
+  unreleased: "Merged",
   live: "Live",
   final: "Merged",
   closed: "Closed",
