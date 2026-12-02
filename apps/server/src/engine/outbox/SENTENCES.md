@@ -1,4 +1,4 @@
-next: EO20
+next: EO21
 
 - EO1 — Effects are claimed first-in first-out per conversation and lane, and a row in backoff holds the rows behind it while other lanes and conversations go on; breaks: a message overtakes the one before it
 - EO2 — A Stop or an answer is claimed while the send before it is still in flight; breaks: a Stop waits behind a hanging send
@@ -19,3 +19,4 @@ next: EO20
 - EO17 — A conversation's effect that waits on a crewmate's copy rides out the outage a crew effect rides out; breaks: a brief ssh outage fails the person's step
 - EO18 — A crew effect rides out a minute's outage that fails a conversation's ordinary effect for good; breaks: the crew gives up on a container restart, or a person waits minutes on a dead effect
 - EO19 — A session open resumes whenever its thread's binding holds a saved conversation, its own instance's as well as one another instance hands over, and a binding with none resumes nothing; breaks: a crewmate whose agent lost its own saved conversation fails every turn as its session opens and never moves to a new one
+- EO20 — A conversation a restart left with a message still in its queue is recovered at boot, so the queue moves; breaks: after an update a person's message waits forever

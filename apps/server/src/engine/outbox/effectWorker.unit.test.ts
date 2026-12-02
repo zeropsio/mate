@@ -694,6 +694,25 @@ it.effect(
     }).pipe(Effect.provide(engineLayer(":memory:", handlersOf(), [tallyDomain]))),
 );
 
+// witness: apps/server/src/engine/outbox/EffectOutbox.ts |           WHERE state IN ('queued', 'admitted', 'sending', 'running', 'waiting') →           WHERE state IN ('admitted', 'sending', 'running', 'waiting')
+it.effect(
+  "EO20: A conversation a restart left with a message still in its queue is recovered at boot, so the queue moves; breaks: after an update a person's message waits forever",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO engine_run (
+          run_id, conversation_id, ordinal, seq, rev, trigger_json, principal_json, state,
+          maintenance, queued_at
+        ) VALUES (
+          'queued-conversation/r/1', 'queued-conversation', 1, 1, 1, '{}', '{}', 'queued', 0, 0
+        )
+      `;
+      const owners = yield* (yield* EffectOutbox).recoveryOwners(newBoot());
+      expect(owners.map((owner) => owner.conversationId)).toContain("queued-conversation");
+    }).pipe(Effect.provide(engineLayer(":memory:", handlersOf()))),
+);
+
 /** Runs each row as it comes due, the clock moving straight to the next due row, until none is left. */
 const runUntilIdle = Effect.gen(function* () {
   const outbox = yield* EffectOutbox;

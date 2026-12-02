@@ -1673,7 +1673,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | stateVersion: 2, → stateVersion: 1,
+// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | stateVersion: 3, → stateVersion: 1,
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>

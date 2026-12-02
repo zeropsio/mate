@@ -123,8 +123,9 @@ export interface EffectOutboxShape {
   /**
    * Boot: the owners to recover — every conversation with process-bound rows another boot left
    * pending or running (tried ones are cut, untried ones reported apart), every one whose run was
-   * alive, every one with a session still open (its process died with the server), and every
-   * owner of another kind, which reconciles what it holds at each boot.
+   * alive or still waits in its queue (nothing else admits it), every one with a session still open
+   * (its process died with the server), and every owner of another kind, which reconciles what it
+   * holds at each boot.
    */
   readonly recoveryOwners: (
     boot: BootId,
@@ -328,7 +329,7 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
         `;
         const touched = yield* sql<{ readonly conversation_id: string }>`
           SELECT conversation_id FROM engine_run
-          WHERE state IN ('admitted', 'sending', 'running', 'waiting')
+          WHERE state IN ('queued', 'admitted', 'sending', 'running', 'waiting')
           UNION
           SELECT conversation_id FROM engine_session WHERE state = 'open'
           UNION

@@ -260,8 +260,9 @@ const projectCrew = (event: CrewEvent, state: CrewState) => {
 export const crewDomain: Domain<CrewState, CrewOwnerCommand, StoredCrewEvent, CrewEventDraft> = {
   kind: "crew",
   owns: (owner) => owner.startsWith("crew/"),
-  // 2 keeps the run that waits for its builders' trees (`starting`).
-  stateVersion: 2,
+  // 2 keeps the run that waits for its builders' trees (`starting`); 3 the conversation a starting
+  // crew holds (`holding`).
+  stateVersion: 3,
   initial: (owner) => initialCrewState(owner),
   decide: decideOwner,
   evolve: (state, event) => evolveCrew(state, event),

@@ -49,9 +49,10 @@ export const KEPT_ENDED_RUNS = 16;
  * their failure sources after the stored events have been brought to the current shape. 26 keeps
  * every task taken into it (`takenTasks`). 28 keeps every lease bound to it, each with the task
  * whose run acquired it (`leases`). 29 projects each run's task from its message or the run it
- * joins, so a continuation keeps its task after older runs leave state.
+ * joins, so a continuation keeps its task after older runs leave state. 30 holds the queue while the
+ * crew the conversation set up starts (`heldBy`).
  */
-export const STATE_VERSION = 29;
+export const STATE_VERSION = 30;
 
 export interface RunRecord {
   readonly id: RunId;
