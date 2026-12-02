@@ -170,29 +170,44 @@ const reviewWaits: CrewAttention = {
   at: "2026-09-27T09:30:00.000Z",
 };
 
-// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts |   if (card.waits !== null && !watching) { →   if (card.waits !== null) {
-it("MN369: The crew's press on the conversation's line turns amber exactly while the run's card offers its one press for something that waits on the viewer, and says what that press is about; a viewer who may not run the crew, or only reads along, sees the same run quiet; with no run it turns amber only while a crewmate needs the viewer; breaks: the header stays quiet while the card asks for a review, or a colleague reading along is told 1 to review", () => {
+// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts |   if (marked > 0) →   if (marked > 0 && card === null)
+it("MN369: The crew's press on the conversation's line turns amber exactly while one of its seats wears a mark that needs the viewer or the run's card waits on them — in the words of what the card's one press is about where the run waits, else saying a crewmate needs them, whether a run is on, has ended or there is none — and a viewer who only reads along sees it quiet; breaks: a seat wears an amber mark while the press beside it reads a quiet 1/1, the header stays quiet while the card asks for a review, or a colleague reading along is told 1 to review", () => {
+  const fixture = crewSnapshotFixture();
   const waits = crewSnapshotFixture({ attention: [reviewWaits] });
   const atRest = crewSnapshotFixture({ run: null, attention: [] });
   const noRunAsks = crewSnapshotFixture({ run: null, attention: [reviewWaits] });
+  // The run ended with its pieces in the code; Erik asks about something outside it.
+  const endedAsks = crewSnapshotFixture({
+    run: { ...fixture.run!, state: "finished" },
+    board: { tasks: fixture.board.tasks.filter((task) => task.state === "landed") },
+    attention: [
+      { ...reviewWaits, id: "question:erik", kind: "question", handle: "erik", taskId: null },
+    ],
+  });
   const reads: CrewRunViewer = { kind: "reads", lock: "someone-else", owner: "Dana" };
   const seen = (snapshot: CrewSnapshot, viewer: CrewRunViewer, watching: boolean) => {
     const card = runNow(snapshot, viewer);
     const press = crewStripPress({ card, models: modelsOf(snapshot), watching, mateName: "Fen" });
-    return [press?.look ?? null, card?.waits?.kind ?? null, card?.press?.kind ?? null];
+    return [
+      press?.look ?? null,
+      press?.look === "waits" ? press.from : null,
+      card?.waits?.kind ?? null,
+    ];
   };
   expect([
     seen(waits, { kind: "runs" }, false),
     seen(waits, reads, false),
     seen(waits, { kind: "runs" }, true),
+    seen(endedAsks, { kind: "runs" }, false),
     seen(noRunAsks, { kind: "runs" }, false),
     seen(noRunAsks, { kind: "runs" }, true),
     seen(atRest, { kind: "runs" }, false),
   ]).toEqual([
-    ["waits", "review", "review"],
-    ["quiet", null, null],
-    ["quiet", "review", "review"],
-    ["waits", null, null],
+    ["waits", "run", "review"],
+    ["waits", "crew", null],
+    ["quiet", null, "review"],
+    ["waits", "crew", null],
+    ["waits", "crew", null],
     [null, null, null],
     [null, null, null],
   ]);

@@ -58,6 +58,11 @@ export function crewStripModels(input: {
 export type CrewStripPress =
   | {
       readonly look: "waits";
+      /**
+       * Whose it is: `run`, the run's own, in its card's words; `crew`, a crewmate outside the run's
+       * pieces (or with no run), whose faces the popover heads with their marks.
+       */
+      readonly from: "run" | "crew";
       readonly words: string;
       readonly count: number;
       readonly label: string;
@@ -110,29 +115,37 @@ const PHASE_WORD: Readonly<Partial<Record<CrewRunPhase, string>>> = {
 };
 
 /**
- * The press, or `null` while the crew has no run and nothing of it waits on the reader. A reader
- * who only watches gets the quiet look whatever waits; with no run, crewmates that need the reader
- * (their faces' amber) still say so.
+ * The press, or `null` while the crew has no run and nothing of it needs the reader. It turns amber
+ * exactly while a seat wears a mark that needs this reader, or the run's card waits on them, so the
+ * header never says two things: the run's words where the run waits, else "Needs you" and who. A
+ * reader who only watches gets the quiet look, and their seats no "needs you" mark.
  */
 export function crewStripPress(input: {
   /** The crew's current run as its card draws it (`crewRunNow`); `null` with none. */
   readonly card: CrewRunCard | null;
-  /** Each crewmate's Crew tab row (`crewStripModels`). */
+  /** Each crewmate's Crew tab row (`crewStripModels`): the seats' faces and marks. */
   readonly models: ReadonlyMap<string, CrewRowModel>;
   readonly watching: boolean;
   readonly mateName: string;
 }): CrewStripPress | null {
   const { card, watching } = input;
-  if (card === null) {
-    const needing = [...input.models.values()].filter((model) => model.needsYou).length;
-    return needing === 0 || watching
-      ? null
-      : { look: "waits", words: CREW_MINI_NEEDS_WORD, count: needing, label: CREW_MINI_NEEDS_WORD };
-  }
-  if (card.waits !== null && !watching) {
+  // The seats that wear a mark: what of the crew needs this reader, whoever's it is.
+  const marked = watching
+    ? 0
+    : [...input.models.values()].filter((model) => model.mark !== null).length;
+  if (card?.waits != null && !watching) {
     const words = crewRunWaitWords(card.waits);
-    return { look: "waits", words, count: card.waits.count, label: words };
+    return { look: "waits", from: "run", words, count: card.waits.count, label: words };
   }
+  if (marked > 0)
+    return {
+      look: "waits",
+      from: "crew",
+      words: CREW_MINI_NEEDS_WORD,
+      count: marked,
+      label: CREW_MINI_NEEDS_WORD,
+    };
+  if (card === null) return null;
   const word = card.standing ?? PHASE_WORD[card.phase];
   if (card.total > 0) {
     const inCode = card.lanes?.find((lane) => lane.id === "code")?.marks.length ?? 0;

@@ -7,7 +7,8 @@
  *
  * Its popover is the run's card without its frame: the same lanes in one row, the one sentence
  * where they cannot say it, what the run used of its limits while it runs within them, the card's
- * one press, and the Crew tab. A run that ended says how it stands first and has no meters.
+ * one press, and the Crew tab. A run that ended says how it stands first and has no meters. While
+ * a crewmate outside the run needs you, the popover is headed by the crew's faces and their marks.
  * Names stand in each mark's tooltip and in the Crew tab, never in a list here.
  *
  * It draws `crewStripPress` and `crewRunNow`'s answers and decides nothing; a change of either
@@ -145,7 +146,11 @@ export function ConversationCrewStanding({
               <Text className="min-w-0" truncate variant="heading">
                 {`${crewPossessive(mateName)} crew`}
               </Text>
-              {card === null ? <LineFaces crew={crew} /> : <Roster faces={card.roster} />}
+              {card === null || (press.look === "waits" && press.from === "crew") ? (
+                <LineFaces crew={crew} />
+              ) : (
+                <Roster faces={card.roster} />
+              )}
             </div>
             {card === null ? null : (
               <>
