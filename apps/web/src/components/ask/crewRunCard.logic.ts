@@ -347,6 +347,7 @@ const BROKE: ReadonlySet<CrewAttention["kind"]> = new Set([
   "conflict",
   "interrupted",
   "dependency-gone",
+  "dependency-elsewhere",
 ]);
 
 /** What says a finished piece waits, and since when. */

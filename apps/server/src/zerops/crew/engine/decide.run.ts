@@ -710,16 +710,28 @@ const sharedDraftRun = (state: CrewState): RunRecord | undefined => {
 };
 
 /**
- * A task's dependency is met once it landed; in a Draft pool trees share, a landing of this run on
- * a pool tree once the Draft holds it, so a task on another tree never starts without it.
+ * What `handle`'s task still waits for of a dependency, or `undefined` once it may start: the
+ * dependency to land; in a Draft pool trees share, the Draft to hold a landing of this run on a pool
+ * tree (the tree follows the Draft before the task starts, `draftHold`); and a landing on another
+ * builder's pool tree outside such a run waits for one, the only way it reaches this builder's tree.
  */
-export const dependencyMet = (state: CrewState, id: string): boolean => {
+export const dependencyWait = (
+  state: CrewState,
+  id: string,
+  handle: string,
+): "landing" | "draft" | "draft-run" | undefined => {
   const task = state.tasks[id];
-  if (task?.state !== "landed") return false;
+  if (task?.state !== "landed") return "landing";
+  if (task.landedCommit === null || task.landedHost === null) return undefined;
   const run = sharedDraftRun(state);
-  if (run === undefined || task.landedCommit === null || task.landedHost === null) return true;
-  if (!isPoolHost(state, task.landedHost) || (task.landedAt ?? 0) < run.startedAt) return true;
-  return run.draft?.handed?.includes(task.landedCommit) === true;
+  if (run === undefined) {
+    const member = state.members[handle];
+    const otherTree =
+      member?.pool != null && member.host !== task.landedHost && isPoolHost(state, task.landedHost);
+    return otherTree ? "draft-run" : undefined;
+  }
+  if (!isPoolHost(state, task.landedHost) || (task.landedAt ?? 0) < run.startedAt) return undefined;
+  return run.draft?.handed?.includes(task.landedCommit) === true ? undefined : "draft";
 };
 
 /**

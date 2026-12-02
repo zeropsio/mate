@@ -18,14 +18,15 @@ import {
 import { type Builder, dispatchPrincipal } from "./decide.step.ts";
 import { rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { land } from "./decide.land.ts";
-import { wakeLead, checkLimits, followClock, dependencyMet, draftHold } from "./decide.run.ts";
+import { wakeLead, checkLimits, followClock, dependencyWait, draftHold } from "./decide.run.ts";
 import { claimTurn } from "./decide.claims.ts";
 
 /**
- * Starts the crewmate's oldest queued task whose dependencies landed, when it is free: a press
- * names its own task, which then starts as the presser; every other starts as the running run's
- * starter, or without a run as its creator. The lead's plan starts only in a running run, and a
- * start admission refused waits for *Try again* or a sign-in.
+ * Starts the crewmate's oldest queued task whose dependencies wait for nothing more
+ * (`dependencyWait`), when it is free: a press names its own task, which then starts as the
+ * presser; every other starts as the running run's starter, or without a run as its creator. The
+ * lead's plan starts only in a running run, and a start admission refused waits for *Try again* or
+ * a sign-in.
  */
 export const pump = (
   b: Builder,
@@ -44,7 +45,7 @@ export const pump = (
       task.starting === null &&
       task.cantStart === null &&
       (task.source !== "lead" || run !== undefined) &&
-      task.dependsOn.every((id) => dependencyMet(b.state, id)) &&
+      task.dependsOn.every((id) => dependencyWait(b.state, id, handle) === undefined) &&
       (task.reviews === undefined || b.state.tasks[task.reviews]?.state === "review"),
   );
   const next = startable.find((task) => task.id === own?.taskId) ?? startable[0];

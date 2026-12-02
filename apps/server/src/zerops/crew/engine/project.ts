@@ -35,7 +35,7 @@ import * as DateTime from "effect/DateTime";
 import { CREW_OFF_SNAPSHOT } from "../crewSnapshot.ts";
 import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
-import { isDraftRow } from "./decide.run.ts";
+import { dependencyWait, isDraftRow } from "./decide.run.ts";
 import { attemptsOf } from "./decide.step.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
@@ -224,6 +224,12 @@ const taskAttention = (
         },
       );
       if (gone) return row("dependency-gone");
+      const elsewhere = task.dependsOn.find(
+        (id) => dependencyWait(state, id, task.owner) === "draft-run",
+      );
+      if (elsewhere !== undefined) {
+        return row("dependency-elsewhere", { text: state.tasks[elsewhere]?.title ?? null });
+      }
       return task.cantStart === null
         ? undefined
         : row("cant-start", { text: task.cantStart.text, at: iso(task.cantStart.at) });

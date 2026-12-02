@@ -1730,7 +1730,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | return run.draft?.handed?.includes(task.landedCommit) === true; → return true;
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | return run.draft?.handed?.includes(task.landedCommit) === true ? undefined : "draft"; → return undefined;
 it("CD121: In a Draft two builders' pool trees share, a landing goes to the Draft at once, and a task that depends on it starts on another builder's tree only once the Draft holds it and that tree has followed the Draft; breaks: the dependent starts on a copy without the work it depends on and blocks", () => {
   const w = new CrewWorld();
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
@@ -1766,6 +1766,46 @@ it("CD121: In a Draft two builders' pool trees share, a landing goes to the Draf
   expect(asked()).toEqual([["crew.lane.reset", "frontend"]]);
   w.start("frontend");
   expect(w.turns("frontend")).toEqual(["task"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | return otherTree ? "draft-run" : undefined; → return undefined;
+it("CD+1: A piece added while no run is on that depends on work landed on another builder's pool copy waits, its row naming that work, and starts once a run's Start in the Draft brought its copy there; breaks: it starts at once on a copy without the work it depends on, and that work is thrown away", () => {
+  const w = new CrewWorld();
+  w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  const landed = "c".repeat(40);
+  const startInDraft = (head: string) => {
+    w.tell({
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+      door: { refusal: null },
+      changes: [{ ...DRAFT, head }],
+    });
+    w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  };
+  startInDraft(HEAD);
+  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+
+  newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);
+  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const waits = () =>
+    crewSnapshotOf(w.state, view)
+      .attention.filter((row) => row.taskId === w.task(2).id)
+      .map((row) => [row.kind, row.text]);
+  const starts = () => w.pending("crew.lane.reset", "frontend") !== undefined;
+  expect([starts(), waits()]).toEqual([false, [["dependency-elsewhere", "Endpoint"]]]);
+
+  w.advance(60_000);
+  startInDraft(landed);
+  expect(starts()).toBe(false);
+  w.settle("crew.tree.start", "frontend", { kind: "fast-forwarded" });
+  w.start("frontend");
+  expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 6; → export const CREW_STATE_VERSION = 1;
