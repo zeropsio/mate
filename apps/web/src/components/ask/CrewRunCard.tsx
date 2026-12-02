@@ -171,15 +171,31 @@ function PieceMark({
       <Tooltip>
         <TooltipTrigger
           render={
-            <Button
-              aria-label={mark.words}
-              onClick={(event) => onMark(mark, event.currentTarget)}
-              shape="round"
-              variant="bare"
-            />
+            mark.opens === null ? (
+              // Nothing to open here: named on hover and focus, never offered as a press.
+              <span
+                aria-label={mark.words}
+                className="flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                role="img"
+                tabIndex={0}
+              />
+            ) : (
+              <Button
+                aria-label={mark.words}
+                onClick={(event) => onMark(mark, event.currentTarget)}
+                shape="round"
+                variant="bare"
+              />
+            )
           }
         >
-          <span className="flex transition-transform duration-150 ease-out-strong hover:scale-125 motion-reduce:transition-none">
+          <span
+            className={cn(
+              "flex",
+              mark.opens !== null &&
+                "transition-transform duration-150 ease-out-strong hover:scale-125 motion-reduce:transition-none",
+            )}
+          >
             <PieceDot kind={mark.kind} />
           </span>
         </TooltipTrigger>
