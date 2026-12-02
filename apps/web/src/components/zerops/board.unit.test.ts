@@ -18,6 +18,7 @@ import {
   taskConversationRoute,
 } from "./projectAutomation/taskBoard.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
+import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
@@ -740,4 +741,12 @@ it("MN236: A merged task says the same word in its conversation's chapter and on
     chapter: ["Live", "On main", "Merged", null],
     usage: ["Live", "On main", "Merged"],
   });
+});
+
+// witness: apps/web/src/components/zerops/board/boardAsk.logic.ts |   if (appId === null || taskId === null) return null; →   if (appId === null) return null;
+it("MN355: A Board task a conversation names — the task its Board card put, each task of a plan it put, the task a crew run is for — opens beside the conversation by its title, and a proposal not on the Board yet has no task to open; breaks: a put task's card has no way to its task, or a proposal's title opens a task that does not exist", () => {
+  // Put: HQ named the task's id, and the conversation's Mate is of the application "shop".
+  expect(taskBeside("shop", "t-7")).toEqual({ groupId: "shop", taskId: "t-7" });
+  // Proposed, not put yet: no id, nothing to open.
+  expect(taskBeside("shop", null)).toBeNull();
 });

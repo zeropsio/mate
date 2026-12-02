@@ -2,8 +2,8 @@
  * A task put on the Board from this conversation, as its put card holds it once it is there: its
  * title, who has it (a pool Mate's face, or a person's face and their Mate), the change it made and,
  * while a pool Mate asks the person who put it, the question with a field to answer it. Where the
- * task stands is the Board's and its head's in a conversation. Props only: the card reads its
- * sources.
+ * task stands is the Board's and its head's in a conversation. Its title opens the task beside the
+ * conversation. Props only: the card reads its sources.
  */
 import { ArrowUpIcon, ArrowUpRightIcon } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
@@ -32,6 +32,7 @@ export function BoardTaskRowView({
   question,
   answer,
   onOpenChange,
+  onOpen,
 }: {
   readonly row: BoardRow;
   /**
@@ -50,6 +51,8 @@ export function BoardTaskRowView({
     | { readonly state: BoardAnswerState; readonly onSend: (text: string) => void }
     | undefined;
   readonly onOpenChange?: ((href: string) => void) | undefined;
+  /** Opens the task beside the conversation; its title is that press where the row names it. */
+  readonly onOpen?: (() => void) | undefined;
 }) {
   const holder = row.holder;
   // Who has it, in words: the line is read after its title, on the card's words edge, so no face
@@ -71,7 +74,19 @@ export function BoardTaskRowView({
       {named && !standing ? null : (
         <p className="m-0 min-w-0 truncate text-prose">
           {/* A record of what went to the Board, not a heading: the chapter's title is the bold one. */}
-          {named ? null : <span className="text-foreground">{row.title}</span>}
+          {named ? null : onOpen === undefined ? (
+            <span className="text-foreground">{row.title}</span>
+          ) : (
+            // A name that opens what it names, cut at the line's end as the words were.
+            <InlineButton
+              aria-label={`Open task ${row.title}`}
+              className="max-w-full min-w-0 align-bottom"
+              onClick={onOpen}
+              tone="plain"
+            >
+              <span className="truncate">{row.title}</span>
+            </InlineButton>
+          )}
           {!standing ? null : (
             <Text render={<span />} variant="voice">
               {who === null ? null : `${named ? "" : " · "}${who}`}

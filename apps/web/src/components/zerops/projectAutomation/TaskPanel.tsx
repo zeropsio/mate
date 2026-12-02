@@ -5,7 +5,8 @@
  * crew where a person's Mate works it with one (its Mate's Crew tab for a reader that Mate opens
  * for), what it needs and what waits on it, its change, its brief in full and its history, and at its foot every
  * press the reader may make, their next act in the primary ink. It reads the Board's row and nothing
- * more: nothing here is fetched or kept.
+ * more: nothing here is fetched or kept. The Board's page draws it beside its list; a conversation,
+ * in its side panel (`TaskBeside`).
  */
 import type { TaskTone } from "~/zerops/taskStatus";
 import { ArrowUpRightIcon, XIcon } from "lucide-react";
@@ -36,6 +37,7 @@ import {
   type BoardRow,
   type BoardTaskRef,
   TAKEN_TASK_PRESSES,
+  LANES,
 } from "./taskBoard.logic";
 import { TaskBrief } from "../TaskBrief";
 
@@ -51,18 +53,29 @@ const TONE_INK: Readonly<Record<TaskTone, string>> = {
   quiet: "text-muted-foreground",
 };
 
+/** Every row of the Board, by its task. */
+export function boardRows(board: BoardView): ReadonlyMap<string, BoardRow> {
+  if (board.read.state !== "known") return new Map();
+  const { lanes } = board.read.board;
+  return new Map(LANES.flatMap((lane) => lanes[lane.id].map((row) => [row.id, row] as const)));
+}
+
 export function TaskPanel({
   row,
   board,
   rows,
   onClose,
+  headEnd,
   headingRef,
 }: {
   readonly row: BoardRow;
   readonly board: BoardView;
   /** Every row of the Board by its task, for the tasks it needs and those waiting on it. */
   readonly rows: ReadonlyMap<string, BoardRow>;
-  readonly onClose: () => void;
+  /** Its head's Close; absent where its holder closes it (a side panel's tab). */
+  readonly onClose?: (() => void) | undefined;
+  /** At its head's end, before Close: beside a conversation, the way to the Board. */
+  readonly headEnd?: ReactNode;
   /** Its title, which takes the focus as a sheet opens it, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
 }) {
@@ -105,9 +118,12 @@ export function TaskPanel({
         <span className={cn("min-w-0 flex-1 truncate text-body font-medium", TONE_INK[state.tone])}>
           {state.words}
         </span>
-        <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost">
-          <XIcon aria-hidden="true" />
-        </Button>
+        {headEnd}
+        {onClose === undefined ? null : (
+          <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost">
+            <XIcon aria-hidden="true" />
+          </Button>
+        )}
       </div>
       <ScrollArea className="min-h-0 flex-1" scrollFade>
         <div className="grid min-w-0 gap-6 px-5 pt-1 pb-6">

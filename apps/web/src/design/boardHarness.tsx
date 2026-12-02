@@ -319,6 +319,7 @@ function Card({ card }: { readonly card: CardState }) {
       onNotNow={nothing}
       onPut={nothing}
       head={card.head}
+      onOpenTask={record === undefined ? undefined : nothing}
       onTake={card.takeable === true ? nothing : undefined}
       onTitle={nothing}
       ready

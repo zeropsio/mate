@@ -23,6 +23,12 @@ import {
   type ReleaseStanding,
 } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -50,6 +56,10 @@ import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
 import type { NextReleaseInput } from "~/components/zerops/system/NextRelease";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { TaskBesideView } from "~/components/zerops/projectAutomation/TaskBeside";
+import { boardRows } from "~/components/zerops/projectAutomation/TaskPanel";
+import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
+import { boardAskState } from "~/components/zerops/board/boardAsk.logic";
 import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
 import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
@@ -1557,6 +1567,21 @@ const PAGE_STATES: ReadonlyArray<{
     ),
   })),
   {
+    id: "beside",
+    title: "A conversation's Board card, its task open beside it",
+    view: <BesideAt open={GIFT_WRAP.id} task={GIFT_WRAP.id} />,
+  },
+  {
+    id: "beside-closed",
+    title: "A conversation's Board card, its title the press that opens its task",
+    view: <BesideAt open={null} task={GIFT_WRAP.id} />,
+  },
+  {
+    id: "beside-gone",
+    title: "A conversation's Board card whose task the Board no longer holds",
+    view: <BesideAt open="gone" task={GIFT_WRAP.id} />,
+  },
+  {
     id: "page-waits-one",
     title: "The Board's page, one change waiting for you beside Mates' questions: Review opens it",
     view: (
@@ -1971,6 +1996,79 @@ function BoardPageAt({
   );
 }
 
+/**
+ * A conversation beside the menu's stand-in, holding the Board card of a task its Mate put, and the
+ * side panel's task tab where its press opened it (`open`: the task's id, or `gone` for one the
+ * Board no longer holds); the card's press opens it, the panel's stand-in ✕ closes it.
+ */
+function BesideAt({ task, open }: { readonly task: string; readonly open: string | null }) {
+  const [shown, setShown] = useState(open);
+  const view = board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE });
+  const row = boardRows(view).get(task);
+  if (row === undefined) return null;
+  return (
+    <div className="grid h-dvh grid-cols-[435px_minmax(0,1fr)_auto] bg-background text-foreground">
+      <div aria-hidden="true" className="bg-sidebar" />
+      <div className="min-w-0 overflow-y-auto px-8 py-10">
+        <div className="mx-auto grid w-full max-w-3xl gap-4">
+          <p className="m-0 text-prose text-foreground">
+            That is worth a task of its own: I put it on the Board so whoever is free can take it.
+          </p>
+          <BoardAskCardView
+            appName="Plant shop"
+            brief={GIFT_WRAP.brief ?? ""}
+            editable={false}
+            mateName="Lark"
+            onBrief={nothing}
+            onNotNow={nothing}
+            onOpenTask={() => {
+              setShown(task);
+            }}
+            onPut={nothing}
+            onTake={nothing}
+            onTitle={nothing}
+            ready
+            requestId="beside"
+            state={boardAskState({
+              state: "put",
+              put: { kind: "idle" },
+              refusal: null,
+              by: "you",
+              at: "10:42",
+              task: row,
+            })}
+            task={{ row, face: undefined, question: null }}
+            title={row.title}
+          />
+        </div>
+      </div>
+      {shown === null ? null : (
+        <div className="flex h-dvh w-140 min-w-0 flex-col border-s bg-background">
+          <div className="flex h-10 shrink-0 items-center justify-end border-b px-2">
+            <Button
+              aria-label="Close"
+              onClick={() => {
+                setShown(null);
+              }}
+              size="xs"
+              variant="ghost"
+            >
+              ✕
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1">
+            <TaskBesideView
+              board={{ ...view, selected: shown, onPick: setShown }}
+              groupId="plant-shop"
+              taskId={shown}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A brief long enough to grow the editor to its tallest, written in markdown. */
 const LONG_BRIEF = [
   "Let a shopper choose **pick-up at the greenhouse** at checkout, with no delivery fee.",
@@ -2064,9 +2162,21 @@ function OnPage({ children }: { readonly children: ReactNode }) {
   return <div className={PAGE_GROUP}>{children}</div>;
 }
 
+/** A view whose links (a task's way to the Board) need a router; nothing here navigates. */
+function Routed({ view }: { readonly view: ReactNode }) {
+  const [router] = useState(() =>
+    createRouter({
+      routeTree: createRootRoute({ component: () => view }),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    }),
+  );
+  return <RouterProvider router={router} />;
+}
+
 function Harness() {
   const page = PAGE_STATES.find((state) => state.id === STATE);
-  if (page !== undefined) return page.view;
+  if (page !== undefined)
+    return page.id.startsWith("beside") ? <Routed view={page.view} /> : page.view;
   const states = STATE === null ? STATES : STATES.filter((state) => state.id === STATE);
   return (
     <div className={COLUMNS}>

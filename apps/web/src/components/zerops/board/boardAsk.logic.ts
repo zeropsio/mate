@@ -106,6 +106,22 @@ export function boardAskSelector(
   };
 }
 
+/** A Board task, as a press opens it beside its conversation (the side panel's `task` tab). */
+export interface OpenedTask {
+  readonly groupId: string;
+  readonly taskId: string;
+}
+
+/**
+ * What a conversation's press on a Board task opens beside it: the task, once it is on the Board
+ * (HQ named its id) and its application is known. A proposal not put yet has no task to open: its
+ * card offers no such press, and its title is words only.
+ */
+export function taskBeside(appId: string | null, taskId: string | null): OpenedTask | null {
+  if (appId === null || taskId === null) return null;
+  return { groupId: appId, taskId };
+}
+
 /** The card's done line once it is on the Board. */
 export const ON_THE_BOARD = "On the board";
 

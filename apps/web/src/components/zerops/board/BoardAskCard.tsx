@@ -7,7 +7,9 @@
  * under its title: its row (`BoardTaskRowView`) — who has it, its change, a pool Mate's question
  * with the answer field. Taken into this conversation's Mate, the card is the task's one element
  * here, its head: where the task stands, its press and ··· in its presses' place (`head`), and no
- * row unless its Mate asks. Props only: `BoardAskCardContainer` reads its sources.
+ * row unless its Mate asks. Once on the Board, its title opens the task beside the conversation,
+ * and so does the card wherever nothing else is pressed. Props only: `BoardAskCardContainer` reads
+ * its sources.
  */
 import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
@@ -39,6 +41,7 @@ export function BoardAskCardView({
   onTake,
   taking = false,
   head,
+  onOpenTask,
 }: {
   readonly requestId: string;
   /** The application whose Board it goes on; `null` while not known. */
@@ -69,6 +72,8 @@ export function BoardAskCardView({
    * (`TaskAskHead`), said where its told words stood.
    */
   readonly head?: ReactNode;
+  /** Opens the task it put beside the conversation (`taskBeside`); absent for a proposal. */
+  readonly onOpenTask?: (() => void) | undefined;
 }) {
   const watching = use(ConversationWatchContext);
   const editable = mayEdit && !watching;
@@ -79,6 +84,7 @@ export function BoardAskCardView({
   const here = head !== undefined;
   const row = task !== null && here && task.question === null ? null : task;
   const told = askStanding(state.kind) === "told";
+  const shownTitle = title.trim() === "" ? "A task for the Board" : title;
   return (
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <AskCard
@@ -120,8 +126,13 @@ export function BoardAskCardView({
             ? "Everyone in the project can read it."
             : `Everyone in ${appName} can read it.`
         }
+        open={
+          onOpenTask === undefined
+            ? undefined
+            : { name: `Open task ${shownTitle}`, onOpen: onOpenTask }
+        }
         state={state.kind}
-        title={title.trim() === "" ? "A task for the Board" : title}
+        title={shownTitle}
         where={{ scope: "project", detail: appName }}
         // The brief is markdown for whoever takes the task; its one line here reads as words.
         why={brief.trim() === "" ? null : { who: mateName, words: messageWords(brief) }}

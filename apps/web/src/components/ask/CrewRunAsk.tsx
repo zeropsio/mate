@@ -36,6 +36,9 @@ import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { type UseCrewCommand, useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
+import { useMateAppId } from "~/zerops/useTaskSession";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { taskBeside } from "../zerops/board/boardAsk.logic";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
@@ -116,6 +119,7 @@ function CrewRunAskCard({
   const capabilities = useServerConfigs().get(environmentId)?.environment.capabilities;
   // A client's thread is its engine conversation, which the run reports to.
   const { from, forTask } = crewRunFrom(threadRef.threadId, chapter, capabilities ?? {});
+  const opens = taskBeside(useMateAppId(environmentId), forTask?.taskId ?? null);
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const { status, snapshot, view, current } = useCrew(environmentId);
@@ -153,6 +157,13 @@ function CrewRunAskCard({
         mate={mate}
         onOpenChat={onOpenChat}
         onOpenCrew={() => openCrewTab(threadRef, { setUp: false })}
+        onOpenTask={
+          opens === null
+            ? undefined
+            : () => {
+                useRightPanelStore.getState().openTask(threadRef, opens);
+              }
+        }
         onStop={
           !current || access.reading || access.reach({ kind: "stops" }) !== null
             ? undefined
@@ -210,6 +221,7 @@ export function CrewRunAskCardView({
   lock,
   onStart,
   onOpenCrew,
+  onOpenTask,
   onStop,
   onOpenChat,
 }: {
@@ -238,6 +250,8 @@ export function CrewRunAskCardView({
   /** Opens the run's limits; `null` while the crew is not current here or not this viewer's to run. */
   readonly onStart: (() => void) | null;
   readonly onOpenCrew: () => void;
+  /** Opens the Board task its run is for beside the conversation; absent where none is known. */
+  readonly onOpenTask?: (() => void) | undefined;
   /** Ends a start still waiting past its bound; absent where this viewer may not. */
   readonly onStop?: ((runId: string) => void) | undefined;
   /** A crewmate's chat, by its name in the ended run's groups; absent where there is none to open. */
@@ -344,7 +358,7 @@ export function CrewRunAskCardView({
       note={live && lock !== null ? crewLockWords(lock) : undefined}
       kind="crew"
       label="Crew run"
-      line={live ? crewRunCardLine(forTask, draft) : undefined}
+      line={live ? crewRunCardLine(forTask, draft, onOpenTask) : undefined}
       state={state.kind}
       title={ask.title}
       where={null}
@@ -365,10 +379,35 @@ function crewRunForWords(forTask: string | null): string | null {
   return forTask === null ? null : `For “${forTask}”`;
 }
 
-/** The card's one line under its title: the Board task its run is for, then where its work goes. */
-function crewRunCardLine(forTask: string | null, draft: CrewDraftLine | null): string | undefined {
-  const words = [crewRunForWords(forTask), draft?.words ?? null].filter(
-    (part): part is string => part !== null,
+/**
+ * The card's one line under its title: the Board task its run is for — its title the press that
+ * opens it beside the conversation, where it is known — then where its work goes.
+ */
+function crewRunCardLine(
+  forTask: string | null,
+  draft: CrewDraftLine | null,
+  onOpenTask: (() => void) | undefined,
+): ReactNode {
+  const goes = draft?.words ?? null;
+  if (forTask === null) return goes ?? undefined;
+  const task =
+    onOpenTask === undefined ? (
+      crewRunForWords(forTask)
+    ) : (
+      <>
+        For “
+        <InlineButton aria-label={`Open task ${forTask}`} onClick={onOpenTask} tone="plain">
+          {forTask}
+        </InlineButton>
+        ”
+      </>
+    );
+  return goes === null ? (
+    task
+  ) : (
+    <>
+      {task}
+      {` · ${goes}`}
+    </>
   );
-  return words.length === 0 ? undefined : words.join(" · ");
 }

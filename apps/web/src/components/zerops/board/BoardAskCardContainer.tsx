@@ -18,6 +18,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 
+import { useRightPanelStore } from "~/rightPanelStore";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
@@ -47,10 +48,17 @@ import {
   boardAskSelector,
   boardAskState,
   boardPlanState,
+  type OpenedTask,
   planNeedsWords,
+  taskBeside,
 } from "./boardAsk.logic";
 
 type BoardAskPayload = NonNullable<ReturnType<ReturnType<typeof boardAskSelector>>>;
+
+/** Opens a Board task beside the conversation, in its side panel's `task` tab. */
+const openBeside = (threadRef: ScopedThreadRef, task: OpenedTask) => () => {
+  useRightPanelStore.getState().openTask(threadRef, task);
+};
 
 export function BoardAskCardContainer({
   requestId,
@@ -131,6 +139,7 @@ function BoardAsk({
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
   const task = useFollowedTask(appId, taskId);
+  const opens = taskBeside(appId, taskId);
   // Once on the Board, the card's one press takes it into this conversation's Mate, where the
   // Board offers that (its `takeInto`, the one rule its rows read too).
   const offers = useBoardOffers(appId);
@@ -190,6 +199,7 @@ function BoardAsk({
       mateName={mateName}
       onBrief={setBrief}
       onNotNow={() => void tell({ outcome: "declined" })}
+      onOpenTask={opens === null ? undefined : openBeside(threadRef, opens)}
       onPut={() => void putOnBoard()}
       onTake={
         takeable
@@ -243,7 +253,7 @@ function BoardPlan({
   // The tasks this card put, until the engine took them: a Try again tells the engine, never puts again.
   const [putTaskIds, setPutTaskIds] = useState<ReadonlyArray<string> | null>(null);
   const taskIds = ask.taskIds ?? putTaskIds;
-  const followed = useFollowedTasks(appId, taskIds, mateProjectId);
+  const followed = useFollowedTasks(appId, taskIds, mateProjectId, threadRef);
 
   const tell = async (
     said: { outcome: "put"; taskIds: ReadonlyArray<string> } | { outcome: "declined" },
@@ -328,6 +338,8 @@ function useFollowedTasks(
   taskIds: ReadonlyArray<string> | null,
   /** The conversation's own Mate: a task taken into it has its chapter here. */
   mateProjectId: string | undefined,
+  /** The conversation the plan's card stands in: each task's title opens it beside it. */
+  threadRef: ScopedThreadRef,
 ) {
   const board = useAppTaskSource("hqAppTasks", taskIds === null ? null : appId);
   const released = useReleaseStanding(taskIds === null ? null : appId);
@@ -370,8 +382,10 @@ function useFollowedTasks(
       if (!wanted.has(row.id)) continue;
       // A pool Mate's question on it, with the field its putter answers it in (the one rule).
       const record = setting.held.find((each) => each.id === row.id);
+      const opens = taskBeside(appId, row.id);
       followed.set(row.id, {
         row,
+        onOpen: opens === null ? undefined : openBeside(threadRef, opens),
         here: row.holder?.kind === "person" && row.holder.projectId === mateProjectId,
         face: row.holder === null ? undefined : faces.get(row.holder.projectId),
         question:
@@ -405,6 +419,7 @@ function useFollowedTasks(
     taskIds,
     writes,
     mateProjectId,
+    threadRef,
   ]);
 }
 

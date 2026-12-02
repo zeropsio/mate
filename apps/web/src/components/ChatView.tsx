@@ -581,6 +581,7 @@ import {
   ZeropsGitSurface,
   ZeropsDataPanel,
   ZeropsChangeDetailPage,
+  TaskBeside,
   CrewPanel,
   ZeropsProjectsPage,
   McpPanel,
@@ -7311,6 +7312,15 @@ function ConversationView(props: ChatViewProps) {
                   groupId={activeRightPanelSurface.groupId}
                   number={activeRightPanelSurface.number}
                   repository={activeRightPanelSurface.repository}
+                />
+              );
+            case "task":
+              return (
+                <TaskBeside
+                  groupId={activeRightPanelSurface.groupId}
+                  key={activeRightPanelSurface.id}
+                  taskId={activeRightPanelSurface.taskId}
+                  threadRef={activeThreadRef}
                 />
               );
             case "files":

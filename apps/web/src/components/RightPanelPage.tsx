@@ -17,14 +17,17 @@ const PageEdgeContext = createContext<HTMLElement | null | undefined>(undefined)
  * arrives.
  */
 export function RightPanelPage(props: {
-  /** A change's page (`kind: "change"`) wears its own head. */
-  readonly kind: RightPanelKind | "change";
+  /** A change's page and a Board task's (`change`, `task`) wear their own heads. */
+  readonly kind: RightPanelKind | "change" | "task";
   /** The Mate's name, while it is known. */
   readonly mate: string | undefined;
   readonly children: ReactNode;
 }) {
   const [edge, setEdge] = useState<HTMLElement | null>(null);
-  const head = props.kind === "change" ? null : rightPanelPageHead(props.kind, props.mate);
+  const head =
+    props.kind === "change" || props.kind === "task"
+      ? null
+      : rightPanelPageHead(props.kind, props.mate);
   if (head === null) return props.children;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col" data-right-panel-page={props.kind}>

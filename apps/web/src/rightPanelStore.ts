@@ -84,6 +84,11 @@ export type RightPanelSurface =
       number: number;
     }
   | { id: `draft:${string}`; kind: "draft"; groupId: string; repository: string; number: number }
+  /**
+   * One Board task, beside the conversation that names it: its card there opens it here, so the
+   * reader keeps the conversation and the task side by side (the owner, 2026-12-02).
+   */
+  | { id: `task:${string}`; kind: "task"; groupId: string; taskId: string }
   | { id: `data:${string}`; kind: "data"; service: string };
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
@@ -129,6 +134,11 @@ interface RightPanelStoreState {
   openChange: (
     ref: ScopedThreadRef,
     change: { readonly groupId: string; readonly repository: string; readonly number: number },
+  ) => void;
+  /** One Board task's own tab, focused when it is already open. */
+  openTask: (
+    ref: ScopedThreadRef,
+    task: { readonly groupId: string; readonly taskId: string },
   ) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   openTerminal: (ref: ScopedThreadRef, terminalId: string) => void;
@@ -499,6 +509,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               surfaces: [...current.surfaces, surface],
             };
           }),
+        })),
+      openTask: (ref, task) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, {
+              id: `task:${task.groupId}:${task.taskId}`,
+              kind: "task",
+              groupId: task.groupId,
+              taskId: task.taskId,
+            }),
+          ),
         })),
       openData: (ref, service) =>
         set((state) => ({

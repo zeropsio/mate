@@ -30,8 +30,7 @@ import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
 import { BoardAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
-import { LANES, type BoardRow } from "./taskBoard.logic";
-import { TaskPanel } from "./TaskPanel";
+import { boardRows, TaskPanel } from "./TaskPanel";
 import { useAppChanges } from "./useAppChanges";
 
 /**
@@ -134,13 +133,6 @@ export function BoardPage({
   );
 }
 
-/** Every row of the Board, by its task. */
-function rowsOf(board: BoardView): ReadonlyMap<string, BoardRow> {
-  if (board.read.state !== "known") return new Map();
-  const { lanes } = board.read.board;
-  return new Map(LANES.flatMap((lane) => lanes[lane.id].map((row) => [row.id, row] as const)));
-}
-
 /** The page drawn: its head, the list, and the picked task's panel where the Board holds it. */
 export function BoardPageView({
   trail,
@@ -162,7 +154,7 @@ export function BoardPageView({
   readonly board: BoardView;
   readonly onClose: () => void;
 }) {
-  const rows = rowsOf(board);
+  const rows = boardRows(board);
   const row = board.selected == null ? undefined : rows.get(board.selected);
   const page = useRef<HTMLDivElement | null>(null);
   const column = useRef<HTMLDivElement | null>(null);

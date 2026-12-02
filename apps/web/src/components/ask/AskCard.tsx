@@ -25,7 +25,15 @@ import {
   UserRoundIcon,
   UsersIcon,
 } from "lucide-react";
-import { Children, type ComponentType, type ReactNode, type Ref, use, useState } from "react";
+import {
+  Children,
+  type ComponentType,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+  use,
+  useState,
+} from "react";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Badge } from "../ui/badge";
@@ -65,7 +73,7 @@ interface AskCardProps {
   /** The Mate's own words for why it asks. */
   readonly why?: { readonly who: string; readonly words: string } | null | undefined;
   /** In the conversation: one line right under the title, saying where its work goes. */
-  readonly line?: string | undefined;
+  readonly line?: ReactNode;
   readonly state: AskStateKind;
   /** Compact: the asking Mate's face, waiting on the person. */
   readonly face?: ReactNode;
@@ -86,6 +94,11 @@ interface AskCardProps {
    */
   readonly children?: ReactNode;
   readonly footer: ReactNode;
+  /**
+   * In the conversation: what it became opens beside it (a put task, in the side panel). Its title
+   * is that press, named `name` ("Open task …"), and so is the card wherever nothing else is.
+   */
+  readonly open?: { readonly name: string; readonly onOpen: () => void } | undefined;
 }
 
 /** Each kind's mark, and its words for a screen reader before the box's title. */
@@ -187,10 +200,12 @@ function ConversationAskCard(props: AskCardProps) {
   const asking = standing === "asking";
   const told = standing === "told";
   const production = where !== null && isProduction(where);
+  const { open } = props;
   return (
     <ConversationCard
       cardRef={cardRef}
       end={asking || told ? props.footer : null}
+      onGround={open?.onOpen}
       lines={
         <>
           {props.line === undefined ? null : (
@@ -218,7 +233,18 @@ function ConversationAskCard(props: AskCardProps) {
             {props.label ?? kind.words}
             {where === null ? "" : `, ${askWhereWords(where)}`}:{" "}
           </span>
-          {title}
+          {open === undefined ? (
+            title
+          ) : (
+            <Button
+              aria-label={open.name}
+              className="text-start"
+              onClick={open.onOpen}
+              variant="bare"
+            >
+              {title}
+            </Button>
+          )}
         </>
       }
       told={told}
@@ -254,6 +280,23 @@ function ConversationAskCard(props: AskCardProps) {
   );
 }
 
+/** The controls of a card, whose presses are their own: never the card's. */
+const CARD_CONTROLS =
+  "a, button, input, textarea, select, label, [role=button], [role=menuitem], [contenteditable=true]";
+
+/**
+ * A press that lands on the card's ground itself: not on a control in it, not in a popup it opened
+ * (whose events bubble through it), and not the end of a selection of its words.
+ */
+function pressOnGround(event: MouseEvent<HTMLElement>): boolean {
+  const card = event.currentTarget;
+  const target = event.target;
+  if (!(target instanceof Element) || !card.contains(target)) return false;
+  const control = target.closest(CARD_CONTROLS);
+  if (control !== null && card.contains(control)) return false;
+  return window.getSelection()?.isCollapsed !== false;
+}
+
 /**
  * The one look of a card in the conversation, an ask's and a task's alike: its kind's mark beside
  * its title, its quiet lines under the title, its end beside them — the presses, or once told what
@@ -270,6 +313,7 @@ export function ConversationCard({
   lines,
   end,
   told,
+  onGround,
   children,
 }: {
   readonly cardRef?: Ref<HTMLDivElement> | undefined;
@@ -288,10 +332,28 @@ export function ConversationCard({
   readonly end: ReactNode;
   /** The end is what became of it: quiet words where its presses stood. */
   readonly told: boolean;
+  /**
+   * A press on the card's ground, wherever no control of it stands: what its title's press opens.
+   * The title is the press a keyboard reaches; the ground lights under the pointer.
+   */
+  readonly onGround?: (() => void) | undefined;
   readonly children?: ReactNode;
 }) {
   return (
-    <Card {...marks} ref={cardRef} variant="flat">
+    <Card
+      {...marks}
+      onClick={
+        onGround === undefined
+          ? undefined
+          : (event: MouseEvent<HTMLElement>) => {
+              if (pressOnGround(event)) onGround();
+            }
+      }
+      pressable={onGround !== undefined}
+      ref={cardRef}
+      render={onGround === undefined ? undefined : <div />}
+      variant="flat"
+    >
       {/* The box's words stand on the conversation's text edge, 16 px inside its 1 px edge: its
           title, its reason, and under them everything its press needs. */}
       <div className="@container grid min-w-0 px-3 py-3.5 sm:px-4">
@@ -310,7 +372,12 @@ export function ConversationCard({
                   {title}
                 </Text>
               ) : (
-                <Text className="line-clamp-2" render={<p />} variant="headline">
+                // A title that is a press stands whole, so the clamp's clip never cuts its focus ring.
+                <Text
+                  className={onGround === undefined ? "line-clamp-2" : undefined}
+                  render={<p />}
+                  variant="headline"
+                >
                   {title}
                 </Text>
               )}
