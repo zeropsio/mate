@@ -2,11 +2,13 @@ import type { sendAway } from "@t3tools/client-runtime/zerops/composer/footerAct
 import { memo } from "react";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ContextWindowMeter, ContextWindowMeterPlaceholder } from "./ContextWindowMeter";
+import { contextWindowActions } from "./ContextWindowMeter.logic";
 import type { ContextWindowSnapshot } from "../../lib/contextWindow";
 
 export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(props: {
   compact: boolean;
   activeContextWindow: ContextWindowSnapshot | null;
+  contextDefaultOpen?: boolean;
   autoCompactSetting: string | null;
   reserveContextWindowMeter: boolean;
   activeThreadModelDisplayName: string | null;
@@ -36,18 +38,25 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   onInterrupt: () => void;
   onImplementPlanInNewThread: () => void;
   onCompactContext?: (() => void) | undefined;
+  onStartFresh?: (() => void) | undefined;
   compactDisabled: boolean;
   compactDisabledReason: string | null;
 }) {
+  const contextActions = contextWindowActions({
+    usage: props.activeContextWindow,
+    onCompact: props.onCompactContext,
+    onStartFresh: props.onStartFresh,
+  });
   return (
     <>
-      {props.activeContextWindow ? (
+      {contextActions ? (
         <ContextWindowMeter
           compact={props.compact}
+          defaultOpen={props.contextDefaultOpen}
           usage={props.activeContextWindow}
           autoCompactSetting={props.autoCompactSetting}
           modelDisplayName={props.activeThreadModelDisplayName}
-          onCompact={props.onCompactContext}
+          {...contextActions}
           compactDisabled={props.compactDisabled}
           compactDisabledReason={props.compactDisabledReason}
         />

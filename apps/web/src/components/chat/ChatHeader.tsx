@@ -18,7 +18,6 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  ArchiveIcon,
   ChevronDownIcon,
   EllipsisIcon,
   LayoutDashboardIcon,
@@ -133,8 +132,6 @@ interface ChatHeaderProps {
   terminalOpen?: boolean;
   onToggleTerminal?: (() => void) | undefined;
   onNewThreadInProject: () => void;
-  /** Archives the Mate's conversation and opens a fresh one in its place. */
-  onStartFresh: () => void;
   /** A crewmate's *Change its job*: the crew's Crewmate editor on that crewmate. */
   onEditCrewmateJob: (handle: string) => void;
   /** The lead's *Change the brief*: the crew's Brief editor. */
@@ -201,21 +198,6 @@ export function shouldShowOpenInPicker(input: {
 }
 
 /**
- * Starting over in a Mate's chat, spelled out in the header's menu: the chat
- * on screen is archived and a fresh, empty one takes its place — the one
- * action in the header a second click does not undo, so it is never a bare
- * glyph.
- */
-function StartFreshMenuItem({ onStartFresh }: { readonly onStartFresh: () => void }) {
-  return (
-    <MenuItem data-zerops-start-fresh onClick={onStartFresh}>
-      <ArchiveIcon />
-      Archive and start fresh
-    </MenuItem>
-  );
-}
-
-/**
  * Who heads a conversation's header: a Mate's line of conversations once the directory names the
  * Mate; upstream's breadcrumb where nobody lives; until the directory says, the strip's place held
  * empty — never the breadcrumb, to flip from. A Chief's is its conversation's title alone, and
@@ -255,7 +237,6 @@ export const ChatHeader = memo(function ChatHeader({
   terminalOpen = false,
   onToggleTerminal,
   onNewThreadInProject,
-  onStartFresh,
   onEditCrewmateJob,
   onEditBrief,
   onOpenProjectSettings,
@@ -588,14 +569,9 @@ export const ChatHeader = memo(function ChatHeader({
   // project needs.
   const showProjectScripts =
     !watching && whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
-  // The header's one menu: upstream's project actions on a narrow header,
-  // and a Mate's own start-over wherever the Mate lives — its owner's, as its
-  // server rules: a colleague reading along archives nothing.
-  const startsFresh = !watching && mate !== undefined && crewOrigin === null && !mateReadOnly;
   const projectActionsInMenu = actionsCollapsed && (showProjectScripts || showOpenInPicker);
   const projectPageInMenu = phone && projectPage?.kind === "page" ? projectPage : undefined;
-  const menuShown =
-    startsFresh || projectActionsInMenu || terminalInMenu || projectPageInMenu !== undefined;
+  const menuShown = projectActionsInMenu || terminalInMenu || projectPageInMenu !== undefined;
   if (!menuShown && actionsOpen) setActionsOpen(false);
   // The chat's title as it is renamed: under a Mate — whose line says what the
   // chat is about only on hover — over the line from the Mate's name, on the
@@ -849,12 +825,15 @@ export const ChatHeader = memo(function ChatHeader({
           {/* The Mate's version and its update live with its body in the right
             panel's Zerops view, not over the conversation. */}
           <Menu open={menuShown && actionsOpen} onOpenChange={setActionsOpen}>
-            <MenuTrigger
-              className={menuShown ? undefined : "hidden"}
-              render={<Button aria-label="More header actions" size="icon-sm" variant="sidebar" />}
-            >
-              <EllipsisIcon className="size-4" />
-            </MenuTrigger>
+            {menuShown ? (
+              <MenuTrigger
+                render={
+                  <Button aria-label="More header actions" size="icon-sm" variant="sidebar" />
+                }
+              >
+                <EllipsisIcon className="size-4" />
+              </MenuTrigger>
+            ) : null}
             <div ref={mountInlineActions} className="contents" />
             <MenuPopup
               data-chat-header-actions
@@ -905,14 +884,6 @@ export const ChatHeader = memo(function ChatHeader({
                       {terminalOpen ? "Hide terminal" : "Terminal"}
                     </MenuItem>
                   ) : null}
-                </>
-              ) : null}
-              {startsFresh ? (
-                <>
-                  {projectActionsInMenu || terminalInMenu || projectPageInMenu !== undefined ? (
-                    <MenuSeparator />
-                  ) : null}
-                  <StartFreshMenuItem onStartFresh={onStartFresh} />
                 </>
               ) : null}
             </MenuPopup>

@@ -1,9 +1,11 @@
 import { Button } from "../ui/button";
 import { type ContextWindowSnapshot, formatContextWindowTokens } from "~/lib/contextWindow";
-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { formatContextWindowCompactionMessage } from "./ContextWindowMeter.logic";
-import { Minimize2Icon } from "lucide-react";
+import { ArchiveIcon, Minimize2Icon } from "lucide-react";
+import { useId } from "react";
 import { Meter } from "~/components/ui/meter";
+import { Separator } from "~/components/ui/separator";
 import { cn } from "~/lib/utils";
 import { Text } from "~/components/ui/text";
 
@@ -17,44 +19,50 @@ function formatPercentage(value: number | null): string | null {
   return `${Math.round(value)}%`;
 }
 
-/** What the meter measures, in the words beside its pie: "Context 42%", else what it holds. */
-function meterLabel(usage: ContextWindowSnapshot): string {
-  const used = formatPercentage(usage.usedPercentage);
-  return `Context ${used ?? formatContextWindowTokens(usage.usedTokens)}`;
-}
-
 export function ContextWindowMeter(props: {
-  usage: ContextWindowSnapshot;
+  usage: ContextWindowSnapshot | null;
   autoCompactSetting?: string | null;
   /** A narrow composer: the pie alone, its words in its popover. */
   compact?: boolean | undefined;
+  defaultOpen?: boolean | undefined;
   modelDisplayName?: string | null;
   onCompact?: (() => void) | undefined;
+  onStartFresh?: (() => void) | undefined;
   compactDisabled?: boolean | undefined;
   compactDisabledReason?: string | null | undefined;
 }) {
-  const { usage, modelDisplayName, onCompact, compactDisabled, compactDisabledReason } = props;
+  const {
+    usage,
+    modelDisplayName,
+    onCompact,
+    onStartFresh,
+    compactDisabled,
+    compactDisabledReason,
+  } = props;
+  const archiveDescriptionId = useId();
+  const usedPercentage = formatPercentage(usage?.usedPercentage ?? null);
+  const usedTokens = usage === null ? null : formatContextWindowTokens(usage.usedTokens);
+  const used = usedPercentage ?? usedTokens;
   // Beside Send a pie alone read as progress or a warning (run 2): it says what it measures.
-  const label = props.compact === true ? null : meterLabel(usage);
-  const usedPercentage = formatPercentage(usage.usedPercentage);
-  const normalizedPercentage = Math.max(0, Math.min(100, usage.usedPercentage ?? 0));
+  const label = props.compact === true ? null : used === null ? "Context" : `Context ${used}`;
+  const normalizedPercentage = Math.max(0, Math.min(100, usage?.usedPercentage ?? 0));
   // A pie, never a ring: a ring's growing arc reads as a spinner beside Send.
   // The share used is a wedge drawn as one wide stroke on a half-radius circle.
   const radius = 9.25;
   const wedgeRadius = radius / 2;
   const wedgeCircumference = 2 * Math.PI * wedgeRadius;
   const wedgeLength = wedgeCircumference * (normalizedPercentage / 100);
-  const totalProcessedTokens = usage.totalProcessedTokens ?? null;
+  const totalProcessedTokens = usage?.totalProcessedTokens ?? null;
   const showTotalProcessed = totalProcessedTokens !== null && totalProcessedTokens > 0;
   // Past 90% the pie and its popover's Meter turn to danger together, in the Meter's own inks.
   const isOverloaded = normalizedPercentage > 90;
 
   return (
-    <Popover>
+    <Popover defaultOpen={props.defaultOpen ?? false}>
       <PopoverTrigger
         openOnHover
         delay={150}
-        closeDelay={onCompact ? 150 : 0}
+        closeDelay={onCompact || onStartFresh ? 150 : 0}
         render={
           <Button
             size={label === null ? "icon-sm" : "sm"}
@@ -63,7 +71,9 @@ export function ContextWindowMeter(props: {
             aria-label={
               usedPercentage
                 ? `Context window ${usedPercentage} used`
-                : `Context window ${formatContextWindowTokens(usage.usedTokens)} tokens used`
+                : usedTokens === null
+                  ? "Context"
+                  : `Context window ${usedTokens} tokens used`
             }
           >
             {/* Before the pie: as its number grows it reaches into the room on its left, so the
@@ -110,22 +120,19 @@ export function ContextWindowMeter(props: {
             <Text render={<div />} variant="label">
               Context Window
             </Text>
-            {usage.meterWindow !== null && usedPercentage ? (
+            {usage?.meterWindow != null && usedPercentage ? (
               <div className="text-secondary-label text-caption tabular-nums">
                 <span>{usedPercentage}</span>
                 <span className="mx-1">·</span>
                 <span>
-                  {formatContextWindowTokens(usage.usedTokens)}/
-                  {formatContextWindowTokens(usage.meterWindow)}
+                  {usedTokens}/{formatContextWindowTokens(usage.meterWindow)}
                 </span>
               </div>
-            ) : (
-              <div className="text-secondary-label text-caption tabular-nums">
-                {formatContextWindowTokens(usage.usedTokens)}
-              </div>
-            )}
+            ) : usedTokens !== null ? (
+              <div className="text-secondary-label text-caption tabular-nums">{usedTokens}</div>
+            ) : null}
           </div>
-          {usage.meterWindow !== null ? (
+          {usage?.meterWindow != null ? (
             <Meter
               label="Context window usage"
               size="md"
@@ -141,7 +148,7 @@ export function ContextWindowMeter(props: {
               </span>
             </div>
           ) : null}
-          {usage.autoCompactWindow != null ? (
+          {usage?.autoCompactWindow != null ? (
             <div className="text-pretty text-secondary-label text-caption">
               <div>
                 Auto-compact after {formatContextWindowTokens(usage.meterWindow)}
@@ -154,7 +161,7 @@ export function ContextWindowMeter(props: {
                 <div>Model window {formatContextWindowTokens(usage.maxTokens)}</div>
               ) : null}
             </div>
-          ) : usage.compactsAutomatically ? (
+          ) : usage?.compactsAutomatically ? (
             <div className="mt-1 text-pretty text-secondary-label text-caption font-medium">
               {formatContextWindowCompactionMessage(modelDisplayName, usage.autoCompactThreshold)}
             </div>
@@ -176,6 +183,22 @@ export function ContextWindowMeter(props: {
                   {compactDisabledReason}
                 </div>
               ) : null}
+            </>
+          ) : null}
+          {onStartFresh ? (
+            <>
+              <Separator />
+              <PopoverClose
+                render={<Button size="sm" variant="secondary" className="w-full justify-center" />}
+                aria-describedby={archiveDescriptionId}
+                onClick={onStartFresh}
+              >
+                <ArchiveIcon aria-hidden="true" />
+                Archive and start fresh
+              </PopoverClose>
+              <Text render={<p id={archiveDescriptionId} />} variant="description">
+                This conversation goes under Archived; a fresh one takes its place.
+              </Text>
             </>
           ) : null}
         </div>

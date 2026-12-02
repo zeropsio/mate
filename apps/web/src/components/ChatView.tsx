@@ -7431,7 +7431,6 @@ function ConversationView(props: ChatViewProps) {
               !watching && activeProject !== null ? toggleTerminalVisibility : undefined
             }
             onNewThreadInProject={handleNewThreadInActiveProject}
-            onStartFresh={handed.startFreshConversation}
             onEditCrewmateJob={handed.editCrewmateJob}
             onEditBrief={handed.editCrewGoal}
             {...(activeDraftLogicalProjectKey
@@ -7875,6 +7874,11 @@ function ConversationView(props: ChatViewProps) {
                               composerImagesRef={composerImagesRef}
                               composerTerminalContextsRef={composerTerminalContextsRef}
                               onCompactContext={handed.compactContext}
+                              onStartFresh={
+                                isServerThread && whoLivesHereKind === "mate" && !inCrewChat
+                                  ? handed.startFreshConversation
+                                  : undefined
+                              }
                               onSend={handed.send}
                               onInterrupt={onInterrupt}
                               backgroundWork={composerBackgroundWork}

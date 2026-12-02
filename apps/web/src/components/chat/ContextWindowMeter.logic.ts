@@ -3,6 +3,7 @@ import {
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
   isClaudeResumeCompactionQuestion,
 } from "@t3tools/shared/claudeCompaction";
+import type { ContextWindowSnapshot } from "../../lib/contextWindow";
 import {
   resolveSelectableProviderInstanceEntry,
   type ProviderInstanceEntry,
@@ -11,6 +12,19 @@ import { getTriggerDisplayModelName, type ModelEsque } from "./providerIconUtils
 
 const CLAUDE_RESUME_COMPACTION_MINUTES = 70;
 const CLAUDE_RESUME_COMPACTION_TOKENS = 100_000;
+
+/** Archive stays available while context usage is unknown. */
+export function contextWindowActions({
+  usage,
+  onCompact,
+  onStartFresh,
+}: {
+  readonly usage: ContextWindowSnapshot | null;
+  readonly onCompact: (() => void) | undefined;
+  readonly onStartFresh: (() => void) | undefined;
+}) {
+  return usage || onStartFresh ? { onCompact: usage ? onCompact : undefined, onStartFresh } : null;
+}
 
 export function providerSupportsManualCompaction(
   provider: ProviderInstanceEntry | null | undefined,
