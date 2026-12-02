@@ -158,7 +158,9 @@ export function DraftHeroHeadline({
     chiefAsks === undefined &&
     (whoLivesHere?.kind === "unknown" || mate === undefined || mate.project !== undefined);
   const inlineNewProject =
-    !canChooseProject && showsNewProject && (kind === "no-project" || questionNamesProject);
+    !canChooseProject &&
+    ((kind === "no-project" && showsNewProject) ||
+      (questionNamesProject && onNewProject !== undefined));
   const addProjectLabel = "Add a project";
   const noProjectHeading = "No project to start in yet";
 

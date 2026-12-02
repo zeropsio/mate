@@ -2,6 +2,7 @@ next: MN357
 
 - MN+1 — Failed handovers without an active refusal stay visible in the conversation's work
 - MN+2 — A failed Stage names the active change Sites shows or the one service its address reaches
+- MN+3 — A named project is plain text in the draft headline when New project is refused
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
 - MN172 — A live inventory with no trouble draws no account notice; breaks: a healthy listing says Zerops is not answering.
