@@ -1,0 +1,40 @@
+{
+  "$provenance": {
+    "date": "2026-12-02T17:52:50Z",
+    "target": "A Zerops development Mate running with cgroup v2, read as the Mate user.",
+    "steps": [
+      "Read the running health-events arguments to identify the visible cgroups. Read the listed files at /sys/fs/cgroup with cat, and run stat -f -c \"blockSize=%S blocks=%b available=%a\" on the Mate state directory.",
+      "The helper output was captured separately on 2026-12-02. As the Mate user, run its health-events binary with its live cgroup arguments for three seconds and record stderr and stdout."
+    ]
+  },
+  "cgroup": {
+    "memory.current": "666750976\n",
+    "memory.high": "805306368\n",
+    "memory.max": "2952790016\n",
+    "memory.events": "low 0\nhigh 4111\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 99\n",
+    "memory.events.local": "low 0\nhigh 4111\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0\n",
+    "memory.pressure": "some avg10=0.00 avg60=0.00 avg300=0.05 total=8534551\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=3399393\n",
+    "memory.swap.current": "165101568\n",
+    "memory.swap.max": "536870912\n",
+    "pids.current": "138\n",
+    "pids.max": "2000\n",
+    "io.pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=1191476\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=745657\n"
+  },
+  "statfs": {
+    "blockSize": 131072,
+    "blocks": 2048000,
+    "available": 1999039
+  },
+  "helper": {
+    "stderr": [
+      "PSI trigger unavailable: io.pressure: Permission denied",
+      "PSI trigger unavailable: memory.pressure: Permission denied",
+      "PSI trigger unavailable: io.pressure: Permission denied",
+      "PSI trigger unavailable: memory.pressure: Permission denied",
+      "PSI trigger unavailable: io.pressure: Permission denied",
+      "PSI trigger unavailable: memory.pressure: Permission denied",
+      "PSI trigger unavailable: io.pressure: Permission denied"
+    ],
+    "stdout": ["ready", "change"]
+  }
+}

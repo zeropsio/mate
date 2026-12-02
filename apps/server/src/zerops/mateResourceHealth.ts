@@ -4,6 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeFS from "node:fs";
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
+import * as NodeReadline from "node:readline";
 import { sustainedPressureLevel, type MateResourceHealth } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Clock from "effect/Clock";
@@ -33,8 +34,30 @@ function memoryEventsOf(text: string) {
 }
 
 interface ResourceHealthSample {
-  readonly evidence: MateResourceHealth;
+  readonly evidence: Omit<MateResourceHealth, "status">;
   readonly containerOom: number | undefined;
+}
+
+/** Kernel wakes affect when we sample. Only the sample establishes the verdict. */
+export function resourceHealthReport(
+  sample: ResourceHealthSample,
+  unavailableEvents: ReadonlySet<string>,
+): MateResourceHealth {
+  const { evidence } = sample;
+  const measured = [evidence.memory, evidence.pids, evidence.io, evidence.disk].every(
+    (reading) => reading != null,
+  );
+  return {
+    ...evidence,
+    status: evidence.resources.length > 0 ? "strained" : measured ? "ok" : "unknown",
+    unavailable: [...new Set([...evidence.unavailable, ...unavailableEvents])].sort(),
+  };
+}
+
+export function unavailableKernelEvent(line: string): string | undefined {
+  const match = /^(watch|PSI trigger) unavailable: ([^:]+): /.exec(line);
+  if (match === null) return undefined;
+  return `${match[1] === "watch" ? "watch" : "psi-trigger"}:${match[2]}`;
 }
 
 /** Read the visible hierarchy: ancestor limits include sibling/container work, not only Mate's unit. */
@@ -189,7 +212,6 @@ export async function readResourceHealth(
   return {
     containerOom,
     evidence: {
-      status: resources.length > 0 ? "strained" : unavailable.size > 0 ? "unknown" : "ok",
       severity: critical ? "critical" : "warning",
       resources,
       memory,
@@ -262,7 +284,12 @@ export function resourceHealthChanges(
       const notify = () => {
         Queue.offerUnsafe(wake, undefined);
       };
-      let eventsUnavailable = false;
+      const unavailableEvents = new Set<string>();
+      const eventUnavailable = (event: string) => {
+        if (unavailableEvents.has(event)) return;
+        unavailableEvents.add(event);
+        notify();
+      };
       const watchers: Array<ReturnType<typeof NodeFS.watch>> = [];
       const files = [
         stateDir,
@@ -273,15 +300,13 @@ export function resourceHealthChanges(
         ),
       ];
       for (const file of files) {
+        const event = `watch:${file === stateDir ? "state-disk" : NodePath.basename(file)}`;
         try {
           const watcher = NodeFS.watch(file, { recursive: file === stateDir }, notify);
-          watcher.on("error", () => {
-            eventsUnavailable = true;
-            notify();
-          });
+          watcher.on("error", () => eventUnavailable(event));
           watchers.push(watcher);
         } catch {
-          eventsUnavailable = true;
+          eventUnavailable(event);
         }
       }
       const helperPath = NodePath.join(import.meta.dirname, "health-events");
@@ -293,21 +318,18 @@ export function resourceHealthChanges(
             })
           : null;
       helper?.stdout.on("data", notify);
-      helper?.stderr.on("data", () => {
-        eventsUnavailable = true;
-        notify();
+      const diagnostics =
+        helper === null ? null : NodeReadline.createInterface({ input: helper.stderr });
+      diagnostics?.on("line", (line) => {
+        const event = unavailableKernelEvent(line);
+        if (event !== undefined) eventUnavailable(event);
       });
-      helper?.on("error", () => {
-        eventsUnavailable = true;
-        notify();
-      });
-      helper?.on("exit", () => {
-        eventsUnavailable = true;
-        notify();
-      });
+      helper?.on("error", () => eventUnavailable("kernel-events"));
+      helper?.on("exit", () => eventUnavailable("kernel-events"));
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           for (const watcher of watchers) watcher.close();
+          diagnostics?.close();
           helper?.kill();
         }),
       );
@@ -320,13 +342,7 @@ export function resourceHealthChanges(
             previous = yield* Effect.promise(() =>
               readResourceHealth(groups, stateDir, previous, now),
             );
-            const value = previous.evidence;
-            if (!eventsUnavailable) return value;
-            return {
-              ...value,
-              status: value.status === "ok" ? ("unknown" as const) : value.status,
-              unavailable: [...value.unavailable, "kernel-events"],
-            };
+            return resourceHealthReport(previous, unavailableEvents);
           }),
         ),
         Stream.changesWith((a, b) => !publishesAgain(a, b)),

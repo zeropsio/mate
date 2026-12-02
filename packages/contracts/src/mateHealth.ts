@@ -40,6 +40,7 @@ export function sustainedPressureLevel(pressure: ResourcePressure | null): numbe
       );
 }
 export const MateResourceHealth = Schema.Struct({
+  // Strain takes precedence. An unstrained sample needs a reading for each resource to be ok.
   status: Schema.Literals(["ok", "strained", "unknown"]),
   severity: Schema.Literals(["warning", "critical"]),
   resources: Schema.Array(Schema.Literals(["memory", "disk", "io", "pids"])),
@@ -71,6 +72,7 @@ export const MateResourceHealth = Schema.Struct({
   ),
   io: Schema.NullOr(ResourcePressure),
   disk: Schema.NullOr(Schema.Struct({ free: NonNegativeInt, total: NonNegativeInt })),
+  // Unread evidence and missing kernel watches or triggers.
   unavailable: Schema.Array(Schema.String),
 });
 export type MateResourceHealth = typeof MateResourceHealth.Type;
