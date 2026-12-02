@@ -28,6 +28,8 @@ import type { ThreadId } from "@t3tools/contracts";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { sessionRunsTurn } from "@t3tools/shared/threadStatus";
 
+import { crewStripFace, type CrewStripMark } from "~/components/zerops/crew/CrewStrip.logic";
+import type { CrewRowModel } from "~/components/zerops/crew/CrewRows.logic";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { type ZeropsAgentActivity, mateFaceFor } from "~/zerops/agentActivity";
 import { mateFace, type MateFaceFacts } from "~/zerops/mateFace.logic";
@@ -170,6 +172,8 @@ export interface LineCrewmate {
   /** Its tint; `null` for the crewmate on screen before its crew is read or remembered. */
   readonly tint: MateTintId | null;
   readonly face: MateMarkState;
+  /** Its corner mark (`crewStripFace`): amber while it needs you, red while something of it is broken. */
+  readonly mark?: CrewStripMark | null;
   readonly lead: boolean;
   /** Its chat is the one on screen: a pill with its name and ⌄, on the band. */
   readonly open: boolean;
@@ -217,6 +221,8 @@ export function lineCrew(input: {
   /** The Mate's container is connected; its crew sleeps with it otherwise. */
   readonly connected: boolean;
   readonly activityByThread: ReadonlyMap<ThreadId, ZeropsAgentActivity>;
+  /** Each crewmate's Crew tab row (`crewStripModels`): its face and mark are the row's. */
+  readonly models: ReadonlyMap<string, CrewRowModel> | null;
 }): ReadonlyArray<LineCrewmate> | null {
   const { view, crewChat, mateName } = input;
   const opens = (handle: string) => crewChat?.handle === handle;
@@ -224,11 +230,17 @@ export function lineCrew(input: {
     return view.crewmates.map(({ crewmate, shell }): LineCrewmate => {
       const status = shell === null ? null : (input.activityByThread.get(shell.id) ?? null);
       const lead = crewmate.kind === "lead";
+      const model = input.connected ? input.models?.get(crewmate.handle) : undefined;
+      const shown =
+        model === undefined
+          ? { face: mateFaceFor(input.connected, status ?? undefined), mark: null }
+          : crewStripFace(model);
       return {
         handle: crewmate.handle,
         name: crewmate.displayName,
         tint: crewmate.tint,
-        face: mateFaceFor(input.connected, status ?? undefined),
+        face: shown.face,
+        mark: shown.mark,
         lead,
         open: opens(crewmate.handle),
         known: true,
@@ -341,6 +353,33 @@ export function foldCrew(
     visible: crew.filter((entry) => shown.has(entry)),
     folded: crew.filter((entry) => !shown.has(entry)),
     more: used(kept, true) <= room.width,
+  };
+}
+
+/** The crew's standing after its faces (`ConversationCrewStanding`), each form's width with its gap. */
+export interface CrewStandingWidths {
+  readonly full: number;
+  readonly compact: number;
+}
+
+/**
+ * Which form of the crew's standing the line has room for, and the room it leaves the faces:
+ * its words while the crewmate on screen — else the first face — and *N more* still fit beside
+ * them, its figures alone otherwise. The faces fold into *N more* before the words give way, and
+ * the words give way before the crewmate on screen does. Unmeasured, the words stand.
+ */
+export function crewStandingForm(
+  crew: ReadonlyArray<LineCrewmate>,
+  room: CrewRoom | null,
+  standing: CrewStandingWidths | null,
+): { readonly compact: boolean; readonly room: CrewRoom | null } {
+  if (room === null || standing === null) return { compact: false, room };
+  const seat = crew.find((entry) => entry.open) ?? crew[0];
+  const least = (seat === undefined ? 0 : (room.widths.get(seat.handle) ?? 0)) + room.more;
+  const compact = room.width - standing.full < least;
+  return {
+    compact,
+    room: { ...room, width: room.width - (compact ? standing.compact : standing.full) },
   };
 }
 

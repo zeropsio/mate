@@ -28,8 +28,11 @@ import {
   ProviderInstanceId,
   ThreadId,
   TurnId,
+  type CrewAttention,
   type CrewHost,
+  type CrewRun,
   type CrewSnapshot,
+  type CrewTask,
   type Crewmate,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
@@ -55,6 +58,8 @@ import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import type { MateStatusAsk } from "~/zerops/mateStatus.logic";
 import { CrewmateMenuPopup } from "~/components/zerops/crew/CrewmateMenu";
 import { crewmateMenuModel } from "~/components/zerops/crew/CrewmateMenu.logic";
+import { crewStripModels, crewStripStanding } from "~/components/zerops/crew/CrewStrip.logic";
+import { crewRowThread } from "~/components/zerops/crew/CrewRows.logic";
 import { crewCopyAddress } from "@t3tools/client-runtime/zerops";
 import { crewTryPress, crewTryStops } from "@t3tools/client-runtime/zerops/crew/crewTry";
 import "../index.css";
@@ -197,6 +202,183 @@ const EXTRA_CREW: ReadonlyArray<CrewSeat> = [
   },
 ];
 
+/**
+ * A crew mid-run on a shop's catalogue, its plan seventeen pieces of work long: the lead and
+ * Catalogue API at work, Product pages' finished work waiting for review, Filters asking, Images'
+ * checks failing, the Reviewer with nothing to review yet.
+ */
+const CATALOGUE_CREW: ReadonlyArray<CrewSeat> = [
+  {
+    handle: "lead",
+    displayName: "Lead",
+    tint: "violet",
+    kind: "lead",
+    job: "Plans the catalogue and splits it between the crew.",
+    activity: "working",
+    app: null,
+  },
+  {
+    handle: "catalogue-api",
+    displayName: "Catalogue API",
+    tint: "sky",
+    kind: "writer",
+    job: "Owns the catalogue's API, its search and its tests.",
+    activity: "working",
+    app: "running",
+  },
+  {
+    handle: "product-pages",
+    displayName: "Product pages",
+    tint: "amber",
+    kind: "writer",
+    job: "Owns the product and category pages.",
+    activity: "idle",
+    app: "stopped",
+  },
+  {
+    handle: "filters",
+    displayName: "Filters",
+    tint: "olive",
+    kind: "writer",
+    job: "Owns filtering and sorting the catalogue.",
+    activity: "idle",
+    app: "stopped",
+  },
+  {
+    handle: "images",
+    displayName: "Images",
+    tint: "coral",
+    kind: "writer",
+    job: "Owns product images: uploads, thumbnails and zoom.",
+    activity: "idle",
+    app: "stopped",
+  },
+  {
+    handle: "reviewer",
+    displayName: "Reviewer",
+    tint: "slate",
+    kind: "reader",
+    job: "Reviews each finished piece of work against the brief.",
+    activity: "idle",
+    app: null,
+  },
+];
+
+const piece = (
+  number: number,
+  title: string,
+  owner: string,
+  state: CrewTask["state"],
+  fields: Partial<CrewTask> = {},
+): CrewTask => ({
+  id: `task-${number}`,
+  number,
+  title,
+  owner,
+  state,
+  source: "lead",
+  createdBy: "user-harness",
+  createdAt: at(0),
+  dependsOn: [],
+  fresh: false,
+  brief: title,
+  doneWhen: "",
+  note: null,
+  attempts: 1,
+  reason: null,
+  question: null,
+  waitingOn: [],
+  diffStat: null,
+  report: null,
+  check: null,
+  review: null,
+  landedCommit: state === "landed" ? "5e1a2b7" : null,
+  landedAt: state === "landed" ? at(10) : null,
+  delivered: false,
+  ...fields,
+});
+
+const need = (
+  kind: CrewAttention["kind"],
+  handle: string,
+  taskId: string,
+  text: string | null = null,
+): CrewAttention => ({
+  id: `${kind}:${taskId}`,
+  kind,
+  handle,
+  taskId,
+  text,
+  paths: [],
+  host: null,
+  at: at(26),
+});
+
+/** What the crew's feed holds of its plan, what it needs and its run. */
+interface CrewBoard {
+  readonly tasks: ReadonlyArray<CrewTask>;
+  readonly attention: ReadonlyArray<CrewAttention>;
+  readonly run: CrewRun | null;
+}
+
+const CATALOGUE: CrewBoard = {
+  tasks: [
+    piece(1, "Catalogue data model", "catalogue-api", "landed"),
+    piece(2, "Import products from CSV", "catalogue-api", "landed"),
+    piece(3, "Price formatting", "product-pages", "landed"),
+    piece(4, "Product search", "catalogue-api", "working"),
+    piece(5, "Product detail page", "product-pages", "ready", {
+      diffStat: { insertions: 312, deletions: 40 },
+    }),
+    piece(6, "Size and colour filters", "filters", "blocked", {
+      question: "Should sold-out products still show in filters, greyed out?",
+    }),
+    piece(7, "Image thumbnails", "images", "rework"),
+    piece(8, "Search suggestions", "catalogue-api", "queued", { dependsOn: ["task-4"] }),
+    piece(9, "Sort by price and newest", "catalogue-api", "queued"),
+    piece(10, "Image zoom", "images", "queued", { dependsOn: ["task-7"] }),
+    piece(11, "Stock badges", "product-pages", "queued"),
+    piece(12, "Related products", "product-pages", "queued"),
+    piece(13, "Catalogue sitemap", "catalogue-api", "queued"),
+    piece(14, "Product structured data", "product-pages", "queued"),
+    piece(15, "Filter by price range", "filters", "queued"),
+    piece(16, "Category landing pages", "product-pages", "queued"),
+    piece(17, "Review the catalogue against the brief", "reviewer", "queued", {
+      dependsOn: ["task-16"],
+    }),
+  ],
+  attention: [
+    need("ready-to-land", "product-pages", "task-5"),
+    need(
+      "question",
+      "filters",
+      "task-6",
+      "Should sold-out products still show in filters, greyed out?",
+    ),
+    need("check-failed", "images", "task-7", "3 tests fail in thumbnails.test.ts"),
+  ],
+  run: {
+    id: "run-catalogue",
+    state: "running",
+    reason: null,
+    reasonDetail: null,
+    startedBy: "user-harness",
+    startedAt: at(0),
+    elapsedMs: 125 * 60_000,
+    countingFrom: null,
+    spentUsd: 7.8,
+    usagePercent: 41,
+    options: {
+      budgetUsd: 20,
+      timeLimitHours: 8,
+      stopAtUsagePercent: 80,
+      landing: "person",
+      devGrant: false,
+      leadMayStart: false,
+    },
+  },
+};
+
 const crewThread = (seat: CrewSeat) => `thread-crew-${seat.handle}-1`;
 
 /** The dev service the writers' copies live on: its own port, then its crew ports. */
@@ -233,7 +415,19 @@ const CREW_INVENTORY = {
   },
 } as const;
 
-function crewSnapshot(seats: ReadonlyArray<CrewSeat>): CrewSnapshot {
+function crewSnapshot(seats: ReadonlyArray<CrewSeat>, board: CrewBoard | undefined): CrewSnapshot {
+  const tasks = board?.tasks ?? [];
+  const OPEN: ReadonlySet<CrewTask["state"]> = new Set([
+    "working",
+    "rework",
+    "blocked",
+    "merging",
+    "checking",
+    "review",
+    "ready",
+    "landing",
+    "waiting-on-you",
+  ]);
   const base = crewSnapshotFixture();
   const writer = base.crewmates[1]!;
   const lead = base.crewmates[0]!;
@@ -259,8 +453,11 @@ function crewSnapshot(seats: ReadonlyArray<CrewSeat>): CrewSnapshot {
           retiredAt: null,
         },
       ],
-      openTaskId: null,
-      queuedTaskIds: [],
+      openTaskId:
+        tasks.find((task) => task.owner === seat.handle && OPEN.has(task.state))?.id ?? null,
+      queuedTaskIds: tasks
+        .filter((task) => task.owner === seat.handle && task.state === "queued")
+        .map((task) => task.id),
       host: seat.kind === "writer" ? "appdev" : null,
       lane:
         seat.kind === "writer"
@@ -280,8 +477,9 @@ function crewSnapshot(seats: ReadonlyArray<CrewSeat>): CrewSnapshot {
     ...base,
     crewmates,
     hosts: [HOST],
-    board: { ...base.board, tasks: [] },
-    attention: [],
+    board: { ...base.board, tasks: [...tasks] },
+    attention: [...(board?.attention ?? [])],
+    run: board?.run ?? null,
   };
 }
 
@@ -312,12 +510,35 @@ interface HeadState {
   readonly needsKey?: { readonly ask: MateStatusAsk; readonly mine: boolean };
   /** The Mate's link is being made again: past a blip (`held`), or slow, with Try now. */
   readonly link?: "held" | "slow";
+  /** The crew's plan, what it needs and its run; none by default. */
+  readonly board?: CrewBoard;
+  /** The Crew tab stands open beside the conversation. */
+  readonly tabOpen?: true;
 }
 
 const LONG_SUBJECT =
   "Move the checkout's payment calls into one batched request per basket, keep the old path behind a flag for a day, and write down what to watch in the logs before we remove it for good.";
 
 const STATES: ReadonlyArray<HeadState> = [
+  {
+    id: "crew-plan",
+    title:
+      "The lead's chat, its crew mid-run on the catalogue: 3 need you, 3 of 17 pieces of work done, and the run's spend",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: CATALOGUE,
+    on: "lead",
+  },
+  {
+    id: "crew-plan-tab",
+    title: "The same beside the Crew tab: its head says the run, so the line leaves it out",
+    width: 811,
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: CATALOGUE,
+    on: "lead",
+    tabOpen: true,
+  },
   {
     id: "crew",
     title:
@@ -592,7 +813,7 @@ function Frame({
     typeof state.on === "string" ? state.crew.find((each) => each.handle === state.on) : undefined;
   const current =
     seat === undefined ? chatShells[state.on as number]!.id : ThreadId.make(crewThread(seat));
-  const snapshot = state.crew.length === 0 ? null : crewSnapshot(state.crew);
+  const snapshot = state.crew.length === 0 ? null : crewSnapshot(state.crew, state.board);
   const view =
     snapshot === null || !live
       ? null
@@ -605,6 +826,23 @@ function Frame({
   // What the data layer reads of the Mate: here, the chat of its own on screen, else its main one.
   const its = seat === undefined ? chatShells[state.on as number]! : chats[0]!;
   const activity = threadAgentActivity(its, lastVisitedAtById[`${ENVIRONMENT}:${its.id}`]);
+  // Each crewmate's Crew tab row, as the app reads it: the line's faces and marks are the rows'.
+  const models =
+    view === null || snapshot === null
+      ? null
+      : crewStripModels({
+          snapshot,
+          view,
+          mateName: FEN.name,
+          threadOf: (handle) => {
+            const thread = crewShells.find((each) => each.crew?.crewmate === handle) ?? null;
+            return crewRowThread(
+              thread,
+              thread === null ? undefined : activityByThread.get(thread.id),
+              undefined,
+            );
+          },
+        });
   const crew = lineCrew({
     view,
     remembered:
@@ -622,7 +860,24 @@ function Frame({
     mateName: FEN.name,
     connected: true,
     activityByThread,
+    models,
   });
+  const standing =
+    models === null || snapshot === null || view === null
+      ? null
+      : {
+          read: crewStripStanding({
+            snapshot,
+            models,
+            handles: view.crewmates.map((row) => row.crewmate.handle),
+            workingCount: view.workingCount,
+            mateName: FEN.name,
+            nowMs: Date.parse(at(30)),
+          }),
+          tabOpen: state.tabOpen === true,
+          onOpenTab: () => {},
+          onReview: () => {},
+        };
   const menu = (crewmate: LineCrewmate): ReactNode => {
     const row = view?.crewmates.find((each) => each.crewmate.handle === crewmate.handle);
     if (row === undefined || snapshot === null) return null;
@@ -669,6 +924,7 @@ function Frame({
               chats={lineChats(chats, current, activityByThread)}
               crew={crew}
               renderCrewmateMenu={menu}
+              standing={standing}
               mate={lineMate({
                 mate: FEN,
                 face: {

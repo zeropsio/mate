@@ -28,10 +28,15 @@ const INK = {
 
 type MateDotTone = keyof typeof TONE;
 
-/** The ground a corner dot is cut out of: the menu's (`--menu-ground`) or its row's (`--row-ground`). */
+/**
+ * The ground a corner dot is cut out of: the menu's (`--menu-ground`), its row's (`--row-ground`),
+ * the conversation's header (the toolbar's) or a popover's.
+ */
 const GROUND = {
   menu: "var(--menu-ground)",
   row: "var(--row-ground)",
+  toolbar: "var(--color-toolbar)",
+  popover: "var(--color-popover)",
 } as const;
 
 /**
@@ -42,7 +47,7 @@ const GROUND = {
  * - `before` hangs in the gap before the text it stands in (its parent, positioned): a row's
  *   time, so the dot coming and going moves nothing. 6 px.
  * - `corner` sits on a face's corner, cut out of the ground the face is drawn on (`ground`): the
- *   rail, the Chief's row. 8 px.
+ *   rail, the Chief's row, a crewmate on the conversation's line. 8 px.
  * - `inline` stands in the line: a card's time. 6 px.
  */
 export function MateDot({

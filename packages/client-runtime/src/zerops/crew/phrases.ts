@@ -108,15 +108,25 @@ export function crewOnItsOwnWords(
   at: "working" | "waiting-on-you" | "between",
   elapsedMs: number,
 ): string {
-  const { budgetUsd, timeLimitHours } = run.options;
-  const spent = dollars(run.spentUsd, true);
-  const time = formatCrewDuration(elapsedMs);
   return [
     at === "working"
       ? "Working on its own"
       : at === "waiting-on-you"
         ? "Waiting on you"
         : "On its own",
+    crewRunLimitsWords(run, elapsedMs),
+  ].join(" · ");
+}
+
+/** What a run spent and how long its crew worked, against its limits: "$6.40 of $20 · 1 h 12 m of 8 h". */
+export function crewRunLimitsWords(
+  run: Pick<CrewRun, "spentUsd" | "options">,
+  elapsedMs: number,
+): string {
+  const { budgetUsd, timeLimitHours } = run.options;
+  const spent = dollars(run.spentUsd, true);
+  const time = formatCrewDuration(elapsedMs);
+  return [
     budgetUsd === "unlimited" ? `${spent} spent` : `${spent} of ${dollars(budgetUsd)}`,
     timeLimitHours === "unlimited" ? time : `${time} of ${timeLimitHours} h`,
   ].join(" · ");
@@ -1647,3 +1657,39 @@ export function crewPendingOperationWord(
       return "Getting ready to start";
   }
 }
+
+/* ------------------------------------------------------------ the crew on the conversation's line */
+
+/** How many crewmates need the person: "3 need you", "1 needs you". */
+export const crewStripNeedsWord = (count: number): string =>
+  `${String(count)} ${count === 1 ? "needs" : "need"} you`;
+
+/** How far the crew's plan is: "3 of 17 done". */
+export const crewStripPlanWord = (done: number, total: number): string =>
+  `${String(done)} of ${String(total)} done`;
+
+/** The same where the line is short of room: "3/17". */
+export const crewStripPlanShortWord = (done: number, total: number): string =>
+  `${String(done)}/${String(total)}`;
+
+/** The same, for assistive technology: "The crew's plan: 3 of 17 pieces of work done". */
+export const crewStripPlanLabel = (done: number, total: number): string =>
+  `The crew's plan: ${String(done)} of ${String(total)} pieces of work done`;
+
+/** The plan's popover, by where each piece of work stands. */
+export const CREW_STRIP_PLAN = {
+  title: "The crew's plan",
+  waiting: "Waiting on you",
+  building: "Being built",
+  next: "Up next",
+} as const;
+
+/** Queued past the ones the plan's popover names: "and 6 more". */
+export const crewStripMoreWord = (count: number): string => `and ${String(count)} more`;
+
+/** What of the plan is done: "3 pieces of work in Fen's code". */
+export const crewStripInCodeWord = (mateName: string, count: number): string =>
+  `${String(count)} ${count === 1 ? "piece" : "pieces"} of work in ${crewPossessive(mateName)} code`;
+
+/** Where every press on the crew stands: the Crew tab. */
+export const CREW_STRIP_OPEN_TAB = "Open the Crew tab";

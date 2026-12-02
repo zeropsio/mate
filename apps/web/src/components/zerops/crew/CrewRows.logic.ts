@@ -20,6 +20,7 @@
  * status resolver where the tab draws.
  */
 import { matePose } from "@t3tools/client-runtime/zerops";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   CREW_CARRY_ON_MESSAGE,
   CREW_CHECKING_ITS_WORK,
@@ -60,7 +61,10 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
+import { maskSecrets } from "@t3tools/shared/messagePreview";
+import { isCrewCard } from "@t3tools/shared/userAsk";
 
+import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import type { LiveStepWords } from "~/zerops/liveStep";
 
 /**
@@ -97,6 +101,24 @@ export const CREW_ROW_NO_THREAD: CrewRowThread = {
   liveStep: null,
   asked: null,
 };
+
+/** A crewmate's thread as its row reads it: its conversation's activity, read once per conversation. */
+export function crewRowThread(
+  shell: EnvironmentThreadShell | null,
+  activity: ZeropsAgentActivity | undefined,
+  liveStep: LiveStepWords | undefined,
+): CrewRowThread {
+  if (shell === null || activity === undefined) return CREW_ROW_NO_THREAD;
+  const preview = shell.latestUserMessagePreview?.text.trim();
+  return {
+    face: activity.face,
+    working: activity.face === "working",
+    at: shell.latestTurn === null && shell.latestUserMessageAt === null ? null : activity.at,
+    liveStep: liveStep ?? null,
+    asked:
+      preview === undefined || preview === "" || isCrewCard(preview) ? null : maskSecrets(preview),
+  };
+}
 
 /** A line's ink: the task in the second ink, the job and steps muted, a need in ink, broken in red. */
 export type CrewRowTone = "ink-2" | "muted" | "ink" | "failed";

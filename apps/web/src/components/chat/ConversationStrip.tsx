@@ -24,6 +24,16 @@ import { ThreadArchiveBlockedError, useThreadActions } from "~/hooks/useThreadAc
 import { useThreadShells } from "~/state/entities";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useCrew, useMateCrew } from "~/zerops/crew/useCrew";
+import { openCrewView } from "~/zerops/crew/crewTab";
+import { useOpenReview } from "~/zerops/review";
+import { useNowMs } from "~/zerops/useNowMs";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+import {
+  crewStripModels,
+  crewStripStanding,
+  type CrewStripStanding,
+} from "../zerops/crew/CrewStrip.logic";
+import { crewRowThread } from "../zerops/crew/CrewRows.logic";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
@@ -45,12 +55,14 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewmateMenu } from "../zerops/crew/CrewmateMenu";
 import { crewFaces } from "~/zerops/crew/crewDigest";
+import { MateDot } from "../zerops/MateDot";
 import { MateOwnerMark } from "../zerops/MateOwnerMark";
 import { MateFace, MateFaceAsMark } from "../zerops/primitives";
 import { ownerBadge, ownerMark, type BadgeSeat } from "../zerops/SidebarMateRow.logic";
 import {
   alsoWorkingLine,
   crewmateAccessibleName,
+  crewStandingForm,
   foldCrew,
   lineChats,
   lineCrew,
@@ -61,12 +73,14 @@ import {
   mateChats,
   sameLineStage,
   type CrewRoom,
+  type CrewStandingWidths,
   type LineChats,
   type LineCrewmate,
   type LineMate,
   type LineStage,
 } from "./ConversationStrip.logic";
 import { LineMotion } from "./ConversationStripMotion";
+import { ConversationCrewStanding } from "./ConversationCrewStanding";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 
@@ -85,7 +99,19 @@ const CLOSE_HELD = "Stop the agent before closing this chat";
 function CrewmateFace({ crewmate }: { readonly crewmate: LineCrewmate }) {
   if (crewmate.tint === null) return <span aria-hidden="true" className="size-5 shrink-0" />;
   return (
-    <MateFace greets known={crewmate.known} size={20} state={crewmate.face} tint={crewmate.tint} />
+    // Its mark on the corner, as the menu's faces wear theirs: it comes and goes in place.
+    <span className="relative flex shrink-0">
+      <MateFace
+        greets
+        known={crewmate.known}
+        size={20}
+        state={crewmate.face}
+        tint={crewmate.tint}
+      />
+      {crewmate.mark == null ? null : (
+        <MateDot ground="toolbar" place="corner" tone={crewmate.mark} />
+      )}
+    </span>
   );
 }
 
@@ -509,9 +535,12 @@ function MoreCrew({
 function useCrewRoom(): {
   readonly ref: (line: HTMLElement | null) => void;
   readonly room: CrewRoom | null;
+  /** Each form of the crew's standing, with its gap; `null` while it has none. */
+  readonly standing: CrewStandingWidths | null;
 } {
   const [line, setLine] = useState<HTMLElement | null>(null);
   const [room, setRoom] = useState<CrewRoom | null>(null);
+  const [standing, setStanding] = useState<CrewStandingWidths | null>(null);
   useLayoutEffect(() => {
     if (line === null) return;
     const widthOf = (selector: string) =>
@@ -523,28 +552,42 @@ function useCrewRoom(): {
       }
       const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0;
       const next: CrewRoom = {
+        // The run's words take what is left, so only the gap before them is the line's.
         width:
           line.getBoundingClientRect().width -
           widthOf("[data-conversation-mate]") -
           widthOf("[data-conversation-divider]") -
-          2 * gap,
+          2 * gap -
+          (line.querySelector("[data-conversation-run]") === null ? 0 : gap),
         widths,
         gap: CREW_GAP_PX,
         more: widthOf("[data-conversation-more]") + CREW_GAP_PX,
       };
       setRoom((previous) => (sameRoom(previous, next) ? previous : next));
+      const measured =
+        line.querySelector("[data-conversation-standing-measure]") === null
+          ? null
+          : {
+              full: widthOf('[data-conversation-standing-measure="full"]') + gap,
+              compact: widthOf('[data-conversation-standing-measure="compact"]') + gap,
+            };
+      setStanding((previous) =>
+        previous?.full === measured?.full && previous?.compact === measured?.compact
+          ? previous
+          : measured,
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(line);
     for (const child of line.querySelectorAll(
-      "[data-conversation-mate], [data-conversation-seat]",
+      "[data-conversation-mate], [data-conversation-seat], [data-conversation-standing-measure]",
     )) {
       observer.observe(child);
     }
     return () => observer.disconnect();
   });
-  return { ref: setLine, room };
+  return { ref: setLine, room, standing };
 }
 
 function sameRoom(left: CrewRoom | null, right: CrewRoom): boolean {
@@ -568,6 +611,16 @@ interface ConversationStripViewProps {
   readonly owner?: BadgeSeat | null | undefined;
   /** The open crewmate's menu: its popup, or `null` while its crew is not read. */
   readonly renderCrewmateMenu: (crewmate: LineCrewmate) => ReactNode;
+  /**
+   * After the faces (`ConversationCrewStanding`): what needs you, the crew's plan and its run, with
+   * the Crew tab's place and its presses; `null` while the crew's feed has not answered.
+   */
+  readonly standing?: {
+    readonly read: CrewStripStanding;
+    readonly tabOpen: boolean;
+    readonly onOpenTab: () => void;
+    readonly onReview: (taskId: string, from: HTMLElement) => void;
+  } | null;
   readonly onOpen: (threadId: ThreadId) => void;
   readonly onCloseChat: (chat: NonNullable<LineChats["close"]>) => void;
   readonly onRename: (() => void) | null;
@@ -590,12 +643,14 @@ export function ConversationStripView({
   owner,
   renameField,
   renderCrewmateMenu,
+  standing = null,
   onOpen,
   onCloseChat,
   onRename,
 }: ConversationStripViewProps) {
-  const { ref, room } = useCrewRoom();
-  const { visible, folded, more } = foldCrew(crew ?? [], crew === null ? null : room);
+  const { ref, room, standing: standingWidths } = useCrewRoom();
+  const form = crewStandingForm(crew ?? [], room, standingWidths);
+  const { visible, folded, more } = foldCrew(crew ?? [], crew === null ? null : form.room);
   const shown = new Set(visible);
   // Which names are folding back into their faces: the one whose chat was
   // just left, for as long as its fold runs.
@@ -665,6 +720,18 @@ export function ConversationStripView({
             ))}
             <MoreCrew folded={folded} onOpen={onOpen} shown={more} />
           </div>
+          {standing === null ? null : (
+            <ConversationCrewStanding
+              crew={crew}
+              mateName={mate.name}
+              onOpen={onOpen}
+              onOpenTab={standing.onOpenTab}
+              onReview={standing.onReview}
+              compact={form.compact}
+              standing={standing.read}
+              tabOpen={standing.tabOpen}
+            />
+          )}
         </>
       )}
       {renameField}
@@ -713,7 +780,7 @@ export function ConversationStrip({
   // Read, or remembered until read: a reload's header wears the Mate's face from its first frame.
   const mate = useKnownMate(environmentId) ?? null;
   const shells = useThreadShells();
-  const { view } = useCrew(environmentId);
+  const { view, snapshot } = useCrew(environmentId);
   const projectId = useMateOfEnvironment(environmentId)?.projectId;
   // Until its feed answers, the crew HQ holds of the Mate, at rest.
   const held = useMateCrew(projectId ?? null).crew;
@@ -735,16 +802,67 @@ export function ConversationStrip({
     owner === undefined
       ? null
       : ownerBadge({ kind: "person", mark: ownerMark(owner) }, owner.isViewer);
+  // Each crewmate's Crew tab row, read once: its face, its mark and what it needs are the row's.
+  const mateName = mate?.name ?? "";
+  const models = useMemo(
+    () =>
+      view === null || snapshot === null || view.status !== "applied"
+        ? null
+        : crewStripModels({
+            snapshot,
+            view,
+            mateName,
+            threadOf: (handle) => {
+              const shell = view.crewmates.find((row) => row.crewmate.handle === handle)?.shell;
+              return crewRowThread(
+                shell ?? null,
+                shell == null ? undefined : activityByThread.get(shell.id),
+                undefined,
+              );
+            },
+          }),
+    [activityByThread, mateName, snapshot, view],
+  );
+  // The run's minutes move on while it works on its own; nothing ticks otherwise.
+  const nowMs = useNowMs(snapshot?.run?.state === "running");
+  const tabRef = currentThreadId === null ? null : scopeThreadRef(environmentId, currentThreadId);
+  const tabOpen = useRightPanelStore((state) => {
+    const panel = selectThreadRightPanelState(state.byThreadKey, tabRef);
+    return (
+      panel.isOpen &&
+      panel.surfaces.find((surface) => surface.id === panel.activeSurfaceId)?.kind === "crew"
+    );
+  });
+  const openReview = useOpenReview();
   if (mate === null) return null;
 
-  const crew = lineCrew({
+  const lined = lineCrew({
     view,
     remembered: held === null ? undefined : { faces: crewFaces(held, false) },
     crewChat,
     mateName: mate.name,
     connected: mate.connected,
     activityByThread,
+    models,
   });
+  // A colleague's crew asks nothing of the viewer: only what is broken keeps its mark.
+  const crew =
+    watching && lined !== null
+      ? lined.map((crewmate) =>
+          crewmate.mark === "attention" ? { ...crewmate, mark: null } : crewmate,
+        )
+      : lined;
+  const read =
+    models === null || snapshot === null || view === null
+      ? null
+      : crewStripStanding({
+          snapshot,
+          models,
+          handles: view.crewmates.map((row) => row.crewmate.handle),
+          workingCount: view.workingCount,
+          mateName: mate.name,
+          nowMs,
+        });
 
   const open = (threadId: ThreadId) => {
     void router.navigate({
@@ -807,6 +925,17 @@ export function ConversationStrip({
         )
       }
       mate={{ ...shownMate, cues: [...opened, ...(shownMate.cues ?? [])] }}
+      standing={
+        read === null || tabRef === null
+          ? null
+          : {
+              read: watching ? { ...read, needs: [] } : read,
+              tabOpen,
+              onOpenTab: () => openCrewView(tabRef, null),
+              onReview: (taskId, from) =>
+                openReview({ kind: "crew-task", environmentId, taskId }, { from }),
+            }
+      }
       onCloseChat={(chat) => void close(chat)}
       onOpen={open}
       onRename={onRename}

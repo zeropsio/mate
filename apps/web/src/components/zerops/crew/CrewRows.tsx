@@ -34,8 +34,6 @@ import type {
   EnvironmentId,
   ThreadId,
 } from "@t3tools/contracts";
-import { maskSecrets } from "@t3tools/shared/messagePreview";
-import { isCrewCard } from "@t3tools/shared/userAsk";
 import { ArrowUpIcon } from "lucide-react";
 import {
   useCallback,
@@ -68,16 +66,15 @@ import { CrewmateMenuPopup } from "./CrewmateMenu";
 import { CrewDots, CrewPress, CrewTextButton, CrewTip, useArrived } from "./CrewParts";
 import {
   CREW_ORIGIN,
-  CREW_ROW_NO_THREAD,
   crewActionOffered,
   crewNeedsByHandle,
   crewRowModel,
+  crewRowThread,
   type CrewRowAction,
   type CrewRowLine,
   type CrewRowModel,
   type CrewRowNeed,
   type CrewRowSlot,
-  type CrewRowThread,
 } from "./CrewRows.logic";
 import { Text } from "~/components/ui/text";
 import { DiffStat } from "~/components/ui/diff-stat";
@@ -105,24 +102,6 @@ interface CrewRowsProps {
   readonly access: CrewAccess;
   /** The chat an ask for the Mate goes to is not this viewer's to run; `null` where it is. */
   readonly askLock: CrewLock | null;
-}
-
-/** A crewmate's thread as the row reads it: its conversation's activity, read once per conversation. */
-function rowThread(
-  shell: EnvironmentThreadShell | null,
-  activity: ZeropsAgentActivity | undefined,
-  liveStep: LiveStepWords | undefined,
-): CrewRowThread {
-  if (shell === null || activity === undefined) return CREW_ROW_NO_THREAD;
-  const preview = shell.latestUserMessagePreview?.text.trim();
-  return {
-    face: activity.face,
-    working: activity.face === "working",
-    at: shell.latestTurn === null && shell.latestUserMessageAt === null ? null : activity.at,
-    liveStep: liveStep ?? null,
-    asked:
-      preview === undefined || preview === "" || isCrewCard(preview) ? null : maskSecrets(preview),
-  };
 }
 
 /** Each working crewmate's step, paced as the menu paces its rows'. */
@@ -217,7 +196,7 @@ export function CrewRows(props: CrewRowsProps) {
     <div className="mt-5 flex flex-col gap-0.5 @max-md:mt-4" data-crew-rows ref={list}>
       {view.crewmates.map((row) => {
         const shell = row.shell;
-        const thread = rowThread(
+        const thread = crewRowThread(
           shell,
           shell === null ? undefined : activityByThread.get(shell.id),
           steps.get(row.crewmate.handle),
