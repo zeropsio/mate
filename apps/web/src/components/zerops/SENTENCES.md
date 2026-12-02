@@ -182,7 +182,7 @@ next: MN357
 - MN202 — While HQ's standing of any open change is unread, the Board lists none of them; breaks: the box says nothing asks the reader while the change that does is still loading
 - MN205 — The Board's box holds its Mates' questions, then the changes that ask the reader; a change and the task it became are one row, in the box or an open lane, and the task leaves the lane it stood in; breaks: the reader sees a task and its change as two pieces of work, or a question to them below the fold
 - MN337 — Drafts lead the progress lane and accepted changes lead the review lane newest first
-- MN209 — A Rebuild keeps its accepted change under Ready to merge while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends
+- MN209 — HQ's rebuilding standing keeps the accepted change under Ready to merge and shows the queued Rebuild
 - MN210 — A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change
 - MN212 — A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out

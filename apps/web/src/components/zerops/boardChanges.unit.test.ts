@@ -314,10 +314,16 @@ it("MN337: Drafts lead the progress lane and accepted changes lead the review la
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts |     value.acceptedVersion !== undefined || →     false ||
-it("MN209: A Rebuild keeps its accepted change under Ready to merge while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends", () => {
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (!accepting && phrase !== "rebuilding" && !reporting) return undefined; → if (!accepting && !reporting) return undefined;
+it("MN209: HQ's rebuilding standing keeps the accepted change under Ready to merge and shows the queued Rebuild", () => {
   const { waiting, inReview } = read(literals.rebuilding);
-  expect([numbers(waiting), numbers(inReview)]).toEqual([[], [25]]);
+  expect(waiting).toEqual([]);
+  expect(inReview.map(({ pull, status }) => ({ number: pull.number, status }))).toMatchObject([
+    {
+      number: literals.rebuilding[0]!.number,
+      status: { kind: "waiting", build: { kind: "waiting", reason: { kind: "queued" } } },
+    },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts |     phrase === "base-dropped" || →     phrase === "sending-diverged" ||

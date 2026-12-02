@@ -1236,10 +1236,7 @@ export const overviewStandingLiterals = {
   ],
   newerWork: [newerWork],
   newerWorkColleague: [{ ...newerWork, ...newerDraftReader }],
-  // The Board also reads the accepted version from HQs that still send no Rebuild standing.
-  rebuilding: [
-    { ...colours, ...standingLiterals.rebuilding, standing: { draft: null, change: null } },
-  ],
+  rebuilding: [{ ...colours, ...standingLiterals.rebuilding }],
   stuckBranches: [
     { ...colours, ...standingLiterals.sendingDiverged },
     { ...layout, ...standingLiterals.baseDropped },
