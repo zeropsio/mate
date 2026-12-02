@@ -62,6 +62,7 @@ import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { CrewChecks, type CheckOutcome } from "./CrewChecks.ts";
+import { decideDraft, type PlaceDraftAnswer } from "./crewDraft.ts";
 import { laneBranch, laneDirectory } from "./crewLanes.ts";
 import {
   CrewShell,
@@ -303,6 +304,18 @@ export interface CrewWorkspaceService {
    * current head (stated in the card); records the dispatch commit.
    */
   readonly prepareDispatch: (key: LaneKey) => Effect.Effect<DispatchOutcome, CrewWorkspaceError>;
+  /**
+   * After a run's start brought `host`'s tree to its Draft: each copy there follows it
+   * (`decideDraft("follow")`) — one holding nothing of its own moves to the tree's head, so a task
+   * carried over from an earlier run works on the Draft's code — and the first copy holding work
+   * the head lacks is named, never moved. `undefined`: every copy stands on the head.
+   */
+  readonly followTree: (
+    host: string,
+  ) => Effect.Effect<
+    Extract<PlaceDraftAnswer, { readonly kind: "holds-work" }> | undefined,
+    CrewWorkspaceError
+  >;
   /** A self-deploy started on `host`: no lane writes, setup or resets there. */
   readonly freeze: (host: string) => Effect.Effect<ReadonlyArray<LaneKey>, CrewWorkspaceError>;
   readonly unfreeze: (host: string) => Effect.Effect<void, CrewWorkspaceError>;
@@ -728,6 +741,58 @@ export const make = Effect.gen(function* () {
       return { _tag: "ready", dispatchCommit: tip, reset } satisfies DispatchOutcome;
     });
 
+  const followTree: CrewWorkspaceService["followTree"] = (host) =>
+    Effect.gen(function* () {
+      for (const row of yield* store.lanesOnHost(host)) {
+        if (row.frozenSince !== null) continue;
+        const lane = shellQuote(laneDirectory(row.lane));
+        const lg = laneGit(row.lane);
+        const out = yield* runLane(
+          host,
+          "followTree",
+          `[ -d ${lane} ] || { printf 'status\tlane-missing\n'; exit 0; }\n` +
+            `H=$(${git("integration", ["rev-parse", "HEAD"])}) || exit 1\n` +
+            `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
+            `printf 'head\t%s\ntip\t%s\n' "$H" "$tip"\n` +
+            `[ "$tip" != "$H" ] || exit 0\n` +
+            `changes=$(${lg(["status", "--porcelain"])}) || exit 1\n` +
+            `[ -z "$changes" ] || printf 'dirty\tyes\n'\n` +
+            `if ${lg(["merge-base", "--is-ancestor", shellVariable("H"), shellVariable("tip")])}; then printf 'contains\tyes\n'; fi\n` +
+            `${lg(["rev-list", shellVariable("tip"), "--not", shellVariable("H"), "--remotes=origin"])} | sed 's/^/own\t/'\n`,
+        );
+        // A copy gone is the recovery's; one moved outside the engine parks at its next dispatch.
+        if (field(out, "status") === "lane-missing") continue;
+        const tip = field(out, "tip") ?? "";
+        if (row.recordedTip !== null && tip !== row.recordedTip) continue;
+        const head = field(out, "head") ?? "";
+        const answer = decideDraft("follow", {
+          tip,
+          head,
+          lastLanding: row.lastLanding,
+          dirty: field(out, "dirty") === "yes",
+          contains: field(out, "contains") === "yes",
+          own: fieldsOf(out, "own"),
+        });
+        if (answer.kind === "holds-work") return { ...answer, copy: row.lane };
+        if (answer.kind !== "reset") continue;
+        const moved = yield* runLane(
+          host,
+          "followTree",
+          `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
+            `[ "$tip" = ${shellQuote(tip)} ] || { printf 'status\tmoved\n'; exit 0; }\n` +
+            `${lg(["reset", "-q", "--hard", head])} || exit 1\n` +
+            `printf 'status\tready\n'\n`,
+        );
+        if (field(moved, "status") !== "ready") continue;
+        yield* store.updateLane(row.crew, row.lane, (lane) => ({
+          ...lane,
+          dispatchCommit: head,
+          recordedTip: head,
+        }));
+      }
+      return undefined;
+    });
+
   const setFrozen = (host: string, frozenSince: string | null) =>
     Effect.gen(function* () {
       const lanes = yield* store.lanesOnHost(host);
@@ -1075,6 +1140,7 @@ export const make = Effect.gen(function* () {
     create,
     rebuild,
     prepareDispatch,
+    followTree,
     freeze,
     unfreeze,
     recover,

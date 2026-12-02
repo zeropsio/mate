@@ -1132,6 +1132,7 @@ it.effect(
           create: unused,
           keepAndReset: unused,
           prepareDispatch: unused,
+          followTree: unused,
           freeze: unused,
           unfreeze: unused,
           recover: unused,
@@ -1451,12 +1452,36 @@ const runDraftEffect = (
         ? yield* makeTreeStart.pipe(
             Effect.provideService(ZeropsCli.ZeropsCli, cli),
             Effect.provideService(CrewIntegration, integration),
+            // The rig's trees have no copies on them yet: each stands where its tree put it.
+            Effect.provideService(CrewWorkspace, treeOnlyWorkspace),
           )
         : yield* makeTreeHandBack.pipe(Effect.provideService(ZeropsCli.ZeropsCli, cli));
     const result = yield* handler.run(row);
     return result._tag === "Done" && result.outcome.kind === "ok" ? result.outcome.value : result;
   }).pipe(Effect.scoped, Effect.provideService(CrewStore, unusedStore));
 };
+
+const treeOnlyWorkspace = CrewWorkspace.of(
+  (() => {
+    const unused = () => Effect.die("no copy is touched");
+    return {
+      adopt: unused,
+      rebuild: unused,
+      create: unused,
+      keepAndReset: unused,
+      prepareDispatch: unused,
+      followTree: () => Effect.succeed(undefined),
+      freeze: unused,
+      unfreeze: unused,
+      recover: unused,
+      sweep: unused,
+      cleanup: unused,
+      orphanScan: unused,
+      commitTurn: unused,
+      trackedEdits: unused,
+    };
+  })(),
+);
 
 const unusedStore = CrewStore.of(
   (() => {
@@ -1826,3 +1851,32 @@ it("CD113: A run Start recorded in a Draft stands at once on the crew, named by 
   w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
   expect([startingNow(), w.state.run?.state]).toEqual([undefined, "running"]);
 });
+
+// witness: apps/server/src/zerops/crew/crewDraft.ts |   return { kind: "reset" }; →   return { kind: "already-there" };
+it("CD+1: A builder's copy follows its tree to the Draft a run starts in: a copy holding nothing of its own moves to the Draft's head, one already on it keeps its own work on top, and one holding work or edits the Draft lacks is named and never moved; breaks: a task carried over from a stopped run works on main's code while its tree stands on the Draft", () => {
+  const MAIN = "a".repeat(40);
+  const copy = {
+    tip: MAIN,
+    head: HEAD,
+    lastLanding: null,
+    dirty: false,
+    contains: false,
+    own: [],
+  };
+  expect([
+    decideDraft("follow", copy),
+    decideDraft("follow", { ...copy, tip: HEAD }),
+    decideDraft("follow", { ...copy, tip: OWN, contains: true, own: [OWN] }),
+    decideDraft("follow", { ...copy, own: [OWN] }),
+    decideDraft("follow", { ...copy, dirty: true }),
+    decideDraft("follow", { ...copy, lastLanding: MAIN, own: [MAIN] }),
+  ]).toEqual([
+    { kind: "reset" },
+    { kind: "already-there" },
+    { kind: "already-there" },
+    { kind: "holds-work", commits: [OWN], dirty: false },
+    { kind: "holds-work", commits: [], dirty: true },
+    { kind: "reset" },
+  ]);
+});
+

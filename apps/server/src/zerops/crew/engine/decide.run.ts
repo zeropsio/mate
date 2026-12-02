@@ -540,7 +540,10 @@ export const treeStarted = (
   const words = placeRefusalWords(answer, {
     title: asked.title,
     host: asked.host,
-    crewmate: b.state.members[asked.handle]?.displayName ?? `@${asked.handle}`,
+    // A copy on the tree that holds work is that crewmate's; else the tree's builder.
+    crewmate: ((handle) => b.state.members[handle]?.displayName ?? `@${handle}`)(
+      answer.kind === "holds-work" ? (answer.copy ?? asked.handle) : asked.handle,
+    ),
     taskOf: (commit) => tasksInOrder(b.state).find((task) => task.landedCommit === commit)?.title,
   });
   if (words !== undefined) {

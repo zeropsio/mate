@@ -1,6 +1,7 @@
 /**
  * A crew run in an open Draft of its Mate: the one decision over the run's start, a builder's tree
- * being brought to the Draft, and the verified head going back to it at finish. The engine's
+ * being brought to the Draft, each copy on that tree following it, and the verified head going
+ * back to it at finish. The engine's
  * effects carry its answer out; the crew's rows and refusals are its answer in words.
  *
  * @module crew/crewDraft
@@ -66,6 +67,21 @@ interface DraftReads {
     readonly read: TreeRead;
   };
   readonly "hand-back": PushRead;
+  /**
+   * A builder's copy after its tree was brought to the Draft: where it stands against the tree's
+   * head. A copy is the tree's worktree, so its task's later turns work on whatever it holds.
+   */
+  readonly follow: {
+    readonly tip: string;
+    readonly head: string;
+    /** The copy's last landing: its own work there is in the tree already. */
+    readonly lastLanding: string | null;
+    readonly dirty: boolean;
+    /** The tree's head is in the copy's history. */
+    readonly contains: boolean;
+    /** The copy's commits neither the tree's head nor a branch of the origin holds. */
+    readonly own: ReadonlyArray<string>;
+  };
 }
 
 export type StartDraftAnswer =
@@ -80,6 +96,8 @@ export type PlaceDraftAnswer =
       readonly kind: "holds-work";
       readonly commits: ReadonlyArray<string>;
       readonly dirty: boolean;
+      /** A builder's copy on the tree holds it, by handle; absent: the tree itself. */
+      readonly copy?: string;
     }
   | { readonly kind: "fetch-refused"; readonly detail: string }
   | { readonly kind: "other-branch"; readonly branch: string | null };
@@ -89,10 +107,23 @@ export type HandBackAnswer =
   | { readonly kind: "draft-moved" }
   | { readonly kind: "push-refused"; readonly detail: string };
 
+/**
+ * A copy against its tree's new head: it stands there already (its own work on top), it holds
+ * nothing of its own and goes there, or it holds work the head lacks and is named, never moved.
+ */
+export type FollowDraftAnswer =
+  | { readonly kind: "already-there" | "reset" }
+  | {
+      readonly kind: "holds-work";
+      readonly commits: ReadonlyArray<string>;
+      readonly dirty: boolean;
+    };
+
 interface DraftAnswers {
   readonly start: StartDraftAnswer;
   readonly place: PlaceDraftAnswer;
   readonly "hand-back": HandBackAnswer;
+  readonly follow: FollowDraftAnswer;
 }
 
 /** The Draft's title as HQ names it now. */
@@ -154,8 +185,18 @@ const handBack = (read: DraftReads["hand-back"]): HandBackAnswer => {
   }
 };
 
+// A copy resting at its last landing holds nothing of its own: that work is in the tree.
+const follow = (read: DraftReads["follow"]): FollowDraftAnswer => {
+  if (read.tip === read.head || read.contains) return { kind: "already-there" };
+  const own = read.tip === read.lastLanding ? [] : read.own;
+  if (own.length > 0 || read.dirty) {
+    return { kind: "holds-work", commits: own, dirty: read.dirty };
+  }
+  return { kind: "reset" };
+};
+
 const DRAFT_STEPS: { readonly [S in keyof DraftReads]: (read: DraftReads[S]) => DraftAnswers[S] } =
-  { start, place, "hand-back": handBack };
+  { start, place, "hand-back": handBack, follow };
 
 /** What a run in a Draft may do at a step, over what the step read. */
 export const decideDraft = <S extends keyof DraftReads>(
