@@ -2308,7 +2308,10 @@ export function makeHqApi(input: {
       startOperation(`/api/apps/${encodeURIComponent(appId)}/put-live`, start, {
         signIn: "Sign in with your Zerops account to put it live.",
         inFlight: ENVIRONMENT_IN_FLIGHT,
-        refused: { production_exists: "This project has a production already." },
+        refused: {
+          production_exists: "This project has a production already.",
+          nothing_merged: "Merge a code change before putting this project live.",
+        },
       }),
     startProjectMove: (projectId, start) =>
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/move`, start, {
