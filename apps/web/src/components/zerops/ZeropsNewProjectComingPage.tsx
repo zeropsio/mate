@@ -40,6 +40,8 @@ import {
 } from "./ZeropsMateComingPage";
 import { MateOpeningLine } from "./MateLinkLine";
 import { MateEmptyStateView, type MateEmptyComing } from "./ZeropsMateEmptyState";
+import { LadderFilm } from "./ladderFilm";
+import { useLadderFilmVisit } from "./ladderFilm/visit";
 
 /** Who a creation this tab does not hold is: nobody it can name, in the slate face. */
 const NOBODY = {
@@ -66,9 +68,10 @@ export function ZeropsNewProjectComingPage({ birthId }: { readonly birthId: stri
 function SharedNewProjectComingPage({ birth }: { readonly birth: SharedBirth }) {
   const navigate = useNavigate();
   const router = useRouter();
+  const ladderFilmVisit = useLadderFilmVisit();
   useEffect(() => {
     if (birth.projectId === null) return;
-    const target = { ...newMateView(birth.projectId), replace: true };
+    const target = { ...newMateView(birth.projectId), replace: true, state: { ladderFilmVisit } };
     let current = true;
     const go = () => {
       if (current) void navigate(target);
@@ -77,13 +80,19 @@ function SharedNewProjectComingPage({ birth }: { readonly birth: SharedBirth }) 
     return () => {
       current = false;
     };
-  }, [birth.projectId, navigate, router]);
-  return <SharedBirthStage birth={birth} />;
+  }, [birth.projectId, ladderFilmVisit, navigate, router]);
+  return (
+    <SharedBirthStage
+      birth={birth}
+      composer={ladderFilmVisit !== undefined ? <LadderFilm /> : null}
+    />
+  );
 }
 
 function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
   const navigate = useNavigate();
   const router = useRouter();
+  const ladderFilmVisit = useLadderFilmVisit();
   const birth = useCreation(birthId);
   const endActions = useCreationEnds();
 
@@ -93,15 +102,16 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
   useEffect(() => {
     if (handOver === null) return;
     let current = true;
+    const target = { ...handOver, state: { ladderFilmVisit } };
     // A preload that fails still hands over: the route then loads as any other.
     const go = () => {
-      if (current) void navigate(handOver);
+      if (current) void navigate(target);
     };
-    void router.preloadRoute(handOver).then(go, go);
+    void router.preloadRoute(target).then(go, go);
     return () => {
       current = false;
     };
-  }, [handOver, navigate, router]);
+  }, [handOver, ladderFilmVisit, navigate, router]);
 
   // Let go of here or from its row (*Dismiss*, *Start over*): its view goes with it, to the
   // projects, never standing on a creation nobody holds.
@@ -196,7 +206,10 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
         };
 
   return (
-    <MateComingFrame header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}>
+    <MateComingFrame
+      composer={ladderFilmVisit !== undefined && coming?.kind === "coming" ? <LadderFilm /> : null}
+      header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}
+    >
       <MateEmptyStateView
         coming={view}
         // Landed on from the press: the dialog is gone, and the headline takes the focus.

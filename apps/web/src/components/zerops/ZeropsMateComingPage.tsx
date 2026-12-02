@@ -95,6 +95,8 @@ import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { stageSpeaks } from "~/zerops/mateOpeningStage";
 import { ConversationFooterStandIn } from "./ConversationFooterStandIn";
+import { LadderFilm } from "./ladderFilm";
+import { useLadderFilmVisit } from "./ladderFilm/visit";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   useEffect,
@@ -263,7 +265,13 @@ export function ZeropsMateComingPage({
 }
 
 /** A birth's own detail reads the same progress and actions as its row on every device. */
-export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
+export function SharedBirthStage({
+  birth,
+  composer,
+}: {
+  readonly birth: SharedBirth;
+  readonly composer?: ReactNode;
+}) {
   const actions = useMateActions({ serverVersions: NO_VERSIONS, levels: NO_LEVELS });
   const candidates = useHeldZeropsDetailCandidates();
   const candidate = candidates.find((row) => row.project.id === birth.projectId);
@@ -327,7 +335,10 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
       />
     );
   return (
-    <MateComingFrame header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}>
+    <MateComingFrame
+      composer={presentation.stopped ? null : composer}
+      header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}
+    >
       <MateEmptyStateView
         coming={{
           kind: attention ? "failed" : "coming",
@@ -454,6 +465,7 @@ function ExistingMateComingPage({
   if (birthStartedAt !== undefined && birthStartedAt !== setupClock) setSetupClock(birthStartedAt);
   const navigate = useNavigate();
   const router = useRouter();
+  const ladderFilmVisit = useLadderFilmVisit();
   const prepareDraft = useNewThreadHandler();
   const pendingDraft = useRef<{
     readonly stage: MatePageOpening;
@@ -1123,6 +1135,15 @@ function ExistingMateComingPage({
     shown === undefined &&
     page?.kind !== "unreachable" &&
     page?.kind !== "no-container";
+  const filmInComposer =
+    ladderFilmVisit !== undefined &&
+    (opening.kind === "link" ||
+      opening.kind === "loading" ||
+      opening.kind === "starting-first-conversation" ||
+      opening.kind === "ready") &&
+    shown?.kind !== "failed" &&
+    page?.kind !== "unreachable" &&
+    page?.kind !== "no-container";
   // What the Mate is on, as its menu row says it: its conversation's own once its conversations
   // are read, else HQ's last word of it.
   const standInSubject = liveActivity?.subject ?? toldActivity?.subject ?? null;
@@ -1275,7 +1296,9 @@ function ExistingMateComingPage({
       takeMateConversation(projectId)?.(conversation.thread);
       await navigate({
         ...destination,
-        ...(handOverId === undefined ? {} : { state: { mateHandOver: handOverId } }),
+        ...(handOverId === undefined && ladderFilmVisit === undefined
+          ? {}
+          : { state: { mateHandOver: handOverId, ladderFilmVisit } }),
       });
     } finally {
       if (handOverId !== undefined && router.state.location.state.mateHandOver !== handOverId)
@@ -1317,7 +1340,9 @@ function ExistingMateComingPage({
     <MateFaceAsMark.Provider value={isChief}>
       <MateComingFrame
         composer={
-          chiefRegistration === null && keyRefusedView === null && standsInComposer ? (
+          chiefRegistration !== null || keyRefusedView !== null ? null : filmInComposer ? (
+            <LadderFilm />
+          ) : standsInComposer ? (
             <ConversationFooterStandIn draft={draft} />
           ) : null
         }

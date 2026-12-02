@@ -252,6 +252,8 @@ import {
   type ReadAlongRoom,
 } from "./chat/ComposerRoom.logic";
 import { ZeropsReadOnlyConversationFooter } from "./zerops/ZeropsReadOnlyConversationFooter";
+import { LadderFilmReplay } from "./zerops/ladderFilm";
+import { useLadderFilmVisit } from "./zerops/ladderFilm/visit";
 import { CrewLeadPlan } from "./zerops/crew/CrewLeadPlan";
 import { type CrewTimeline } from "./zerops/crew/CrewTaskCard";
 import { crewCardOrigin } from "./zerops/crew/CrewTaskCard.logic";
@@ -3920,6 +3922,13 @@ function ConversationView(props: ChatViewProps) {
   // The conversation whose open found no composer (its room held, or a strip): its focus waits.
   const openFocusOwedRef = useRef<string | null>(null);
   const composerShown = zeropsFooter === "composer";
+  const ladderFilmVisit = useLadderFilmVisit();
+  const showFilmReplay =
+    ladderFilmVisit !== undefined &&
+    composerShown &&
+    !zeropsArrivalHoldsComposer &&
+    !threadDetailLoading &&
+    timelineEntries.length === 0;
   useEffect(() => {
     if (!activeThread?.id || terminalUiState.terminalOpen) return;
     if (!composerShown) {
@@ -7919,6 +7928,7 @@ function ConversationView(props: ChatViewProps) {
                         </div>
                       </div>
                     </div>
+                    {showFilmReplay && <LadderFilmReplay />}
                     <div
                       aria-hidden
                       className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
