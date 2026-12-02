@@ -1,4 +1,5 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { ReleaseAnswer } from "@t3tools/client-runtime/zerops";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import {
   overviewStandingLiterals,
@@ -173,7 +174,6 @@ const stageEnvironments: ReadonlyArray<HqNavigationEnvironment> = (
   };
 });
 
-const boardScopeId = JSON.stringify([projectFixtureOrg, appId]);
 const releasePositions = {
   asked: stageChanges.map(({ repo, number }) => `${repo}:${number}`),
   positions: stageChanges.map(({ repo, number }) => ({
@@ -183,38 +183,32 @@ const releasePositions = {
     production: [{ projectId: `${appId}-production`, state: "not" as const }],
   })),
 };
-const taskRecords = {
-  generation: 0,
-  method: "read",
-  via: "hq-stream",
-  kind: "rows",
-} as const;
-const stageCommits: ReadonlyArray<Commit> = [
-  {
-    ...taskRecords,
-    scope: `hq:${projectFixtureOrg}:app-tasks:${boardScopeId}`,
-    rows: [
-      {
-        family: "hqAppTasks",
-        id: boardScopeId,
-        revision: { kind: "mate-link", sequence: 1 },
-        value: [stageTask],
-      },
-    ],
-  },
-  {
-    ...taskRecords,
-    scope: `hq:${projectFixtureOrg}:app-release-positions:${boardScopeId}`,
-    rows: [
-      {
-        family: "hqAppReleasePositions",
-        id: boardScopeId,
-        revision: { kind: "mate-link", sequence: 1 },
-        value: releasePositions,
-      },
-    ],
-  },
-];
+export function boardTaskReads(
+  appId: string,
+  tasks: ReadonlyArray<HqAppTask>,
+  releasePositions: ReleaseAnswer,
+): ReadonlyArray<Commit> {
+  const id = JSON.stringify([projectFixtureOrg, appId]);
+  const read = {
+    generation: 0,
+    method: "read",
+    via: "hq-stream",
+    kind: "rows",
+  } as const;
+  const revision = { kind: "mate-link", sequence: 1 } as const;
+  return [
+    {
+      ...read,
+      scope: `hq:${projectFixtureOrg}:app-tasks:${id}`,
+      rows: [{ family: "hqAppTasks", id, revision, value: tasks }],
+    },
+    {
+      ...read,
+      scope: `hq:${projectFixtureOrg}:app-release-positions:${id}`,
+      rows: [{ family: "hqAppReleasePositions", id, revision, value: releasePositions }],
+    },
+  ];
+}
 
 export const boardStageEvidence = {
   changes: stageChanges,
@@ -269,7 +263,7 @@ export const projectBoardFixtures = {
   "O-empty": board("lee", empty),
   "O-legend": board("dana", legend),
   "O-stage": board("dana", stageChanges, {
-    commits: stageCommits,
+    commits: boardTaskReads(appId, [stageTask], releasePositions),
     environments: stageEnvironments,
   }),
   "O-preview-builds": board("dana", boardPreviewChanges),

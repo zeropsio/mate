@@ -418,6 +418,10 @@ shows the change the moment it lands.
   lands with its key state in the same change. Open the state's address to see it. A press that records
   nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
   What a press records is evidence. A place a person returns to belongs in the route's search.
+- **The Work sidebar shares one harness.** Its `kit-states` in `design-work.html` reserves each state's
+  address. To add a state, default-export a map from state ids to elements in your
+  `apps/web/src/design/work/<part>.states.tsx` file. Use the existing flow mount for the account and
+  router your element reads.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.

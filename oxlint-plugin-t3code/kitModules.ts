@@ -7,6 +7,7 @@ import { isPlainStringLiteral } from "./zoneSource.ts";
 
 export const WEB_SOURCE = "apps/web/src/";
 export const DESIGN_SOURCE = `${WEB_SOURCE}design/`;
+export const DESIGN_WORK = `${DESIGN_SOURCE}work/`;
 export const KIT_MODULES = `${WEB_SOURCE}components/ui/`;
 export const KIT_SECTIONS = `${WEB_SOURCE}kit/sections/`;
 export const KIT_PLAYGROUNDS = `${WEB_SOURCE}kit/playground/`;
@@ -19,6 +20,10 @@ export const isKitModule = (path: string): boolean =>
 
 export const isSurfaceModule = (path: string): boolean =>
   path.startsWith(`${WEB_SOURCE}components/`) && path.endsWith(".tsx") && !isKitModule(path);
+
+/** Each card's state map is a flow entry in the Work harness glob. */
+export const isWorkStateModule = (path: string): boolean =>
+  path.startsWith(DESIGN_WORK) && /^[^/]+\.states\.tsx$/u.test(path.slice(DESIGN_WORK.length));
 
 const extensions = [".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx"];
 

@@ -4,6 +4,7 @@ import { formatFindingMessage, loadExceptionLedger, shouldReportLedgered } from 
 import {
   DESIGN_SOURCE,
   isSurfaceModule,
+  isWorkStateModule,
   WEB_SOURCE,
   webModuleGraph,
   webSourcePath,
@@ -17,7 +18,10 @@ export function surfacesWithoutFlow(graph: WebModuleGraph): ReadonlySet<string> 
   const flowImports = new Set<string>();
   const routeImports = new Set<string>();
   for (const path of graph.paths) {
-    if (path.startsWith(DESIGN_SOURCE) && /(?:\.flow|Harness)\.tsx$/u.test(path))
+    if (
+      path.startsWith(DESIGN_SOURCE) &&
+      (/(?:\.flow|Harness)\.tsx$/u.test(path) || isWorkStateModule(path))
+    )
       for (const target of graph.importsOf(path)) flowImports.add(target);
     if (path.startsWith(`${WEB_SOURCE}routes/`))
       for (const target of graph.importsOf(path)) routeImports.add(target);
