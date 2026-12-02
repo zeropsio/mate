@@ -66,7 +66,8 @@ export const bindLease = (
   b: StepBuilder,
   command: Extract<Command, { readonly _tag: "BindLease" }>,
 ): void => {
-  // An archived conversation can receive a late acquisition, but it does not adopt group siblings.
+  // An archived conversation binds a late acquisition and asks for its release. Replacements for
+  // ended holdings require an unarchived conversation.
   if (b.state.archived && command.task !== undefined) return;
   if (b.state.leases.some(({ lease }) => lease.alias === command.lease.alias)) return;
   const run =

@@ -1131,7 +1131,7 @@ export const ConversationRow = Schema.Struct({
   takenTasks: Schema.optionalKey(Schema.Array(Schema.String)),
   /** How freely its agent works, once a person set it; absent: the workspace's mode. */
   runtimeMode: Schema.optionalKey(forwardCompatibleLiterals(RuntimeMode.literals)),
-  /** The pool container its agent leased, which it works in; absent: none. */
+  /** The pool leases still bound to this conversation. Absence means there are none. */
   leases: Schema.optionalKey(Schema.Array(ThreadLease)),
   /**
    * The person archived it (Archive and start fresh, the archive's own menu): the menu reads it

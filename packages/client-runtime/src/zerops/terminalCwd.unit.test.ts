@@ -58,7 +58,7 @@ it("ZV95: While any checkout's read has not answered, which of a Mate's checkout
 });
 
 // witness: packages/client-runtime/src/zerops/terminalCwd.ts | || (input.leases?.length ?? 0) > 1 → || false
-it("ZV+1: A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.", () => {
+it("ZV498: A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.", () => {
   expect(
     start({
       workspaceRoot: "/var/www",

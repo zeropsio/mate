@@ -279,7 +279,7 @@ it("ED10: A release zcp refused, failed or withdrew keeps the binding and record
 });
 
 // witness: apps/server/src/engine/domain/decide.lease.ts | a.alias === b.alias && a.acquiredAt === b.acquiredAt; → a.alias === b.alias;
-it("ED+1: An old release receipt leaves a new holding under the same alias bound; breaks: another Draft loses its binding when the pool reuses its alias", () => {
+it("ED178: An old release receipt leaves a new holding under the same alias bound; breaks: another Draft loses its binding when the pool reuses its alias", () => {
   const started = play([bind(webpool3), archive]);
   const reopened = playFrom(started, { _tag: "Unarchive" });
   const unbound = playFrom(reopened, released("webpool-3"));
@@ -292,7 +292,7 @@ it("ED+1: An old release receipt leaves a new holding under the same alias bound
 });
 
 // witness: apps/server/src/engine/domain/decide.effects.ts | if (effect.leaseRelease !== undefined) leaseReleaseSettled(b, effect.leaseRelease, outcome); → if (effect.leaseRelease !== undefined && outcome.kind === "ok") leaseReleaseSettled(b, effect.leaseRelease, outcome);
-it("ED+2: A failed release effect records the requested holding even after its binding ended; breaks: a second Draft gets another Draft's release failure", () => {
+it("ED179: A failed release effect records the requested holding even after its binding ended; breaks: a second Draft gets another Draft's release failure", () => {
   const asked = play([bind(webpool3), bind(webpool4), archive]);
   const noLongerBound = playFrom(asked, released("webpool-4"));
   const scene = playFrom(
@@ -308,7 +308,7 @@ it("ED+2: A failed release effect records the requested holding even after its b
 });
 
 // witness: apps/server/src/engine/domain/decide.lease.ts | if (b.state.archived && command.task !== undefined) return; → if (b.state.archived) return;
-it("ED+3: A newly acquired holding that arrives after archive gets a release request, and the archive adopts no replacement for a holding that ended", () => {
+it("ED180: A newly acquired holding that arrives after archive gets a release request, and the archive adopts no replacement for a holding that ended", () => {
   const asked = play([bind(webpool3), archive]);
   const newDraft = playFrom(asked, bind(webpool4));
   expect(releaseOf(newDraft).map((effect) => effect.payload)).toEqual([

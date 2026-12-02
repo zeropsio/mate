@@ -1,4 +1,4 @@
-next: ED178
+next: ED181
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
@@ -162,6 +162,6 @@ next: ED178
 - ED175 — A follow-up carries the task taken last before it only when HQ still holds that task on this Mate. A follow-up after the task ends can open a change as ordinary work.
 - ED176 — A message to a Mate whose crew is starting waits in its queue, drawn as waiting, and runs once the crew's start settled; breaks: the Mate's turn plans against a crew whose copies are not there yet
 - ED177 — The options a person chose for a question asked by message go to the agent as their words, each on its own line, and choosing none leaves it unanswered; breaks: a question that takes several answers, asked again after a restart, refuses every answer but typed words
-- ED+1 — An old release receipt leaves a new holding under the same alias bound; breaks: another Draft loses its binding when the pool reuses its alias
-- ED+2 — A failed release effect records the requested holding even after its binding ended; breaks: a second Draft gets another Draft's release failure
-- ED+3 — A newly acquired holding that arrives after archive gets a release request, and the archive adopts no replacement for a holding that ended
+- ED178 — An old release receipt leaves a new holding under the same alias bound; breaks: another Draft loses its binding when the pool reuses its alias
+- ED179 — A failed release effect records the requested holding even after its binding ended; breaks: a second Draft gets another Draft's release failure
+- ED180 — A newly acquired holding that arrives after archive gets a release request, and the archive adopts no replacement for a holding that ended

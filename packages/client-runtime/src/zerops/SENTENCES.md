@@ -1,4 +1,4 @@
-next: ZV498
+next: ZV499
 
 - ZV497 — A failure on the Mate card keeps the attention mark of a ready draft
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
@@ -396,4 +396,4 @@ next: ZV498
 - ZV494 — A change's history lists only the steps that happened, oldest first: each version accepted, its merge, Stage taking it or not, and the release it went live in, each with the time and the person HQ recorded and no time where HQ recorded none; breaks: the history reads newest first, guesses a time, or tells a step that never happened
 - ZV495 — Under Last activity a project stands at the moment a Mate of it started coming up, before that Mate did any work, and falls back to its Mates' own work once that making failed; breaks: a project being made sinks below quieter ones until its Mate is set up
 - ZV496 — Under Last activity a Mate in no project stands among the Mates in no project at the moment its making started, before it did any work, and falls back once that making failed; breaks: a Mate being made outside any project stays below quieter ones until it is set up
-- ZV+1 — A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.
+- ZV498 — A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.
