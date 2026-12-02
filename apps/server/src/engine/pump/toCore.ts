@@ -684,6 +684,11 @@ const engineBody = (
       const call = body.kind === "tool" ? body.call : undefined;
       const facts = body.kind === "tool" ? body.facts : undefined;
       const result = facts?.result;
+      // A driver's title for an MCP call names only its kind or its tool (Claude's and Codex's
+      // "MCP tool call", Codex's "server · tool", an ACP agent's tool name), never what it does:
+      // no words. Every client then says it by its tool (its `presentation`, a Zerops call's own).
+      const mcp =
+        call?.server !== undefined || (body.kind === "tool" && body.toolKind === "mcp_tool_call");
       return {
         body: {
           kind: "call",
@@ -692,7 +697,7 @@ const engineBody = (
             name: call?.name ?? body.title ?? (body.kind === "tool" ? body.toolKind : "tool"),
             ...(call?.server === undefined ? {} : { server: call.server }),
           },
-          words: body.title ?? null,
+          words: mcp ? null : (body.title ?? null),
           state: CALL_STATES[item.status] as Extract<ItemBody, { kind: "call" }>["state"],
           endedAt,
           ...(body.kind === "tool" && body.presentation !== undefined
