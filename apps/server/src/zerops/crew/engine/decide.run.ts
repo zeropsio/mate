@@ -567,6 +567,12 @@ export const isDraftRow = (id: string): boolean => /^draft-(?:start|finish|follo
 /** The row a Draft refused a step on a host with. */
 export const draftRowId = (step: DraftStep, host: string): string => `draft-${step}:${host}`;
 
+/** The tree a row says can't follow its Draft, by host; `undefined` for any other row. */
+export const followRowHost = (id: string): string | undefined => {
+  const prefix = draftRowId("follow", "");
+  return id.startsWith(prefix) ? id.slice(prefix.length) : undefined;
+};
+
 const beginRun = (b: Builder, run: RunRecord, as: Principal): void => {
   b.emit({ _tag: "RunStarted", run: { ...run, startedAt: b.now } });
   rotateForBudget(b, as);
@@ -801,28 +807,65 @@ export const draftHold = (
   return "its tree is getting the Draft's newest code";
 };
 
-/**
- * A pool builder's landing in a Draft pool trees share goes to the Draft at once; a Draft that
- * moved under it is followed once, over the run's landings on its tree the Draft lacks.
- */
+/** A pool builder's landing in a Draft pool trees share goes to the Draft at once. */
 export const handLanding = (b: Builder, member: MemberRecord, commit: string): void => {
   const run = sharedDraftRun(b.state);
   if (run?.draft === undefined || member.pool === null || member.host === null) return;
   treeAt(b, member.host, commit);
-  const handed = new Set(run.draft.handed);
-  const landed = pieceLandings(pieceTasks(b.state, run)).get(member.host) ?? [];
+  handToDraft(b, run.id, run.draft, member, unhandedOn(b.state, run, member.host));
+};
+
+/**
+ * A tree whose follow its Draft refused, tried again: its landings the Draft lacks go there once
+ * more, the way a landing goes. A tree holding none follows the Draft at its builder's next step.
+ */
+export const followAgain = (b: Builder, host: string): void => {
+  const run = sharedDraftRun(b.state);
+  const member = builderHosts(b.state).get(host);
+  if (run?.draft === undefined || member === undefined) return;
+  handToDraft(b, run.id, run.draft, member, unhandedOn(b.state, run, host));
+};
+
+/** The run's landings on a host its Draft does not hold yet, in the order they landed. */
+const unhandedOn = (state: CrewState, run: RunRecord, host: string): ReadonlyArray<string> => {
+  const handed = new Set(run.draft?.handed);
+  return runTasks(state, run)
+    .filter(
+      (task) =>
+        task.state === "landed" &&
+        task.landedHost === host &&
+        task.landedCommit !== null &&
+        !handed.has(task.landedCommit),
+    )
+    .toSorted((one, other) => (one.landedAt ?? 0) - (other.landedAt ?? 0))
+    .map((task) => task.landedCommit!);
+};
+
+/**
+ * A tree's landings go to the Draft as its newest one, which holds the others: a Draft that moved
+ * under them is followed once, over them all.
+ */
+const handToDraft = (
+  b: Builder,
+  runId: string,
+  draft: NonNullable<RunRecord["draft"]>,
+  member: MemberRecord,
+  landed: ReadonlyArray<string>,
+): void => {
+  const head = landed.at(-1);
+  if (head === undefined || member.host === null) return;
   b.effect(
     {
       kind: "crew.tree.handBack",
       handle: member.handle,
       host: member.host,
-      branch: run.draft.branch,
-      head: commit,
-      follow: { landed: [...landed].filter((landing) => !handed.has(landing)) },
+      branch: draft.branch,
+      head,
+      follow: { landed },
     },
     member.handle,
     { handle: member.handle, host: member.host },
-    { run: run.id, title: draftTitle(run.draft, changesRead(b)) },
+    { run: runId, title: draftTitle(draft, changesRead(b)) },
   );
 };
 

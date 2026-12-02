@@ -171,6 +171,14 @@ export interface CrewIntegrationService {
     input: { readonly branch: string; readonly landed: ReadonlyArray<string> },
     fetchContents: (objects: ReadonlyArray<string>) => Effect.Effect<GitFetchResult>,
   ) => Effect.Effect<CatchUpAnswer, CrewIntegrationError>;
+  /**
+   * A tree whose merge of its Draft's new head did not reach the Draft goes back to where it stood,
+   * under its landing lock, so it holds only its landings again; a tree that moved since stays.
+   */
+  readonly undoCatchUp: (
+    host: string,
+    moved: { readonly from: string; readonly head: string },
+  ) => Effect.Effect<void, CrewIntegrationError>;
   /** A named integration branch pinned at a head containing every given commit on this host. */
   readonly pieceHead: (
     host: string,
@@ -638,7 +646,7 @@ export const make = Effect.gen(function* () {
     ).pipe(
       Effect.flatMap((out): Effect.Effect<TreeMerge, CrewIntegrationError> => {
         const merged = field(out, "merged");
-        if (merged !== undefined) return Effect.succeed({ kind: "merged", head: merged });
+        if (merged !== undefined) return Effect.succeed({ kind: "merged", from, head: merged });
         const lacking = fieldsOf(out, "lacking");
         if (lacking.length > 0) return Effect.succeed({ kind: "lacking", objects: lacking });
         if (field(out, "clashes") === "yes") {
@@ -686,11 +694,25 @@ export const make = Effect.gen(function* () {
       }),
     );
 
+  const undoCatchUp: CrewIntegrationService["undoCatchUp"] = (host, { from, head }) =>
+    Semaphore.withPermits(
+      landingLock(host),
+      1,
+    )(
+      run(
+        host,
+        "undoCatchUp",
+        `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(head)} ] || exit 0\n` +
+          `${git("integration", ["reset", "-q", "--keep", from])}\n`,
+      ).pipe(Effect.asVoid),
+    );
+
   return CrewIntegration.of({
     pieceHead,
     treeBranch,
     placeTree,
     catchUpTree,
+    undoCatchUp,
     landingEvidence,
     dropLandingAnchor,
     mergeIn,

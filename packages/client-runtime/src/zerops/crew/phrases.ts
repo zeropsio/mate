@@ -651,6 +651,7 @@ export function crewNeedSentence(
         (row.text ?? "Its work stays in its copy.")
       );
     case "draft-refused":
+    case "draft-follow-refused":
       return row.text ?? "";
     case "copy-missing":
       return `Its copy of ${mate} code is missing`;

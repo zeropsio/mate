@@ -64,7 +64,7 @@ export type TreeMove =
 
 /** What a pool tree's merge of a Draft's new head over its landings did. */
 export type TreeMerge =
-  | { readonly kind: "merged"; readonly head: string }
+  | { readonly kind: "merged"; readonly from: string; readonly head: string }
   /** The Draft's new head and the tree's landings change the same lines: the merge was undone. */
   | { readonly kind: "clashes"; readonly paths: ReadonlyArray<string> }
   /** Git kept the tree as it stood: files are in the way. */
@@ -146,11 +146,12 @@ export type HandBackAnswer =
   | { readonly kind: "push-refused"; readonly detail: string };
 
 /**
- * A tree that took in its Draft's new head stands at `head`, which goes to the Draft as a
- * fast-forward; one that could not names why and is left as it stood.
+ * A tree that took in its Draft's new head stands at `head`, moved from `from` (the same where it
+ * held it already), and `head` goes to the Draft as a fast-forward; one that could not names why
+ * and is left as it stood.
  */
 export type CatchUpAnswer =
-  | { readonly kind: "caught-up"; readonly head: string }
+  | { readonly kind: "caught-up"; readonly from: string; readonly head: string }
   | { readonly kind: "clashes"; readonly paths: ReadonlyArray<string> }
   | Extract<PlaceDraftAnswer, { readonly kind: "holds-work" | "fetch-refused" }>;
 
@@ -256,7 +257,7 @@ const handBack = (read: DraftReads["hand-back"]): HandBackAnswer => {
 // there); one holding anything but the run's landings the Draft lacks is never merged.
 const catchUp = ({ read, landed }: DraftReads["catch-up"]): DraftAnswers["catch-up"] => {
   if (!read.fetched) return { kind: "fetch-refused", detail: read.detail };
-  if (read.contains) return { kind: "caught-up", head: read.tree };
+  if (read.contains) return { kind: "caught-up", from: read.tree, head: read.tree };
   const others = read.unsaved.filter((commit) => !landed.includes(commit));
   if (others.length > 0 || read.dirty) {
     return { kind: "holds-work", commits: others, dirty: read.dirty };
@@ -267,7 +268,7 @@ const catchUp = ({ read, landed }: DraftReads["catch-up"]): DraftAnswers["catch-
 const merge = (merged: TreeMerge): CatchUpAnswer => {
   switch (merged.kind) {
     case "merged":
-      return { kind: "caught-up", head: merged.head };
+      return { kind: "caught-up", from: merged.from, head: merged.head };
     case "clashes":
       return { kind: "clashes", paths: merged.paths };
     case "kept":

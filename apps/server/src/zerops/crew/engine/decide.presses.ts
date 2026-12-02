@@ -58,6 +58,8 @@ import {
   resumeRun,
   stopRun,
   finishRun,
+  followAgain,
+  followRowHost,
   holdWhileStarting,
 } from "./decide.run.ts";
 import { endRequest, requestClaim, grantClaim, releaseClaim } from "./decide.claims.ts";
@@ -344,6 +346,9 @@ export const pressed = (
       const row = b.state.attention.find((entry) => entry.id === press.operationId);
       if (row === undefined) throw wrongState("that row is gone");
       b.emit({ _tag: "AttentionCleared", id: row.id });
+      // A tree that can't follow the Draft is tried again the way that can work.
+      const host = followRowHost(row.id);
+      if (press._tag === "operationContinue" && host !== undefined) return followAgain(b, host);
       if (press._tag === "operationContinue") return continueOperation(b, row, as);
       if (press._tag === "operationDiscard" && row.taskId !== null) {
         const task = b.state.tasks[row.taskId];

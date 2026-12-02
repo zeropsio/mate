@@ -35,7 +35,7 @@ import * as DateTime from "effect/DateTime";
 import { CREW_OFF_SNAPSHOT } from "../crewSnapshot.ts";
 import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
-import { dependencyWait, isDraftRow } from "./decide.run.ts";
+import { dependencyWait, followRowHost, isDraftRow } from "./decide.run.ts";
 import { attemptsOf } from "./decide.step.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
@@ -331,9 +331,11 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
       id: entry.id,
       kind: entry.id.startsWith("deploy-unreadable:")
         ? "deploy-unreadable"
-        : isDraftRow(entry.id)
-          ? "draft-refused"
-          : "interrupted",
+        : followRowHost(entry.id) !== undefined
+          ? "draft-follow-refused"
+          : isDraftRow(entry.id)
+            ? "draft-refused"
+            : "interrupted",
       ...(entry.operation === undefined ? {} : { operation: operationOf(state, entry)! }),
       handle: entry.handle,
       taskId: entry.taskId,

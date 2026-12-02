@@ -130,6 +130,11 @@ export const CrewAttentionKind = Schema.Literals([
   "deploy-unreadable",
   /** A run in a Draft that did not start, or did not finish: the Draft or a builder's copy refused. */
   "draft-refused",
+  /**
+   * A builder's tree that could not follow its run's Draft, or whose landings the Draft did not
+   * take: *Try again* hands them there once more.
+   */
+  "draft-follow-refused",
 ]);
 export type CrewAttentionKind = typeof CrewAttentionKind.Type;
 

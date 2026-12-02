@@ -6,8 +6,9 @@
  *
  * A Draft that moved meanwhile is followed once: the tree fetches the Draft's branch and takes in
  * its new head over the run's landings there (`CrewIntegration.catchUpTree`), and the head it then
- * stands at, which holds the one asked for, goes to the Draft. Run again, the first push is refused as moved, the
- * tree already holds the new head, and the second push changes nothing.
+ * stands at, which holds the one asked for, goes to the Draft; a merge that did not get there is
+ * undone, so a later try finds the tree holding only its landings. Run again, the first push is
+ * refused as moved, the tree already holds the new head, and the second push changes nothing.
  *
  * @module zerops/crew/engine/effects/treeHandBack
  */
@@ -58,11 +59,12 @@ export const makeTreeHandBack = Effect.gen(function* () {
           );
           if (caught.kind !== "caught-up") return refused(followRefusalDetail(caught));
           const again = yield* push(caught.head);
-          return done(
-            (again.kind === "pushed"
-              ? { kind: "followed", head: caught.head }
-              : again) satisfies TreeHandBackAnswer,
-          );
+          if (again.kind === "pushed") {
+            return done({ kind: "followed", head: caught.head } satisfies TreeHandBackAnswer);
+          }
+          // Its merge reached no Draft: the tree holds only its landings again, for a later try.
+          if (caught.from !== caught.head) yield* integration.undoCatchUp(host, caught);
+          return done(again satisfies TreeHandBackAnswer);
         }),
       ),
   } satisfies EffectHandler;

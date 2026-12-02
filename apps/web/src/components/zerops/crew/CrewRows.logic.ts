@@ -334,6 +334,17 @@ export function crewNeedActions(
             },
           ];
     }
+    case "draft-follow-refused":
+      // The engine hands the tree's work to the Draft again, following it if it moved.
+      return handle === null
+        ? []
+        : [
+            {
+              kind: "command",
+              ...labelled("tryAgain", mateName),
+              command: { _tag: "operationContinue", handle, operationId: row.id },
+            },
+          ];
     case "draft-refused":
       return handle === null
         ? []
