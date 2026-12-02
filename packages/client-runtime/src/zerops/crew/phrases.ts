@@ -1803,9 +1803,9 @@ export function crewPendingOperationWord(
 
 /* ------------------------------------------------------------ the crew on the conversation's line */
 
-/** How far the crew's plan is, on the Crew tab's head: "3 of 17 done". */
-export const crewStripPlanWord = (done: number, total: number): string =>
-  `${String(done)} of ${String(total)} done`;
+/** How far the crew's run is, on the Crew tab's head: "3 of 17 in Fen's code". */
+export const crewInCodeWord = (inCode: number, total: number, mateName: string): string =>
+  `${String(inCode)} of ${String(total)} in ${crewPossessive(mateName)} code`;
 
 /** Where every press on the crew stands: the Crew tab. */
 export const CREW_STRIP_OPEN_TAB = "Open the Crew tab";

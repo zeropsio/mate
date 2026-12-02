@@ -6,7 +6,7 @@
  * nothing moves when a run starts or stops (the owner, 2026-12-02: "simplify,
  * unify, make clearer"; state changes in place): where a run stands while it
  * is on, where it stood once paused or stopped, the limits the next run keeps
- * at rest (`crewPlanProgress`, `crewRunLimitsWords`).
+ * at rest (`crewRunLimitsWords`). How far the run is is its card's count (`crewRunCount`).
  *
  * - No run on: it works when you give it something; while someone works, it
  *   works with you, and *Let it work on its own…* starts a run; while nobody
@@ -39,8 +39,8 @@ import {
   crewOnItsOwnWord,
   crewRunKeepsWords,
   crewRunLimitsWords,
+  crewInCodeWord,
   crewStoppedWords,
-  crewStripPlanWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -62,7 +62,7 @@ export interface CrewModePress {
 export interface CrewModeLine {
   /** What the crew is doing. */
   readonly words: string;
-  /** How far its plan is (`crewPlanProgress`); `null` while the plan holds no piece. */
+  /** How far its run is, as its card counts it; `null` while it has no piece. */
   readonly progress: string | null;
   /**
    * The crew's limits, in every state, so the head never changes height: where a run stands against
@@ -77,6 +77,12 @@ export interface CrewModeInput {
   /** How many crewmates' threads work right now. */
   readonly workingCount: number;
   readonly tasks: ReadonlyArray<Pick<CrewTask, "state">>;
+  /**
+   * The run's pieces in the Mate's code of its pieces, as its card counts them (`crewRunCount`);
+   * `null` while there is none.
+   */
+  readonly pieces: { readonly inCode: number; readonly total: number } | null;
+  readonly mateName: string;
   /** A crewmate's copy is still being made, as the crew card says it. */
   readonly readying?: boolean;
   /** Something stands on *Waiting on you*: an ask, a plan to start, work to land. */
@@ -118,7 +124,7 @@ const leftToDo = (input: CrewModeInput): boolean =>
  */
 export function crewRunStanding(
   run: Pick<CrewRun, "elapsedMs" | "countingFrom">,
-  input: Omit<CrewModeInput, "run" | "plan" | "meter">,
+  input: Omit<CrewModeInput, "run" | "plan" | "meter" | "pieces" | "mateName">,
 ): { readonly at: "working" | "waiting-on-you" | "between"; readonly elapsedMs: number } {
   const working = input.workingCount > 0 || run.countingFrom != null;
   if (!working) {
@@ -131,22 +137,12 @@ export function crewRunStanding(
   };
 }
 
-/**
- * How far a crew's plan is: its pieces in the Mate's code of every piece on it — a piece the lead
- * only proposed, or one dropped, is not on it; `null` while it holds none.
- */
-export function crewPlanProgress(
-  tasks: ReadonlyArray<Pick<CrewTask, "state">>,
-): { readonly done: number; readonly total: number } | null {
-  const onPlan = tasks.filter((task) => task.state !== "proposed" && task.state !== "discarded");
-  if (onPlan.length === 0) return null;
-  return { done: onPlan.filter((task) => task.state === "landed").length, total: onPlan.length };
-}
-
 export function crewModeLine(input: CrewModeInput): CrewModeLine {
   const { run } = input;
-  const plan = crewPlanProgress(input.tasks);
-  const progress = plan === null ? null : crewStripPlanWord(plan.done, plan.total);
+  const progress =
+    input.pieces === null
+      ? null
+      : crewInCodeWord(input.pieces.inCode, input.pieces.total, input.mateName);
   // Where a run stood when it stopped, or the limits the next one keeps: the last run's, else the
   // run dialog's first.
   const stood =

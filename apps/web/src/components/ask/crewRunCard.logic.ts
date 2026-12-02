@@ -388,6 +388,33 @@ export function crewRunTasks(
     .toSorted((a, b) => a.number - b.number);
 }
 
+/**
+ * Whether a piece counts, and where: off the plan (taken off it, or closed with nothing to add),
+ * in the Mate's code, or still to do. The card's lanes and every count of a run read this.
+ */
+function pieceCount(task: Pick<CrewTask, "state" | "landedCommit">): "off" | "code" | "open" {
+  if (task.state === "discarded" || (task.state === "landed" && task.landedCommit === null))
+    return "off";
+  return task.state === "landed" ? "code" : "open";
+}
+
+/**
+ * How far a run is, as its card's lanes count it: its pieces in the Mate's code of its pieces on
+ * the plan (`crewRunTasks`); with no run, every piece of the crew's plan counted the same way.
+ * `null` while there is none.
+ */
+export function crewRunCount(
+  tasks: ReadonlyArray<CrewTask>,
+  run: Pick<CrewRun, "startedAt"> | null,
+): { readonly inCode: number; readonly total: number } | null {
+  const counted = (run === null ? tasks : crewRunTasks(tasks, run))
+    .map(pieceCount)
+    .filter((count) => count !== "off");
+  return counted.length === 0
+    ? null
+    : { inCode: counted.filter((count) => count === "code").length, total: counted.length };
+}
+
 /** A start's row the card pressed: why it still waits, or why its Draft refused it. */
 const startRow = (crew: Pick<CrewSnapshot, "attention">, key: string | undefined) =>
   key === undefined
@@ -1212,9 +1239,9 @@ function placePieces(
       kind,
       row,
     });
-    if (task.state === "discarded" || (task.state === "landed" && task.landedCommit === null))
-      return at("off", null);
-    if (task.state === "landed") return at("code", "added");
+    const counts = pieceCount(task);
+    if (counts === "off") return at("off", null);
+    if (counts === "code") return at("code", "added");
     if (broke !== undefined || task.state === "parked") return at("build", "broke", broke);
     if (task.state === "proposed" || task.state === "queued") return at("plan", "next");
     if (IN_REVIEW.has(task.state)) {

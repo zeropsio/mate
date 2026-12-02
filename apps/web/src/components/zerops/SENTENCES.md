@@ -1,4 +1,4 @@
-next: MN370
+next: MN371
 
 - MN363 — A Board task's line stands at the stop it reached: before the Board while proposed, On the Board while queued or waiting for other tasks, Taken while a Mate has it and no Draft is linked yet, Draft once one is, Merged once merged and Live once its change runs in production; breaks: a Mate's linked Draft reads as still only taken, or a merged task as still in review
 - MN364 — A merged task's line ends at Merged where nothing says it goes live — HQ has not answered its release, or its application has no production Mate delivers to — and keeps Live ahead of it while it waits for the next release; breaks: a task whose release nobody reports stands one stop short of Live forever
@@ -317,3 +317,4 @@ next: MN370
 - MN356 — A Board proposal still waiting on the person docks above the composer, the newest of those still open, however far back it was asked; one put on the Board or put off docks none; breaks: an ask made forty turns ago waits on the person with nothing above the composer, or a task already put stands there as if it still waited
 - MN368 — The crew's press on the conversation's line counts the crew's current run as the run's card does, whichever card started it — its pieces in the Mate's code against all its pieces — and never a piece an earlier run added; breaks: the header says 2 of 7 while the run's card says 1 of 7, or shows nothing for a run started from the Crew tab
 - MN369 — The crew's press on the conversation's line turns amber exactly while the run's card offers its one press for something that waits on the viewer, and says what that press is about; a viewer who may not run the crew, or only reads along, sees the same run quiet; with no run it turns amber only while a crewmate needs the viewer; breaks: the header stays quiet while the card asks for a review, or a colleague reading along is told 1 to review
+- MN370 — The Crew tab's head counts the crew's current run as the run's card and the line's press do — its pieces in the Mate's code of its pieces — and never a piece an earlier run added; breaks: the Crew tab says 2 of 8 while the card and the header say 1 of 7

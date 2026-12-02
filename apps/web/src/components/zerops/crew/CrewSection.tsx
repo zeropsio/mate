@@ -61,6 +61,7 @@ import {
 import { CrewInFensCode } from "./CrewInFensCode";
 import type { CrewmateMenuItemId } from "./CrewmateMenu.logic";
 import { CrewPress } from "./CrewParts";
+import { crewRunCount } from "../../ask/crewRunCard.logic";
 import { CrewRows } from "./CrewRows";
 import { CREW_ORIGIN } from "./CrewRows.logic";
 import type { CrewMeterRead } from "~/zerops/crew/useCrewMeter";
@@ -205,6 +206,8 @@ export function CrewSection(props: CrewSectionProps) {
     run,
     workingCount: view.workingCount,
     tasks: snapshot.board.tasks,
+    pieces: crewRunCount(snapshot.board.tasks, run),
+    mateName: props.mateName,
     readying: snapshot.crewmates.some(
       (mate) => mate.lane?.state === "creating" || mate.lane?.state === "setting-up",
     ),

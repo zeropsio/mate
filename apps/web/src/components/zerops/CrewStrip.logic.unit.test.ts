@@ -1,4 +1,8 @@
-import { crewRunKeepsWords, crewRunLimitsWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  crewInCodeWord,
+  crewRunKeepsWords,
+  crewRunLimitsWords,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import { deriveCrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import type { CrewAttention, CrewSnapshot } from "@t3tools/contracts";
@@ -6,7 +10,7 @@ import { expect, it } from "vite-plus/test";
 
 import { readCrewThread } from "~/zerops/crew/useCrew";
 
-import { type CrewRunViewer, crewRunNow } from "../ask/crewRunCard.logic";
+import { type CrewRunViewer, crewRunCount, crewRunNow } from "../ask/crewRunCard.logic";
 import { crewStripModels, crewStripPress } from "./crew/CrewStrip.logic";
 import { crewModeLine } from "./crew/CrewHead.logic";
 import { CREW_RUN_DEFAULT_LIMITS } from "./crew/CrewRunDialog.logic";
@@ -89,6 +93,8 @@ it("MN350: The Crew tab's head says where a run working on its own stands agains
       run: snapshot.run,
       workingCount: 1,
       tasks: snapshot.board.tasks,
+      pieces: null,
+      mateName: "Fen",
       waitsOnYou: false,
       nowMs: NOW,
       meter: "plan",
@@ -190,4 +196,42 @@ it("MN369: The crew's press on the conversation's line turns amber exactly while
     [null, null, null],
     [null, null, null],
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   const counted = (run === null ? tasks : crewRunTasks(tasks, run)) →   const counted = tasks
+it("MN370: The Crew tab's head counts the crew's current run as the run's card and the line's press do — its pieces in the Mate's code of its pieces — and never a piece an earlier run added; breaks: the Crew tab says 2 of 8 while the card and the header say 1 of 7", () => {
+  // The run started at 08:00: Camera shake went in at 07:55, before it.
+  const fixture = crewSnapshotFixture();
+  const snapshot = crewSnapshotFixture({
+    attention: [],
+    board: {
+      tasks: fixture.board.tasks.map((task) =>
+        task.id === "task-10" ? { ...task, landedAt: "2026-09-27T07:55:00.000Z" } : task,
+      ),
+    },
+  });
+  const header = crewStripPress({
+    card: runNow(snapshot),
+    models: modelsOf(snapshot),
+    watching: true,
+    mateName: "Fen",
+  });
+  const head = crewModeLine({
+    run: snapshot.run,
+    workingCount: 1,
+    tasks: snapshot.board.tasks,
+    pieces: crewRunCount(snapshot.board.tasks, snapshot.run),
+    mateName: "Fen",
+    waitsOnYou: false,
+    nowMs: NOW,
+    meter: "plan",
+    plan: "your Claude plan",
+  });
+  expect({
+    head: head.progress,
+    header: header?.look === "quiet" ? header.meter : header,
+  }).toEqual({
+    head: crewInCodeWord(1, 7, "Fen"),
+    header: { inCode: 1, total: 7 },
+  });
 });
