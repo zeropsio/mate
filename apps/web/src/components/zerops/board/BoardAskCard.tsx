@@ -2,9 +2,9 @@
  * Work proposed for the application's Board, as its card in the conversation draws it: where it
  * goes (the project), the task's title and the start of its brief, with **Put on board**, Edit —
  * which opens its title and brief under it as New task writes them (`BoardTaskFields`) — and Not
- * now. Once it is there, the card is
- * a line saying where the task stands, the task it became under it: its row (`BoardTaskRowView`) —
- * who has it, its change, a pool Mate's question with the answer field. Props only:
+ * now. Once it is there, it stays the same card: where the task stands in its presses' place, the
+ * task it became under its title: its row (`BoardTaskRowView`) — who has it, its change, a pool
+ * Mate's question with the answer field. Props only:
  * `BoardAskCardContainer` reads its sources.
  */
 import { use, useState } from "react";
@@ -98,9 +98,6 @@ export function BoardAskCardView({
             : `Everyone in ${appName} can read it.`
         }
         state={state.kind}
-        // Told, its line names the task until the task's own row is read under it. Taken into this
-        // conversation's Mate, the line stands alone: the chapter under it names the task.
-        subject={task === null ? title : undefined}
         title={title.trim() === "" ? "A task for the Board" : title}
         where={{ scope: "project", detail: appName }}
         // The brief is markdown for whoever takes the task; its one line here reads as words.
@@ -119,10 +116,7 @@ export function BoardAskCardView({
             title={title}
           />
         ) : row !== null ? (
-          // Under its told line, on that line's words edge (its mark's column and gap in).
-          <div className="ps-7">
-            <BoardTaskRowView {...row} />
-          </div>
+          <BoardTaskRowView {...row} />
         ) : null}
       </AskCard>
     </div>

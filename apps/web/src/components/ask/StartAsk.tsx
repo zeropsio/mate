@@ -175,7 +175,6 @@ export function StartAsk({
       line={situation(choices)}
       note={leftWords(choices)}
       state={state.kind}
-      subject={work === undefined ? "Where to start" : `Where "${work}" starts`}
       title={
         work === undefined
           ? `Where should ${mateName} start the new work?`

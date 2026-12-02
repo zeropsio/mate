@@ -1,13 +1,12 @@
 /**
  * One box for everything a Mate asks of a person, in two densities: `full` in the conversation
  * where it was asked, `compact` above the composer while the Mate is stopped on it. In the
- * conversation it is the conversation's one box ("a box means something is yours to open or
- * decide"): the title, the Mate's why on one grey line, and its one main press with ··· for the
- * rest (`AskFooter`); under them only what the press needs (a value's field, a picker opened by
- * its press: `AskSecretField`, `AskSteps`), and behind Details what explains it (`AskFacts`). It is
- * a box only while it waits on the reader (`askStanding`); answered, put off or replaced, it is a
- * grey line where it stood, saying what became of it. Production is the only red: its chip and its
- * main press. Props only: each kind's container reads its source.
+ * conversation it is one card: the title, the Mate's why on one grey line, and its one main press
+ * with ··· for the rest (`AskFooter`); under them only what the press needs (a value's field, a
+ * picker opened by its press: `AskSecretField`, `AskSteps`), and behind Details what explains it
+ * (`AskFacts`). It keeps that card for its whole life (`askStanding`): answered, put off or
+ * replaced, its presses turn into a grey line saying what became of it. Production is the only
+ * red: its chip and its main press. Props only: each kind's container reads its source.
  */
 import {
   CalendarClockIcon,
@@ -48,10 +47,7 @@ import {
 } from "./ask.logic";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
-import { cn } from "~/lib/utils";
 
-import { LineMark } from "../chat/LineMark";
-import { TEXT_EDGE } from "../chat/runTray";
 import { GitHubIcon } from "../Icons";
 
 export type AskDensity = "full" | "compact";
@@ -82,16 +78,11 @@ interface AskCardProps {
   readonly note?: ReactNode;
   /** In the conversation: its kind's words where the kind's own do not fit ("Crew run"). */
   readonly label?: string | undefined;
-  /**
-   * In the conversation, once told: what it asked about, before what became of it ("Test account
-   * e-mail · In Flo's vault"), for a kind whose words do not name it.
-   */
-  readonly subject?: string | undefined;
   /** In the conversation: what explains it, folded behind Details while it waits. */
   readonly details?: ReactNode | undefined;
   /**
-   * What the press needs, under the card while it wants someone; once told, what it became, where a
-   * kind follows it on (the task a Board put made), under its line.
+   * What the press needs, under the card's title while it wants someone; once told, what it became,
+   * where a kind follows it on (the task a Board put made).
    */
   readonly children?: ReactNode;
   readonly footer: ReactNode;
@@ -180,8 +171,9 @@ function AskCardDock(props: AskCardProps) {
 /**
  * The card in the conversation: its kind and where it acts, the title, the why on one quiet line,
  * the main press and ··· beside them; under them what the press needs while it wants someone, and
- * Details folded. Told (answered, put off, replaced), the card is a line where it stood. It says
- * whether it is in view, so the dock shows only while it is not.
+ * Details folded. Told (answered, put off, replaced), it stays the same card and what became of it
+ * stands where its presses stood, and what it became (the task a Board put made) under its title.
+ * It says whether it is in view, so the dock shows only while it is not.
  */
 function ConversationAskCard(props: AskCardProps) {
   const cardRef = useReportAskOnScreen(props.askId);
@@ -193,50 +185,8 @@ function ConversationAskCard(props: AskCardProps) {
   const standing = askStanding(props.state);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  if (standing === "told") {
-    // Put off, the line names what was put off, for a kind that names no subject of its own.
-    const subject = props.subject ?? (props.state === "notNow" ? title : undefined);
-    // One line: its kind's mark, what was asked about, what became of it and who said so. In a
-    // narrow column (a phone) what was asked about stands whole on the first line and what became
-    // of it under it, never cut to a word beside it.
-    const line = (
-      <Text
-        {...(body === undefined ? marks : {})}
-        className={cn(TEXT_EDGE, "@container flex min-w-0 items-start")}
-        ref={body === undefined ? cardRef : undefined}
-        render={<div />}
-        variant="remark"
-      >
-        <span className="me-2 flex h-7 shrink-0 items-center @max-md:h-6">
-          <LineMark>
-            <Icon />
-          </LineMark>
-        </span>
-        <div className="flex min-w-0 flex-1 items-center @max-md:flex-col @max-md:items-stretch">
-          {subject === undefined ? null : (
-            <span className="flex h-7 min-w-0 shrink items-center @max-md:h-6">
-              <span className="min-w-0 truncate font-medium text-foreground">{subject}</span>
-              <span aria-hidden="true" className="px-1.5 @max-md:hidden">
-                ·
-              </span>
-            </span>
-          )}
-          <div className="min-w-0 flex-1">{props.footer}</div>
-        </div>
-      </Text>
-    );
-    // What it became, where a kind follows it on (the task a Board put made): under its line.
-    return body === undefined ? (
-      line
-    ) : (
-      <div {...marks} className="grid min-w-0 gap-1.5" ref={cardRef}>
-        {line}
-        <div className={cn(TEXT_EDGE, "grid min-w-0 gap-2 empty:hidden")}>{body}</div>
-      </div>
-    );
-  }
-
   const asking = standing === "asking";
+  const told = standing === "told";
   const production = where !== null && isProduction(where);
   return (
     <Card {...marks} ref={cardRef} variant="flat">
@@ -281,11 +231,18 @@ function ConversationAskCard(props: AskCardProps) {
             )}
           </div>
           {asking ? <div className="flex min-w-0 justify-end">{props.footer}</div> : null}
+          {/* Told, what became of it stands where its presses stood, quiet: the card keeps its
+              look and only its presses turn into words. */}
+          {told ? (
+            <Text className="flex min-w-0 justify-end" render={<div />} variant="remark">
+              {props.footer}
+            </Text>
+          ) : null}
         </div>
         {/* What the press needs stands under the title, on the title's edge: the kind's mark
             hangs alone in its column, so the box reads down one line. */}
         <div className="grid min-w-0 gap-2.5 ps-7 pt-3 empty:hidden">
-          {asking ? null : props.footer}
+          {asking || told ? null : props.footer}
           {body === undefined ? null : (
             <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>
           )}
@@ -442,7 +399,7 @@ export function AskFooter(props: AskFooterProps) {
       <ConversationPresses {...props} />
     )
   ) : density === "full" && told ? (
-    // The line that stands where the card stood: what became of it, and its one way on.
+    // What became of it, where its presses stood, and its one way on.
     <div className="flex min-w-0 items-center gap-x-3">
       <span className="min-w-0 truncate">{state.words}</span>
       {action === undefined ? null : <span className="shrink-0">{action}</span>}
@@ -466,8 +423,8 @@ export function AskFooter(props: AskFooterProps) {
         density === "compact"
           ? "flex min-h-7 items-center text-body"
           : told
-            ? // Under what it asked about, in a narrow column (`ConversationAskCard`): a line's height.
-              "flex min-h-7 min-w-0 items-center @max-md:min-h-5"
+            ? // Where the presses stood (`ConversationAskCard`): their height, so nothing moves.
+              "flex min-h-8 min-w-0 items-center"
             : "flex min-h-8 min-w-0 items-center text-body"
       }
       data-ask-footer={state.kind}

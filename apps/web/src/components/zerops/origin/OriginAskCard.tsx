@@ -87,8 +87,6 @@ export function OriginAskCard({ ask, state, mateName, github, onAnswer }: Origin
           }
           kind="origin"
           state={state.kind}
-          // Told, its line names the repository, then where its code is kept and who said so.
-          subject={address}
           title={originAskQuestion(ask.url)}
           where={{ scope: "mate", detail: null }}
           why={ask.reason === null ? null : { who: mateName, words: ask.reason }}

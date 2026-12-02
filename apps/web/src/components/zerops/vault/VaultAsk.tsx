@@ -180,7 +180,6 @@ export function VaultAsk(props: VaultAskProps) {
       note={note}
       onShowInConversation={props.onShowInConversation}
       state={view.state.kind}
-      subject={vaultAskLabel(ask)}
       title={view.title}
       where={view.where}
       why={view.why === null ? null : { who: props.mateName, words: view.why }}
