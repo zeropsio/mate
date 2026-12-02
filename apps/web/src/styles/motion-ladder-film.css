@@ -4642,52 +4642,52 @@
 
 @keyframes lf-ladder-mark-1 {
   0% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   6.962% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   7.3418% {
-    background-color: var(--lf-draft);
+    fill: var(--lf-draft);
   }
   51.7722% {
-    background-color: var(--lf-draft);
+    fill: var(--lf-draft);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   52.1519% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   86.9367% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   87.3165% {
-    background-color: var(--lf-draft);
+    fill: var(--lf-draft);
   }
   92.2785% {
-    background-color: var(--lf-draft);
+    fill: var(--lf-draft);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   92.6582% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   92.9114% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   93.2911% {
-    background-color: var(--lf-draft);
+    fill: var(--lf-draft);
   }
   99.2405% {
-    background-color: var(--lf-draft);
+    fill: var(--lf-draft);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   99.6203% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   100% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
 }
 
@@ -4758,52 +4758,52 @@
 
 @keyframes lf-ladder-mark-2 {
   0% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   7.7215% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   8.1013% {
-    background-color: var(--lf-preview);
+    fill: var(--lf-preview);
   }
   15.9494% {
-    background-color: var(--lf-preview);
+    fill: var(--lf-preview);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   16.3291% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   51.7722% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   52.1519% {
-    background-color: var(--lf-preview);
+    fill: var(--lf-preview);
   }
   66.5823% {
-    background-color: var(--lf-preview);
+    fill: var(--lf-preview);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   66.962% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   92.9114% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   93.2911% {
-    background-color: var(--lf-preview);
+    fill: var(--lf-preview);
   }
   99.2405% {
-    background-color: var(--lf-preview);
+    fill: var(--lf-preview);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   99.6203% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   100% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
 }
 
@@ -4856,38 +4856,38 @@
 
 @keyframes lf-ladder-mark-4 {
   0% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   9.2405% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   9.6203% {
-    background-color: var(--lf-production);
+    fill: var(--lf-production);
   }
   15.9494% {
-    background-color: var(--lf-production);
+    fill: var(--lf-production);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   16.3291% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   71.7722% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   72.1519% {
-    background-color: var(--lf-production);
+    fill: var(--lf-production);
   }
   99.2405% {
-    background-color: var(--lf-production);
+    fill: var(--lf-production);
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   99.6203% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
   100% {
-    background-color: var(--lf-dim-mark);
+    fill: var(--lf-dim-mark);
   }
 }
 

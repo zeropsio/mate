@@ -1,3 +1,6 @@
+import { Card, CardPanel } from "~/components/ui/card";
+import { Progress } from "~/components/ui/progress";
+
 import { defineKitSection } from "../kitSection";
 import { SpecimenBlock, Specimens } from "../Specimen";
 import { ChosenProgress } from "../states/Chosen";
@@ -37,5 +40,3 @@ export default defineKitSection({
     </Specimens>
   ),
 });
-import { Card, CardPanel } from "~/components/ui/card";
-import { Progress } from "~/components/ui/progress";

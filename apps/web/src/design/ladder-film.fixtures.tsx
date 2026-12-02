@@ -1,4 +1,4 @@
-import { COMING_UP_LINE, type MateComing } from "@t3tools/client-runtime/data";
+import type { MateComing } from "@t3tools/client-runtime/data";
 import { Button } from "~/components/ui/button";
 import { ComposerFrame } from "~/components/ui/composer-frame";
 import { Textarea } from "~/components/ui/textarea";
@@ -46,7 +46,7 @@ const progress: ArrivalProgress = {
   complete: false,
   startedAt: "2026-01-01T00:00:00Z",
 };
-const coming = { kind: "coming", line: COMING_UP_LINE } satisfies MateComing;
+const coming = { kind: "coming", line: "Coming up. A few minutes." } satisfies MateComing;
 
 export function LadderFilmFixture({ frame }: { readonly frame: State }) {
   if (frame === "gave-way") {

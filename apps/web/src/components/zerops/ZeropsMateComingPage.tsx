@@ -1614,10 +1614,7 @@ export function ComingBelow({
     film == null
       ? undefined
       : (meter: ReactNode) => (
-          <Card
-            className="overflow-hidden rounded-none border-x-0 has-[[data-slot=meter]]:border-t-0 @min-[720px]/arrival-film:rounded-sheet @min-[720px]/arrival-film:border-x"
-            variant="flat"
-          >
+          <Card variant="flush">
             {meter}
             {film}
           </Card>
@@ -1773,7 +1770,7 @@ export function ComingBelow({
   ) {
     return steps === null ? null : (
       <div
-        className={renderSurface === undefined ? undefined : "@container/arrival-film"}
+        className={renderSurface === undefined ? undefined : "@container"}
         data-arrival-film={renderSurface === undefined ? undefined : ""}
         data-zerops-surface="mate-coming-progress"
       >
@@ -1786,9 +1783,7 @@ export function ComingBelow({
   return (
     <div
       className={
-        renderSurface === undefined
-          ? "flex flex-col gap-5.5"
-          : "@container/arrival-film flex flex-col gap-5.5"
+        renderSurface === undefined ? "flex flex-col gap-5.5" : "@container flex flex-col gap-5.5"
       }
       data-arrival-film={renderSurface === undefined ? undefined : ""}
       data-zerops-surface={

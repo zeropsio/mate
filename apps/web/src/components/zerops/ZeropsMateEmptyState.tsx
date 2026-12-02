@@ -626,7 +626,7 @@ function ArrivalComposition({
           className={
             signingIn
               ? "mt-5 w-full max-w-2xl group-has-[[data-arrival-face]_[data-mate-mark]]/stage:mt-8"
-              : "mt-6 w-full max-w-2xl group-has-[[data-arrival-film]]/stage:px-5 max-sm:group-has-[[data-arrival-film]]/stage:mt-4"
+              : "mt-6 w-full max-w-2xl group-has-[[data-arrival-film]]/stage:px-5 max-sm:group-has-[[data-arrival-film]]/stage:mt-4 max-sm:group-has-[[data-arrival-film]]/stage:[&_h1]:min-h-0"
           }
           id={clauses.join(" ")}
           kind="words"
@@ -640,8 +640,7 @@ function ArrivalComposition({
               // A press's words on a narrow screen wrap to two lines where a stop's take one: the
               // headline holds two lines' room from the press, set on its last lines, next to its
               // sentence, so a stop and Try again move nothing.
-              pressed === "" &&
-                "max-sm:flex max-sm:min-h-16 max-sm:flex-col max-sm:justify-end max-sm:group-has-[[data-arrival-film]]/stage:min-h-0",
+              pressed === "" && "max-sm:flex max-sm:min-h-16 max-sm:flex-col max-sm:justify-end",
             )}
             ref={headline}
             tabIndex={-1}

@@ -40,12 +40,12 @@ function FilmPicture() {
         />
       ))}
       <FilmDrawing />
-      <div className="absolute inset-x-0 top-60.5 flex items-center justify-center text-[10px] leading-4 font-medium whitespace-nowrap @min-[720px]/ladder-film:top-auto @min-[720px]/ladder-film:bottom-3.25 @min-[720px]/ladder-film:text-2xs">
+      <div className="absolute inset-x-0 top-60.5 flex items-center justify-center text-3xs leading-4 font-medium whitespace-nowrap @min-[720px]/ladder-film:top-auto @min-[720px]/ladder-film:bottom-3.25 @min-[720px]/ladder-film:text-2xs">
         {LADDER.map(({ place, press }, index) => (
           <Fragment key={place}>
             {press === null ? null : (
               <span
-                className="inline-flex items-center gap-px text-3xs font-normal text-(--lf-quiet) before:h-px before:w-0.75 before:bg-(--lf-dim-mark) after:h-px after:w-0.75 after:bg-(--lf-dim-mark) @min-[720px]/ladder-film:gap-0.5 @min-[720px]/ladder-film:text-[10px] @min-[720px]/ladder-film:before:w-1.5 @min-[720px]/ladder-film:after:w-1.5"
+                className="inline-flex items-center gap-px text-3xs font-normal text-(--lf-quiet) before:h-px before:w-0.75 before:bg-(--lf-dim-mark) after:h-px after:w-0.75 after:bg-(--lf-dim-mark) @min-[720px]/ladder-film:gap-0.5 @min-[720px]/ladder-film:before:w-1.5 @min-[720px]/ladder-film:after:w-1.5"
                 style={filmTrack(`ladder-press-${index}`)}
               >
                 <span
@@ -67,18 +67,25 @@ function FilmPicture() {
                 className="inline-flex items-center gap-1 rounded-full px-1.25 py-0.5 text-(--lf-quiet) @min-[720px]/ladder-film:gap-1.25 @min-[720px]/ladder-film:px-2"
                 style={filmTrack(`ladder-name-${index + 1}`)}
               >
-                <span
-                  className="relative block size-[7px] shrink-0 rounded-full bg-(--lf-dim-mark)"
-                  style={filmTrack(`ladder-mark-${index + 1}`)}
-                >
-                  <span
-                    className="absolute -inset-[1.5px] rounded-full border-[1.5px] opacity-0"
-                    style={{
-                      ...filmEmphasis(`ladder-ring-${index + 1}`),
-                      borderColor: `var(--lf-${place})`,
-                    }}
+                <svg aria-hidden="true" className="shrink-0 overflow-visible" height="7" width="7">
+                  <circle
+                    cx="3.5"
+                    cy="3.5"
+                    fill="var(--lf-dim-mark)"
+                    r="3.5"
+                    style={filmTrack(`ladder-mark-${index + 1}`)}
                   />
-                </span>
+                  <circle
+                    cx="3.5"
+                    cy="3.5"
+                    fill="none"
+                    opacity="0"
+                    r="4.25"
+                    stroke={`var(--lf-${place})`}
+                    strokeWidth="1.5"
+                    style={filmEmphasis(`ladder-ring-${index + 1}`, "center")}
+                  />
+                </svg>
                 {PLACE[place]}
               </span>
             )}
@@ -248,7 +255,7 @@ export function LadderFilmPanel({
                         </span>
                       )}
                     </Text>
-                    <h3 className="mt-1.5 text-title leading-[26px] font-semibold tracking-tight @min-[720px]/ladder-film:mt-2 @min-[720px]/ladder-film:text-2xl @min-[720px]/ladder-film:leading-[30px]">
+                    <h3 className="mt-1.5 text-title leading-6.5 font-semibold tracking-tight @min-[720px]/ladder-film:mt-2 @min-[720px]/ladder-film:text-display @min-[720px]/ladder-film:leading-7.5">
                       {scene.headline}
                     </h3>
                     {scene.line === undefined ? (
@@ -266,7 +273,7 @@ export function LadderFilmPanel({
                       </ul>
                     ) : (
                       <Text
-                        className="mt-1.5 leading-5 @min-[720px]/ladder-film:mt-2 @min-[720px]/ladder-film:text-[15px] @min-[720px]/ladder-film:leading-[22px]"
+                        className="mt-1.5 @min-[720px]/ladder-film:mt-2"
                         render={<p />}
                         variant="description"
                       >
@@ -275,7 +282,7 @@ export function LadderFilmPanel({
                     )}
                     {scene.developer === undefined ? null : (
                       <p
-                        className="mt-2 font-mono text-2xs leading-4 tracking-tight text-(--lf-developer) @min-[720px]/ladder-film:mt-2.5 @min-[720px]/ladder-film:text-[11.5px] @min-[720px]/ladder-film:leading-[17px]"
+                        className="mt-2 font-mono text-2xs leading-4 tracking-tight text-(--lf-developer) @min-[720px]/ladder-film:mt-2.5 @min-[720px]/ladder-film:leading-4.25"
                         style={filmTrack(`scene-developer-${index + 1}`)}
                       >
                         {scene.developer}
