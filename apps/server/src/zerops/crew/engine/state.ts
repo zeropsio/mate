@@ -300,8 +300,11 @@ export interface RunRecord {
   readonly leadWakes: number;
   /** The crew-run card whose press started it; absent for any other run. */
   readonly ask?: string;
-  /** The conversation that card stands in: the run reports to it once when it ends. */
-  readonly from?: { readonly conversationId: ConversationId };
+  /**
+   * The conversation that card stands in: the run reports to it once when it ends. `task`: the
+   * Board task whose chapter the card stands in, which HQ is told the run's progress on.
+   */
+  readonly from?: { readonly conversationId: ConversationId; readonly task?: string };
   /** The open Draft it works in, by HQ's keys, and the Draft's head it started from. */
   readonly draft?: {
     readonly repo: string;

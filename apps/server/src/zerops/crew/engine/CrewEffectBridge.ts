@@ -799,6 +799,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     handlerOf(HANDLER_KINDS.hostFreeze),
     handlerOf(HANDLER_KINDS.treeStart),
     handlerOf(HANDLER_KINDS.treeHandBack),
+    handlerOf(HANDLER_KINDS.taskProgress),
   ];
   return handlers;
 });

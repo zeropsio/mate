@@ -7,6 +7,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import type { EffectRow } from "../../../engine/outbox/EffectOutbox.ts";
+import { TakenTasks, type TakenTaskAnswer } from "../../../engine/ports.ts";
 import { makeEngineStore } from "../../../engine/store/EngineStore.ts";
 import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import * as ProcessRunner from "../../../processRunner.ts";
@@ -23,9 +24,16 @@ import { CrewStore } from "../CrewStore.ts";
 import { CrewWorkspace, dispatchStart } from "../CrewWorkspace.ts";
 import { taskAssignment, type CrewDecision, type CrewPieceHead } from "./command.ts";
 import { crewDomain, type CrewOwnerCommand } from "./CrewOwner.ts";
-import { RUN_START_WAIT_MS, decidePieceEnd, pieceLandings, pieceTasks } from "./decide.run.ts";
+import {
+  RUN_START_WAIT_MS,
+  decidePieceEnd,
+  pieceLandings,
+  pieceTasks,
+  runProgress,
+} from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
 import { makeLand, type LandValue } from "./effects/land.ts";
+import { makeTaskProgress } from "./effects/taskProgress.ts";
 import { makeTreeHandBack } from "./effects/treeHandBack.ts";
 import { makeTreeStart } from "./effects/treeStart.ts";
 import { stampCrewEvents } from "./events.ts";
@@ -1673,7 +1681,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | stateVersion: 3, → stateVersion: 1,
+// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | stateVersion: 4, → stateVersion: 1,
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -1909,3 +1917,180 @@ it("CD115: A start in a Draft still waiting for its copies past its bound says w
   w.press({ _tag: "stop", runId }, PERSON);
   expect([w.state.starting, w.state.run?.id === runId, rows(w)]).toEqual([null, false, []]);
 });
+
+/** The words of progress a world's crew asked HQ to be told, oldest first. */
+const progressWords = (w: CrewWorld) =>
+  w.effects.flatMap((effect) =>
+    effect.payload.kind === "crew.taskProgress" ? [effect.payload] : [],
+  );
+
+const FOR_TASK = { conversationId: "mate-thread", task: "task-7" } as const;
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | was.total === now.total → true
+it("CD+1: A crew run started for a Board task tells HQ its progress once per move of its state or its pieces, each word numbered above the last, and a run for no task tells nothing; breaks: the Board shows the crew at its first word while it works on, or HQ is told a word at every step", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+  newTask(w, "backend", "Build it");
+  w.quiet();
+  w.press({ _tag: "pause", runId: w.state.run!.id });
+  const told = progressWords(w);
+  expect([
+    told.map(({ taskId, state, done, total }) => [taskId, state, done, total]),
+    told.every((word, index) => index === 0 || word.seq > told[index - 1]!.seq),
+  ]).toEqual([
+    [
+      ["task-7", "working", 0, 0],
+      ["task-7", "working", 0, 1],
+      ["task-7", "paused", 0, 1],
+    ],
+    true,
+  ]);
+
+  const plain = new CrewWorld();
+  plain.apply(home(lead(), writer("backend")));
+  plain.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } }, OTHER);
+  newTask(plain, "backend", "Build it");
+  expect(progressWords(plain)).toEqual([]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const pieces = runTasks(state, run).filter((task) => task.state !== "proposed"); → const pieces = runTasks(state, run);
+it("CD+2: A run's progress counts its pieces but the proposed ones, done the landed ones and a reader's reported done, and waits on its person while the crew's attention holds a row; breaks: the Board counts a plan nobody approved, or says the crew works while it waits on you", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+  newTask(w, "backend", "Build it");
+  const base = w.state;
+  const run = base.run!;
+  const piece = base.tasks["task-1"]!;
+  const tasks = {
+    proposed: { ...piece, id: "proposed", state: "proposed" },
+    landed: { ...piece, id: "landed", state: "landed", landedCommit: "c".repeat(40) },
+    read: {
+      ...piece,
+      id: "read",
+      owner: "reviewer",
+      state: "ready",
+      report: { status: "done", summary: "Read.", question: null },
+    },
+    working: { ...piece, id: "working", state: "working" },
+  } as const;
+  const row = { id: "row", handle: null, taskId: null, text: "a copy failed", at: w.now };
+  const table: ReadonlyArray<readonly [Partial<CrewState>, CrewState["run"]]> = [
+    [{ tasks }, run],
+    [{ tasks, attention: [row] }, run],
+    [{ tasks }, { ...run, state: "paused" }],
+    [
+      { tasks, attention: [row] },
+      { ...run, state: "finished" },
+    ],
+  ];
+  expect(table.map(([set, at]) => runProgress({ ...base, ...set, run: at }, at!))).toEqual([
+    { state: "working", done: 2, total: 3 },
+    { state: "waiting", done: 2, total: 3 },
+    { state: "paused", done: 2, total: 3 },
+    { state: "finished", done: 2, total: 3 },
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/effects/taskProgress.ts | if (answer.outcome === "unreachable") { → if (answer.outcome === "refused") {
+it.effect(
+  "CD+3: A word of progress HQ refused is settled and not told again, one HQ did not answer is told again, and one the worker gave up on raises nothing for the person; breaks: a released task's Mate tells HQ forever, or a word lost to an outage never reaches the Board",
+  () =>
+    Effect.gen(function* () {
+      const w = new CrewWorld();
+      w.apply(home(lead(), writer("backend")));
+      w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+      const [word] = progressWords(w);
+      const row: EffectRow = {
+        ...w.pending("crew.taskProgress")!,
+        conversationId: w.state.ownerId,
+        ownerKind: "crew",
+        state: "running",
+        attempt: 1,
+        availableAt: w.now,
+        claimedBoot: BootId.make("boot-1"),
+        lastError: null,
+        outcome: null,
+        settleAttempt: 0,
+      };
+      const told: Array<unknown> = [];
+      const answering = (answer: TakenTaskAnswer) =>
+        Effect.flatMap(
+          makeTaskProgress.pipe(
+            Effect.provideService(
+              TakenTasks,
+              TakenTasks.of({
+                isTakenHere: () => Effect.die("not read"),
+                started: () => Effect.die("not told"),
+                link: () => Effect.die("not told"),
+                picture: () => Effect.die("not read"),
+                progress: (word) =>
+                  Effect.sync(() => {
+                    told.push(word);
+                    return answer;
+                  }),
+              }),
+            ),
+          ),
+          (handler) => handler.run(row),
+        );
+      const refused = yield* answering({ outcome: "refused", status: 409, code: "not_taken_here" });
+      const silent = yield* answering({ outcome: "unreachable", why: "timed out" });
+      w.fail("crew.taskProgress", undefined, "HQ did not answer: timed out");
+      const { kind: _kind, ...asked } = word!;
+      expect([refused._tag, silent._tag, told, rows(w), progressWords(w)]).toEqual([
+        "Done",
+        "Retry",
+        [asked, asked],
+        [],
+        [],
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | stateVersion: 4, → stateVersion: 3,
+it.effect(
+  "CD+4: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = (yield* makeEngineStore()).owner(crewDomain);
+      const press = (n: number, state: CrewState, command: CrewOwnerCommand) => {
+        const envelope = {
+          commandId: CommandId.make(`press-${n}`),
+          conversationId: state.ownerId,
+          principal: PERSON,
+          command,
+        };
+        return store.commit({
+          envelope,
+          decision: crewDomain.decide(state, envelope, n),
+          state,
+          now: n,
+        });
+      };
+      const { state: applied } = yield* press(1, initialCrewState(), {
+        _tag: "Press",
+        press: { _tag: "apply" },
+        door: { refusal: null },
+        home: home(lead()),
+      });
+      const { state } = yield* press(2, applied, {
+        _tag: "Press",
+        press: { _tag: "start", ...OPTIONS, from: FOR_TASK },
+        door: { refusal: null },
+      });
+      // A build before version 4 kept this run without its task.
+      const { task: _task, ...from } = state.run!.from!;
+      const older = { ...state, run: { ...state.run!, from } };
+      yield* sql`
+        UPDATE engine_conversation
+        SET snapshot_json = ${JSON.stringify({ v: 3, state: older })},
+          snapshot_seq = ${state.headSeq}
+        WHERE conversation_id = ${state.ownerId}
+      `;
+      const loaded = yield* store.load(state.ownerId);
+      expect(loaded.run?.from).toEqual(FOR_TASK);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);

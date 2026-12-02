@@ -261,8 +261,9 @@ export const crewDomain: Domain<CrewState, CrewOwnerCommand, StoredCrewEvent, Cr
   kind: "crew",
   owns: (owner) => owner.startsWith("crew/"),
   // 2 keeps the run that waits for its builders' trees (`starting`); 3 the conversation a starting
-  // crew holds (`holding`).
-  stateVersion: 3,
+  // crew holds (`holding`); 4 the Board task a run is for (`run.from.task`) and the words of
+  // progress told of it (`crew.taskProgress` effects).
+  stateVersion: 4,
   initial: (owner) => initialCrewState(owner),
   decide: decideOwner,
   evolve: (state, event) => evolveCrew(state, event),

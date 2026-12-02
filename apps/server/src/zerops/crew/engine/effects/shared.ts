@@ -57,6 +57,7 @@ export const CREW_EFFECT_KINDS = {
   appStop: "crew.app.stop",
   deployPoll: "crew.deployPoll",
   deliver: "crew.deliver",
+  taskProgress: "crew.taskProgress",
 } as const;
 
 /** The engine path's one crew: the git core's lane rows are keyed by it. */

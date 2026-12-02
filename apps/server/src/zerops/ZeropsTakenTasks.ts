@@ -4,7 +4,9 @@
  * `GET {hqOrigin}/api/mate/tasks/attachments/:id` reads a picture a task's brief names, one of the
  * Mate's own application (`404` for any other, or none); HQ's answer comes within `TELL_WAIT`.
  * `POST {hqOrigin}/api/mate/tasks/:taskId/started {conversationId}`, its brief reached the agent;
- * `POST {hqOrigin}/api/mate/tasks/:taskId/change {repo, number}`, a change of this Mate linked to it.
+ * `POST {hqOrigin}/api/mate/tasks/:taskId/change {repo, number}`, a change of this Mate linked to it;
+ * `POST {hqOrigin}/api/mate/tasks/:taskId/progress {seq, state, done, total}`, the progress of the
+ * crew run for it.
  * HQ answers `204` once kept (a start or a link it holds already included) and refuses a task not
  * taken on this Mate, or a change not this Mate's own or not open; an HQ from before a route answers
  * it `404`, a refusal like any other.
@@ -17,7 +19,11 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type { HqTaskChangeRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
+import type {
+  HqTaskChangeRequest,
+  HqTaskProgressRequest,
+  HqTaskStartedRequest,
+} from "@t3tools/shared/hqIntake";
 
 import * as ServerConfig from "../config.ts";
 import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
@@ -80,7 +86,7 @@ export const make = Effect.gen(function* () {
     );
 
   /** `POST` of `body` to the task's `verb` on the Mate door, as HQ answered it. */
-  const tell = (taskId: string, verb: "started" | "change", body: object) =>
+  const tell = (taskId: string, verb: "started" | "change" | "progress", body: object) =>
     Effect.gen(function* () {
       const environment = config.zerops;
       if (environment === undefined)
@@ -175,5 +181,7 @@ export const make = Effect.gen(function* () {
         repo: input.repo,
         number: input.number,
       } satisfies HqTaskChangeRequest),
+    progress: ({ taskId, ...word }: { readonly taskId: string } & HqTaskProgressRequest) =>
+      tell(taskId, "progress", word satisfies HqTaskProgressRequest),
   };
 });

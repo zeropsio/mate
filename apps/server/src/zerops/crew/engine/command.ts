@@ -36,6 +36,7 @@ import type {
   WakeId,
 } from "@t3tools/contracts";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
+import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 
 import type { DevServerReading } from "../CrewRuntime.ts";
 import type { HandBackAnswer, MateDraftChange, PlaceDraftAnswer } from "../crewDraft.ts";
@@ -167,7 +168,8 @@ export type CrewEffectClass = "replay-safe";
 
 /**
  * The effects the crew asks for and the lane each queues in: a crewmate's copy (`git/<h>`), its
- * check and app (`check/<h>`), its conversation (`deliver/<h>`), a dev service (`host/<host>`).
+ * check and app (`check/<h>`), its conversation (`deliver/<h>`), a dev service (`host/<host>`), a
+ * Board task HQ is told of (`hq/<task>`).
  * Lanes run side by side; each is FIFO.
  */
 export const CREW_EFFECT_KINDS = {
@@ -190,13 +192,14 @@ export const CREW_EFFECT_KINDS = {
   "crew.recover": "host",
   "crew.sweep": "git",
   "crew.host.freeze": "host",
+  "crew.taskProgress": "hq",
 } as const;
 export type CrewEffectKind = keyof typeof CREW_EFFECT_KINDS;
 
 export interface CrewEffectDraft {
   readonly effectId: EffectId;
   readonly kind: CrewEffectKind;
-  /** `git/<handle>`, `check/<handle>`, `deliver/<handle>` or `host/<host>`. */
+  /** `git/<handle>`, `check/<handle>`, `deliver/<handle>`, `host/<host>` or `hq/<task>`. */
   readonly lane: string;
   readonly class: CrewEffectClass;
   readonly runId: null;
@@ -400,7 +403,16 @@ export type CrewEffectPayload =
       readonly checked: boolean;
     }
   /** A redeploy began: the host's copies freeze until it ends, so no write lands under it. */
-  | { readonly kind: "crew.host.freeze"; readonly host: string };
+  | { readonly kind: "crew.host.freeze"; readonly host: string }
+  /** HQ told of the run's progress on the Board task it is for (`tellTaskProgress`). */
+  | {
+      readonly kind: "crew.taskProgress";
+      readonly taskId: string;
+      readonly seq: number;
+      readonly state: HqTaskProgressState;
+      readonly done: number;
+      readonly total: number;
+    };
 
 /* ------------------------------------------------------------ settled values */
 
@@ -502,6 +514,8 @@ export interface CrewEffectValues {
     readonly losses?: ReadonlyArray<string>;
   };
   readonly "crew.host.freeze": unknown;
+  /** HQ's answer, a refusal included: the crew reads nothing of it. */
+  readonly "crew.taskProgress": unknown;
   readonly "crew.sweep": {
     readonly swept: boolean;
     readonly stats?: LaneStatsValue;

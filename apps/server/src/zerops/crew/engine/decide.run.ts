@@ -15,6 +15,7 @@ import {
   type Principal,
   type RunId,
 } from "@t3tools/contracts";
+import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import { crewRunReport } from "../crewCards.ts";
 import {
   decideDraft,
@@ -382,7 +383,12 @@ export const startRun = (
     ...(ask === undefined ? {} : { ask }),
     ...(from === undefined
       ? {}
-      : { from: { conversationId: ConversationId.make(from.conversationId) } }),
+      : {
+          from: {
+            conversationId: ConversationId.make(from.conversationId),
+            ...(from.task === undefined ? {} : { task: from.task }),
+          },
+        }),
   };
   const as = b.envelope.principal;
   if (decided.kind === "no-draft") return beginRun(b, run, as);
@@ -746,47 +752,97 @@ type PieceTask =
   | { readonly kind: "unfinished"; readonly task: string; readonly copy: string | null };
 
 export const pieceTasks = (state: CrewState, run: RunRecord): ReadonlyArray<PieceTask> =>
-  runTasks(state, run).map((task) => {
-    const member = state.members[task.owner];
-    if (task.state === "landed") {
-      return task.landedCommit === null
-        ? { kind: "read-only" }
-        : {
-            kind: "landed",
-            task: task.title,
-            host: task.landedHost,
-            commit: task.landedCommit,
-          };
-    }
-    if (
-      member?.kind === "reader" &&
-      task.report?.status === "done" &&
-      (task.state === "ready" || task.state === "review")
-    ) {
-      return { kind: "read-only" };
-    }
-    const copy =
-      member?.lane != null && member.lane.state !== "missing" ? member.displayName : null;
-    const waitsToLand =
-      task.landAs !== null ||
-      state.heldLandings[task.id] !== undefined ||
-      (task.state === "ready" &&
-        (run.options.landing === "check" ||
-          (run.options.landing === "lead" && task.review?.verdict === "accept")));
-    switch (task.state) {
-      case "working":
-      case "blocked":
-      case "merging":
-      case "checking":
-      case "review":
-      case "ready":
-        if (copy !== null && task.counters.reworks === 0 && !waitsToLand) {
-          return { kind: "in-copy", task: task.title, copy };
-        }
-        break;
-    }
-    return { kind: "unfinished", task: task.title, copy };
-  });
+  runTasks(state, run).map((task) => pieceOf(state, run, task));
+
+/** Where one of the run's tasks stands for the run's work: landed, read only, or still held. */
+const pieceOf = (state: CrewState, run: RunRecord, task: TaskRecord): PieceTask => {
+  const member = state.members[task.owner];
+  if (task.state === "landed") {
+    return task.landedCommit === null
+      ? { kind: "read-only" }
+      : {
+          kind: "landed",
+          task: task.title,
+          host: task.landedHost,
+          commit: task.landedCommit,
+        };
+  }
+  if (
+    member?.kind === "reader" &&
+    task.report?.status === "done" &&
+    (task.state === "ready" || task.state === "review")
+  ) {
+    return { kind: "read-only" };
+  }
+  const copy = member?.lane != null && member.lane.state !== "missing" ? member.displayName : null;
+  const waitsToLand =
+    task.landAs !== null ||
+    state.heldLandings[task.id] !== undefined ||
+    (task.state === "ready" &&
+      (run.options.landing === "check" ||
+        (run.options.landing === "lead" && task.review?.verdict === "accept")));
+  switch (task.state) {
+    case "working":
+    case "blocked":
+    case "merging":
+    case "checking":
+    case "review":
+    case "ready":
+      if (copy !== null && task.counters.reworks === 0 && !waitsToLand) {
+        return { kind: "in-copy", task: task.title, copy };
+      }
+      break;
+  }
+  return { kind: "unfinished", task: task.title, copy };
+};
+
+/** What a run's Mate tells HQ of the Board task it is for (`crew.taskProgress`). */
+export interface RunProgress {
+  readonly state: HqTaskProgressState;
+  readonly done: number;
+  readonly total: number;
+}
+
+/**
+ * A run's progress on its Board task. `total` counts the run's pieces, proposed ones excluded;
+ * `done` those landed or, for a reader, reported done (as the run's end counts them,
+ * `pieceTasks`). An ended run says how it ended; one still on waits on its person while the crew's
+ * attention holds a row, and is otherwise at work, or paused.
+ */
+export const runProgress = (state: CrewState, run: RunRecord): RunProgress => {
+  const pieces = runTasks(state, run).filter((task) => task.state !== "proposed");
+  const done = pieces.filter((task) => {
+    const piece = pieceOf(state, run, task);
+    return piece.kind === "landed" || piece.kind === "read-only";
+  }).length;
+  const progress =
+    run.state === "finished" || run.state === "stopped"
+      ? run.state
+      : state.attention.length > 0
+        ? "waiting"
+        : run.state === "paused"
+          ? "paused"
+          : "working";
+  return { state: progress, done, total: pieces.length };
+};
+
+/**
+ * Tells HQ the progress of the run's Board task once it moved in this step: its state or either
+ * count, against where the step began (a run new in this step always tells). A run for no task
+ * tells nothing. Its `seq` is the crew log's head, which only rises, so HQ keeps the latest word
+ * whatever order the words reach it in.
+ */
+export const tellTaskProgress = (b: Builder, before: CrewState): void => {
+  const run = b.state.run;
+  const taskId = run?.from?.task;
+  if (run == null || taskId === undefined) return;
+  const now = runProgress(b.state, run);
+  const was = before.run?.id === run.id ? runProgress(before, before.run) : null;
+  if (was !== null && was.state === now.state && was.done === now.done && was.total === now.total) {
+    return;
+  }
+  b.effect({ kind: "crew.taskProgress", taskId, seq: b.state.headSeq, ...now }, taskId);
+};
 
 /** Both the Git read and the decision use the same scope for each integration tree. */
 export const pieceLandings = (

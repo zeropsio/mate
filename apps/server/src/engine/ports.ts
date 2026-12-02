@@ -32,6 +32,7 @@ import type {
   RuntimeMode,
 } from "@t3tools/contracts";
 
+import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { TaskPictureFetch } from "@t3tools/shared/taskPictures";
 
 import type { ProviderUsageReport } from "./domain/command.ts";
@@ -263,8 +264,9 @@ export type TakenTaskAnswer =
 
 /**
  * What HQ is told of a task a person took on this Mate: its start, once its brief reached the
- * agent in a conversation, so the Board reads it at work rather than next; and a change its
- * conversation opened, linked to it, so it ends when that change merges. And what the Mate reads of
+ * agent in a conversation, so the Board reads it at work rather than next; a change its
+ * conversation opened, linked to it, so it ends when that change merges; and the progress of the
+ * crew run for it (`progress`), its state and pieces done of all. And what the Mate reads of
  * a task: a picture its brief names (`picture`, HQ's id of it). Absent outside Zerops: no HQ,
  * nothing told or read.
  */
@@ -280,6 +282,13 @@ export class TakenTasks extends Context.Service<
       readonly taskId: string;
       readonly repo: string;
       readonly number: number;
+    }) => Effect.Effect<TakenTaskAnswer>;
+    readonly progress: (input: {
+      readonly taskId: string;
+      readonly seq: number;
+      readonly state: HqTaskProgressState;
+      readonly done: number;
+      readonly total: number;
     }) => Effect.Effect<TakenTaskAnswer>;
     readonly picture: (id: string) => Effect.Effect<TaskPictureFetch>;
   }

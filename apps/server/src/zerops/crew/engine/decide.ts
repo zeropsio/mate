@@ -12,7 +12,8 @@
  *
  * After every accepted input the crew advances: each free crewmate's open task goes on in a
  * running run (rework, a nudge, a landing, a pause's carry-on), or its next queued task starts;
- * the lead is woken for the next review or question; the run's clock follows its crew's work.
+ * the lead is woken for the next review or question; the run's clock follows its crew's work; a
+ * run for a Board task tells HQ its progress once it moved (`tellTaskProgress`).
  * The machines (`crewMachines`), the rotation table (`rotationDecision`), the routing
  * (`crewRouting`), the versions (`crewVersions`) and the door (`crewAccess`) are the guards.
  *
@@ -27,7 +28,7 @@ import { observed } from "./decide.observed.ts";
 import { readDeploy, recovering, loginsChanged, recovered } from "./decide.host.ts";
 import { pressed } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
-import { releaseOnceStarted } from "./decide.run.ts";
+import { releaseOnceStarted, tellTaskProgress } from "./decide.run.ts";
 import { wakeFired } from "./decide.wakes.ts";
 
 export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number): CrewDecision => {
@@ -36,6 +37,7 @@ export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number
     handle(b, envelope.input);
     if (b.state.applied !== null) settle(b);
     releaseOnceStarted(b);
+    tellTaskProgress(b, state);
   } catch (error) {
     if (error instanceof Rejected) {
       return { _tag: "Reject", rejection: { reason: error.reason, detail: error.detail } };

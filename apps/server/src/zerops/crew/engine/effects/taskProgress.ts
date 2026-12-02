@@ -1,0 +1,50 @@
+/**
+ * `crew.taskProgress` (replay-safe): HQ told, by the Mate's own key (`TakenTasks.progress`), the
+ * progress of the crew run for a Board task its person took on this Mate. It queues on the task's
+ * lane, so its words reach HQ in the order the crew said them.
+ *
+ * It settles `ok` with HQ's answer, a refusal included (the task no longer taken here, or an HQ
+ * from before the route, which answers it `404`: telling it again says no again), logged; HQ not
+ * answering is told again, as a replay-safe effect is. A word told twice changes nothing: HQ keeps
+ * a word only above the `seq` it holds.
+ *
+ * @module zerops/crew/engine/effects/taskProgress
+ */
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+
+import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
+import { TakenTasks } from "../../../../engine/ports.ts";
+import type { CrewEffectPayload } from "../command.ts";
+import { CREW_EFFECT_KINDS, done, payloadOf } from "./shared.ts";
+
+export type TaskProgressPayload = Extract<
+  CrewEffectPayload,
+  { readonly kind: "crew.taskProgress" }
+>;
+
+export const makeTaskProgress = Effect.map(
+  Effect.serviceOption(TakenTasks),
+  (port) =>
+    ({
+      kind: CREW_EFFECT_KINDS.taskProgress,
+      run: (row) =>
+        Effect.gen(function* () {
+          if (Option.isNone(port)) return done({ outcome: "no-hq" });
+          const { kind: _kind, ...word } = payloadOf<TaskProgressPayload>(row);
+          const answer = yield* Effect.interruptible(port.value.progress(word));
+          if (answer.outcome === "unreachable") {
+            return { _tag: "Retry", reason: `HQ did not answer: ${answer.why}` } as const;
+          }
+          if (answer.outcome === "refused") {
+            yield* Effect.logWarning("Mate crew: HQ refused a taken task's progress", {
+              taskId: word.taskId,
+              seq: word.seq,
+              status: answer.status,
+              code: answer.code,
+            });
+          }
+          return done(answer);
+        }),
+    }) satisfies EffectHandler,
+);

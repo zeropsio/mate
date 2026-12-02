@@ -596,6 +596,30 @@ export type HqTaskChangeRequest = typeof HqTaskChangeRequest.Type;
 export const HqTaskStartedRequest = Schema.Struct({ conversationId: TrimmedNonEmptyString });
 export type HqTaskStartedRequest = typeof HqTaskStartedRequest.Type;
 
+/** Where the crew run for a taken task stands, as its Mate tells HQ (`HqTaskProgressRequest`). */
+export const HqTaskProgressState = Schema.Literals([
+  "working",
+  "waiting",
+  "paused",
+  "finished",
+  "stopped",
+]);
+export type HqTaskProgressState = typeof HqTaskProgressState.Type;
+
+/**
+ * `POST /api/mate/tasks/:taskId/progress` `{seq, state, done, total}` → `204` (the Mate's project
+ * key): its Mate's latest word on the crew run for a task its person took on this Mate, `done` of
+ * `total` the run's pieces. HQ keeps it only while the task is taken here and only above the `seq`
+ * it holds; a `seq` not above answers `204` and changes nothing. An older HQ answers `404`.
+ */
+export const HqTaskProgressRequest = Schema.Struct({
+  seq: Schema.Int.check(Schema.isGreaterThan(0)),
+  state: HqTaskProgressState,
+  done: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  total: Schema.Int.check(Schema.isLessThanOrEqualTo(10_000)),
+});
+export type HqTaskProgressRequest = typeof HqTaskProgressRequest.Type;
+
 /**
  * One thing a person set aside until it changes, theirs on every device (HQ keeps it per person):
  * `item` a key the client builds (`task:<id>`, `change:<appId>/<repo>#<n>`, `ask:<…>`), `revision`

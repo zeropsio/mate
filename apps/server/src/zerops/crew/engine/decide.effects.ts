@@ -417,6 +417,7 @@ export const settled = (
       return thaw(b, pending.host!, recovered.lost, recovered.losses ?? []);
     }
     case "crew.host.freeze":
+    case "crew.taskProgress":
       return;
     case "crew.sweep": {
       const swept = valueOf("crew.sweep", value);
@@ -491,6 +492,8 @@ const failedForGood = (
 ): void => {
   const reason = outcome.kind === "failed" ? outcome.reason : outcome.kind;
   if (pending.kind === "crew.claim.read") return claimReadFailed(b, pending);
+  // HQ never answered a word of progress: the next move tells it again; nothing waits on the person.
+  if (pending.kind === "crew.taskProgress") return;
   const member = pending.handle === null ? undefined : b.state.members[pending.handle];
   if (pending.kind === "crew.copy.acquire" && member !== undefined) {
     return tellGoal(b, copyAcquired(b, member, { _tag: "failed", detail: reason }));
