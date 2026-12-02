@@ -14,6 +14,7 @@ import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contract
 import { ChevronDownIcon, ClockIcon, EllipsisIcon, GaugeIcon, UsersRoundIcon } from "lucide-react";
 import {
   type ReactNode,
+  type Ref,
   type RefObject,
   use,
   useLayoutEffect,
@@ -49,6 +50,8 @@ import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDial
 import { MateDot } from "../zerops/MateDot";
 import { MateFace } from "../zerops/primitives";
 import { ConversationCard } from "./AskCard";
+import { useReportAskOnScreen } from "./askReveal";
+import { crewRunCardId } from "./crewRunDock.logic";
 import { CrewFold, type CrewReportFace, CrewReportGroups, useCrewReportFaces } from "./CrewReport";
 import {
   type CrewMarkKind,
@@ -637,6 +640,11 @@ export interface CrewRunCardActions {
   /** Each crewmate's face and chat, for a run only its report tells. */
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
+  /**
+   * The card in a conversation: its name (`crewRunCardId`), by which "Show in conversation" finds
+   * it, and the ref that says whether it is in view, so the composer's dock gives way to it.
+   */
+  readonly shown?: { readonly askId: string; readonly ref: Ref<HTMLDivElement> } | undefined;
 }
 
 export function CrewRunCardView({
@@ -650,6 +658,7 @@ export function CrewRunCardView({
   onOpen,
   faces,
   onOpenChat,
+  shown,
 }: CrewRunCardActions & {
   readonly title: string;
   readonly card: CrewRunCard;
@@ -673,7 +682,12 @@ export function CrewRunCardView({
           </span>
         )
       }
-      marks={{ role: "group", "aria-label": title }}
+      cardRef={shown?.ref}
+      marks={{
+        role: "group",
+        "aria-label": title,
+        ...(shown === undefined ? {} : { "data-ask-id": shown.askId, "data-ask-density": "full" }),
+      }}
       onGround={onOpen}
       title={
         <span className="flex min-h-7 min-w-0 items-center gap-2">
@@ -909,6 +923,8 @@ export function useCrewRunCard({
 }): CrewRunCardActions & { readonly card: CrewRunCard | null; readonly dialog: ReactNode } {
   const report = use(TimelineCrewEndsCtx).get(ask) ?? null;
   const { faces, onOpenChat } = useCrewReportFaces(threadRef.environmentId, threadRef);
+  const askId = crewRunCardId(ask);
+  const ref = useReportAskOnScreen(askId);
   const { after, ...card } = start;
   const surface = useCrewRunSurface({
     environmentId: threadRef.environmentId,
@@ -918,7 +934,7 @@ export function useCrewRunCard({
     opensTab: usePanelDraws({ kind: "crew" }),
     derive: (input) => crewRunCard({ ...input, key: ask, proposal, report, draftClosed }),
   });
-  return { ...surface, faces, onOpenChat };
+  return { ...surface, faces, onOpenChat, shown: { askId, ref } };
 }
 
 /**

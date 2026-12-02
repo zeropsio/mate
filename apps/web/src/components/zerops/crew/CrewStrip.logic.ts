@@ -72,8 +72,11 @@ export type CrewStripPress =
       readonly label: string;
     };
 
-/** What waits, in the fewest words: the same thing the run's card's press is about. */
-function waitsWords(waits: CrewRunWait): string {
+/**
+ * What waits, in the fewest words: the same thing the run's card's press is about, as the header's
+ * press and the composer's dock (`crewRunDock`) both say it.
+ */
+export function crewRunWaitWords(waits: CrewRunWait): string {
   switch (waits.kind) {
     case "plan":
       return "Plan to start";
@@ -129,7 +132,7 @@ export function crewStripPress(input: {
       : { look: "waits", words: CREW_MINI_NEEDS_WORD, count: needing, label: CREW_MINI_NEEDS_WORD };
   }
   if (card.waits !== null && !watching) {
-    const words = waitsWords(card.waits);
+    const words = crewRunWaitWords(card.waits);
     return { look: "waits", words, count: card.waits.count, label: words };
   }
   const word = PHASE_WORD[card.phase];

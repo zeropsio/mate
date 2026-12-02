@@ -243,6 +243,7 @@ import { useBoardOffers, useStrandedTakesHere } from "../zerops/useBoardTasks";
 import { useApplicationOfProject } from "./zerops/useGitEnvironmentFormInputs";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
 import { BoardAskWatch } from "./zerops/board/BoardAskWatch";
+import { CrewRunWatch } from "./ask/CrewRunDock";
 import { originAskPlaces, originAskPlacesKey } from "./zerops/origin/originAsk.logic";
 import { MateFaceAsMark } from "./zerops/primitives";
 import { mateAsker } from "./zerops/SidebarMateRow.logic";
@@ -7463,6 +7464,12 @@ function ConversationView(props: ChatViewProps) {
             {/* Its open proposals for the Board, drawn or not. */}
             <BoardAskWatch
               threadRef={!watching && routeKind === "server" ? routeThreadRef : null}
+            />
+            {/* Its Mate's crew run, while it waits on the reader out of view. */}
+            <CrewRunWatch
+              crewChat={inCrewChat}
+              threadRef={routeKind === "server" ? routeThreadRef : null}
+              watching={watching}
             />
             <OpenMateProvider>
               <ConversationTranscript

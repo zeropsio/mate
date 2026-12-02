@@ -225,8 +225,14 @@ export interface CrewRunSay {
  * What of the run waits on this reader first, which the card's one press is about: the lead's
  * plan, finished pieces to review, a builder's question, a failing check, a stuck piece, a broken
  * copy, a pause, a limit reached, a late copy. `count`: everything of the run that waits on them.
+ * `face`: whose face it wears, by handle — the crewmate it is about, else the lead; `null` with
+ * neither. `waited`: how long it has waited ("52 m"), where the crew says since when.
  */
-export type CrewRunWait = CrewRunWaitAbout & { readonly count: number };
+export type CrewRunWait = CrewRunWaitAbout & {
+  readonly count: number;
+  readonly face: string | null;
+  readonly waited: string | null;
+};
 
 type CrewRunWaitAbout =
   | { readonly kind: "plan" | "fails" | "stuck" | "copy" | "paused" | "limit" | "late" }
@@ -627,7 +633,14 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
         phase: "late",
         roster: roster("late", { late: late.handle }),
         say: { tone: runs ? "waiting" : "held", words: late.text },
-        waits: runs ? { kind: "late", count: 1 } : null,
+        waits: runs
+          ? {
+              kind: "late",
+              count: 1,
+              face: late.handle ?? lead?.handle ?? null,
+              waited: since(late.at),
+            }
+          : null,
         press:
           crew.starting.run === undefined
             ? null
@@ -929,10 +942,17 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     const waiting = (
       about: CrewRunWaitAbout,
       thePress: CrewRunPress | null,
+      on: { readonly face?: string | null | undefined; readonly waited?: string | null } = {},
     ): { readonly waits: CrewRunWait; readonly press: CrewRunPress | null } => ({
-      waits: { ...about, count: waitingOnYou },
+      waits: {
+        ...about,
+        count: waitingOnYou,
+        face: on.face ?? lead?.handle ?? null,
+        waited: on.waited ?? null,
+      },
       press: thePress,
     });
+    const reviewWait = { face: firstReview?.task.owner, waited: waitedFor(ready) };
     const first =
       phase === "running"
         ? planRow !== undefined
@@ -943,9 +963,10 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                 "Opens the lead's plan in the Crew tab; Start there lets the crew build it.",
                 { kind: "tab" },
               ),
+              { waited: since(planRow.at) },
             )
           : firstReview !== undefined
-            ? waiting({ kind: "review", pieces: ready.length }, reviewPress)
+            ? waiting({ kind: "review", pieces: ready.length }, reviewPress, reviewWait)
             : question !== undefined
               ? waiting(
                   { kind: "asks", who: nameOf(question.task.owner) },
@@ -954,11 +975,13 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                     "Opens its question in the Crew tab, where you answer it.",
                     { kind: "tab" },
                   ),
+                  { face: question.task.owner, waited: since(question.row?.at) },
                 )
               : failure !== undefined && theFix !== undefined
                 ? waiting(
                     { kind: failure.row?.kind === "check-failed" ? "fails" : "stuck" },
                     press(theFix.label, theFix.does, { kind: "command", command: theFix.command }),
+                    { face: failure.task.owner, waited: since(failure.row?.at) },
                   )
                 : copyAction !== undefined
                   ? waiting(
@@ -967,6 +990,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                         kind: "command",
                         command: copyAction,
                       }),
+                      { face: brokenCopy?.handle },
                     )
                   : null
         : phase === "paused"
@@ -985,7 +1009,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                 }),
               )
             : (phase === "stopped" || phase === "ended") && firstReview !== undefined
-              ? waiting({ kind: "review", pieces: ready.length }, reviewPress)
+              ? waiting({ kind: "review", pieces: ready.length }, reviewPress, reviewWait)
               : null;
     const thePress: CrewRunPress | null =
       first !== null
