@@ -1,10 +1,8 @@
 /**
  * The conversation's header review door and the project's Review and Release examples.
  *
- * Served by the dev server at `/design-review.html` (`?theme=dark`, `?open=Orbit` opens Orbit's
- * popover, `?live=1500` changes Orbit's list on its own). Rows stand on the menu's ground as the menu draws them; the buttons under them change
- * a project's items live, so the count's roll, a tag's arrival and an item leaving an open
- * popover can be watched. Fixtures only, with invented names: nothing here ships.
+ * Mounted by `review.flow.tsx` at `/design-review.html`. The controls below the project rows
+ * change their fixtures live, so a count can roll and a change can leave an open popover.
  *
  */
 import { mateWorkRows } from "@t3tools/client-runtime/zerops";
@@ -19,8 +17,7 @@ import {
   pillStandingStates,
   standingFixture,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import { StrictMode, useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { conversationReadOnly } from "~/components/ChatView.logic";
 import { Row as KitRow } from "~/components/ui/row";
@@ -40,13 +37,13 @@ import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsRead
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { ReviewContext, reviewTargetKey, type OpenReview } from "~/zerops/review";
 import { releaseProgressOf } from "~/zerops/putLive.logic";
-import "../index.css";
 
-const params = new URLSearchParams(location.search);
-const OPEN = params.get("open");
-const ONLY_STATE = params.get("state");
-/** Orbit's changes come and go on their own every `live` ms, so an open popover can be watched. */
-const LIVE = Number(params.get("live") ?? 0);
+const ReviewPanelExample = lazy(async () => ({
+  default: (await import("./reviewHarnessStates")).ReviewPanelExample,
+}));
+const ReviewDialogTry = lazy(async () => ({
+  default: (await import("./reviewHarnessStates")).ReviewDialogTry,
+}));
 
 const productionProgress = (state: string) => {
   const operation =
@@ -306,15 +303,36 @@ const workStates: Readonly<
   },
 };
 
-function Harness() {
-  if (ONLY_STATE === null) return <ProjectReviews />;
-  if (ONLY_STATE === "single-working-draft") return <WorkingDraftDoors />;
-  const progress = productionProgress(ONLY_STATE);
+export function ReviewHarness({
+  state,
+  open,
+  live,
+}: {
+  readonly state?: string;
+  readonly open?: string;
+  readonly live?: number;
+}) {
+  if (state === undefined) return <ProjectReviews live={live} open={open} />;
+  if (state === "P-panel" || state === "P-comments" || state === "open-long-conversation")
+    return (
+      <Suspense>
+        {state === "P-panel" ? (
+          <ReviewPanelExample />
+        ) : (
+          <ReviewDialogTry
+            openAtStart
+            state={state === "P-comments" ? state : "long-conversation"}
+          />
+        )}
+      </Suspense>
+    );
+  if (state === "single-working-draft") return <WorkingDraftDoors />;
+  const progress = productionProgress(state);
   if (progress !== undefined)
     return (
       <div
         className="flex min-h-screen flex-col items-start gap-12 bg-background p-10"
-        data-kit-state={`review/${ONLY_STATE}`}
+        data-kit-state={`review/${state}`}
       >
         <div className="flex h-9 items-center">
           <MateFace size={24} state="idle" tint="olive" />
@@ -323,8 +341,8 @@ function Harness() {
         </div>
       </div>
     );
-  const fixture = workStates[ONLY_STATE];
-  const scenario = fixture ?? pillStandingStates[ONLY_STATE];
+  const fixture = workStates[state];
+  const scenario = fixture ?? pillStandingStates[state];
   if (scenario === undefined) return <ProjectReviews />;
   const { mateName, ownerName, rows, strip } = standingFixture(scenario);
   const readAlong = conversationReadOnly({
@@ -338,13 +356,13 @@ function Harness() {
     <TooltipProvider>
       <div
         className="flex min-h-screen flex-col items-start gap-44 bg-background p-10 text-foreground"
-        data-kit-state={`review/${ONLY_STATE}`}
+        data-kit-state={`review/${state}`}
       >
         <div className="flex h-9 items-center">
           <MateFace size={24} state="idle" tint="olive" />
           <span className="ms-2 font-medium">{mateName}</span>
           <HeaderReviewDoor
-            defaultOpen={fixture !== undefined && ONLY_STATE !== "P-inventory-only"}
+            defaultOpen={fixture !== undefined && state !== "P-inventory-only"}
             groupId="app"
             review={mateHeaderReview(
               rows,
@@ -359,7 +377,7 @@ function Harness() {
             )}
           />
         </div>
-        {ONLY_STATE === "P-colleague" && strip !== undefined && readAlong !== null ? (
+        {state === "P-colleague" && strip !== undefined && readAlong !== null ? (
           <div className="w-full max-w-3xl rounded-card border border-rule">
             <ZeropsReadOnlyConversationFooter
               change={<ZeropsNextStepStrip onOpen={() => {}} strip={strip} tint="olive" />}
@@ -418,7 +436,13 @@ function WorkingDraftDoors() {
   );
 }
 
-function ProjectReviews() {
+function ProjectReviews({
+  open,
+  live,
+}: {
+  readonly open?: string | undefined;
+  readonly live?: number | undefined;
+}) {
   const [orbit, setOrbit] = useState(3);
   const [crew, setCrew] = useState(true);
   const [release, setRelease] = useState(true);
@@ -459,21 +483,23 @@ function ProjectReviews() {
     ...LIMITED_PROJECTS,
   ];
   useEffect(() => {
-    if (LIVE <= 0) return;
+    const delay = live ?? Number(new URLSearchParams(location.search).get("live") ?? 0);
+    if (delay <= 0) return;
     let step = 0;
     const timer = setInterval(() => {
       step += 1;
       setOrbit([3, 2, 3, 4][step % 4]!);
-    }, LIVE);
+    }, delay);
     return () => clearInterval(timer);
-  }, []);
+  }, [live]);
   useEffect(() => {
-    if (OPEN === null) return;
+    const name = open ?? new URLSearchParams(location.search).get("open");
+    if (name === null) return;
     const tag = document.querySelector<HTMLButtonElement>(
-      `[data-zerops-surface="sidebar-project-review"][aria-label$="in ${OPEN}"]`,
+      `[data-zerops-surface="sidebar-project-review"][aria-label$="in ${name}"]`,
     );
     tag?.click();
-  }, []);
+  }, [open]);
   return (
     <ReviewContext value={openReview}>
       <div className="flex min-h-screen gap-8 bg-background p-8 text-foreground">
@@ -527,20 +553,5 @@ function ProjectReviews() {
         </div>
       </div>
     </ReviewContext>
-  );
-}
-
-const host = document.getElementById("design");
-if (
-  ONLY_STATE === "open-long-conversation" ||
-  ONLY_STATE === "P-panel" ||
-  ONLY_STATE === "P-comments"
-) {
-  void import("./changeHarness");
-} else if (host) {
-  createRoot(host).render(
-    <StrictMode>
-      <Harness />
-    </StrictMode>,
   );
 }

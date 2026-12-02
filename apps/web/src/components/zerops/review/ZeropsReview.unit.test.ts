@@ -37,7 +37,7 @@ import {
 } from "./ZeropsReview.logic.ts";
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | const standalone = frame !== "panel"; → const standalone = frame !== "page";
-it("RV+1: The panel leaves its status and presses to Work while the dialog and page keep theirs.", () => {
+it("RV38: The panel leaves its status and presses to Work while the dialog and page keep theirs.", () => {
   expect(reviewFrameParts("panel")).toEqual({
     kicker: false,
     statusLine: false,
@@ -86,7 +86,7 @@ const commentReader = {
 };
 
 // witness: apps/web/src/components/zerops/review/ReviewConversation.tsx | if (rows.length === 0) return null; → if (rows.length === 1) return null;
-it("RV+2: A review with no comments has no comments section in any frame.", () => {
+it("RV39: A review with no comments has no comments section in any frame.", () => {
   for (const frame of ["dialog", "page", "panel"] as const) {
     const markup = renderToStaticMarkup(
       createElement(ReviewComments, {
@@ -101,7 +101,7 @@ it("RV+2: A review with no comments has no comments section in any frame.", () =
 });
 
 // witness: apps/web/src/components/zerops/review/ReviewConversation.tsx | const fold = useReviewFold(initiallyOpen); → const fold = useReviewFold(true);
-it("RV+3: Comments starts folded and holds HQ messages from people, Mates and GitHub.", () => {
+it("RV40: Comments starts folded and holds HQ messages from people, Mates and GitHub.", () => {
   const { toldComment, mateReply } = discussionLiterals;
   const github = {
     id: "github-check",

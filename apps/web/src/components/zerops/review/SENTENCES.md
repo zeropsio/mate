@@ -1,4 +1,4 @@
-next: RV38
+next: RV41
 
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
@@ -27,6 +27,6 @@ next: RV38
 - RV35 — A first-version review offers to open the running Preview that holds its work.
 - RV36 — Merge describes HQ T9 and T10 including the rollout only when a Stage follows main
 - RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it
-- RV+1 — The panel leaves its status and presses to Work while the dialog and page keep theirs.
-- RV+2 — A review with no comments has no comments section in any frame.
-- RV+3 — Comments starts folded and holds HQ messages from people, Mates and GitHub.
+- RV38 — The panel leaves its status and presses to Work while the dialog and page keep theirs.
+- RV39 — A review with no comments has no comments section in any frame.
+- RV40 — Comments starts folded and holds HQ messages from people, Mates and GitHub.

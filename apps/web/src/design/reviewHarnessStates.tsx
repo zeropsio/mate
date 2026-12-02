@@ -1286,10 +1286,7 @@ function Change({
 export function ReviewPanelExample() {
   return (
     <div className="flex min-h-dvh justify-end bg-background">
-      <aside
-        className="w-full max-w-[435px] border-s border-rule bg-card p-4 text-foreground"
-        data-kit-state="P-panel"
-      >
+      <aside className="w-full max-w-[435px] border-s border-rule bg-card p-4 text-foreground">
         <Change
           conversation={comments({ kind: "read", comments: [] })}
           frame="panel"
