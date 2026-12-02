@@ -80,10 +80,8 @@ function namesAFile(pathname: string): boolean {
  * What the worker does with a request: answer the app's page, answer a bundle file, or leave it to
  * the network untouched (`pass`: the worker never calls `respondWith`).
  *
- * Only an origin-root scope is served: the same bundle under a Mate's `/mate/` never registers a
- * worker, and one that somehow did answers nothing. Other origins (Zerops API, HQ, Mates, storage,
- * avatars) always pass. A dotted last segment passes even when it is an app address: the network
- * is the safe direction.
+ * The worker answers only for its own origin with a root scope. A navigation with a dotted last
+ * path segment passes.
  */
 export function routeRequest(request: AppShellRequest): AppShellRoute {
   if (request.method !== "GET" || request.ranged) return "pass";

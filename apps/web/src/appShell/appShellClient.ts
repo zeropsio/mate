@@ -2,12 +2,9 @@
  * The page's side of the app-shell worker (`sw.ts`): whether this load registers it, and which
  * build the origin serves now, as its newest worker names it.
  *
- * **Only the hosted build at an origin root.** The build says so (`VITE_APP_SHELL_WORKER`, set by
- * zerops.yml's `prod` and `staging` only), and the page checks what it runs as: a production
- * bundle (never Vite's dev server), the hosted-static app (`isHostedStaticApp`), served at `/` (a
- * Mate's container serves the same source under `/mate/`, built without the variable), outside
- * Electron (the desktop shell loads the hosted origin but owns its own cache), in a secure context
- * where `navigator.serviceWorker` exists.
+ * The worker registers in production builds of the hosted app (`isHostedStaticApp`) at `/`, outside
+ * Electron, when `navigator.serviceWorker` is available. `zerops.yml` enables it in `prod` and
+ * `staging` with `VITE_APP_SHELL_WORKER=app-shell`.
  */
 
 import { BUILD_MESSAGE, outcomeOf } from "./appShell.logic";

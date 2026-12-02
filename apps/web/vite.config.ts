@@ -40,12 +40,7 @@ Object.assign(process.env, repoEnv);
 // since the page still loads.
 const isSingleOriginDev = process.env.T3CODE_SINGLE_ORIGIN_DEV === "1";
 
-// The bundle may be hosted under a path prefix rather than at an origin root:
-// Zerops serves the container's server at <origin>/mate/, beside code-server on
-// the same 8080 origin. Every asset reference is root-absolute, so without this
-// the shell loads under the prefix and every asset 404s (or worse, is answered
-// by whatever owns the origin root). Vite exposes the value as
-// `import.meta.env.BASE_URL`, which `src/basePath.ts` reads back at runtime.
+// Vite uses this prefix for asset URLs and exposes it as `import.meta.env.BASE_URL`.
 const base = `${normalizeBasePath(process.env.VITE_BASE_PATH)}/`;
 
 const port = Number(process.env.PORT ?? 5733);
@@ -378,8 +373,8 @@ function bundleCompositionPlugin(): Plugin {
  * (`src/appShell/retire.ts`), as `/sw.js`: a stable, unhashed path the browser checks for updates,
  * which nginx serves as the real file under zerops.yml's `no-cache` rule. Its own build makes it one
  * classic script: an entry of the app's build would share chunks with the page and need a module
- * worker. Emitted only for a bundle served at an origin root that asks for it
- * (`VITE_APP_SHELL_WORKER`); a Mate's `/mate/` bundle and every other build ship none.
+ * worker. Emitted for origin-root app builds with `VITE_APP_SHELL_WORKER` set to `app-shell` or
+ * `retire`.
  */
 function appShellWorkerPlugin(mode: string): Plugin {
   const entry = mode === "retire" ? "retire.ts" : "sw.ts";
@@ -697,7 +692,6 @@ export default defineConfig(({ command }) => {
       ["app-shell", "retire"].includes(configuredAppShellWorker)
         ? [appShellWorkerPlugin(configuredAppShellWorker), appShellFilesPlugin()]
         : []),
-      // An origin root's page alone: a Mate's `/mate/` bundle opens its stream as it always did.
       ...(base === "/" ? [bootEntryPlugin()] : []),
       tanstackRouter({ autoCodeSplitting: true }),
       ...(bundledDev ? [bundledDevRefreshGlobalsPlugin()] : []),

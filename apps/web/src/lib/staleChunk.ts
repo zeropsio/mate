@@ -1,11 +1,8 @@
 /**
- * A page loaded before a deploy still asks for the old build's lazy chunks, which the new build
- * removed: the static host answers a missing asset with the app's page (HTML), so the import
- * fails. Each deploy replaces the whole bundle (the hosted client's static service, a Mate's
- * /mate/); the hosted client's worker keeps every file a kept page boots and warms from, and the
- * chunks this browser fetched since (`appShell/`), never others. The app reloads once to the new
- * build instead: the worker answers a load with the origin's page whenever the origin answers. A
- * tab that reloaded for this a moment ago and fails again shows the error screen: never a loop.
+ * A deploy can remove a lazy chunk an open page still needs. The hosted client's worker caches
+ * the files a kept page needs to boot and warm up, plus chunks fetched on demand (`appShell/`).
+ * A missing chunk triggers one reload. The worker serves the origin's page when available.
+ * A second chunk failure soon after the reload reaches the error screen.
  */
 
 /** A second stale chunk within this long of the last reload is a real failure, not a deploy. */
