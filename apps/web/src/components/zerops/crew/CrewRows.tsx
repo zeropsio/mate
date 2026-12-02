@@ -347,9 +347,10 @@ function CrewRow(
   const open = model.threadId;
   return (
     <div
-      // A crewmate's row: a 28 px face column, words 12 px on, the menu's corners.
+      // A crewmate's row: a 28 px face column, words 12 px on, the menu's corners; its face's mark
+      // is cut out of the row's ground, lit or not.
       className={cn(
-        "group/crewrow relative mx-2 grid grid-cols-[28px_minmax(0,1fr)] items-start gap-x-3 rounded-card px-2 pt-2.5 transition-colors duration-150 ease-out-strong hover:bg-sidebar-row-hover has-data-popup-open:bg-sidebar-row-hover",
+        "group/crewrow relative mx-2 grid grid-cols-[28px_minmax(0,1fr)] items-start gap-x-3 rounded-card px-2 pt-2.5 transition-colors duration-150 ease-out-strong hover:bg-sidebar-row-hover hover:[--row-ground:var(--color-sidebar-row-hover)] has-data-popup-open:bg-sidebar-row-hover has-data-popup-open:[--row-ground:var(--color-sidebar-row-hover)]",
         model.needsYou || model.plan ? "pb-3" : "pb-2.5",
       )}
       data-crew-row={model.handle}
