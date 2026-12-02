@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { COMPOSER_PLACEHOLDER, MERGE_SENTENCE, PLACE, PRESS } from "./copy";
+import { COMPOSER_PLACEHOLDER, OPENING_LABEL, PLACE, PRESS } from "./copy";
 import { filmEmphasis, filmTrack } from "./timeline";
 
 /** The illustrations and their highlights share the same clock as the words. */
@@ -97,7 +97,6 @@ function LandingPress({
           rx="6"
           fill={quiet ? "var(--card)" : "var(--lf-ink)"}
           stroke={quiet ? "var(--lf-edge)" : undefined}
-          style={quiet ? undefined : { filter: "var(--lf-button-shadow)" }}
         />
         <text
           x={x + width / 2}
@@ -447,7 +446,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
           <g style={filmTrack("run-enters")}>
             <rect x="14" y="69" width="372" height="104" rx="8" fill="var(--lf-run)" />
             <g style={filmTrack("production-progress", "0 50%")}>
-              <rect x="20" y="69" width="360" height="3" rx="1.5" fill="var(--lf-production)" />
+              <rect x="20" y="72.5" width="360" height="2" rx="1" fill="var(--lf-production)" />
             </g>
             <g transform="translate(24,75) scale(0.429)">
               <path
@@ -702,13 +701,13 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             <g style={filmTrack("card-note-working")}>
               <rect x="24" y="145.5" width="1.6" height="12" rx="0.8" fill="var(--lf-blue)" />
               <text x="31" y="154" fontSize="9.5" fill="var(--lf-muted)">
-                Your Mate is building it. It appears here when there is something to look at.
+                Your Mate is building the Draft. You can open it when it’s ready.
               </text>
             </g>
             <g style={filmTrack("card-note-draft")}>
               <rect x="24" y="145.5" width="1.6" height="23" rx="0.8" fill="var(--lf-blue)" />
               <text x="31" y="154" fontSize="9.5" fill="var(--lf-muted)">
-                It runs in your Mate’s Draft. Review shows what your Mate built, opens it,
+                Open to try the Draft. Review shows what your Mate changed
               </text>
               <text x="31" y="165" fontSize="9.5" fill="var(--lf-muted)">
                 and lets you accept it.
@@ -717,19 +716,19 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             <g style={filmTrack("card-note-merged")}>
               <rect x="24" y="145.5" width="1.6" height="12" rx="0.8" fill="var(--lf-blue)" />
               <text x="31" y="154" fontSize="9.5" fill="var(--lf-muted)">
-                The next release, v0.1.0, puts #1 live.
+                Release v0.1.0 to put this change live.
               </text>
             </g>
             <g style={filmTrack("card-note-releasing")}>
               <rect x="24" y="145.5" width="1.6" height="12" rx="0.8" fill="var(--lf-blue)" />
               <text x="31" y="154" fontSize="9.5" fill="var(--lf-muted)">
-                Production is taking v0.1.0. Nothing for you to do.
+                v0.1.0 is deploying to Production.
               </text>
             </g>
             <g style={filmTrack("card-note-live")}>
               <rect x="24" y="145.5" width="1.6" height="12" rx="0.8" fill="var(--lf-blue)" />
               <text x="31" y="154" fontSize="9.5" fill="var(--lf-muted)">
-                Your app runs it for everyone. Ask your Mate below for the next change.
+                You can ask your Mate for the next change.
               </text>
             </g>
             <g style={filmTrack("card-review")}>
@@ -873,10 +872,9 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
               rx="10"
               fill="var(--card)"
               stroke="var(--lf-edge)"
-              style={{ filter: "var(--lf-window-shadow)" }}
             />
             <g style={filmTrack("preview-progress", "0 50%")}>
-              <rect x="174" y="6.6" width="212" height="3" rx="1.5" fill="var(--lf-preview)" />
+              <rect x="174" y="11" width="212" height="2" rx="1" fill="var(--lf-preview)" />
             </g>
             <g transform="translate(178,15) scale(0.429)">
               <path
@@ -976,20 +974,12 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             <g style={filmTrack("sheet-accept")}>
               <rect x="178" y="179.5" width="1.6" height="23" rx="0.8" fill="var(--lf-blue)" />
               <text x="185" y="188" fontSize="9.5" fill="var(--lf-muted)">
-                Builds it on your Mate’s Preview.
+                Builds the change for Preview.
               </text>
               <text x="185" y="199" fontSize="9.5" fill="var(--lf-muted)">
-                When it passes, it is ready to merge.
+                When the build passes, you can try it.
               </text>
-              <rect
-                x="334"
-                y="211"
-                width="48"
-                height="19"
-                rx="6"
-                fill="var(--lf-ink)"
-                style={{ filter: "var(--lf-button-shadow)" }}
-              />
+              <rect x="334" y="211" width="48" height="19" rx="6" fill="var(--lf-ink)" />
               <text
                 x="358"
                 y="224.2"
@@ -1004,13 +994,13 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             <g style={filmTrack("sheet-stop")}>
               <rect x="178" y="179.5" width="1.6" height="34" rx="0.8" fill="var(--lf-blue)" />
               <text x="185" y="188" fontSize="9.5" fill="var(--lf-muted)">
-                Mate is building it on your Mate’s Preview.
+                Your Mate is building the change
               </text>
               <text x="185" y="199" fontSize="9.5" fill="var(--lf-muted)">
-                Nothing for you to do; Merge comes
+                for Preview. You can try it when
               </text>
               <text x="185" y="210" fontSize="9.5" fill="var(--lf-muted)">
-                when it passes.
+                the build passes.
               </text>
               <rect
                 x="334"
@@ -1035,7 +1025,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             <g style={filmTrack("sheet-merge")}>
               <rect x="178" y="179.5" width="1.6" height="12" rx="0.8" fill="var(--lf-blue)" />
               <text x="185" y="188" fontSize="9.5" fill="var(--lf-muted)">
-                {MERGE_SENTENCE}
+                Adds this change to your app’s code.
               </text>
               <LandingPress
                 track="merge"
@@ -1049,7 +1039,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             <g style={filmTrack("sheet-merge-receipt")}>
               <rect x="178" y="179.5" width="1.6" height="12" rx="0.8" fill="var(--lf-blue)" />
               <text x="185" y="188" fontSize="9.5" fill="var(--lf-muted)">
-                The next release, v0.1.0, puts #1 live.
+                Release v0.1.0 to put this change live.
               </text>
             </g>
           </g>
@@ -1063,15 +1053,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
           fill="var(--lf-scrim)"
         />
         <g style={filmTrack("release-review")}>
-          <rect
-            x="72"
-            y="44"
-            width="256"
-            height="152"
-            rx="10"
-            fill="var(--card)"
-            style={{ filter: "var(--lf-window-shadow)" }}
-          />
+          <rect x="72" y="44" width="256" height="152" rx="10" fill="var(--card)" />
           <text x="88" y="68" fontSize="12.5" fill="var(--lf-ink)" fontWeight="600">
             {PRESS.releaseVersion}
           </text>
@@ -1105,12 +1087,9 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
           >
             WHERE
           </text>
-          <rect x="88" y="127.5" width="1.6" height="23" rx="0.8" fill="var(--lf-blue)" />
+          <rect x="88" y="127.5" width="1.6" height="12" rx="0.8" fill="var(--lf-blue)" />
           <text x="95" y="136" fontSize="9.5" fill="var(--lf-muted)">
-            Tags main as v0.1.0.
-          </text>
-          <text x="95" y="147" fontSize="9.5" fill="var(--lf-muted)">
-            Production redeploys app from it.
+            v0.1.0 goes to your Production project.
           </text>
           <text
             x="226"
@@ -1122,15 +1101,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
           >
             Cancel
           </text>
-          <rect
-            x="236"
-            y="166"
-            width="78"
-            height="20"
-            rx="6"
-            fill="var(--lf-ink)"
-            style={{ filter: "var(--lf-button-shadow)" }}
-          />
+          <rect x="236" y="166" width="78" height="20" rx="6" fill="var(--lf-ink)" />
           <text
             x="275"
             y="179.7"
@@ -1338,7 +1309,6 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
           </g>
         </g>
       </g>
-      <rect x="0" y="0" width="400" height="240" rx="10" fill="none" stroke="var(--lf-edge)" />
       <circle
         style={filmTrack("pointer-press-1", "center")}
         cx="370"
@@ -1511,6 +1481,16 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
 function Opening() {
   return (
     <g style={filmTrack("opening")}>
+      <text
+        x="200"
+        y="57"
+        fontSize="13"
+        fill="var(--lf-muted)"
+        fontWeight="500"
+        textAnchor="middle"
+      >
+        {OPENING_LABEL}
+      </text>
       <g style={filmTrack("opening-composer", "center")}>
         <rect
           x="20"
@@ -1520,7 +1500,6 @@ function Opening() {
           rx="11"
           fill="var(--card)"
           stroke="var(--lf-edge)"
-          style={{ filter: "var(--lf-small-shadow)" }}
         />
         <rect x="33" y="110" width="66" height="4" rx="2" fill="var(--lf-quiet)" />
         <circle cx="121" cy="128" r="8" fill="var(--lf-ink)" />
@@ -1569,7 +1548,6 @@ function Opening() {
           rx="9"
           fill="var(--card)"
           stroke="var(--lf-edge)"
-          style={{ filter: "var(--lf-small-shadow)" }}
         />
         <path d="M262.6 95.5H379.4" stroke="var(--lf-rule)" fill="none" />
         <circle cx="271" cy="88" r="1.9" fill="var(--lf-dim-mark)" />
@@ -1733,7 +1711,7 @@ function PathMap() {
       </g>
       <g style={filmTrack("map-caption-3")}>
         <text x="250" y="145" fontSize="10" fill="var(--lf-muted)" textAnchor="middle">
-          all together
+          runs merged code
         </text>
       </g>
       <g style={filmTrack("map-place-4")}>
@@ -1793,15 +1771,7 @@ function PathMap() {
         <path d="M100 110V158" stroke="var(--lf-edge)" strokeDasharray="2 3" fill="none" />
       </g>
       <g style={filmTrack("map-press-1", "center")}>
-        <rect
-          x="69"
-          y="160"
-          width="62"
-          height="24"
-          rx="6"
-          fill="var(--lf-ink)"
-          style={{ filter: "var(--lf-button-shadow)" }}
-        />
+        <rect x="69" y="160" width="62" height="24" rx="6" fill="var(--lf-ink)" />
         <text
           x="100"
           y="175.7"
@@ -1825,15 +1795,7 @@ function PathMap() {
         <path d="M200 110V158" stroke="var(--lf-edge)" strokeDasharray="2 3" fill="none" />
       </g>
       <g style={filmTrack("map-press-2", "center")}>
-        <rect
-          x="169"
-          y="160"
-          width="62"
-          height="24"
-          rx="6"
-          fill="var(--lf-ink)"
-          style={{ filter: "var(--lf-button-shadow)" }}
-        />
+        <rect x="169" y="160" width="62" height="24" rx="6" fill="var(--lf-ink)" />
         <text
           x="200"
           y="175.7"
@@ -1857,15 +1819,7 @@ function PathMap() {
         <path d="M300 110V158" stroke="var(--lf-edge)" strokeDasharray="2 3" fill="none" />
       </g>
       <g style={filmTrack("map-press-3", "center")}>
-        <rect
-          x="269"
-          y="160"
-          width="62"
-          height="24"
-          rx="6"
-          fill="var(--lf-ink)"
-          style={{ filter: "var(--lf-button-shadow)" }}
-        />
+        <rect x="269" y="160" width="62" height="24" rx="6" fill="var(--lf-ink)" />
         <text
           x="300"
           y="175.7"
@@ -1879,15 +1833,7 @@ function PathMap() {
       </g>
       <g style={filmTrack("map-change-travels")}>
         <g style={filmTrack("map-change-arrives", "center")}>
-          <rect
-            x="32"
-            y="88"
-            width="36"
-            height="26"
-            rx="6"
-            fill="var(--card)"
-            style={{ filter: "var(--lf-small-shadow)" }}
-          />
+          <rect x="32" y="88" width="36" height="26" rx="6" fill="var(--card)" />
           <text x="39" y="99.5" fontSize="9" fill="var(--lf-muted)" fontWeight="600">
             #1
           </text>

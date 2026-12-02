@@ -6,6 +6,7 @@ export default defineFlow(states, {
   view: LadderFilmFixture,
   frame: "page",
   states: {
+    play: { frame: "play" },
     "scene-1": { frame: "scene-1" },
     "scene-2": { frame: "scene-2" },
     "scene-3": { frame: "scene-3" },

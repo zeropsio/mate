@@ -83,7 +83,7 @@ function Progress({
   readonly className?: string;
   /** The operation's name for assistive technology: "Setting up HQ". */
   readonly label: string;
-  /** Draws the meter as the top edge of the surface accompanying the progress row. */
+  /** Places the meter with the surface accompanying the progress row. */
   readonly renderSurface?: ((meter: ReactElement) => ReactNode) | undefined;
 }) {
   const state: ProgressState = view.state;
