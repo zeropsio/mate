@@ -11,6 +11,12 @@ import type { StepKind, WorkStep } from "~/zerops/runSteps/steps";
 const TIMED: ReadonlySet<StepKind> = new Set(["command", "web", "tool"]);
 
 /**
+ * A finished step says its time from this long: a column of "1s" and "2s" said nothing, and with
+ * only the slow ones timed, a slow one stands out.
+ */
+const SLOW_STEP_MS = 5000;
+
+/**
  * What a line of the chat still running says in its time's place: that it
  * runs, never a second clock — what runs ticks once, in its bar or on the
  * now line (K3).
@@ -42,7 +48,7 @@ export function stepTime(step: WorkStep): ReactNode {
   if (step.background?.state === "stopped") return STOPPED;
   if (!TIMED.has(step.kind) || step.endedAt === null) return null;
   const ms = Date.parse(step.endedAt) - Date.parse(step.startedAt);
-  return Number.isFinite(ms) && ms >= 1000 ? formatWorkDuration(ms) : null;
+  return Number.isFinite(ms) && ms >= SLOW_STEP_MS ? formatWorkDuration(ms) : null;
 }
 
 /**

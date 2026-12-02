@@ -164,9 +164,10 @@ const STEP_GLYPH: Record<StepKind, LucideIcon> = {
  * into the chat unasked (the owner, 2026-09-28: "I see 100s of LoC printed
  * directly"). In the working row, six lines of it, following the code as it
  * streams in. In the log its first line under what the command was for,
- * muted — its title already says what it does, and three commands of four
- * lines each filled the card (the board, 2026-11-10); opened, all of it in a
- * well, nothing scrolling in it. Its grammar tints its ink without raising
+ * muted and untinted — its title already says what it does, and three
+ * commands of four lines each filled the card (the board, 2026-11-10), their
+ * grammar's hues outshining the words over them; opened, all of it in a
+ * well, nothing scrolling in it, its grammar tinting its ink without raising
  * it (`CommandScript`). `onCut` says whether lines run past the one shown,
  * `watch` measures whether that line itself is cut.
  */
@@ -204,7 +205,9 @@ function CommandCode({
           whole && "select-text",
         )}
       >
-        <CommandScript script={script} />
+        {/* In the log its one line is plain: the step's words lead, its code stands quiet
+            under them; opened whole, or running in the working row, its grammar tints it. */}
+        {inSlot || whole ? <CommandScript script={script} /> : script}
       </code>
     </CappedBox>
   );

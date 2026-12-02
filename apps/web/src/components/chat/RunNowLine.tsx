@@ -503,7 +503,10 @@ export function NowLine({
                 timestampFormat: ctx.timestampFormat,
               }).meta
             )}
-            {head.steps > 0 ? ` · ${head.steps} ${head.steps === 1 ? "step" : "steps"}` : null}
+            {/* Its count says how much its folded work holds; open, the work says it. */}
+            {head.steps > 0 && head.toggle?.open === false
+              ? ` · ${head.steps} ${head.steps === 1 ? "step" : "steps"}`
+              : null}
           </span>
         ) : null}
         {/* Over, its chevron stands after its time: the name line's one press opens its work,

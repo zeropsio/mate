@@ -86,8 +86,10 @@ export function DisclosureButton({
 }
 
 /**
- * The chevron a call that opens wears after its time: at rest, turned over while open. In the
- * live slot nothing opens, so nothing wears it (Erza, 2026-10-19: a thought's chevron there
+ * The chevron a call that opens wears after its time: shown while the pointer is on its row, the
+ * row has focus or stands open, and always on a touch screen, turned over while open; its room is
+ * kept, so nothing moves when it shows. A chevron on every row at rest read as a column of noise.
+ * In the live slot nothing opens, so nothing wears it (Erza, 2026-10-19: a thought's chevron there
  * opened nothing).
  */
 export function OpensMark() {
@@ -95,7 +97,7 @@ export function OpensMark() {
   return (
     <ChevronDownIcon
       aria-hidden="true"
-      className="size-3.5 shrink-0 text-muted-foreground/55 transition-[color,rotate] duration-150 group-hover/disclose:text-foreground group-aria-expanded/disclose:rotate-180"
+      className="size-3.5 shrink-0 text-muted-foreground/55 opacity-0 transition-[color,opacity,rotate] duration-150 ease-out-strong group-hover/disclose:text-foreground group-hover/disclose:opacity-100 group-focus-visible/disclose:opacity-100 group-aria-expanded/disclose:rotate-180 group-aria-expanded/disclose:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
     />
   );
 }
