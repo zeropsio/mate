@@ -67,8 +67,10 @@ import {
   CREW_CARD_WORDS,
   type CrewCardRow,
   crewCardDefaults,
+  crewCardLine,
   crewCardRow,
   crewCardStart,
+  crewCardStarts,
   crewCardState,
   crewPressFailedWords,
 } from "./crewCard.logic";
@@ -360,7 +362,7 @@ export function CrewAskCardView({
     pressing,
     readying,
   });
-  const live = state.kind === "waiting" || (state.kind === "working" && state.pressed !== null);
+  const live = crewCardStarts(state);
   const hasLead = ask.crew.some((crewmate) => crewmate.kind === "lead");
   // Start waits for the Mate's own crew and its places, a Draft still open, and a place for each
   // builder among several (`crewCardStart`), which Edit chooses.
@@ -413,7 +415,7 @@ export function CrewAskCardView({
       }
       kind="crew"
       label="New crew"
-      line={live || started !== null ? draft?.words : undefined}
+      line={crewCardLine(state, draft)}
       note={
         live
           ? choose

@@ -30,7 +30,12 @@ import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "../zerops/cre
 import { crewRunDraft, crewStartCommand } from "../zerops/crew/CrewRunDialog.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
 import type { AskState } from "./ask.logic";
-import { type CrewAsk, type CrewAskStanding, crewAskState } from "./crewAsk.logic";
+import {
+  type CrewAsk,
+  type CrewAskStanding,
+  type CrewDraftLine,
+  crewAskState,
+} from "./crewAsk.logic";
 
 /** What the card's Start saves as the crew home, and the press that starts it. */
 export type CrewCardStart =
@@ -201,6 +206,18 @@ export function crewCardState(input: {
   if (input.readying) return { kind: "working", words: CREW_CARD_WORDS.readying, pressed: null };
   return asked;
 }
+
+/** The card's own Start can still be pressed: it waits, or its press is on its way. */
+export const crewCardStarts = (state: AskState): boolean =>
+  state.kind === "waiting" || (state.kind === "working" && state.pressed !== null);
+
+/**
+ * The line under the card's title: where its own Start would build (`crewDraftLine`), said only
+ * while that Start can still be pressed. A card whose crew is set up has no Start, and its crew's
+ * runs say where they build themselves, so it has no line.
+ */
+export const crewCardLine = (state: AskState, draft: CrewDraftLine | null): string | undefined =>
+  crewCardStarts(state) ? draft?.words : undefined;
 
 /**
  * Why a crew press did not take, in words beside it: the crew's refusal, or — with no answer at
