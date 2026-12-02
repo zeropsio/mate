@@ -27,7 +27,7 @@ import {
 import type { CrewRun, CrewSnapshot, CrewTask } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
 
-import { crewRunStanding } from "./CrewHead.logic";
+import { crewPlanProgress, crewRunStanding } from "./CrewHead.logic";
 import {
   crewNeedsByHandle,
   crewRowModel,
@@ -224,14 +224,14 @@ export function crewStripStanding(input: {
 
   const run = runOnItsOwn(snapshot.run);
   const waitsOnYou = attention.length > 0;
+  const progress = crewPlanProgress(snapshot.board.tasks);
   return {
     needs,
     plan:
-      tasks.length === 0
+      progress === null
         ? null
         : {
-            done: tasks.length - open.length,
-            total: tasks.length,
+            ...progress,
             building: open
               .filter((task) => BUILDING.has(task.state) && !waits(task))
               .map((task) => piece(task, standingOf(task))),

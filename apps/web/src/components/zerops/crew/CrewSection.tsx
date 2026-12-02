@@ -200,6 +200,9 @@ export function CrewSection(props: CrewSectionProps) {
     run,
     workingCount: view.workingCount,
     tasks: snapshot.board.tasks,
+    readying: snapshot.crewmates.some(
+      (mate) => mate.lane?.state === "creating" || mate.lane?.state === "setting-up",
+    ),
     waitsOnYou: snapshot.attention.length > 0,
     nowMs,
     plan,
@@ -224,6 +227,8 @@ export function CrewSection(props: CrewSectionProps) {
         error={props.errorAt(CREW_ORIGIN.run) ?? engineError}
         letItWork={run === null || run.state === "finished" || run.state === "stopped"}
         mode={{ ...mode, press }}
+        // A crew the viewer may not run asks nothing of them: no amber dot.
+        waits={changes && snapshot.attention.length > 0}
         onGoal={changes ? () => props.onHeadMenu("goal") : null}
         onMenu={changes ? props.onHeadMenu : null}
         onModePress={props.onModePress}

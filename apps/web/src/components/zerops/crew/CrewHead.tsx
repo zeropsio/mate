@@ -6,8 +6,11 @@
  * tab, and the line says how the crew works right now.
  *
  * The mode line's height is its own: its words change in place, fading in,
- * and nothing under it moves. Over it, while a run is on, where its work goes
- * and the Board task it is for, which opens the Board at that task.
+ * and nothing under it moves. It leads with the amber dot while anything of
+ * the crew waits on the viewer, as the conversation's line does; under it,
+ * while a run works on its own, where it stands against its limits. Over it,
+ * while a run is on, where its work goes and the Board task it is for, which
+ * opens the Board at that task.
  *
  * For a viewer who may not change the crew, the goal's title only reads — its
  * first lines on hover still — and neither the ··· nor the mode line's press
@@ -25,6 +28,7 @@ import { cn } from "~/lib/utils";
 
 import type { CrewDraftLine } from "../../ask/crewAsk.logic";
 import type { CrewRunTask } from "~/zerops/crew/useCrewRunTask";
+import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
 import { Button, InlineButton } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
@@ -39,6 +43,7 @@ export function CrewHead({
   draft,
   task,
   mode,
+  waits,
   letItWork,
   error,
   onGoal,
@@ -51,6 +56,8 @@ export function CrewHead({
   /** The Board task the run that is on is for; `null` for none, or with no run on. */
   readonly task: CrewRunTask | null;
   readonly mode: CrewModeLine;
+  /** Something of the crew waits on the viewer: the mode line's amber dot. */
+  readonly waits: boolean;
   /** *Let it work on its own…* and *Remove the crew* are on offer while no run is on. */
   readonly letItWork: boolean;
   /** The mode line's refusal, or the engine's own last failure. */
@@ -165,14 +172,21 @@ export function CrewHead({
         </Text>
       )}
       <div className="flex h-5 items-center gap-2 text-line">
+        {waits ? <Dot aria-hidden="true" size="sm" tone="warning" /> : null}
         <span
           // Its words change in place: its height never moves.
-          className="min-w-0 truncate data-arrived:animate-zerops-appear text-line tabular-nums text-muted-foreground"
+          className="min-w-0 truncate data-arrived:animate-zerops-appear text-line tabular-nums text-foreground/76"
           data-arrived={arrived ? "" : undefined}
           data-crew-mode
           key={mode.words}
         >
           {mode.words}
+          {mode.progress === null ? null : (
+            <span className="text-muted-foreground">
+              <span aria-hidden="true">{" · "}</span>
+              {mode.progress}
+            </span>
+          )}
         </span>
         <span className="grow" />
         {mode.press === null ? null : (
@@ -185,6 +199,11 @@ export function CrewHead({
           />
         )}
       </div>
+      {mode.limits === null ? null : (
+        <Text className="tabular-nums" data-crew-limits render={<p />} truncate variant="remark">
+          {mode.limits}
+        </Text>
+      )}
       {error === null ? null : <Failure cause={error} role="alert" size="line" />}
     </div>
   );

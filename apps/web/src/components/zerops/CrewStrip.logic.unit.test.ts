@@ -1,3 +1,4 @@
+import { crewStripPlanWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import { deriveCrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import type { CrewAttention, CrewSnapshot } from "@t3tools/contracts";
@@ -12,6 +13,7 @@ import {
   crewStripStanding,
   type CrewStripStanding,
 } from "./crew/CrewStrip.logic";
+import { crewModeLine } from "./crew/CrewHead.logic";
 import { CREW_ROW_NO_THREAD } from "./crew/CrewRows.logic";
 
 const NOW = Date.parse("2026-09-27T10:00:00.000Z");
@@ -139,4 +141,48 @@ it("MN349: The crew's one item on the line says how far its plan is and carries 
     { plan: null, waits: true },
     null,
   ]);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewHead.logic.ts | crewRunLimitsWords(run, elapsedMs, input.meter, input.plan), → crewRunLimitsWords(run, run.elapsedMs, input.meter, input.plan),
+it("MN+1: The Crew tab's head says how far the crew's plan is and where a run working on its own stands against its limits exactly as the conversation's line does, its clock running on while a crewmate works, and no limits while no run is on; breaks: the tab and the line disagree on how far the plan is or on the run's time", () => {
+  const running = crewSnapshotFixture({
+    run: { ...crewSnapshotFixture().run!, countingFrom: "2026-09-27T09:50:00.000Z" },
+  });
+  const atRest = crewSnapshotFixture({ run: null });
+  const head = (snapshot: CrewSnapshot) =>
+    crewModeLine({
+      run: snapshot.run,
+      workingCount: 1,
+      tasks: snapshot.board.tasks,
+      waitsOnYou: false,
+      nowMs: NOW,
+      meter: "plan",
+      plan: "your Claude plan",
+    });
+  const line = (snapshot: CrewSnapshot) => {
+    const view = deriveCrewView(snapshot, [], readCrewThread);
+    const standing = crewStripStanding({
+      snapshot,
+      models: crewStripModels({
+        snapshot,
+        view,
+        mateName: "Fen",
+        threadOf: () => CREW_ROW_NO_THREAD,
+      }),
+      handles: view.crewmates.map((each) => each.crewmate.handle),
+      workingCount: 1,
+      mateName: "Fen",
+      meter: "plan",
+      plan: "your Claude plan",
+      nowMs: NOW,
+    });
+    return {
+      progress:
+        standing.plan === null ? null : crewStripPlanWord(standing.plan.done, standing.plan.total),
+      limits: standing.run,
+    };
+  };
+  expect(
+    [head(running), head(atRest)].map(({ progress, limits }) => ({ progress, limits })),
+  ).toEqual([line(running), { progress: line(atRest).progress, limits: null }]);
 });

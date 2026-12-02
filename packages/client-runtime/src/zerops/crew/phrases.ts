@@ -93,34 +93,29 @@ export function crewPersonLands(run: CrewRun | null): boolean {
 /** The mode line while no run is on and nobody works. */
 export const CREW_WORKS_WHEN_ASKED = "Works when you give it something to do";
 
-/** The mode line while no run is on and someone works. */
-export const CREW_WORKING_WITH_YOU = "Working with you · finished work waits for your review";
+/** The mode line while nobody works and something waits on the person, run or not. */
+export const CREW_WAITING_ON_YOU = "Waiting on you";
+
+/** The mode line while no run is on and someone works: finished work waits for your review. */
+export const CREW_WORKING_WITH_YOU = "Working with you";
+
+/** The mode line, and the crew card, while a crewmate's copy is still being made. */
+export const CREW_COPIES_READYING = "Getting the copies ready";
 
 /** The mode line while a run ends. */
 export const CREW_WRAPPING_UP = "Wrapping up";
 
 /**
- * A run as it goes, by what it is at: "Working on its own · $6.40 of $20 · 1 h 12 m of 8 h"
- * while a crewmate works, "Waiting on you · …" while nobody does and something waits on the
- * person, "On its own · …" between turns. The time is the time the crew worked (`elapsedMs`).
- * Money only where the crew's logins cost money (`crewMetered`); a plan's usage where one limits it.
+ * A run as it goes, by what it is at: "Working on its own" while a crewmate works, "Waiting on
+ * you" while nobody does and something waits on the person, "On its own" between turns. Where it
+ * stands against its limits is its own line (`crewRunLimitsWords`).
  */
-export function crewOnItsOwnWords(
-  run: Pick<CrewRun, "spentUsd" | "usagePercent" | "options">,
-  at: "working" | "waiting-on-you" | "between",
-  elapsedMs: number,
-  meter: CrewMeter,
-  plan: string = NEUTRAL_PLAN,
-): string {
-  return [
-    at === "working"
-      ? "Working on its own"
-      : at === "waiting-on-you"
-        ? "Waiting on you"
-        : "On its own",
-    crewRunLimitsWords(run, elapsedMs, meter, plan),
-  ].join(" · ");
-}
+export const crewOnItsOwnWord = (at: "working" | "waiting-on-you" | "between"): string =>
+  at === "working"
+    ? "Working on its own"
+    : at === "waiting-on-you"
+      ? CREW_WAITING_ON_YOU
+      : "On its own";
 
 /**
  * Where a run stands against its limits: what it spent where money means something, how much of

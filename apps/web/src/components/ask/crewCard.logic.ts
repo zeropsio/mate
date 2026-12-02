@@ -9,6 +9,7 @@ import {
   type CrewMeter,
 } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
+  CREW_COPIES_READYING,
   CREW_COPY_READYING,
   crewBrokenCopyWord,
   crewRefusalSentence,
@@ -46,7 +47,7 @@ export const CREW_CARD_WORDS = {
   start: "Start the crew",
   edit: "Edit",
   starting: "Starting the crew",
-  readying: "Getting the copies ready",
+  readying: CREW_COPIES_READYING,
   retry: "Try again",
   open: "Open crew",
   chooseWhere: "Choose where each builder works: Edit",
