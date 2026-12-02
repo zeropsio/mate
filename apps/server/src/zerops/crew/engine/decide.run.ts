@@ -678,7 +678,12 @@ export const treeHandedBack = (
     set: { draft: { ...run.draft, head, handed: [...handed] } },
   });
   if (run.handBack == null) return;
-  const { integrations } = run.handBack;
+  // A head the tree took a moved Draft in at holds the verified one: the Draft names it now.
+  const integrations = run.handBack.integrations.map((verified) =>
+    verified.draft.host === asked.host
+      ? { ...verified, draft: { ...verified.draft, head } }
+      : verified,
+  );
   const hosts = run.handBack.hosts.filter((host) => host !== asked.host);
   b.emit({
     _tag: "RunUpdated",
@@ -1105,7 +1110,7 @@ const endRun = (
 
 /**
  * Finishes the run, or, for a run in a Draft, first hands each builder's verified head to the
- * Draft's branch: it then finishes once they are there.
+ * Draft's branch, a Draft that moved meanwhile followed once: it then finishes once they are there.
  */
 export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-back" => {
   const finishing = runTransition(runFrom(run), { type: "finish" });
@@ -1146,7 +1151,7 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
   });
   const title = draftTitle(draft, changesRead(b));
   const builders = builderHosts(b.state);
-  for (const { draft: verified } of toHand) {
+  for (const { draft: verified, commits } of toHand) {
     const { handle } = builders.get(verified.host)!;
     b.effect(
       {
@@ -1155,6 +1160,7 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
         host: verified.host,
         branch: draft.branch,
         head: verified.head,
+        follow: { landed: commits.filter((commit) => !handed.has(commit)) },
       },
       handle,
       { handle, host: verified.host },

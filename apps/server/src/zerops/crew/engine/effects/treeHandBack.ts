@@ -4,9 +4,9 @@
  * a fast-forward alone; no flag asks for more. The pushed head is its receipt: pushed again it
  * changes nothing.
  *
- * A landing's Draft that moved meanwhile is followed once: the tree fetches the Draft's branch and
- * takes in its new head over the run's landings there (`CrewIntegration.catchUpTree`), and the
- * head it then stands at goes to the Draft. Run again, the first push is refused as moved, the
+ * A Draft that moved meanwhile is followed once: the tree fetches the Draft's branch and takes in
+ * its new head over the run's landings there (`CrewIntegration.catchUpTree`), and the head it then
+ * stands at, which holds the one asked for, goes to the Draft. Run again, the first push is refused as moved, the
  * tree already holds the new head, and the second push changes nothing.
  *
  * @module zerops/crew/engine/effects/treeHandBack

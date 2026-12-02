@@ -1696,6 +1696,7 @@ it.effect(
           host: "apppool-1",
           branch: "first-page",
           head: COMMIT,
+          follow: { landed: [COMMIT] },
         },
       ]);
       expect([w.state.run?.state, reports()]).toEqual(["running", []]);
@@ -1733,6 +1734,26 @@ it.effect(
       ]);
     }),
 );
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |       ? { ...verified, draft: { ...verified.draft, head } } →       ? verified
+it("CD+4: A finish whose Draft moved while its head was on the way follows it once, then finishes and reports the Draft at the head its tree took the move in at; breaks: a crew whose Draft moved stops at its finish, or reports a head the Draft does not stand at", () => {
+  const { w, reports, pushes } = finishedInDraft();
+  const merged = "a".repeat(40);
+  expect(pushes().map((payload) => payload.follow)).toEqual([{ landed: [COMMIT] }]);
+  w.settle("crew.tree.handBack", "backend", { kind: "followed", head: merged });
+  expect([w.state.run?.state, w.state.run?.draft?.head, rows(w), reports()]).toEqual([
+    "finished",
+    merged,
+    [],
+    [
+      {
+        kind: "draft",
+        drafts: [{ host: "apppool-1", branch: "first-page", head: merged, number: 3 }],
+        holding: [],
+      },
+    ],
+  ]);
+});
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | return run.draft?.handed?.includes(task.landedCommit) === true ? undefined : "draft"; → return undefined;
 it("CD121: In a Draft two builders' pool trees share, a landing goes to the Draft at once, and a task that depends on it starts on another builder's tree only once the Draft holds it and that tree has followed the Draft; breaks: the dependent starts on a copy without the work it depends on and blocks", () => {

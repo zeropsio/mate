@@ -296,8 +296,8 @@ export type CrewEffectPayload =
       readonly branch: string;
       readonly head: string;
       /**
-       * A landing's: a Draft that moved under it is followed once, its tree taking in the Draft's
-       * new head over the run's landings there the Draft lacks (`landed`, this one among them).
+       * A Draft that moved under it is followed once, its tree taking in the Draft's new head over
+       * the run's landings there the Draft lacks (`landed`, the handed head's among them).
        */
       readonly follow?: { readonly landed: ReadonlyArray<string> };
     }
