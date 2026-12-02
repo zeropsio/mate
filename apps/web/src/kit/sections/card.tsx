@@ -21,7 +21,7 @@ import {
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 
-function SampleCard({ variant }: { readonly variant?: "default" | "flat" | "sheet" }) {
+function SampleCard({ variant }: { readonly variant?: "default" | "flat" | "flush" | "sheet" }) {
   return (
     <Card variant={variant}>
       <CardHeader>
@@ -66,6 +66,14 @@ function CardSpecimens() {
           <Specimen label='variant="sheet"' note="A card standing alone among its kind">
             <div className="w-full max-w-80">
               <SampleCard variant="sheet" />
+            </div>
+          </Specimen>
+          <Specimen
+            label='variant="flush"'
+            note="An illustration that reaches both edges in a narrow container"
+          >
+            <div className="w-full max-w-80 @container">
+              <SampleCard variant="flush" />
             </div>
           </Specimen>
           <Specimen label='variant="slot" size="md"' note="A place not filled yet">

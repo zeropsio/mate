@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Card, CardPanel } from "~/components/ui/card";
 import { Progress, type ProgressView } from "~/components/ui/progress";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
@@ -66,11 +67,13 @@ function PlayedProgress({
   seconds,
   estimateMs,
   view,
+  attached,
 }: {
   readonly at: number;
   readonly seconds: number;
   readonly estimateMs: number | null;
   readonly view: ProgressView;
+  readonly attached: boolean;
 }) {
   const running = view.state === "running";
   const nowMs = useSecondsNowMs(running);
@@ -82,6 +85,16 @@ function PlayedProgress({
       estimateMs={estimateMs}
       label="Setting up Cookbook"
       nowMs={running ? nowMs : mountedAt}
+      renderSurface={
+        attached
+          ? (meter) => (
+              <Card variant="flush">
+                {meter}
+                <CardPanel>Cookbook will run at its own address when setup finishes.</CardPanel>
+              </Card>
+            )
+          : undefined
+      }
       startedAtMs={mountedAt - seconds * 1000}
       steps={STEPS}
       view={view}
@@ -92,7 +105,8 @@ function PlayedProgress({
 export default definePlayground({
   section: "progress",
   name: "Progress",
-  imports: 'import { Progress } from "~/components/ui/progress";',
+  imports:
+    'import { Progress } from "~/components/ui/progress";\nimport { Card, CardPanel } from "~/components/ui/card";',
   controls: {
     state: { kind: "enum", options: STATES, note: "done becomes its result, failed says why" },
     at: { kind: "enum", options: AT, note: "the step it is on, from 0" },
@@ -102,13 +116,15 @@ export default definePlayground({
       note: "the measured usual duration, and how the clock reads against it",
     },
     action: { kind: "boolean", note: "once it ends: where to go next, or what fixes it" },
+    attached: { kind: "boolean", note: "draw the bar at the top edge of its surface" },
   },
-  initial: { state: "running", at: "1", estimate: "inside", action: true },
-  render: ({ state, at, estimate, action }) => {
+  initial: { state: "running", at: "1", estimate: "inside", action: true, attached: false },
+  render: ({ state, at, estimate, action, attached }) => {
     const { estimateMs, seconds } = ESTIMATES[estimate];
     return (
-      <div className="w-120">
+      <div className="w-120 @container">
         <PlayedProgress
+          attached={attached}
           at={Number(at)}
           estimateMs={estimateMs}
           // A new key restarts its clock and lets its bar start afresh.
@@ -119,7 +135,7 @@ export default definePlayground({
       </div>
     );
   },
-  jsx: ({ state, at, estimate, action }) =>
+  jsx: ({ state, at, estimate, action, attached }) =>
     jsxElement("Progress", {
       label: "Setting up Cookbook",
       steps: jsxCode(`[${STEPS.map((step) => `"${step}"`).join(", ")}]`),
@@ -127,6 +143,11 @@ export default definePlayground({
       startedAtMs: jsxCode("startedAtMs"),
       endedAtMs: state === "running" ? undefined : jsxCode("endedAtMs"),
       estimateMs: jsxCode(ESTIMATES[estimate].code),
+      renderSurface: attached
+        ? jsxCode(
+            '(meter) => <Card variant="flush">{meter}<CardPanel>Cookbook will run at its own address when setup finishes.</CardPanel></Card>',
+          )
+        : undefined,
       view: state === "running" ? undefined : jsxCode(viewOf(state, action).code ?? ""),
     }),
   usage: {

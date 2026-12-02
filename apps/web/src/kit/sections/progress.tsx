@@ -18,6 +18,24 @@ export default defineKitSection({
       >
         <ChosenProgress />
       </SpecimenBlock>
+      <SpecimenBlock title="With a surface">
+        <div className="@container">
+          <Progress
+            at={1}
+            label="Building Preview"
+            nowMs={48_000}
+            renderSurface={(meter) => (
+              <Card variant="flush">
+                {meter}
+                <CardPanel>Draft #1 will be available at its Preview address.</CardPanel>
+              </Card>
+            )}
+            steps={["Preparing Preview", "Building Preview", "Opening Preview"]}
+          />
+        </div>
+      </SpecimenBlock>
     </Specimens>
   ),
 });
+import { Card, CardPanel } from "~/components/ui/card";
+import { Progress } from "~/components/ui/progress";
