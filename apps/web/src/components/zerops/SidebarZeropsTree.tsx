@@ -259,7 +259,7 @@ import {
   crewTaskReviewItem,
   type ProjectReviewItem,
 } from "./SidebarProjectReview";
-import { applicationChangeStandings, applicationWaitingCount } from "./SidebarProjectReview.logic";
+import { applicationChangeStandings } from "./SidebarProjectReview.logic";
 import { SidebarSelectedBand, slideSelectedBandTo } from "./SidebarSelectedBand";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -1766,8 +1766,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         !allMateIds.has(change.mateProjectId) ||
         shownMates.has(change.mateProjectId),
     );
-    const waiting = group === undefined ? undefined : applicationWaitingCount(standings);
-    const waitingLine = waiting === undefined ? undefined : `${String(waiting)} waiting for you`;
     const changeCounts = new Map<string, number>();
     const changeItems = changes.flatMap((change) => {
       const projectId = change.mateProjectId;
@@ -2061,7 +2059,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             inReview={inReview(item)}
             sites={at === "solo" ? sites : undefined}
             timestampFormat={timestampFormat}
-            waitingLine={at === "solo" ? waitingLine : undefined}
             {...faceOf(item.project)}
           />
         </MateUnit>
@@ -2086,7 +2083,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             name={member.name}
             onOpen={onOpenComing}
             project={at === "solo" ? projectName : undefined}
-            waitingLine={at === "solo" ? waitingLine : undefined}
           />
         </MateUnit>
       );
@@ -2155,7 +2151,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             <ProjectBareRow
               groupId={id}
               keys={mateKeys}
-              line={waitingLine ?? codeStandingLine(codeStandings(id).standing)?.words}
+              line={codeStandingLine(codeStandings(id).standing)?.words}
               menu={projectMenu()}
               name={projectName}
               onDragStart={dragOf}
@@ -2319,7 +2315,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         review={review}
         sites={sites}
         timestampFormat={timestampFormat}
-        waitingLine={waitingLine}
       />
     );
     // Folded, the group is its row alone; a fold under way keeps its Mates drawn until they have
@@ -3020,7 +3015,6 @@ function GroupRowWords<T extends RosterCandidate>({
   render,
   asksMore,
   timestampFormat,
-  waitingLine,
 }: {
   /** Its Mates' faces together, on the row's mark. */
   readonly mark: ReactNode;
@@ -3033,7 +3027,6 @@ function GroupRowWords<T extends RosterCandidate>({
   /** Asks of the viewer behind the lead's: " · 1 more". */
   readonly asksMore: number;
   readonly timestampFormat: TimestampFormat;
-  readonly waitingLine: string | undefined;
 }) {
   const state = useMateRowState({
     candidate: lead.candidate,
@@ -3089,8 +3082,7 @@ function GroupRowWords<T extends RosterCandidate>({
         </span>
       }
       line={
-        waitingLine ??
-        (state.second.kind === "none" && crewNeed === undefined ? (
+        state.second.kind === "none" && crewNeed === undefined ? (
           // Its lead's conversations still being read: the line's place held, as a Mate's own row
           // holds it (`mateRowHeldLines`), so the rows under a project never move when it is read
           // (a row with no line is 63 px, with one 66).
@@ -3136,7 +3128,7 @@ function GroupRowWords<T extends RosterCandidate>({
               <span className="shrink-0 whitespace-pre text-muted-foreground">{` · ${String(asksMore)} more`}</span>
             ) : null}
           </span>
-        ))
+        )
       }
     />
   );
@@ -3186,7 +3178,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
   asksMore,
   keyedReadings,
   timestampFormat,
-  waitingLine,
   review,
   sites,
   menu,
@@ -3211,7 +3202,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
   readonly asksMore: number;
   readonly keyedReadings: boolean;
   readonly timestampFormat: TimestampFormat;
-  readonly waitingLine: string | undefined;
   readonly review: ProjectReviewData | undefined;
   readonly sites: ProjectSitesInput | undefined;
   readonly menu: ReadonlyArray<HeadingMenuEntry>;
@@ -3323,10 +3313,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
           const cluster = <ProjectCluster faces={faces} more={more} />;
           return lead === undefined ? (
             <Row
-              line={
-                waitingLine ??
-                `${String(mates)} Mates${pendingNeedsAttention ? " · setup needs attention" : " coming up"}`
-              }
+              line={`${String(mates)} Mates${pendingNeedsAttention ? " · setup needs attention" : " coming up"}`}
               lead={cluster}
               meta={<span className="min-w-16" />}
               pressable="band"
@@ -3345,7 +3332,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
               name={name}
               render={<button {...button} />}
               timestampFormat={timestampFormat}
-              waitingLine={waitingLine}
             />
           ) : (
             <GroupRowWords
@@ -3357,7 +3343,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
               name={name}
               render={<button {...button} />}
               timestampFormat={timestampFormat}
-              waitingLine={waitingLine}
             />
           );
         })()}
@@ -3871,7 +3856,6 @@ function MateRowView<T extends RosterCandidate>({
   change,
   landed,
   changePerson,
-  waitingLine,
   project,
   kid = false,
   review,
@@ -3917,7 +3901,6 @@ function MateRowView<T extends RosterCandidate>({
   readonly change?: MateLineStanding | undefined;
   readonly landed?: FlowPullRequest | undefined;
   readonly changePerson?: string | undefined;
-  readonly waitingLine?: string | undefined;
   /**
    * The project it is the one Mate of: its row is the project's, "Project · Mate" (the owner,
    * 2026-10-12: "one mate = project would look like a mate named with project and name").
@@ -4137,13 +4120,12 @@ function MateRowView<T extends RosterCandidate>({
         render={<button ref={rowButton} type="button" />}
         aria-current={active ? "true" : undefined}
         aria-label={
-          dotLabel === undefined && standingLine === undefined && waitingLine === undefined
+          dotLabel === undefined && standingLine === undefined
             ? undefined
             : [
                 project === undefined || sameName(project, name) ? name : `${project} · ${name}`,
                 standingLine,
                 dotStanding === undefined || dot === "unread" ? dotLabel : undefined,
-                waitingLine,
                 crewWords,
               ]
                 .filter((words) => words !== undefined)
@@ -4269,7 +4251,6 @@ function MateRowView<T extends RosterCandidate>({
         badges={
           renaming ? undefined : (
             <>
-              {waitingLine === undefined ? null : <Text variant="meta">{waitingLine}</Text>}
               {kid || (project !== undefined && !sameName(project, name)) ? null : (
                 <ProjectNameMarks />
               )}
@@ -4965,7 +4946,6 @@ function ComingMateRow({
   project,
   kid = false,
   shared,
-  waitingLine,
 }: {
   readonly name: string;
   readonly coming: ZeropsGroupPendingMember;
@@ -4976,13 +4956,11 @@ function ComingMateRow({
   /** It stands under its project's row, the group open. */
   readonly kid?: boolean;
   readonly shared?: SharedBirthRow | undefined;
-  readonly waitingLine?: string | undefined;
 }) {
   const tint = coming.face?.tint ?? "slate";
   const row = (
     <Row
       aria-current={active ? "true" : undefined}
-      badges={waitingLine === undefined ? undefined : <Text variant="meta">{waitingLine}</Text>}
       data-zerops-mate-row={coming.projectId}
       data-zerops-row=""
       data-zerops-surface="sidebar-mate-coming"

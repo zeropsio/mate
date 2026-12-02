@@ -191,7 +191,6 @@ next: MN362
 - MN210 — A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change
 - MN212 — A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
-- MN214 — The application's menu counts the changes that ask the reader across Mates, the same changes as in the box of the Board
 - MN215 — An open Draft takes the same Mate line for a colleague without asking them
 - MN217 — A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed
 - MN219 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
@@ -204,7 +203,7 @@ next: MN362
 - MN227 — A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest
 - MN228 — The Overview card calls a Draft a draft
 - MN229 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu
-- MN230 — The application menu takes its waiting count and Mate standings from code changes
+- MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A task whose change merged and waits for every production stands under On main, apart from the tasks that ended any other way under Done, says On main wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended
 - MN232 — While the Board reads, the merged tasks hold as many rows as navigation says merged, under a heading named only once HQ said where their changes stand, and Done the others it says ended, each up to the few it shows; breaks: the Board jumps when its read lands, a merged task's row moving from Done, or it names a lane the merged tasks then leave
 - MN233 — A row under On main leads with the merge mark the change marks draw, never Done's check, which a task ended done keeps; breaks: On main and Done read as one list with a heading in the middle

@@ -8,7 +8,6 @@ import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   changeStandingLine,
-  flowNavigationChange,
   type FlowPullRequest,
   type MateStandingLine,
   REVIEW_LABEL,
@@ -21,22 +20,12 @@ import {
 import type { ReviewTarget } from "~/zerops/review";
 import { reviewQueueOrder, type QueuedTarget } from "~/zerops/reviewQueue.logic";
 import type { OwnerMark } from "./SidebarMateRow.logic";
-import { overviewSections } from "./projectAutomation/boardChanges.logic";
 
 /** The changes the application menu and Board show for review. */
 export function applicationChangeStandings<Change extends Pick<HqNavigationChange, "repo">>(
   changes: ReadonlyArray<Change> | undefined,
 ): ReadonlyArray<Change> | undefined {
   return changes?.filter(({ repo }) => repo !== RECIPE_REPO);
-}
-
-/** The application's row counts the changes that ask the reader in the Board's For you lane. */
-export function applicationWaitingCount(changes: ReadonlyArray<HqNavigationChange> | undefined) {
-  const { waiting } = overviewSections({
-    changes: changes?.map((change) => flowNavigationChange(change)),
-    reader: { person: () => undefined, clock: (at) => at },
-  });
-  return waiting.length || undefined;
 }
 
 export interface ProjectReviewItem {
