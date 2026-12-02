@@ -35,9 +35,6 @@ import {
   BUILD_SUMMARY_WORDS,
   CHANGE_PLACE_WORDS,
   changeStatus,
-  OUTSIDE_MATE_MEANS,
-  PRODUCTION_OUTSIDE_MATE,
-  RELEASE_NO_PRODUCTION,
   type ChangeStageState,
   type ChangeStatus,
   type ChangePlacement,
@@ -70,18 +67,6 @@ export const RECENT_SHOWN = 5;
  * delivers to) shows its tasks until the earlier ones are asked for: a week.
  */
 export const LIVE_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * What the Merged lane says under its heading: why the merge is the last step Mate confirms. The
- * lane stands only where HQ names no production for a merged change (`taskReleaseStanding`), so it
- * is production deployed outside Mate where somebody said so (`ZeropsProjectFlow.outside`), in the
- * words every surface says it in, and else no production to release to; nothing while the project
- * is not read.
- */
-export function finalLaneLine(outside: boolean | undefined): string | null {
-  if (outside === undefined) return null;
-  return outside ? `${PRODUCTION_OUTSIDE_MATE}. ${OUTSIDE_MATE_MEANS}` : RELEASE_NO_PRODUCTION;
-}
 
 /** The Board's lanes. */
 export type Lane =
@@ -755,7 +740,8 @@ function taskOfChange(change: BoardChangeRow, open: ReadonlyArray<BoardRow>): Bo
  * the changes that ask the reader. Then the lanes, each with its rows: a change and the task it
  * became one row, the task leaving the lane it stood in. Drafts lead In progress and accepted
  * changes lead Ready to merge. An ended lane shows its latest few (`Board.shown`) until the reader opens it
- * (`opened`); Live and Merged count the ones that merged this week. While the Board reads, the box
+ * (`opened`); Live and Merged show the ones that merged this week, never fewer than their latest
+ * few, and count the week's while they hold earlier ones too. While the Board reads, the box
  * and each lane hold the rows navigation says will land, and the merged lane is unnamed: which of
  * On main, Live or Merged its tasks stand in is HQ's positions answer.
  */
@@ -826,11 +812,14 @@ export function boardLanes(
     const placeholders = read.state === "reading" ? read.predicted[lane.id] : 0;
     if (items.length === 0 && placeholders === 0) return [];
     const weekly = lane.id === "live" || lane.id === "final";
-    const fold =
+    // Live and Merged hold what merged this week, and never fewer than their latest few: a lane
+    // that merged nothing this week still shows its last merges, never a heading over a Show more.
+    const week =
       read.state === "known" && isEndedLane(lane.id)
         ? read.board.shown[lane.id as keyof Board["shown"]] +
           (weekly ? landed.filter(({ at }) => nowMs - Date.parse(at) < LIVE_SHOWN_MS).length : 0)
         : null;
+    const fold = week === null ? null : weekly ? Math.max(week, RECENT_SHOWN) : week;
     const more = fold !== null && items.length > fold;
     const predictedMore =
       read.state !== "reading"
@@ -848,8 +837,8 @@ export function boardLanes(
         named: !(read.state === "reading" && lane.id === "main"),
         // Live and Merged say how many merged this week while they hold earlier ones too.
         count:
-          weekly && more && fold !== null
-            ? `${String(fold)} this week`
+          weekly && more && week !== null && week > 0
+            ? `${String(week)} this week`
             : items.length === 0
               ? undefined
               : String(items.length),

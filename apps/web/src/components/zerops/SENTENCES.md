@@ -1,4 +1,4 @@
-next: MN343
+next: MN344
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -206,7 +206,7 @@ next: MN343
 - MN234 — A task whose change runs in production stands under Live, between On main and Done, says Live with a live mark wherever it is drawn, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done
 - MN235 — A merged task whose production says nothing more — a release with no recorded history decides it — stands in Done and says Merged, with the merge mark; breaks: the Board claims a change waits for a release or runs in production when nobody knows
 - MN236 — A merged task says the same word in its conversation's chapter and on Usage as on the Board — Live, On main or Merged — and its chapter says nothing of it until HQ answered where its change stands; breaks: a chapter says a task waits for a release that went live, or says Merged and then changes its mind
-- MN237 — Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, its last lane, never under On main or Live; it says Merged with the merge mark, shows the ones that merged this week until the earlier ones are asked for, and the lane says why under its heading; breaks: a merge that nothing will release reads as waiting for a release for ever, or sits among the failed and stopped tasks in Done
+- MN237 — Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, its last lane, never under On main or Live; it says Merged with the merge mark and shows the ones that merged this week until the earlier ones are asked for; breaks: a merge that nothing will release reads as waiting for a release for ever, or sits among the failed and stopped tasks in Done
 - MN238 — Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work
 - MN239 — A Mate's review wait names Drafts and accepted changes in Needs you, uses the Mate's text under its name for one, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
@@ -298,3 +298,4 @@ next: MN343
 - MN340 — The pill names a failed deploy of a merged change as Stage did not take it
 - MN341 — A merged change's line in its turn says where it runs now, on Stage or live in Production, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live.
 - MN342 — A task proposed in a conversation and taken into that conversation's Mate is headed there by its proposal's card alone; a task taken in from anywhere else, or proposed here but taken by another Mate, is not; breaks: a conversation draws a second element for a task its proposal card already stands for, or a proposal card whose task went elsewhere says where that task stands as if it worked here
+- MN343 — A Merged or Live lane that merged nothing this week still shows its latest five, its heading counting them all and the rest behind Show earlier; breaks: the Board draws a lane heading over nothing but a Show 8 earlier

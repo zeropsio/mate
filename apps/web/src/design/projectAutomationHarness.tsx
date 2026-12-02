@@ -52,11 +52,7 @@ import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
-import {
-  boardOf,
-  finalLaneLine,
-  type BoardContext,
-} from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import {
@@ -413,13 +409,10 @@ function board(
     readonly queued?: ReadonlyArray<string>;
     /** What goes to production next, which On main's head offers (the Board's page only). */
     readonly release?: NextReleaseInput;
-    /** Why Merged is the last lane, under its heading (`finalLaneLine`; the Board's page only). */
-    readonly ending?: string;
   } = {},
 ): BoardView {
   return {
     ...(more.release === undefined ? {} : { release: more.release }),
-    ...(more.ending === undefined ? {} : { ending: more.ending }),
     read: {
       state: "known",
       board: boardOf(
@@ -1085,33 +1078,18 @@ const STATES: ReadonlyArray<{
       />
     ),
   },
-  ...(
-    [
-      [
-        "board-merged-outside",
-        "Production deployed outside Mate: the flow ends at merge, so merged tasks stand under Merged, the last lane, which says why; no On main, no Live",
-        true,
-      ],
-      [
-        "board-merged-none",
-        "No production yet: merged tasks stand under Merged, the last lane, which says there is nothing to release to",
-        false,
-      ],
-    ] as const
-  ).map(([id, title, outside]) => ({
-    id,
-    title,
+  {
+    id: "board-merged-outside",
+    title:
+      "Production deployed outside Mate, or none yet: the flow ends at merge, so merged tasks stand under Merged, the last lane; no On main, no Live",
     view: (
       <Automation
         admin={ADMIN}
-        board={board(FOURTEEN, "$9.12 of $50", {
-          released: () => "final",
-          ending: finalLaneLine(outside) ?? "",
-        })}
+        board={board(FOURTEEN, "$9.12 of $50", { released: () => "final" })}
         sources={SOURCES(2)}
       />
     ),
-  })),
+  },
   {
     id: "board-direct",
     title:

@@ -89,11 +89,6 @@ export interface BoardView {
    * Absent: none waits or is on its way, or the view offers none (the project page's short Board).
    */
   readonly release?: NextReleaseInput | undefined;
-  /**
-   * Why Merged is the application's last lane, said under its heading (`finalLaneLine`): its
-   * production is deployed outside Mate, or it has none. Absent: the view says nothing of it.
-   */
-  readonly ending?: string | undefined;
 }
 
 /** What an Owner or Admin does with the sources, on the Board's page. */

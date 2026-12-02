@@ -30,7 +30,7 @@ import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
 import { BoardAutomation, CrewLine, CrewLineHeld, useAppBoard } from "./ProjectAutomation";
-import { finalLaneLine, LANES, type BoardRow } from "./taskBoard.logic";
+import { LANES, type BoardRow } from "./taskBoard.logic";
 import { TaskPanel } from "./TaskPanel";
 import { useAppChanges } from "./useAppChanges";
 
@@ -69,13 +69,11 @@ export function BoardPage({
   // while one waits or is on its way.
   const release = useReleaseOffer(groupId, flow);
   const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
-  const ending = finalLaneLine(flow === undefined ? undefined : flow.outside !== undefined);
   const view: BoardView = {
     ...board,
     selected: task,
     onPick: (id) => onTask(id),
     ...(nextReleaseView(next).kind === "none" ? {} : { release: next }),
-    ...(ending === null ? {} : { ending }),
   };
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();

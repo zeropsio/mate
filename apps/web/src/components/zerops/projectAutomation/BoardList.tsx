@@ -864,16 +864,6 @@ export function BoardLanes({
                 {lane.note}
               </Text>
             ) : null}
-            {lane.id === "final" && board.ending !== undefined ? (
-              <Text
-                className={NOTE}
-                data-zerops-surface="board-ending"
-                render={<p />}
-                variant="remark"
-              >
-                {board.ending}
-              </Text>
-            ) : null}
             {lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
                 {lane.items.map((item) => itemRow(item, false))}

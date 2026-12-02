@@ -5,6 +5,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   activeTask,
+  boardLanes,
   boardOf,
   boardWaitingCount,
   crewLine,
@@ -15,7 +16,6 @@ import {
   rowLead,
   rowLine,
   taskConversationRoute,
-  finalLaneLine,
 } from "./projectAutomation/taskBoard.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
@@ -604,6 +604,25 @@ it("MN234: A task whose change runs in production stands under Live, between On 
   });
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     const fold = week === null ? null : weekly ? Math.max(week, RECENT_SHOWN) : week; →     const fold = week;
+it("MN343: A Merged or Live lane that merged nothing this week still shows its latest five, its heading counting them all and the rest behind Show earlier; breaks: the Board draws a lane heading over nothing but a Show 8 earlier", () => {
+  const board = boardOf(
+    Array.from({ length: 8 }, (_, index) =>
+      mergedTask(`m${String(index)}`, index + 1, `2026-11-0${String(index + 1)}T12:00:00Z`),
+    ),
+    NOW,
+    { appId: "shop", released: () => "final" },
+  );
+  const final = boardLanes({ state: "known", board }, undefined, new Set(), NOW).lanes.find(
+    (lane) => lane.id === "final",
+  );
+  expect({ shown: final?.items.length, count: final?.count, earlier: final?.earlier }).toEqual({
+    shown: 5,
+    count: "8",
+    earlier: 3,
+  });
+});
+
 // witness: apps/web/src/zerops/taskStatus.ts | merged: "Merged", → merged: "On main",
 it("MN235: A merged task whose production says nothing more — a release with no recorded history decides it — stands in Done and says Merged, with the merge mark; breaks: the Board claims a change waits for a release or runs in production when nobody knows", () => {
   const { lanes } = boardOf([mergedTask("m", 9, "2026-11-27T11:00:00Z")], NOW, {
@@ -622,7 +641,7 @@ it("MN235: A merged task whose production says nothing more — a release with n
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       final: thisWeek(lanes.final), →       final: RECENT_SHOWN,
-it("MN237: Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, its last lane, never under On main or Live; it says Merged with the merge mark, shows the ones that merged this week until the earlier ones are asked for, and the lane says why under its heading; breaks: a merge that nothing will release reads as waiting for a release for ever, or sits among the failed and stopped tasks in Done", () => {
+it("MN237: Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, its last lane, never under On main or Live; it says Merged with the merge mark and shows the ones that merged this week until the earlier ones are asked for; breaks: a merge that nothing will release reads as waiting for a release for ever, or sits among the failed and stopped tasks in Done", () => {
   const board = boardOf(
     [mergedTask("a", 1, "2026-11-26T12:00:00Z"), mergedTask("b", 2, "2026-11-10T12:00:00Z")],
     NOW,
@@ -634,18 +653,12 @@ it("MN237: Where an application has no production Mate delivers to — deployed 
     shown: board.shown.final,
     said: laneState("final", "final", false),
     lead: board.lanes.final.map((row) => rowLead(row))[0],
-    why: [finalLaneLine(true), finalLaneLine(false), finalLaneLine(undefined)],
   }).toEqual({
     final: ["a", "b"],
     elsewhere: [0, 0, 0],
     shown: 1,
     said: { words: "Merged", tone: "finished" },
     lead: { kind: "glyph", glyph: "merged" },
-    why: [
-      "Production outside Mate. Something else deploys it, so Mate offers no release.",
-      "There is no production to release to.",
-      null,
-    ],
   });
 });
 
