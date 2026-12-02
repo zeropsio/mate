@@ -32,6 +32,7 @@ const PLAN: ReadonlySet<string> = new Set([
   "maxplan",
   "max5",
   "max20",
+  "ultra",
   "team",
   "enterprise",
 ]);
@@ -40,7 +41,10 @@ export function crewLoginMeter(provider: Pick<ServerProvider, "auth"> | undefine
   const type = provider?.auth.type;
   if (type === undefined) return "unknown";
   if (METERED.has(type)) return "metered";
-  return PLAN.has(type.toLowerCase()) ? "plan" : "unknown";
+  // Claude's CLI names a subscription short ("max20") or long ("Claude Max"). The long form is a
+  // subscription whatever plan it names, so a plan this list has not met yet is still a plan.
+  const kind = type.toLowerCase().replace(/[\s_-]+/g, "");
+  return kind.startsWith("claude") || PLAN.has(kind) ? "plan" : "unknown";
 }
 
 /** Each crewmate's login by its provider instance id; `providers` unread is `unknown`. */
