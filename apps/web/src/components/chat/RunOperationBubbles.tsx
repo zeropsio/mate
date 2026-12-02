@@ -467,11 +467,7 @@ function checkHost(subject: string): string {
 export function ChecksBubble({ strip: recorded }: { readonly strip: BrowserStripModel }) {
   const ctx = use(TimelineRowCtx);
   const calls = useMemo(
-    () =>
-      recorded.checks.map((check) => ({
-        callId: check.callIds.length === 1 ? check.callIds[0]! : null,
-        turnId: check.turnId,
-      })),
+    () => recorded.checks.map((check) => (check.callIds.length === 1 ? check.callIds[0]! : null)),
     [recorded.checks],
   );
   const activity = use(TimelineRowActivityCtx);

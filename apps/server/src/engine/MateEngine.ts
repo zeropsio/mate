@@ -192,6 +192,17 @@ export interface MateEngineService {
     progress: unknown,
   ) => Effect.Effect<void>;
   /**
+   * The record's item a provider's call made: the conversation its provider thread belongs to and
+   * the item the call of that native id opened there. None for a thread or a call the record does
+   * not hold.
+   */
+  readonly itemOfCall: (
+    providerThread: string,
+    callId: string,
+  ) => Effect.Effect<
+    { readonly conversationId: ConversationId; readonly itemId: ItemId } | undefined
+  >;
+  /**
    * Calls' own records kept beside their items (what a file write wrote), by item, or every call
    * of the conversation whose record names this text; the oldest first.
    */

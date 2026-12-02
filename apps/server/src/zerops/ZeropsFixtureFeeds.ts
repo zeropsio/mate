@@ -475,6 +475,7 @@ const browserStreamLayer = () =>
       watchPort: Effect.succeed({ next: Effect.never }),
       readHolder: Effect.succeed(undefined),
       watchHolder: Effect.succeed({ next: Effect.never }),
+      cardOf: () => Effect.succeed(undefined),
       connect: () => {
         throw new Error("ZeropsBrowserStream fixture: connect is unreachable (always no-browser)");
       },

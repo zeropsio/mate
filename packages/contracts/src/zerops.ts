@@ -1206,10 +1206,12 @@ export type ZeropsBrowserStreamStatus = typeof ZeropsBrowserStreamStatus.Type;
  */
 export const ZeropsBrowserFrame = Schema.Struct({
   type: Schema.Literal("frame"),
-  /** The call the image belongs to: the call zcp names as holding the browser, or the SPI call whose result carries it. */
+  /**
+   * The card the image belongs to, as the record names it: the item of the call zcp names as
+   * holding the browser, whose result may carry it, and that item's conversation.
+   */
   callId: Schema.optional(Schema.String),
   threadId: Schema.optional(Schema.String),
-  turnId: Schema.optional(Schema.String),
   /** Monotonically increasing within this call, retained across relay reconnects. */
   revision: Schema.optional(Schema.Int),
   completeness: Schema.optional(Schema.Literals(["complete", "partial"])),
@@ -1244,7 +1246,6 @@ export const ZeropsBrowserCallResult = Schema.Struct({
   type: Schema.Literal("call-result"),
   callId: Schema.String,
   threadId: Schema.String,
-  turnId: Schema.String,
   revision: Schema.Int,
   completeness: Schema.Literals(["complete", "partial"]),
   frame: Schema.optional(Schema.NullOr(ZeropsBrowserFrame)),

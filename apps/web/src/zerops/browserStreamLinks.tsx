@@ -99,14 +99,13 @@ export function useMateBrowserCallFrame(
   callId: string | null,
   live: boolean,
   threadId: string | null,
-  turnId: string | null,
 ): MateBrowserFrameRead {
   useBrowserDemand(live ? environmentId : null);
   return useProjection(
     mateBrowserFrame,
-    environmentId === null || callId === null || threadId === null || turnId === null
+    environmentId === null || callId === null || threadId === null
       ? null
-      : { environmentId, threadId, turnId, callId },
+      : { environmentId, threadId, callId },
     UNKNOWN_FRAME,
   );
 }
@@ -115,13 +114,13 @@ export function useMateBrowserCallFrame(
 export function useMateBrowserCallFrames(
   environmentId: EnvironmentId | null,
   threadId: string | null,
-  calls: ReadonlyArray<{ readonly callId: string | null; readonly turnId: string | null }>,
+  callIds: ReadonlyArray<string | null>,
   live: boolean,
 ): ReadonlyArray<MateBrowserFrameRead> {
   useBrowserDemand(live ? environmentId : null);
   return useProjection(
     mateBrowserFrames,
-    environmentId === null || threadId === null ? null : { environmentId, threadId, calls },
+    environmentId === null || threadId === null ? null : { environmentId, threadId, callIds },
     UNKNOWN_FRAMES,
   );
 }

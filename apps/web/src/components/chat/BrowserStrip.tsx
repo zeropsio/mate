@@ -202,7 +202,6 @@ export function BrowserStrip({
     latest.callIds.length === 1 ? latest.callIds[0]! : null,
     running,
     threadRef?.threadId ?? null,
-    latest.turnId,
   );
   const liveFrame = read.freshness === "live" ? read.frame : null;
   // Settled, the stage holds the newest take with a page to show — its
@@ -676,7 +675,6 @@ function LiveTake({
     take.callIds.length === 1 ? take.callIds[0]! : null,
     true,
     threadRef?.threadId ?? null,
-    take.turnId,
   );
   const live = read.freshness === "live" ? read.frame : null;
   // Once the page has a frame the take keeps one: a read going stale between frames never brings

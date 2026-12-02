@@ -1,4 +1,4 @@
-/** Source-owned browser results, keyed by Mate and SPI call id; the live viewport is a separate slot. */
+/** Source-owned browser results, keyed by Mate and the record's call item; the live viewport is a separate slot. */
 import type { ZeropsBrowserFrame } from "@t3tools/contracts";
 import type { ZeropsBrowserStreamState } from "../../zerops/browserStream.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
@@ -8,7 +8,6 @@ type MateBrowserFrameValue =
       readonly kind: "call";
       readonly callId: string;
       readonly threadId: string;
-      readonly turnId: string;
       readonly revision: number;
       readonly frame: ZeropsBrowserFrame | null;
     }
@@ -44,8 +43,7 @@ export const mateBrowserFrameScope = (environmentId: string) =>
 export const mateBrowserFrameId = (
   environmentId: string,
   threadId: string,
-  turnId: string,
   callId: string,
-): string => JSON.stringify([environmentId, threadId, turnId, callId]);
+): string => JSON.stringify([environmentId, threadId, callId]);
 export const mateBrowserStreamId = (environmentId: string): string =>
   JSON.stringify([environmentId]);

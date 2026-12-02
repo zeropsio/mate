@@ -88,6 +88,8 @@ export interface Translator {
   readonly nativeTurn: (turn: TurnHandle) => string | undefined;
   /** An open request's native id and kind; none once it closed: nothing can take an answer. */
   readonly nativeRequest: (key: RequestKey) => NativeRequest | undefined;
+  /** The item the session's call of this native id made, while its turn is remembered. */
+  readonly itemOfNative: (nativeId: string) => ItemKey | undefined;
   /** What the fold holds now, for its bounds: it never grows with a session's length. */
   readonly retained: () => {
     readonly turns: number;
@@ -1223,6 +1225,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     },
     dropped: () => dropped,
     nativeTurn: (turn) => turns.get(turn)?.native,
+    itemOfNative: (nativeId) => session?.items.get(nativeId)?.key,
     retained: () => ({
       turns: turns.size,
       items: session?.items.size ?? 0,

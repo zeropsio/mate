@@ -389,7 +389,7 @@ function useLiveBrowserFrame(
   const live = isBrowserOperationLive(operation);
   const callId =
     operation.kind === "browser" && operation.callIds.length === 1 ? operation.callIds[0]! : null;
-  const read = useMateBrowserCallFrame(environmentId, callId, live, threadId, operation.turnId);
+  const read = useMateBrowserCallFrame(environmentId, callId, live, threadId);
   const frame = read.frame;
   return {
     live,

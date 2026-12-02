@@ -54,6 +54,7 @@ import {
   readConversationView,
   readConversationViews,
 } from "./read/conversationView.ts";
+import { closedByKey } from "./domain/state.ts";
 import { goesOnIn } from "./read/goesOn.ts";
 import * as EffectOutboxModule from "./outbox/EffectOutbox.ts";
 import * as TurnPumpModule from "./pump/TurnPump.ts";
@@ -109,6 +110,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const live = yield* LiveBusModule.LiveBus;
     const usageFeed = yield* Effect.serviceOption(ProviderUsageFeed);
     const sql = yield* SqlClient.SqlClient;
+    const pump = yield* TurnPumpModule.TurnPump;
     const context = yield* Effect.context<
       | TurnPumpModule.TurnPump
       | Conversations
@@ -263,6 +265,22 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           Effect.logWarning("Mate engine: a call's progress could not be shown", cause),
         ),
       );
+
+    const itemOfCall: MateEngineService["itemOfCall"] = (providerThread, callId) =>
+      Effect.gen(function* () {
+        const conversation = TurnPumpModule.conversationOfThread(providerThread);
+        if (conversation === undefined) return undefined;
+        // Only the host on that very thread knows its calls: an older generation's is gone.
+        const host = yield* pump.existing(conversation);
+        if (host === undefined || host.thread !== providerThread) return undefined;
+        const key = yield* host.itemOfNative(callId);
+        if (key === undefined) return undefined;
+        const state = yield* conversations.state(conversation);
+        const itemId =
+          Object.values(state.items).find((item) => item.key === key)?.id ??
+          closedByKey(state, key)?.item.itemId;
+        return itemId === undefined ? undefined : { conversationId: conversation, itemId };
+      }).pipe(Effect.orElseSucceed(() => undefined));
 
     const callData: MateEngineService["callData"] = (conversationId, find) =>
       ("itemIds" in find
@@ -590,6 +608,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       runOutcome,
       assignAgent,
       callProgress,
+      itemOfCall,
       callData,
       askedIn,
       runOf,

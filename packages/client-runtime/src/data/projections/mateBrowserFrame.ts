@@ -23,18 +23,17 @@ export const mateBrowserFrame: Projection<
     readonly environmentId: string;
     readonly callId: string;
     readonly threadId: string;
-    readonly turnId: string;
   },
   MateBrowserFrameRead
 > = {
   name: "mateBrowserFrame",
-  keyOf: ({ environmentId, threadId, turnId, callId }) =>
-    mateBrowserFrameId(environmentId, threadId, turnId, callId),
-  derive: (read, { environmentId, threadId, turnId, callId }) => {
+  keyOf: ({ environmentId, threadId, callId }) =>
+    mateBrowserFrameId(environmentId, threadId, callId),
+  derive: (read, { environmentId, threadId, callId }) => {
     const scope = mateBrowserFrameScope(environmentId);
     const stream = read.stream(scope);
     if (stream.phase === "refused") return { kind: "refused", frame: null, freshness: "unknown" };
-    const id = mateBrowserFrameId(environmentId, threadId, turnId, callId);
+    const id = mateBrowserFrameId(environmentId, threadId, callId);
     const fact = read.fact("mateBrowserFrame", id);
     if (fact.kind !== "known" || fact.value.kind !== "call") return UNKNOWN_BROWSER_FRAME;
     const observation = read.fact("mateBrowserFrame", mateBrowserStreamId(environmentId));
@@ -51,25 +50,22 @@ export const mateBrowserFrame: Projection<
   },
   equals: sameValue,
 };
-/** A run's checks read each call's own frame; another turn's picture cannot fill its slot. */
+/** A run's checks read each call's own frame; another call's picture cannot fill its slot. */
 export const mateBrowserFrames: Projection<
   {
     readonly environmentId: string;
     readonly threadId: string;
-    readonly calls: ReadonlyArray<{
-      readonly callId: string | null;
-      readonly turnId: string | null;
-    }>;
+    readonly callIds: ReadonlyArray<string | null>;
   },
   ReadonlyArray<MateBrowserFrameRead>
 > = {
   name: "mateBrowserFrames",
   keyOf: (input) => JSON.stringify(input),
-  derive: (read, { environmentId, threadId, calls }) =>
-    calls.map(({ callId, turnId }) =>
-      callId === null || turnId === null
+  derive: (read, { environmentId, threadId, callIds }) =>
+    callIds.map((callId) =>
+      callId === null
         ? UNKNOWN_BROWSER_FRAME
-        : mateBrowserFrame.derive(read, { environmentId, threadId, callId, turnId }),
+        : mateBrowserFrame.derive(read, { environmentId, threadId, callId }),
     ),
   equals: sameValue,
 };

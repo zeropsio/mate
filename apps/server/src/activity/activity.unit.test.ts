@@ -8,10 +8,14 @@ import {
   type OrchestrationThreadActivity,
   type SpiEvent,
   type SpiToolCall,
+  type ZeropsBrowserStreamEvent,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 
 import { makeBrowserCallFrames } from "../zerops/ZeropsBrowserCallFrames.ts";
+import { type BrowserSocket, make as makeBrowserStream } from "../zerops/ZeropsBrowserStream.ts";
 import { make, type CompletedWrite } from "../zerops/ThreadFileWrites.ts";
 import { readFileWrites } from "../zerops/fileWrites.ts";
 import { projectActivityPayload } from "./ActivityPayloadProjection.ts";
@@ -100,67 +104,113 @@ it.effect(
     }),
 );
 
+/** A provider's `zerops_browser` call event, on its provider thread. */
+const browserCall = (
+  type: "item.started" | "item.completed",
+  thread: string,
+  id: string,
+  result?: SpiToolCall["result"],
+): SpiEvent => ({
+  type,
+  eventId: EventId.make(`${id}:${type}`),
+  threadId: ThreadId.make(thread),
+  turnId: TurnId.make("turn"),
+  provider: ProviderDriverKind.make("claudeAgent"),
+  itemId: RuntimeItemId.make(id),
+  createdAt: "2026-12-02T00:00:00Z",
+  payload: { itemType: "mcp_tool_call" },
+  toolCall: {
+    name: "zerops_browser",
+    rawName: "mcp__zerops__zerops_browser",
+    ...(result === undefined ? {} : { result }),
+  },
+});
+
 // witness: apps/server/src/zerops/ZeropsBrowserCallFrames.ts | completeness: "partial" → completeness: "complete"
 it("AC4: A browser call's result seen with no subscriber and no captured image is reported partial, never as proof that the call had no image", () => {
   const tracker = makeBrowserCallFrames();
-  const completed: SpiEvent = {
-    type: "item.completed",
-    eventId: EventId.make("call:item.completed"),
-    threadId: ThreadId.make("thread"),
-    turnId: TurnId.make("turn"),
-    provider: ProviderDriverKind.make("codex"),
-    itemId: RuntimeItemId.make("call"),
-    createdAt: "2026-10-07T00:00:00Z",
-    payload: { itemType: "mcp_tool_call" },
-    toolCall: {
-      name: "zerops_browser",
-      rawName: "zerops_browser",
-      result: { text: "done", failed: false },
-    },
-  };
-  expect(tracker.ingest(completed)).toEqual({
-    type: "call-result",
-    callId: "call",
-    threadId: "thread",
-    turnId: "turn",
-    revision: 1,
-    completeness: "partial",
-  });
+  const card = { threadId: "conversation", callId: "conversation/r/1/i/2" };
+  tracker.ingest(browserCall("item.started", "conversation/s/1", "toolu_call"));
+  tracker.live({ type: "frame", data: "JPEG", width: 10, height: 20 }, "toolu_call", card);
+  expect(
+    tracker.ingest(
+      browserCall("item.completed", "conversation/s/1", "toolu_call", {
+        text: "done",
+        failed: false,
+      }),
+    ),
+  ).toEqual({ type: "call-result", ...card, revision: 2, completeness: "partial" });
 });
 
-// witness: apps/server/src/zerops/ZeropsBrowserCallFrames.ts | const call = holder === undefined ? undefined : running.get(holder); → const call = holder === undefined ? undefined : running.values().next().value;
-it("AC7: A live browser frame goes to the card of the running call zcp names as holding the browser, never to another running call, and to no card while zcp names none or after the named call completed", () => {
-  const tracker = makeBrowserCallFrames();
-  const browserCall = (
-    type: "item.started" | "item.completed",
-    thread: string,
-    id: string,
-  ): SpiEvent => ({
-    type,
-    eventId: EventId.make(`${id}:${type}`),
-    threadId: ThreadId.make(thread),
-    turnId: TurnId.make("turn"),
-    provider: ProviderDriverKind.make("claudeAgent"),
-    itemId: RuntimeItemId.make(id),
-    createdAt: "2026-11-20T00:00:00Z",
-    payload: { itemType: "mcp_tool_call" },
-    toolCall: { name: "zerops_browser", rawName: "mcp__zerops__zerops_browser" },
-  });
-  const frame = { type: "frame", data: "JPEG", width: 10, height: 20 } as const;
-  tracker.ingest(browserCall("item.started", "one", "toolu_waiting"));
-  tracker.ingest(browserCall("item.started", "two", "toolu_driving"));
-  expect(tracker.live(frame, undefined)).toEqual(frame);
-  expect(tracker.live(frame, "toolu_driving")).toEqual({
-    ...frame,
-    callId: "toolu_driving",
-    threadId: "two",
-    turnId: "turn",
-    revision: 1,
-    completeness: "complete",
-  });
-  tracker.ingest(browserCall("item.completed", "two", "toolu_driving"));
-  expect(tracker.live(frame, "toolu_driving")).toEqual(frame);
-});
+// witness: apps/server/src/zerops/ZeropsBrowserCallFrames.ts | return { ...frame, ...card, revision: call.revision, completeness: "complete" }; → return { ...frame, callId: holder, threadId: call.providerThread, revision: call.revision, completeness: "complete" };
+it.effect(
+  "AC+1: A live browser frame goes to the record's item of the running call zcp names as holding the browser, in its conversation, never under the provider's own ids nor to another running call, and to no card while zcp names none or the record holds no item for it; breaks: a browser call's card in a conversation never shows the live picture",
+  () =>
+    Effect.gen(function* () {
+      const sockets = yield* Queue.unbounded<BrowserSocket>();
+      const holderChanges = yield* Queue.unbounded<void>();
+      const holderReads = yield* Queue.unbounded<void>();
+      let named: string | undefined;
+      const relay = yield* makeBrowserStream({
+        readStreamPort: Effect.succeed(4100),
+        watchPort: Effect.succeed({ next: Effect.never }),
+        readHolder: Effect.sync(() => named).pipe(
+          Effect.tap(() => Queue.offer(holderReads, undefined)),
+        ),
+        watchHolder: Effect.succeed({ next: Queue.take(holderChanges) }),
+        // The record holds the driving call only.
+        cardOf: (thread, callId) =>
+          Effect.succeed(
+            thread === "conversation/s/1" && callId === "toolu_driving"
+              ? { threadId: "conversation", callId: "conversation/r/1/i/2" }
+              : undefined,
+          ),
+        connect: () => {
+          const socket: BrowserSocket = {
+            send: () => {},
+            close: () => {},
+            onopen: null,
+            onmessage: null,
+            onclose: null,
+            onerror: null,
+          };
+          Queue.offerUnsafe(sockets, socket);
+          return socket;
+        },
+      });
+      yield* relay.ingestCall(browserCall("item.started", "conversation/s/1", "toolu_waiting"));
+      yield* relay.ingestCall(browserCall("item.started", "conversation/s/1", "toolu_driving"));
+      yield* relay.ingestCall(browserCall("item.started", "other/s/1", "toolu_elsewhere"));
+      const frames = yield* Queue.unbounded<ZeropsBrowserStreamEvent>();
+      yield* Stream.runForEach(yield* relay.subscribe, (event) =>
+        event.type === "frame" ? Queue.offer(frames, event) : Effect.void,
+      ).pipe(Effect.forkScoped);
+      yield* Queue.take(holderReads);
+      const socket = yield* Queue.take(sockets);
+      socket.onopen?.();
+      let seq = 0;
+      const frameAs = (holder: string | undefined) =>
+        Effect.gen(function* () {
+          named = holder;
+          yield* Queue.offer(holderChanges, undefined);
+          yield* Queue.take(holderReads);
+          seq += 1;
+          socket.onmessage?.({
+            data: JSON.stringify({ type: "frame", seq, data: "JPEG", metadata: {} }),
+          });
+          const frame = yield* Queue.take(frames);
+          return frame.type === "frame" ? { callId: frame.callId, threadId: frame.threadId } : {};
+        });
+      const onNoCard = { callId: undefined, threadId: undefined };
+      expect(yield* frameAs(undefined)).toEqual(onNoCard);
+      expect(yield* frameAs("toolu_waiting")).toEqual(onNoCard);
+      expect(yield* frameAs("toolu_elsewhere")).toEqual(onNoCard);
+      expect(yield* frameAs("toolu_driving")).toEqual({
+        callId: "conversation/r/1/i/2",
+        threadId: "conversation",
+      });
+    }),
+);
 
 // witness: apps/server/src/zerops/fileWrites.ts | return typeof value === "string" && value.trim().length > 0 ? value : null; → return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 it("AC5: A written file's path is kept exactly as the call named it, a leading space included", () => {

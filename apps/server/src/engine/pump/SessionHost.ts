@@ -98,6 +98,8 @@ export interface SessionHost {
    */
   readonly interruptOrDefer: (turn: TurnHandle) => Effect.Effect<string | undefined>;
   readonly nativeRequest: (key: RequestKey) => Effect.Effect<NativeRequest | undefined>;
+  /** The item key the call of this native id made in the current session; none it does not know. */
+  readonly itemOfNative: (nativeId: string) => Effect.Effect<string | undefined>;
   /** Background work alive in the current session. */
   readonly liveWork: Effect.Effect<number>;
   /**
@@ -568,6 +570,7 @@ export const makeSessionHost = Effect.fnUntraced(function* (
         }),
       ),
     nativeRequest: (key) => Effect.sync(() => translator.nativeRequest(key)),
+    itemOfNative: (nativeId) => Effect.sync(() => translator.itemOfNative(nativeId)),
     liveWork: Effect.sync(() => toCore.liveWork()),
     keepWords: lock.withPermits(1)(
       Effect.gen(function* () {

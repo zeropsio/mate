@@ -383,7 +383,23 @@ const liveLayer = Layer.mergeAll(
   ZeropsHqLinkLive,
   // The same instance the link reads (memoized by reference), for the Mate's own clients.
   ZeropsMateAttentionLive,
-  ZeropsBrowserStreamModule.layer,
+  // A browser call's live frames go to the record's item the engine says the call made.
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const engine = yield* MateEngine;
+      return ZeropsBrowserStreamModule.layer((providerThread, callId) =>
+        engine
+          .itemOfCall(providerThread, callId)
+          .pipe(
+            Effect.map((item) =>
+              item === undefined
+                ? undefined
+                : { threadId: item.conversationId, callId: item.itemId },
+            ),
+          ),
+      );
+    }),
+  ).pipe(Layer.provide(MateEngineLive)),
   ZeropsMacStreamModule.layer,
   ZeropsMateUpdateLive,
   mateAutoUpdatePolicyLayer,

@@ -49,8 +49,9 @@
  * (`{callId, client, since, targetId}`) while a `zerops_browser` call holds
  * the shared browser and removes it on release (spec §5.6 "Whose call it
  * is"); its `callId` is the provider's tool-call id. A frame published while
- * it names a call running here goes to that call's card
- * (`ZeropsBrowserCallFrames.live`); with no file, frames belong to no card.
+ * it names a call running here goes to that call's card, the record's item
+ * the engine says the call made (`cardOf`, `ZeropsBrowserCallFrames.live`);
+ * with no file, or a call the record does not hold, frames belong to no card.
  * The file is read at its every change while connected, never on a timer.
  *
  * ## Ack pacing is FORWARDED, never generated on receipt
@@ -114,7 +115,7 @@ import * as Stream from "effect/Stream";
 import { ServerConfig } from "../config.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { watchFiles, type WatchFiles } from "./fileWatch.ts";
-import { makeBrowserCallFrames } from "./ZeropsBrowserCallFrames.ts";
+import { type BrowserCallCard, makeBrowserCallFrames } from "./ZeropsBrowserCallFrames.ts";
 
 /**
  * The subset of the browser (and Node's native) `WebSocket` API this module
@@ -142,6 +143,11 @@ export interface ZeropsBrowserStreamOptions {
   readonly readHolder: Effect.Effect<string | undefined>;
   /** A watch on that file: it is read again at its every change. */
   readonly watchHolder: WatchFiles;
+  /** The card a provider's call stands on: the record's item it made, in its conversation. */
+  readonly cardOf: (
+    providerThread: string,
+    callId: string,
+  ) => Effect.Effect<BrowserCallCard | undefined>;
   readonly connect: ConnectSocket;
   /** Backoff schedule while a subscriber remains and the daemon is unreachable; the last entry repeats. Defaults to {@link DEFAULT_RECONNECT_DELAYS_MS}. */
   readonly reconnectDelaysMs?: ReadonlyArray<number>;
@@ -358,9 +364,23 @@ export const make = (options: ZeropsBrowserStreamOptions) =>
         yield* PubSub.publish(events, { kind: "state", event });
       });
 
+    /** The card of the call zcp names, asked of the engine until it answers. */
+    const holderCard = (named: string | undefined) =>
+      Effect.gen(function* () {
+        const call = callFrames.holding(named);
+        if (named === undefined || call === undefined) return undefined;
+        if (call.card !== undefined) return call.card;
+        const card = yield* options.cardOf(call.providerThread, named);
+        if (card !== undefined)
+          yield* Effect.logInfo("browser relay: live frames go to a call's card", card);
+        return card;
+      });
+
     const publishFrame = (frame: ZeropsBrowserFrame, seq: number) =>
       Effect.gen(function* () {
-        yield* Ref.set(latestFrame, { seq, frame: callFrames.live(frame, yield* Ref.get(holder)) });
+        const named = yield* Ref.get(holder);
+        const card = yield* holderCard(named);
+        yield* Ref.set(latestFrame, { seq, frame: callFrames.live(frame, named, card) });
         yield* PubSub.publish(events, FRAME_CHANGED_EVENT);
       });
 
@@ -420,6 +440,7 @@ export const make = (options: ZeropsBrowserStreamOptions) =>
           encodeConfigMessage({ type: "config", maxFps: 10, pacing: "ack" }),
         );
         yield* publishState({ status: "live" });
+        yield* Effect.logInfo("browser relay: connected to the browser's stream", { port });
 
         yield* Stream.fromQueue(queue).pipe(
           Stream.mapEffect((socketEvent) =>
@@ -433,7 +454,9 @@ export const make = (options: ZeropsBrowserStreamOptions) =>
 
         yield* closeSocketQuietly(socket);
         yield* Ref.set(activeSocket, undefined);
-        return (yield* Clock.currentTimeMillis) - openedAt;
+        const openedForMs = (yield* Clock.currentTimeMillis) - openedAt;
+        yield* Effect.logInfo("browser relay: the browser's stream closed", { port, openedForMs });
+        return openedForMs;
       });
 
     /** Runs for as long as at least one subscriber exists — forked on 0→1, interrupted on 1→0. */
@@ -614,21 +637,24 @@ const readHolderFromFile = (fs: FileSystem.FileSystem): Effect.Effect<string | u
 
 const connectReal: ConnectSocket = (url) => new WebSocket(url) as unknown as BrowserSocket;
 
-export const layer = Layer.effect(
-  ZeropsBrowserStream,
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const bus = yield* ProviderRuntimeEventBus;
-    const config = yield* ServerConfig;
-    const service = yield* make({
-      readStreamPort: readStreamPortFromFile(fs, path, config.homeDir),
-      watchPort: watchFiles([path.join(config.homeDir, ...STREAM_PORT_FILE_SEGMENTS)]),
-      readHolder: readHolderFromFile(fs),
-      watchHolder: watchFiles([HOLDER_FILE]),
-      connect: connectReal,
-    });
-    yield* Stream.runForEach(bus.events, service.ingestCall).pipe(Effect.forkScoped);
-    return service;
-  }),
-);
+/** The live relay; the wiring hands in how a provider's call finds its card (the engine's answer). */
+export const layer = (cardOf: ZeropsBrowserStreamOptions["cardOf"]) =>
+  Layer.effect(
+    ZeropsBrowserStream,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const bus = yield* ProviderRuntimeEventBus;
+      const config = yield* ServerConfig;
+      const service = yield* make({
+        readStreamPort: readStreamPortFromFile(fs, path, config.homeDir),
+        watchPort: watchFiles([path.join(config.homeDir, ...STREAM_PORT_FILE_SEGMENTS)]),
+        readHolder: readHolderFromFile(fs),
+        watchHolder: watchFiles([HOLDER_FILE]),
+        cardOf,
+        connect: connectReal,
+      });
+      yield* Stream.runForEach(bus.events, service.ingestCall).pipe(Effect.forkScoped);
+      return service;
+    }),
+  );

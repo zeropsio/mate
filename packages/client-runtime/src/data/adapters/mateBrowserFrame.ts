@@ -91,7 +91,6 @@ export function makeMateBrowserFrameSink({
         event.type !== "state" &&
         event.callId !== undefined &&
         event.threadId !== undefined &&
-        event.turnId !== undefined &&
         event.revision !== undefined &&
         Number.isInteger(event.revision) &&
         event.revision >= 0 &&
@@ -100,7 +99,7 @@ export function makeMateBrowserFrameSink({
         const frame =
           event.type === "frame" ? event : event.type === "call-result" ? event.frame : undefined;
         if (frame !== undefined) {
-          const id = mateBrowserFrameId(environmentId, event.threadId, event.turnId, event.callId);
+          const id = mateBrowserFrameId(environmentId, event.threadId, event.callId);
           if ((observedCalls.get(id) ?? -1) < event.revision)
             observedCalls = new Map(observedCalls).set(id, event.revision);
           rows.push({
@@ -110,7 +109,6 @@ export function makeMateBrowserFrameSink({
               kind: "call",
               callId: event.callId,
               threadId: event.threadId,
-              turnId: event.turnId,
               revision: event.revision,
               frame,
             },

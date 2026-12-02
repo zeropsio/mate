@@ -10,7 +10,6 @@ const identified = (revision: number, data = "A") => ({
   data,
   callId: "first",
   threadId: "thread",
-  turnId: "turn",
   revision,
   completeness: "complete" as const,
 });
@@ -27,26 +26,25 @@ function rig() {
         store.data.project(mateBrowserFrame, {
           environmentId: "mate",
           threadId: "thread",
-          turnId: "turn",
           callId,
         }),
       ),
   };
 }
 
-// witness: packages/client-runtime/src/data/adapters/mateBrowserFrame.ts | mateBrowserFrameId(environmentId, event.threadId, event.turnId, event.callId) → mateBrowserFrameId(environmentId, event.threadId, event.threadId, event.callId)
-it("AD39: A call's browser evidence belongs to its own turn and its newest revision, whatever order frames arrive in", () => {
+// witness: packages/client-runtime/src/data/adapters/mateBrowserFrame.ts | mateBrowserFrameId(environmentId, event.threadId, event.callId) → mateBrowserFrameId(environmentId, event.threadId, event.threadId)
+it("AD+1: A call's browser evidence belongs to its own call and its newest revision, whatever order frames arrive in", () => {
   const r = rig();
   try {
     r.sink.event(identified(2));
-    r.sink.event({ ...identified(9), callId: "second", turnId: "older-run" });
+    r.sink.event({ ...identified(9), callId: "second" });
     expect(r.read().frame).toEqual(identified(2));
-    expect(r.read("second")).toEqual(UNKNOWN_BROWSER_FRAME);
+    expect(r.read("second").frame).toEqual({ ...identified(9), callId: "second" });
+    expect(r.read("third")).toEqual(UNKNOWN_BROWSER_FRAME);
     r.sink.event({
       type: "call-result",
       callId: "first",
       threadId: "thread",
-      turnId: "turn",
       revision: 3,
       completeness: "partial",
     });
@@ -56,7 +54,6 @@ it("AD39: A call's browser evidence belongs to its own turn and its newest revis
       type: "call-result",
       callId: "first",
       threadId: "thread",
-      turnId: "turn",
       revision: 2,
       completeness: "complete",
       frame: null,
@@ -66,7 +63,6 @@ it("AD39: A call's browser evidence belongs to its own turn and its newest revis
       type: "call-result",
       callId: "first",
       threadId: "thread",
-      turnId: "turn",
       revision: 4,
       completeness: "complete",
       frame: null,

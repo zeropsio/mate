@@ -38,7 +38,6 @@ next: AD123
 - AD36 — Concurrent inventory and summary reads keep both answers
 - AD37 — A Mate's feed takes a frame only when it is newer: its revision's epoch first, then its sequence
 - AD38 — An owner read denial withdraws retained content until a fresh authorized answer
-- AD39 — A call's browser evidence belongs to its own turn and its newest revision, whatever order frames arrive in
 - AD40 — A refusal withholds a retained browser frame without claiming it was deleted
 - AD41 — Another app's window is never shown under a newly opened app
 - AD42 — The Mac's window stays shown while someone uses the Mac, saying so
@@ -121,3 +120,4 @@ next: AD123
 - AD120 — A Take receipt replaces its queued task on the Board, preserving needs and history and surviving a Board read begun before the receipt.
 - AD121 — A conversation's chapters ask HQ for the records of only the tasks they name that the application's Board read does not hold, each once and in one order, and for none before that read is known; breaks: a task's record is held twice, by the Board's read and by its chapter's, or an older chapter never learns where its task stands
 - AD122 — An unreadable HQ answer passes on the read failure as reported, without offering a reload
+- AD+1 — A call's browser evidence belongs to its own call and its newest revision, whatever order frames arrive in
