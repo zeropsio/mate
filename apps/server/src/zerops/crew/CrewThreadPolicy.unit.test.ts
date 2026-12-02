@@ -77,7 +77,7 @@ const makeHost = (calls: Ref.Ref<ReadonlyArray<HostCall>>) => {
     );
   return CrewToolHost.of({
     report: answer("report"),
-    board: answer("board"),
+    plan: answer("plan"),
     diff: answer("diff"),
     openApp: answer("openApp"),
     showOnDev: answer("showOnDev"),
@@ -253,18 +253,18 @@ it.effect(
     Effect.gen(function* () {
       const host = makeHost(yield* Ref.make<ReadonlyArray<HostCall>>([]));
       for (const [kind, memory, names] of [
-        ["writer", false, ["crew_report", "crew_board", "crew_diff", "crew_show_on_dev"]],
+        ["writer", false, ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev"]],
         [
           "reader",
           false,
-          ["crew_report", "crew_board", "crew_diff", "crew_open_app", "crew_review"],
+          ["crew_report", "crew_plan", "crew_diff", "crew_open_app", "crew_review"],
         ],
         [
           "lead",
           false,
           [
             "crew_report",
-            "crew_board",
+            "crew_plan",
             "crew_diff",
             "crew_open_app",
             "crew_propose",
@@ -275,12 +275,12 @@ it.effect(
         [
           "writer",
           true,
-          ["crew_report", "crew_board", "crew_diff", "crew_show_on_dev", "crew_memory"],
+          ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev", "crew_memory"],
         ],
         [
           "reader",
           true,
-          ["crew_report", "crew_board", "crew_diff", "crew_open_app", "crew_review", "crew_memory"],
+          ["crew_report", "crew_plan", "crew_diff", "crew_open_app", "crew_review", "crew_memory"],
         ],
       ] as const) {
         const tools = crewThreadTools({ kind, memory }, host, Effect.succeedSome(backend));

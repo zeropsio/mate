@@ -96,7 +96,7 @@ import { CrewReads } from "../CrewReads.ts";
 import { CrewThreadDirectory, CrewToolHost } from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
-import { closedSeamWords, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
+import { CLOSED_SEAM_WORDS, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
 import { decideDraft, startRefusalWords } from "../crewDraft.ts";
 import type { CrewInput, CrewPieceHead, HostRead } from "./command.ts";
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
@@ -163,9 +163,9 @@ const FRONT_WAIT = "30 seconds";
 export const seamWordsOf = (seam: RecordedCrewSeam): string | null => {
   switch (seam.seam) {
     case "landed":
-      return landedSeamWords(seam.number, seam.commit);
+      return landedSeamWords(seam.commit);
     case "closed":
-      return closedSeamWords(seam.number);
+      return CLOSED_SEAM_WORDS;
     case "swept":
       return sweptSeamWords(seam.branch, seam.commit, seam.paths);
     default:

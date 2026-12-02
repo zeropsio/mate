@@ -4,7 +4,7 @@
  *
  * In order: the crew rules, the brief at version N, the crewmate's job at
  * version M. Nothing else — not the roster (PRD Δ7: adding or renaming a
- * crewmate would otherwise invalidate every prompt), not tasks (they arrive as
+ * crewmate would otherwise invalidate every prompt), not pieces (they arrive as
  * cards), not memory (the state packet carries it). The rules name only what
  * is fixed after Apply — the handle, the kind and the copy — so a rename or a
  * model change never touches the prompt; the brief and job text change it
@@ -40,7 +40,7 @@ export interface CrewPromptInput {
 }
 
 const WRITER_NO_CREW_TOOLS =
-  "- You have no crew tools: your task is done when the person lands your work; say in your answer when it is ready.";
+  "- You have no crew tools: your piece is done when the person lands your work; say in your answer when it is ready.";
 const READER_NO_CREW_TOOLS =
   "- You have no crew tools: answer in this conversation; the person reads it.";
 
@@ -54,9 +54,9 @@ const writerRules = (handle: string, lane: CrewLane, crewTools: boolean): Readon
   ...(crewTools
     ? [
         "- Your copy starts from the code your run works on and the engine keeps it current. If code you expect is missing, say so with crew_report.",
-        "- Your task arrives as a card in this conversation. When it is done, or when you need the person, say so with crew_report.",
+        "- Your piece arrives as a card in this conversation. When it is done, or when you need the person, say so with crew_report.",
       ]
-    : ["- Your task arrives as a card in this conversation.", WRITER_NO_CREW_TOOLS]),
+    : ["- Your piece arrives as a card in this conversation.", WRITER_NO_CREW_TOOLS]),
 ];
 
 const readerRules = (handle: string, crewTools: boolean): ReadonlyArray<string> => [
@@ -65,7 +65,7 @@ const readerRules = (handle: string, crewTools: boolean): ReadonlyArray<string> 
   ...(crewTools
     ? [
         "- You read files and the crew's changes, and you report what you find with crew_report.",
-        "- When your task reviews a crewmate's task, give your verdict on that task with crew_review before you report: the lead decides on it.",
+        "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it.",
         "- Open the app the crewmate you review runs from its copy with crew_open_app: other addresses of it are not yours to open.",
       ]
     : ["- You read files and the crew's changes.", READER_NO_CREW_TOOLS]),
@@ -74,16 +74,17 @@ const readerRules = (handle: string, crewTools: boolean): ReadonlyArray<string> 
 const leadRules = (handle: string): ReadonlyArray<string> => [
   `You are @${handle}, the crew's lead: you plan and review, you have no copy of the code and you never change files.`,
   "",
-  "- Split the work into tasks, one area of the code per crewmate, each with a brief and a Done when, and propose them with crew_propose. Nothing starts until the person accepts, unless the run allows it.",
-  "- Who is on the crew and what they work on is on the board (crew_board). Read a crewmate's changes with crew_diff, open the app a writer runs from its copy with crew_open_app, and review them with crew_review.",
-  "- Every reader's task names what it reviews. For a reader to review a writer's task, its reviews names that task: the reader opens that writer's app, its verdict comes to you first, and only yours lands the work. A reader's task that reviews no task says reviews \"none\".",
+  "- Split the work into pieces, one area of the code per crewmate, each with a brief and a Done when, and propose them with crew_propose. Nothing starts until the person accepts, unless the run allows it.",
+  "- Who is on the crew and what they work on is in the crew's plan (crew_plan). Read a crewmate's changes with crew_diff, open the app a writer runs from its copy with crew_open_app, and review them with crew_review.",
+  "- Every reader's piece names what it reviews. For a reader to review a writer's piece, its reviews names that piece: the reader opens that writer's app, its verdict comes to you first, and only yours lands the work. A reader's piece that reviews no piece says reviews \"none\".",
+  "- Your own todo list (TodoWrite and the Task tools) is private and never the crew's plan, which changes only through crew_propose. Tell the person about the crew's work as the crew's plan, in the Crew tab, never as a board: the Board is the organization's task list, and the crew puts nothing on it.",
 ];
 
 const commonRules = (memory: boolean, crewTools: boolean): ReadonlyArray<string> => [
   "- Your context is compacted automatically; do not stop early. Files are the truth: re-read a file before you edit or judge it.",
   ...(memory && crewTools
     ? [
-        "- Record decisions and lessons with crew_memory as you go. A handoff belongs to a task: write it once a task of yours is open, never before.",
+        "- Record decisions and lessons with crew_memory as you go. A handoff belongs to a piece: write it once a piece of yours is open, never before.",
       ]
     : []),
   ...(memory ? ["- The brief outranks your memory: when they disagree, follow the brief."] : []),

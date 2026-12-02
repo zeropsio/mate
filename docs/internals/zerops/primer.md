@@ -42,8 +42,9 @@
 - A **crew** is a Mate's standing group of coding agents. A **crewmate** is one member.
 - A **writer** builds in its own **copy** of the code; a **reader** reviews without writing;
   a **lead** plans and reviews the crew's work without writing.
-- A **goal** is the crew's shared intent. A **job** is a crewmate's continuing purpose. A **task**
-  is a piece of work assigned to a crewmate.
+- A **goal** is the crew's shared intent. A **job** is a crewmate's continuing purpose. A **piece**
+  is a part of the crew's **plan** given to one crewmate. A run's **work** is what its landed
+  pieces add up to, in one Draft.
 - A **stint** is one session of a crewmate's conversation.
 
 The shared runtime terms — project, thread, turn and provider — live in the

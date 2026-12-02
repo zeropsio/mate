@@ -613,10 +613,10 @@ export const appToOpen = (
     const own = openTaskOf(state, opener.handle);
     const reviewed = own === undefined ? undefined : reviewedWorkOf(state, own);
     if (reviewed === undefined)
-      return { refusal: "Your task reviews no task, so it opens no app." };
+      return { refusal: "Your piece reviews no piece, so it opens no app." };
     if (reviewed.owner.handle !== handle) {
       return {
-        refusal: `You open only @${reviewed.owner.handle}'s app: your task reviews #${reviewed.task.number}.`,
+        refusal: `You open only @${reviewed.owner.handle}'s app: your piece reviews #${reviewed.task.number}.`,
       };
     }
   }

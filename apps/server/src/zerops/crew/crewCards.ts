@@ -207,9 +207,9 @@ export const savedSeamWords = (
   }
 };
 
-/** The seam line a landing leaves in its crewmate's chat (PRD §5.2 step 5). */
-export const landedSeamWords = (number: number, commit: string): string =>
-  `Task #${number} landed as ${commit.slice(0, 7)}`;
+/** The seam line a landing leaves in its crewmate's chat (PRD §5.2 step 5), under its piece's card. */
+export const landedSeamWords = (commit: string): string =>
+  `Its piece landed as ${commit.slice(0, 7)}`;
 
 /** The files a seam line names before it counts the rest. */
 const SWEPT_PATHS_NAMED = 3;
@@ -228,9 +228,8 @@ export const sweptSeamWords = (
   return `Saved what the restart left uncommitted on ${branch} as ${commit.slice(0, 7)}: ${named}${rest > 0 ? ` and ${rest} more` : ""}`;
 };
 
-/** The seam line of a task closed with nothing of its own to land. */
-export const closedSeamWords = (number: number): string =>
-  `Task #${number} closed — nothing to land`;
+/** The seam line of a piece closed with nothing of its own to land, under its card. */
+export const CLOSED_SEAM_WORDS = "Its piece closed — nothing to land";
 
 /**
  * A new conversation's first turn on a task already open: the task and why
@@ -244,8 +243,8 @@ export const carriedCard = (
 const quoted = (titles: ReadonlyArray<string>): string =>
   titles.map((title) => `“${title}”`).join(", ");
 
-/** The Mate's agent describes the revision the crew finished in each integration tree. */
-const pieceDescription = (end: CrewRunEnd): string => {
+/** The Mate's agent describes the run's work, as the crew finished it in each integration tree. */
+const workDescription = (end: CrewRunEnd): string => {
   switch (end.kind) {
     case "draft":
       return end.drafts
@@ -258,7 +257,7 @@ const pieceDescription = (end: CrewRunEnd): string => {
     case "no-draft":
       return "The run has no changes to describe.";
     case "not-finished":
-      return "The piece is unfinished.";
+      return "The run's work is unfinished.";
     case "unknown":
       return "The run ended in a way this server cannot describe.";
   }
@@ -277,7 +276,7 @@ export const crewRunReport = (
     ...(holding.length === 0
       ? []
       : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),
-    pieceDescription(end),
+    workDescription(end),
   ].join(" ");
   // A Draft the run worked in holds the crew's work already: its own sentence says what is next.
   const ownTrees =

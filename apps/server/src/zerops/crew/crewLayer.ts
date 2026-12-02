@@ -75,7 +75,7 @@ export const crewLayerInert = Layer.succeedContext(
     Context.add(CrewThreadDirectory, { memberFor: () => Effect.succeed(Option.none()) }),
     Context.add(CrewToolHost, {
       report: () => notYet("crew_report"),
-      board: () => notYet("crew_board"),
+      plan: () => notYet("crew_plan"),
       diff: () => notYet("crew_diff"),
       openApp: () => notYet("crew_open_app"),
       showOnDev: () => notYet("crew_show_on_dev"),

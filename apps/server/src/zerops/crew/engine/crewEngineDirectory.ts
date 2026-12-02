@@ -276,7 +276,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       ).pipe(Effect.orElseSucceed(() => undefined));
     });
 
-  const board = Effect.gen(function* () {
+  const plan = Effect.gen(function* () {
     const state = yield* inputs.state;
     const applied = state.applied;
     if (applied === null) return error("No crew is applied.");
@@ -289,7 +289,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         `${open === undefined ? "" : ` — on #${open.number} ${open.title}`}`
       );
     });
-    const tasks = tasksInOrder(state)
+    const pieces = tasksInOrder(state)
       .filter((task) => task.state !== "discarded")
       .map((task) => {
         const done = task.card.doneWhen.trim();
@@ -302,8 +302,8 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         "Crewmates:",
         ...roster,
         "",
-        "Tasks:",
-        ...(tasks.length === 0 ? ["- none yet"] : tasks),
+        "The crew's plan:",
+        ...(pieces.length === 0 ? ["- no pieces yet"] : pieces),
       ].join("\n"),
     );
   });
@@ -318,7 +318,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         }
         return yield* tool(member, { tool: "report", input });
       }),
-    board: () => board,
+    plan: () => plan,
     diff: (member, input) =>
       Effect.gen(function* () {
         const state = yield* inputs.state;

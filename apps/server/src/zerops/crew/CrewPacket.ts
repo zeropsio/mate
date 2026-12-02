@@ -10,7 +10,7 @@
  * model to read. Its parts come head first, so a preview would still keep
  * what matters most:
  *
- * 1. `crew-state seq N`, then the task as the board holds it (1,500);
+ * 1. `crew-state seq N`, then the crewmate's piece as the crew's plan holds it (1,500);
  * 2. ground truth read over ssh: tip, status, the last check, resets since
  *    the last packet (900), and the diffstat against the dispatch commit;
  * 3. the task's handoff (2,000);
@@ -84,13 +84,13 @@ const lines = (...parts: ReadonlyArray<string | undefined>): string =>
   parts.filter((part): part is string => part !== undefined).join("\n");
 
 const taskPart = (task: PacketTask | undefined): string => {
-  if (task === undefined) return lines("## Task", "No task is open.");
-  const heading = `## Task #${task.number} (attempt ${task.attempt}, dispatched at ${task.dispatchCommit})`;
+  if (task === undefined) return lines("## Piece", "No piece is open.");
+  const heading = `## Piece #${task.number} (attempt ${task.attempt}, dispatched at ${task.dispatchCommit})`;
   const body = lines(
     task.title,
     task.brief.trim(),
     task.doneWhen.trim() === "" ? undefined : `Done when: ${task.doneWhen.trim()}`,
-    `State: ${task.state}. The task is reported through crew_report.`,
+    `State: ${task.state}. The piece is reported through crew_report.`,
   );
   return lines(heading, clip(body, TASK_SHARE - heading.length - 1));
 };
@@ -188,8 +188,8 @@ export const crewResumeDelta = (input: {
   const head = `crew-state seq ${input.seq} supersedes earlier crew-state blocks.`;
   const task =
     input.task === undefined
-      ? "No task is open."
-      : `Task #${input.task.number} is ${input.task.state}, attempt ${input.task.attempt}.`;
+      ? "No piece is open."
+      : `Piece #${input.task.number} is ${input.task.state}, attempt ${input.task.attempt}.`;
   const facts = groundFacts(input.ground, CREW_DELTA_MAX - head.length - task.length - 2);
   const render = (diffShown: number): string =>
     lines(head, task, facts, diffstatPart(input.ground, diffShown));

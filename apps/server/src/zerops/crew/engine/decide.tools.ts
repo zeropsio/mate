@@ -38,7 +38,8 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       return report(b, member, call.input);
     case "review": {
       const task = tasksInOrder(b.state).find((row) => row.number === call.input.task);
-      if (task === undefined) return replyError(b, `There is no #${call.input.task} on the board.`);
+      if (task === undefined)
+        return replyError(b, `There is no #${call.input.task} in the crew's plan.`);
       if (member.kind !== "lead") return readerVerdict(b, member, task, call.input);
       if (task.state !== "review") return notInReview(b, task);
       reviewTask(b, task, call.input.verdict, call.input.note, member.handle);
@@ -107,10 +108,10 @@ const readerVerdict = (
   const own = openTaskOf(b.state, member.handle);
   const given = own?.reviews === undefined ? undefined : b.state.tasks[own.reviews];
   if (own === undefined || given === undefined) {
-    return replyError(b, "Your task reviews no task: say what you found with crew_report.");
+    return replyError(b, "Your piece reviews no piece: say what you found with crew_report.");
   }
   if (given.id !== task.id) {
-    return replyError(b, `You review only #${given.number}, the task you were given.`);
+    return replyError(b, `You review only #${given.number}, the piece you were given.`);
   }
   if (task.state !== "review") return notInReview(b, task);
   b.emit({
@@ -120,8 +121,8 @@ const readerVerdict = (
   });
   replyText(
     b,
-    `Your verdict on #${task.number} goes to the lead with your task; the lead's verdict decides. ` +
-      "Report your task done with crew_report.",
+    `Your verdict on #${task.number} goes to the lead with your piece; the lead's verdict decides. ` +
+      "Report your piece done with crew_report.",
   );
 };
 
@@ -155,7 +156,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
   if (open === undefined) {
     return replyText(
       b,
-      "You have no open task. The person gives you one with a message or a task.",
+      "You have no open piece. The person gives you one with a message or in the crew's plan.",
     );
   }
   if (input.lessons !== undefined && input.lessons.length > 0) {
@@ -212,7 +213,7 @@ const reviewsOf = (task: CrewProposedTask): string | undefined =>
     ? undefined
     : task.reviews;
 
-/** `crew_propose`: the plan onto the board, proposed for the person's Start or queued in a run. */
+/** `crew_propose`: pieces into the crew's plan, proposed for the person's Start or queued in a run. */
 const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
   const board = tasksInOrder(b.state);
   const titles = plan.map((task) => task.title);
@@ -232,23 +233,25 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
           board.find((row) => `#${row.number}` === reviews.trim())!.owner);
     return [
       ...(owner === undefined ? [`${task.title}: there is no crewmate @${task.owner}`] : []),
-      ...(owner?.kind === "lead" ? [`${task.title}: the lead takes no tasks`] : []),
-      ...unknown.map((ref) => `${task.title}: no task "${ref}" in the plan or on the board`),
+      ...(owner?.kind === "lead" ? [`${task.title}: the lead takes no pieces`] : []),
+      ...unknown.map(
+        (ref) => `${task.title}: no piece "${ref}" in this proposal or the crew's plan`,
+      ),
       // Only a review names the writer whose app its reader opens: the lead says whether it is one.
       ...(owner?.kind === "reader" && task.reviews === undefined
         ? [
-            `${task.title}: a reader's task names what it reviews: the writer's task in reviews (#N, or a title in this plan), or reviews "none"`,
+            `${task.title}: a reader's piece names what it reviews: the writer's piece in reviews (#N, or a title in this proposal), or reviews "none"`,
           ]
         : []),
       ...(reviews !== undefined && owner !== undefined && owner.kind !== "reader"
-        ? [`${task.title}: only a reader's task reviews another`]
+        ? [`${task.title}: only a reader's piece reviews another`]
         : []),
       ...(reviewed !== undefined && b.state.members[reviewed.replace(/^@/u, "")]?.kind !== "writer"
-        ? [`${task.title}: "${reviews}" is not a writer's task`]
+        ? [`${task.title}: "${reviews}" is not a writer's piece`]
         : []),
       ...(titles.indexOf(task.title) === index
         ? []
-        : [`${task.title}: two tasks share this title`]),
+        : [`${task.title}: two pieces share this title`]),
     ];
   });
   if (problems.length > 0) return replyError(b, problems.join("\n"));
@@ -292,6 +295,6 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
     b,
     state === "proposed"
       ? `Proposed ${listed}. They wait for the person to start them.`
-      : `Queued ${listed}. Each starts when its crewmate is free and what it depends on has landed; a review once the task it reviews is in review.`,
+      : `Queued ${listed}. Each starts when its crewmate is free and what it depends on has landed; a review once the piece it reviews is in review.`,
   );
 };

@@ -95,7 +95,7 @@ export const continueCard = (task: TaskRecord, why: string): SentCard => ({
   text: lines(`#${task.number} ${task.title} · continues`, [
     why,
     "",
-    "Carry on with your task from your copy and its history.",
+    "Carry on with your piece from your copy and its history.",
   ]),
   card: taskCardOf(task, "continue", why),
 });
@@ -143,7 +143,7 @@ export const reworkCard = (task: TaskRecord, note: string): SentCard => ({
 
 export const nudgeCard = (task: TaskRecord): SentCard => ({
   text: lines(`#${task.number} ${task.title} · no report yet`, [
-    "Your turn ended without crew_report. If the task is done, report done. If only the person " +
+    "Your turn ended without crew_report. If your piece is done, report done. If only the person " +
       "or the lead can unblock you, report blocked with your question. Otherwise carry on.",
   ]),
   card: taskCardOf(task, "nudge", ""),

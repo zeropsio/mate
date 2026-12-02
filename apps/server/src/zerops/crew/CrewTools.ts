@@ -1,6 +1,6 @@
 /**
  * CrewTools — the crew's in-process tools (CONCEPT §5, PRD §5.4): what a
- * crewmate calls to report, read the board and the crew's changes, open a
+ * crewmate calls to report, read the crew's plan and the crew's changes, open a
  * writer's app, ask for Show on dev, and — the lead — plan, review and finish.
  *
  * Each tool decodes its input with a Schema and hands it to `CrewToolHost`
@@ -30,7 +30,7 @@ import type { CrewMemoryOp, CrewThreadMember, CrewToolHost, CrewToolText } from 
 
 export type CrewToolName =
   | "crew_report"
-  | "crew_board"
+  | "crew_plan"
   | "crew_diff"
   | "crew_open_app"
   | "crew_show_on_dev"
@@ -40,15 +40,15 @@ export type CrewToolName =
   | "crew_memory";
 
 /**
- * The board is read-only, so every kind reads it; only the lead plans and finishes. Those who
+ * The crew's plan is read-only here, so every kind reads it; only the lead proposes and finishes. Those who
  * review open the app a writer runs from its copy.
  */
 export const CREW_TOOLS_BY_KIND: Readonly<Record<CrewMemberKind, ReadonlyArray<CrewToolName>>> = {
-  writer: ["crew_report", "crew_board", "crew_diff", "crew_show_on_dev"],
-  reader: ["crew_report", "crew_board", "crew_diff", "crew_open_app", "crew_review"],
+  writer: ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev"],
+  reader: ["crew_report", "crew_plan", "crew_diff", "crew_open_app", "crew_review"],
   lead: [
     "crew_report",
-    "crew_board",
+    "crew_plan",
     "crew_diff",
     "crew_open_app",
     "crew_propose",
@@ -74,7 +74,7 @@ const refusal = (tool: CrewToolName, field: string, message: string): CrewToolTe
 const reportFields = {
   status: Schema.Literals(["done", "blocked", "progress"]).annotate({
     description:
-      '"done": the task is finished and your work is in place. "blocked": you need an answer to go on. "progress": a milestone worth telling; you keep working.',
+      '"done": your piece is finished and your work is in place. "blocked": you need an answer to go on. "progress": a milestone worth telling; you keep working.',
   }),
   summary: Schema.String.annotate({
     description: "What you did and what is left, in a few sentences.",
@@ -92,7 +92,7 @@ const ReportWithLessonsInput = Schema.Struct({
   lessons: Schema.optionalKey(
     Schema.Array(Schema.String).annotate({
       description:
-        "Lessons worth keeping for later tasks, one short sentence each. They wait in your memory until you file them.",
+        "Lessons worth keeping for later pieces, one short sentence each. They wait in your memory until you file them.",
     }),
   ),
 });
@@ -102,7 +102,7 @@ const reportTool = <A extends typeof ReportInput.Type>(
 ): CrewToolDefinition<A> => ({
   name: "crew_report",
   description:
-    "Report on your task. Say done when the task is finished: the engine then takes your work through its check and review to landing. Say blocked, with a question, when you cannot go on without an answer. Say progress for a milestone while you keep working.",
+    "Report on your piece. Say done when the piece is finished: the engine then takes your work through its check and review to landing. Say blocked, with a question, when you cannot go on without an answer. Say progress for a milestone while you keep working.",
   input,
   run: (host, member, report) =>
     report.status === "blocked" && (report.question ?? "").trim() === ""
@@ -110,12 +110,12 @@ const reportTool = <A extends typeof ReportInput.Type>(
       : host.report(member, report),
 });
 
-const board: CrewToolDefinition<object> = {
-  name: "crew_board",
+const plan: CrewToolDefinition<object> = {
+  name: "crew_plan",
   description:
-    "The crew and its board: who is on the crew, what each crewmate works on, and every task with its number, owner, state and dependencies. Read it before you plan, review, or name another crewmate.",
+    "The crew and its plan: who is on the crew, what each crewmate works on, and every piece of the plan with its number, owner, state and Done when. Read it before you propose, review, or name another crewmate.",
   input: Schema.Struct({}),
-  run: (host, member) => host.board(member),
+  run: (host, member) => host.plan(member),
 };
 
 const DiffInput = Schema.Struct({
@@ -141,7 +141,7 @@ const diff: CrewToolDefinition<typeof DiffInput.Type> = {
 const OpenAppInput = Schema.Struct({
   handle: Schema.String.annotate({
     description:
-      "The writer whose app to open, without the @. A reader opens only the app of the writer whose task its task reviews.",
+      "The writer whose app to open, without the @. A reader opens only the app of the writer whose piece its own piece reviews.",
   }),
   path: Schema.optionalKey(
     Schema.String.annotate({
@@ -172,43 +172,43 @@ const showOnDev: CrewToolDefinition<typeof ShowOnDevInput.Type> = {
 
 const ProposedTask = Schema.Struct({
   owner: Schema.String.annotate({
-    description: "The crewmate who does it: a handle from crew_board, without the @.",
+    description: "The crewmate who does it: a handle from crew_plan, without the @.",
   }),
-  title: Schema.String.annotate({ description: "A short title, as the board shows it." }),
+  title: Schema.String.annotate({ description: "A short title, as the crew's plan shows it." }),
   brief: Schema.String.annotate({
     description: "The objective, in the owner's terms: what to change and why.",
   }),
   doneWhen: Schema.optionalKey(
-    Schema.String.annotate({ description: "How to tell the task is finished." }),
+    Schema.String.annotate({ description: "How to tell the piece is finished." }),
   ),
   dependsOn: Schema.optionalKey(
     Schema.Array(Schema.String).annotate({
       description:
-        "Tasks that must land first: titles of tasks in this plan, or #N of tasks already on the board.",
+        "Pieces that must land first: titles of pieces in this proposal, or #N of pieces already in the crew's plan.",
     }),
   ),
   reviews: Schema.optionalKey(
     Schema.String.annotate({
       description:
-        "Required for a reader's task: the writer's task it reviews, a title in this plan or #N on the board, or \"none\" for a reader's task that reviews no task. A review starts once that task is in review, opens that writer's app, and its verdict comes to you before yours.",
+        "Required for a reader's piece: the writer's piece it reviews, a title in this proposal or #N in the crew's plan, or \"none\" for a reader's piece that reviews no piece. A review starts once that piece is in review, opens that writer's app, and its verdict comes to you before yours.",
     }),
   ),
 });
 const ProposeInput = Schema.Struct({
   tasks: Schema.Array(ProposedTask)
     .check(Schema.isMinLength(1))
-    .annotate({ description: "The plan, one task per entry." }),
+    .annotate({ description: "The proposal, one piece per entry." }),
 });
 const propose: CrewToolDefinition<typeof ProposeInput.Type> = {
   name: "crew_propose",
   description:
-    "Propose a plan to the person: tasks for the crew, one area of the code per crewmate. The tasks wait for the person to start them unless the run lets you start tasks without asking.",
+    "Propose pieces for the crew's plan to the person, one area of the code per crewmate. They wait for the person to start them unless the run lets you start pieces without asking. This is the only way to change the crew's plan.",
   input: ProposeInput,
   run: (host, member, input) => host.propose(member, input.tasks),
 };
 
 const ReviewInput = Schema.Struct({
-  task: Schema.Int.annotate({ description: "The task's number, #N on the board." }),
+  task: Schema.Int.annotate({ description: "The piece's number, #N in the crew's plan." }),
   verdict: Schema.Literals(["accept", "reject"]).annotate({
     description: "accept, or reject with what must change.",
   }),
@@ -220,7 +220,7 @@ const ReviewInput = Schema.Struct({
 const review: CrewToolDefinition<typeof ReviewInput.Type> = {
   name: "crew_review",
   description:
-    "Your verdict on a task in review. Read its changes with crew_diff first. The lead's verdict decides; a reader gives its verdict only on the task its own task reviews, and the lead acts on it.",
+    "Your verdict on a piece in review. Read its changes with crew_diff first. The lead's verdict decides; a reader gives its verdict only on the piece its own piece reviews, and the lead acts on it.",
   input: ReviewInput,
   run: (host, member, input) => host.review(member, input),
 };
@@ -233,7 +233,7 @@ const FinishInput = Schema.Struct({
 const finish: CrewToolDefinition<typeof FinishInput.Type> = {
   name: "crew_finish",
   description:
-    "Finish the crew's piece when the brief is met. The Mate that started the run gets its landed work together and the names of any copies still holding work. Finish after any task sent back or accepted for landing has landed.",
+    "Finish the run's work when the brief is met. The Mate that started the run gets its landed work together and the names of any copies still holding work. Finish after any piece sent back or accepted for landing has landed.",
   input: FinishInput,
   run: (host, member, input) => host.finish(member, input),
 };
@@ -248,7 +248,7 @@ const MemoryInput = Schema.Struct({
   kind: Schema.optionalKey(
     Schema.Literals(["decision", "lesson", "fact", "open", "note", "handoff"]).annotate({
       description:
-        "With add. handoff: where your task stands for whoever continues it — state, tried and failed, next step, open questions.",
+        "With add. handoff: where your piece stands for whoever continues it — state, tried and failed, next step, open questions.",
     }),
   ),
   topic: Schema.optionalKey(
@@ -304,7 +304,7 @@ const memoryOp = (
 const memory: CrewToolDefinition<typeof MemoryInput.Type> = {
   name: "crew_memory",
   description:
-    "Your memory across tasks and conversations: it outlasts compaction and fresh starts, the conversation does not. One fact per entry; keep nothing git or the board already records. The brief outranks your memory.",
+    "Your memory across pieces and conversations: it outlasts compaction and fresh starts, the conversation does not. One fact per entry; keep nothing git or the crew's plan already records. The brief outranks your memory.",
   input: MemoryInput,
   run: (host, member, input) => {
     const decoded = memoryOp(input);
@@ -376,7 +376,7 @@ const prepare = <A>(definition: CrewToolDefinition<A>): CrewToolBinding => {
 
 const TOOLS: Readonly<Record<CrewToolName, CrewToolBinding>> = {
   crew_report: prepare(reportTool(ReportInput)),
-  crew_board: prepare(board),
+  crew_plan: prepare(plan),
   crew_diff: prepare(diff),
   crew_open_app: prepare(openApp),
   crew_show_on_dev: prepare(showOnDev),

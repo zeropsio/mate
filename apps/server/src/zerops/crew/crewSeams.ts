@@ -67,15 +67,15 @@ export interface CrewReportInput {
   readonly lessons?: ReadonlyArray<string>;
 }
 
-/** One task of the lead's plan (`crew_propose`, PRD §5.4). */
+/** One piece the lead proposes for the crew's plan (`crew_propose`, PRD §5.4). */
 export interface CrewProposedTask {
   readonly owner: string;
   readonly title: string;
   readonly brief: string;
   readonly doneWhen?: string;
-  /** Titles or `#N` numbers of tasks in the same plan or on the board. */
+  /** Titles of pieces in the same proposal, or `#N` numbers of pieces in the crew's plan. */
   readonly dependsOn?: ReadonlyArray<string>;
-  /** A reader's task: the title or `#N` of the writer's task it reviews. */
+  /** A reader's piece: the title or `#N` of the writer's piece it reviews. */
   readonly reviews?: string;
 }
 
@@ -111,8 +111,8 @@ export class CrewToolHost extends Context.Service<
       member: CrewThreadMember,
       input: CrewReportInput,
     ) => Effect.Effect<CrewToolText>;
-    /** The roster and the tasks (PRD Δ7: the roster is read here, never from the prompt). */
-    readonly board: (member: CrewThreadMember) => Effect.Effect<CrewToolText>;
+    /** The roster and the crew's plan (PRD Δ7: the roster is read here, never from the prompt). */
+    readonly plan: (member: CrewThreadMember) => Effect.Effect<CrewToolText>;
     /** A crewmate's changes against the integration HEAD; `handle` absent = the caller's own. */
     readonly diff: (
       member: CrewThreadMember,

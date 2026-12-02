@@ -1011,7 +1011,7 @@ it("CD95: A run a crew run card started tells the card's conversation once, when
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (checked.size !== commits.size || [...commits].some((commit) => !checked.has(commit))) { → if (checked.size === 0) {
-it("CD96: A crew piece names one Draft at the branch head containing every landing and says whose copy still holds work. Read-only work makes no Draft, and sent-back work or an unverified landing keeps the piece unfinished", () => {
+it("CD96: The run's work names one Draft at the branch head containing every landing and says whose copy still holds work. Read-only work makes no Draft, and sent-back work or an unverified landing keeps the run's work unfinished", () => {
   const earlier = "a".repeat(40);
   const draft = { host: "appdev", branch: "ui/navigation", head: COMMIT };
   const integration = { draft, commits: [earlier, COMMIT] };

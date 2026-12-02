@@ -152,7 +152,7 @@ const add = (
     }
     case "handoff": {
       if (ctx.assignment === undefined) {
-        return refused("A handoff belongs to a task, and no task is open.");
+        return refused("A handoff belongs to a piece, and no piece is open.");
       }
       const current = entries.find(
         (candidate) => candidate.kind === "handoff" && candidate.fromAssignment === ctx.assignment,
