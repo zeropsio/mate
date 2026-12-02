@@ -281,12 +281,14 @@ export type HqTaskNeed = typeof HqTaskNeed.Type;
  * One moment of a task's history, as HQ keeps it: `asked`, a question its automated Mate asked, at
  * when it asked it; `answered`, a word its putter said on it from the Board, at when HQ kept it,
  * never its text (every member reads the Board, the word was said to the Mate); `ready`, when a
- * held task's needs were met and it went in line.
+ * held task's needs were met and it went in line; `edited`, its title or brief changed, at when HQ
+ * kept it, `by` the Zerops user id of who changed it.
  */
 export const HqTaskEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("asked"), at: Schema.String, question: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("answered"), at: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("ready"), at: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("edited"), at: Schema.String, by: Schema.String }),
 ]);
 export type HqTaskEvent = typeof HqTaskEvent.Type;
 
@@ -464,6 +466,8 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => ({
     task.source?.kind === "conversation" || task.source?.kind === "board"
       ? task.source.putBy
       : null,
+  // A queued task names a Mate only where one it was handed to may still hold it.
+  givenBack: task.state === "queued" && task.mate !== null,
   protocol: task.source === undefined ? 1 : mateBoardProtocolOf(task.source),
   taker: task.taker ?? null,
 });
@@ -599,7 +603,7 @@ export type HqTakeTaskRequest = typeof HqTakeTaskRequest.Type;
  * The task as it stands after a person's write to it: `POST …/tasks` (`201`), `…/take`,
  * `…/release` (`taken` → `queued`), `…/done` (`taken` → `done`) and
  * `…/needs/:neededId/drop` (a held task no longer held by that need; `queued` if it was the last),
- * each `200`.
+ * and `PATCH …/tasks/:taskId` (its words edited, {@link HqEditTaskRequest}), each `200`.
  */
 export const HqTaskAnswer = Schema.Struct({ task: HqAppTask });
 export type HqTaskAnswer = typeof HqTaskAnswer.Type;
@@ -612,6 +616,18 @@ export const HqTaskMessageRequest = Schema.Struct({
   text: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_MESSAGE_MAX)),
 });
 export type HqTaskMessageRequest = typeof HqTaskMessageRequest.Type;
+
+/**
+ * `PATCH /api/apps/:appId/tasks/:taskId` `{title?, brief?}`, at least one, bounded as a put: a
+ * person's put's words changed by its putter or an owner or admin while no Mate works on it
+ * (`editTaskPermission`); HQ answers {@link HqTaskAnswer}, the task with its new words. Another
+ * state is refused `409 task_started`; an HQ older than the route answers `404`.
+ */
+export const HqEditTaskRequest = Schema.Struct({
+  title: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_TITLE_MAX))),
+  brief: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_BRIEF_MAX))),
+});
+export type HqEditTaskRequest = typeof HqEditTaskRequest.Type;
 
 /**
  * `POST /api/mate/tasks/:taskId/change` `{repo, number}` → `204` (the Mate's project key): this

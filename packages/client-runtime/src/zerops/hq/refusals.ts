@@ -79,6 +79,9 @@ const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
   not_need_dropper:
     "Only the person who put this task on the Board, or an owner or admin, drops what it waits for.",
   task_not_held: "This task waits for no other task now.",
+  not_editor: "Only the person who put this task on the Board, or an owner or admin, edits it.",
+  task_started:
+    "A Mate has this task now, so its words stay as they are. Tell it what changed instead.",
 };
 
 /**

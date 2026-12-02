@@ -59,6 +59,8 @@ const REASONS = [
   "not_pool_held",
   "not_need_dropper",
   "task_not_held",
+  "not_editor",
+  "task_started",
 ] as const;
 
 export type Reason = (typeof REASONS)[number];
@@ -355,11 +357,13 @@ export function detachPermission(
  * `closed`: the verbs decide on what it is, the Board draws what HQ shows), who put it there (the
  * person who put it, from a conversation or on the Board directly, by Zerops user id; `null` for
  * every other source), the least Board protocol a Mate reads its source at
- * (`mateBoardProtocolOf`), and who has it.
+ * (`mateBoardProtocolOf`), who has it, and whether a queued task was given back by a Mate that may
+ * still hold it (`givenBack`: handed out, its link down, no other Mate on it yet).
  */
 export interface BoardTask {
   readonly stored: string;
   readonly putBy: string | null;
+  readonly givenBack: boolean;
   readonly protocol: number;
   readonly taker:
     | { readonly kind: "pool"; readonly mateProjectId: string }
@@ -473,6 +477,32 @@ export function dropNeedPermission(facts: PermissionFacts, task: BoardTask): Dec
   if (member === undefined) return refuse("not_active_member");
   if (!writer(member) && !puts(member, task)) return refuse("not_need_dropper");
   return task.stored === "held" ? ALLOW : refuse("task_not_held");
+}
+
+/**
+ * Editing a person's put's title and brief (`edit_task`): its putter, or an owner or admin, and
+ * only while no Mate works on it — held, or queued with no Mate that may still hold it — so the
+ * words never change under a Mate's work. Another source's task is nobody's: its words are its
+ * source's.
+ */
+export function editTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
+  const member = activeMember(facts.member);
+  if (member === undefined) return refuse("not_active_member");
+  if (task.putBy === null || (!writer(member) && !puts(member, task))) return refuse("not_editor");
+  return task.stored === "held" || (task.stored === "queued" && !task.givenBack)
+    ? ALLOW
+    : refuse("task_started");
+}
+
+/**
+ * What a task's panel offers for its words: `edit` them in place, where the reader may; else
+ * `tell` its Mate (its putter's message to the pool Mate that holds it); else `none`.
+ */
+export type TaskWords = "edit" | "tell" | "none";
+
+export function taskEditable(facts: PermissionFacts, task: BoardTask): TaskWords {
+  if (editTaskPermission(facts, task).allow) return "edit";
+  return answerTaskPermission(facts, task).allow ? "tell" : "none";
 }
 
 /**

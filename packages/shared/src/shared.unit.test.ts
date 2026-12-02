@@ -43,6 +43,7 @@ import {
   doneTaskPermission,
   dropNeedPermission,
   mateRecordPermission,
+  taskEditable,
   operateMatePermission,
   releasePermission,
   releaseTaskPermission,
@@ -641,6 +642,7 @@ it("SH16: A task still on the Board is offered Stop by an owner or admin, by the
   const task = (state: string): BoardTask => ({
     stored: state,
     putBy: "ana",
+    givenBack: false,
     protocol: 1,
     taker: { kind: "person", userId: "ben", mateProjectId: "mate-ben" },
   });
@@ -688,7 +690,13 @@ it("SH17: Take is offered on a queued task only to a person with a Mate of their
     { projectId: "mate-ben", ownerUserId: "ben", automated: false, boardProtocol: 2 },
     { projectId: "pool-1", ownerUserId: "cyril", automated: true, boardProtocol: 2 },
   ];
-  const queued: BoardTask = { stored: "queued", putBy: null, protocol: 1, taker: null };
+  const queued: BoardTask = {
+    stored: "queued",
+    putBy: null,
+    givenBack: false,
+    protocol: 1,
+    taker: null,
+  };
   const answer = (facts: PermissionFacts, task: BoardTask, mateProjectId?: string) => {
     const decision = takeTaskPermission(facts, task, mates, mateProjectId);
     return decision.allow ? "allow" : decision.reason;
@@ -880,6 +888,7 @@ it("SH23: A held task's need is dropped by the person who put it or by an owner 
   const task = (state: string): BoardTask => ({
     stored: state,
     putBy: "ana",
+    givenBack: false,
     protocol: 1,
     taker: null,
   });
@@ -1041,4 +1050,42 @@ it("SH28: HQ person facts decode a watcher's entry without replacing it with the
     waitsOnViewer: false,
   };
   expect(Option.getOrUndefined(Schema.decodeUnknownOption(HqPersonFacts)(fact))).toEqual(fact);
+});
+
+// witness: packages/shared/src/zeropsPermissions.ts | return task.stored === "held" || (task.stored === "queued" && !task.givenBack) → return task.stored === "held" || task.stored === "queued"
+it("SH+1: A task's words are edited in its panel by the person who put it or by an owner or admin while no Mate works on it, held or queued; once a Mate has it its putter is offered to tell that Mate instead, and any other member neither; breaks: a brief changes under a Mate's work, or a putter cannot fix the words of a task nobody took", () => {
+  const putByAna = (stored: string, more: Partial<BoardTask> = {}): BoardTask => ({
+    stored,
+    putBy: "ana",
+    givenBack: false,
+    protocol: 1,
+    taker: null,
+    ...more,
+  });
+  const ana = boardMember("ana", "BASIC_USER");
+  const adam = boardMember("adam", "ADMIN");
+  const cyril = boardMember("cyril", "BASIC_USER");
+  const pool = { kind: "pool", mateProjectId: "sol" } as const;
+  expect({
+    putterQueued: taskEditable(ana, putByAna("queued")),
+    adminHeld: taskEditable(adam, putByAna("held")),
+    memberQueued: taskEditable(cyril, putByAna("queued")),
+    putterGivenBack: taskEditable(ana, putByAna("queued", { givenBack: true })),
+    putterWorking: taskEditable(ana, putByAna("working", { taker: pool })),
+    adminWorking: taskEditable(adam, putByAna("working", { taker: pool })),
+    putterTaken: taskEditable(
+      ana,
+      putByAna("taken", { taker: { kind: "person", userId: "ben", mateProjectId: "mate-ben" } }),
+    ),
+    ownerIssue: taskEditable(boardMember("olga", "OWNER"), { ...putByAna("queued"), putBy: null }),
+  }).toEqual({
+    putterQueued: "edit",
+    adminHeld: "edit",
+    memberQueued: "none",
+    putterGivenBack: "none",
+    putterWorking: "tell",
+    adminWorking: "none",
+    putterTaken: "none",
+    ownerIssue: "none",
+  });
 });
