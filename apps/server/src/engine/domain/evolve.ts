@@ -677,7 +677,12 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         ...counted,
         effects: {
           ...counted.effects,
-          [event.effectId]: { id: event.effectId, kind: event.kind, runId: event.runId },
+          [event.effectId]: {
+            id: event.effectId,
+            kind: event.kind,
+            runId: event.runId,
+            ...(event.leaseRelease === undefined ? {} : { leaseRelease: event.leaseRelease }),
+          },
         },
       };
     }

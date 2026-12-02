@@ -561,11 +561,8 @@ export const ChangeStartVersion = Schema.Struct({ number: PositiveInt, version: 
 export type ChangeStartVersion = typeof ChangeStartVersion.Type;
 
 /**
- * The pool container a thread's agent leased (zcp's `zerops_lease`), which the thread works in
- * from then on: its first lease (a group acquire's first), until that lease is released, lost or
- * acquired again by another thread — then the earliest-acquired lease of its repository and branch
- * zcp still holds, if any. The thread also shows every other lease of its repository and branch,
- * read from zcp's leases, never kept here. Never a worktree: nothing removes it with the thread.
+ * A pool container a conversation's agent leased (zcp's `zerops_lease`). The binding ends when
+ * the holding is released, lost or acquired again by another conversation.
  */
 export const ThreadLease = Schema.Struct({
   alias: LeaseAlias,
@@ -597,9 +594,7 @@ export const OrchestrationThread = Schema.Struct({
   ),
   branch: Schema.NullOr(TrimmedNonEmptyString),
   worktreePath: Schema.NullOr(TrimmedNonEmptyString),
-  // The pool container its agent leased (ThreadLease). Optional so payloads from older servers
-  // still decode; absent or null: none.
-  lease: Schema.optional(Schema.NullOr(ThreadLease)),
+  leases: Schema.optionalKey(Schema.Array(ThreadLease)),
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   latestTurn: Schema.NullOr(OrchestrationLatestTurn),
   createdAt: IsoDateTime,
@@ -773,9 +768,7 @@ export const OrchestrationThreadShell = Schema.Struct({
   ),
   branch: Schema.NullOr(TrimmedNonEmptyString),
   worktreePath: Schema.NullOr(TrimmedNonEmptyString),
-  // The pool container its agent leased (ThreadLease). Optional so payloads from older servers
-  // still decode; absent or null: none.
-  lease: Schema.optional(Schema.NullOr(ThreadLease)),
+  leases: Schema.optionalKey(Schema.Array(ThreadLease)),
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   latestTurn: Schema.NullOr(OrchestrationLatestTurn),
   createdAt: IsoDateTime,

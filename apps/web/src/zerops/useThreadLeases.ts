@@ -1,7 +1,6 @@
 /**
- * The leases a thread reads (`threadLeasesOf`): the one it is bound to, then every other lease of
- * its repository and branch the Mate last read zcp holding — what its Git tab, Diff, terminal
- * and addresses show. A thread bound to no lease, or asked with no environment (a hidden terminal), reads no
+ * The leases a thread is bound to, with starting versions from the Mate's copy feed
+ * (`threadLeasesOf`). A thread bound to no lease, or asked with no environment, reads no
  * copy feed. One value while the leases stay the same, so a Zerops call that changes nothing of
  * them reads no checkout again.
  */
@@ -14,10 +13,9 @@ import { useZeropsMateCopies } from "./useZeropsFeeds";
 
 export function useThreadLeases(
   environmentId: EnvironmentId | null,
-  /** The lease the thread is bound to; `null` for none. */
-  lease: CheckoutLease | null,
+  leases: ReadonlyArray<CheckoutLease> | undefined,
 ): ReadonlyArray<CheckoutLease> {
-  const lifecycle = useZeropsMateCopies(lease === null ? null : environmentId);
-  const key = JSON.stringify(threadLeasesOf(lease, lifecycle));
+  const lifecycle = useZeropsMateCopies(leases?.length ? environmentId : null);
+  const key = JSON.stringify(threadLeasesOf(leases, lifecycle));
   return useMemo(() => JSON.parse(key) as ReadonlyArray<CheckoutLease>, [key]);
 }

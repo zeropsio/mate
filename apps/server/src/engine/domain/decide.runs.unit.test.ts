@@ -484,7 +484,7 @@ it("ED40: A run's end says why it broke off: a prompt that outgrew the context r
 it("ED141: A run's send carries the where text its admission read, on each send of that run and on no other run's, and a run whose read said nothing sends its message as it is; breaks: after a compaction or an idle close the agent asks zcp where it is before it can act, or the next message repeats a stale block", () => {
   const block = "<zerops-where>\nW\n</zerops-where>\n\ngo";
   expect(play([send("go")]).effects).toMatchObject([
-    { kind: "run.prepare", payload: { where: {} } },
+    { kind: "run.prepare", payload: { where: { leases: [] } } },
   ]);
   expect(
     play([
@@ -497,7 +497,7 @@ it("ED141: A run's send carries the where text its admission read, on each send 
       },
       send("go"),
     ]).effects,
-  ).toMatchObject([{ kind: "run.prepare", payload: { where: { lease: "webpool-1" } } }]);
+  ).toMatchObject([{ kind: "run.prepare", payload: { where: { leases: ["webpool-1"] } } }]);
   expect(play([send("/compact")]).effects[0]?.payload).not.toHaveProperty("where");
 
   const first = [send("go"), prepared(1, { kind: "ok", value: { where: "W" } }), opened(1)];
@@ -532,7 +532,9 @@ it("ED141: A run's send carries the where text its admission read, on each send 
     { _tag: "AssignAgent", agent: { ...agent, instanceId: "second" } } as const,
     prepared(1, { kind: "ok", value: { where: "W" } }),
   ];
-  expect(play(replaced).effects).toMatchObject([{ kind: "run.prepare", payload: { where: {} } }]);
+  expect(play(replaced).effects).toMatchObject([
+    { kind: "run.prepare", payload: { where: { leases: [] } } },
+  ]);
   const reread = play([...replaced, settled(r(1), "run.prepare", { kind: "ok" }, 2), opened(1)]);
   expect(reread.effects).toMatchObject([{ kind: "provider.send", payload: { text: "go" } }]);
   expect(reread.state.runs[r(1)]?.where).toBeUndefined();

@@ -65,7 +65,10 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   const answered = b.state.answering[id];
   const closing = b.state.closing?.effectId === id ? b.state.closing : null;
   b.emit({ _tag: "EffectOutcomeRecorded", effectId: id, kind: effect.kind, outcome });
-  if (effect.kind === "lease.release") return leaseReleaseSettled(b, outcome);
+  if (effect.kind === "lease.release") {
+    if (effect.leaseRelease !== undefined) leaseReleaseSettled(b, effect.leaseRelease, outcome);
+    return;
+  }
   if (effect.kind === "lease.task") return leaseTaskSettled(b, effect.runId, outcome);
   // The receipt is its outcome, recorded above. Nothing in the conversation waits on it.
   if (

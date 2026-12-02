@@ -55,6 +55,7 @@ function view(patch: Partial<ConversationView> = {}): ConversationView {
     createdAt: 1,
     updatedAt: 900,
     activeRun: null,
+    leases: [],
     queued: [],
     lastEnded: null,
     pausedUntil: null,

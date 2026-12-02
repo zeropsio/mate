@@ -226,8 +226,8 @@ const started = (
 const switchToB = { previous: s1, session: s2, takenTask: "task-8" };
 const switchOffTask = { previous: s2, session: s3 };
 
-// witness: apps/server/src/engine/domain/state.ts | : (state.leases.find(({ taskId }) => taskId === run.taskId)?.lease ?? null); → : workingLease(state);
-it("ED158: A task run starts without a branch preface until its task has a lease. Its preface then selects the task's lease, including on a continuation after the brief's run leaves state. A run without a task uses the conversation's first lease.", () => {
+// witness: apps/server/src/engine/domain/decide.runs.ts | b.state.leases.map(({ lease }) => lease.alias) → b.state.leases.slice(0, 1).map(({ lease }) => lease.alias)
+it("ED158: The where preface names every bound alias for task runs, untasked runs and continuations.", () => {
   const chat = ConversationId.make("ana-chat");
   const withA = [leased("webpool-3", "feat-x"), turnEnded(chat, 1)];
   const firstB = [...withA, take("task-8")];
@@ -255,42 +255,37 @@ it("ED158: A task run starts without a branch preface until its task has a lease
     ] satisfies ReadonlyArray<Command>;
   }).flat();
   const rows = [
-    { name: "first run of B", steps: firstB, ordinal: 2, where: undefined },
+    { name: "first run of B", steps: firstB, ordinal: 2, leases: ["webpool-3"] },
     {
       name: "later run of B",
       steps: [...withB, take("task-8")],
       ordinal: 3,
-      where: { lease: "webpool-4" },
+      leases: ["webpool-3", "webpool-4"],
     },
     {
       name: "untasked run",
       steps: [...withB, { _tag: "Send", text: "Check the menu." }],
       ordinal: 3,
-      where: { lease: "webpool-3" },
+      leases: ["webpool-3", "webpool-4"],
     },
     {
       name: "continuing B",
       steps: [...withB, ...continuations],
       ordinal: 3 + KEPT_ENDED_RUNS,
-      where: { lease: "webpool-4" },
+      leases: ["webpool-3", "webpool-4"],
     },
   ] satisfies ReadonlyArray<{
     readonly name: string;
     readonly steps: ReadonlyArray<Command>;
     readonly ordinal: number;
-    readonly where: { readonly lease: string } | undefined;
+    readonly leases: ReadonlyArray<string>;
   }>;
-  for (const { name, steps, ordinal, where } of rows) {
+  for (const { name, steps, ordinal, leases } of rows) {
     const { effects } = atWork(chat, take("task-7"), steps);
     const admission = effects.find(
       (effect) => effect.kind === "run.prepare" && effect.runId === runId(chat, ordinal),
     );
-    expect(admission, name).toBeDefined();
-    if (where === undefined) {
-      expect(admission?.payload, name).not.toHaveProperty("where");
-    } else {
-      expect(admission?.payload, name).toHaveProperty("where", where);
-    }
+    expect(admission?.payload, name).toHaveProperty("where", { leases });
   }
 });
 
@@ -311,7 +306,7 @@ it("ED159: An automated Mate binds the lease with the task whose run acquired it
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | leaseId: acquiredAt === undefined ? null : `${alias}/${acquiredAt}`, → leaseId: alias,
+// witness: apps/server/src/engine/domain/decide.lease.ts | leaseId: leaseHoldingId(command.lease), → leaseId: alias,
 it("ED160: A new task-bound lease queues one replay-safe tell with the holding's exact ID.", () => {
   const { effects } = atWork(ConversationId.make("ana-chat"), take("task-7"), [
     leased("webpool-3", "feat-x"),

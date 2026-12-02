@@ -2299,21 +2299,18 @@ function ConversationView(props: ChatViewProps) {
   const gitCwd = activeProject
     ? conversationCodeFolder({
         workspaceRoot: activeProject.workspaceRoot,
-        lease: activeThread?.lease?.alias ?? null,
+        leases: activeThread?.leases,
         worktreePath: activeThread?.worktreePath ?? null,
       })
     : null;
   // A Mate's new terminal starts in its code checkout, never its bare workspace (`terminalStartCwd`).
-  const mateLeases = useThreadLeases(
-    activeProject ? environmentId : null,
-    activeThread?.lease ?? null,
-  );
+  const mateLeases = useThreadLeases(activeProject ? environmentId : null, activeThread?.leases);
   const mateRepositories = useMateRepositories(activeProject ? environmentId : null, mateLeases);
   const terminalOpenCwd = activeProject
     ? terminalStartCwd({
         launchCwd: null,
         workspaceRoot: activeProject.workspaceRoot,
-        lease: activeThread?.lease?.alias ?? null,
+        leases: activeThread?.leases,
         worktreePath: activeThread?.worktreePath ?? null,
         repositories: mateRepositories,
       })
@@ -4344,11 +4341,14 @@ function ConversationView(props: ChatViewProps) {
     }),
     [mateStanding.hqLive, mateStanding.changes, mateStanding.person, startUnavailable],
   );
-  const leaseStartedAt = activeThread?.lease?.acquiredAt;
-  const startHandovers = useMemo(
-    () => changesLeftIn(zeropsThreadModel.entries, leaseStartedAt),
-    [leaseStartedAt, zeropsThreadModel.entries],
-  );
+  const startLeases = useMemo(() => {
+    if (watching || admissionOwner?.isViewer !== true) return [];
+    return mateLeases.flatMap((lease) =>
+      lease.acquiredAt === undefined || lease.start === undefined
+        ? []
+        : [{ lease, handed: changesLeftIn(zeropsThreadModel.entries, lease.acquiredAt) }],
+    );
+  }, [admissionOwner?.isViewer, mateLeases, watching, zeropsThreadModel.entries]);
   const nextStepStrip = useZeropsNextStepStrip(
     activeThreadRef,
     {
@@ -4360,11 +4360,7 @@ function ConversationView(props: ChatViewProps) {
       pendingAsk: activeThreadShell?.pendingAsk,
       ask: activeStart,
       mayAnswer: startUnavailable === undefined,
-      lease:
-        watching || leaseStartedAt === undefined || admissionOwner?.isViewer !== true
-          ? undefined
-          : mateLeases[0],
-      handed: startHandovers,
+      leases: startLeases,
       clock: (iso) => formatShortTimestamp(iso, timestampFormat),
     },
     watching,

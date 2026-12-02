@@ -72,7 +72,7 @@ next: ZV498
 - ZV89 — The menu's top row offers a Chief only to a person known to have none who may make its project; to a person with one, or while whose is not known, it offers nothing
 - ZV90 — The menu's top row shows a Chief's setup running while it runs and, once done, until HQ names the Chief, and stopped once it failed
 - ZV91 — A new terminal starts where it was launched from, over any lease, worktree or checkout
-- ZV92 — A conversation bound to a lease, with its own worktree, or in a project that is not a Mate's workspace starts its terminal in that folder without waiting for any checkout
+- ZV92 — A conversation bound to one lease, with its own worktree, or in a project that is not a Mate's workspace starts its terminal in that folder without waiting for any checkout
 - ZV93 — In a Mate's bare workspace a new terminal starts in the first checkout on disk as the Git tab lists them, in the workspace with none, and waits while the checkouts are unread
 - ZV94 — A Mate's checkouts on disk are those the disk reads as Git repositories, in the Git tab's order; a service listed but not mounted yet is passed over
 - ZV95 — While any checkout's read has not answered, which of a Mate's checkouts are on disk is not known
@@ -396,3 +396,4 @@ next: ZV498
 - ZV494 — A change's history lists only the steps that happened, oldest first: each version accepted, its merge, Stage taking it or not, and the release it went live in, each with the time and the person HQ recorded and no time where HQ recorded none; breaks: the history reads newest first, guesses a time, or tells a step that never happened
 - ZV495 — Under Last activity a project stands at the moment a Mate of it started coming up, before that Mate did any work, and falls back to its Mates' own work once that making failed; breaks: a project being made sinks below quieter ones until its Mate is set up
 - ZV496 — Under Last activity a Mate in no project stands among the Mates in no project at the moment its making started, before it did any work, and falls back once that making failed; breaks: a Mate being made outside any project stays below quieter ones until it is set up
+- ZV+1 — A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.

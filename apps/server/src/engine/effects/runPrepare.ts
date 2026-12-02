@@ -26,7 +26,7 @@ interface Payload {
   readonly instanceId: string | null;
   readonly principal: Principal;
   readonly trigger: RunTrigger;
-  readonly where?: { readonly lease?: string };
+  readonly where?: { readonly leases?: ReadonlyArray<string> };
   readonly followUpTask?: string;
 }
 
@@ -42,7 +42,7 @@ export const makeRunPrepare = Effect.gen(function* () {
           const payload = row.payload as Payload;
           const read =
             payload.where !== undefined && Option.isSome(port)
-              ? yield* port.value.read(payload.where).pipe(
+              ? yield* port.value.read(payload.where.leases ?? []).pipe(
                   Effect.catchCause((cause) =>
                     Cause.hasInterrupts(cause)
                       ? Effect.failCause(cause)

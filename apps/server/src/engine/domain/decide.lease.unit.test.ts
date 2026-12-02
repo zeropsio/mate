@@ -5,7 +5,9 @@ import {
   SessionId,
   effectId,
   runId,
+  type EffectOutcome,
   type KnownEngineEvent,
+  type LeaseReleaseTarget,
   type Principal,
   type ThreadLease,
   type TurnHandle,
@@ -24,8 +26,18 @@ const r = (n: number) => runId(conversation, n);
 const turn = (n: number) => r(n) as string as TurnHandle;
 const s1 = SessionId.make("s1");
 
-const webpool3: ThreadLease = { alias: "webpool-3", pool: "webpool", branch: "feat-x" };
-const webpool4: ThreadLease = { alias: "webpool-4", pool: "webpool", branch: "feat-y" };
+const webpool3 = {
+  alias: "webpool-3",
+  pool: "webpool",
+  branch: "feat-x",
+  acquiredAt: "2026-12-02T09:00:00Z",
+} satisfies ThreadLease;
+const webpool4 = {
+  alias: "webpool-4",
+  pool: "webpool",
+  branch: "feat-y",
+  acquiredAt: "2026-12-02T09:20:00Z",
+} satisfies ThreadLease;
 const webpool5: ThreadLease = { alias: "webpool-5", pool: "webpool", branch: "feat-z" };
 const webpool6: ThreadLease = { alias: "webpool-6", pool: "webpool", branch: "feat-w" };
 
@@ -107,10 +119,11 @@ const archive: Command = { _tag: "Archive" };
 const releaseOf = (scene: Scene) =>
   scene.effects.filter((effect) => effect.kind === "lease.release");
 /** The release an archive asked for settles with what zcp answered. */
-const settled = (scene: Scene, value: unknown): Command => ({
+const settled = (scene: Scene, alias: string, outcome: EffectOutcome): Command => ({
   _tag: "EffectSettled",
-  effectId: releaseOf(scene)[0]!.effectId,
-  outcome: { kind: "ok", value },
+  effectId: releaseOf(scene).find(({ payload }) => (payload as LeaseReleaseTarget).alias === alias)!
+    .effectId,
+  outcome,
 });
 const receipt = (scene: Scene) =>
   scene.events.find((event) => event._tag === "LeaseReleaseSettled");
@@ -178,16 +191,18 @@ it("ED6: A release of its own lease unbinds the conversation; a release of anoth
   expect(play([bind(webpool3), released("webpool-3")]).state.leases).toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/state.ts | state.leases[0]?.lease ?? null; → state.leases.at(-1)?.lease ?? null;
-it("ED155: The lease a conversation works on is the first of its leases still bound: an archive gives back its branch, and once it ends the next lease bound takes its place; breaks: archiving gives back the branch of a side container instead of the conversation's own work", () => {
+// witness: apps/server/src/engine/domain/decide.lease.ts | for (const { lease } of b.state.leases) { → for (const { lease } of b.state.leases.slice(0, 1)) {
+it("ED155: An archive asks to release every bound holding, including each task's and a holding without a branch; breaks: archiving leaves a second Draft leased", () => {
+  const boundWithoutBranch = { ...webpool3, branch: null };
+  const taskDraft: Command = { _tag: "BindLease", lease: webpool4, task: "task-7" };
   const payloads = (scene: Scene) => releaseOf(scene).map((effect) => effect.payload);
-  expect({
-    first: payloads(play([bind(webpool3), bind(webpool4), archive])),
-    next: payloads(play([bind(webpool3), bind(webpool4), released("webpool-3"), archive])),
-  }).toEqual({
-    first: [{ alias: "webpool-3", branch: "feat-x" }],
-    next: [{ alias: "webpool-4", branch: "feat-y" }],
-  });
+  expect(payloads(play([bind(boundWithoutBranch), taskDraft, archive]))).toEqual([
+    { alias: "webpool-3", branch: null, acquiredAt: "2026-12-02T09:00:00Z" },
+    { alias: "webpool-4", branch: "feat-y", acquiredAt: "2026-12-02T09:20:00Z" },
+  ]);
+  expect(
+    payloads(play([bind(boundWithoutBranch), taskDraft, released("webpool-3"), archive])),
+  ).toEqual([{ alias: "webpool-4", branch: "feat-y", acquiredAt: "2026-12-02T09:20:00Z" }]);
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | return { ...state, leases: [...kept, → return { ...state, lastNativeRef: null, leases: [...kept,
@@ -216,73 +231,90 @@ it("ED7: A lease bound or unbound between sessions keeps the agent's conversatio
   expect(unbound).not.toHaveProperty("lease");
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | Object.values(b.state.effects).some((effect) => effect.kind === "lease.release") → Object.values(b.state.effects).every((effect) => effect.kind === "lease.release")
-it("ED8: Archiving a conversation bound to a lease asks zcp to release its branch once; archiving again, or with no lease or no branch, asks for no release", () => {
-  const withRepo: ThreadLease = { ...webpool3, repo: "https://hq.example/git/app/web.git" };
-  expect(releaseOf(play([bind(withRepo), archive])).map((effect) => effect.payload)).toEqual([
-    { alias: "webpool-3", branch: "feat-x", repo: "https://hq.example/git/app/web.git" },
-  ]);
+// witness: apps/server/src/engine/domain/decide.lease.ts | if (pending.some(({ leaseRelease }) => leaseRelease && sameHolding(leaseRelease, lease))) { → if (false && pending.some(({ leaseRelease }) => leaseRelease && sameHolding(leaseRelease, lease))) {
+it("ED8: Archiving again while a holding's release is in flight keeps the request and asks only for newly bound holdings", () => {
   expect(releaseOf(play([archive]))).toEqual([]);
-  expect(releaseOf(play([bind({ ...webpool3, branch: null }), archive]))).toEqual([]);
-  const again = play([bind(webpool3), archive, archive]);
-  expect(again.decision._tag).toBe("Accept");
-  expect(again.effects).toEqual([]);
-  // Unarchived and archived again while the first release is still outstanding.
-  let state = initialState(conversation);
-  const asked: Array<EffectDraft> = [];
-  for (const [index, command] of [
-    bind(webpool3),
-    archive,
-    { _tag: "Unarchive" } satisfies Command,
-    archive,
-  ].entries()) {
-    const scene = step(state, command, `again-${index}`);
-    asked.push(...releaseOf(scene));
-    state = scene.state;
-  }
-  expect(state.archived).toBe(true);
-  expect(asked).toHaveLength(1);
-});
-
-// witness: apps/server/src/engine/domain/decide.lease.ts | result.outcome === "released" || → result.outcome === "released" &&
-it("ED9: A release zcp made unbinds the conversation and records the receipt", () => {
+  expect(releaseOf(play([bind(webpool3), archive, archive]))).toEqual([]);
   const asked = play([bind(webpool3), archive]);
-  const result = { outcome: "released", leases: [{ lease: "webpool-3", outcome: "kept-warm" }] };
-  const scene = playFrom(asked, settled(asked, { alias: "webpool-3", branch: "feat-x", result }));
-  expect(receipt(scene)).toMatchObject({ alias: "webpool-3", branch: "feat-x", result });
-  expect(scene.state.leases).toEqual([]);
+  const reopened = playFrom(asked, { _tag: "Unarchive" });
+  const withNewDraft = playFrom(reopened, bind(webpool4));
+  expect(releaseOf(playFrom(withNewDraft, archive)).map((effect) => effect.payload)).toEqual([
+    { alias: "webpool-4", branch: "feat-y", acquiredAt: "2026-12-02T09:20:00Z" },
+  ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | if (went && b.state.leases.some(({ lease }) => lease.alias === alias)) { → if (b.state.leases.some(({ lease }) => lease.alias === alias)) {
-it("ED10: A release zcp refused, failed or withdrew keeps the binding and records only the receipt", () => {
-  const settle = (result: unknown) => {
-    const asked = play([bind(webpool3), archive]);
-    const scene = playFrom(asked, settled(asked, { alias: "webpool-3", branch: "feat-x", result }));
-    expect(receipt(scene)).toMatchObject({ result });
+// witness: apps/server/src/engine/domain/decide.lease.ts | result.outcome === "released" && → result.outcome === "released" && result.leases.length > 0 &&
+it("ED9: A successful release, including a holding already ended in zcp, unbinds that holding and records its receipt", () => {
+  const asked = play([bind(webpool3), bind(webpool4), archive]);
+  for (const leases of [[], [{ lease: "webpool-4", outcome: "kept-warm" }]]) {
+    const result = { outcome: "released", leases };
+    const scene = playFrom(asked, settled(asked, "webpool-4", { kind: "ok", value: result }));
+    expect(receipt(scene)).toMatchObject({
+      alias: "webpool-4",
+      acquiredAt: "2026-12-02T09:20:00Z",
+      branch: "feat-y",
+      result,
+    });
     expect(scene.state.leases).toEqual([{ lease: webpool3, taskId: null }]);
-  };
-  settle({
-    outcome: "refused",
-    leases: [{ lease: "webpool-3", unsaved: { files: ["src/app.ts"], commits: [] } }],
-  });
-  settle({ outcome: "refused", leases: [{ lease: "webpool-3", inUse: { sessions: 2 } }] });
-  settle({ outcome: "failed", reason: "zcp did not answer within 180 s" });
-  settle({ outcome: "withdrawn" });
+  }
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | result.released?.some((lease) => lease.lease === alias) === true); → result.released !== undefined);
-it("ED11: A release zcp made only in part unbinds only what went", () => {
-  const partly = (went: ReadonlyArray<string>) => {
-    const asked = play([bind(webpool3), archive]);
-    const result = {
-      outcome: "failed",
-      reason: "the pool kept one",
-      released: went.map((lease) => ({ lease, outcome: "removed" })),
-    };
-    const scene = playFrom(asked, settled(asked, { alias: "webpool-3", branch: "feat-x", result }));
-    expect(receipt(scene)).toMatchObject({ result });
-    return scene.state.leases.map(({ lease }) => lease);
-  };
-  expect(partly(["webpool-3", "apipool-1"])).toEqual([]);
-  expect(partly(["apipool-1"])).toEqual([webpool3]);
+// witness: apps/server/src/engine/domain/decide.lease.ts | result.outcome === "released" && → result.outcome !== "withdrawn" &&
+it("ED10: A release zcp refused, failed or withdrew keeps the binding and records only the receipt", () => {
+  const asked = play([bind(webpool3), bind(webpool4), archive]);
+  const result = { outcome: "refused", leases: [{ lease: "webpool-4", inUse: { sessions: 2 } }] };
+  for (const answer of [
+    result,
+    {
+      outcome: "refused",
+      leases: [{ lease: "webpool-4", unsaved: { files: ["src/app.ts"], commits: [] } }],
+    },
+    { outcome: "failed", reason: "zcp did not answer within 180 s" },
+    { outcome: "withdrawn" },
+  ]) {
+    const scene = playFrom(asked, settled(asked, "webpool-4", { kind: "ok", value: answer }));
+    expect(receipt(scene)).toMatchObject({ alias: "webpool-4", result: answer });
+    expect(scene.state.leases).toEqual(asked.state.leases);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | a.alias === b.alias && a.acquiredAt === b.acquiredAt; → a.alias === b.alias;
+it("ED+1: An old release receipt leaves a new holding under the same alias bound; breaks: another Draft loses its binding when the pool reuses its alias", () => {
+  const started = play([bind(webpool3), archive]);
+  const reopened = playFrom(started, { _tag: "Unarchive" });
+  const unbound = playFrom(reopened, released("webpool-3"));
+  const newHolding = { ...webpool3, acquiredAt: "2026-12-02T09:30:00Z" };
+  const rebound = playFrom(unbound, bind(newHolding));
+  const result = { outcome: "released", leases: [] };
+  const scene = playFrom(rebound, settled(started, "webpool-3", { kind: "ok", value: result }));
+  expect(receipt(scene)).toMatchObject({ alias: "webpool-3", result });
+  expect(scene.state.leases).toEqual([{ lease: newHolding, taskId: null }]);
+});
+
+// witness: apps/server/src/engine/domain/decide.effects.ts | if (effect.leaseRelease !== undefined) leaseReleaseSettled(b, effect.leaseRelease, outcome); → if (effect.leaseRelease !== undefined && outcome.kind === "ok") leaseReleaseSettled(b, effect.leaseRelease, outcome);
+it("ED+2: A failed release effect records the requested holding even after its binding ended; breaks: a second Draft gets another Draft's release failure", () => {
+  const asked = play([bind(webpool3), bind(webpool4), archive]);
+  const noLongerBound = playFrom(asked, released("webpool-4"));
+  const scene = playFrom(
+    noLongerBound,
+    settled(asked, "webpool-4", { kind: "failed", reason: "unreadable record" }),
+  );
+  expect(receipt(scene)).toMatchObject({
+    alias: "webpool-4",
+    branch: "feat-y",
+    result: { outcome: "failed", reason: "unreadable record" },
+  });
+  expect(scene.state.leases).toEqual([{ lease: webpool3, taskId: null }]);
+});
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | if (b.state.archived && command.task !== undefined) return; → if (b.state.archived) return;
+it("ED+3: A newly acquired holding that arrives after archive gets a release request, and the archive adopts no replacement for a holding that ended", () => {
+  const asked = play([bind(webpool3), archive]);
+  const newDraft = playFrom(asked, bind(webpool4));
+  expect(releaseOf(newDraft).map((effect) => effect.payload)).toEqual([
+    { alias: "webpool-4", branch: "feat-y", acquiredAt: "2026-12-02T09:20:00Z" },
+  ]);
+  const sibling = playFrom(newDraft, { _tag: "BindLease", lease: webpool5, task: null });
+  expect(sibling.state.leases.map(({ lease }) => lease.alias)).toEqual(["webpool-3", "webpool-4"]);
+  expect(releaseOf(sibling)).toEqual([]);
 });

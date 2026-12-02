@@ -69,6 +69,7 @@ const view = (patch: Partial<ConversationView> = {}): ConversationView => ({
   createdAt: T("2026-10-07T09:00:00.000Z"),
   updatedAt: T("2026-10-07T10:06:00.000Z"),
   activeRun: null,
+  leases: [],
   queued: [],
   lastEnded: null,
   pausedUntil: null,

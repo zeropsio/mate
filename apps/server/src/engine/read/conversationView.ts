@@ -37,7 +37,6 @@ import { userAskOf } from "@t3tools/shared/userAsk";
 import { Conversations } from "../Conversations.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
-import { workingLease } from "../domain/state.ts";
 import { taskTitleOf } from "./conversationRow.ts";
 
 /** How many of the person's newest messages the last ask looks through: past this many commands
@@ -87,8 +86,8 @@ export interface ConversationView {
   readonly agent: ConversationAgent | null;
   /** How freely its agent works, once a person set it. */
   readonly runtimeMode?: RuntimeMode | null;
-  /** The pool container its agent leased, which it works in; null: none. */
-  readonly lease?: ThreadLease | null;
+  /** The pool leases still bound to this conversation. */
+  readonly leases: ReadonlyArray<ThreadLease>;
   readonly archived: boolean;
   /** When its record began, and when it last changed. */
   readonly createdAt: number;
@@ -402,7 +401,7 @@ export const readConversationView = (conversationId: ConversationId) =>
       seq: head.head_seq,
       agent: state.agent,
       runtimeMode: state.runtimeMode,
-      lease: workingLease(state),
+      leases: state.leases.map(({ lease }) => lease),
       archived: state.archived,
       createdAt: first?.at ?? head.updated_at,
       updatedAt: head.updated_at,

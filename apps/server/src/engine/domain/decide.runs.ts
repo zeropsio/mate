@@ -22,7 +22,7 @@ import {
 
 import type { EventDraft } from "./command.ts";
 import * as told from "./told.ts";
-import { activeRun, leaseOfRun, type ConversationState, type RunRecord } from "./state.ts";
+import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
 import {
   ENGINE,
   ENGINE_ACTOR,
@@ -132,9 +132,6 @@ export const admitNext = (b: StepBuilder): void => {
  * starts work: the send waits. Each ask is a new effect (`n`): an id already asked is dropped.
  */
 const askAdmission = (b: StepBuilder, run: RunRecord): void => {
-  const lease = leaseOfRun(b.state, run);
-  // An unscoped read lists other branches. A task starts without that preface while it has no lease.
-  const readsWhere = told.hearsWhere(run) && (run.taskId === null || lease !== null);
   const followUpTask = run.taskId === null ? chapterTask(b.state, run) : null;
   b.effect("run.prepare", run.id, run.prepareAsks + 1, run.id, {
     runId: run.id,
@@ -142,7 +139,9 @@ const askAdmission = (b: StepBuilder, run: RunRecord): void => {
     principal: run.principal,
     trigger: run.trigger,
     ...(followUpTask === null ? {} : { followUpTask }),
-    ...(readsWhere ? { where: lease === null ? {} : { lease: lease.alias } } : {}),
+    ...(told.hearsWhere(run)
+      ? { where: { leases: b.state.leases.map(({ lease }) => lease.alias) } }
+      : {}),
   });
 };
 

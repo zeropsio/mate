@@ -1438,6 +1438,7 @@ export function engineThreadOf(
     interactionMode: known(header.interactionMode) ?? shell?.interactionMode ?? "default",
     branch: shell?.branch ?? null,
     worktreePath: shell?.worktreePath ?? null,
+    ...(shell?.leases === undefined ? {} : { leases: shell.leases }),
     latestTurn: turn.latestTurn,
     createdAt: shell?.createdAt ?? iso(runs[0]?.queuedAt ?? 0),
     updatedAt,
@@ -1972,8 +1973,7 @@ export function overlayEngineRow(
   return {
     ...thread,
     runtimeMode,
-    // The pool container its agent leased, as its record says: the V1 thread never had one.
-    lease: row.lease ?? null,
+    leases: row.leases ?? [],
     ...(row.agent === null
       ? {}
       : {

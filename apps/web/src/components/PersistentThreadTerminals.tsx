@@ -233,32 +233,21 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   }, [launchContext, worktreePath]);
   // A Mate's terminal starts in its code checkout (`terminalStartCwd`); a hidden drawer reads none.
   // Terminals already open stay on screen while the checkouts are read: they keep their folders.
-  const leases = useThreadLeases(
-    visible ? threadRef.environmentId : null,
-    serverThread?.lease ?? null,
-  );
+  const leases = useThreadLeases(visible ? threadRef.environmentId : null, serverThread?.leases);
   const repositories = useMateRepositories(visible ? threadRef.environmentId : null, leases);
   const hasOpenTerminals = drawerTerminalSessions.length > 0;
-  const leaseAlias = serverThread?.lease?.alias ?? null;
   const cwd = useMemo(
     () =>
       project
         ? (terminalStartCwd({
             launchCwd: launchContext?.cwd,
             workspaceRoot: project.workspaceRoot,
-            lease: leaseAlias,
+            leases,
             worktreePath: effectiveWorktreePath,
             repositories,
           }) ?? (hasOpenTerminals ? project.workspaceRoot : null))
         : (launchContext?.cwd ?? null),
-    [
-      effectiveWorktreePath,
-      hasOpenTerminals,
-      launchContext?.cwd,
-      leaseAlias,
-      project,
-      repositories,
-    ],
+    [effectiveWorktreePath, hasOpenTerminals, launchContext?.cwd, leases, project, repositories],
   );
   const runtimeEnv = useMemo(
     () =>
@@ -513,17 +502,13 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     threadId: threadRef.threadId,
   });
   const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
-  const threadLease = serverThread?.lease?.alias ?? null;
   const activeSummary =
     knownTerminalSessions.find((session) => session.target.terminalId === surface.activeTerminalId)
       ?.state.summary ?? null;
   const worktreePath =
     launchContext?.worktreePath ?? activeSummary?.worktreePath ?? threadWorktreePath;
   // A Mate's terminal starts in its code checkout (`terminalStartCwd`); a hidden panel reads none.
-  const leases = useThreadLeases(
-    visible ? threadRef.environmentId : null,
-    serverThread?.lease ?? null,
-  );
+  const leases = useThreadLeases(visible ? threadRef.environmentId : null, serverThread?.leases);
   const repositories = useMateRepositories(visible ? threadRef.environmentId : null, leases);
   const cwd = useMemo(
     () =>
@@ -531,12 +516,12 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
         ? terminalStartCwd({
             launchCwd: launchContext?.cwd ?? activeSummary?.cwd,
             workspaceRoot: project.workspaceRoot,
-            lease: threadLease,
+            leases,
             worktreePath,
             repositories,
           })
         : (launchContext?.cwd ?? activeSummary?.cwd ?? null),
-    [activeSummary?.cwd, launchContext?.cwd, project, repositories, threadLease, worktreePath],
+    [activeSummary?.cwd, launchContext?.cwd, project, repositories, leases, worktreePath],
   );
   const runtimeEnv = useMemo(
     () =>
@@ -578,7 +563,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
         ? terminalStartCwd({
             launchCwd: launchContext?.cwd ?? summary?.cwd,
             workspaceRoot: project.workspaceRoot,
-            lease: threadLease,
+            leases,
             worktreePath: terminalWorktreePath,
             repositories,
           })
@@ -601,7 +586,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     project,
     repositories,
     surface.terminalIds,
-    threadLease,
+    leases,
     threadWorktreePath,
   ]);
 

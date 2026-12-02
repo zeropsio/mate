@@ -283,13 +283,12 @@ const INVENTORY_READ: ZcpInventory = {
 const INVENTORY_WRITER: InventoryWriters = {
   bindings: [
     {
-      kind: "lease",
       alias: INVENTORY_LEASE.alias,
       branch: INVENTORY_LEASE.branch,
       conversationId: INVENTORY_CHAT,
     },
   ],
-  runs: [{ conversationId: INVENTORY_CHAT, running: true, helpers: [] }],
+  runs: [{ conversationId: INVENTORY_CHAT, running: true, helpersOnDraft: false }],
   crew: [],
 };
 const inventoryFrame = (at: string, running: boolean) => ({

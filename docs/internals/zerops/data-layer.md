@@ -193,8 +193,10 @@ follows HQ's release position and the ladder's production destination.
 It carries the reported phase, progress, wait or failure reason and the pinned Stop offer to
 each surface.
 
-A conversation's code folder is its leased checkout, then its worktree, then its workspace, as
-`conversationCodeFolder` in `packages/client-runtime/src/zerops/gitTab.ts` decides.
+A conversation's code folder is its checkout when it holds exactly one lease. With zero or several
+leases, it uses its worktree or workspace. Its Code tab lists every bound lease. The composer
+reads starting versions and their handovers for each holding separately.
+`conversationCodeFolder` in `packages/client-runtime/src/zerops/gitTab.ts` owns the path selection.
 A reply's relative path is read from the code folder, while an absolute path names the file read
 from the workspace root when inside the Mate's workspace or from the conversation's write record
 when outside, so `contentContract.ts` tells the agent to write absolute paths.

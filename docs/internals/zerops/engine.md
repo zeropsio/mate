@@ -37,10 +37,11 @@ settle an outcome. Store the context given to the agent without storing vault se
 
 The inventory sent to HQ takes its live writers from the engine's runs and the crew's copy and task observations.
 
-The conversation owns which task acquired each lease. A run for a task uses a lease bound with
-that task, and a continuation carries the same task into its next run. A run without a task uses
-the conversation's first bound lease. HQ owns the link between a task and its Draft, based on the
-task zcp sends in the open.
+- The conversation owns its set of bound leases and records which task acquired each one. The
+  `where` preface for each eligible run sends zcp every bound alias. Archiving asks zcp to release
+  each exact holding by alias and acquisition timestamp. Refusals and failures keep that holding
+  bound. A continuation carries the task into its next run. HQ owns the link between a task and its
+  Draft based on the task zcp sends in the open.
 
 The provider bridge translates runtime evidence into engine terms. Missing provider evidence
 stays unknown. New wire members require forward-compatible readers and an explicit protocol

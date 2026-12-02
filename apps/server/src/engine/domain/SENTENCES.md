@@ -5,13 +5,12 @@ next: ED178
 - ED3 — An origin ask the person answered stays as the person answered it
 - ED4 — A question asked by message, like an ask on a card, is an ask the record keeps and no turn waits on; a question or approval its turn waits on and a helper's ask are not. Breaks: read as waited on, one unanswered question holds every update of its Mate back for days.
 - ED154 — Every lease the conversation's agent acquires binds the conversation beside the ones it holds, each with the task whose run acquired it — the taken brief of the run under way, or of the run the agent's own turn carries on — and none while no taken task's run is under way; a lease bound already binds nothing again; breaks: a lease the agent acquires for a second task is ignored and that task's change is never linked to it
-- ED155 — The lease a conversation works on is the first of its leases still bound: an archive gives back its branch, and once it ends the next lease bound takes its place; breaks: archiving gives back the branch of a side container instead of the conversation's own work
+- ED155 — An archive asks to release every bound holding, including each task's and a holding without a branch; breaks: archiving leaves a second Draft leased
 - ED6 — A release of its own lease unbinds the conversation; a release of another lease does not
 - ED7 — A lease bound or unbound between sessions keeps the agent's conversation where it works: the next session resumes it and names no lease
-- ED8 — Archiving a conversation bound to a lease asks zcp to release its branch once; archiving again, or with no lease or no branch, asks for no release
-- ED9 — A release zcp made unbinds the conversation and records the receipt
+- ED8 — Archiving again while a holding's release is in flight keeps the request and asks only for newly bound holdings
+- ED9 — A successful release, including a holding already ended in zcp, unbinds that holding and records its receipt
 - ED10 — A release zcp refused, failed or withdrew keeps the binding and records only the receipt
-- ED11 — A release zcp made only in part unbinds only what went
 - ED12 — A rotation between turns opens a fresh session seeded with the packet, recorded as context
 - ED13 — Each task starts on a fresh agent session
 - ED14 — A follow-up on an earlier task starts afresh, resuming nothing of the later one, while a follow-up on the task its session holds goes on in it
@@ -143,7 +142,7 @@ next: ED178
 - ED151 — A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row
 - ED152 — A taken task's brief never goes into a turn under way: it waits for a turn the agent starts itself, or one asleep on a dismissed question, to end, first in line, and starts its own run; breaks: a Board task's brief is read at the agent's next step inside another task's turn, and both tasks' work lands in one run
 - ED153 — HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take
-- ED158 — A task run starts without a branch preface until its task has a lease. Its preface then selects the task's lease, including on a continuation after the brief's run leaves state. A run without a task uses the conversation's first lease.
+- ED158 — The where preface names every bound alias for task runs, untasked runs and continuations.
 - ED159 — An automated Mate binds the lease with the task whose run acquired it and tells zcp that task.
 - ED160 — A new task-bound lease queues one replay-safe tell with the holding's exact ID.
 - ED161 — A lease bound without a task queues no tell, even when it succeeds an untasked lease during a task run.
@@ -163,3 +162,6 @@ next: ED178
 - ED175 — A follow-up carries the task taken last before it only when HQ still holds that task on this Mate. A follow-up after the task ends can open a change as ordinary work.
 - ED176 — A message to a Mate whose crew is starting waits in its queue, drawn as waiting, and runs once the crew's start settled; breaks: the Mate's turn plans against a crew whose copies are not there yet
 - ED177 — The options a person chose for a question asked by message go to the agent as their words, each on its own line, and choosing none leaves it unanswered; breaks: a question that takes several answers, asked again after a restart, refuses every answer but typed words
+- ED+1 — An old release receipt leaves a new holding under the same alias bound; breaks: another Draft loses its binding when the pool reuses its alias
+- ED+2 — A failed release effect records the requested holding even after its binding ended; breaks: a second Draft gets another Draft's release failure
+- ED+3 — A newly acquired holding that arrives after archive gets a release request, and the archive adopts no replacement for a holding that ended

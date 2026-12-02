@@ -129,7 +129,7 @@ const zcpAnswering = (answer: ZcpAnswer, version = "9.223.0") => {
   };
 };
 
-const branch = { branch: "feat-x", repo: "https://hq.example/git/app/web.git" };
+const releaseHolding = { leaseId: "webpool-3/2026-11-28T08:42:00.123456789Z" };
 
 const STATUS_RESULT: MateStatusResult = {
   installed: "0.8.0",
@@ -536,91 +536,67 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsCli.ts | args: [...baseArgs, "lease", "release", ...args, "--json"], → args: [...baseArgs, "lease", "release", ...args, "--force", "--json"],
+const releaseAnswering = (answer: ZcpAnswer, version = "9.320.1") => zcpAnswering(answer, version);
+
+// witness: apps/server/src/zerops/ZeropsCli.ts | "release", "--lease-id", leaseId, "--json" → "release", "--branch", leaseId, "--json"
 it.effect(
-  "ZC11: zcp is asked to release a branch's leases as `lease release --branch` with the repository when one is named and `--json`, its stdin closed, never forced",
+  "ZC11: zcp is asked to release one holding as `lease release --lease-id` with its exact ID and `--json`, with stdin closed and force omitted",
   () =>
     Effect.gen(function* () {
-      const zcp = zcpAnswering({ stdout: '{"released":[]}' });
-      const result = yield* (yield* zcp.cli).leaseRelease(branch);
+      const zcp = releaseAnswering({ stdout: '{"released":[]}' });
+      const result = yield* (yield* zcp.cli).leaseRelease(releaseHolding);
       expect(result.outcome).toBe("released");
       expect(zcp.calls).toEqual([
         { args: ["version"], stdin: "" },
         {
-          args: [
-            "lease",
-            "release",
-            "--branch",
-            "feat-x",
-            "--repo",
-            "https://hq.example/git/app/web.git",
-            "--json",
-          ],
+          args: ["lease", "release", "--lease-id", releaseHolding.leaseId, "--json"],
           stdin: "",
         },
       ]);
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsCli.ts | : { outcome: "failed", reason: read.error, released: read.released }; → : releaseFailed(read.error);
+// witness: apps/server/src/zerops/ZeropsCli.ts | if ("refused" in read && result.code === LEASE_REFUSED_EXIT) { → if ("refused" in read && result.code === 1) {
 it.effect(
-  "ZC12: A release reads released with each lease's outcome on exit 0, refused on exit 3 naming each lease's unsaved files and commits or its other sessions, and failed in zcp's own error otherwise, naming the leases that went when only part was released",
+  "ZC12: A single holding's release reads released on exit 0, refused on exit 3 with its unsaved files and commits or other sessions, and failed with zcp's error otherwise",
   () =>
     Effect.gen(function* () {
-      const released = yield* zcpAnswering({
-        stdout:
-          '{"released":[{"lease":"webpool-3","outcome":"kept-warm"},{"lease":"apipool-1","outcome":"removed"}]}',
+      const released = yield* releaseAnswering({
+        stdout: '{"released":[{"lease":"webpool-3","outcome":"kept-warm"}]}',
       }).cli;
-      expect(yield* released.leaseRelease({ branch: "feat-x" })).toEqual({
+      expect(yield* released.leaseRelease(releaseHolding)).toEqual({
         outcome: "released",
-        leases: [
-          { lease: "webpool-3", outcome: "kept-warm" },
-          { lease: "apipool-1", outcome: "removed" },
-        ],
+        leases: [{ lease: "webpool-3", outcome: "kept-warm" }],
       });
 
-      const unsaved = yield* zcpAnswering({
+      const unsaved = yield* releaseAnswering({
         stdout:
           '{"refused":[{"lease":"webpool-3","unsaved":{"files":["src/app.ts"],"commits":["abc1234 wip"]}}]}',
         code: 3,
       }).cli;
-      expect(yield* unsaved.leaseRelease(branch)).toEqual({
+      expect(yield* unsaved.leaseRelease(releaseHolding)).toEqual({
         outcome: "refused",
         leases: [
           { lease: "webpool-3", unsaved: { files: ["src/app.ts"], commits: ["abc1234 wip"] } },
         ],
       });
 
-      const inUse = yield* zcpAnswering({
-        stdout: '{"refused":[{"lease":"apipool-1","inUse":{"sessions":2}}]}',
+      const inUse = yield* releaseAnswering({
+        stdout: '{"refused":[{"lease":"webpool-3","inUse":{"sessions":2}}]}',
         code: 3,
       }).cli;
-      expect(yield* inUse.leaseRelease(branch)).toEqual({
+      expect(yield* inUse.leaseRelease(releaseHolding)).toEqual({
         outcome: "refused",
-        leases: [{ lease: "apipool-1", inUse: { sessions: 2 } }],
+        leases: [{ lease: "webpool-3", inUse: { sessions: 2 } }],
       });
 
-      const failed = yield* zcpAnswering({
+      const failed = yield* releaseAnswering({
         stdout: '{"error":"the pool did not answer"}',
         code: 1,
       }).cli;
-      expect(yield* failed.leaseRelease(branch)).toEqual({
+      expect(yield* failed.leaseRelease(releaseHolding)).toEqual({
         outcome: "failed",
         reason: "the pool did not answer",
-      });
-
-      const partly = yield* zcpAnswering({
-        stdout:
-          '{"error":"the pool kept webpool-3","released":[{"lease":"apipool-1","outcome":"reset"},{"lease":"edgepool-1","outcome":"lost"}]}',
-        code: 1,
-      }).cli;
-      expect(yield* partly.leaseRelease(branch)).toEqual({
-        outcome: "failed",
-        reason: "the pool kept webpool-3",
-        released: [
-          { lease: "apipool-1", outcome: "reset" },
-          { lease: "edgepool-1", outcome: "lost" },
-        ],
       });
     }),
 );
@@ -630,11 +606,11 @@ it.effect(
   "ZC13: zcp's answer is the last line of its stdout that reads as one, past any notice printed before it",
   () =>
     Effect.gen(function* () {
-      const zcp = yield* zcpAnswering({
+      const zcp = yield* releaseAnswering({
         stdout:
           'zcp v9.224.0 is available\n{"released":[{"lease":"webpool-3","outcome":"removed"}]}\n',
       }).cli;
-      expect(yield* zcp.leaseRelease(branch)).toEqual({
+      expect(yield* zcp.leaseRelease(releaseHolding)).toEqual({
         outcome: "released",
         leases: [{ lease: "webpool-3", outcome: "removed" }],
       });
@@ -644,8 +620,8 @@ it.effect(
 // witness: apps/server/src/zerops/ZeropsCli.ts | return releaseFailed("zcp gave no answer to read"); → return releaseFailed(result.stderr);
 it.effect("ZC14: A failed release never carries what zcp wrote to stderr", () =>
   Effect.gen(function* () {
-    const zcp = yield* zcpAnswering({ stderr: "panic at /var/www/.zcp/state\n", code: 2 }).cli;
-    const result = yield* zcp.leaseRelease(branch);
+    const zcp = yield* releaseAnswering({ stderr: "panic at /var/www/.zcp/state\n", code: 2 }).cli;
+    const result = yield* zcp.leaseRelease(releaseHolding);
     expect(result.outcome).toBe("failed");
     expect(result.outcome === "failed" ? result.reason : "").not.toContain(
       "panic at /var/www/.zcp/state",
@@ -662,8 +638,8 @@ it.effect(
         new ProcessRunner.ProcessTimeoutError({ command: "zcp", argumentCount: 0, timeoutMs: 200 }),
         missingZcp(),
       ]) {
-        const zcp = yield* zcpAnswering(answer).cli;
-        const exit = yield* Effect.exit(zcp.leaseRelease(branch));
+        const zcp = yield* releaseAnswering(answer).cli;
+        const exit = yield* Effect.exit(zcp.leaseRelease(releaseHolding));
         expect(Exit.isSuccess(exit) ? exit.value.outcome : "not an answer").toBe("failed");
       }
     }),
@@ -671,31 +647,31 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | if (have === undefined || want === undefined) return false; → if (have === undefined || want === undefined) return true;
 it.effect(
-  "ZC16: A zcp older than the first release with `lease release`, a dev build of one, or one whose version cannot be read is asked only its version, never to release, and the release reads failed",
+  "ZC16: A zcp older than 9.320.1, a dev build of one, or one whose version cannot be read is asked only its version for an archive release, which reads failed",
   () =>
     Effect.gen(function* () {
-      for (const version of ["9.222.0", "9.219.0-818-g0869cf51a", "dev"]) {
-        const zcp = zcpAnswering({ stdout: '{"released":[]}' }, version);
-        const result = yield* (yield* zcp.cli).leaseRelease(branch);
+      for (const version of ["9.320.0", "9.320.0-818-g0869cf51a", "dev"]) {
+        const zcp = releaseAnswering({ stdout: '{"released":[]}' }, version);
+        const result = yield* (yield* zcp.cli).leaseRelease(releaseHolding);
         expect(result.outcome).toBe("failed");
         expect(zcp.calls.map((call) => call.args[0])).toEqual(["version"]);
       }
 
-      const withoutRelease = yield* zcpAnswering(
+      const withoutRelease = yield* releaseAnswering(
         { stderr: 'unknown command "lease"\n', code: 2 },
-        "9.222.0",
+        "9.320.0",
       ).cli;
-      expect((yield* withoutRelease.leaseRelease(branch)).outcome).toBe("failed");
+      expect((yield* withoutRelease.leaseRelease(releaseHolding)).outcome).toBe("failed");
     }),
 );
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | ? Effect.succeed(true) → ? Effect.map(version, (installed) => zcpAtLeast(installed, since))
 it.effect("ZC17: A zcp once found able to release is not asked its version again", () =>
   Effect.gen(function* () {
-    const zcp = zcpAnswering({ stdout: '{"released":[]}' });
+    const zcp = releaseAnswering({ stdout: '{"released":[]}' });
     const cli = yield* zcp.cli;
-    yield* cli.leaseRelease(branch);
-    yield* cli.leaseRelease(branch);
+    yield* cli.leaseRelease(releaseHolding);
+    yield* cli.leaseRelease(releaseHolding);
     expect(zcp.calls.map((call) => call.args[0])).toEqual(["version", "lease", "lease"]);
   }),
 );
@@ -861,23 +837,34 @@ const whereAnswer = JSON.stringify({
   tookMs: 42,
 });
 
-// witness: apps/server/src/zerops/ZeropsCli.ts | ...(input.lease === undefined ? [] : ["--lease", input.lease]), → ...[],
+// witness: apps/server/src/zerops/ZeropsCli.ts | ...leases.flatMap((alias) => ["--lease", alias]), → ...leases.slice(0, 1).flatMap((alias) => ["--lease", alias]),
 it.effect(
-  "ZC22: zcp is asked where the work stands as `where --json`, with `--lease` and the alias when the conversation holds one, its stdin closed; breaks: zcp marks no copy as the conversation's",
+  "ZC22: zcp is asked where the work stands as `where --json`, with one `--lease` per bound alias and stdin closed. Several aliases require zcp 9.320.1 or later.",
   () =>
     Effect.gen(function* () {
       const plain = zcpAnswering({ stdout: whereAnswer }, "9.275.0");
-      expect(yield* (yield* plain.cli).where({})).toBe(whereText);
+      expect(yield* (yield* plain.cli).where([])).toBe(whereText);
       expect(plain.calls).toEqual([
         { args: ["version"], stdin: "" },
         { args: ["where", "--json"], stdin: "" },
       ]);
       const leased = zcpAnswering({ stdout: whereAnswer }, "9.275.0");
-      expect(yield* (yield* leased.cli).where({ lease: "webpool-1" })).toBe(whereText);
+      expect(yield* (yield* leased.cli).where(["webpool-1"])).toBe(whereText);
       expect(leased.calls).toEqual([
         { args: ["version"], stdin: "" },
         { args: ["where", "--lease", "webpool-1", "--json"], stdin: "" },
       ]);
+
+      const leases = ["webpool-1", "apipool-2"];
+      const multiple = zcpAnswering({ stdout: whereAnswer }, "9.320.1");
+      expect(yield* (yield* multiple.cli).where(leases)).toBe(whereText);
+      expect(multiple.calls).toEqual([
+        { args: ["version"], stdin: "" },
+        { args: ["where", "--lease", "webpool-1", "--lease", "apipool-2", "--json"], stdin: "" },
+      ]);
+      const older = zcpAnswering({ stdout: whereAnswer }, "9.320.0");
+      expect(yield* (yield* older.cli).where(leases)).toBeNull();
+      expect(older.calls).toEqual([{ args: ["version"], stdin: "" }]);
     }),
 );
 
@@ -906,7 +893,7 @@ it.effect(
       ];
       for (const [answer, expected] of answers) {
         const cli = yield* zcpAnswering(answer, "9.275.0").cli;
-        const exit = yield* Effect.exit(cli.where({}));
+        const exit = yield* Effect.exit(cli.where([]));
         expect(Exit.isSuccess(exit) ? exit.value : "failed").toBe(expected);
       }
     }),
@@ -919,7 +906,7 @@ it.effect(
     Effect.gen(function* () {
       for (const version of ["9.274.0", "9.274.0-3-gabc", "dev"]) {
         const zcp = zcpAnswering({ stdout: whereAnswer }, version);
-        expect(yield* (yield* zcp.cli).where({})).toBeNull();
+        expect(yield* (yield* zcp.cli).where([])).toBeNull();
         expect(zcp.calls).toEqual([{ args: ["version"], stdin: "" }]);
       }
     }),

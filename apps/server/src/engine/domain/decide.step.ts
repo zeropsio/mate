@@ -11,6 +11,7 @@ import {
   type ItemActor,
   type ItemBody,
   ItemId,
+  type LeaseReleaseTarget,
   type Principal,
   type RejectionReason,
   type RunId,
@@ -97,10 +98,11 @@ export class StepBuilder {
     n: number,
     runId: RunId | null,
     payload: unknown,
+    requested?: { readonly leaseRelease: LeaseReleaseTarget },
   ): EffectId {
     const id = deriveEffectId(cause, kind, n);
     this.effects.push({ effectId: id, kind, ...EFFECT_KINDS[kind], runId, payload });
-    this.emit({ _tag: "EffectRequested", effectId: id, kind, runId });
+    this.emit({ _tag: "EffectRequested", effectId: id, kind, runId, ...requested });
     return id;
   }
 

@@ -453,7 +453,7 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
   const gitCwd = threadProject
     ? conversationCodeFolder({
         workspaceRoot: threadProject.workspaceRoot,
-        lease: thread.lease?.alias ?? null,
+        leases: thread.leases,
         worktreePath: thread.worktreePath,
       })
     : thread.worktreePath;

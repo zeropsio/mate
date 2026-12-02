@@ -175,8 +175,7 @@ const threadLeaseOf = (lease: ZeropsLease): ThreadLease | undefined =>
   );
 
 /**
- * What an acquire leased: every lease its result lists but the ones zcp already held (`reused`),
- * the first of which binds its conversation — a group acquire lists its leases in its pools' order.
+ * What an acquire leased: every lease its result lists but the ones zcp already held (`reused`).
  * A result that lists none of its own leased the one lease of its pool and branch zcp's leases
  * hold. None when it leased nothing, or nothing says which.
  */
@@ -184,7 +183,7 @@ const acquiredLeases = (
   call: SpiToolCall,
   own: ReadonlyArray<ZeropsLeaseResult>,
   read: ReadonlyArray<ZeropsLease> | undefined,
-): { readonly lease: ThreadLease; readonly aliases: ReadonlyArray<string> } | undefined => {
+): ReadonlyArray<ThreadLease> => {
   const pool = argument(call, "pool");
   const branch = argument(call, "branch");
   const leased =
@@ -196,10 +195,11 @@ const acquiredLeases = (
             (branch === undefined || lease.branch === branch) &&
             isZeropsLeaseHeld(lease.state),
         );
-  const [first] = leased;
-  if (first === undefined || (own.length === 0 && leased.length !== 1)) return undefined;
-  const lease = threadLeaseOf(first);
-  return lease === undefined ? undefined : { lease, aliases: leased.map(({ alias }) => alias) };
+  if (own.length === 0 && leased.length !== 1) return [];
+  return leased.flatMap((entry) => {
+    const lease = threadLeaseOf(entry);
+    return lease === undefined ? [] : [lease];
+  });
 };
 
 interface AcquireOrigin {
@@ -232,13 +232,8 @@ export interface LeaseFacts {
   readonly renewed: ReadonlyArray<string>;
   /** This call's read, to check the next one against once every binding was checked against it. */
   readonly checkpoint?: CheckedRead;
-  /**
-   * The leases this call acquired (`aliases`, never one zcp already held), and the first of them.
-   */
-  readonly acquired?: {
-    readonly lease: ThreadLease;
-    readonly aliases: ReadonlyArray<string>;
-  };
+  /** The leases this call acquired, excluding holds zcp reused. */
+  readonly acquired?: ReadonlyArray<ThreadLease>;
   /** The holdings an acquire returned as already held, and the run that made the acquire. */
   readonly reused?: ReadonlyArray<ZeropsLease>;
   readonly origin?: AcquireOrigin;
@@ -272,7 +267,7 @@ export const leaseFactsOf = (
         ]
       : [];
   const own = action === "acquire" ? callLeases(text) : [];
-  const acquired = action === "acquire" ? acquiredLeases(call, own, read) : undefined;
+  const acquired = action === "acquire" ? acquiredLeases(call, own, read) : [];
   const reused = own.filter((lease) => lease.reused === true);
   return {
     ...(held === undefined ? {} : { held }),
@@ -280,7 +275,7 @@ export const leaseFactsOf = (
     released,
     renewed,
     ...(checkpoint === undefined ? {} : { checkpoint }),
-    ...(acquired === undefined ? {} : { acquired }),
+    ...(acquired.length === 0 ? {} : { acquired }),
     ...(reused.length === 0 ? {} : { reused }),
     ...(origin === undefined ? {} : { origin }),
   };
@@ -296,17 +291,16 @@ export const leaseFactsOf = (
  * branch spanning several app parts holds one lease per part's pool, and its conversation goes on
  * showing the others; another app's lease of the same branch is another group), never one another
  * conversation acquired in this call, nor one its own acquire in this call binds; then the
- * conversation that acquired one is bound to it, beside the leases it holds.
+ * acquiring conversation is bound to every newly acquired lease.
  */
 export const leaseChangesFor = (
   facts: LeaseFacts,
   bindings: ReadonlyArray<LeaseBinding>,
 ): ReadonlyArray<{ readonly conversation: ThreadId; readonly change: LeaseChange }> => {
-  const { acquired, origin, reused = [] } = facts;
+  const { acquired = [], origin, reused = [] } = facts;
+  const acquiredAliases = new Set(acquired.map(({ alias }) => alias));
   const acquiredByAnother = (alias: string, conversation: ThreadId) =>
-    acquired !== undefined &&
-    acquired.aliases.includes(alias) &&
-    conversation !== origin?.conversation;
+    acquiredAliases.has(alias) && conversation !== origin?.conversation;
   // Against the binding's own lease where it keeps when zcp acquired it: the last checked read
   // stays behind while a record cannot be read, and would take the alias's new holder for another
   // lease than its own.
@@ -339,7 +333,7 @@ export const leaseChangesFor = (
           isZeropsLeaseHeld(lease.state) &&
           sameZeropsLeaseGroup(binding, lease) &&
           !facts.released.includes(lease.alias) &&
-          acquired?.aliases.includes(lease.alias) !== true &&
+          !acquiredAliases.has(lease.alias) &&
           (binding.taskId === null ||
             ((lease.task === undefined || lease.task === binding.taskId) &&
               !bindings.some(
@@ -354,7 +348,7 @@ export const leaseChangesFor = (
       );
     return earliest === undefined ? undefined : threadLeaseOf(earliest);
   };
-  const branch = acquired?.lease ?? reused[0];
+  const branches = [...acquired, ...reused];
   const heldTasks = new Set(reused.flatMap(({ task }) => (task === undefined ? [] : [task])));
   for (const binding of bindings) {
     if (binding.taskId === null || ended.includes(binding)) continue;
@@ -362,12 +356,10 @@ export const leaseChangesFor = (
     // must be known to infer this from a sibling rather than the exact holding.
     if (
       reused.some((lease) => holds(binding, lease)) ||
-      (branch !== undefined &&
-        branch.repo !== undefined &&
-        binding.repo !== undefined &&
+      (binding.repo !== undefined &&
         binding.branch !== null &&
         !reused.some((lease) => lease.alias === binding.alias) &&
-        sameZeropsLeaseGroup(binding, branch))
+        branches.some((lease) => lease.repo !== undefined && sameZeropsLeaseGroup(binding, lease)))
     ) {
       heldTasks.add(binding.taskId);
     }
@@ -381,17 +373,17 @@ export const leaseChangesFor = (
   }));
   const providerTurnId = origin?.providerTurnId;
   const acquireRun = providerTurnId === undefined ? {} : { providerTurnId };
-  const acquisition: LeaseChange | undefined =
-    acquired !== undefined
-      ? {
+  const acquisitions: ReadonlyArray<LeaseChange> =
+    acquired.length > 0
+      ? acquired.map((lease) => ({
           _tag: "BindLease",
-          lease: acquired.lease,
+          lease,
           ...acquireRun,
           ...(held.length === 0 ? {} : { heldTasks: held }),
-        }
+        }))
       : held.length === 0
-        ? undefined
-        : { _tag: "LeaseReused", heldTasks: held, ...acquireRun };
+        ? []
+        : [{ _tag: "LeaseReused", heldTasks: held, ...acquireRun }];
   return [
     ...ended.map(({ conversation, alias }) => ({
       conversation,
@@ -408,8 +400,8 @@ export const leaseChangesFor = (
             },
           ];
     }),
-    ...(acquisition === undefined || origin === undefined
+    ...(origin === undefined
       ? []
-      : [{ conversation: origin.conversation, change: acquisition }]),
+      : acquisitions.map((change) => ({ conversation: origin.conversation, change }))),
   ];
 };

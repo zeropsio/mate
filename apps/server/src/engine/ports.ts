@@ -212,17 +212,13 @@ export class ProviderUsageFeed extends Context.Service<
 >()("t3/engine/ports/ProviderUsageFeed") {}
 
 /**
- * The pool's side of a lease: an archived conversation's branch given back through zcp
- * (`zcp lease release`), never forced, so zcp keeps a branch whose leases hold unsaved work. Its
- * answer is always a result, a release not made included. Absent outside Zerops: nothing releases.
+ * The pool's side of a lease: give an exact holding back through zcp. zcp keeps copies with
+ * unsaved work or live sharers. An answer includes releases that were refused or failed.
  */
 export class LeaseRelease extends Context.Service<
   LeaseRelease,
   {
-    readonly release: (input: {
-      readonly branch: string;
-      readonly repo?: string;
-    }) => Effect.Effect<LeaseReleaseResult>;
+    readonly release: (input: { readonly leaseId: string }) => Effect.Effect<LeaseReleaseResult>;
   }
 >()("t3/engine/ports/LeaseRelease") {}
 
@@ -298,6 +294,6 @@ export class TakenTasks extends Context.Service<
 export class WorkWhere extends Context.Service<
   WorkWhere,
   {
-    readonly read: (input: { readonly lease?: string }) => Effect.Effect<string | null>;
+    readonly read: (leases: ReadonlyArray<string>) => Effect.Effect<string | null>;
   }
 >()("t3/engine/ports/WorkWhere") {}

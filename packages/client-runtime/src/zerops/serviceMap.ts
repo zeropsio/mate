@@ -610,16 +610,11 @@ export const lifecycleLeases = (
 ): ReadonlyArray<ZeropsLease> | undefined =>
   lifecycle?.state === "known" ? lifecycle.value.leases : undefined;
 
-/**
- * The leases a thread bound to `lease` reads (`threadLeases`): every lease of its repository and
- * branch the Mate last read zcp holding, its own first; the bound one alone while the
- * copy feed is not known.
- */
 export const threadLeasesOf = (
-  lease: CheckoutLease | null | undefined,
+  leases: ReadonlyArray<CheckoutLease> | undefined,
   lifecycle: Known<ZeropsMateCopies> | undefined,
 ): ReadonlyArray<CheckoutLease> =>
-  threadLeases(lease, lifecycle?.state === "known" ? lifecycle.value.leases : undefined);
+  threadLeases(leases, lifecycle?.state === "known" ? lifecycle.value.leases : undefined);
 
 /**
  * The pairs a known Mate copy feed keys by a dev pool (`poolPairsIn`), stale or not; none

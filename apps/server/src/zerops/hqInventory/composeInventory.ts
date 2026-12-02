@@ -3,19 +3,16 @@ import type { InventoryUp } from "@t3tools/shared/mateLink";
 
 import type { ZcpInventory } from "../ZeropsCli.ts";
 
-export type InventoryBinding = {
+export interface InventoryBinding {
   readonly conversationId: ConversationId;
   readonly branch: string;
-} & (
-  | { readonly kind: "lease"; readonly alias: string }
-  | { readonly kind: "worktree"; readonly host: string; readonly path: string }
-);
+  readonly alias: string;
+}
 
 export interface InventoryRun {
   readonly conversationId: ConversationId;
   readonly running: boolean;
-  readonly piece?: { readonly repo?: string; readonly branch: string };
-  readonly helpers: ReadonlyArray<{ readonly branch?: string; readonly running: boolean }>;
+  readonly helpersOnDraft: boolean;
 }
 
 export interface InventoryCrewCopy {
@@ -59,42 +56,16 @@ export function composeInventory(
       }
     }
 
-    for (const run of runs) {
-      if (run.piece?.repo !== line.repo || run.piece.branch === line.branch) continue;
-      const helper = run.helpers.find(({ branch }) => branch === line.branch);
-      if (helper !== undefined) {
-        return {
-          ...line,
-          kind: "helper",
-          holder: { conversationId: run.conversationId },
-          ...(helper.running ? { writes: run.piece.branch } : {}),
-        };
-      }
-    }
-
+    if (line.kind !== "lease") return line;
     const binding = bindings.find(
-      (bound) =>
-        bound.branch === line.branch &&
-        (bound.kind === "lease"
-          ? line.kind === "lease" && bound.alias === line.alias
-          : line.kind === "worktree" && bound.host === line.host && bound.path === line.path),
+      (bound) => bound.alias === line.alias && bound.branch === line.branch,
     );
     if (binding === undefined) return line;
     const run = runsByChat.get(binding.conversationId);
-    const piece = run?.piece;
-    const onPiece =
-      piece !== undefined &&
-      piece.branch === line.branch &&
-      (piece.repo === undefined || piece.repo === line.repo);
-    const helperOnPiece =
-      onPiece &&
-      run?.helpers.some(
-        ({ branch, running }) => running && (branch === undefined || branch === line.branch),
-      );
     return {
       ...line,
       holder: { conversationId: binding.conversationId },
-      ...(run?.running || helperOnPiece ? { writes: line.branch } : {}),
+      ...(run?.running || run?.helpersOnDraft ? { writes: line.branch } : {}),
     };
   });
   return {

@@ -18,16 +18,12 @@ const leaseChatsAtom = Atom.family((environmentId: EnvironmentId) =>
     get(environmentThreadShells.environmentThreadRefsAtom(environmentId)).flatMap(
       (ref): ReadonlyArray<MatePartLeaseChat> => {
         const shell = get(environmentThreadShells.threadShellAtom(ref));
-        const lease = shell?.archivedAt === null ? shell.lease : undefined;
-        return shell === null || lease === undefined || lease === null
-          ? []
-          : [
-              {
-                alias: lease.alias,
-                ...(lease.acquiredAt === undefined ? {} : { acquiredAt: lease.acquiredAt }),
-                title: shell.title,
-              },
-            ];
+        if (shell?.archivedAt !== null) return [];
+        return (shell.leases ?? []).map(({ alias, acquiredAt }) => ({
+          alias,
+          ...(acquiredAt === undefined ? {} : { acquiredAt }),
+          title: shell.title,
+        }));
       },
     ),
   ).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:lease-chats")),

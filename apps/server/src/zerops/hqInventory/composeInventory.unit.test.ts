@@ -22,9 +22,7 @@ const lease = {
   unsaved: 0,
   unpushed: 2,
 } as const;
-const bindings = [
-  { kind: "lease", alias: lease.alias, branch: lease.branch, conversationId },
-] as const;
+const bindings = [{ alias: lease.alias, branch: lease.branch, conversationId }] as const;
 const held = { ...lease, holder: { conversationId } };
 const crew = {
   kind: "worktree",
@@ -64,44 +62,20 @@ it("HI1: A lease's running chat writes that lease's branch; breaks: a described 
     composeInventory(observed(lease), {
       ...noWriters,
       bindings,
-      runs: [{ conversationId, running: true, helpers: [] }],
+      runs: [{ conversationId, running: true, helpersOnDraft: false }],
     }),
   ).toEqual({ lines: [{ ...held, writes: "navigation" }], unobserved: [] });
 });
 
-// witness: apps/server/src/zerops/hqInventory/composeInventory.ts | run?.running || helperOnPiece → run !== undefined || helperOnPiece
+// witness: apps/server/src/zerops/hqInventory/composeInventory.ts | run?.running || run?.helpersOnDraft → run !== undefined || run?.helpersOnDraft
 it("HI2: An idle chat still holds its lease with no writer; breaks: the Draft stays working after the turn settled", () => {
   expect(
     composeInventory(observed(lease), {
       ...noWriters,
       bindings,
-      runs: [{ conversationId, running: false, helpers: [] }],
+      runs: [{ conversationId, running: false, helpersOnDraft: false }],
     }).lines,
   ).toEqual([held]);
-});
-
-// witness: apps/server/src/zerops/hqInventory/composeInventory.ts | { writes: run.piece.branch } → { writes: line.branch }
-it("HI3: A helper with its own branch writes the piece of the chat that launched it; breaks: a helper's work holds another Draft", () => {
-  const helper = { ...crew, branch: "navigation-helper", kind: "branch" } as const;
-  const otherDraft = { ...helper, branch: "colours" };
-  expect(
-    composeInventory(observed(lease, helper, otherDraft), {
-      ...noWriters,
-      bindings,
-      runs: [
-        {
-          conversationId,
-          running: false,
-          piece: { repo: "app", branch: "navigation" },
-          helpers: [{ branch: "navigation-helper", running: true }],
-        },
-      ],
-    }).lines,
-  ).toEqual([
-    held,
-    { ...helper, kind: "helper", holder: { conversationId }, writes: "navigation" },
-    otherDraft,
-  ]);
 });
 
 // witness: apps/server/src/zerops/hqInventory/composeInventory.ts | { writes: copy.pieceBranch } → { writes: line.branch }
@@ -137,32 +111,42 @@ it("HI6: A host that did not answer is unobserved in the report; breaks: HQ remo
   ).toEqual({ lines: [lease], unobserved: ["devpool-2"] });
 });
 
-// witness: apps/server/src/zerops/hqInventory/composeInventory.ts | branch === undefined || branch === line.branch → branch === line.branch
-it("HI7: A helper with no separate branch writes its chat's worktree after the turn ends; breaks: a Draft offers Accept while the helper still works in its copy", () => {
-  const worktree = { ...crew, branch: "navigation", path: "/tmp/wt-navigation" };
-  expect(
-    composeInventory(observed(worktree), {
-      ...noWriters,
-      bindings: [
-        {
-          kind: "worktree",
-          host: worktree.host,
-          path: worktree.path,
-          branch: worktree.branch,
-          conversationId,
-        },
-      ],
-      runs: [
-        {
-          conversationId,
-          running: false,
-          piece: { repo: "app", branch: "navigation" },
-          helpers: [{ running: true }],
-        },
-      ],
-    }).lines,
-  ).toEqual([{ ...worktree, holder: { conversationId }, writes: "navigation" }]);
-});
+// witness: apps/server/src/zerops/engineOverview.ts | ).size === 1 → ).size >= 1
+it.effect(
+  "HI7: A live helper keeps its chat's one bound Draft working after the turn ends. With several bound Drafts and no live turn, inventory leaves the writer unknown.",
+  () =>
+    Effect.gen(function* () {
+      const other = { ...lease, alias: "devpool-2", host: "devpool-2", branch: "colours" };
+      const chatLeases = [lease, other].map(({ repo, alias, branch }) => ({
+        alias,
+        pool: "devpool",
+        repo,
+        branch,
+      }));
+      const writersFor = (leases: typeof chatLeases) => {
+        const engine = {
+          conversations: Effect.succeed({
+            complete: true,
+            views: [{ conversationId, activeRun: null, hasLiveHelpers: true, leases }],
+          }),
+          leases: Effect.succeed({
+            complete: true,
+            leases: leases.map((lease) => ({ conversationId, lease })),
+          }),
+        } as unknown as Pick<MateEngineService, "conversations" | "leases">;
+        return inventoryWritersOf(engine, Effect.succeed(undefined));
+      };
+      const single = yield* writersFor(chatLeases.slice(0, 1));
+      expect(composeInventory(observed(lease), single!).lines).toEqual([
+        { ...held, writes: "navigation" },
+      ]);
+      const multiple = yield* writersFor(chatLeases);
+      expect(composeInventory(observed(lease, other), multiple!).lines).toEqual([
+        held,
+        { ...other, holder: { conversationId } },
+      ]);
+    }),
+);
 
 // witness: apps/server/src/zerops/engineOverview.ts | ...(pieceBranch === undefined ? {} : { pieceBranch }), → ...(pieceBranch === undefined ? {} : {}),
 it.effect(
@@ -172,7 +156,7 @@ it.effect(
       const writes = (state: string, draft?: object) => {
         const conversations = {
           complete: true,
-          views: [{ conversationId, activeRun: {}, hasLiveHelpers: false, lease: null }],
+          views: [{ conversationId, activeRun: {}, hasLiveHelpers: false, leases: [] }],
         };
         const engine = {
           conversations: Effect.succeed(conversations),

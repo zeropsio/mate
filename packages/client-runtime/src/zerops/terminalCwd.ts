@@ -10,7 +10,12 @@
  *
  * Pure: the checkouts and what the disk says of each arrive read.
  */
-import { checkoutPathFor, conversationCodeFolder, ZEROPS_WORKSPACE_ROOT } from "./gitTab.ts";
+import {
+  checkoutPathFor,
+  conversationCodeFolder,
+  type CheckoutLease,
+  ZEROPS_WORKSPACE_ROOT,
+} from "./gitTab.ts";
 
 /**
  * The checkouts, in the Git tab's order, that the disk holds as Git repositories now; `null` while
@@ -32,15 +37,15 @@ export function repositoriesOnDisk(
 export function terminalStartCwd(input: {
   readonly launchCwd: string | null | undefined;
   readonly workspaceRoot: string;
-  /** The alias of the lease the thread is bound to; null: none. */
-  readonly lease: string | null;
+  /** The conversation's bound checkouts. Several leave a new shell in the shared workspace. */
+  readonly leases?: ReadonlyArray<Pick<CheckoutLease, "alias">> | undefined;
   readonly worktreePath: string | null;
   /** The Mate's checkouts that are repositories on disk (`repositoriesOnDisk`); `null` unread. */
   readonly repositories: ReadonlyArray<string> | null;
 }): string | null {
   if (input.launchCwd != null) return input.launchCwd;
   const codeFolder = conversationCodeFolder(input);
-  if (codeFolder !== ZEROPS_WORKSPACE_ROOT) return codeFolder;
+  if (codeFolder !== ZEROPS_WORKSPACE_ROOT || (input.leases?.length ?? 0) > 1) return codeFolder;
   if (input.repositories === null) return null;
   const first = input.repositories[0];
   return first === undefined ? codeFolder : checkoutPathFor(first);

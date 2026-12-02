@@ -32,7 +32,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
-import { repoOfUrl } from "@t3tools/shared/hqChanges";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { userAskPreviewText } from "@t3tools/shared/userAsk";
 
@@ -80,23 +79,16 @@ export function inventoryWritersOf(
         ({ conversationId, lease }): ReadonlyArray<InventoryBinding> =>
           lease.branch === null
             ? []
-            : [{ kind: "lease", alias: lease.alias, conversationId, branch: lease.branch }],
+            : [{ alias: lease.alias, conversationId, branch: lease.branch }],
       ),
       runs: conversations.views.flatMap((view) => {
         const live = running.has(view.conversationId);
         if (!live && !view.hasLiveHelpers) return [];
-        const lease = view.lease;
-        const repo = lease?.repo === undefined ? undefined : repoOfUrl(lease.repo)?.repo;
-        return [
-          {
-            conversationId: view.conversationId,
-            running: live,
-            ...(lease?.branch == null
-              ? {}
-              : { piece: { branch: lease.branch, ...(repo === undefined ? {} : { repo }) } }),
-            helpers: view.hasLiveHelpers ? [{ running: true }] : [],
-          },
-        ];
+        // A live helper has no branch observation of its own. Only one bound Draft can identify it.
+        const helpersOnDraft =
+          view.hasLiveHelpers === true &&
+          new Set(view.leases.map(({ branch, repo }) => JSON.stringify([repo, branch]))).size === 1;
+        return [{ conversationId: view.conversationId, running: live, helpersOnDraft }];
       }),
       crew: (snapshot?.crewmates ?? []).flatMap((member): ReadonlyArray<InventoryCrewCopy> => {
         if (member.host === null || member.lane === null) return [];
@@ -282,7 +274,7 @@ export const engineShellOf = (view: ConversationView): OrchestrationThreadShell 
     branch: null,
     worktreePath: null,
     // The pool container its agent leased: never its worktree, which T3 removes with the thread.
-    lease: view.lease ?? null,
+    leases: view.leases,
     latestTurn: run === null ? null : turnOf(run),
     createdAt: iso(view.createdAt),
     updatedAt: at,

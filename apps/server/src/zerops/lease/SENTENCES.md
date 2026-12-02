@@ -1,7 +1,7 @@
 next: LB16
 
 - LB1 — An acquire binds its conversation to the lease it leased by that lease's alias, pool, branch, repository and the time zcp acquired it; a lease acquired for no branch is bound with none
-- LB2 — A group acquire binds its conversation to the first lease its result lists that zcp did not already hold
+- LB2 — A group acquire binds its conversation to every lease its result lists that zcp did not already hold
 - LB3 — An acquire whose result lists no lease of its own binds the one lease of its pool and branch that zcp's leases hold
 - LB4 — An acquire that comes back with only leases zcp already held binds nothing and unbinds nothing
 - LB5 — A release unbinds every conversation bound to the lease it names and to each lease its result says it released, whichever conversation released it

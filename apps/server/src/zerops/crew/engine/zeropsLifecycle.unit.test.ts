@@ -170,13 +170,12 @@ const leaseStatus = (leases: ReadonlyArray<unknown>) =>
 
 interface CheckoutTold {
   readonly alias: string;
-  readonly bound: Readonly<Record<string, string>>;
+  readonly bound: Readonly<Record<string, ReadonlyArray<string>>>;
 }
 
 /**
- * The feed over conversations whose records bind as the engine's do: a conversation takes its
- * first lease and lets go of it when told the lease ended; each checkout told changed is kept with
- * who was bound to what when it was told.
+ * The feed over conversations whose records keep all bound leases. Each checkout change records
+ * who was bound to which holdings when it was told.
  */
 const withConversations = <A, E>(
   use: (
@@ -189,14 +188,14 @@ const withConversations = <A, E>(
   Effect.scoped(
     Effect.gen(function* () {
       const repository = yield* ZeropsThreadLifecycle.ZeropsThreadLifecycleRepository;
-      // Each conversation's record: every lease bound to it, the one it works on first.
       const records = yield* Ref.make<Readonly<Record<string, ReadonlyArray<ThreadLease>>>>({});
       const changedCheckouts = yield* Ref.make<ReadonlyArray<CheckoutTold>>([]);
       const boundAliases = Effect.map(Ref.get(records), (all) =>
         Object.fromEntries(
-          Object.entries(all).flatMap(([conversation, [working]]) =>
-            working === undefined ? [] : [[conversation, working.alias]],
-          ),
+          Object.entries(all).map(([conversation, leases]) => [
+            conversation,
+            leases.map(({ alias }) => alias),
+          ]),
         ),
       );
       const lifecycle = yield* ZeropsLifecycle.make({
@@ -895,7 +894,7 @@ it.effect(
     ).pipe(Effect.provide(persistence)),
 );
 
-// witness: apps/server/src/zerops/ZeropsLifecycle.ts | ...(facts.acquired?.aliases ?? []), → ...[],
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | ...(facts.acquired ?? []).map(({ alias }) => alias), → ...[],
 it.effect(
   "CD62: A lease released, acquired again or read lost has its checkout told changed each time, once its bindings moved, and a read that says nothing new tells nothing",
   () =>
@@ -905,9 +904,9 @@ it.effect(
         yield* lifecycle.ingest(release("webpool-3", sessionOf("ada"), []));
         yield* lifecycle.ingest(acquireBy(sessionOf("bob"), "webpool-3", [lease("webpool-3")]));
         expect(yield* checkouts()).toEqual([
-          { alias: "webpool-3", bound: { ada: "webpool-3" } },
+          { alias: "webpool-3", bound: { ada: ["webpool-3"] } },
           { alias: "webpool-3", bound: {} },
-          { alias: "webpool-3", bound: { bob: "webpool-3" } },
+          { alias: "webpool-3", bound: { bob: ["webpool-3"] } },
         ]);
         const first = (yield* checkouts()).length;
         yield* lifecycle.ingest(statusReading([lease("webpool-3")]));
@@ -1094,7 +1093,7 @@ it.effect(
             yield* lifecycle.ingest(result);
             expect((yield* checkouts()).at(-1)).toEqual({
               alias: fileLease.alias,
-              bound: { ada: fileLease.alias },
+              bound: { ada: [fileLease.alias] },
             });
             yield* Ref.set(file, { leases: [], devServices: null });
             yield* lifecycle.ingestCopies(yield* Ref.get(file));

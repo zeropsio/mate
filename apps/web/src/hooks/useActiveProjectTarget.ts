@@ -32,7 +32,7 @@ export function useActiveProjectTarget(): ActiveProjectTarget | null {
 
   const cwd = conversationCodeFolder({
     workspaceRoot: project.workspaceRoot,
-    lease: activeThread?.lease?.alias ?? null,
+    leases: activeThread?.leases,
     worktreePath: thread.worktreePath,
   });
   if (!cwd) return null;

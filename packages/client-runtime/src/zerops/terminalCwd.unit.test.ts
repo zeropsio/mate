@@ -5,8 +5,8 @@ import { repositoriesOnDisk, terminalStartCwd } from "./terminalCwd.ts";
 type StartInput = Parameters<typeof terminalStartCwd>[0];
 const start = (
   input: Pick<StartInput, "workspaceRoot" | "repositories"> &
-    Partial<Pick<StartInput, "launchCwd" | "worktreePath" | "lease">>,
-) => terminalStartCwd({ launchCwd: null, worktreePath: null, lease: null, ...input });
+    Partial<Pick<StartInput, "launchCwd" | "worktreePath" | "leases">>,
+) => terminalStartCwd({ launchCwd: null, worktreePath: null, ...input });
 
 // witness: packages/client-runtime/src/zerops/terminalCwd.ts | if (input.launchCwd != null) return input.launchCwd; → if (false) return input.launchCwd;
 it("ZV91: A new terminal starts where it was launched from, over any lease, worktree or checkout", () => {
@@ -16,18 +16,18 @@ it("ZV91: A new terminal starts where it was launched from, over any lease, work
     repositories: ["appdev"],
   };
   expect(start(input)).toBe("/var/www/appdev/src");
-  expect(start({ ...input, lease: "webpool-3" })).toBe("/var/www/appdev/src");
+  expect(start({ ...input, leases: [{ alias: "webpool-3" }] })).toBe("/var/www/appdev/src");
 });
 
-// witness: packages/client-runtime/src/zerops/terminalCwd.ts | if (codeFolder !== ZEROPS_WORKSPACE_ROOT) return codeFolder; → if (false) return codeFolder;
-it("ZV92: A conversation bound to a lease, with its own worktree, or in a project that is not a Mate's workspace starts its terminal in that folder without waiting for any checkout", () => {
+// witness: packages/client-runtime/src/zerops/terminalCwd.ts | codeFolder !== ZEROPS_WORKSPACE_ROOT || → false ||
+it("ZV92: A conversation bound to one lease, with its own worktree, or in a project that is not a Mate's workspace starts its terminal in that folder without waiting for any checkout", () => {
   for (const repositories of [["appdev"], null]) {
     expect(
       start({ workspaceRoot: "/var/www", worktreePath: "/var/www/.lanes/nova", repositories }),
     ).toBe("/var/www/.lanes/nova");
-    expect(start({ workspaceRoot: "/var/www", lease: "webpool-3", repositories })).toBe(
-      "/var/www/webpool-3",
-    );
+    expect(
+      start({ workspaceRoot: "/var/www", leases: [{ alias: "webpool-3" }], repositories }),
+    ).toBe("/var/www/webpool-3");
     expect(start({ workspaceRoot: "/home/nova/tea-shop", repositories })).toBe(
       "/home/nova/tea-shop",
     );
@@ -55,4 +55,15 @@ it("ZV95: While any checkout's read has not answered, which of a Mate's checkout
   expect(
     repositoriesOnDisk(["api", "web"], (path) => (path === "/var/www/api" ? true : null)),
   ).toBe(null);
+});
+
+// witness: packages/client-runtime/src/zerops/terminalCwd.ts | || (input.leases?.length ?? 0) > 1 → || false
+it("ZV+1: A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.", () => {
+  expect(
+    start({
+      workspaceRoot: "/var/www",
+      leases: [{ alias: "webpool-3" }, { alias: "webpool-4" }],
+      repositories: ["webpool-3", "webpool-4"],
+    }),
+  ).toBe("/var/www");
 });

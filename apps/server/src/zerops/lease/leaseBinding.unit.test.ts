@@ -275,8 +275,8 @@ it("LB1: An acquire binds its conversation to the lease it leased by that lease'
   ]);
 });
 
-// witness: apps/server/src/zerops/lease/leaseBinding.ts | const [first] = leased; → const first = leased.at(-1);
-it("LB2: A group acquire binds its conversation to the first lease its result lists that zcp did not already hold", () => {
+// witness: apps/server/src/zerops/lease/leaseBinding.ts | return leased.flatMap((entry) => { → return leased.slice(0, 1).flatMap((entry) => {
+it("LB2: A group acquire binds its conversation to every lease its result lists that zcp did not already hold", () => {
   const read = [hq2, web3];
   expect(
     changes(
@@ -290,6 +290,13 @@ it("LB2: A group acquire binds its conversation to the first lease its result li
     {
       conversation: ada,
       change: { _tag: "BindLease", lease: { alias: "hqpool-2", pool: "hqpool", branch: "feat-x" } },
+    },
+    {
+      conversation: ada,
+      change: {
+        _tag: "BindLease",
+        lease: { alias: "webpool-3", pool: "webpool", branch: "feat-x" },
+      },
     },
   ]);
   expect(
@@ -449,7 +456,7 @@ it("LB6: A read of zcp's leases that no longer names a bound lease, or names it 
   }
 });
 
-// witness: apps/server/src/zerops/lease/leaseBinding.ts | acquired.aliases.includes(alias) → acquired.lease.alias === alias
+// witness: apps/server/src/zerops/lease/leaseBinding.ts | acquiredAliases.has(alias) → acquired[0]?.alias === alias
 it("LB7: A lease another conversation acquires unbinds the conversation bound to it, and only the acquirer is bound to it", () => {
   expect(
     changes(
@@ -496,10 +503,17 @@ it("LB7: A lease another conversation acquires unbinds the conversation bound to
       conversation: ada,
       change: { _tag: "BindLease", lease: { alias: "hqpool-2", pool: "hqpool", branch: "feat-x" } },
     },
+    {
+      conversation: ada,
+      change: {
+        _tag: "BindLease",
+        lease: { alias: "webpool-3", pool: "webpool", branch: "feat-x" },
+      },
+    },
   ]);
 });
 
-// witness: apps/server/src/zerops/lease/leaseBinding.ts | acquired?.aliases.includes(lease.alias) !== true → !acquiredByAnother(lease.alias, binding.conversation)
+// witness: apps/server/src/zerops/lease/leaseBinding.ts | !acquiredAliases.has(lease.alias) → !acquiredByAnother(lease.alias, binding.conversation)
 it("LB8: A conversation whose lease ended in the call that acquires its next one is unbound first and then bound to the lease it acquired", () => {
   expect(
     changes(
@@ -599,7 +613,7 @@ it("LB9: When a conversation's lease ends, the conversation is bound to the earl
   ).toEqual([{ conversation: ada, change: { _tag: "UnbindLease", ended: "hqpool-2" } }]);
 });
 
-// witness: apps/server/src/zerops/lease/leaseBinding.ts | acquired?.aliases.includes(lease.alias) !== true → lease.alias !== acquired?.lease.alias
+// witness: apps/server/src/zerops/lease/leaseBinding.ts | !acquiredAliases.has(lease.alias) → lease.alias !== acquired[0]?.alias
 it("LB10: A conversation whose lease another conversation acquired again is bound next to the earliest-acquired lease of its branch still held that the other did not lease in that call", () => {
   const bobs: ReadonlyArray<ZeropsLease> = [
     { ...hq2, acquiredAt: "2026-10-23T13:00:00Z" },
@@ -638,6 +652,18 @@ it("LB10: A conversation whose lease another conversation acquired again is boun
         },
       },
     },
+    {
+      conversation: bob,
+      change: {
+        _tag: "BindLease",
+        lease: {
+          alias: "apipool-4",
+          pool: "apipool",
+          branch: "feat-x",
+          acquiredAt: "2026-10-23T13:00:00Z",
+        },
+      },
+    },
   ]);
   expect(changes(call, result, bobs, [adaOnHq], bob)).toEqual([
     { conversation: ada, change: { _tag: "UnbindLease", ended: "hqpool-2" } },
@@ -648,6 +674,18 @@ it("LB10: A conversation whose lease another conversation acquired again is boun
         lease: {
           alias: "hqpool-2",
           pool: "hqpool",
+          branch: "feat-x",
+          acquiredAt: "2026-10-23T13:00:00Z",
+        },
+      },
+    },
+    {
+      conversation: bob,
+      change: {
+        _tag: "BindLease",
+        lease: {
+          alias: "apipool-4",
+          pool: "apipool",
           branch: "feat-x",
           acquiredAt: "2026-10-23T13:00:00Z",
         },

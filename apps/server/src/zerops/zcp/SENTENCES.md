@@ -10,18 +10,18 @@ next: ZC27
 - ZC8 — zcp's `mate status` is read from its stdout, an `error` field in it included, while a missing zcp reads not-found and a non-zero exit reads failed
 - ZC9 — zcp's status relays its own version reading without a leading v, whether a restart is needed and why, and a status from an older zcp carries none of them
 - ZC10 — zcp's `mate update` answer is returned even on a non-zero exit, a refusal that names no versions included, while stdout that is no answer reads failed
-- ZC11 — zcp is asked to release a branch's leases as `lease release --branch` with the repository when one is named and `--json`, its stdin closed, never forced
-- ZC12 — A release reads released with each lease's outcome on exit 0, refused on exit 3 naming each lease's unsaved files and commits or its other sessions, and failed in zcp's own error otherwise, naming the leases that went when only part was released
+- ZC11 — zcp is asked to release one holding as `lease release --lease-id` with its exact ID and `--json`, with stdin closed and force omitted
+- ZC12 — A single holding's release reads released on exit 0, refused on exit 3 with its unsaved files and commits or other sessions, and failed with zcp's error otherwise
 - ZC13 — zcp's answer is the last line of its stdout that reads as one, past any notice printed before it
 - ZC14 — A failed release never carries what zcp wrote to stderr
 - ZC15 — A release zcp did not answer in time, or could not be run for, reads failed and is never an error
-- ZC16 — A zcp older than the first release with `lease release`, a dev build of one, or one whose version cannot be read is asked only its version, never to release, and the release reads failed
+- ZC16 — A zcp older than 9.320.1, a dev build of one, or one whose version cannot be read is asked only its version for an archive release, which reads failed
 - ZC17 — A zcp once found able to release is not asked its version again
 - ZC18 — Outside a Zerops project the Mate's update line is absent and zcp is never asked; inside one it holds zcp's answer, and stays absent when zcp is missing
 - ZC19 — A check that zcp fails keeps and returns the last good update line
 - ZC20 — The update line relays zcp's reading of itself and whether, and why, only a restart gets the Mate current
 - ZC21 — A local re-read of zcp's status relays a postponed update with since, what for and why, and the update line publishes it
-- ZC22 — zcp is asked where the work stands as `where --json`, with `--lease` and the alias when the conversation holds one, its stdin closed; breaks: zcp marks no copy as the conversation's
+- ZC22 — zcp is asked where the work stands as `where --json`, with one `--lease` per bound alias and stdin closed. Several aliases require zcp 9.320.1 or later.
 - ZC23 — A where answer reads its text only on exit 0 with a text; an empty text, an error answer, an exit of a zcp without the verb, stdout that is no answer, a zcp that did not answer in time and a missing zcp all read none and never fail; breaks: a zcp that cannot answer fails or holds a person's message
 - ZC24 — A zcp older than 9.275.0, a dev build of one, or one whose version cannot be read is asked only its version, never where; breaks: an old zcp starts its MCP server on the verb it does not know
 - ZC25 — zcp's preview answer reaches the pane with its running address or failure reason even when zcp exits 1; breaks: a failed draft loses zcp's reason.

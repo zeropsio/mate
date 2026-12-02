@@ -23,8 +23,7 @@
  * (`copyState`) is zcp's own, its one writer's, carried as written and never derived here.
  * Which leases a conversation is bound to is the conversation's own fact: each
  * lease its agent acquires (`zerops_lease`) binds that
- * conversation's record (`recordLease`) — the first lease a group acquire lists,
- * and never one it says zcp already held (`reused`) — and any call that releases
+ * conversation's record (`recordLease`), excluding holds zcp reused — and any call that releases
  * a lease, acquires it again, or reads it no longer held unbinds every other
  * conversation bound to it (`leaseBindings`), each then bound to the
  * earliest-acquired lease of its repository and branch still held, if any — two
@@ -619,7 +618,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
               ? `lease:${source}:reused`
               : change._tag === "BindLease"
                 ? `lease:${source}:bind:${change.lease.alias}`
-                : `lease:${source}:unbind:${conversation}`;
+                : `lease:${source}:unbind:${conversation}:${change.ended}`;
           yield* (options.recordLease?.(conversation, change, key) ?? Effect.void).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("Could not record a Zerops lease change", {
@@ -635,7 +634,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
         const changedCheckouts = new Set([
           ...facts.released,
           ...facts.renewed,
-          ...(facts.acquired?.aliases ?? []),
+          ...(facts.acquired ?? []).map(({ alias }) => alias),
           ...changes.flatMap(({ change }) => (change._tag === "UnbindLease" ? [change.ended] : [])),
         ]);
         for (const alias of changedCheckouts) {
@@ -735,21 +734,22 @@ export const make = (options: ZeropsLifecycleOptions) =>
             if (facts !== undefined && (yield* Ref.get(statusHasLeases))) {
               const held = (yield* Ref.get(shared)).leases ?? [];
               const { acquired, ...otherFacts } = facts;
-              const ownsAcquisition =
-                acquired !== undefined &&
-                acquired.lease.acquiredAt !== undefined &&
-                held.some(
-                  (lease) =>
-                    lease.alias === acquired.lease.alias &&
-                    lease.acquiredAt === acquired.lease.acquiredAt &&
-                    lease.branch === acquired.lease.branch,
-                );
+              const stillHeld = (acquired ?? []).filter(
+                (acquisition) =>
+                  acquisition.acquiredAt !== undefined &&
+                  held.some(
+                    (lease) =>
+                      lease.alias === acquisition.alias &&
+                      lease.acquiredAt === acquisition.acquiredAt &&
+                      lease.branch === acquisition.branch,
+                  ),
+              );
               facts = {
                 ...otherFacts,
                 released: facts.released.filter(
                   (alias) => !held.some((lease) => lease.alias === alias),
                 ),
-                ...(ownsAcquisition && acquired !== undefined ? { acquired } : {}),
+                ...(stillHeld.length === 0 ? {} : { acquired: stillHeld }),
               };
             }
             yield* applyFacts(facts, event.eventId);

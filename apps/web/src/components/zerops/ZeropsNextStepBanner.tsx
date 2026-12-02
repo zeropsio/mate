@@ -543,8 +543,10 @@ export function useZeropsNextStepStrip(
     readonly pendingAsk: OrchestrationThreadShell["pendingAsk"];
     readonly ask: StartAskPlace | undefined;
     readonly mayAnswer: boolean;
-    readonly lease: CheckoutLease | undefined;
-    readonly handed: ReadonlySet<string>;
+    readonly leases: ReadonlyArray<{
+      readonly lease: CheckoutLease;
+      readonly handed: ReadonlySet<string>;
+    }>;
     readonly clock: (iso: string) => string;
   },
   watching: boolean,
@@ -605,19 +607,21 @@ export function useZeropsNextStepStrip(
         />
       );
     }
-    const lease = start.lease;
-    const origin = lease?.repo === undefined ? null : repoOfUrl(lease.repo);
-    if (
-      lease?.start !== undefined &&
-      lease.branch !== null &&
-      origin !== null &&
-      origin.appId === groupId &&
-      detail !== undefined
-    ) {
+    const starts = start.leases.flatMap(({ lease, handed }) => {
+      const origin = lease?.repo === undefined ? null : repoOfUrl(lease.repo);
+      if (
+        lease.start === undefined ||
+        lease.branch === null ||
+        origin === null ||
+        origin.appId !== groupId ||
+        detail === undefined
+      ) {
+        return [];
+      }
       const repo = origin.repo;
       const inRepo = detail.filter((row) => row.repo === repo);
       const hasChange = inRepo.some(
-        (row) => row.branch === lease.branch || start.handed.has(`${repo}#${String(row.number)}`),
+        (row) => row.branch === lease.branch || handed.has(`${repo}#${String(row.number)}`),
       );
       const from = mateStartingFrom(
         lease.start,
@@ -638,9 +642,11 @@ export function useZeropsNextStepStrip(
         (number) =>
           startCandidateStanding(inRepo.find((row) => row.number === number)).kind === "accepted",
       );
-      if (from !== undefined)
-        return <ZeropsStartStrip shape={mate.shape} step={from} tint={mate.tint} />;
-    }
+      return from === undefined
+        ? []
+        : [<ZeropsStartStrip key={lease.alias} shape={mate.shape} step={from} tint={mate.tint} />];
+    });
+    if (starts.length > 0) return <>{starts}</>;
   }
   if (
     threadRef === null ||

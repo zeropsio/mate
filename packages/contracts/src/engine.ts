@@ -1132,7 +1132,7 @@ export const ConversationRow = Schema.Struct({
   /** How freely its agent works, once a person set it; absent: the workspace's mode. */
   runtimeMode: Schema.optionalKey(forwardCompatibleLiterals(RuntimeMode.literals)),
   /** The pool container its agent leased, which it works in; absent: none. */
-  lease: Schema.optionalKey(ThreadLease),
+  leases: Schema.optionalKey(Schema.Array(ThreadLease)),
   /**
    * The person archived it (Archive and start fresh, the archive's own menu): the menu reads it
    * archived though nobody holds it. Absent while it is not, and from an older server.
@@ -1470,8 +1470,8 @@ export const MateAnswerHeard = event("MateAnswerHeard", { messageId: Schema.Stri
 /**
  * A pool container the conversation's agent leased (zcp's `zerops_lease`), bound to it with the
  * task whose run acquired it (`taskId`; absent: no taken task's run did): a change opened on its
- * branch is that task's. The first lease still bound is the one the person's views of its work
- * (Git tab, diff, terminal) show; its sessions stay where they open.
+ * branch is that task's. Bound leases drive the person's views of its work; its sessions stay
+ * where they open.
  */
 export const LeaseBound = event("LeaseBound", {
   lease: ThreadLease,
@@ -1479,13 +1479,15 @@ export const LeaseBound = event("LeaseBound", {
 });
 /** One of the conversation's leases ended: released, lost, or no longer held. */
 export const LeaseUnbound = event("LeaseUnbound", { alias: LeaseAlias });
-/**
- * What zcp answered when an archived conversation's branch was given back (`zcp lease release`,
- * never forced): every lease of the branch released, each kept warm or removed (none: the branch
- * held none any more); the branch kept because a lease of it holds unsaved work, which zcp names,
- * or another live zcp session holds or reused it; no release made, in words; or none asked,
- * because the conversation was unarchived before its release started.
- */
+/** The holding an archive asked zcp to release, with its branch as it was at the time. */
+export const LeaseReleaseTarget = Schema.Struct({
+  alias: LeaseAlias,
+  acquiredAt: Schema.optionalKey(TrimmedNonEmptyString),
+  branch: Schema.NullOr(TrimmedNonEmptyString),
+});
+export type LeaseReleaseTarget = typeof LeaseReleaseTarget.Type;
+
+/** zcp's release answer, or a withdrawal if the conversation was restored before it started. */
 export const LeaseReleaseResult = Schema.Union([
   Schema.Struct({
     outcome: Schema.Literal("released"),
@@ -1509,7 +1511,7 @@ export const LeaseReleaseResult = Schema.Union([
   Schema.Struct({
     outcome: Schema.Literal("failed"),
     reason: Schema.String,
-    /** The leases zcp did release before it failed on another (exit 1 with `released`). */
+    /** A branch release recorded before archive used exact holdings can have a partial result. */
     released: Schema.optionalKey(
       Schema.Array(Schema.Struct({ lease: Schema.String, outcome: Schema.String })),
     ),
@@ -1517,19 +1519,16 @@ export const LeaseReleaseResult = Schema.Union([
   Schema.Struct({ outcome: Schema.Literal("withdrawn") }),
 ]);
 export type LeaseReleaseResult = typeof LeaseReleaseResult.Type;
-/**
- * The receipt of the release an archive asked for, of the branch of the lease the conversation was
- * bound to (`alias`). Only `released` unbinds it; a lease kept stays the conversation's.
- */
+/** The receipt of the release an archive asked for. A lease kept stays bound. */
 export const LeaseReleaseSettled = event("LeaseReleaseSettled", {
-  alias: LeaseAlias,
-  branch: TrimmedNonEmptyString,
+  ...LeaseReleaseTarget.fields,
   result: LeaseReleaseResult,
 });
 export const EffectRequested = event("EffectRequested", {
   effectId: EffectId,
   kind: Schema.String,
   runId: Schema.NullOr(RunId),
+  leaseRelease: Schema.optionalKey(LeaseReleaseTarget),
 });
 export const EffectOutcomeRecorded = event("EffectOutcomeRecorded", {
   effectId: EffectId,

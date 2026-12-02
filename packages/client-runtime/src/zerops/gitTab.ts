@@ -661,45 +661,29 @@ export interface CheckoutLease {
   readonly branch: string | null;
   /** The repository its group is keyed by beside the branch (zcp's `repo`); none where zcp named none. */
   readonly repo?: string | undefined;
+  readonly acquiredAt?: string | undefined;
   readonly start?: ZeropsLease["start"];
 }
 
-/**
- * The leases a thread reads: the one it is bound to first, then every other lease of its
- * repository and branch zcp holds, as the thread's last read of zcp's leases (`leases[]`) names
- * them — a branch that spans several app parts holds one lease per part's pool, and the
- * conversation that acquired them shows them all, never another app's lease of the same branch
- * (`sameZeropsLeaseGroup`). Derived on every read, never kept: none for a thread bound to no
- * lease, and the bound one alone until zcp's leases are read.
- */
+/** The conversation's bindings, with starting versions from the last read of the same holdings. */
 export function threadLeases(
-  lease: CheckoutLease | null | undefined,
+  leases: ReadonlyArray<CheckoutLease> | undefined,
   read:
-    | ReadonlyArray<Pick<ZeropsLease, "alias" | "pool" | "branch" | "state" | "repo" | "start">>
+    | ReadonlyArray<
+        Pick<ZeropsLease, "alias" | "acquiredAt" | "branch" | "state" | "repo" | "start">
+      >
     | undefined,
 ): ReadonlyArray<CheckoutLease> {
-  if (lease == null) return [];
-  const bound = read?.find(
-    (other) =>
-      other.alias === lease.alias &&
-      isZeropsLeaseHeld(other.state) &&
-      sameZeropsLeaseGroup(lease, other),
-  );
-  const others = (read ?? []).filter(
-    (other) =>
-      other.alias !== lease.alias &&
-      isZeropsLeaseHeld(other.state) &&
-      sameZeropsLeaseGroup(lease, other),
-  );
-  return [
-    bound?.start === undefined ? lease : { ...lease, start: bound.start },
-    ...others.map(({ alias, pool, branch: checkedOut, repo }) => ({
-      alias,
-      pool,
-      branch: checkedOut === undefined || checkedOut === "" ? null : checkedOut,
-      ...(repo === undefined || repo === "" ? {} : { repo }),
-    })),
-  ];
+  return (leases ?? []).map((lease) => {
+    const observed = read?.find(
+      (other) =>
+        other.alias === lease.alias &&
+        other.acquiredAt === lease.acquiredAt &&
+        isZeropsLeaseHeld(other.state) &&
+        sameZeropsLeaseGroup(lease, other),
+    );
+    return observed?.start === undefined ? lease : { ...lease, start: observed.start };
+  });
 }
 
 /**
@@ -730,9 +714,11 @@ export const checkoutPathFor = (hostname: string): string => `${ZEROPS_WORKSPACE
 
 export function conversationCodeFolder(input: {
   readonly workspaceRoot: string;
-  readonly lease: string | null;
+  readonly leases?: ReadonlyArray<Pick<CheckoutLease, "alias">> | undefined;
   readonly worktreePath: string | null;
 }): string {
-  if (input.lease !== null) return checkoutPathFor(input.lease);
+  const [soleLease, anotherLease] = input.leases ?? [];
+  if (soleLease !== undefined && anotherLease === undefined)
+    return checkoutPathFor(soleLease.alias);
   return input.worktreePath ?? input.workspaceRoot;
 }

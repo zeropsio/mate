@@ -343,7 +343,7 @@ export const conversationRowOf = (
     ...(view.workingOn === undefined ? {} : { workingOn: view.workingOn }),
     ...(view.takenTasks === undefined ? {} : { takenTasks: [...view.takenTasks] }),
     ...(view.runtimeMode == null ? {} : { runtimeMode: view.runtimeMode }),
-    ...(view.lease == null ? {} : { lease: view.lease }),
+    ...(view.leases.length === 0 ? {} : { leases: view.leases }),
     ...(view.archived ? { archived: true as const } : {}),
   };
 };

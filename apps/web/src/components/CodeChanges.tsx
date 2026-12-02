@@ -152,7 +152,7 @@ export function CodeChanges({ composerDraftTarget, top, commitsFor, className }:
   const activeCwd = activeProject
     ? conversationCodeFolder({
         workspaceRoot: activeProject.workspaceRoot,
-        lease: activeThread?.lease?.alias ?? null,
+        leases: activeThread?.leases,
         worktreePath: activeThread?.worktreePath ?? null,
       })
     : (activeThread?.worktreePath ?? undefined);
@@ -160,7 +160,7 @@ export function CodeChanges({ composerDraftTarget, top, commitsFor, className }:
     ? undefined
     : activeProject?.repositoryIdentity?.rootPath;
   const getDiffFileContents = useAtomCommand(reviewEnvironment.diffFileContents);
-  const leases = useThreadLeases(activeThread?.environmentId ?? null, activeThread?.lease ?? null);
+  const leases = useThreadLeases(activeThread?.environmentId ?? null, activeThread?.leases);
   const { reads } = useDiffRepositories(
     activeThread?.environmentId ?? null,
     activeCwd ?? null,

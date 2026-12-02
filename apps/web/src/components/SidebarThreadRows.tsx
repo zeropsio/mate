@@ -286,7 +286,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: {
       ? thread.worktreePath
       : conversationCodeFolder({
           workspaceRoot: props.projectCwd,
-          lease: thread.lease?.alias ?? null,
+          leases: thread.leases,
           worktreePath: thread.worktreePath,
         });
   const linkedPullRequest =
@@ -743,7 +743,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
       ? thread.worktreePath
       : conversationCodeFolder({
           workspaceRoot: props.projectCwd,
-          lease: thread.lease?.alias ?? null,
+          leases: thread.leases,
           worktreePath: thread.worktreePath,
         });
   const gitStatus = useEnvironmentQuery(

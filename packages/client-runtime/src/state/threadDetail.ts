@@ -45,7 +45,7 @@ export function mergeEnvironmentThread(
     interactionMode: shell.interactionMode,
     branch: shell.branch,
     worktreePath: shell.worktreePath,
-    ...(shell.lease === undefined ? {} : { lease: shell.lease }),
+    ...(shell.leases === undefined ? {} : { leases: shell.leases }),
     latestTurn: shell.latestTurn,
     createdAt: shell.createdAt,
     updatedAt: shell.updatedAt,

@@ -28,6 +28,7 @@ import type {
   SessionCloseReason,
   SessionId,
   ThreadLease,
+  LeaseReleaseTarget,
   ThreadTokenUsageSnapshot,
   TurnHandle,
   WakeId,
@@ -53,7 +54,7 @@ export const KEPT_ENDED_RUNS = 16;
  * crew the conversation set up starts (`heldBy`). 31 keeps, on a queued crew report's card, the
  * run and the card it reports on (`card.runEnd.run`, `card.runEnd.ask`).
  */
-export const STATE_VERSION = 31;
+export const STATE_VERSION = 32;
 
 export interface RunRecord {
   readonly id: RunId;
@@ -269,6 +270,7 @@ export interface EffectInFlight {
   readonly id: EffectId;
   readonly kind: string;
   readonly runId: RunId | null;
+  readonly leaseRelease?: LeaseReleaseTarget;
 }
 
 export interface SessionRecord {
@@ -463,17 +465,9 @@ export interface BoundLease {
   readonly taskId: string | null;
 }
 
-/**
- * The first lease still bound to the conversation. Its views show it and an archive gives it back.
- */
-export const workingLease = (state: ConversationState): ThreadLease | null =>
-  state.leases[0]?.lease ?? null;
-
-/** The lease of the run's task, or the conversation's lease for a run without a task. */
-export const leaseOfRun = (state: ConversationState, run: RunRecord): ThreadLease | null =>
-  run.taskId === null
-    ? workingLease(state)
-    : (state.leases.find(({ taskId }) => taskId === run.taskId)?.lease ?? null);
+/** The identity zcp gave this holding. A pool can lease the same alias again. */
+export const leaseHoldingId = (lease: Pick<ThreadLease, "alias" | "acquiredAt">): string | null =>
+  lease.acquiredAt === undefined ? null : `${lease.alias}/${lease.acquiredAt}`;
 
 /** A short digest of a body's content: a signal delivered again carries the same one. */
 export const contentDigest = (value: unknown): string => {
