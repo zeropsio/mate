@@ -10,7 +10,6 @@ import {
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { useRightPanelStore } from "../rightPanelStore";
 import type { DraftAddressLink, DraftAddressResolver } from "../zerops/useDraftAddresses";
-import { InlineButton } from "./ui/button";
 
 export type ServicePreviewResolver = (url: string) => (() => void) | null;
 export const ServiceBrowserLinkContext = createContext<ServicePreviewResolver | null>(null);
@@ -145,28 +144,22 @@ export function ServiceBrowserLink({
     addressLink,
     appAddressesOnly,
   });
-  if (known?.kind === "accepted") {
-    return (
-      <span className={props.className}>
-        This draft was accepted{" · "}
-        <InlineButton onClick={(event) => known.open(event.currentTarget)}>
-          View accepted version
-        </InlineButton>
-      </span>
-    );
-  }
+  // The link's words are the writer's own, often mid-sentence: a Draft that is no longer running
+  // changes where they go (its accepted version) or takes their link away, never what they say.
   if (known?.kind === "unavailable") {
-    return <span className={props.className}>{known.address?.line.join(" · ") ?? children}</span>;
+    return <span className={props.className}>{children}</span>;
   }
+  const accepted = known?.kind === "accepted" ? known : undefined;
   return (
     <a
       {...props}
-      href={href}
+      href={accepted === undefined ? href : props.href}
       data-link-destination={destination}
+      data-link-state={accepted === undefined ? undefined : "accepted"}
       onClick={(event) => {
         onClick?.(event);
         if (
-          !open ||
+          (!open && accepted === undefined) ||
           event.defaultPrevented ||
           event.button !== 0 ||
           event.metaKey ||
@@ -176,7 +169,8 @@ export function ServiceBrowserLink({
         )
           return;
         event.preventDefault();
-        open();
+        if (accepted === undefined) open?.();
+        else accepted.open(event.currentTarget);
       }}
     >
       {children}
