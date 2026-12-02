@@ -42,6 +42,7 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 import { useServerConfigs, useThreadShells } from "~/state/entities";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
+import { useCrewMeter, type CrewMeterRead } from "~/zerops/crew/useCrewMeter";
 import { hasCrewSurface, useCrew, type CrewRead } from "~/zerops/crew/useCrew";
 import { askMateThread } from "~/zerops/useAskMate";
 import { useMateWrite } from "~/zerops/useMateWrite";
@@ -68,6 +69,8 @@ export function CrewPanel({
   const { environmentId, threadId } = threadRef;
   const crew = useCrew(environmentId);
   const access = useCrewAccess(environmentId, crew.snapshot);
+  // What the run costs: money only where the crew's logins are metered, else its plan's usage.
+  const cost = useCrewMeter(environmentId, crew.snapshot);
   const whoLivesHere = useZeropsMate(environmentId);
   const navigate = useNavigate();
   const serverConfig = useServerConfigs().get(environmentId);
@@ -126,6 +129,7 @@ export function CrewPanel({
     <CrewPanelBody
       access={access}
       askLock={askLock}
+      cost={cost}
       crew={crew}
       environmentId={environmentId}
       mate={mate}
@@ -165,6 +169,8 @@ interface CrewPanelBodyProps {
   readonly onSignIn: (lock: CrewLoginLock) => void;
   /** Where the setup's *Let Fen suggest a crew* runs, or why it can't for this viewer. */
   readonly proposeWith: CrewProposeWith;
+  /** What the crew's run costs (`useCrewMeter`). */
+  readonly cost: CrewMeterRead;
 }
 
 /** The tab's column for the crew it is handed — what a harness draws too. */
@@ -178,6 +184,7 @@ export function CrewPanelBody({
   askLock,
   onSignIn,
   proposeWith,
+  cost,
 }: CrewPanelBodyProps) {
   if (crew.status === null) return null;
   if (!hasCrewSurface(crew.status) || crew.snapshot === null) {
@@ -192,6 +199,7 @@ export function CrewPanelBody({
       <CrewSectionHost
         access={access}
         askLock={askLock}
+        cost={cost}
         current={crew.current}
         environmentId={environmentId}
         mate={mate}

@@ -50,7 +50,7 @@ import { useAtomCommand } from "../../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../../threadRoutes";
 import { crewCommands } from "../../../zerops/crew/crewCommands";
 import { useCrewView, type CrewTabView } from "../../../zerops/crew/crewTab";
-import { useCrewMeter } from "../../../zerops/crew/useCrewMeter";
+import type { CrewMeterRead } from "../../../zerops/crew/useCrewMeter";
 import { hasCrewSetupDraft } from "../../../zerops/crew/crewSetupDraft";
 import { useCrewCommand } from "../../../zerops/crew/useCrewCommand";
 import { useCrewPools } from "../../../zerops/crew/useCrewPools";
@@ -96,6 +96,8 @@ interface CrewSectionHostProps {
   readonly onSignIn: (lock: CrewLoginLock) => void;
   /** Where the setup's *Let Fen suggest a crew* runs, or why it can't for this viewer. */
   readonly proposeWith: CrewProposeWith;
+  /** What the run costs: money only where the crew's logins are metered, else its plan's usage. */
+  readonly cost: CrewMeterRead;
 }
 
 /** Which of the tab's screens stands: its column, or a view. */
@@ -118,6 +120,7 @@ export function CrewSectionHost({
   askLock,
   onSignIn,
   proposeWith,
+  cost,
 }: CrewSectionHostProps) {
   const commands = useCrewCommand(environmentId, mate?.tint);
   const tell = useCrewCommand(environmentId);
@@ -129,8 +132,6 @@ export function CrewSectionHost({
   const openDrafts = useMateOpenDrafts(useKnownMate(environmentId));
   const config = useServerConfigs().get(environmentId);
   const providers = config?.providers;
-  // What the run costs: money only where the crew's logins are metered, else its plan's usage.
-  const cost = useCrewMeter(environmentId, snapshot);
   // A draft kept from before (a reload, a closed tab) opens the setup it belongs to.
   const [asked, setView] = useCrewView(environmentId, () =>
     crew === null && hasCrewSetupDraft(environmentId) ? { kind: "setup" } : null,
@@ -358,6 +359,7 @@ export function CrewSectionHost({
         access={access}
         askLock={askLock}
         busy={busy}
+        cost={cost}
         environmentId={environmentId}
         errorAt={errorAt}
         mateName={mateName}

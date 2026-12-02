@@ -621,6 +621,7 @@ function Panel() {
       <CrewPanelBody
         access={OPEN_CREW}
         askLock={null}
+        cost={{ meter: "plan", plan: "your Claude plan" }}
         crew={CREW}
         environmentId={ENVIRONMENT}
         mate={FEN}

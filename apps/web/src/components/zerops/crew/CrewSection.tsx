@@ -58,7 +58,7 @@ import type { CrewmateMenuItemId } from "./CrewmateMenu.logic";
 import { CrewPress } from "./CrewParts";
 import { CrewRows } from "./CrewRows";
 import { CREW_ORIGIN } from "./CrewRows.logic";
-import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
+import type { CrewMeterRead } from "~/zerops/crew/useCrewMeter";
 import { CrewTellComposer, CrewTellLocked } from "./CrewTellComposer";
 import { CrewWaiting } from "./CrewWaiting";
 
@@ -148,6 +148,8 @@ export interface CrewSectionProps {
   readonly environmentId: EnvironmentId;
   readonly snapshot: CrewSnapshot;
   readonly view: CrewView<EnvironmentThreadShell>;
+  /** What the crew's run costs: money only where its logins are metered (`useCrewMeter`). */
+  readonly cost: CrewMeterRead;
   /** Where the run that is on puts its work; `null` for work of its own, or with no run on. */
   readonly draft: CrewDraftLine | null;
   /** The Board task the run that is on is for; `null` for none, or with no run on. */
@@ -191,7 +193,7 @@ export interface CrewSectionProps {
 export function CrewSection(props: CrewSectionProps) {
   const { snapshot, view, access } = props;
   const run = snapshot.run;
-  const { meter, plan } = useCrewMeter(props.environmentId, snapshot);
+  const { meter, plan } = props.cost;
   // The run's clock moves on the minute only while a crew turn runs.
   const nowMs = useNowMs(run?.state === "running" && run.countingFrom != null);
   const mode = crewModeLine({

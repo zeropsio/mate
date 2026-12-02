@@ -10,7 +10,12 @@
  * Fen's draft with the setup's next read), `setup-draft`, `idle` (the default),
  * `plan`, `working`, `needs`, `stuck`, `own` (the plan, its run dialog opened
  * from *Change*), `outoftime`, `goal`, `job`; `off` is a tab kept open after
- * crew mode went off. The board's menus (`RowMenu`, `CrewMenu`) are `idle`
+ * crew mode went off. `starting` has its builders' copies on their way,
+ * `broken` one copy gone and one piece's checks failing, `paused` a run the
+ * person paused, `run-stopped` a run stopped with work left, `finished` a run done.
+ *
+ * The crew is on a plan (`&meter=` `metered`, `mixed` or `unknown` for the
+ * others). `&panel=811` draws the panel at another width. The board's menus (`RowMenu`, `CrewMenu`) are `idle`
  * with its ··· pressed. `?theme=dark` for the dark theme.
  *
  * `&viewer=other` draws every state for a viewer who may not run the crew's
@@ -49,6 +54,7 @@ import {
   TurnId,
   type CrewAttention,
   type CrewFiles,
+  type CrewLaneState,
   type CrewRun,
   type CrewRunEndReceipt,
   type CrewSnapshot,
@@ -66,6 +72,9 @@ import {
 } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { RegistryContext } from "@effect/atom-react";
+import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { AtomRegistry } from "effect/reactivity";
 
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
@@ -81,9 +90,12 @@ import { CrewSetup } from "~/components/zerops/crew/CrewSetup";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import type { CrewTabProposal } from "~/zerops/crew/crewTab";
 import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
+import { threadAgentActivity } from "~/zerops/agentActivity";
+import { environmentActivitiesAtom } from "~/zerops/mateActivityAtoms";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import "../index.css";
 import { CrewChat, crewCardFence } from "./crewHarnessChats";
+import { emptyInventoryRegistry } from "./harnessKit";
 
 const params = new URLSearchParams(location.search);
 const pooled = params.get("pool") === "1";
@@ -92,6 +104,10 @@ const writerPlace = pooled ? { pool: "tinypool" } : { host: "appdev" };
 /** Two dev services: nothing places a builder by itself, so the person picks each one's. */
 const SEVERAL = params.get("places") === "2";
 const STATE = params.get("state") ?? "idle";
+/** What the crew's logins cost: a plan by default, as most crews are. */
+const METER = (params.get("meter") ?? "plan") as CrewMeter;
+/** The panel's width: its default 540, or `&panel=`. */
+const PANEL = Number(params.get("panel") ?? 540);
 /** Whose chat the conversation column shows: Fen's own, or a crewmate's by its handle. */
 const CHAT = params.get("chat") ?? "fen";
 
@@ -410,7 +426,11 @@ function shellOf(seat: Seat, state: ThreadState): EnvironmentThreadShell {
   } as EnvironmentThreadShell;
 }
 
-function crewmateOf(seat: Seat, tasks: ReadonlyArray<CrewTask>): Crewmate {
+function crewmateOf(
+  seat: Seat,
+  tasks: ReadonlyArray<CrewTask>,
+  lanes: CrewState["lanes"] = {},
+): Crewmate {
   const mine = tasks.filter((entry) => entry.owner === seat.handle);
   const open = mine.find((entry) =>
     [
@@ -464,8 +484,10 @@ function crewmateOf(seat: Seat, tasks: ReadonlyArray<CrewTask>): Crewmate {
           deletions: 0,
           dirty: false,
           check: null,
-          state: open?.state === "rework" && open.id === SKY ? "conflicts" : "ready",
-          detail: null,
+          state:
+            lanes[seat.handle]?.state ??
+            (open?.state === "rework" && open.id === SKY ? "conflicts" : "ready"),
+          detail: lanes[seat.handle]?.detail ?? null,
         }
       : null,
     app: writer ? { state: "stopped", port: null, url: null } : null,
@@ -478,6 +500,10 @@ interface CrewState {
   readonly attention: ReadonlyArray<CrewAttention>;
   readonly threads: Readonly<Record<string, ThreadState>>;
   readonly notShipped: number;
+  /** A builder's copy other than ready, by handle. */
+  readonly lanes?: Readonly<
+    Record<string, { readonly state: CrewLaneState; readonly detail?: string }>
+  >;
 }
 
 const AT_REST = (ago: number): Readonly<Record<string, ThreadState>> =>
@@ -630,6 +656,130 @@ const STATES: Readonly<Record<string, CrewState>> = {
     },
     notShipped: 1,
   },
+  starting: {
+    tasks: [],
+    run: null,
+    attention: [],
+    threads: AT_REST(1),
+    notShipped: 0,
+    lanes: {
+      [SERVER.handle]: { state: "setting-up" },
+      [SYSTEMS.handle]: { state: "creating" },
+      [CLIENTS.handle]: { state: "creating" },
+    },
+  },
+  broken: {
+    tasks: [
+      ...LANDED,
+      task({
+        id: CLOCK,
+        number: 7,
+        title: "Season clock on the server",
+        owner: SERVER.handle,
+        state: "queued",
+      }),
+      task({
+        id: WEATHER,
+        number: 8,
+        title: "Seasons change weather and growth",
+        owner: SYSTEMS.handle,
+        state: "working",
+      }),
+      task({
+        id: SKY,
+        number: 9,
+        title: "Seasons in the sky and in the editor",
+        owner: CLIENTS.handle,
+        state: "checking",
+      }),
+    ],
+    run: run({}),
+    attention: [
+      need("copy-missing", SERVER.handle, null),
+      need("check-failed", CLIENTS.handle, SKY, { text: "3 tests fail in client/sky" }),
+    ],
+    threads: {
+      [LEAD.handle]: { ago: 12 },
+      [SERVER.handle]: { ago: 30 },
+      [SYSTEMS.handle]: { ago: 6, step: edit("/var/www/systems/weather/rain.ts") },
+      [CLIENTS.handle]: { ago: 2 },
+    },
+    notShipped: 1,
+    lanes: { [SERVER.handle]: { state: "missing" } },
+  },
+  paused: {
+    tasks: [
+      ...LANDED,
+      task({
+        id: CLOCK,
+        number: 7,
+        title: "Season clock on the server",
+        owner: SERVER.handle,
+        state: "landed",
+        landedCommit: "a1b2c3d",
+        landedAt: minutesAgo(30),
+      }),
+      task({
+        id: WEATHER,
+        number: 8,
+        title: "Seasons change weather and growth",
+        owner: SYSTEMS.handle,
+        state: "working",
+      }),
+      task({
+        id: SKY,
+        number: 9,
+        title: "Seasons in the sky and in the editor",
+        owner: CLIENTS.handle,
+        state: "queued",
+      }),
+    ],
+    run: run({ state: "paused", reason: "person", elapsedMs: 95 * 60_000, usagePercent: 52 }),
+    attention: [],
+    threads: AT_REST(6),
+    notShipped: 2,
+  },
+  "run-stopped": {
+    tasks: [
+      ...LANDED,
+      task({
+        id: CLOCK,
+        number: 7,
+        title: "Season clock on the server",
+        owner: SERVER.handle,
+        state: "ready",
+        diffStat: { insertions: 128, deletions: 12 },
+      }),
+      task({
+        id: WEATHER,
+        number: 8,
+        title: "Seasons change weather and growth",
+        owner: SYSTEMS.handle,
+        state: "working",
+      }),
+    ],
+    run: run({ state: "stopped", elapsedMs: 40 * 60_000 }),
+    attention: [need("ready-to-land", SERVER.handle, CLOCK)],
+    threads: {
+      ...AT_REST(9),
+      [SYSTEMS.handle]: { ago: 3, step: command("npm test") },
+    },
+    notShipped: 1,
+  },
+  finished: {
+    tasks: [
+      ...LANDED,
+      ...planned("landed").map((entry, index) => ({
+        ...entry,
+        landedCommit: `f00d${String(index)}`,
+        landedAt: minutesAgo(10 + index * 20),
+      })),
+    ],
+    run: run({ state: "finished", elapsedMs: 3 * 3_600_000 }),
+    attention: [],
+    threads: AT_REST(10),
+    notShipped: 4,
+  },
   outoftime: {
     tasks: [],
     run: run({ state: "paused", reason: "time", spentUsd: 0, elapsedMs: 8 * 3_600_000 }),
@@ -664,7 +814,7 @@ function snapshotOf(state: CrewState): CrewSnapshot {
       briefExcerpt: GOAL.body.split("\n")[0] ?? "",
       ask: CARD.key,
     },
-    crewmates: SEATS.map((seat) => crewmateOf(seat, state.tasks)),
+    crewmates: SEATS.map((seat) => crewmateOf(seat, state.tasks, state.lanes)),
     hosts: pooled
       ? []
       : [
@@ -970,6 +1120,21 @@ function Tab() {
   return <Column />;
 }
 
+/** Each crewmate's chat as its row reads it: at work on its step, or at rest. */
+const ACTIVITIES = new Map(
+  SHELLS.map((shell) => [shell.id, threadAgentActivity(shell, undefined)] as const),
+);
+
+/** The tab reads its crewmates' chats through the app's atoms: the harness answers them. */
+const ACTIVITIES_ATOM = environmentActivitiesAtom(ENVIRONMENT);
+const TAB_REGISTRY = emptyInventoryRegistry(
+  AtomRegistry.make({
+    initialValues: [[ACTIVITIES_ATOM, ACTIVITIES, { skipInitialRun: true }]],
+  }),
+);
+// Held for the page's life: an atom nobody watches yet would drop its answer before the tab reads it.
+TAB_REGISTRY.mount(ACTIVITIES_ATOM);
+
 /** The tab's column over the fixture crew, as the viewer the harness was asked for sees it. */
 function Column() {
   const crew = crewRead();
@@ -984,6 +1149,7 @@ function Column() {
     <CrewPanelBody
       access={access}
       askLock={lockOf("claudeAgent")}
+      cost={{ meter: METER, plan: "your Claude plan" }}
       crew={crew}
       environmentId={ENVIRONMENT}
       mate={FEN}
@@ -1071,7 +1237,7 @@ function Harness() {
           crewStatus: status,
           matePersona: true,
         })}
-        defaultWidth={540}
+        defaultWidth={PANEL}
         liveAgentCount={0}
         maximized={MAXIMIZED}
         mode="inline"
@@ -1089,10 +1255,12 @@ function Harness() {
           { id: "crew", kind: "crew" },
         ]}
         terminalLabelsById={new Map()}
-        widthStorageKey="mate:design-crew:panel-width"
+        widthStorageKey={`mate:design-crew:panel-width:${String(PANEL)}`}
       >
         <RightPanelPage kind="crew" mate="Fen">
-          <Tab />
+          <RegistryContext value={TAB_REGISTRY}>
+            <Tab />
+          </RegistryContext>
         </RightPanelPage>
       </RightPanelTabs>
     </div>
