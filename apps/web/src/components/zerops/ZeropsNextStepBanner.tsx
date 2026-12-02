@@ -562,8 +562,9 @@ export function useZeropsNextStepStrip(
       ? []
       : standingRows.map(({ repository, number }) => changeCardId({ groupId, repository, number })),
   );
+  // A change whose card is in view is read there, for its watcher too: its row gives way.
   const rows =
-    watching || groupId === undefined
+    groupId === undefined
       ? standingRows
       : mateStandingRowsOutsideCards(standingRows, ({ repository, number }) =>
           boxesInView.has(changeCardId({ groupId, repository, number })),

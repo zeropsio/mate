@@ -31,22 +31,31 @@ export function ConversationTranscript({
           className="shrink-0 ps-(--workspace-gutter-start) pe-(--workspace-gutter-end) pb-4 sm:pb-5"
           data-watcher-footer
         >
-          <ZeropsReadOnlyConversationFooter
-            change={watcher.change}
-            environmentId={watcher.environmentId}
-            pendingApprovals={watcher.pendingApprovals}
-            pendingUserInputs={watcher.pendingUserInputs}
-            readOnly={{
-              notice:
-                watcher.ownerName === undefined
-                  ? "You can watch. Only a project operator can write."
-                  : `${watcher.ownerName} is working with ${watcher.mateName ?? "this Mate"}. You can watch; only ${watcher.ownerName} can write.`,
-              waitingLabel:
-                watcher.ownerName === undefined
-                  ? "Waiting for a project operator"
-                  : `Waiting for ${watcher.ownerName}`,
-            }}
-          />
+          {/* The composer's own box (`ComposerStandIn`'s shell): its strip and the watching line
+              stand in it as one's own composer's do, never bare on the page under the timeline. */}
+          <div
+            className="chat-composer-glass-shell relative mx-auto w-full max-w-3xl"
+            data-slot="composer-shell"
+          >
+            <div className="chat-composer-glass-host relative z-10 w-full">
+              <ZeropsReadOnlyConversationFooter
+                change={watcher.change}
+                environmentId={watcher.environmentId}
+                pendingApprovals={watcher.pendingApprovals}
+                pendingUserInputs={watcher.pendingUserInputs}
+                readOnly={{
+                  notice:
+                    watcher.ownerName === undefined
+                      ? "You can watch. Only a project operator can write."
+                      : `${watcher.ownerName} is working with ${watcher.mateName ?? "this Mate"}. You can watch; only ${watcher.ownerName} can write.`,
+                  waitingLabel:
+                    watcher.ownerName === undefined
+                      ? "Waiting for a project operator"
+                      : `Waiting for ${watcher.ownerName}`,
+                }}
+              />
+            </div>
+          </div>
         </div>
       )}
     </>
