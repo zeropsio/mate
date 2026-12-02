@@ -318,7 +318,10 @@ export interface SitesMateFacts {
 }
 
 /** Sites adds build progress and notes to the owner's address evidence. */
-export function mateSitesRows(mate: SitesMateFacts): ReadonlyArray<SitesService> {
+export function mateSitesRows(
+  mate: SitesMateFacts,
+  viewerId?: string,
+): ReadonlyArray<SitesService> {
   if (mate.read === undefined) return [];
   const { sites, yourApp } = mate.read;
   const runs = (mate.read.runs ?? []).filter(({ state }) => state !== "stopped");
@@ -376,7 +379,7 @@ export function mateSitesRows(mate: SitesMateFacts): ReadonlyArray<SitesService>
   for (const run of runs) {
     const version = acceptedVersionOfRun(run, mate.projectId, mate.runVersions ?? []);
     const offered = runVersionOffer({
-      owner: mate.mine === true,
+      viewerId,
       supported: true,
       accepted: true,
       run,
@@ -529,6 +532,7 @@ export function sitesRows(input: {
   readonly addresses: ReadonlyArray<AppAddress> | undefined;
   readonly placeVersions?: ReadonlyArray<AppPlaceVersion> | undefined;
   readonly mates: ReadonlyArray<SitesMateFacts>;
+  readonly viewerId?: string | undefined;
 }): ReadonlyArray<SitesSection> {
   const place = (stop: ChipMenuStop, kind: "production" | "stage"): ReadonlyArray<SitesSection> => {
     const quiet = stop.git === undefined && stop.empty === true;
@@ -596,7 +600,7 @@ export function sitesRows(input: {
   for (const mate of addressMatesInOrder(input.mates)) {
     const services = mateAddressRows(
       input.addresses?.filter((address) => address.mate?.projectId === mate.projectId) ?? [],
-      mateSitesRows(mate),
+      mateSitesRows(mate, input.viewerId),
     );
     const routesRead = mate.read?.routesRead === true;
     const groups = [

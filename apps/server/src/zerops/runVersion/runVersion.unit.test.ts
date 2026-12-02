@@ -2,29 +2,21 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
-  AuthExecOperateScope,
-  AuthOrchestrationReadScope,
   CommandId,
   ConversationId,
-  RpcScopeAuthorization,
   WS_METHODS,
-  WsRpcGroup,
   ZeropsUserId,
+  type ZeropsVersionRun,
   zeropsSubjectOf,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import * as Headers from "effect/http/Headers";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as Rpc from "effect/rpc/Rpc";
-import * as RpcMessage from "effect/rpc/RpcMessage";
 
 import { rpcAdmitOf } from "../../RpcUpdateAdmission.ts";
-import { rpcScopeAuthorizationLayer } from "../../auth/RpcAuthorization.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import { decide } from "../../engine/domain/decide.ts";
@@ -54,7 +46,7 @@ const targetArgs = ["--repo", "example", "--ref", target.builtRef, "--commit", t
 const start = { ...target, change: 7, version: 2, conversationId: nextChat, request: "press-2" };
 const firstRun = {
   id: "run-1",
-  person: "person-1",
+  person: ZeropsUserId.make("person-1"),
   change: 7,
   version: 1,
   commit: "1111111111111111111111111111111111111111",
@@ -62,7 +54,7 @@ const firstRun = {
   state: "running",
   phase: "start",
   parts: [{ pool: "webpool", alias: "webpool-1", address: "https://webpool.example:4001" }],
-};
+} satisfies ZeropsVersionRun;
 const secondRun = {
   ...firstRun,
   id: "run-2",
@@ -164,6 +156,7 @@ it.effect(
         const handlers = registerRunVersionRpc(
           cli.runVersion,
           status.runVersionSupported,
+          Effect.undefined,
           person,
           rpcAdmitOf(undefined),
         );
@@ -229,6 +222,7 @@ it.effect(
       const handlers = registerRunVersionRpc(
         cli.runVersion,
         Effect.succeed(true),
+        Effect.undefined,
         person,
         rpcAdmitOf(undefined),
       );
@@ -283,59 +277,68 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/auth/RpcAuthorization.ts | [WS_METHODS.zeropsRunVersionCheck]: AuthExecOperateScope, → [WS_METHODS.zeropsRunVersionCheck]: AuthOrchestrationReadScope,
+// witness: apps/server/src/zerops/registerZeropsRpc.ts | if (run.person !== person) { → if (person === undefined) {
 it.effect(
-  "VR4: A colleague reading along, even a project admin with the same session scopes, is refused all three version run operations before the handler",
+  "VR4: A reader starts an Accepted-version run as their own Zerops person and can stop only a run zcp names as theirs",
   () =>
     Effect.gen(function* () {
-      const authorize = yield* RpcScopeAuthorization;
-      const cli = yield* fixtureCli(["run-version"], [checkAnswer]);
+      const reader = ZeropsUserId.make("person-2");
+      const readerRun = { ...secondRun, person: reader };
+      const stopped = { ...readerRun, state: "stopped" };
+      const cli = yield* fixtureCli(
+        ["run-version"],
+        [
+          {
+            args: [
+              "lease",
+              "run",
+              ...targetArgs,
+              "--change",
+              "7",
+              "--version",
+              "2",
+              "--person",
+              reader,
+              "--origin",
+              nextChat,
+              "--request",
+              "press-2",
+              "--json",
+            ],
+            code: 0,
+            value: readerRun,
+          },
+          {
+            args: ["lease", "run-stop", "--run", readerRun.id, "--json"],
+            code: 0,
+            value: stopped,
+          },
+          {
+            args: ["lease", "run-stop", "--run", firstRun.id, "--json"],
+            code: 0,
+            value: { ...firstRun, state: "stopped" },
+          },
+        ],
+      );
+      const runs = yield* Ref.make<ReadonlyArray<ZeropsVersionRun>>([firstRun]);
       const handlers = registerRunVersionRpc(
         cli.runVersion,
         Effect.succeed(true),
-        person,
+        Ref.get(runs),
+        zeropsSubjectOf(reader),
         rpcAdmitOf(undefined),
       );
-      const calls = [
-        [
-          WS_METHODS.zeropsRunVersionCheck,
-          Effect.asVoid(handlers[WS_METHODS.zeropsRunVersionCheck](target)),
-        ],
-        [
-          WS_METHODS.zeropsRunVersionStart,
-          Effect.asVoid(handlers[WS_METHODS.zeropsRunVersionStart](start)),
-        ],
-        [
-          WS_METHODS.zeropsRunVersionStop,
-          Effect.asVoid(handlers[WS_METHODS.zeropsRunVersionStop]({ run: firstRun.id })),
-        ],
-      ] as const;
-      for (const [method, effect] of calls) {
-        const rpc = WsRpcGroup.requests.get(method)!;
-        const result = yield* Effect.exit(
-          authorize(Effect.exit(effect).pipe(Effect.andThen(Effect.die("Reached the handler"))), {
-            client: new Rpc.ServerClient(0),
-            requestId: RpcMessage.RequestId(0),
-            remoteParentSpan: undefined,
-            // The middleware reads only the tag, as with the server's other authorization cases.
-            rpc: rpc as unknown as Rpc.AnyWithProps,
-            payload: {},
-            headers: Headers.empty,
-          }),
-        );
-        expect(Exit.findErrorOption(result)).toMatchObject({
-          _tag: "Some",
-          value: { _tag: "EnvironmentAuthorizationError" },
-        });
-      }
-    }).pipe(
-      Effect.provide(
-        rpcScopeAuthorizationLayer(
-          { scopes: [AuthExecOperateScope, AuthOrchestrationReadScope], administers: true },
-          Effect.succeed("reads-along"),
-        ),
-      ),
-    ),
+      const stop = handlers[WS_METHODS.zeropsRunVersionStop];
+
+      expect(yield* handlers[WS_METHODS.zeropsRunVersionStart](start)).toEqual(readerRun);
+      yield* Ref.set(runs, [firstRun, readerRun]);
+      expect(yield* stop({ run: readerRun.id })).toEqual(stopped);
+      expect(yield* Effect.result(stop({ run: firstRun.id }))).toMatchObject({
+        _tag: "Failure",
+        failure: { _tag: "EnvironmentAuthorizationError" },
+      });
+      expect(yield* stop({ run: "ended-and-pruned" })).toBeNull();
+    }),
 );
 
 // witness: apps/server/src/zerops/ZeropsLifecycle.ts | return runs === undefined ? latest : { ...latest, runs }; → return runs === undefined ? latest : { ...latest, runs: runs.filter((run) => run.state === "running") };

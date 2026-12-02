@@ -10,7 +10,7 @@ import {
 } from "./runVersion.ts";
 import { runVersionLiterals as L } from "./standingLiterals.ts";
 
-const accepted = { owner: true, supported: true, accepted: true };
+const accepted = { viewerId: L.running.person, supported: true, accepted: true };
 const confirm = { kind: "confirm", check: L.check } as const;
 const press = {
   change: L.running.change,
@@ -41,15 +41,18 @@ it("ZV251: A draft or an Accepted version with no recorded built tree has no run
   expect(runVersionOffer({ ...accepted, builtTree: null })).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/runVersion.ts | return owner ? { kind: "start" } : null; → return { kind: "start" };
-it("ZV252: Only the owner can start an accepted version.", () => {
+// witness: packages/client-runtime/src/zerops/runVersion.ts | return viewerId === undefined ? null : { kind: "start" }; → return viewerId !== run?.person ? null : { kind: "start" };
+it("ZV252: An identified Mate reader is offered Start for an Accepted version with no active run.", () => {
   expect(runVersionOffer({ ...accepted })).toEqual({ kind: "start" });
-  expect(runVersionOffer({ ...accepted, owner: false })).toBeNull();
+  expect(runVersionOffer({ ...accepted, viewerId: L.otherRun.person })).toEqual({ kind: "start" });
+  expect(runVersionOffer({ ...accepted, viewerId: undefined })).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/runVersion.ts | stop: owner ? run.id : null, → stop: run.id,
-it("ZV253: An active version is visible to both readers and only the owner can stop it.", () => {
-  expect(runVersionOffer({ ...accepted, owner: false, run: L.running })).toMatchObject({
+// witness: packages/client-runtime/src/zerops/runVersion.ts | stop: run.person === viewerId ? run.id : null, → stop: viewerId === undefined ? null : run.id,
+it("ZV253: An active version is visible to readers and only its starter is offered Stop.", () => {
+  expect(
+    runVersionOffer({ ...accepted, viewerId: L.otherRun.person, run: L.running }),
+  ).toMatchObject({
     kind: "active",
     running: true,
     stop: null,

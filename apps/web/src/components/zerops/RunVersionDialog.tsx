@@ -127,7 +127,7 @@ export interface RunVersionDialogProps {
   readonly runs: ReadonlyArray<ZeropsVersionRun>;
   readonly holderReads?: RunVersionHolderReads | undefined;
   readonly replacement?: string | undefined;
-  readonly ownerId?: string | undefined;
+  readonly viewerId?: string | undefined;
   readonly stopFailure?: string | undefined;
   readonly onRun?: () => void;
   readonly onStop?: (runId: string) => void;
@@ -145,7 +145,7 @@ export function RunVersionDialog({
   runs,
   holderReads,
   replacement,
-  ownerId,
+  viewerId,
   stopFailure,
   onRun,
   onStop,
@@ -158,7 +158,7 @@ export function RunVersionDialog({
       ? runs.find(({ id }) => id === state.runId)
       : undefined;
   const offer = runVersionOffer({
-    owner: ownerId !== undefined,
+    viewerId,
     supported: true,
     accepted: true,
     run,
@@ -262,7 +262,7 @@ export function RunVersionDialog({
       );
       break;
     case "full": {
-      const full = fullRunOffer(state, mateName, ownerId, runs, holderReads);
+      const full = fullRunOffer(state, mateName, viewerId, runs, holderReads);
       title = state.placeFreed ? "A place was freed" : `${mateName} has no free place to run it`;
       body =
         full.rows.length === 0 ? null : (

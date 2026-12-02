@@ -42,6 +42,7 @@ import {
   type ZeropsRunVersionStartInput,
   type ZeropsRunVersionStopInput,
   type ZeropsUserId,
+  type ZeropsVersionRun,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
@@ -424,42 +425,59 @@ const runCrewPropose = (
   deps.admit(WS_METHODS.zeropsCrewPropose, deps.zeropsCrewProposals.propose(input, deps.subject));
 
 /**
- * The RPC authorization middleware has already admitted this Mate's owner. `supported` is the
- * installed zcp's capability as the Mate's status read holds it: an older zcp is refused before
- * any lease command.
+ * The RPC authorization middleware admits readers. A launch takes its person from their
+ * session, and a stop checks that person against the run zcp published.
  */
 export const registerRunVersionRpc = (
   cli: ZeropsCli["Service"]["runVersion"],
   supported: ZeropsMateUpdate["Service"]["runVersionSupported"],
+  readRuns: Effect.Effect<ReadonlyArray<ZeropsVersionRun> | undefined>,
   subject: SessionSubject,
   admit: RpcAdmit,
 ) => {
   const person = zeropsUserIdOf(subject);
-  const capable = <A>(run: Effect.Effect<A, ZeropsCliError>) =>
-    supported.pipe(
-      Effect.flatMap((able) =>
-        able
-          ? run.pipe(
-              Effect.mapError((error) => new ZeropsRunVersionError({ message: error.message })),
-            )
-          : Effect.fail(
-              new ZeropsRunVersionError({ message: "This Mate cannot run versions yet." }),
-            ),
-      ),
-    );
+  const capable = <A, E>(run: Effect.Effect<A, E>) =>
+    Effect.gen(function* () {
+      if (!(yield* supported))
+        return yield* new ZeropsRunVersionError({ message: "This Mate cannot run versions yet." });
+      return yield* run;
+    });
+  const lease = <A>(run: Effect.Effect<A, ZeropsCliError>) =>
+    run.pipe(Effect.mapError((error) => new ZeropsRunVersionError({ message: error.message })));
   return {
     [WS_METHODS.zeropsRunVersionCheck]: (input: ZeropsRunVersionCheckInput) =>
-      capable(cli.check(input)),
+      capable(lease(cli.check(input))),
     [WS_METHODS.zeropsRunVersionStart]: (input: ZeropsRunVersionStartInput) =>
       // A dropped reply does not cancel zcp's bounded launch or its update admission.
       admit(
         WS_METHODS.zeropsRunVersionStart,
         person === undefined
           ? Effect.fail(new ZeropsRunVersionError({ message: "A Zerops session is required." }))
-          : capable(cli.start({ ...input, person })),
+          : capable(lease(cli.start({ ...input, person }))),
       ).pipe(Effect.forkDetach, Effect.flatMap(Fiber.join)),
     [WS_METHODS.zeropsRunVersionStop]: (input: ZeropsRunVersionStopInput) =>
-      admit(WS_METHODS.zeropsRunVersionStop, capable(cli.stop(input)), true),
+      admit(
+        WS_METHODS.zeropsRunVersionStop,
+        capable(
+          Effect.gen(function* () {
+            const runs = yield* readRuns;
+            if (runs === undefined)
+              return yield* new ZeropsRunVersionError({
+                message: "This Mate could not read its version runs.",
+              });
+            const run = runs.find(({ id }) => id === input.run);
+            if (run === undefined) return null;
+            if (run.person !== person) {
+              return yield* new EnvironmentAuthorizationError({
+                message: "Only the person who started this version can stop it.",
+                requiredScope: AuthExecOperateScope,
+              });
+            }
+            return yield* lease(cli.stop(input));
+          }),
+        ),
+        true,
+      ),
   };
 };
 
@@ -484,6 +502,7 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     ...registerRunVersionRpc(
       deps.zeropsCli.runVersion,
       deps.zeropsMateUpdate.runVersionSupported,
+      Effect.map(deps.zeropsSetup?.status ?? Effect.undefined, (status) => status?.runs),
       subject,
       admit,
     ),

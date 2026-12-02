@@ -191,8 +191,8 @@ next: ZV502
 - ZV249 — A Preview build marks its first failed step and shows no later step as done; breaks: a step after the failed one shows as done
 - ZV250 — A Mate without run-version offers no version presses.
 - ZV251 — A draft or an Accepted version with no recorded built tree has no run-version presses.
-- ZV252 — Only the owner can start an accepted version.
-- ZV253 — An active version is visible to both readers and only the owner can stop it.
+- ZV252 — An identified Mate reader is offered Start for an Accepted version with no active run.
+- ZV253 — An active version is visible to readers and only its starter is offered Stop.
 - ZV254 — Two repository-local version numbers match a run only with the same built tree.
 - ZV255 — Only a checked confirmation can submit the person's press.
 - ZV256 — The start receipt names the run and its snapshot makes it running.

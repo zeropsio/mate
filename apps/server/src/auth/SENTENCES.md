@@ -13,10 +13,11 @@ next: AU21
 - AU11 — A ticket expires at most 60 seconds after it was issued, and sending it again never renews it
 - AU12 — A sign-out refuses every ticket issued before the connection opened, as well as the connection's own
 - AU13 — A login whose credential was logged out keeps its last signer as history, which never authorizes a turn
-- AU14 — In someone else's Mate a colleague, a project admin included, only reads along: every acting call (message, stop, answer, terminal, command, Git, agent sign-in, settings, MCP, crew press) is refused before its handler runs, reading calls stay open, and only its owner or an admin of its project updates the Mate
+- AU14 — In someone else's Mate the gate refuses shared actions (message, stop an agent turn, answer, terminal, command, Git, agent sign-in, settings, MCP, crew press) even for a project admin, leaves reads open, and allows only the Mate's owner or a project admin to update it
 - AU15 — Every RPC of the server's group declares exactly one scope, checked before its handler runs, and an RPC name without one is refused
 - AU16 — Inside Zerops an HTTP request is admitted on a ticket's connection only while that connection lives and loses access at the same sign-out or refusal that ends the socket; a cookie or upgrade credential is refused even when it names a live connection
 - AU17 — A session token is accepted only with the server's signature and before its expiry on the injected clock, and a websocket token only while its parent session lives
 - AU18 — A ticket the Mate heard on a link that has since ended, superseded or closed for any reason, opens and extends no connection, while connections it already opened keep their grant
-- AU19 — A role-free watcher ticket opens the live conversation and the RPC gate gives every acting call, terminal read and read of the container beyond the conversation (its files, data console, browser, processes) a typed refusal before its handler; breaks: a Read-only watcher reads the container's files or database
+- AU19 — A role-free watcher ticket opens the live conversation and the RPC gate gives shared actions, terminal reads and container reads beyond the conversation a typed refusal before the handler runs; breaks: a Read-only watcher reads the container's files or database
 - AU20 — An explicit extension replaces admission and ends a terminal stream when operation ends, while a ticket without standing keeps the current admission
+- AU+1 — A Mate reader can check, start and stop a personal Accepted-version run under a watch ticket or an operating grant, subject to HQ's key safety refusal

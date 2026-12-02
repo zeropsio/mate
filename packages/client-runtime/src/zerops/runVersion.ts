@@ -38,14 +38,14 @@ export type RunVersionOffer =
 
 /** The same presses belong to an accepted version wherever it appears. */
 export function runVersionOffer({
-  owner,
+  viewerId,
   supported,
   accepted,
   builtTree,
   run,
   version,
 }: {
-  readonly owner: boolean;
+  readonly viewerId: string | undefined;
   readonly supported: boolean;
   readonly accepted: boolean;
   readonly builtTree?: AcceptedRunVersion["builtTree"] | undefined;
@@ -57,11 +57,11 @@ export function runVersionOffer({
     return {
       kind: "active",
       running: run.state === "running",
-      stop: owner ? run.id : null,
+      stop: run.person === viewerId ? run.id : null,
       ...runVersionSite(run, version),
     };
   }
-  return owner ? { kind: "start" } : null;
+  return viewerId === undefined ? null : { kind: "start" };
 }
 
 type Refusal = ZeropsRunVersionRefusal["refused"];

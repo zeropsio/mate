@@ -101,7 +101,7 @@ const ticketClaims = {
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | return canWatch ? effect : Effect.fail(rpcWatcherError(requiredScope)); → return effect;
 it.effect(
-  "AU19: A role-free watcher ticket opens the live conversation and the RPC gate gives every acting call, terminal read and read of the container beyond the conversation (its files, data console, browser, processes) a typed refusal before its handler; breaks: a Read-only watcher reads the container's files or database",
+  "AU19: A role-free watcher ticket opens the live conversation and the RPC gate gives shared actions, terminal reads and container reads beyond the conversation a typed refusal before the handler runs; breaks: a Read-only watcher reads the container's files or database",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry;
@@ -137,8 +137,6 @@ it.effect(
         WS_METHODS.serverReportClientActivity,
         WS_METHODS.zeropsCrewCommand,
         WS_METHODS.gitRunStackedAction,
-        WS_METHODS.zeropsRunVersionStart,
-        WS_METHODS.zeropsRunVersionStop,
         WS_METHODS.zeropsDraftPreview,
         WS_METHODS.zeropsMateUpdate,
         WS_METHODS.serverUpdateSettings,
@@ -172,6 +170,28 @@ it.effect(
         ...each(writesAndTerminal, REFUSED),
       });
     }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | if (current.watching && !personalRun) { → if (current.watching) {
+it.effect(
+  "AU+1: A Mate reader can check, start and stop a personal Accepted-version run under a watch ticket or an operating grant, subject to HQ's key safety refusal",
+  () =>
+    Effect.gen(function* () {
+      const methods = [
+        WS_METHODS.zeropsRunVersionCheck,
+        WS_METHODS.zeropsRunVersionStart,
+        WS_METHODS.zeropsRunVersionStop,
+      ];
+      const watch = { scopes: [AuthOrchestrationReadScope], watching: true };
+      expect(yield* verdicts(methods, watch, "reads-along")).toEqual(each(methods, "ran"));
+      expect(yield* verdicts(methods, { scopes: everyScope }, "reads-along")).toEqual(
+        each(methods, "ran"),
+      );
+      expect(yield* verdicts(methods, { scopes: [] }, "reads-along")).toEqual(
+        each(methods, REFUSED),
+      );
+      expect(yield* verdicts(methods, watch, "key_too_wide")).toEqual(each(methods, REFUSED));
+    }),
 );
 
 // witness: apps/server/src/zerops/ZeropsConnections.ts | connection.admission = consumed.admission; → connection.admission = connection.admission;
@@ -262,7 +282,7 @@ it.effect(
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | if (!ADMINISTERED_UNDER_OPERATE.has(rpc._tag)) → if (ADMINISTERED_UNDER_OPERATE.has(rpc._tag))
 it.effect(
-  "AU14: In someone else's Mate a colleague, a project admin included, only reads along: every acting call (message, stop, answer, terminal, command, Git, agent sign-in, settings, MCP, crew press) is refused before its handler runs, reading calls stay open, and only its owner or an admin of its project updates the Mate",
+  "AU14: In someone else's Mate the gate refuses shared actions (message, stop an agent turn, answer, terminal, command, Git, agent sign-in, settings, MCP, crew press) even for a project admin, leaves reads open, and allows only the Mate's owner or a project admin to update it",
   () =>
     Effect.gen(function* () {
       const acting = [

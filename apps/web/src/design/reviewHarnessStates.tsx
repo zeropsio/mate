@@ -2,7 +2,7 @@
  * The review in every state it reaches (pass 16, R1–R8), for `design-change.html`: the views
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
-import { HqEnvironmentId } from "@t3tools/contracts";
+import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
@@ -592,6 +592,7 @@ const KIT_NAMES = new Map([
 const KIT_LINK = { appId: "g-wren", repo: "web", number: 7 } as const;
 const KIT_VERSION_RUN = {
   ...runVersionLiterals.running,
+  person: ZeropsUserId.make("u-dana"),
   change: KIT_LINK.number,
   version: KIT_VERSIONS[0]!.number,
   commit: HEAD,
@@ -987,7 +988,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
                   projectId: value.change.mateProjectId,
                   offer: (number) =>
                     runVersionOffer({
-                      owner: viewerId === "u-dana",
+                      viewerId,
                       accepted: versions.some((version) => version.number === number),
                       builtTree: acceptedVersion.builtTree,
                       supported: true,

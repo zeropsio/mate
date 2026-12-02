@@ -305,7 +305,7 @@ function AdmittedChangeReview({
     change,
     changes,
     source: runSource,
-    viewerId: watching ? undefined : viewerId,
+    viewerId: conversation.read ? viewerId : undefined,
     ownerId: mateOwner?.userId,
     mateName,
     nameOf,
@@ -617,14 +617,14 @@ function useReviewVersionRuns({
 }) {
   const { environmentId, supported, runs } = source;
   const commands = useRunVersionCommands();
-  const ofThisMate = viewerId !== undefined && viewerId === ownerId;
+  const ownMate = viewerId !== undefined && viewerId === ownerId;
   const route = useParams({ strict: false, select: resolveThreadRouteRef });
   const shells = useThreadShells();
   const checkoutUrl =
     address === undefined ? undefined : repoUrl(address, change.appId, change.repo);
   const thread = useMemo(
     () =>
-      environmentId === undefined || !ofThisMate
+      environmentId === undefined || !ownMate
         ? undefined
         : askMateThread(
             shells.filter(
@@ -638,7 +638,7 @@ function useReviewVersionRuns({
       change.branch,
       checkoutUrl,
       environmentId,
-      ofThisMate,
+      ownMate,
       route?.environmentId,
       route?.threadId,
       shells,
@@ -658,8 +658,6 @@ function useReviewVersionRuns({
   if (needsSelected) requests.push({ link, version: selected.number });
   const reads = useRunVersionReads(requests);
   const isEligible = supported && runs !== undefined;
-  const canStart =
-    ofThisMate && commands !== undefined && checkoutUrl !== undefined && thread !== undefined;
   const controls: ReviewVersionRuns = {
     groupId: change.appId,
     projectId: change.mateProjectId,
@@ -672,7 +670,7 @@ function useReviewVersionRuns({
           : read?.kind === "read"
             ? read.detail.change.acceptedVersion
             : undefined;
-      const published = active.find(
+      const matching = active.filter(
         (run) =>
           version !== undefined &&
           (run.state === "starting" || run.state === "running") &&
@@ -682,6 +680,7 @@ function useReviewVersionRuns({
             builtTree: version.builtTree,
           }),
       );
+      const published = matching.find((run) => run.person === viewerId) ?? matching[0];
       if (
         published === undefined &&
         active.some(
@@ -695,7 +694,7 @@ function useReviewVersionRuns({
         if (read === undefined || read.kind === "reading") return null;
       }
       return runVersionOffer({
-        owner: published === undefined ? canStart : ofThisMate && commands !== undefined,
+        viewerId: commands === undefined ? undefined : viewerId,
         accepted: true,
         builtTree: version?.builtTree,
         supported: isEligible,
@@ -705,7 +704,7 @@ function useReviewVersionRuns({
     },
     start: setSelected,
     stop: (runId) => {
-      if (environmentId === undefined || commands === undefined || !ofThisMate) return;
+      if (environmentId === undefined || commands === undefined) return;
       void commands.stop(environmentId, runId).then((answer) => {
         const message =
           answer.kind !== "answer"
@@ -748,11 +747,8 @@ function useReviewVersionRuns({
     dialog:
       selected === undefined ||
       commands === undefined ||
-      checkoutUrl === undefined ||
-      thread === undefined ||
       environmentId === undefined ||
-      viewerId === undefined ||
-      !ofThisMate ? null : (
+      viewerId === undefined ? null : (
         <LiveVersionRun
           key={`${environmentId}/${change.repo}/${change.number}/${selected.number}`}
           change={change}
@@ -762,8 +758,8 @@ function useReviewVersionRuns({
           mateName={mateName}
           nameOf={nameOf}
           onClose={() => setSelected(undefined)}
-          origin={ConversationId.make(thread.id)}
-          owner={viewerId}
+          origin={thread === undefined ? undefined : ConversationId.make(thread.id)}
+          viewerId={viewerId}
           problem={problem}
           runs={runs}
           summary={selected}
@@ -782,7 +778,7 @@ function LiveVersionRun({
   nameOf,
   onClose,
   origin,
-  owner,
+  viewerId,
   problem,
   runs,
   summary,
@@ -795,8 +791,8 @@ function LiveVersionRun({
   readonly mateName: string;
   readonly nameOf: (id: string) => string | undefined;
   readonly onClose: () => void;
-  readonly origin: ConversationId;
-  readonly owner: ZeropsUserId;
+  readonly origin: ConversationId | undefined;
+  readonly viewerId: ZeropsUserId;
   readonly problem: string | undefined;
   readonly runs: ReadonlyArray<ZeropsVersionRun> | undefined;
   readonly summary: VersionSummary;
@@ -850,7 +846,7 @@ function LiveVersionRun({
   const leases = useMatesLeases(full ? [{ projectId }] : [])[projectId]?.leases;
   if (state.kind === "closed") return null;
   const mine = liveRuns.find(
-    (run) => run.person === owner && (run.state === "starting" || run.state === "running"),
+    (run) => run.person === viewerId && (run.state === "starting" || run.state === "running"),
   );
   const replace = state.kind === "confirm" ? (state.replace ?? mine?.id) : undefined;
   const replacing = replace === undefined ? undefined : runVersions.get(replace);
@@ -868,7 +864,7 @@ function LiveVersionRun({
       groupId={change.appId}
       projectId={projectId}
       mateName={mateName}
-      ownerId={owner}
+      viewerId={viewerId}
       runs={liveRuns}
       warnings={
         version === undefined
@@ -915,20 +911,22 @@ function LiveVersionRun({
           return;
         submitted.current = state;
         const request = randomUUID();
+        // A run outside the viewer's own chat has an independent origin.
+        const runOrigin = origin ?? ConversationId.make(request);
         const press = {
           request,
           change: target.change,
           version: target.version,
           builtTree: target.builtTree,
-          person: owner,
-          origin,
+          person: viewerId,
+          origin: runOrigin,
           before: liveRuns.map(({ id }) => id),
         };
         dispatch({ kind: "run", press });
         void commands
-          .start(environmentId, owner, {
+          .start(environmentId, viewerId, {
             ...target,
-            conversationId: origin,
+            conversationId: runOrigin,
             request,
             ...(replace === undefined ? {} : { replace }),
           })

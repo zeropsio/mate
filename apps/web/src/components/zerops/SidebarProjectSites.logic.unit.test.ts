@@ -72,7 +72,6 @@ const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation =
 type MateFacts = Omit<SitesMateFacts, "read"> &
   MateAddressFacts & {
     readonly versionRuns?: AppAddressesInput["mates"][number]["runs"];
-    readonly runOwner?: boolean;
   };
 
 function readMate(mate: MateFacts) {
@@ -81,6 +80,7 @@ function readMate(mate: MateFacts) {
   return {
     ...mate,
     ...result,
+    mine: mate.mine ?? false,
     read: {
       sites: result.sites,
       yourApp: mate.yourApp,
@@ -89,7 +89,6 @@ function readMate(mate: MateFacts) {
     },
     copies: mate.copies ?? copies,
     runs: mate.versionRuns,
-    mine: mate.runOwner === true,
     deployments: new Map(
       [...(mate.activeVersions ?? [])].flatMap(([service, version]) =>
         version.id === undefined ? [] : [[service, version.id] as const],
@@ -546,7 +545,7 @@ function rows(
     readonly change: HqNavigationChange;
     readonly related?: ReadonlyArray<HqNavigationChange>;
   },
-  withMate: Partial<MateFacts> = {},
+  { viewerId, ...withMate }: Partial<MateFacts> & { readonly viewerId?: string } = {},
 ) {
   const prepared = readMate({
     ...mate,
@@ -564,7 +563,7 @@ function rows(
     runVersions: prepared.runVersions,
     addressTime: () => undefined,
   });
-  const sections = sitesRows({ ...application, addresses, mates: [prepared] });
+  const sections = sitesRows({ ...application, addresses, mates: [prepared], viewerId });
   const mateSections = sections.filter((section) => section.kind === "mate");
   const services = mateSections.flatMap((section) => section.services);
   const preview = services.find((service) => service.kind === "preview");
@@ -758,7 +757,7 @@ it("MN197: Unsaved files or unpushed commits keep the running Draft in Sites; br
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | for (const run of runs) { → for (const run of runs.filter(() => false)) {
 it("MN198: Accepting a new version moves the Preview and leaves the Running version row; breaks: the Running version row leaves Sites once a new version is accepted", () => {
-  const facts = { versionRuns: [R.running], runVersions: [R.change], runOwner: true };
+  const facts = { versionRuns: [R.running], runVersions: [R.change], viewerId: R.running.person };
   const before = rows(L.version, facts);
   const after = rows(L.next, facts);
   expect(before.services.map(({ kind }) => kind).toSorted()).toEqual([
@@ -771,7 +770,7 @@ it("MN198: Accepting a new version moves the Preview and leaves the Running vers
     site: { addresses: [{ kind: "running", host: "colours.sprig.example" }] },
     stop: R.running.id,
   });
-  const other = rows(L.next, { ...facts, runOwner: false });
+  const other = rows(L.next, { ...facts, viewerId: R.otherRun.person });
   expect(other.services.find(({ kind }) => kind === "running-version")).toMatchObject({
     kind: "running-version",
     site: { addresses: [{ kind: "running", host: "colours.sprig.example" }] },

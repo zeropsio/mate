@@ -6,7 +6,7 @@ const shared = {
   projectId: L.change.mateProjectId,
   mateName: "Wren",
   version: L.version,
-  ownerId: L.running.person,
+  viewerId: L.running.person,
   warnings: [] as const,
   runs: [] as const,
 };
@@ -26,7 +26,7 @@ const [dev] = L.pools;
 const [footer, , layout] = dev.holders;
 const full = {
   ...shared,
-  ownerId: L.otherRun.person,
+  viewerId: L.otherRun.person,
   runs: [L.otherRun],
   holderReads: {
     runTitles: { [L.otherRun.id]: "Layout" },

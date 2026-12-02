@@ -231,9 +231,18 @@ const WATCHING_UNDER_OPERATE: ReadonlySet<string> = new Set([
   WS_METHODS.subscribeTerminalMetadata,
 ]);
 
+/** Readers can check and run an Accepted version for themselves. Stop checks who started it. */
+const PERSONAL_RUNS_UNDER_OPERATE: ReadonlySet<string> = new Set([
+  WS_METHODS.zeropsRunVersionCheck,
+  WS_METHODS.zeropsRunVersionStart,
+  WS_METHODS.zeropsRunVersionStop,
+]);
+
 /** Whether the RPC acts in the Mate, so only the Mate's owner may call it. */
 const ownerOnlyRpcMethod = (method: string): boolean =>
-  OPERATING_SCOPES.has(requiredScopeForRpcMethod(method)) && !WATCHING_UNDER_OPERATE.has(method);
+  OPERATING_SCOPES.has(requiredScopeForRpcMethod(method)) &&
+  !WATCHING_UNDER_OPERATE.has(method) &&
+  !PERSONAL_RUNS_UNDER_OPERATE.has(method);
 
 /**
  * The acting calls an admin of the Mate's project may make on someone else's Mate too: keeping
@@ -301,12 +310,8 @@ export function zeropsConnectionAccess(
 }
 
 /**
- * What a watcher (`watches`) may call, named one by one: the live conversation and the Mate's
- * standing around it. Every other call is refused before its handler: each acting call and every
- * terminal read (HQ's spec), a read-scoped call that writes shared metadata (a page height, client
- * activity), and every read of the container beyond the conversation — its files, data console,
- * screens, processes, Git remotes and configuration. Grant extension is admitted separately by the
- * registry using a fresh ticket for the same socket's HQ session.
+ * The conversation and Mate reads a watcher (`watches`) may call. Personal runs are admitted
+ * separately. Grant extension uses a fresh ticket for the same socket's HQ session.
  */
 const WATCHER_READS: ReadonlySet<string> = new Set<WsRpcMethod>([
   ORCHESTRATION_WS_METHODS.subscribeShell,
@@ -347,9 +352,9 @@ const WATCHER_READS: ReadonlySet<string> = new Set<WsRpcMethod>([
 
 /**
  * Authorizes every RPC on one connection against that connection's session scopes, and refuses
- * an acting call unless `acting` says the session's person acts in the Mate: one reading along
- * makes only a call `administers` (an admin of the Mate's project) lets them make, and nobody acts
- * while HQ refuses the Mate's key for a safety rule, told why.
+ * an acting call unless `acting` says the session's person acts in the Mate. A reader can check
+ * and run Accepted versions for themselves. Acting calls and personal runs honor HQ's key
+ * safety refusals.
  */
 export const rpcScopeAuthorizationLayer = (
   access: RpcConnectionAccess | Effect.Effect<RpcConnectionAccess>,
@@ -358,12 +363,13 @@ export const rpcScopeAuthorizationLayer = (
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc }) => {
     const requiredScope = requiredScopeForRpcMethod(rpc._tag);
     const canWatch = WATCHER_READS.has(rpc._tag);
+    const personalRun = PERSONAL_RUNS_UNDER_OPERATE.has(rpc._tag);
     return Effect.flatMap(Effect.isEffect(access) ? access : Effect.succeed(access), (current) => {
       const inScope = current.scopes.includes(requiredScope);
-      if (current.watching) {
+      if (current.watching && !personalRun) {
         return canWatch ? effect : Effect.fail(rpcWatcherError(requiredScope));
       }
-      if (!inScope) return Effect.fail(rpcAuthorizationError(requiredScope));
+      if (!current.watching && !inScope) return Effect.fail(rpcAuthorizationError(requiredScope));
       const admittedEffect =
         !canWatch &&
         current.operatingEnded !== undefined &&
@@ -373,9 +379,9 @@ export const rpcScopeAuthorizationLayer = (
               Effect.andThen(current.operatingEnded, Effect.fail(rpcWatcherError(requiredScope))),
             )
           : effect;
-      if (!ownerOnlyRpcMethod(rpc._tag)) return admittedEffect;
+      if (!personalRun && !ownerOnlyRpcMethod(rpc._tag)) return admittedEffect;
       return Effect.flatMap(acting, (verdict) => {
-        if (verdict === "acts") return admittedEffect;
+        if (verdict === "acts" || (verdict === "reads-along" && personalRun)) return admittedEffect;
         if (verdict !== "reads-along")
           return Effect.fail(rpcKeyUnsafeError(requiredScope, verdict));
         if (!ADMINISTERED_UNDER_OPERATE.has(rpc._tag))

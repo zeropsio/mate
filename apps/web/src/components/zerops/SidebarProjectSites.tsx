@@ -69,6 +69,7 @@ import { useOpenReview } from "~/zerops/review";
 import { useRunVersionCommands } from "~/zerops/useRunVersion";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -488,6 +489,7 @@ export function SitesPanel({
   const prod = production?.(openedAt);
   const stg = stages?.(openedAt);
   const runCommands = useRunVersionCommands();
+  const viewerId = useZeropsSessionOptional()?.user?.id;
   const openReview = useOpenReview();
   const sections = sitesRows({
     answering,
@@ -497,6 +499,7 @@ export function SitesPanel({
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
     addresses: application.groupRead === "known" ? addresses : undefined,
     placeVersions,
+    viewerId: runCommands === undefined ? undefined : viewerId,
     mates: mates.map(({ candidate, name, mine, owner }) => ({
       projectId: candidate.project.id,
       name,
@@ -733,14 +736,8 @@ export function SitesPanel({
                     onPreview={preview}
                     onOpenVersionPanel={onClose}
                     onStopVersion={(runId) => {
-                      const mate = faces.get(section.projectId);
-                      const environmentId = mate?.candidate.environmentId;
-                      if (
-                        runCommands === undefined ||
-                        environmentId === undefined ||
-                        mate?.mine !== true
-                      )
-                        return;
+                      const environmentId = faces.get(section.projectId)?.candidate.environmentId;
+                      if (runCommands === undefined || environmentId === undefined) return;
                       void runCommands.stop(environmentId, runId).then((answer) => {
                         const message =
                           answer.kind !== "answer"
