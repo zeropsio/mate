@@ -1737,7 +1737,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |       ? { ...verified, draft: { ...verified.draft, head } } →       ? verified
-it("CD+4: A finish whose Draft moved while its head was on the way follows it once, then finishes and reports the Draft at the head its tree took the move in at; breaks: a crew whose Draft moved stops at its finish, or reports a head the Draft does not stand at", () => {
+it("CD127: A finish whose Draft moved while its head was on the way follows it once, then finishes and reports the Draft at the head its tree took the move in at; breaks: a crew whose Draft moved stops at its finish, or reports a head the Draft does not stand at", () => {
   const { w, reports, pushes } = finishedInDraft();
   const merged = "a".repeat(40);
   expect(pushes().map((payload) => payload.follow)).toEqual([{ landed: [COMMIT] }]);
@@ -1815,7 +1815,7 @@ const landingHandedBack = () => {
 };
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const head = answer.kind === "followed" ? answer.head : asked.head; → const head = asked.head;
-it("CD+2: In a Draft two builders' pool trees share, a landing whose Draft moved meanwhile is followed, not reported: the Draft then stands at the head its tree took the move in at, holding the landing, and the other builder's tree follows it there before the task that depends on it starts; breaks: a Draft that moved under the crew stops that builder for the rest of the run, or the crew hands later work onto a head the Draft no longer has", () => {
+it("CD125: In a Draft two builders' pool trees share, a landing whose Draft moved meanwhile is followed, not reported: the Draft then stands at the head its tree took the move in at, holding the landing, and the other builder's tree follows it there before the task that depends on it starts; breaks: a Draft that moved under the crew stops that builder for the rest of the run, or the crew hands later work onto a head the Draft no longer has", () => {
   const w = landingHandedBack();
   const landed = "c".repeat(40);
   const merged = "a".repeat(40);
@@ -1920,7 +1920,7 @@ const followThroughHandBack = (
 
 // witness: apps/server/src/zerops/crew/crewDraft.ts | const others = read.unsaved.filter((commit) => !landed.includes(commit)); → const others = read.unsaved.filter(() => false);
 it.effect(
-  "CD+3: A landing's tree follows a Draft that moved under it only over the run's own landings the Draft lacks: it merges the Draft's new head and hands that head once more, and a second move, a clash or anyone else's commit on the tree ends it refused, never merged past; breaks: someone else's work on the tree goes into the Draft, or the crew pushes to a moving Draft without end",
+  "CD126: A landing's tree follows a Draft that moved under it only over the run's own landings the Draft lacks: it merges the Draft's new head and hands that head once more, and a second move, a clash or anyone else's commit on the tree ends it refused, never merged past; breaks: someone else's work on the tree goes into the Draft, or the crew pushes to a moving Draft without end",
   () =>
     Effect.gen(function* () {
       const w = landingHandedBack();
@@ -1952,7 +1952,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/crew/engine/effects/treeHandBack.ts | if (caught.from !== caught.head) yield* integration.undoCatchUp(host, caught); → if (caught.from === caught.head) yield* integration.undoCatchUp(host, caught);
 it.effect(
-  "CD+5: A tree's merge of a moved Draft that did not reach the Draft is undone, so the tree holds only its landings for the next try; one that reached it stays; breaks: every later try finds the crew's own merge on the tree and refuses it as someone else's work",
+  "CD128: A tree's merge of a moved Draft that did not reach the Draft is undone, so the tree holds only its landings for the next try; one that reached it stays; breaks: every later try finds the crew's own merge on the tree and refuses it as someone else's work",
   () =>
     Effect.gen(function* () {
       const w = landingHandedBack();
@@ -1969,7 +1969,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (press._tag === "operationContinue" && host !== undefined) return followAgain(b, host); → if (press._tag === "operationContinue" && host === undefined) return followAgain(b, host);
-it("CD+6: A builder whose landing its Draft refused waits on a row whose Try again hands its tree's landings the Draft lacks once more, a moved Draft followed, and the row is gone once the Draft holds them; breaks: the row's press lets the builder follow the Draft without its landing and refuses again", () => {
+it("CD129: A builder whose landing its Draft refused waits on a row whose Try again hands its tree's landings the Draft lacks once more, a moved Draft followed, and the row is gone once the Draft holds them; breaks: the row's press lets the builder follow the Draft without its landing and refuses again", () => {
   const w = landingHandedBack();
   const landed = "c".repeat(40);
   const merged = "a".repeat(40);
@@ -1993,8 +1993,61 @@ it("CD+6: A builder whose landing its Draft refused waits on a row whose Try aga
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (owed.length > 0) return handToDraft(b, starting.run.id, draft, member, owed); →   if (owed.length > 1) return handToDraft(b, starting.run.id, draft, member, owed);
+it("CD130: A landing made with no run on reaches the Draft before the next run in it begins: its tree hands it there first, and a piece that depends on it starts on another builder's tree only once that tree followed the Draft holding it; breaks: the next run counts the landing as in the Draft and the piece builds on a copy without it", () => {
+  const w = new CrewWorld();
+  w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  const landed = "c".repeat(40);
+  const merged = "a".repeat(40);
+  const startInDraft = () =>
+    w.tell({
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+      door: { refusal: null },
+      changes: [DRAFT],
+    });
+  startInDraft();
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+  newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);
+
+  w.advance(60_000);
+  startInDraft();
+  const asked = () =>
+    w.effects.flatMap(({ payload }) =>
+      payload.kind === "crew.tree.handBack" || payload.kind === "crew.tree.start"
+        ? [[payload.kind, payload.host, payload.head]]
+        : [],
+    );
+  expect(asked()).toEqual([
+    ["crew.tree.handBack", "apppool-1", landed],
+    ["crew.tree.start", "apppool-2", HEAD],
+  ]);
+  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  w.settle("crew.tree.handBack", "backend", { kind: "followed", head: merged });
+  expect([w.state.run?.state, asked()]).toEqual([
+    "stopped",
+    [["crew.tree.start", "apppool-1", merged]],
+  ]);
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  expect([w.state.run?.state, w.state.run?.draft?.head, w.state.run?.draft?.handed]).toEqual([
+    "running",
+    merged,
+    [landed],
+  ]);
+  expect(asked()).toEqual([["crew.tree.start", "apppool-2", merged]]);
+  w.settle("crew.tree.start", "frontend", { kind: "fast-forwarded" });
+  w.start("frontend");
+  expect(w.turns("frontend")).toEqual(["task"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | return otherTree ? "draft-run" : undefined; → return undefined;
-it("CD+1: A piece added while no run is on that depends on work landed on another builder's pool copy waits, its row naming that work, and starts once a run's Start in the Draft brought its copy there; breaks: it starts at once on a copy without the work it depends on, and that work is thrown away", () => {
+it("CD124: A piece added while no run is on that depends on work landed on another builder's pool copy waits, its row naming that work, and starts once a run's Start in the Draft brought its copy there; breaks: it starts at once on a copy without the work it depends on, and that work is thrown away", () => {
   const w = new CrewWorld();
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
   const landed = "c".repeat(40);

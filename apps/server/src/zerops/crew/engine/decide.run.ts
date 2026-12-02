@@ -405,9 +405,16 @@ export const startRun = (
   for (const [host, member] of builderHosts(b.state)) startTree(b, starting, host, member);
 };
 
-/** A builder's tree brought to the Draft the starting run works in. */
+/**
+ * A builder's tree brought to the Draft the starting run works in. Where pool trees share the
+ * Draft, a tree holding the last run's landings in this Draft that the Draft lacks (one made with
+ * no run on, or one a refusal kept out) hands them there first, so every landing that counts as in
+ * the Draft when the run begins is there (`dependencyWait`).
+ */
 const startTree = (b: Builder, starting: StartingRun, host: string, member: MemberRecord): void => {
   const draft = starting.run.draft!;
+  const owed = owedAtStart(b.state, starting, host, member);
+  if (owed.length > 0) return handToDraft(b, starting.run.id, draft, member, owed);
   b.effect(
     {
       kind: "crew.tree.start",
@@ -422,6 +429,21 @@ const startTree = (b: Builder, starting: StartingRun, host: string, member: Memb
     { handle: member.handle, host },
     { run: starting.run.id, title: draftTitle(draft, changesRead(b)) },
   );
+};
+
+/** The last run's landings on a pool tree its Draft, the starting run's own, does not hold yet. */
+const owedAtStart = (
+  state: CrewState,
+  starting: StartingRun,
+  host: string,
+  member: MemberRecord,
+): ReadonlyArray<string> => {
+  const last = state.run;
+  const draft = starting.run.draft!;
+  if (member.pool === null || poolTrees(state) < 2 || last?.draft === undefined) return [];
+  if (last.draft.repo !== draft.repo || last.draft.number !== draft.number) return [];
+  const handed = new Set(draft.handed);
+  return unhandedOn(state, last, host).filter((commit) => !handed.has(commit));
 };
 
 /** A pool builder whose copy is still being acquired: a run starting in a Draft waits for it too. */
@@ -665,6 +687,8 @@ export const treeHandedBack = (
   answer: TreeHandBackAnswer,
 ): void => {
   const asked = draftAsked(pending, "crew.tree.handBack");
+  const starting = b.state.starting;
+  if (starting?.run.id === asked.run) return handedWhileStarting(b, starting, asked, answer);
   const run = runOn(b.state);
   if (run?.draft === undefined || run.id !== asked.run) return;
   const words = answer.kind === "followed" ? undefined : handBackRefusalWords(answer, asked.title);
@@ -705,6 +729,33 @@ export const treeHandedBack = (
   endRun(b, run, tasks, inDraft(b.state, run, end));
 };
 
+/**
+ * A tree's landings handed to the Draft of a run still starting answered: there, the Draft stands at
+ * the head they went in at, holding them, and the tree is brought to it; refused, the start stops,
+ * as a tree that could not be brought there stops it.
+ */
+const handedWhileStarting = (
+  b: Builder,
+  starting: StartingRun,
+  asked: ReturnType<typeof draftAsked<"crew.tree.handBack">>,
+  answer: TreeHandBackAnswer,
+): void => {
+  const refused =
+    answer.kind === "followed" ? undefined : handBackRefusalWords(answer, asked.title);
+  if (refused !== undefined) {
+    stopStart(b, starting);
+    raiseDraftRow(b, "start", asked, refused, starting.run.ask);
+    return;
+  }
+  const draft = starting.run.draft!;
+  const handed = [...new Set([...(draft.handed ?? []), ...(asked.follow?.landed ?? [])])];
+  const at = answer.kind === "followed" ? answer.head : asked.head;
+  const next = { ...starting, run: { ...starting.run, draft: { ...draft, head: at, handed } } };
+  b.emit({ _tag: "RunStartUpdated", starting: next });
+  const member = b.state.members[asked.handle];
+  if (member !== undefined) startTree(b, next, asked.host, member);
+};
+
 /* ------------------------------------------------------------ a Draft pool trees share */
 
 /*
@@ -720,9 +771,12 @@ export const treeHandedBack = (
 const sharedDraftRun = (state: CrewState): RunRecord | undefined => {
   const run = runOn(state);
   if (run?.draft === undefined) return undefined;
-  const pools = [...builderHosts(state).values()].filter((member) => member.pool !== null);
-  return pools.length > 1 ? run : undefined;
+  return poolTrees(state) > 1 ? run : undefined;
 };
+
+/** How many builders' pool trees the crew has. */
+const poolTrees = (state: CrewState): number =>
+  [...builderHosts(state).values()].filter((member) => member.pool !== null).length;
 
 /**
  * What `handle`'s task still waits for of a dependency, or `undefined` once it may start: the
