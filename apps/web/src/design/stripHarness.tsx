@@ -502,6 +502,30 @@ const RUN_UNSPENT: CrewBoard = {
   }),
 };
 
+/** A run of one piece, finished: its piece in Fen's code. */
+const RUN_ENDED_ONE: CrewBoard = {
+  tasks: [piece(1, "Catalogue data model", "catalogue-api", "landed")],
+  attention: [],
+  run: runOf({ state: "finished", draft: { repo: "shop", number: 3, branch: "catalogue" } }),
+};
+
+/** The run finished, and Filters asks the person about something outside its pieces. */
+const RUN_ENDED_ASKS: CrewBoard = {
+  ...RUN_ENDED,
+  attention: [need("question", "filters", "task-40", "Should the sale badges come back in May?")],
+};
+
+/** Thirty-nine pieces, nine in Fen's code, the crew at work on the next ones. */
+const RUN_LONG: CrewBoard = {
+  tasks: Array.from({ length: 39 }, (_, index) => {
+    const owner = CATALOGUE_CREW[1 + (index % 4)]!.handle;
+    const state = index < 9 ? "landed" : index < 12 ? "working" : "queued";
+    return piece(index + 1, `Catalogue piece ${index + 1}`, owner, state);
+  }),
+  attention: [],
+  run: CATALOGUE_RUN,
+};
+
 const RUN_NONE: CrewBoard = { tasks: [], attention: [], run: null };
 
 const crewThread = (seat: CrewSeat) => `thread-crew-${seat.handle}-1`;
@@ -770,6 +794,31 @@ const STATES: ReadonlyArray<HeadState> = [
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: RUN_ENDED,
+    on: "lead",
+  },
+  {
+    id: "run-ended-one",
+    title: "Ended, its one piece in Fen's code: a small popover with no meters",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_ENDED_ONE,
+    on: "lead",
+  },
+  {
+    id: "run-ended-asks",
+    title:
+      "Ended, and a crewmate asks the person about something outside the run: amber, Needs you, its face marked",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_ENDED_ASKS,
+    on: "lead",
+  },
+  {
+    id: "run-long",
+    title: "Thirty-nine pieces at work: the lanes stay one row, the marks wrap in theirs",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_LONG,
     on: "lead",
   },
   {
