@@ -201,7 +201,7 @@ function repositoriesOfService(
   return matches;
 }
 
-/** A refusal needs repository evidence from its service or, if unnamed, its branch. */
+/** Match by service or branch. Without a selector, only a turn with one repository can settle it. */
 export function handoverForRefusal(
   call: ZeropsCall,
   handovers: DraftHandovers,
@@ -221,7 +221,8 @@ export function handoverForRefusal(
   }
 
   const branch = readBranch(call.input.branch);
-  if (!branch) return undefined;
+  if (!branch)
+    return repositories.size === 1 ? repositories.values().next().value?.latest : undefined;
   const matching = [...repositories.values()].filter((repo) => repo.branches.has(branch));
   return matching.length === 1 ? matching[0]?.latest : undefined;
 }

@@ -184,8 +184,8 @@ it("ZV397: A Codex call's tool item arguments are its input, as a Claude call's 
   expect(changeRefusalNotice(refusedChangeOfCall(call!)!).title).toBe("Open limit reached");
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (repositories === undefined) return undefined; → if (repositories === undefined) return undefined; if (repositories.size === 1) return repositories.values().next().value?.latest;
-it("ZV246: A later completed open or describe settles a draft refusal in the same turn when the refusal's service or branch identifies the reply's repository. A refusal for another or an ambiguous repository stays visible.", () => {
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | repositories.size === 1 ? repositories.values().next().value?.latest : undefined → undefined
+it("ZV246: A later handover settles a draft refusal in the same turn when its service or branch identifies the repository, or it had neither and the turn names one repository. Other and ambiguous refusals stay visible.", () => {
   const branch = "home-thanks-line";
   const reason = "No working copy was found.";
   const refused = (id: string, input: Record<string, unknown>, turnId = "turn-1"): ZeropsCall => ({
@@ -195,6 +195,10 @@ it("ZV246: A later completed open or describe settles a draft refusal in the sam
   });
   const first = refused("a", { service: "apppool-7" });
   const second = refused("b", { branch: `refs/heads/${branch}` });
+  const unnamed = {
+    ...refused("unnamed", {}),
+    input: { action: "describe-change", description: "Update the homepage" },
+  };
   const otherTurn = refused("c", { branch }, "turn-2");
   const address = {
     pullRequest: 7,
@@ -216,6 +220,7 @@ it("ZV246: A later completed open or describe settles a draft refusal in the sam
   });
   const opened = completed("open-change", { branch, created: true });
   const described = completed("describe-change", { described: true }, { branch });
+  const retried = { ...described, input: unnamed.input };
   const later = { ...refused("f", { branch }), startedAt: "2026-11-27T22:31:02.000Z" };
   const otherRepository = {
     ...callEntry(
@@ -248,6 +253,11 @@ it("ZV246: A later completed open or describe settles a draft refusal in the sam
   ];
   expect(notices(project([first, second]))).toEqual(outstanding);
   expect(notices(project([first, second, { ...opened, resultText: "{}" }]))).toEqual(outstanding);
+  expect(notices(project([unnamed, retried]))).toEqual([]);
+  expect(notices(project([unnamed, otherRepository, retried]))).toEqual([["op:unnamed", reason]]);
+  expect(notices(project([retried, { ...unnamed, startedAt: later.startedAt }]))).toEqual([
+    ["op:unnamed", reason],
+  ]);
   for (const handover of [opened, described]) {
     const settled = project([later, handover, first, otherTurn, otherRefusal, second]);
     expect(notices(settled)).toEqual([
