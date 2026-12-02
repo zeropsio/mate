@@ -7,7 +7,7 @@
  * crewmate looks the same on the line, in the tab and in the menu. The mark keeps `MateDot`'s
  * meanings: amber while it needs the person, red while something of it is broken.
  *
- * The crew's plan is its board's pieces of work by where they stand: a piece the person is asked
+ * The crew's plan is its pieces by where they stand: a piece the person is asked
  * about waits on them and stands nowhere else; one being made, checked or reviewed is being built;
  * queued ones are next, in the order they start. A piece the lead proposed and nobody started, or
  * one dropped, is not on the plan.
@@ -74,14 +74,14 @@ export function crewStripFace(model: CrewRowModel): {
 /** One crewmate that needs the person: what it is on, what it needs, and its review when it has one. */
 export interface CrewStripNeed {
   readonly handle: string;
-  /** The piece of work it is on; `null` while it is on none. */
+  /** The piece it is on; `null` while it is on none. */
   readonly piece: string | null;
   readonly line: CrewRowLine;
   /** The finished work its *Review* opens; `null` where what it needs is not a review. */
   readonly review: string | null;
 }
 
-/** A piece of work on the crew's plan, and where it stands. */
+/** A piece on the crew's plan, and where it stands. */
 export interface CrewStripPiece {
   readonly id: string;
   readonly title: string;
@@ -105,7 +105,7 @@ export interface CrewStripPlan {
 export interface CrewStripStanding {
   /** One per crewmate that needs the person, in the crew's order. */
   readonly needs: ReadonlyArray<CrewStripNeed>;
-  /** `null` while the plan holds no piece of work. */
+  /** `null` while the plan holds no piece. */
   readonly plan: CrewStripPlan | null;
   /** While the crew works on its own: what it spent against its limits, and the tab's line for it. */
   readonly run: { readonly limits: string; readonly words: string } | null;

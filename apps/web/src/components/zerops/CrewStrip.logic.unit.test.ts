@@ -70,7 +70,7 @@ it("MN345: A crewmate on the conversation's line wears its Crew tab row's face, 
 });
 
 // witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts | const waits = (task: CrewTask) => WAITS.has(task.state) || asked.has(task.id); → const waits = (task: CrewTask) => WAITS.has(task.state);
-it("MN346: The crew's plan on the line counts every piece of work but a dropped or only proposed one, done the ones in the Mate's code; a piece the viewer is asked about waits on them and is not also being built, and queued pieces come next; breaks: the line counts a dropped piece, or work waiting on the person reads as being built", () => {
+it("MN346: The crew's plan on the line counts every piece but a dropped or only proposed one, done the ones in the Mate's code; a piece the viewer is asked about waits on them and is not also being built, and queued pieces come next; breaks: the line counts a dropped piece, or work waiting on the person reads as being built", () => {
   const { plan } = read(crewSnapshotFixture()).standing;
   expect({
     done: plan?.done,
@@ -88,7 +88,7 @@ it("MN346: The crew's plan on the line counts every piece of work but a dropped 
 });
 
 // witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts | piece: model.line2?.tone === "ink-2" ? model.line2.text : null, → piece: model.line2?.tone === "muted" ? model.line2.text : null,
-it("MN347: What needs the viewer on the line is one row per crewmate that needs them, in the crew's order, naming the piece of work it is on, with Review only where what it needs first is finished work; breaks: a crewmate with two needs counts twice, Review is offered for a question, or the row cannot say what the crewmate is on", () => {
+it("MN347: What needs the viewer on the line is one row per crewmate that needs them, in the crew's order, naming the piece it is on, with Review only where what it needs first is finished work; breaks: a crewmate with two needs counts twice, Review is offered for a question, or the row cannot say what the crewmate is on", () => {
   const { needs } = read(
     crewSnapshotFixture({
       attention: [

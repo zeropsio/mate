@@ -2,7 +2,7 @@
  * The Crew tab's composer (PRD §4.3 item 7, §5.3): what you give the crew to
  * do. With a lead it goes to the lead, who splits it and shows you the plan;
  * without one, to the crewmates you pick by their faces — each gets it as a
- * task of its own. `@` finds the files of the Mate's tree, as a chat's does;
+ * piece of its own. `@` finds the files of the Mate's tree, as a chat's does;
  * nobody is ever named by a handle.
  */
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";

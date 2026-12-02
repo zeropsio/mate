@@ -38,7 +38,7 @@ const lead: Crewmate = {
   displayName: "Lead",
   tint: "violet",
   kind: "lead",
-  jobFirstLine: "Plans the work, splits it into tasks and reviews each landing.",
+  jobFirstLine: "Plans the work, splits it into pieces and reviews each landing.",
   jobVersion: 1,
   promptVersions: { running: { brief: 4, job: 1 }, current: { brief: 4, job: 1 } },
   login: claudeLogin,

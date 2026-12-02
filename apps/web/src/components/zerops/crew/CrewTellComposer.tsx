@@ -3,7 +3,7 @@
  * something to do…", who it goes to, and a round send. With a lead the chip
  * says "To Lead" (the lead's face; the lead splits it and shows you the plan
  * before anyone starts); without one it is "To" and the crew's faces, each a
- * press, and each one picked gets the message as a task of its own. While a
+ * press, and each one picked gets the message as a piece of its own. While a
  * plan waits for Start, what you write changes it. `@` finds the Mate's
  * files. A refusal comes back as its sentence under the pill; the text stays
  * for a fix.

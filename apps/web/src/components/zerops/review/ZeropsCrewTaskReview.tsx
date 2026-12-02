@@ -55,13 +55,13 @@ export function ZeropsCrewTaskReview({
         kind={KIND}
         kindLabel={reviewKindLine(KIND)}
         onClose={onClose}
-        title="Crew task"
+        title="Crew piece"
         titleId={titleId}
         verdict={{
           state: "landing",
           tone: "busy",
           title: "Reading the crew",
-          why: "Its board and what each crewmate is on",
+          why: "Its plan and what each crewmate is on",
           fix: undefined,
         }}
       />
@@ -234,7 +234,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
           <p className="text-body leading-5.5 text-pretty">{task.report.trim()}</p>
         </ReviewSection>
       )}
-      <ReviewSection title="The task">
+      <ReviewSection title="The piece">
         <p className="text-body leading-5.5 text-pretty">{task.brief}</p>
         {task.doneWhen.length === 0 ? null : (
           <p className="text-body leading-5.5 text-pretty text-muted-foreground">

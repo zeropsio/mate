@@ -84,7 +84,7 @@ function filesWord(paths: ReadonlyArray<string>, whole = false): string {
 const isRunOn = (run: CrewRun | null): run is CrewRun =>
   run !== null && (run.state === "running" || run.state === "paused");
 
-/** Whether a finished task waits for your review: always without a run on, else per its option. */
+/** Whether a finished piece waits for your review: always without a run on, else per its option. */
 export function crewPersonLands(run: CrewRun | null): boolean {
   return !isRunOn(run) || run.options.landing === "person";
 }
@@ -209,9 +209,9 @@ export const CREW_RUN_WORDS = {
   more: "more",
   hoursMore: "hours more",
   usageFurther: "Stop before it uses more than",
-  whenDone: "When a piece of work is done",
+  whenDone: "When a piece is done",
   waitForMe: "Wait for my review",
-  leadMayStart: "The lead may start its own tasks without asking",
+  leadMayStart: "The lead may start its own pieces without asking",
   start: "Start",
   keepGoing: "Keep going",
   cancel: "Cancel",
@@ -251,7 +251,7 @@ export const crewUsageStopWord = (percent: number, plan: string = NEUTRAL_PLAN):
 /** After the usage stop's percent in Keep going: whose limit it is. */
 export const crewUsageOfWord = (plan: string = NEUTRAL_PLAN): string => `% of ${plan}'s limit`;
 
-/** "When a piece of work is done": each choice, and the line under it. */
+/** "When a piece is done": each choice, and the line under it. */
 export function crewLandingWords(
   mode: CrewRunOptions["landing"],
   mateName: string,
@@ -386,10 +386,10 @@ export const crewToWord = (name: string): string => `To ${name}`;
 export const CREW_TO_WORD = "To";
 
 export const CREW_TO_LEAD_LINE =
-  "The lead splits it into tasks and shows you the plan before anyone starts.";
+  "The lead splits it into pieces and shows you the plan before anyone starts.";
 
 /** Without a lead, the faces a message goes to. */
-export const CREW_TO_PICK_LINE = "Each one you pick gets it as a task of its own.";
+export const CREW_TO_PICK_LINE = "Each one you pick gets it as a piece of its own.";
 
 /** The send button, named for whom it sends to. */
 export const crewSendToWord = (name: string | null): string =>
@@ -431,7 +431,7 @@ export const crewMenuOfWord = (name: string): string => `${crewPossessive(name)}
 
 /** What a crewmate will do after what it is on now. */
 export const CREW_NEXT_WORD = "Next";
-/** Before each queued task after the next one. */
+/** Before each queued piece after the next one. */
 export const CREW_THEN_WORD = "Then";
 
 /** Finished work, still in the crewmate's own copy. */
@@ -493,7 +493,7 @@ export function crewBrokenCopyWord(
   }
 }
 
-/** The first task `task` depends on that will not land: dropped or stopped. */
+/** The first piece `task` depends on that will not land: dropped or stopped. */
 export const crewGoneDependency = (
   task: Pick<CrewTask, "dependsOn">,
   tasks: ReadonlyArray<CrewTask>,
@@ -504,8 +504,8 @@ export const crewGoneDependency = (
 
 /**
  * What a crewmate needs from you, as its row's line says it — the row names
- * the crewmate and the task, so the line says only what happened. Every line
- * is a sentence; a ready task's is the finished work's line
+ * the crewmate and the piece, so the line says only what happened. Every line
+ * is a sentence; a ready piece's is the finished work's line
  * (`crewReadyWords`), and a plan is the lead's plan block, so neither is here.
  */
 export function crewNeedSentence(
@@ -659,7 +659,7 @@ export function crewRowVerbLine(
     case "carryOn":
       return "Carries on where it stopped.";
     case "dropIt":
-      return `This task never goes into ${mate} code.`;
+      return `This piece never goes into ${mate} code.`;
     case "startAnyway":
       return "It stops waiting for work that was dropped.";
     case "askTheLead":
@@ -715,7 +715,7 @@ export const CREW_PLAN_LINES = {
   change: "How much it may spend, and for how long.",
 } as const;
 
-/** A planned task that waits for another: "after Season clock on the server". */
+/** A planned piece that waits for another: "after Season clock on the server". */
 export const crewAfterWord = (title: string): string => `after ${title}`;
 
 /**
@@ -771,26 +771,26 @@ export const crewShipWord = (mateName: string, count: number): string =>
 export const crewShipLine = (mateName: string): string =>
   `${mateName} ships what the crew added, like its own work.`;
 
-/** A fold that opens: every piece of work that went in. */
+/** A fold that opens: every piece that went in. */
 /** _Show all N_; _Show all_ where how many is not known yet (past the engine's bounded board). */
 export const crewShowAllWord = (count: number | null): string =>
   count === null ? "Show all" : `Show all ${count}`;
 
 export const CREW_WHAT_CHANGED = "What changed";
 
-/** What became of a piece of work that went in, after its title. */
+/** What became of a piece that went in, after its title. */
 export const crewWentInOutcome = (mateName: string): string =>
   `went into ${crewPossessive(mateName)} code`;
 
-/** What became of a piece of work that closed with nothing of its own to add, after its title. */
+/** What became of a piece that closed with nothing of its own to add, after its title. */
 export const crewClosedOutcome = (mateName: string): string =>
   `closed with nothing to add to ${crewPossessive(mateName)} code`;
 
-/** A piece of work that went in, as a crewmate's chat marks it. */
+/** A piece that went in, as a crewmate's chat marks it. */
 export const crewWentInWord = (title: string | null, mateName: string): string =>
   `${title ?? "Its work"} ${crewWentInOutcome(mateName)}`;
 
-/** A piece of work that closed with nothing of its own to add, as a crewmate's chat marks it. */
+/** A piece that closed with nothing of its own to add, as a crewmate's chat marks it. */
 export const crewClosedWord = (title: string | null, mateName: string): string =>
   `${title ?? "Its work"} ${crewClosedOutcome(mateName)}`;
 
@@ -961,7 +961,7 @@ export const CREW_VIEW_WORDS = {
 
 export const CREW_GOAL_WORDS = {
   title: "The crew's goal",
-  line: "What the whole crew works toward. Every crewmate reads it before each task.",
+  line: "What the whole crew works toward. Every crewmate reads it before each piece.",
   titleField: "Title",
   body: "What it's for",
   rules: "Rules every crewmate follows",
@@ -972,7 +972,7 @@ export const CREW_GOAL_WORDS = {
 
 export const CREW_JOB_WORDS = {
   job: "Its job",
-  jobLine: "What it's responsible for. It reads this before every task.",
+  jobLine: "What it's responsible for. It reads this before every piece.",
   does: "What it does",
   builds: CREW_KIND_WORDS.writer,
   reviews: CREW_KIND_WORDS.reader,
@@ -1067,12 +1067,12 @@ export const crewShipWhat = (notShipped: number, unread = 0): string => {
   const count = notShipped + unread;
   if (unread === 0) {
     return count === 1
-      ? "One piece of the crew's work isn't shipped yet."
-      : `${count} pieces of the crew's work aren't shipped yet.`;
+      ? "One of the crew's pieces isn't shipped yet."
+      : `${count} of the crew's pieces aren't shipped yet.`;
   }
   return count === 1
-    ? "One piece of the crew's work may not be shipped yet."
-    : `${count} pieces of the crew's work may not be shipped yet.`;
+    ? "One of the crew's pieces may not be shipped yet."
+    : `${count} of the crew's pieces may not be shipped yet.`;
 };
 
 /* ------------------------------------------------------------ refusals */
@@ -1088,7 +1088,7 @@ const REFUSALS: Readonly<Record<CrewRefusalReason, string>> = {
     "A crewmate who builds works on a service with a database and doesn't say whether it shares it",
   "no-mention": "Pick who it's for, or add a lead to split the work",
   "unknown-crewmate": "There is no such crewmate on the crew",
-  "unknown-task": "That piece of work is gone",
+  "unknown-task": "That piece is gone",
   "wrong-state": "That can't be done right now",
   "not-allowed": "You can't start this crewmate's turn",
   "unlanded-commits": "Some of its work isn't in your Mate's code yet",
@@ -1130,8 +1130,8 @@ export function crewStartFailedWords(reason: CrewRefusalReason | null): string {
 
 /* ------------------------------------------------------------ drafts for the Mate */
 
-/** *Continue* on a task that stopped mid-way: one turn as you, in its crewmate's chat. */
-export const CREW_CARRY_ON_MESSAGE = "Carry on with your task.";
+/** *Continue* on a piece that stopped mid-way: one turn as you, in its crewmate's chat. */
+export const CREW_CARRY_ON_MESSAGE = "Carry on with your piece.";
 
 /** *Ask the lead*: one turn of the lead's, as you. */
 export const crewAskLeadToReviewMessage = (taskNumber: number): string =>
@@ -1256,9 +1256,9 @@ export function crewSeamWords(
 ): string {
   switch (seam.seam) {
     case "landed":
-      return `Task #${seam.number} landed as ${seam.commit.slice(0, 7)}`;
+      return `Its piece landed as ${seam.commit.slice(0, 7)}`;
     case "closed":
-      return `Task #${seam.number} closed — nothing to land`;
+      return "Its piece closed — nothing to land";
     case "saved":
       return seam.apply === "nextTurn"
         ? "Its setup changed — from its next message"
@@ -1318,8 +1318,8 @@ export function crewSessionWord(reason: string | undefined): string {
 export const CREW_NEW_STINT_WORD = "New conversation";
 export const CREW_PREVIOUS_STINT_LINK = "previous conversation";
 
-/** What a task in a crewmate's chat is, under its heading, where a Mate's task says where it came from. */
-export const CREW_TASK_WORD = "Crew task";
+/** Where a piece in a crewmate's chat came from, under its heading. */
+export const CREW_TASK_WORD = "From the crew's plan";
 
 /** Whether a dev service reaches a database (a job's *Service*); `null` is unknown, never "no". */
 export function crewDevHostDatabaseWord(database: boolean | null): string {
@@ -1348,12 +1348,12 @@ export function crewFaceWord(name: string, lead: boolean): string {
 
 /**
  * …or whose finished work waits for your review: "Game systems' work is
- * ready", "2 pieces of work are ready".
+ * ready", "2 pieces are ready".
  */
 export function crewLineReadyWord(names: ReadonlyArray<string>): string {
   const [only, second] = names;
   if (only !== undefined && second === undefined) return `${crewPossessive(only)} work is ready`;
-  return `${String(names.length)} pieces of work are ready`;
+  return `${String(names.length)} pieces are ready`;
 }
 
 /* ------------------------------------------------------------ the crew as mini faces */
@@ -1550,7 +1550,7 @@ export function crewTryWorkLine(mateName: string, where: "own" | "dev"): string 
     : `Opens it at ${mateName}'s dev address. Nothing is in ${mateName}'s code yet.`;
 }
 
-/** A finished crew task's result row, beside *Review*: its work tried before it goes in. */
+/** A finished piece's result row, beside *Review*: its work tried before it goes in. */
 export const CREW_TRY_IT_WORD = "Try it";
 
 /** A refused press of a crewmate's menu, as its toast is titled. */
@@ -1582,7 +1582,7 @@ export function crewOperationStageWord(stage: string): string {
     case "prepared":
       return "ready to start";
     case "legacy-state-recorded":
-      return "its last task state recorded; the outcome is unknown";
+      return "its piece's last state recorded; the outcome is unknown";
     case "copy-rebuilt":
       return "its copy rebuilt";
     case "snapshotting-refs":
@@ -1672,11 +1672,11 @@ export const crewStripPlanWord = (done: number, total: number): string =>
 export const crewStripPlanShortWord = (done: number, total: number): string =>
   `${String(done)}/${String(total)}`;
 
-/** The same, for assistive technology: "The crew's plan: 3 of 17 pieces of work done". */
+/** The same, for assistive technology: "The crew's plan: 3 of 17 pieces done". */
 export const crewStripPlanLabel = (done: number, total: number): string =>
-  `The crew's plan: ${String(done)} of ${String(total)} pieces of work done`;
+  `The crew's plan: ${String(done)} of ${String(total)} pieces done`;
 
-/** The plan's popover, by where each piece of work stands. */
+/** The plan's popover, by where each piece stands. */
 export const CREW_STRIP_PLAN = {
   title: "The crew's plan",
   waiting: "Waiting on you",
@@ -1687,9 +1687,9 @@ export const CREW_STRIP_PLAN = {
 /** Queued past the ones the plan's popover names: "and 6 more". */
 export const crewStripMoreWord = (count: number): string => `and ${String(count)} more`;
 
-/** What of the plan is done: "3 pieces of work in Fen's code". */
+/** What of the plan is done: "3 pieces in Fen's code". */
 export const crewStripInCodeWord = (mateName: string, count: number): string =>
-  `${String(count)} ${count === 1 ? "piece" : "pieces"} of work in ${crewPossessive(mateName)} code`;
+  `${String(count)} ${count === 1 ? "piece" : "pieces"} in ${crewPossessive(mateName)} code`;
 
 /** Where every press on the crew stands: the Crew tab. */
 export const CREW_STRIP_OPEN_TAB = "Open the Crew tab";

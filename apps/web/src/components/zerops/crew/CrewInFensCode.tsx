@@ -42,7 +42,7 @@ import { readFinishedWork } from "./CrewmateEmptyState.logic";
 import { crewNotShippedWork, crewWorkInCode } from "./CrewInFensCode.logic";
 import { CrewHeading, CrewTextButton, CrewTip } from "./CrewParts";
 
-/** How many pieces of work the list shows before *Show all*. */
+/** How many pieces the list shows before *Show all*. */
 const SHOWN = 3;
 
 export function CrewInFensCode({

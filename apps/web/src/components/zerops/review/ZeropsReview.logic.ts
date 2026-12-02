@@ -36,7 +36,7 @@ export function reviewKindLine(kind: ReviewKind, pullKind?: "code" | "recipe"): 
     case "rollback":
       return "Roll back";
     case "crew-task":
-      return "Crew task";
+      return "Crew piece";
   }
 }
 

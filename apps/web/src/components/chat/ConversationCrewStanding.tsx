@@ -5,7 +5,7 @@
  * conversation, whose head says it — what its run spent against its limits.
  *
  * - *N need you* opens a row per crewmate that needs you: its face and mark, its name (which
- *   opens its chat), the piece of work it is on, what it needs, and *Review* where that is
+ *   opens its chat), the piece it is on, what it needs, and *Review* where that is
  *   finished work. Every other press on the crew stands in the Crew tab, the popover's last line.
  * - *N of M done* opens the crew's plan: what waits on you, what is being built, what is next,
  *   what is in the Mate's code, and the Crew tab.

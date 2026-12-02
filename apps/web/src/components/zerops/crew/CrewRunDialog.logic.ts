@@ -58,7 +58,7 @@ function crewLandingModes(hasLead: boolean): ReadonlyArray<CrewLandingMode> {
   return hasLead ? ["person", "lead"] : ["person", "check"];
 }
 
-/** "When a piece of work is done": each choice, and the line under it. */
+/** "When a piece is done": each choice, and the line under it. */
 export function crewLandingOptions(
   hasLead: boolean,
   mateName: string,

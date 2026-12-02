@@ -111,7 +111,7 @@ Source words and the product words that replace them:
 - orchestrator → **lead**
 - crew intent, brief → **goal**
 - crewmate intent, role → **job**
-- assignment → **task**
+- a crewmate's assignment, crew task, board → **piece**, in **the crew's plan**; never "task" or "board" (both the Board's)
 - conversation tab, thread → **chat**
 - land a crewmate's work → **add to {Mate}'s code; in {Mate}'s code**
 - landed (a change) → **merged**

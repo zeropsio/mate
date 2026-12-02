@@ -203,7 +203,7 @@ const EXTRA_CREW: ReadonlyArray<CrewSeat> = [
 ];
 
 /**
- * A crew mid-run on a shop's catalogue, its plan seventeen pieces of work long: the lead and
+ * A crew mid-run on a shop's catalogue, its plan seventeen pieces long: the lead and
  * Catalogue API at work, Product pages' finished work waiting for review, Filters asking, Images'
  * checks failing, the Reviewer with nothing to review yet.
  */
@@ -258,7 +258,7 @@ const CATALOGUE_CREW: ReadonlyArray<CrewSeat> = [
     displayName: "Reviewer",
     tint: "slate",
     kind: "reader",
-    job: "Reviews each finished piece of work against the brief.",
+    job: "Reviews each finished piece against the brief.",
     activity: "idle",
     app: null,
   },
@@ -523,7 +523,7 @@ const STATES: ReadonlyArray<HeadState> = [
   {
     id: "crew-plan",
     title:
-      "The lead's chat, its crew mid-run on the catalogue: 3 need you, 3 of 17 pieces of work done, and the run's spend",
+      "The lead's chat, its crew mid-run on the catalogue: 3 need you, 3 of 17 pieces done, and the run's spend",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: CATALOGUE,
