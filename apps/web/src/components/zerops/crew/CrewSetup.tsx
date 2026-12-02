@@ -90,9 +90,10 @@ import { Row } from "../../ui/row";
 import { MateFace } from "../primitives";
 import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "./CrewGoal.logic";
 import { CrewChoice, CrewPress, CrewTextButton } from "./CrewParts";
+import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { crewPlanOf } from "~/zerops/crew/useCrewMeter";
 import { CrewStartFields, useCrewStartOptions } from "./CrewRunDialog";
 import {
-  crewPlanOf,
   crewRunDraft,
   crewSpendBlocker,
   crewStartBlocker,
@@ -273,12 +274,17 @@ export function CrewSetup(props: CrewSetupProps) {
     logins.map((login) => login.id),
     props.providers,
   );
+  const meter = crewMetered(
+    logins.map((login) => login.id),
+    props.providers,
+  );
   const runOptions = useCrewStartOptions(
     { ...crewRunDraft(null, hasLead), leadMayStart: source !== undefined },
     spendBlocker,
+    meter,
   );
   const firstRun = runOnApply
-    ? crewStartCommand(runOptions.draft, hasLead, spendBlocker !== null)
+    ? crewStartCommand(runOptions.draft, hasLead, runOptions.noBudget)
     : null;
 
   const saveGoal = async () => {
@@ -568,6 +574,7 @@ export function CrewSetup(props: CrewSetupProps) {
           <CrewStartFields
             hasLead={hasLead}
             mateName={mate.name}
+            meter={meter}
             options={runOptions}
             plan={crewPlanOf(logins, props.providers)}
             spendBlocker={spendBlocker}

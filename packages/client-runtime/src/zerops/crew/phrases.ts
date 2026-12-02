@@ -15,6 +15,7 @@
  * Pure: no clock, no I/O; every fact arrives from the crew snapshot.
  */
 import { AGENT_OWNERSHIP_RECOVERY_LABEL } from "../agentSignIn.ts";
+import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import type {
   CrewAttention,
   CrewCommandResult,
@@ -102,11 +103,14 @@ export const CREW_WRAPPING_UP = "Wrapping up";
  * A run as it goes, by what it is at: "Working on its own · $6.40 of $20 · 1 h 12 m of 8 h"
  * while a crewmate works, "Waiting on you · …" while nobody does and something waits on the
  * person, "On its own · …" between turns. The time is the time the crew worked (`elapsedMs`).
+ * Money only where the crew's logins cost money (`crewMetered`); a plan's usage where one limits it.
  */
 export function crewOnItsOwnWords(
-  run: Pick<CrewRun, "spentUsd" | "options">,
+  run: Pick<CrewRun, "spentUsd" | "usagePercent" | "options">,
   at: "working" | "waiting-on-you" | "between",
   elapsedMs: number,
+  meter: CrewMeter,
+  plan: string = NEUTRAL_PLAN,
 ): string {
   return [
     at === "working"
@@ -114,22 +118,67 @@ export function crewOnItsOwnWords(
       : at === "waiting-on-you"
         ? "Waiting on you"
         : "On its own",
-    crewRunLimitsWords(run, elapsedMs),
+    crewRunLimitsWords(run, elapsedMs, meter, plan),
   ].join(" · ");
 }
 
-/** What a run spent and how long its crew worked, against its limits: "$6.40 of $20 · 1 h 12 m of 8 h". */
+/**
+ * Where a run stands against its limits: what it spent where money means something, how much of
+ * the plan it used where a plan limits it, and how long its crew worked — "$6.40 of $20 · 1 h 12 m
+ * of 8 h", "35 % of your Claude plan · 3 m of 8 h".
+ */
 export function crewRunLimitsWords(
-  run: Pick<CrewRun, "spentUsd" | "options">,
+  run: Pick<CrewRun, "spentUsd" | "usagePercent" | "options">,
   elapsedMs: number,
+  meter: CrewMeter,
+  plan: string = NEUTRAL_PLAN,
 ): string {
   const { budgetUsd, timeLimitHours } = run.options;
   const spent = dollars(run.spentUsd, true);
   const time = formatCrewDuration(elapsedMs);
   return [
-    budgetUsd === "unlimited" ? `${spent} spent` : `${spent} of ${dollars(budgetUsd)}`,
+    crewShowsMoney(meter)
+      ? budgetUsd === "unlimited"
+        ? `${spent} spent`
+        : `${spent} of ${dollars(budgetUsd)}`
+      : null,
+    crewShowsPlan(meter) && run.usagePercent !== null
+      ? `${Math.round(run.usagePercent)} % of ${plan}`
+      : null,
     timeLimitHours === "unlimited" ? time : `${time} of ${timeLimitHours} h`,
-  ].join(" · ");
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+}
+
+/**
+ * The limits a run goes on under, as Start and Keep going say them: money where it means
+ * something, the plan's stop where a plan limits the crew, and the hours — or `null` for none.
+ */
+function crewLimitClauses(
+  options: Pick<CrewRunOptions, "budgetUsd" | "timeLimitHours" | "stopAtUsagePercent">,
+  meter: CrewMeter,
+  plan: string,
+): string | null {
+  const { budgetUsd, timeLimitHours, stopAtUsagePercent } = options;
+  const money = crewShowsMoney(meter);
+  const stops = crewShowsPlan(meter) && stopAtUsagePercent !== null;
+  if ((!money || budgetUsd === "unlimited") && !stops && timeLimitHours === "unlimited") {
+    return null;
+  }
+  return [
+    money
+      ? budgetUsd === "unlimited"
+        ? "no spending limit"
+        : `up to ${dollars(budgetUsd)}`
+      : null,
+    stops ? `until ${plan} is at ${stopAtUsagePercent} %` : null,
+    timeLimitHours === "unlimited"
+      ? "with no time limit"
+      : `for up to ${hoursWord(timeLimitHours)}`,
+  ]
+    .filter((clause) => clause !== null)
+    .join(", ");
 }
 
 const STOPPED = "Stopped working on its own";
@@ -295,18 +344,14 @@ export const crewResumeUsageHint = (percent: number, plan: string = NEUTRAL_PLAN
 
 /** Keeping going after any other stop: within the limits it had. */
 export function crewKeepGoingLine(
-  options: Pick<CrewRunOptions, "budgetUsd" | "timeLimitHours">,
+  options: Pick<CrewRunOptions, "budgetUsd" | "timeLimitHours" | "stopAtUsagePercent">,
+  meter: CrewMeter,
+  plan: string = NEUTRAL_PLAN,
 ): string {
-  const { budgetUsd, timeLimitHours } = options;
-  if (budgetUsd === "unlimited" && timeLimitHours === "unlimited") {
-    return "It carries on, with no limits.";
-  }
-  const money = budgetUsd === "unlimited" ? "no spending limit" : `up to ${dollars(budgetUsd)}`;
-  const time =
-    timeLimitHours === "unlimited"
-      ? "with no time limit"
-      : `for up to ${hoursWord(timeLimitHours)}`;
-  return `It carries on within its limits: ${money}, ${time}.`;
+  const limits = crewLimitClauses(options, meter, plan);
+  return limits === null
+    ? "It carries on, with no limits."
+    : `It carries on within its limits: ${limits}.`;
 }
 
 /* ------------------------------------------------------------ the head */
@@ -723,19 +768,19 @@ export const crewAfterWord = (title: string): string => `after ${title}`;
  * under — the run's, or the last run's — or, with no run yet, that Start asks.
  */
 export function crewPlanStartLine(
-  options: Pick<CrewRunOptions, "budgetUsd" | "timeLimitHours"> | null,
+  options: Pick<CrewRunOptions, "budgetUsd" | "timeLimitHours" | "stopAtUsagePercent"> | null,
+  meter: CrewMeter,
+  plan: string = NEUTRAL_PLAN,
 ): string {
-  if (options === null) return "Start asks how much it may spend and for how long.";
-  const { budgetUsd, timeLimitHours } = options;
-  if (budgetUsd === "unlimited" && timeLimitHours === "unlimited") {
-    return "Start lets the crew work on its own, with no limits.";
+  if (options === null) {
+    return crewShowsMoney(meter)
+      ? "Start asks how much it may spend and for how long."
+      : "Start asks for how long it may work.";
   }
-  const money = budgetUsd === "unlimited" ? "no spending limit" : `up to ${dollars(budgetUsd)}`;
-  const time =
-    timeLimitHours === "unlimited"
-      ? "with no time limit"
-      : `for up to ${hoursWord(timeLimitHours)}`;
-  return `Start lets the crew work on its own: ${money}, ${time}.`;
+  const limits = crewLimitClauses(options, meter, plan);
+  return limits === null
+    ? "Start lets the crew work on its own, with no limits."
+    : `Start lets the crew work on its own: ${limits}.`;
 }
 
 /* ------------------------------------------------------------ in the Mate's code */
@@ -1660,17 +1705,9 @@ export function crewPendingOperationWord(
 
 /* ------------------------------------------------------------ the crew on the conversation's line */
 
-/** How many crewmates need the person: "3 need you", "1 needs you". */
-export const crewStripNeedsWord = (count: number): string =>
-  `${String(count)} ${count === 1 ? "needs" : "need"} you`;
-
 /** How far the crew's plan is: "3 of 17 done". */
 export const crewStripPlanWord = (done: number, total: number): string =>
   `${String(done)} of ${String(total)} done`;
-
-/** The same where the line is short of room: "3/17". */
-export const crewStripPlanShortWord = (done: number, total: number): string =>
-  `${String(done)}/${String(total)}`;
 
 /** The same, for assistive technology: "The crew's plan: 3 of 17 pieces done". */
 export const crewStripPlanLabel = (done: number, total: number): string =>
@@ -1690,6 +1727,9 @@ export const crewStripMoreWord = (count: number): string => `and ${String(count)
 /** What of the plan is done: "3 pieces in Fen's code". */
 export const crewStripInCodeWord = (mateName: string, count: number): string =>
   `${String(count)} ${count === 1 ? "piece" : "pieces"} in ${crewPossessive(mateName)} code`;
+
+/** A crewmate's conversation, from its row in what waits on you: its question waits there. */
+export const CREW_STRIP_OPEN_CONVERSATION = "Open conversation";
 
 /** Where every press on the crew stands: the Crew tab. */
 export const CREW_STRIP_OPEN_TAB = "Open the Crew tab";

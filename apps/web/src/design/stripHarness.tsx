@@ -53,6 +53,8 @@ import { threadAgentActivity } from "~/zerops/agentActivity";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { MateLinkMarker } from "~/components/zerops/MateLinkMarker";
 import { MateStatusMarker } from "~/components/zerops/MateStatusMarker";
+import { HeaderReviewSeat } from "~/components/zerops/SidebarProjectReview";
+import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { ZeropsProjectLink } from "~/components/zerops/ZeropsProjectLink";
 import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import type { MateStatusAsk } from "~/zerops/mateStatus.logic";
@@ -512,8 +514,12 @@ interface HeadState {
   readonly link?: "held" | "slow";
   /** The crew's plan, what it needs and its run; none by default. */
   readonly board?: CrewBoard;
-  /** The Crew tab stands open beside the conversation. */
-  readonly tabOpen?: true;
+  /** What the crew's run costs (`crewMetered`): its logins on a Claude plan by default. */
+  readonly meter?: CrewMeter;
+  /** The Mate's review door after its name, held at this width (`HeaderReviewSeat`). */
+  readonly review?: number;
+  /** The Mate waits on an answer: its status after the line. */
+  readonly asks?: true;
 }
 
 const LONG_SUBJECT =
@@ -523,21 +529,40 @@ const STATES: ReadonlyArray<HeadState> = [
   {
     id: "crew-plan",
     title:
-      "The lead's chat, its crew mid-run on the catalogue: 3 need you, 3 of 17 pieces done, and the run's spend",
+      "The lead's chat, its crew mid-run on the catalogue on a Claude plan: its faces, then 3 of 17 done with the dot of what waits on you",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: CATALOGUE,
     on: "lead",
   },
   {
+    id: "crew-plan-metered",
+    title: "The same crew on an API key: its plan's popover says what it spent",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: CATALOGUE,
+    meter: "metered",
+    on: "lead",
+  },
+  {
+    id: "crew-plan-asks",
+    title:
+      "With the Mate's review door after its name and its own question after the line: nothing clips",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: CATALOGUE,
+    on: "lead",
+    review: 76,
+    asks: true,
+  },
+  {
     id: "crew-plan-tab",
-    title: "The same beside the Crew tab: its head says the run, so the line leaves it out",
+    title: "Beside the Crew tab: the faces fold, the plan's item stays whole",
     width: 811,
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: CATALOGUE,
     on: "lead",
-    tabOpen: true,
   },
   {
     id: "crew",
@@ -872,9 +897,10 @@ function Frame({
             handles: view.crewmates.map((row) => row.crewmate.handle),
             workingCount: view.workingCount,
             mateName: FEN.name,
+            meter: state.meter ?? "plan",
+            plan: "your Claude plan",
             nowMs: Date.parse(at(30)),
           }),
-          tabOpen: state.tabOpen === true,
           onOpenTab: () => {},
           onReview: () => {},
         };
@@ -925,6 +951,9 @@ function Frame({
               crew={crew}
               renderCrewmateMenu={menu}
               standing={standing}
+              trailing={
+                state.review === undefined ? undefined : <HeaderReviewSeat width={state.review} />
+              }
               mate={lineMate({
                 mate: FEN,
                 face: {
@@ -955,6 +984,14 @@ function Frame({
               <MateLinkMarker
                 onTryNow={state.link === "slow" ? () => {} : undefined}
                 words={`Reconnecting to ${FEN.name}…`}
+              />
+            )}
+            {state.asks === undefined ? null : (
+              <MateStatusMarker
+                mateName={FEN.name}
+                onOpen={() => {}}
+                status={{ kind: "answer", severity: "attention" }}
+                timestampFormat="locale"
               />
             )}
             {state.needsKey === undefined ? null : (

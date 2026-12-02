@@ -4,6 +4,11 @@
  * detour through the Crew tab. These are its decisions; `CrewAsk.tsx` draws them.
  */
 import {
+  crewShowsMoney,
+  crewShowsPlan,
+  type CrewMeter,
+} from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import {
   CREW_COPY_READYING,
   crewBrokenCopyWord,
   crewRefusalSentence,
@@ -102,11 +107,22 @@ export function crewCardStart(input: {
   return { kind: "ready", definition, apply: { ...apply, from } };
 }
 
-/** The defaults Start goes with, in one quiet line. */
-export function crewCardDefaults(hasLead: boolean): string {
-  return hasLead
-    ? "No spend limit · up to 8 hours · waits for your review"
-    : "Waits for your review · you give it work in the Crew tab";
+/**
+ * The defaults Start goes with, in one quiet line: money only where the crew's logins cost money,
+ * the plan's stop where a plan limits it (`crewMetered`), then the hours and the review.
+ */
+export function crewCardDefaults(hasLead: boolean, meter: CrewMeter, plan: string): string {
+  if (!hasLead) return "Waits for your review · you give it work in the Crew tab";
+  const first = crewRunDraft(null, true);
+  return [
+    crewShowsMoney(meter) ? "No spend limit" : null,
+    crewShowsPlan(meter) && first.usageStop ? `stops at ${first.usagePercent} % of ${plan}` : null,
+    `up to ${first.timeText} hours`,
+    "waits for your review",
+  ]
+    .filter((part) => part !== null)
+    .join(" · ")
+    .replace(/^./u, (first) => first.toUpperCase());
 }
 
 /** A crewmate's row once the crew stands: its copy coming, what it does, or what it asks. */

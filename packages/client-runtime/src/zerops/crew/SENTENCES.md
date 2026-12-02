@@ -1,4 +1,4 @@
-next: CA9
+next: CA10
 
 - CA8 — A confirmed delivery names the exact accepted commits on the branch that holds them and asks for that branch's Draft. An answer with only local edits cannot start a delivery
 - CA1 — A crewmate's login is run only by the person who signed it in: another viewer finds it closed, with whose it is
@@ -8,3 +8,4 @@ next: CA9
 - CA5 — The composer speaks to the lead's login; with no lead it stays open while any crewmate may be picked and closes once none may
 - CA6 — A crew nobody set up yet is closed on the login it would run on, the project's default, and open where that login is the viewer's
 - CA7 — Apply of a crew home is closed on any login the home names, a crewmate naming none counted on the project's default login
+- CA9 — A crew's run costs money only where a crewmate's login is metered: all on a plan is plan, all metered is metered, both is mixed, and any login whose account is not known — or providers not read — is unknown; breaks: a crew on a Claude subscription is asked for a dollar budget, or a crew on an API key shows no money

@@ -5,7 +5,13 @@ import { expect, it } from "vite-plus/test";
 
 import { readCrewThread } from "~/zerops/crew/useCrew";
 
-import { crewStripFace, crewStripModels, crewStripStanding } from "./crew/CrewStrip.logic";
+import {
+  crewStripFace,
+  crewStripItem,
+  crewStripModels,
+  crewStripStanding,
+  type CrewStripStanding,
+} from "./crew/CrewStrip.logic";
 import { CREW_ROW_NO_THREAD } from "./crew/CrewRows.logic";
 
 const NOW = Date.parse("2026-09-27T10:00:00.000Z");
@@ -43,6 +49,8 @@ function read(snapshot: CrewSnapshot) {
       handles: view.crewmates.map((each) => each.crewmate.handle),
       workingCount: 0,
       mateName: "Fen",
+      meter: "plan",
+      plan: "your Claude plan",
       nowMs: NOW,
     }),
   };
@@ -75,13 +83,11 @@ it("MN346: The crew's plan on the line counts every piece but a dropped or only 
   expect({
     done: plan?.done,
     total: plan?.total,
-    waiting: plan?.waiting.map((piece) => piece.id),
     building: plan?.building.map((piece) => piece.id),
     next: plan?.next.map((piece) => piece.id),
   }).toEqual({
     done: 2,
     total: 7,
-    waiting: ["task-12", "task-13", "task-14", "task-17"],
     building: [],
     next: ["task-15"],
   });
@@ -103,5 +109,34 @@ it("MN347: What needs the viewer on the line is one row per crewmate that needs 
   ).toEqual([
     { handle: "frontend", piece: "HUD shows the ammo count", review: "task-13" },
     { handle: "erik", piece: "Write the business plan", review: null },
+  ]);
+});
+
+const standingOf = (
+  needs: number,
+  plan: { readonly done: number; readonly total: number } | null,
+): CrewStripStanding => ({
+  needs: Array.from({ length: needs }, (_, index) => ({
+    handle: `crewmate-${index}`,
+    piece: null,
+    line: { text: "It asks you something.", tone: "ink" },
+    review: null,
+  })),
+  plan: plan === null ? null : { ...plan, building: [], next: [], moreNext: 0 },
+  run: null,
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewStrip.logic.ts | const waits = standing.needs.length > 0; → const waits = standing.needs.length > 1;
+it("MN349: The crew's one item on the line says how far its plan is and carries the amber dot while even one crewmate waits on the viewer, and with no plan it stands only while something waits; breaks: a crew whose one crewmate asks the person shows a plain count and the question goes unseen", () => {
+  expect([
+    crewStripItem(standingOf(1, { done: 0, total: 39 })),
+    crewStripItem(standingOf(0, { done: 3, total: 17 })),
+    crewStripItem(standingOf(1, null)),
+    crewStripItem(standingOf(0, null)),
+  ]).toEqual([
+    { plan: { done: 0, total: 39 }, waits: true },
+    { plan: { done: 3, total: 17 }, waits: false },
+    { plan: null, waits: true },
+    null,
   ]);
 });

@@ -13,7 +13,6 @@
  * every member's: in the composer's place, why and the one way out, in the
  * composer's own height.
  */
-import { useServerConfigs } from "~/state/entities";
 import { useNowMs } from "~/zerops/useNowMs";
 import type {
   CrewAccess,
@@ -59,7 +58,7 @@ import type { CrewmateMenuItemId } from "./CrewmateMenu.logic";
 import { CrewPress } from "./CrewParts";
 import { CrewRows } from "./CrewRows";
 import { CREW_ORIGIN } from "./CrewRows.logic";
-import { crewPlanOf } from "./CrewRunDialog.logic";
+import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
 import { CrewTellComposer, CrewTellLocked } from "./CrewTellComposer";
 import { CrewWaiting } from "./CrewWaiting";
 
@@ -192,11 +191,7 @@ export interface CrewSectionProps {
 export function CrewSection(props: CrewSectionProps) {
   const { snapshot, view, access } = props;
   const run = snapshot.run;
-  const providers = useServerConfigs().get(props.environmentId)?.providers;
-  const plan = crewPlanOf(
-    snapshot.crewmates.map((crewmate) => crewmate.login),
-    providers,
-  );
+  const { meter, plan } = useCrewMeter(props.environmentId, snapshot);
   // The run's clock moves on the minute only while a crew turn runs.
   const nowMs = useNowMs(run?.state === "running" && run.countingFrom != null);
   const mode = crewModeLine({
@@ -206,6 +201,7 @@ export function CrewSection(props: CrewSectionProps) {
     waitsOnYou: snapshot.attention.length > 0,
     nowMs,
     plan,
+    meter,
   });
   const engineError =
     snapshot.lastError === null ? null : crewNamingTheMate(snapshot.lastError, props.mateName);

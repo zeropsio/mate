@@ -24,8 +24,13 @@ import {
   crewUsageOfWord,
   crewUsageStopWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  crewShowsMoney,
+  crewShowsPlan,
+  type CrewMeter,
+} from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { CrewCommand, CrewRun, CrewSnapshot, EnvironmentId } from "@t3tools/contracts";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { Failure } from "~/components/ui/failure";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -46,6 +51,7 @@ import { Text } from "~/components/ui/text";
 import { Toggle } from "~/components/ui/toggle";
 import { useServerConfigs } from "~/state/entities";
 import { type UseCrewCommand, useCrewCommand } from "~/zerops/crew/useCrewCommand";
+import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
 
 import { crewPressFailedWords } from "../../ask/crewCard.logic";
 import { CrewPress } from "./CrewParts";
@@ -56,7 +62,6 @@ import {
   crewResumeLimit,
   crewDraftShown,
   crewRunDraft,
-  crewPlanOf,
   crewSpendBlocker,
   crewStartBlocker,
   crewStartCommand,
@@ -111,10 +116,7 @@ export function CrewRunDialog({
     (snapshot?.crewmates ?? []).map((crewmate) => crewmate.login.id),
     providers,
   );
-  const plan = crewPlanOf(
-    (snapshot?.crewmates ?? []).map((crewmate) => crewmate.login),
-    providers,
-  );
+  const { meter, plan } = useCrewMeter(environmentId, snapshot);
   const run = snapshot?.run ?? null;
   const resuming = ask?.mode === "resume" && run?.state === "paused" ? run : null;
   // Why the last press did not take, kept until the next press: a refusal in the crew's words, or
@@ -136,36 +138,71 @@ export function CrewRunDialog({
     })();
   };
   return (
+    <CrewRunDialogView
+      body={
+        snapshot === null || ask === null
+          ? null
+          : resuming === null
+            ? {
+                kind: "start",
+                props: {
+                  canAct: current && !commands.pending,
+                  current,
+                  error: dropped ?? commands.error,
+                  hasLead,
+                  initial: crewRunDraft(run, hasLead),
+                  mateName,
+                  meter,
+                  plan,
+                  spendBlocker,
+                  onCancel: onClose,
+                  onStart: submit,
+                },
+              }
+            : {
+                kind: "resume",
+                props: {
+                  canAct: current && !commands.pending,
+                  error: dropped ?? commands.error,
+                  onCancel: onClose,
+                  onResume: submit,
+                  run: resuming,
+                  meter,
+                  plan,
+                  spendBlocker,
+                },
+              }
+      }
+      onClose={onClose}
+    />
+  );
+}
+
+/** The run dialog's body: starting a run, or keeping one going after a stop. */
+export type CrewRunDialogBody =
+  | { readonly kind: "start"; readonly props: ComponentProps<typeof CrewStartBody> }
+  | { readonly kind: "resume"; readonly props: ComponentProps<typeof CrewResumeBody> };
+
+/** The run dialog as it stands: open while it has a body. */
+export function CrewRunDialogView({
+  body,
+  onClose,
+}: {
+  readonly body: CrewRunDialogBody | null;
+  readonly onClose: () => void;
+}) {
+  return (
     <Dialog
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      open={ask !== null && snapshot !== null}
+      open={body !== null}
     >
       <DialogPopup className="max-w-120">
-        {snapshot === null || ask === null ? null : resuming === null ? (
-          <CrewStartBody
-            canAct={current && !commands.pending}
-            current={current}
-            error={dropped ?? commands.error}
-            hasLead={hasLead}
-            initial={crewRunDraft(run, hasLead)}
-            mateName={mateName}
-            plan={plan}
-            spendBlocker={spendBlocker}
-            onCancel={onClose}
-            onStart={submit}
-          />
+        {body === null ? null : body.kind === "start" ? (
+          <CrewStartBody {...body.props} />
         ) : (
-          <CrewResumeBody
-            canAct={current && !commands.pending}
-            error={dropped ?? commands.error}
-            onCancel={onClose}
-            onResume={submit}
-            run={resuming}
-            plan={plan}
-            spendBlocker={spendBlocker}
-          />
+          <CrewResumeBody {...body.props} />
         )}
       </DialogPopup>
     </Dialog>
@@ -255,11 +292,24 @@ function SpendBlocker({ words }: { readonly words: string | null }) {
   );
 }
 
-export function useCrewStartOptions(initial: CrewRunDraft, spendBlocker: string | null) {
+/**
+ * The start's choices. A crew keeps no dollar budget where a crewmate's agent can't report what it
+ * spends, or where no login costs money (`crewShowsMoney`): it starts on *No limit* then. A crew
+ * with no plan to watch (`crewShowsPlan`) has no usage stop.
+ */
+export function useCrewStartOptions(
+  initial: CrewRunDraft,
+  spendBlocker: string | null,
+  meter: CrewMeter,
+) {
   const [chosen, setDraft] = useState(initial);
   const [budgetPicked, setBudgetPicked] = useState(false);
+  const noBudget = spendBlocker !== null || !crewShowsMoney(meter);
+  const shown = crewDraftShown(chosen, noBudget, budgetPicked);
   return {
-    draft: crewDraftShown(chosen, spendBlocker !== null, budgetPicked),
+    noBudget,
+    // A crew all on metered logins has no plan whose usage could stop it.
+    draft: crewShowsPlan(meter) ? shown : { ...shown, usageStop: false },
     change: (fields: Partial<CrewRunDraft>) => setDraft((draft) => ({ ...draft, ...fields })),
     chooseBudget: (budget: CrewLimitKind, budgetText: string) => {
       setBudgetPicked(true);
@@ -274,6 +324,8 @@ export function CrewStartFields(props: {
   readonly spendBlocker: string | null;
   /** The plan the usage stop watches (`crewPlanOf`). */
   readonly plan: string;
+  /** Whether money means anything for this crew (`crewMetered`): a plan crew has no spend row. */
+  readonly meter: CrewMeter;
   readonly hasLead: boolean;
   readonly mateName: string;
 }) {
@@ -281,14 +333,18 @@ export function CrewStartFields(props: {
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-2">
-        <LimitField
-          kind={draft.budget}
-          label={CREW_RUN_WORDS.spent}
-          onChange={chooseBudget}
-          prefix="$"
-          text={draft.budgetText}
-        />
-        <SpendBlocker words={props.spendBlocker} />
+        {crewShowsMoney(props.meter) ? (
+          <>
+            <LimitField
+              kind={draft.budget}
+              label={CREW_RUN_WORDS.spent}
+              onChange={chooseBudget}
+              prefix="$"
+              text={draft.budgetText}
+            />
+            <SpendBlocker words={props.spendBlocker} />
+          </>
+        ) : null}
         <LimitField
           kind={draft.time}
           label={CREW_RUN_WORDS.after}
@@ -296,14 +352,16 @@ export function CrewStartFields(props: {
           suffix={CREW_RUN_WORDS.hours}
           text={draft.timeText}
         />
-        <Choice>
-          <Checkbox
-            checked={draft.usageStop}
-            className="mt-0.5"
-            onCheckedChange={(checked) => change({ usageStop: checked })}
-          />
-          <span className="text-body">{crewUsageStopWord(draft.usagePercent, props.plan)}</span>
-        </Choice>
+        {crewShowsPlan(props.meter) ? (
+          <Choice>
+            <Checkbox
+              checked={draft.usageStop}
+              className="mt-0.5"
+              onCheckedChange={(checked) => change({ usageStop: checked })}
+            />
+            <span className="text-body">{crewUsageStopWord(draft.usagePercent, props.plan)}</span>
+          </Choice>
+        ) : null}
       </div>
       <Hairline />
       <span className="font-medium text-body">{CREW_RUN_WORDS.whenDone}</span>
@@ -353,6 +411,7 @@ export function CrewStartBody(props: {
   readonly initial: CrewRunDraft;
   readonly spendBlocker: string | null;
   readonly plan: string;
+  readonly meter: CrewMeter;
   readonly hasLead: boolean;
   readonly mateName: string;
   readonly canAct: boolean;
@@ -362,10 +421,9 @@ export function CrewStartBody(props: {
   readonly onStart: (command: CrewCommand) => void;
   readonly onCancel: () => void;
 }) {
-  const options = useCrewStartOptions(props.initial, props.spendBlocker);
-  const blocked = props.spendBlocker !== null;
-  const command = crewStartCommand(options.draft, props.hasLead, blocked);
-  const blocker = crewStartBlocker(options.draft, blocked, props.current);
+  const options = useCrewStartOptions(props.initial, props.spendBlocker, props.meter);
+  const command = crewStartCommand(options.draft, props.hasLead, options.noBudget);
+  const blocker = crewStartBlocker(options.draft, options.noBudget, props.current);
   return (
     <>
       <DialogHeader>
@@ -376,6 +434,7 @@ export function CrewStartBody(props: {
         <CrewStartFields
           hasLead={props.hasLead}
           mateName={props.mateName}
+          meter={props.meter}
           options={options}
           plan={props.plan}
           spendBlocker={props.spendBlocker}
@@ -411,6 +470,8 @@ export function CrewResumeBody(props: {
   readonly run: CrewRun;
   /** The plan the usage stop watches (`crewPlanOf`). */
   readonly plan: string;
+  /** Whether money means anything for this crew (`crewMetered`). */
+  readonly meter: CrewMeter;
   /** A crewmate's agent doesn't report its spend: a dollar budget can't go on. */
   readonly spendBlocker: string | null;
   readonly canAct: boolean;
@@ -433,7 +494,7 @@ export function CrewResumeBody(props: {
               Math.round(run.usagePercent ?? run.options.stopAtUsagePercent ?? 0),
               props.plan,
             )
-          : crewKeepGoingLine(run.options);
+          : crewKeepGoingLine(run.options, props.meter, props.plan);
   return (
     <>
       <DialogHeader>
@@ -442,7 +503,11 @@ export function CrewResumeBody(props: {
       </DialogHeader>
       <DialogPanel>
         <div className="flex flex-col gap-2" data-crew-run-dialog="resume">
-          <SpendBlocker words={budgetUsd === "unlimited" ? null : props.spendBlocker} />
+          <SpendBlocker
+            words={
+              budgetUsd === "unlimited" || !crewShowsMoney(props.meter) ? null : props.spendBlocker
+            }
+          />
           {limit === "budget" ? (
             <LimitField
               kind={draft.more}

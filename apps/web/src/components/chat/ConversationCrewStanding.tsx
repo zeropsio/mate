@@ -1,29 +1,28 @@
 /**
- * The crew's standing on the conversation's line, after its faces (the owner, 2026-12-02: the
- * crew strip "has extremely little information value"): how many crewmates need you, how far the
- * crew's plan is, and — while the crew works on its own and the Crew tab is not open beside the
- * conversation, whose head says it — what its run spent against its limits.
+ * The crew's one item on the conversation's line, after its faces (the owner, 2026-12-02: "this
+ * is a huge mess, it needs to be simplified"): how far the crew's plan is, in words, with the
+ * amber dot while anything of the crew waits on you. A face says who; the item says how far.
  *
- * - *N need you* opens a row per crewmate that needs you: its face and mark, its name (which
- *   opens its chat), the piece it is on, what it needs, and *Review* where that is
- *   finished work. Every other press on the crew stands in the Crew tab, the popover's last line.
- * - *N of M done* opens the crew's plan: what waits on you, what is being built, what is next,
- *   what is in the Mate's code, and the Crew tab.
+ * Its popover is the crew's plan: where the run stands against its limits under its title — money
+ * only where the crew's logins cost money (`crewMetered`) — then what waits on you, a row per
+ * crewmate with *Review* for finished work or its conversation otherwise; what is being built;
+ * what is next; what is in the Mate's code, and the Crew tab.
  *
- * Read off the crew's feed (`crewStripStanding`); a count or a share changing redraws in place.
+ * Read off the crew's feed (`crewStripStanding`, `crewStripItem`); a count changing redraws in
+ * place and never moves the faces.
  */
 import {
+  CREW_MINI_NEEDS_WORD,
+  CREW_ROW_VERBS,
+  CREW_STRIP_OPEN_CONVERSATION,
   CREW_STRIP_OPEN_TAB,
   CREW_STRIP_PLAN,
-  CREW_ROW_VERBS,
-  crewStripInCodeWord,
-  crewStripMoreWord,
-  crewStripNeedsWord,
-  crewStripPlanLabel,
-  crewStripPlanShortWord,
-  crewStripPlanWord,
   crewOpenConversationWord,
   crewRowVerbLine,
+  crewStripInCodeWord,
+  crewStripMoreWord,
+  crewStripPlanLabel,
+  crewStripPlanWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ThreadId } from "@t3tools/contracts";
 import { ArrowRightIcon } from "lucide-react";
@@ -32,16 +31,16 @@ import type { ReactNode } from "react";
 import { Button, InlineButton } from "~/components/ui/button";
 import { DiffStat } from "~/components/ui/diff-stat";
 import { Dot } from "~/components/ui/dot";
-import { Meter } from "~/components/ui/meter";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import type {
-  CrewStripPiece,
-  CrewStripPlan,
-  CrewStripStanding,
+import {
+  crewStripItem,
+  type CrewStripNeed,
+  type CrewStripPiece,
+  type CrewStripStanding,
 } from "~/components/zerops/crew/CrewStrip.logic";
 import type { CrewRowLine } from "~/components/zerops/crew/CrewRows.logic";
 import { cn } from "~/lib/utils";
@@ -123,71 +122,66 @@ function Group({ label, children }: { readonly label: string; readonly children:
   );
 }
 
-/** *N need you*'s and the plan's presses: their words, or — `compact` — their figures alone. */
-function NeedsWords({ count, compact }: { readonly count: number; readonly compact: boolean }) {
-  return compact ? String(count) : crewStripNeedsWord(count);
-}
-
-function PlanWords({
-  plan,
-  compact,
-  needs,
+/** One crewmate that waits on you: who, on what, what for, and the press that settles it. */
+function NeedRow({
+  need,
+  crewmate,
+  mateName,
+  onOpen,
+  onReview,
 }: {
-  readonly plan: CrewStripPlan;
-  readonly compact: boolean;
-  /** How many need you: compact, the plan's press says it with the amber dot. */
-  readonly needs: number;
+  readonly need: CrewStripNeed;
+  readonly crewmate: LineCrewmate | undefined;
+  readonly mateName: string;
+  readonly onOpen: (threadId: ThreadId) => void;
+  readonly onReview: (taskId: string, from: HTMLElement) => void;
 }) {
+  const name = crewmate?.name ?? need.handle;
+  const threadId = crewmate?.threadId ?? null;
+  const review = need.review;
+  const press =
+    review !== null ? (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              onClick={(event) => onReview(review, event.currentTarget)}
+              size="xs"
+              variant="secondary"
+            />
+          }
+        >
+          {CREW_ROW_VERBS.review}
+        </TooltipTrigger>
+        <TooltipPopup>{crewRowVerbLine("review", mateName)}</TooltipPopup>
+      </Tooltip>
+    ) : threadId === null ? undefined : (
+      <Button
+        aria-label={crewOpenConversationWord(name)}
+        onClick={() => onOpen(threadId)}
+        size="xs"
+        variant="secondary"
+      >
+        {CREW_STRIP_OPEN_CONVERSATION}
+      </Button>
+    );
   return (
-    <>
-      {compact && needs > 0 ? <Dot size="sm" tone="warning" /> : null}
-      {compact ? null : (
-        <span className="w-12">
-          <Meter tone="success" value={plan.done / plan.total} />
+    <Row
+      control={press}
+      lead={<Face crewmate={crewmate} size={16} />}
+      line={<Line line={need.line} />}
+      size="xs"
+      title={
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="shrink-0">{name}</span>
+          {need.piece === null ? null : (
+            <Text truncate variant="note">
+              {need.piece}
+            </Text>
+          )}
         </span>
-      )}
-      <span className="tabular-nums">
-        {compact
-          ? crewStripPlanShortWord(plan.done, plan.total)
-          : crewStripPlanWord(plan.done, plan.total)}
-      </span>
-    </>
-  );
-}
-
-/**
- * One form of the standing, unseen and inert, so the line knows its width whichever form stands
- * (`crewStandingForm`): the same separator, gaps and presses, opening nothing.
- */
-function MeasuredForm({
-  standing,
-  compact,
-}: {
-  readonly standing: CrewStripStanding;
-  readonly compact: boolean;
-}) {
-  const { needs, plan } = standing;
-  return (
-    <span
-      aria-hidden="true"
-      className="invisible absolute start-0 top-0 flex items-center gap-3.5"
-      data-conversation-standing-measure={compact ? "compact" : "full"}
-      inert
-    >
-      <Separator className="h-4 shrink-0" orientation="vertical" />
-      <span className="flex items-center gap-2">
-        {needs.length === 0 || (compact && plan !== null) ? null : (
-          <Button shape="round" size="xs" tabIndex={-1} variant="warning">
-            <NeedsWords compact={compact} count={needs.length} />
-          </Button>
-        )}
-        {plan === null ? null : (
-          <Button size="xs" tabIndex={-1} variant="ghost-muted">
-            <PlanWords compact={compact} needs={needs.length} plan={plan} />
-          </Button>
-        )}
-      </span>
-    </span>
+      }
+    />
   );
 }
 
@@ -195,8 +189,6 @@ export function ConversationCrewStanding({
   standing,
   crew,
   mateName,
-  tabOpen,
-  compact,
   onOpen,
   onOpenTab,
   onReview,
@@ -204,203 +196,92 @@ export function ConversationCrewStanding({
   readonly standing: CrewStripStanding;
   readonly crew: ReadonlyArray<LineCrewmate>;
   readonly mateName: string;
-  /** The Crew tab stands open beside the conversation: its head says the run. */
-  readonly tabOpen: boolean;
-  /** The line is short of room: the presses say their figures alone (`crewStandingForm`). */
-  readonly compact: boolean;
   readonly onOpen: (threadId: ThreadId) => void;
   readonly onOpenTab: () => void;
   readonly onReview: (taskId: string, from: HTMLElement) => void;
 }) {
+  const item = crewStripItem(standing);
+  if (item === null) return null;
   const { needs, plan, run } = standing;
-  if (needs.length === 0 && plan === null) {
-    return run === null || tabOpen ? null : <RunWords run={run} />;
-  }
   const crewmateOf = (handle: string) => crew.find((crewmate) => crewmate.handle === handle);
-  const openTab = (
-    <InlineButton onClick={onOpenTab}>
-      {CREW_STRIP_OPEN_TAB}
-      <ArrowRightIcon />
-    </InlineButton>
-  );
+  const words =
+    item.plan === null ? CREW_MINI_NEEDS_WORD : crewStripPlanWord(item.plan.done, item.plan.total);
+  const label =
+    item.plan === null
+      ? CREW_MINI_NEEDS_WORD
+      : item.waits
+        ? `${crewStripPlanLabel(item.plan.done, item.plan.total)}, ${CREW_MINI_NEEDS_WORD.toLowerCase()}`
+        : crewStripPlanLabel(item.plan.done, item.plan.total);
   return (
-    <>
-      <MeasuredForm compact={false} standing={standing} />
-      <MeasuredForm compact standing={standing} />
-      <span className="flex shrink-0 items-center gap-3.5" data-conversation-standing>
-        <Separator aria-hidden="true" className="h-4 shrink-0" orientation="vertical" />
-        <span className="flex items-center gap-2">
-          {/* Short of room, the plan's press carries what needs you: its popover lists it first. */}
-          {needs.length === 0 || (compact && plan !== null) ? null : (
-            <Popover>
-              <PopoverTrigger
-                aria-label={crewStripNeedsWord(needs.length)}
-                data-conversation-needs=""
-                render={<Button shape="round" size="xs" variant="warning" />}
-              >
-                <NeedsWords compact={compact} count={needs.length} />
-              </PopoverTrigger>
-              <PopoverPopup align="start">
-                <div className="flex w-104 max-w-full flex-col gap-2 py-1">
-                  <div className="flex flex-col gap-1">
-                    {needs.map((need) => {
-                      const crewmate = crewmateOf(need.handle);
-                      const threadId = crewmate?.threadId ?? null;
-                      const name = crewmate?.name ?? need.handle;
-                      return (
-                        <Row
-                          control={
-                            need.review === null ? undefined : (
-                              <Tooltip>
-                                <TooltipTrigger
-                                  render={
-                                    <Button
-                                      onClick={(event) =>
-                                        need.review === null
-                                          ? undefined
-                                          : onReview(need.review, event.currentTarget)
-                                      }
-                                      size="xs"
-                                      variant="secondary"
-                                    />
-                                  }
-                                >
-                                  {CREW_ROW_VERBS.review}
-                                </TooltipTrigger>
-                                <TooltipPopup>{crewRowVerbLine("review", mateName)}</TooltipPopup>
-                              </Tooltip>
-                            )
-                          }
-                          key={need.handle}
-                          lead={<Face crewmate={crewmate} size={20} />}
-                          line={<Line line={need.line} />}
-                          size="md"
-                          title={
-                            <span className="flex min-w-0 items-baseline gap-1.5">
-                              {threadId === null ? (
-                                <span className="shrink-0">{name}</span>
-                              ) : (
-                                <InlineButton
-                                  aria-label={crewOpenConversationWord(name)}
-                                  onClick={() => onOpen(threadId)}
-                                  tone="plain"
-                                >
-                                  {name}
-                                </InlineButton>
-                              )}
-                              {need.piece === null ? null : (
-                                <Text truncate variant="remark">
-                                  {need.piece}
-                                </Text>
-                              )}
-                            </span>
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                  <span className="px-2">{openTab}</span>
-                </div>
-              </PopoverPopup>
-            </Popover>
-          )}
-          {plan === null ? null : (
-            <Popover>
-              <PopoverTrigger
-                aria-label={
-                  compact && needs.length > 0
-                    ? `${crewStripPlanLabel(plan.done, plan.total)}, ${crewStripNeedsWord(needs.length)}`
-                    : crewStripPlanLabel(plan.done, plan.total)
-                }
-                data-conversation-plan=""
-                render={<Button size="xs" variant="ghost-muted" />}
-              >
-                <PlanWords compact={compact} needs={needs.length} plan={plan} />
-              </PopoverTrigger>
-              <PopoverPopup align="start">
-                <PlanPopup mateName={mateName} crew={crew} openTab={openTab} plan={plan} />
-              </PopoverPopup>
-            </Popover>
-          )}
-        </span>
-      </span>
-      {run === null || tabOpen ? null : <RunWords run={run} />}
-    </>
-  );
-}
-
-/** The crew's plan at a glance, and the way into the Crew tab. */
-function PlanPopup({
-  plan,
-  crew,
-  mateName,
-  openTab,
-}: {
-  readonly plan: CrewStripPlan;
-  readonly crew: ReadonlyArray<LineCrewmate>;
-  readonly mateName: string;
-  readonly openTab: ReactNode;
-}) {
-  return (
-    <div className="flex w-96 max-w-full flex-col gap-3 py-1">
-      <div className="flex flex-col gap-2 px-2">
-        <div className="flex items-baseline justify-between gap-3">
-          <Text variant="heading">{CREW_STRIP_PLAN.title}</Text>
-          <Text variant="meta">{crewStripPlanWord(plan.done, plan.total)}</Text>
-        </div>
-        <Meter
-          label={crewStripPlanLabel(plan.done, plan.total)}
-          size="md"
-          tone="success"
-          value={plan.done / plan.total}
-        />
-      </div>
-      {plan.waiting.length === 0 ? null : (
-        <Group label={CREW_STRIP_PLAN.waiting}>
-          {plan.waiting.map((piece) => (
-            <PieceRow crew={crew} key={piece.id} piece={piece} />
-          ))}
-        </Group>
-      )}
-      {plan.building.length === 0 ? null : (
-        <Group label={CREW_STRIP_PLAN.building}>
-          {plan.building.map((piece) => (
-            <PieceRow crew={crew} key={piece.id} piece={piece} />
-          ))}
-        </Group>
-      )}
-      {plan.next.length === 0 ? null : (
-        <Group label={CREW_STRIP_PLAN.next}>
-          {plan.next.map((piece) => (
-            <PieceRow atRest crew={crew} key={piece.id} piece={piece} />
-          ))}
-          {plan.moreNext === 0 ? null : (
-            <Text className="px-2" variant="note">
-              {crewStripMoreWord(plan.moreNext)}
-            </Text>
-          )}
-        </Group>
-      )}
-      <div className="flex items-center justify-between gap-3 px-2">
-        <Text variant="note">{crewStripInCodeWord(mateName, plan.done)}</Text>
-        {openTab}
-      </div>
-    </div>
-  );
-}
-
-/** What the run spent against its limits, in whatever room the faces leave: it truncates first. */
-function RunWords({ run }: { readonly run: NonNullable<CrewStripStanding["run"]> }) {
-  return (
-    <span className="flex min-w-0 flex-1 basis-0 items-center" data-conversation-run>
-      <Tooltip>
-        <TooltipTrigger render={<span className="flex min-w-0" />}>
-          <Text truncate variant="meta">
-            {run.limits}
-          </Text>
-        </TooltipTrigger>
-        <TooltipPopup side="bottom">{run.words}</TooltipPopup>
-      </Tooltip>
+    <span className="flex shrink-0 items-center gap-3.5" data-conversation-standing>
+      <Separator aria-hidden="true" className="h-4 shrink-0" orientation="vertical" />
+      <Popover>
+        <PopoverTrigger
+          aria-label={label}
+          data-conversation-plan=""
+          render={<Button size="xs" variant="ghost-muted" />}
+        >
+          {item.waits ? <Dot size="sm" tone="warning" /> : null}
+          <span className="tabular-nums">{words}</span>
+        </PopoverTrigger>
+        <PopoverPopup align="start">
+          <div className="flex w-104 max-w-full flex-col gap-3 py-1">
+            <div className="flex flex-col gap-0.5 px-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <Text variant="heading">{CREW_STRIP_PLAN.title}</Text>
+                {plan === null ? null : (
+                  <Text variant="meta">{crewStripPlanWord(plan.done, plan.total)}</Text>
+                )}
+              </div>
+              {run === null ? null : <Text variant="note">{run}</Text>}
+            </div>
+            {needs.length === 0 ? null : (
+              <Group label={CREW_STRIP_PLAN.waiting}>
+                {needs.map((need) => (
+                  <NeedRow
+                    crewmate={crewmateOf(need.handle)}
+                    key={need.handle}
+                    mateName={mateName}
+                    need={need}
+                    onOpen={onOpen}
+                    onReview={onReview}
+                  />
+                ))}
+              </Group>
+            )}
+            {plan === null || plan.building.length === 0 ? null : (
+              <Group label={CREW_STRIP_PLAN.building}>
+                {plan.building.map((piece) => (
+                  <PieceRow crew={crew} key={piece.id} piece={piece} />
+                ))}
+              </Group>
+            )}
+            {plan === null || plan.next.length === 0 ? null : (
+              <Group label={CREW_STRIP_PLAN.next}>
+                {plan.next.map((piece) => (
+                  <PieceRow atRest crew={crew} key={piece.id} piece={piece} />
+                ))}
+                {plan.moreNext === 0 ? null : (
+                  <Text className="px-2" variant="note">
+                    {crewStripMoreWord(plan.moreNext)}
+                  </Text>
+                )}
+              </Group>
+            )}
+            <div className="flex items-center justify-between gap-3 px-2">
+              {plan === null ? (
+                <span />
+              ) : (
+                <Text variant="note">{crewStripInCodeWord(mateName, plan.done)}</Text>
+              )}
+              <InlineButton onClick={onOpenTab}>
+                {CREW_STRIP_OPEN_TAB}
+                <ArrowRightIcon />
+              </InlineButton>
+            </div>
+          </div>
+        </PopoverPopup>
+      </Popover>
     </span>
   );
 }

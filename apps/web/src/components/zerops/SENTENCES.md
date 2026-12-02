@@ -1,4 +1,4 @@
-next: MN349
+next: MN350
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -304,3 +304,4 @@ next: MN349
 - MN346 — The crew's plan on the line counts every piece but a dropped or only proposed one, done the ones in the Mate's code; a piece the viewer is asked about waits on them and is not also being built, and queued pieces come next; breaks: the line counts a dropped piece, or work waiting on the person reads as being built
 - MN347 — What needs the viewer on the line is one row per crewmate that needs them, in the crew's order, naming the piece it is on, with Review only where what it needs first is finished work; breaks: a crewmate with two needs counts twice, Review is offered for a question, or the row cannot say what the crewmate is on
 - MN348 — A task a person took says its crew's latest word in its row's line, where its Mate's name stood, and in its panel: how far its pieces got while at work, paused or stopped, that it finished, and while it waits Needs you to its taker and whom it waits on to anyone else; a task whose Mate told none keeps its line; the word opens that Mate's Crew tab only for a reader the Mate opens for; breaks: a colleague reads Needs you for a crew that waits on the taker, or the Board leads a reader into a Mate that does not open for them
+- MN349 — The crew's one item on the line says how far its plan is and carries the amber dot while even one crewmate waits on the viewer, and with no plan it stands only while something waits; breaks: a crew whose one crewmate asks the person shows a plain count and the question goes unseen

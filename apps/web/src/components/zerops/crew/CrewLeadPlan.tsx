@@ -45,6 +45,7 @@ import {
   type CrewPlanCard,
 } from "./CrewLeadPlan.logic";
 import { cn } from "~/lib/utils";
+import { useCrewMeter, type CrewMeterRead } from "~/zerops/crew/useCrewMeter";
 
 import { CrewPress, CrewTextButton, CrewTip } from "./CrewParts";
 import { CREW_ORIGIN } from "./CrewRows.logic";
@@ -123,11 +124,14 @@ export function CrewLeadPlanBlock({
   plan,
   words,
   limits,
+  cost,
   presses,
   busy,
   error,
 }: {
   readonly plan: CrewPlanCard;
+  /** Whether the run costs money or a plan's usage, and that plan (`useCrewMeter`). */
+  readonly cost: CrewMeterRead;
   /** The lead's own words about it; `null` in its chat, which has them already. */
   readonly words: string | null;
   /** The limits Start lets the crew work within: the run's, or the last run's; `null` before a first. */
@@ -175,7 +179,7 @@ export function CrewLeadPlanBlock({
       {/* What Start lets the crew do is said before it, and only where it is offered. */}
       {presses.start === null ? null : (
         <p className="mt-2.5 text-line leading-4.5 text-muted-foreground">
-          {crewPlanStartLine(limits)}
+          {crewPlanStartLine(limits, cost.meter, cost.plan)}
           {presses.change === null ? null : (
             <>
               {" "}
@@ -247,6 +251,7 @@ export function CrewLeadPlan({ environmentId }: { readonly environmentId: Enviro
   const commands = useCrewCommand(environmentId);
   const mate = useZeropsMate(environmentId);
   const [runDialog, setRunDialog] = useState<CrewRunDialogAsk | null>(null);
+  const cost = useCrewMeter(environmentId, snapshot);
   if (snapshot === null || view === null) return null;
   const plan = crewPlanCard(snapshot, view as CrewView);
   if (plan === null) return null;
@@ -261,6 +266,7 @@ export function CrewLeadPlan({ environmentId }: { readonly environmentId: Enviro
     <div data-crew-lead-plan>
       <CrewLeadPlanBlock
         busy={!current || commands.pending || access.reading}
+        cost={cost}
         error={commands.errorAt(CREW_ORIGIN.plan)}
         limits={snapshot.run?.options ?? null}
         plan={plan}

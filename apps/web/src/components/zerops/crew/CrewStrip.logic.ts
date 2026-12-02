@@ -1,20 +1,24 @@
 /**
  * The crew on the conversation's line (the owner, 2026-12-02: "it has extremely little
- * information value"): each crewmate's face and mark, what needs the person, how far the crew's
- * plan is and what its run spent against its limits.
+ * information value", then "this is a huge mess, it needs to be simplified"): each crewmate's
+ * face and mark, then one item — how far the crew's plan is, marked while anything waits on the
+ * person — whose popover holds what waits on them, what is being built, what is next, and where
+ * the run stands against its limits.
  *
  * A crewmate's face and mark are its Crew tab row's (`crewRowModel`): one place decides them, so a
  * crewmate looks the same on the line, in the tab and in the menu. The mark keeps `MateDot`'s
  * meanings: amber while it needs the person, red while something of it is broken.
  *
  * The crew's plan is its pieces by where they stand: a piece the person is asked
- * about waits on them and stands nowhere else; one being made, checked or reviewed is being built;
+ * about waits on them (its crewmate's need says it) and is not being built; one being made,
+ * checked or reviewed is being built;
  * queued ones are next, in the order they start. A piece the lead proposed and nobody started, or
  * one dropped, is not on the plan.
  *
  * Pure: the threads' facts and the clock are handed in.
  */
 import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
+import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
   crewAfterWord,
   crewNeedSentence,
@@ -23,7 +27,7 @@ import {
 import type { CrewRun, CrewSnapshot, CrewTask } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
 
-import { crewModeLine, crewRunStanding } from "./CrewHead.logic";
+import { crewRunStanding } from "./CrewHead.logic";
 import {
   crewNeedsByHandle,
   crewRowModel,
@@ -94,7 +98,6 @@ export interface CrewStripPlan {
   readonly done: number;
   /** Every piece on the plan. */
   readonly total: number;
-  readonly waiting: ReadonlyArray<CrewStripPiece>;
   readonly building: ReadonlyArray<CrewStripPiece>;
   /** The first queued pieces, in the order they start. */
   readonly next: ReadonlyArray<CrewStripPiece>;
@@ -107,8 +110,29 @@ export interface CrewStripStanding {
   readonly needs: ReadonlyArray<CrewStripNeed>;
   /** `null` while the plan holds no piece. */
   readonly plan: CrewStripPlan | null;
-  /** While the crew works on its own: what it spent against its limits, and the tab's line for it. */
-  readonly run: { readonly limits: string; readonly words: string } | null;
+  /**
+   * While the crew works on its own, where it stands against its limits: money where its logins
+   * cost money, its plan's usage where a plan limits it, its hours (`crewRunLimitsWords`).
+   */
+  readonly run: string | null;
+}
+
+/** The line's one item after the faces: how far the plan is, and whether anything waits on you. */
+export interface CrewStripItem {
+  /** `null` while the plan holds no piece. */
+  readonly plan: { readonly done: number; readonly total: number } | null;
+  /** Something of the crew waits on the person: the item's amber dot. */
+  readonly waits: boolean;
+}
+
+/** The item, or `null` while the crew has no plan and nothing waits on the person. */
+export function crewStripItem(standing: CrewStripStanding): CrewStripItem | null {
+  const waits = standing.needs.length > 0;
+  if (standing.plan === null && !waits) return null;
+  return {
+    plan: standing.plan === null ? null : { done: standing.plan.done, total: standing.plan.total },
+    waits,
+  };
 }
 
 /** The queued pieces the plan's popover names; the rest are "and N more". */
@@ -142,6 +166,9 @@ export function crewStripStanding(input: {
   readonly handles: ReadonlyArray<string>;
   readonly workingCount: number;
   readonly mateName: string;
+  /** Whether the crew's run costs money or a plan's usage, and that plan (`crewMetered`). */
+  readonly meter: CrewMeter;
+  readonly plan: string;
   readonly nowMs: number;
 }): CrewStripStanding {
   const { snapshot, models } = input;
@@ -175,11 +202,6 @@ export function crewStripStanding(input: {
   const asked = new Set(attention.flatMap((row) => (row.taskId === null ? [] : [row.taskId])));
   const open = tasks.filter((task) => task.state !== "landed");
   const waits = (task: CrewTask) => WAITS.has(task.state) || asked.has(task.id);
-  const needOf = (task: CrewTask): CrewRowLine | null => {
-    const row = attention.find((entry) => entry.taskId === task.id);
-    if (row === undefined) return null;
-    return models.get(task.owner)?.needs.find((need) => need.id === row.id)?.line ?? null;
-  };
   const standingOf = (task: CrewTask): CrewRowLine | null => {
     const model = models.get(task.owner);
     return model?.line2?.text === task.title ? model.line3 : null;
@@ -210,7 +232,6 @@ export function crewStripStanding(input: {
         : {
             done: tasks.length - open.length,
             total: tasks.length,
-            waiting: open.filter(waits).map((task) => piece(task, needOf(task))),
             building: open
               .filter((task) => BUILDING.has(task.state) && !waits(task))
               .map((task) => piece(task, standingOf(task))),
@@ -220,23 +241,16 @@ export function crewStripStanding(input: {
     run:
       run === null
         ? null
-        : {
-            limits: crewRunLimitsWords(
-              run,
-              crewRunStanding(run, {
-                workingCount: input.workingCount,
-                tasks: snapshot.board.tasks,
-                waitsOnYou,
-                nowMs: input.nowMs,
-              }).elapsedMs,
-            ),
-            words: crewModeLine({
-              run,
+        : crewRunLimitsWords(
+            run,
+            crewRunStanding(run, {
               workingCount: input.workingCount,
               tasks: snapshot.board.tasks,
               waitsOnYou,
               nowMs: input.nowMs,
-            }).words,
-          },
+            }).elapsedMs,
+            input.meter,
+            input.plan,
+          ),
   };
 }

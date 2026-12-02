@@ -314,9 +314,9 @@ export interface CrewRoom {
  * at its drawn width. The crewmate on screen never folds — the face before it
  * goes instead — so the line always shows where you are; the Mate is not the
  * crew's and never folds either. Where even the crewmate on screen and
- * *N more* do not fit side by side — a phone — *N more* gives way and the
- * crewmate's name narrows; the others are a face away in the menu's crew
- * line. Unmeasured (`null`), nothing folds.
+ * *N more* do not fit side by side — a phone, a narrow column beside a panel —
+ * *N more* gives way and the crewmate's name gives way whole to its face and
+ * ⌄; the others are a face away in the menu's crew line. Unmeasured (`null`), nothing folds.
  */
 export function foldCrew(
   crew: ReadonlyArray<LineCrewmate>,
@@ -353,33 +353,6 @@ export function foldCrew(
     visible: crew.filter((entry) => shown.has(entry)),
     folded: crew.filter((entry) => !shown.has(entry)),
     more: used(kept, true) <= room.width,
-  };
-}
-
-/** The crew's standing after its faces (`ConversationCrewStanding`), each form's width with its gap. */
-export interface CrewStandingWidths {
-  readonly full: number;
-  readonly compact: number;
-}
-
-/**
- * Which form of the crew's standing the line has room for, and the room it leaves the faces:
- * its words while the crewmate on screen — else the first face — and *N more* still fit beside
- * them, its figures alone otherwise. The faces fold into *N more* before the words give way, and
- * the words give way before the crewmate on screen does. Unmeasured, the words stand.
- */
-export function crewStandingForm(
-  crew: ReadonlyArray<LineCrewmate>,
-  room: CrewRoom | null,
-  standing: CrewStandingWidths | null,
-): { readonly compact: boolean; readonly room: CrewRoom | null } {
-  if (room === null || standing === null) return { compact: false, room };
-  const seat = crew.find((entry) => entry.open) ?? crew[0];
-  const least = (seat === undefined ? 0 : (room.widths.get(seat.handle) ?? 0)) + room.more;
-  const compact = room.width - standing.full < least;
-  return {
-    compact,
-    room: { ...room, width: room.width - (compact ? standing.compact : standing.full) },
   };
 }
 

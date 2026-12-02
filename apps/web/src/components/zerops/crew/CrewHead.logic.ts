@@ -30,6 +30,7 @@ import {
   crewStoppedWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { CrewRun, CrewSummary, CrewTask } from "@t3tools/contracts";
 import { CREW_BRIEF_TEMPLATE } from "@t3tools/shared/crewTemplates";
 
@@ -58,6 +59,8 @@ export interface CrewModeInput {
   readonly nowMs: number;
   /** The plan the usage stop watches (`crewPlanOf`); "your plan" while unnamed. */
   readonly plan?: string;
+  /** Whether the crew's run costs money or a plan's usage (`crewMetered`). */
+  readonly meter: CrewMeter;
 }
 
 const press = (kind: CrewModePressKind): CrewModePress => ({
@@ -89,7 +92,7 @@ const leftToDo = (input: CrewModeInput): boolean =>
  */
 export function crewRunStanding(
   run: Pick<CrewRun, "elapsedMs" | "countingFrom">,
-  input: Omit<CrewModeInput, "run" | "plan">,
+  input: Omit<CrewModeInput, "run" | "plan" | "meter">,
 ): { readonly at: "working" | "waiting-on-you" | "between"; readonly elapsedMs: number } {
   const working = input.workingCount > 0 || run.countingFrom != null;
   if (!working) {
@@ -112,7 +115,10 @@ export function crewModeLine(input: CrewModeInput): CrewModeLine {
   switch (run.state) {
     case "running": {
       const { at, elapsedMs } = crewRunStanding(run, input);
-      return { words: crewOnItsOwnWords(run, at, elapsedMs), press: press("stop") };
+      return {
+        words: crewOnItsOwnWords(run, at, elapsedMs, input.meter, input.plan),
+        press: press("stop"),
+      };
     }
     case "finishing":
       return { words: CREW_WRAPPING_UP, press: null };

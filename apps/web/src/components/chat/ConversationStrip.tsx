@@ -27,7 +27,7 @@ import { useCrew, useMateCrew } from "~/zerops/crew/useCrew";
 import { openCrewView } from "~/zerops/crew/crewTab";
 import { useOpenReview } from "~/zerops/review";
 import { useNowMs } from "~/zerops/useNowMs";
-import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
 import {
   crewStripModels,
   crewStripStanding,
@@ -62,7 +62,6 @@ import { ownerBadge, ownerMark, type BadgeSeat } from "../zerops/SidebarMateRow.
 import {
   alsoWorkingLine,
   crewmateAccessibleName,
-  crewStandingForm,
   foldCrew,
   lineChats,
   lineCrew,
@@ -73,7 +72,6 @@ import {
   mateChats,
   sameLineStage,
   type CrewRoom,
-  type CrewStandingWidths,
   type LineChats,
   type LineCrewmate,
   type LineMate,
@@ -83,6 +81,9 @@ import { LineMotion } from "./ConversationStripMotion";
 import { ConversationCrewStanding } from "./ConversationCrewStanding";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
+
+/** Between the open crewmate's name and its ⌄ (`SeatName`'s `gap-2`). */
+const NAME_GAP_PX = 8;
 
 /** Between two faces of the crew (`gap-0.5`). */
 const CREW_GAP_PX = 2;
@@ -395,9 +396,18 @@ function FacePress({
  * while it folds back into the face (`ConversationStripMotion.tsx`). It
  * starts at the face's edge and clips there, so what folds back goes behind
  * it; its words sit in a window the motion slides open and shut, the ⌄
- * riding at the window's edge.
+ * riding at the window's edge. Where the line has no room for the name, it
+ * gives way whole and the ⌄ stays: a name is never cut short.
  */
-function SeatName({ name, leaving }: { readonly name: string; readonly leaving: boolean }) {
+function SeatName({
+  name,
+  leaving,
+  nameless = false,
+}: {
+  readonly name: string;
+  readonly leaving: boolean;
+  readonly nameless?: boolean;
+}) {
   return (
     <span
       aria-hidden={leaving ? "true" : undefined}
@@ -407,7 +417,12 @@ function SeatName({ name, leaving }: { readonly name: string; readonly leaving: 
       )}
       data-conversation-label={leaving ? "leaving" : "open"}
     >
-      <span className="min-w-0 overflow-hidden" data-conversation-name="">
+      {/* Given way, the name stands out of the flow unseen: the line still reckons with it. */}
+      <span
+        className={cn("min-w-0 overflow-hidden", nameless && "invisible absolute")}
+        data-conversation-name=""
+        data-nameless={nameless ? "" : undefined}
+      >
         <Text className="block" truncate variant="heading" data-conversation-name-text="">
           {name}
         </Text>
@@ -458,7 +473,7 @@ function CrewSeat({
       className={cn(
         "relative flex h-7 items-center rounded-control",
         open ? "ps-1 pe-2" : "px-1",
-        open && squeezed ? "min-w-15.5" : "shrink-0",
+        "shrink-0",
         folded && "invisible absolute start-0 top-0",
       )}
       data-conversation-seat={crewmate.handle}
@@ -471,7 +486,9 @@ function CrewSeat({
       <span aria-hidden="true" className="pointer-events-none relative flex">
         <CrewmateFace crewmate={crewmate} />
       </span>
-      {open || leaving ? <SeatName leaving={!open} name={crewmate.name} /> : null}
+      {open || leaving ? (
+        <SeatName leaving={!open} name={crewmate.name} nameless={open && squeezed} />
+      ) : null}
     </span>
   );
 }
@@ -535,59 +552,52 @@ function MoreCrew({
 function useCrewRoom(): {
   readonly ref: (line: HTMLElement | null) => void;
   readonly room: CrewRoom | null;
-  /** Each form of the crew's standing, with its gap; `null` while it has none. */
-  readonly standing: CrewStandingWidths | null;
 } {
   const [line, setLine] = useState<HTMLElement | null>(null);
   const [room, setRoom] = useState<CrewRoom | null>(null);
-  const [standing, setStanding] = useState<CrewStandingWidths | null>(null);
   useLayoutEffect(() => {
     if (line === null) return;
     const widthOf = (selector: string) =>
       line.querySelector(selector)?.getBoundingClientRect().width ?? 0;
     const measure = () => {
       const widths = new Map<string, number>();
+      // A seat at the width it needs: a name that gave way still counts, with its gap.
       for (const seat of line.querySelectorAll<HTMLElement>("[data-conversation-seat]")) {
-        widths.set(seat.dataset.conversationSeat ?? "", seat.getBoundingClientRect().width);
+        const gaveWay = seat.querySelector("[data-nameless]");
+        widths.set(
+          seat.dataset.conversationSeat ?? "",
+          seat.getBoundingClientRect().width +
+            (gaveWay === null ? 0 : gaveWay.getBoundingClientRect().width + NAME_GAP_PX),
+        );
       }
       const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0;
       const next: CrewRoom = {
-        // The run's words take what is left, so only the gap before them is the line's.
+        // The crew's one item after the faces keeps its whole width: the faces fold first.
         width:
           line.getBoundingClientRect().width -
           widthOf("[data-conversation-mate]") -
           widthOf("[data-conversation-divider]") -
           2 * gap -
-          (line.querySelector("[data-conversation-run]") === null ? 0 : gap),
+          (line.querySelector("[data-conversation-standing]") === null
+            ? 0
+            : widthOf("[data-conversation-standing]") + gap),
         widths,
         gap: CREW_GAP_PX,
         more: widthOf("[data-conversation-more]") + CREW_GAP_PX,
       };
       setRoom((previous) => (sameRoom(previous, next) ? previous : next));
-      const measured =
-        line.querySelector("[data-conversation-standing-measure]") === null
-          ? null
-          : {
-              full: widthOf('[data-conversation-standing-measure="full"]') + gap,
-              compact: widthOf('[data-conversation-standing-measure="compact"]') + gap,
-            };
-      setStanding((previous) =>
-        previous?.full === measured?.full && previous?.compact === measured?.compact
-          ? previous
-          : measured,
-      );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(line);
     for (const child of line.querySelectorAll(
-      "[data-conversation-mate], [data-conversation-seat], [data-conversation-standing-measure]",
+      "[data-conversation-mate], [data-conversation-seat], [data-conversation-standing]",
     )) {
       observer.observe(child);
     }
     return () => observer.disconnect();
   });
-  return { ref: setLine, room, standing };
+  return { ref: setLine, room };
 }
 
 function sameRoom(left: CrewRoom | null, right: CrewRoom): boolean {
@@ -612,12 +622,12 @@ interface ConversationStripViewProps {
   /** The open crewmate's menu: its popup, or `null` while its crew is not read. */
   readonly renderCrewmateMenu: (crewmate: LineCrewmate) => ReactNode;
   /**
-   * After the faces (`ConversationCrewStanding`): what needs you, the crew's plan and its run, with
-   * the Crew tab's place and its presses; `null` while the crew's feed has not answered.
+   * After the faces (`ConversationCrewStanding`): the crew's one item — how far its plan is, and
+   * whether anything waits on you — and its popover's presses; `null` while the crew's feed has
+   * not answered.
    */
   readonly standing?: {
     readonly read: CrewStripStanding;
-    readonly tabOpen: boolean;
     readonly onOpenTab: () => void;
     readonly onReview: (taskId: string, from: HTMLElement) => void;
   } | null;
@@ -648,9 +658,8 @@ export function ConversationStripView({
   onCloseChat,
   onRename,
 }: ConversationStripViewProps) {
-  const { ref, room, standing: standingWidths } = useCrewRoom();
-  const form = crewStandingForm(crew ?? [], room, standingWidths);
-  const { visible, folded, more } = foldCrew(crew ?? [], crew === null ? null : form.room);
+  const { ref, room } = useCrewRoom();
+  const { visible, folded, more } = foldCrew(crew ?? [], crew === null ? null : room);
   const shown = new Set(visible);
   // Which names are folding back into their faces: the one whose chat was
   // just left, for as long as its fold runs.
@@ -727,9 +736,7 @@ export function ConversationStripView({
               onOpen={onOpen}
               onOpenTab={standing.onOpenTab}
               onReview={standing.onReview}
-              compact={form.compact}
               standing={standing.read}
-              tabOpen={standing.tabOpen}
             />
           )}
         </>
@@ -826,13 +833,8 @@ export function ConversationStrip({
   // The run's minutes move on while it works on its own; nothing ticks otherwise.
   const nowMs = useNowMs(snapshot?.run?.state === "running");
   const tabRef = currentThreadId === null ? null : scopeThreadRef(environmentId, currentThreadId);
-  const tabOpen = useRightPanelStore((state) => {
-    const panel = selectThreadRightPanelState(state.byThreadKey, tabRef);
-    return (
-      panel.isOpen &&
-      panel.surfaces.find((surface) => surface.id === panel.activeSurfaceId)?.kind === "crew"
-    );
-  });
+  // What the run costs: money only where the crew's logins are metered, else its plan's usage.
+  const cost = useCrewMeter(environmentId, snapshot);
   const openReview = useOpenReview();
   if (mate === null) return null;
 
@@ -861,6 +863,8 @@ export function ConversationStrip({
           handles: view.crewmates.map((row) => row.crewmate.handle),
           workingCount: view.workingCount,
           mateName: mate.name,
+          meter: cost.meter,
+          plan: cost.plan,
           nowMs,
         });
 
@@ -930,7 +934,6 @@ export function ConversationStrip({
           ? null
           : {
               read: watching ? { ...read, needs: [] } : read,
-              tabOpen,
               onOpenTab: () => openCrewView(tabRef, null),
               onReview: (taskId, from) =>
                 openReview({ kind: "crew-task", environmentId, taskId }, { from }),

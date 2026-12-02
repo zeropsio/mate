@@ -8,6 +8,8 @@
  * Another crew, or one HQ alone names, says only that the Mate has a crew. Its height is settled
  * from its first frame: until the Mate's own crew reads, HQ's last word on it decides.
  */
+import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { crewPlanOf } from "~/zerops/crew/useCrewMeter";
 import { crewJobLine, crewRoleTag } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
   Crewmate,
@@ -318,6 +320,14 @@ export function CrewAskCardView({
     [ask, availability, places, providers],
   );
   const missing = crewAskMissing(rows);
+  // What its run costs: money only where the logins it starts on are metered, else their plan.
+  const logins = rows.flatMap(({ runsOn }) =>
+    runsOn.login === null ? [] : [{ id: runsOn.login.id }],
+  );
+  const meter = crewMetered(
+    logins.map((login) => login.id),
+    providers,
+  );
   // One press per agent this viewer can sign this Mate in to here; the rows follow the sign-in.
   const signIns =
     onSignIn === null
@@ -390,7 +400,13 @@ export function CrewAskCardView({
       kind="crew"
       label="New crew"
       line={live || started !== null ? draft?.words : undefined}
-      note={live ? (choose ? CREW_CARD_WORDS.chooseWhere : crewCardDefaults(hasLead)) : undefined}
+      note={
+        live
+          ? choose
+            ? CREW_CARD_WORDS.chooseWhere
+            : crewCardDefaults(hasLead, meter, crewPlanOf(logins, providers))
+          : undefined
+      }
       state={state.kind}
       title={ask.title}
       where={null}

@@ -50,6 +50,7 @@ import { useAtomCommand } from "../../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../../threadRoutes";
 import { crewCommands } from "../../../zerops/crew/crewCommands";
 import { useCrewView, type CrewTabView } from "../../../zerops/crew/crewTab";
+import { useCrewMeter } from "../../../zerops/crew/useCrewMeter";
 import { hasCrewSetupDraft } from "../../../zerops/crew/crewSetupDraft";
 import { useCrewCommand } from "../../../zerops/crew/useCrewCommand";
 import { useCrewPools } from "../../../zerops/crew/useCrewPools";
@@ -128,6 +129,8 @@ export function CrewSectionHost({
   const openDrafts = useMateOpenDrafts(useKnownMate(environmentId));
   const config = useServerConfigs().get(environmentId);
   const providers = config?.providers;
+  // What the run costs: money only where the crew's logins are metered, else its plan's usage.
+  const cost = useCrewMeter(environmentId, snapshot);
   // A draft kept from before (a reload, a closed tab) opens the setup it belongs to.
   const [asked, setView] = useCrewView(environmentId, () =>
     crew === null && hasCrewSetupDraft(environmentId) ? { kind: "setup" } : null,
@@ -397,6 +400,7 @@ export function CrewSectionHost({
             <CrewLeadPlanBlock
               busy={busy}
               error={errorAt(CREW_ORIGIN.plan)}
+              cost={cost}
               limits={run?.options ?? null}
               plan={plan}
               presses={crewPlanPresses({

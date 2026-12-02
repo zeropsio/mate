@@ -440,6 +440,10 @@
       "types": "./src/zerops/crew/phrases.ts",
       "default": "./src/zerops/crew/phrases.ts"
     },
+    "./zerops/crew/crewMeter": {
+      "types": "./src/zerops/crew/crewMeter.ts",
+      "default": "./src/zerops/crew/crewMeter.ts"
+    },
     "./zerops/crew/crewAccess": {
       "types": "./src/zerops/crew/crewAccess.ts",
       "default": "./src/zerops/crew/crewAccess.ts"

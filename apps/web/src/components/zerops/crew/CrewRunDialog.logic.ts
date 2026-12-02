@@ -14,20 +14,14 @@
  * run, so it never asks the run to go on under a limit it has reached
  * (`resumeRefusal` on the server); the usage stop is raised or turned off.
  */
-import {
-  CREW_RUN_WORDS,
-  crewLandingWords,
-  crewPlanWords,
-} from "@t3tools/client-runtime/zerops/crew/phrases";
+import { CREW_RUN_WORDS, crewLandingWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 
 import {
   type CrewCommand,
   type CrewLandingMode,
-  type CrewLogin,
   type CrewRun,
   type CrewRunDraftKey,
   type CrewRunFrom,
-  driverKindForAgent,
   type ServerProvider,
 } from "@t3tools/contracts";
 
@@ -140,23 +134,6 @@ export function crewSpendBlocker(
     }
   }
   return null;
-}
-
-/**
- * The plan the usage stop watches (`crewPlanWords`), by each crewmate's login: its agent as the
- * catalog lists it, else as the login names it.
- */
-export function crewPlanOf(
-  logins: ReadonlyArray<Pick<CrewLogin, "id" | "agent">>,
-  providers: ReadonlyArray<ServerProvider> | undefined,
-): string {
-  return crewPlanWords(
-    logins.map(
-      (login) =>
-        providers?.find((provider) => provider.instanceId === login.id)?.driver ??
-        (login.agent === undefined ? undefined : driverKindForAgent(login.agent)),
-    ),
-  );
 }
 
 /**
