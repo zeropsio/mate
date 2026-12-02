@@ -1,14 +1,15 @@
 /**
  * What a crew delivery needs from outside the crew's own state to become an engine command: a
  * rotation's seed (the crewmate's state packet, from its memory and its copy), the agent a login
- * runs (its driver, model and options), and a seam's words. The wiring provides it; the
- * `crew.deliver` handler reads it when it translates the crew's command.
+ * runs (its driver, model and options), a pool writer's copy, and a seam's words. The wiring
+ * provides it; the `crew.deliver` and `crew.copy.acquire` handlers read it.
  *
  * @module crew/engine/CrewDeliveryContext
  */
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { ConversationAgent, RecordedCrewSeam } from "@t3tools/contracts";
+import type { CrewEffectValues } from "./command.ts";
 
 export interface CrewAgentAsk {
   /** The crewmate's login (a provider instance id). */
@@ -29,6 +30,14 @@ export interface CrewDeliveryContextShape {
   }) => Effect.Effect<string | null>;
   /** The agent a crewmate's login runs; none when no live agent serves the login. */
   readonly agentOf: (ask: CrewAgentAsk) => Effect.Effect<ConversationAgent | undefined>;
+  /**
+   * A pool writer's own copy: its lease, its mount seen, and its service's crew ports and tree as
+   * Apply reads a dev service's; a refusal in its own words.
+   */
+  readonly acquireCopy: (input: {
+    readonly handle: string;
+    readonly pool: string;
+  }) => Effect.Effect<CrewEffectValues["crew.copy.acquire"]>;
   /** The words a seam's line reads in the crewmate's chat; `null` leaves them to the reader. */
   readonly seamWords: (seam: RecordedCrewSeam) => string | null;
 }

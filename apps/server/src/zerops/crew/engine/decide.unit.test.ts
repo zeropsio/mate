@@ -1686,3 +1686,143 @@ it.effect(
       expect([result._tag, started.run?.state]).toEqual(["Accepted", "running"]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
+
+/** A builder on a pool whose copy nobody has acquired yet: Apply asks for it after it answers. */
+const comingWriter = (handle: string) => {
+  const { host: _host, ...spec } = writer(handle, { pool: "apppool" });
+  return spec;
+};
+const acquired = (host: string) =>
+  ({
+    _tag: "acquired",
+    host,
+    leaseId: `lease-${host}`,
+    read: { crewPorts: [], integration: null },
+  }) as const;
+const copyOf = (w: CrewWorld, handle: string) => {
+  const member = w.state.members[handle];
+  return [member?.host, member?.lane?.state, member?.lane?.detail];
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts |       if (member.host === null) acquireCopy(b, member); →       if (member.host === null) createLane(b, member);
+it("CD+1: Start the crew answers before any builder's copy exists: a pool builder stands on the crew with its copy coming, its lease is asked for after the press and its copy cut on the lease it got, and a lease refused says why on its row until Rebuild copy asks again; breaks: Start waits minutes on every builder's lease and the panel shows a grey button with nothing moving", () => {
+  const w = new CrewWorld();
+  expect(
+    w.press({ _tag: "apply" }, PERSON, home(comingWriter("backend"), comingWriter("frontend")))
+      ._tag,
+  ).toBe("Accept");
+  const asked = () =>
+    w.effects.flatMap(({ payload }) =>
+      payload.kind === "crew.copy.acquire" ? [[payload.handle, payload.pool]] : [],
+    );
+  expect([copyOf(w, "backend"), asked(), w.pending("crew.lane.create")]).toEqual([
+    [null, "creating", null],
+    [
+      ["backend", "apppool"],
+      ["frontend", "apppool"],
+    ],
+    undefined,
+  ]);
+  w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
+  w.settle("crew.copy.acquire", "frontend", {
+    _tag: "failed",
+    detail: "The pool has no free container.",
+  });
+  const cut = w.effects.flatMap(({ payload }) =>
+    payload.kind === "crew.lane.create" ? [[payload.handle, payload.host]] : [],
+  );
+  expect([cut, w.state.members.backend?.leaseId, copyOf(w, "frontend")]).toEqual([
+    [["backend", "apppool-1"]],
+    "lease-apppool-1",
+    [null, "failed", "The pool has no free container."],
+  ]);
+  w.press({ _tag: "rebuildCopy", handle: "frontend" });
+  expect([copyOf(w, "frontend"), asked()]).toEqual([
+    [null, "creating", null],
+    [["frontend", "apppool"]],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   startTree(b, waiting, member.host, member); →
+it("CD+2: A first run in a Draft waits for its pool builders' copies, brings each copy's tree to the Draft before the copy is cut, and begins once every tree is there; breaks: builders whose copies came after Start work on main, not on the Draft the card named", () => {
+  const w = new CrewWorld();
+  w.tell(
+    {
+      _tag: "Press",
+      press: {
+        _tag: "apply",
+        start: {
+          ask: "card",
+          options: OPTIONS,
+          from: { conversationId: "mate-thread" },
+          draft: { number: 3 },
+        },
+      },
+      door: { refusal: null },
+      home: { ...home(lead(), comingWriter("backend"), comingWriter("frontend")), ask: "card" },
+      changes: [DRAFT],
+    },
+    OTHER,
+  );
+  expect([w.state.run, w.pending("crew.tree.start")]).toEqual([null, undefined]);
+  w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
+  const onBackend = w.effects
+    .filter(({ lane }) => lane === "git/backend")
+    .map(({ payload }) => (payload.kind === "crew.tree.start" ? payload.head : payload.kind));
+  expect(onBackend).toEqual([HEAD, "crew.lane.create"]);
+  w.settle("crew.copy.acquire", "frontend", acquired("apppool-2"));
+  w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
+  expect(w.state.run).toBe(null);
+  w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
+  expect([w.state.run?.state, w.turns("lead")]).toEqual(["running", ["message"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (to === null || crewStarting(b.state)) return; →   if (to === null) return;
+it("CD+3: The conversation a crew was started from waits while the crew starts: its queue is held at Start and goes on once every copy is ready or failed, never while one is still coming; breaks: a message sent during the start runs the Mate's turn against a half-made crew", () => {
+  const w = new CrewWorld();
+  w.press(
+    { _tag: "apply", from: { conversationId: "mate-thread" } },
+    PERSON,
+    home(comingWriter("backend"), comingWriter("frontend")),
+  );
+  const holds = () =>
+    w.effects.flatMap(({ payload }) =>
+      payload.kind === "crew.deliver" && payload.command._tag === "Hold"
+        ? [[payload.conversationId, payload.command.held]]
+        : [],
+    );
+  expect(holds()).toEqual([["mate-thread", true]]);
+  w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
+  w.settle("crew.copy.acquire", "frontend", { _tag: "failed", detail: "No free container." });
+  expect([holds().length, w.state.holding]).toEqual([1, "mate-thread"]);
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  expect([holds(), w.state.holding]).toEqual([
+    [
+      ["mate-thread", true],
+      ["mate-thread", false],
+    ],
+    null,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts |     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }), →
+it("CD+4: A run Start recorded in a Draft stands at once on the crew, named by its card, with how many builders' copies are still on their way to the Draft, and is gone once the run begins; breaks: Start hangs until every copy is there, or the card offers Start again while the run gets its copies", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, ask: "card", draft: { number: 3 } },
+      door: { refusal: null },
+      changes: [DRAFT],
+    },
+    OTHER,
+  );
+  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const startingNow = () => crewSnapshotOf(w.state, view).starting;
+  expect(startingNow()).toEqual({ ask: "card", draft: { repo: "app", number: 3 }, waiting: 2 });
+  w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
+  expect(startingNow()?.waiting).toBe(1);
+  w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
+  expect([startingNow(), w.state.run?.state]).toEqual([undefined, "running"]);
+});

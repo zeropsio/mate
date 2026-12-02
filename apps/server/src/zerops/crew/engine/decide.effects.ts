@@ -8,7 +8,13 @@ import { CHECKED_STATES, EDITED_AFTER_CHECK, MOVED_AFTER_CHECK } from "../crewMa
 import { crewRunReportFailed } from "../crewCards.ts";
 import { taskCard } from "./cards.ts";
 import { type CrewEffectPayload, type CrewEffectValues, type CrewInput } from "./command.ts";
-import { openTaskOf, type MemberRecord, type PendingEffect, type TaskRecord } from "./state.ts";
+import {
+  openTaskOf,
+  type MemberRecord,
+  type PendingEffect,
+  type StartingRun,
+  type TaskRecord,
+} from "./state.ts";
 import {
   INDEX_LOCK,
   type Builder,
@@ -26,6 +32,7 @@ import { type Ending, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
 import { draftEffectFailed, isRunReport, treeHandedBack, treeStarted } from "./decide.run.ts";
 import { message } from "./decide.presses.ts";
+import { copyAcquired } from "./decide.home.ts";
 
 const valueOf = <K extends keyof CrewEffectValues>(_kind: K, value: unknown): CrewEffectValues[K] =>
   value as CrewEffectValues[K];
@@ -68,13 +75,11 @@ export const settled = (
       }
       return;
     }
-    case "crew.tree.start": {
-      const begun = treeStarted(b, pending, valueOf("crew.tree.start", value));
-      if (begun?.goal != null && b.state.members[begun.goal.handle] !== undefined) {
-        message(b, begun.goal.handle, begun.goal.text, begun.as, []);
-      }
-      return;
-    }
+    case "crew.tree.start":
+      return tellGoal(b, treeStarted(b, pending, valueOf("crew.tree.start", value)));
+    case "crew.copy.acquire":
+      if (member === undefined) return;
+      return tellGoal(b, copyAcquired(b, member, valueOf("crew.copy.acquire", value)));
     case "crew.tree.handBack":
       return treeHandedBack(b, pending, valueOf("crew.tree.handBack", value));
     case "crew.lane.create": {
@@ -471,6 +476,13 @@ const sweptCopy = (
 };
 
 /** An effect that failed for good: a row on Waiting on you, and the work it held let go. */
+/** A first run that began tells its lead the goal now. */
+const tellGoal = (b: Builder, begun: StartingRun | undefined): void => {
+  if (begun?.goal != null && b.state.members[begun.goal.handle] !== undefined) {
+    message(b, begun.goal.handle, begun.goal.text, begun.as, []);
+  }
+};
+
 const failedForGood = (
   b: Builder,
   effectId: EffectId,
@@ -479,6 +491,10 @@ const failedForGood = (
 ): void => {
   const reason = outcome.kind === "failed" ? outcome.reason : outcome.kind;
   if (pending.kind === "crew.claim.read") return claimReadFailed(b, pending);
+  const member = pending.handle === null ? undefined : b.state.members[pending.handle];
+  if (pending.kind === "crew.copy.acquire" && member !== undefined) {
+    return tellGoal(b, copyAcquired(b, member, { _tag: "failed", detail: reason }));
+  }
   if (draftEffectFailed(b, pending, reason)) return;
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];
   if (pending.kind === "crew.deliver") b.emit({ _tag: "DeliveryClosed", effectId });

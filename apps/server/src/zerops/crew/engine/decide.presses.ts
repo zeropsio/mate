@@ -42,7 +42,14 @@ import {
 } from "./decide.step.ts";
 import { deliver, sendTurn, rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { reviewTask, landPress, landNow } from "./decide.land.ts";
-import { createLane, applyHome, saveHome, removeLane, requireRemovable } from "./decide.home.ts";
+import {
+  acquireCopy,
+  applyHome,
+  createLane,
+  removeLane,
+  requireRemovable,
+  saveHome,
+} from "./decide.home.ts";
 import {
   pauseRun,
   runFrom,
@@ -51,6 +58,7 @@ import {
   resumeRun,
   stopRun,
   finishRun,
+  holdWhileStarting,
 } from "./decide.run.ts";
 import { moveClaim, requestClaim, grantClaim, releaseClaim } from "./decide.claims.ts";
 import { pump } from "./decide.advance.ts";
@@ -77,7 +85,7 @@ export const pressed = (
       const start = press.start;
       if (start === undefined) {
         applyHome(b, home, "nextTurn", hosts);
-        return;
+        return holdWhileStarting(b, press.from);
       }
       if (b.state.applied !== null) throw wrongState("the crew has already been set up");
       const lead = home.members.find((member) => member.kind === "lead");
@@ -112,7 +120,7 @@ export const pressed = (
       if (start.draft === undefined) startFirstRun();
       // A run that waits for its Draft's code tells its lead as it starts.
       if (b.state.starting === null) message(b, goal.handle, goal.text, as, []);
-      return;
+      return holdWhileStarting(b, press.from);
     }
     case "briefSave":
     case "jobSave":
@@ -325,11 +333,12 @@ export const pressed = (
     }
     case "rebuildCopy": {
       const member = b.member(press.handle);
-      if (member.kind !== "writer" || member.host === null) {
+      // A pool writer whose copy could not be acquired asks for it again.
+      if (member.kind !== "writer" || (member.host === null && member.pool === null)) {
         throw wrongState(`@${member.handle} has no copy of the code`);
       }
       requireFreeCopy(b, member.handle);
-      return createLane(b, member);
+      return member.host === null ? acquireCopy(b, member) : createLane(b, member);
     }
     case "operationContinue":
     case "operationDiscard": {

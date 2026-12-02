@@ -21,6 +21,7 @@ import {
   type CrewLogin,
   type CrewOperation,
   type CrewRun,
+  type CrewRunStarting,
   type CrewSnapshot,
   type CrewTask,
   type CrewTaskPage,
@@ -51,6 +52,7 @@ import {
   type AttentionRecord,
   type CrewState,
   type MemberRecord,
+  type StartingRun,
   type TaskRecord,
 } from "./state.ts";
 
@@ -545,6 +547,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       }),
     board: { tasks: tasks.map((task) => toTask(state, task)) },
     run: toRun(state, view.nowMs),
+    ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }),
     attention: [
       ...all.flatMap((task) => taskAttention(state, task, view) ?? []),
       ...leadAttention(state, all),
@@ -558,6 +561,19 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       .flat()
       .filter((task) => shipped(task) === undefined).length,
     lastError: state.lastError,
+  };
+};
+
+/** A run waiting for its copies, as the card that started it reads it. */
+const startingOf = (state: CrewState, starting: StartingRun): CrewRunStarting => {
+  const { run } = starting;
+  const coming = membersInOrder(state).filter(
+    (member) => member.pool !== null && member.host === null && member.lane?.state === "creating",
+  ).length;
+  return {
+    ...(run.ask === undefined ? {} : { ask: run.ask }),
+    draft: { repo: run.draft!.repo, number: run.draft!.number },
+    waiting: starting.hosts.length + coming,
   };
 };
 

@@ -106,7 +106,7 @@ import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
-import { isDraftRow, pieceLandings, pieceTasks, runIdOf } from "./decide.run.ts";
+import { isDraftRow, pieceLandings, pieceTasks } from "./decide.run.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { movedPlanUsage } from "./planUsage.ts";
 import {
@@ -142,6 +142,7 @@ export interface CrewFront {
   ) => Effect.Effect<Option.Option<WorkspaceSetup>>;
   readonly seed: CrewDeliveryContextShape["seed"];
   readonly agentOf: CrewDeliveryContextShape["agentOf"];
+  readonly acquireCopy: CrewDeliveryContextShape["acquireCopy"];
 }
 
 /** The engine's hooks and the crew's front, joined once the front is built. */
@@ -236,6 +237,13 @@ export const crewEngineHooksLayer = Layer.effectContext(
       agentOf: (ask) =>
         Effect.flatMap(front, (found) =>
           Option.isSome(found) ? found.value.agentOf(ask) : Effect.succeed(undefined),
+        ),
+      // A copy asked before the front is up is not had: its row says so, and Rebuild asks again.
+      acquireCopy: (input) =>
+        Effect.flatMap(front, (found) =>
+          Option.isSome(found)
+            ? found.value.acquireCopy(input)
+            : Effect.succeed({ _tag: "failed", detail: "the crew was not up yet" } as const),
         ),
       seamWords: seamWordsOf,
     };
@@ -654,6 +662,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const updateChanged = yield* PubSub.sliding<void>(1);
     const inventoryChanged = yield* PubSub.unbounded<"refresh" | "writers">();
     const copyEffects = new Set<string>([
+      "crew.copy.acquire",
       "crew.tree.start",
       "crew.lane.create",
       "crew.lane.remove",
@@ -811,7 +820,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             }
             members.push({ ...spec, host: old.host, leaseId: old.leaseId! });
           } else {
-            if (spec.pool !== undefined && !applying)
+            // A crewmate whose copy is still coming, or could not be had, keeps its row as it is.
+            if (spec.pool !== undefined && old === undefined && !applying)
               return yield* refuse(
                 "invalid-definition",
                 `Apply the crew to get @${spec.handle}'s copy.`,
@@ -874,33 +884,35 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         return filled;
       });
 
-    /** Only Apply reaches zcp, after the home, logins and the person's admission are checked. */
-    const acquireCopies = (home: CrewDefinition, kept: string[]) =>
+    /**
+     * A pool writer's own copy, after Apply answered: zcp's lease on the writer's branch, then the
+     * fresh kernel table (zcp can hold a reservation whose mount failed) and the copy's service read
+     * as Apply reads a dev service. A refusal is the copy's, in its own words.
+     */
+    const acquireCopy: CrewFront["acquireCopy"] = ({ handle, pool }) =>
       Effect.gen(function* () {
-        const members: CrewMemberSpec[] = [];
-        const acquired: CrewMemberSpec[] = [];
-        for (const member of home.members) {
-          if (member.pool === undefined || member.host !== undefined) {
-            members.push(member);
-            continue;
-          }
-          const lease = yield* cli.leaseAcquire({
-            pool: member.pool,
-            branch: leaseBranch(member.handle),
-          });
-          if (lease.outcome !== "acquired")
-            return yield* refuse(lease.outcome === "refused" ? "copy-refused" : "io", lease.detail);
-          const filled = { ...member, host: lease.alias, leaseId: lease.leaseId };
-          kept.push(`@${member.handle}'s copy lease on ${lease.alias} is kept.`);
-          members.push(filled);
-          acquired.push(filled);
-        }
-        if (acquired.length === 0) return home;
-        // zcp can hold a reservation whose mount failed. Only the fresh kernel table admits it.
-        const listed = yield* mountedServices;
-        yield* checkHosts({ ...home, members: acquired }, listed);
-        return { ...home, members };
-      });
+        const lease = yield* cli.leaseAcquire({ pool, branch: leaseBranch(handle) });
+        if (lease.outcome !== "acquired") return { _tag: "failed", detail: lease.detail } as const;
+        const current = yield* state;
+        const member = current.members[handle];
+        const definition = current.applied?.definition;
+        const spec = definition?.members.find((entry) => entry.handle === handle);
+        if (member === undefined || definition === undefined || spec === undefined)
+          return { _tag: "failed", detail: `@${handle} left the crew` } as const;
+        const placed = { ...spec, host: lease.alias, leaseId: lease.leaseId };
+        yield* checkHosts({ ...definition, members: [placed] }, yield* mountedServices);
+        const read = (yield* hostReads({ ...definition, members: [placed] }))[lease.alias];
+        return {
+          _tag: "acquired",
+          host: lease.alias,
+          leaseId: lease.leaseId,
+          read: read ?? { crewPorts: [], integration: null },
+        } as const;
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.succeed({ _tag: "failed", detail: error.detail ?? error.reason } as const),
+        ),
+      );
 
     const admitAt = (logins: ReadonlyArray<string>, principal: TurnPrincipal) =>
       logins.length === 0
@@ -1256,14 +1268,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const draftRows = (current: CrewState) =>
       current.attention.filter((row) => isDraftRow(row.id)).map((row) => row.text);
 
-    /** A start in a Draft answers its press once its builders' trees have. */
-    const startSettled = (runId: string) =>
-      Effect.gen(function* () {
-        const current = yield* stateWhere((state) => state.starting?.run.id !== runId);
-        if (current.run?.id !== runId)
-          return yield* refuse("wrong-state", draftRows(current).join(" ") || "It did not start.");
-      });
-
     /** A finish that hands its head to its Draft answers its press once the Draft has it. */
     const finishSettled = (runId: string) =>
       Effect.gen(function* () {
@@ -1278,7 +1282,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       });
 
     const homeWrites = yield* Semaphore.make(1);
-    const runCommand = (press: CrewCommand, principal: TurnPrincipal, kept: string[]) =>
+    const runCommand = (press: CrewCommand, principal: TurnPrincipal) =>
       Effect.gen(function* () {
         if (PRESS_READS.has(press._tag)) {
           return yield* refuse("unavailable", "This crew can't do that on the new engine yet.");
@@ -1301,13 +1305,11 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         yield* requireSpendReported(current, press, definition);
         const draft = draftOf(press);
         if (draft !== undefined) {
-          // Judged before a copy is acquired for it; the owner judges it again as it takes the press.
+          // Judged at the door; the owner judges it again as it takes the press.
           const answer = decideDraft("start", { draft, changes: yield* mateChanges.current });
           if (answer.kind === "not-open" || answer.kind === "no-link-state")
             return yield* refuse("wrong-state", startRefusalWords(answer));
         }
-        if (press._tag === "apply" && definition)
-          definition = yield* acquireCopies(definition, kept);
         const seen = press._tag === "taskEdit" ? press.seen : undefined;
         // A stale ahead count says nothing about a copy whose lease has already ended.
         const checkGone = membersInOrder(current).filter(
@@ -1359,8 +1361,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               : withFiles(releaseClaimedAttachments(claimed)).pipe(Effect.ignore),
           ),
         );
-        kept.length = 0;
-        if (draft !== undefined) yield* startSettled(runIdOf(id));
         if (press._tag === "finish") yield* finishSettled(press.runId);
         if (press._tag === "discard") yield* discardSettled(press.taskId);
         // Taken out of crew.yaml too, so the next Apply does not bring it back (V1's).
@@ -1373,14 +1373,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       });
 
     const command: CrewEngineService["command"] = (press, principal) => {
-      const kept: string[] = [];
-      const act = runCommand(press, principal, kept).pipe(
-        Effect.mapError((error) =>
-          kept.length === 0
-            ? error
-            : refuse(error.reason, [error.detail, ...kept].filter(Boolean).join(" ")),
-        ),
-      );
+      const act = runCommand(press, principal);
       // Membership changes share the home and each handle's lease branch. Other presses still run.
       return press._tag === "apply" ||
         press._tag === "removeCrew" ||
@@ -1468,7 +1461,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             },
       );
 
-    yield* Deferred.succeed(link, { workspaceOf, seed, agentOf: agentOfAsk });
+    yield* Deferred.succeed(link, { workspaceOf, seed, agentOf: agentOfAsk, acquireCopy });
 
     /* ------------------------------------------------------- boot */
 

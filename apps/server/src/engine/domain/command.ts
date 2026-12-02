@@ -385,6 +385,8 @@ export type Command =
     }
   | { readonly _tag: "Archive" }
   | { readonly _tag: "Unarchive" }
+  /** The crew's: the crew this conversation set up starts (`true`) or has started (`false`). */
+  | { readonly _tag: "HoldForCrew"; readonly held: boolean }
   /**
    * A pool container the conversation is bound to: one its agent leased, or the next lease of the
    * group of one of its leases that ended, which carries that lease's task (`task`, `null`: none);

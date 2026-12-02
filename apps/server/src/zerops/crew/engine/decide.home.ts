@@ -15,7 +15,7 @@ import { savedSeamWords } from "../crewCards.ts";
 import { assignCrewPorts } from "../crewPorts.ts";
 import { versionsAfterSave } from "../crewVersions.ts";
 import { CREW_ROTATE_AFTER_DEFAULT, type RotationReason } from "../rotationDecision.ts";
-import { type HostRead } from "./command.ts";
+import { type CrewEffectValues, type HostRead } from "./command.ts";
 import {
   DEFAULT_CREW_LOGIN,
   crewmateConversationId,
@@ -25,6 +25,7 @@ import {
   openTaskOf,
   type CrewState,
   type MemberRecord,
+  type StartingRun,
 } from "./state.ts";
 import {
   Rejected,
@@ -37,6 +38,7 @@ import {
 } from "./decide.step.ts";
 import { deliver, rotateSession } from "./decide.turns.ts";
 import { seam } from "./decide.land.ts";
+import { copySettledWhileStarting } from "./decide.run.ts";
 
 /** A crew home's crewmates and the login each would run on. */
 const homeLogins = (definition: CrewDefinition | undefined) =>
@@ -177,6 +179,73 @@ export const createLane = (b: Builder, member: MemberRecord): void => {
     member.handle,
     { handle: member.handle, host: member.host },
   );
+};
+
+/**
+ * A pool writer's own copy, asked for once Apply has answered: its lease is acquired after the
+ * press, and its lane is cut there once it is held (`copyAcquired`).
+ */
+export const acquireCopy = (b: Builder, member: MemberRecord): void => {
+  if (member.pool === null) return;
+  b.emit({
+    _tag: "CrewmateUpdated",
+    handle: member.handle,
+    set: {
+      lane: { branch: `crew/${member.handle}`, state: "creating", detail: null, stats: null },
+    },
+  });
+  b.effect({ kind: "crew.copy.acquire", handle: member.handle, pool: member.pool }, member.handle, {
+    handle: member.handle,
+  });
+};
+
+/**
+ * A pool writer's copy answered: held, the writer works on it — its crew port from the copy's
+ * service, its tree brought to a starting run's Draft — and its lane is cut there; refused, its row
+ * says why and *Rebuild copy* asks again. Returns a run that began on it.
+ */
+export const copyAcquired = (
+  b: Builder,
+  member: MemberRecord,
+  answer: CrewEffectValues["crew.copy.acquire"],
+): StartingRun | undefined => {
+  if (answer._tag === "failed") {
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: member.handle,
+      set: {
+        lane: {
+          branch: `crew/${member.handle}`,
+          state: "failed",
+          detail: answer.detail,
+          stats: null,
+        },
+      },
+    });
+    return copySettledWhileStarting(b, b.state.members[member.handle]!);
+  }
+  const port = assignCrewPorts(answer.read.crewPorts, [{ handle: member.handle, crewPort: null }]);
+  b.emit({
+    _tag: "HostUpdated",
+    host: answer.host,
+    set: {
+      crewPorts: answer.read.crewPorts.map((crewPort) => ({ port: crewPort, routed: null })),
+      integration: answer.read.integration,
+    },
+  });
+  b.emit({
+    _tag: "CrewmateUpdated",
+    handle: member.handle,
+    set: {
+      host: answer.host,
+      leaseId: answer.leaseId,
+      crewPort: port.get(member.handle) ?? null,
+    },
+  });
+  const placed = b.state.members[member.handle]!;
+  const begun = copySettledWhileStarting(b, placed);
+  createLane(b, placed);
+  return begun;
 };
 
 export const requireRemovable = (
@@ -324,7 +393,10 @@ export const applyHome = (
     if (member.host !== null && b.state.hosts[member.host] === undefined) {
       b.emit({ _tag: "HostUpdated", host: member.host, set: {} });
     }
-    if (old === undefined && member.kind === "writer") createLane(b, member);
+    if (old === undefined && member.kind === "writer") {
+      if (member.host === null) acquireCopy(b, member);
+      else createLane(b, member);
+    }
   }
   for (const handle of removed) {
     const old = before[handle];

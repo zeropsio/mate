@@ -385,32 +385,71 @@ export const startRun = (
   };
   const as = b.envelope.principal;
   if (decided.kind === "no-draft") return beginRun(b, run, as);
-  const { title, ...draft } = decided.draft;
+  const { title: _title, ...draft } = decided.draft;
   const starting: StartingRun = {
     run: { ...run, draft },
     hosts: [...builderHosts(b.state).keys()],
     as,
     goal: source.goal ?? null,
   };
-  if (starting.hosts.length === 0) return beginRun(b, starting.run, as);
-  b.emit({ _tag: "RunStartUpdated", starting });
-  const landed = landingsInDraft(b.state, draft);
-  for (const [host, member] of builderHosts(b.state)) {
-    b.effect(
-      {
-        kind: "crew.tree.start",
-        handle: member.handle,
-        host,
-        pool: member.pool !== null,
-        branch: draft.branch,
-        head: draft.head,
-        landed: [...(landed.get(host) ?? [])],
-      },
-      member.handle,
-      { handle: member.handle, host },
-      { run: run.id, title },
-    );
+  if (beganOnceThere(b, starting) !== undefined) return;
+  for (const [host, member] of builderHosts(b.state)) startTree(b, starting, host, member);
+};
+
+/** A builder's tree brought to the Draft the starting run works in. */
+const startTree = (b: Builder, starting: StartingRun, host: string, member: MemberRecord): void => {
+  const draft = starting.run.draft!;
+  b.effect(
+    {
+      kind: "crew.tree.start",
+      handle: member.handle,
+      host,
+      pool: member.pool !== null,
+      branch: draft.branch,
+      head: draft.head,
+      landed: [...(landingsInDraft(b.state, draft).get(host) ?? [])],
+    },
+    member.handle,
+    { handle: member.handle, host },
+    { run: starting.run.id, title: draftTitle(draft, changesRead(b)) },
+  );
+};
+
+/** A pool builder whose copy is still being acquired: a run starting in a Draft waits for it too. */
+const copyComing = (state: CrewState): boolean =>
+  membersInOrder(state).some(
+    (member) => member.pool !== null && member.host === null && member.lane?.state === "creating",
+  );
+
+/**
+ * The starting run begins once every builder's tree holds its Draft's code and no pool copy is
+ * still coming; until then it waits as it stands. Returns it once it began.
+ */
+const beganOnceThere = (b: Builder, starting: StartingRun): StartingRun | undefined => {
+  if (starting.hosts.length > 0 || copyComing(b.state)) {
+    b.emit({ _tag: "RunStartUpdated", starting });
+    return undefined;
   }
+  beginRun(b, starting.run, starting.as);
+  return starting;
+};
+
+/**
+ * A pool builder's copy, acquired or not, while a run waits to start in a Draft: an acquired copy's
+ * tree is brought to the Draft too, and a copy that failed is not waited for. Returns the run once
+ * it began.
+ */
+export const copySettledWhileStarting = (
+  b: Builder,
+  member: MemberRecord,
+): StartingRun | undefined => {
+  const starting = b.state.starting;
+  if (starting === null) return undefined;
+  if (member.host === null) return beganOnceThere(b, starting);
+  const waiting = { ...starting, hosts: [...starting.hosts, member.host] };
+  b.emit({ _tag: "RunStartUpdated", starting: waiting });
+  startTree(b, waiting, member.host, member);
+  return undefined;
 };
 
 /** The run a start's command makes. */
@@ -517,13 +556,10 @@ export const treeStarted = (
       set: { integration: { ...integration, head: asked.head } },
     });
   }
-  const hosts = starting.hosts.filter((host) => host !== asked.host);
-  if (hosts.length > 0) {
-    b.emit({ _tag: "RunStartUpdated", starting: { ...starting, hosts } });
-    return undefined;
-  }
-  beginRun(b, starting.run, starting.as);
-  return starting;
+  return beganOnceThere(b, {
+    ...starting,
+    hosts: starting.hosts.filter((host) => host !== asked.host),
+  });
 };
 
 /** A finishing run's head answered: the run finishes once every head is in its Draft's branch. */
@@ -851,6 +887,52 @@ const reportRun = (
       conversationId: to,
       handle: null,
       command: { _tag: "Send", text, card, principal },
+      principal,
+    },
+    to,
+  );
+};
+
+/**
+ * The crew is starting: a copy is still coming or being set up, or a run waits for its Draft's
+ * trees. A copy that failed is not waited for; its row says why.
+ */
+export const crewStarting = (state: CrewState): boolean =>
+  state.starting !== null ||
+  membersInOrder(state).some(
+    (member) => member.lane?.state === "creating" || member.lane?.state === "setting-up",
+  );
+
+/**
+ * The conversation a press set the crew up from waits while the crew starts: what the person
+ * writes there queues until its copies are ready, so the Mate's next turn sees the crew as it
+ * stands. Never a conversation of the crew's own.
+ */
+export const holdWhileStarting = (b: Builder, from: CrewRunFrom | undefined): void => {
+  if (from === undefined || b.state.holding !== null || !crewStarting(b.state)) return;
+  const to = ConversationId.make(from.conversationId);
+  const ours = membersInOrder(b.state).some((member) => member.conversationId === to);
+  if (to === b.state.ownerId || ours) return;
+  b.emit({ _tag: "HoldUpdated", holding: to });
+  holdDelivery(b, to, true);
+};
+
+/** The crew started (every copy ready or failed, the run's trees placed): its hold lifts. */
+export const releaseOnceStarted = (b: Builder): void => {
+  const to = b.state.holding;
+  if (to === null || crewStarting(b.state)) return;
+  b.emit({ _tag: "HoldUpdated", holding: null });
+  holdDelivery(b, to, false);
+};
+
+const holdDelivery = (b: Builder, to: ConversationId, held: boolean): void => {
+  const principal: Principal = { kind: "engine" };
+  b.effect(
+    {
+      kind: "crew.deliver",
+      conversationId: to,
+      handle: null,
+      command: { _tag: "Hold", held },
       principal,
     },
     to,

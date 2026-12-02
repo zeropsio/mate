@@ -464,6 +464,8 @@ export interface CrewState {
   readonly nextTaskNumber: number;
   readonly run: RunRecord | null;
   readonly starting: StartingRun | null;
+  /** The conversation that set the crew up, whose queue waits while the crew starts. */
+  readonly holding: ConversationId | null;
   readonly lead: LeadRecord;
   readonly claims: Readonly<Record<string, ClaimRecord>>;
   readonly hosts: Readonly<Record<string, HostRecord>>;
@@ -517,6 +519,7 @@ export const initialCrewState = (ownerId: ConversationId = CREW_OWNER_ID): CrewS
   nextTaskNumber: 1,
   run: null,
   starting: null,
+  holding: null,
   lead: EMPTY_LEAD,
   claims: {},
   hosts: {},
@@ -653,6 +656,7 @@ export const leadReviews = (state: CrewState): boolean => {
 
 /** The crew effects git work runs as: each holds its crewmate's copy while it runs. */
 export const COPY_EFFECTS: ReadonlySet<string> = new Set([
+  "crew.copy.acquire",
   "crew.tree.start",
   "crew.lane.create",
   "crew.lane.reset",

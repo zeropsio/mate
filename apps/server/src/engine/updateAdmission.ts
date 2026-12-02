@@ -24,6 +24,8 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
     case "BindLease":
     case "LeaseReused":
     case "UnbindLease":
+    // The crew's start settled: a queue it held goes on.
+    case "HoldForCrew":
     // A taken notice's settlement, an answer heard elsewhere, or the mark on one sent.
     case "RecordSettledConflictNotice":
     case "ForgetMateAnswer":

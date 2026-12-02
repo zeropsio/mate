@@ -537,3 +537,16 @@ it("ED141: A run's send carries the where text its admission read, on each send 
   expect(reread.effects).toMatchObject([{ kind: "provider.send", payload: { text: "go" } }]);
   expect(reread.state.runs[r(1)]?.where).toBeUndefined();
 });
+
+// witness: apps/server/src/engine/domain/decide.runs.ts |   const next = paused(b) || b.state.heldBy !== null ? undefined : b.state.queue[0]; →   const next = paused(b) ? undefined : b.state.queue[0];
+it("ED+1: A message to a Mate whose crew is starting waits in its queue, drawn as waiting, and runs once the crew's start settled; breaks: the Mate's turn plans against a crew whose copies are not there yet", () => {
+  const crew = { kind: "engine" } as const;
+  const hold = (held: boolean) => ({
+    command: { _tag: "HoldForCrew", held } as const,
+    by: crew,
+  });
+  const held = play([hold(true), send("did you set up storybook?")]);
+  expect([held.state.runs[r(1)]?.state, held.state.queue]).toEqual(["queued", [r(1)]]);
+  const released = play([hold(false)], held.state);
+  expect([released.state.runs[r(1)]?.state, released.state.heldBy]).toEqual(["admitted", null]);
+});

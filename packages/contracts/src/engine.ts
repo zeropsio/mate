@@ -1420,6 +1420,12 @@ export const SessionRotated = event("SessionRotated", {
 /** A usage limit whose reset nobody knew stops holding the queue (the person wrote again). */
 export const UsagePauseLifted = event("UsagePauseLifted", { reason: Schema.String });
 /**
+ * The Mate's crew this conversation set up is starting (`crew`): what the person writes waits in
+ * the queue until the crew's copies are ready or failed (`null`), so the next run sees the crew
+ * as it stands.
+ */
+export const QueueHeld = event("QueueHeld", { by: Schema.NullOr(Schema.Literal("crew")) });
+/**
  * Every result of the Mate's finished background work has reached its agent: the agent's own word
  * that it is between turns with nothing waiting for it (Claude's idle), however many it took in
  * one turn. Nothing is due a turn of its own any more.
@@ -1637,6 +1643,7 @@ const knownEvents = [
   SessionClosed,
   SessionRotated,
   UsagePauseLifted,
+  QueueHeld,
   ReportsTaken,
   AgentAssigned,
   ModelSwitched,

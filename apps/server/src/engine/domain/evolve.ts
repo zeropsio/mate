@@ -761,6 +761,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return state;
     case "UsagePauseLifted":
       return { ...state, pausedUntil: null, usageLimit: null };
+    case "QueueHeld":
+      return { ...state, heldBy: event.by };
   }
 };
 

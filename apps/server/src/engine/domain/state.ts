@@ -377,6 +377,8 @@ export interface ConversationState {
    * or the person writes again.
    */
   readonly pausedUntil: number | "unknown" | null;
+  /** The Mate's crew this conversation set up is starting: the queue waits for it. */
+  readonly heldBy: "crew" | null;
   /** The refusal that holds the queue, even after its run leaves the bounded run history. */
   readonly usageLimit: {
     readonly at: number;
@@ -435,6 +437,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   sessionTask: null,
   takenTasks: [],
   pausedUntil: null,
+  heldBy: null,
   usageLimit: null,
   usageProbeMs: null,
   items: {},

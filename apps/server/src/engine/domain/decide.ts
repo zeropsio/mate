@@ -27,7 +27,7 @@ import type { Command, Decision, Envelope } from "./command.ts";
 import type { ConversationState } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
 import { closeSession } from "./decide.sessions.ts";
-import { recordLoose } from "./decide.runs.ts";
+import { admitNext, recordLoose } from "./decide.runs.ts";
 import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decide.settings.ts";
 import { steer } from "./decide.steer.ts";
 import { armWake, wakeFired } from "./decide.wakes.ts";
@@ -150,6 +150,12 @@ const handle = (b: StepBuilder, command: Command): void => {
     case "Unarchive":
       if (b.state.archived) b.emit({ _tag: "ConversationUnarchived", by: b.envelope.principal });
       return;
+    case "HoldForCrew": {
+      const by = command.held ? "crew" : null;
+      if (b.state.heldBy === by) return;
+      b.emit({ _tag: "QueueHeld", by });
+      return admitNext(b);
+    }
     case "ForgetMateAnswer":
       if (
         b.state.awaits.some((awaited) => awaited.id === command.messageId) ||

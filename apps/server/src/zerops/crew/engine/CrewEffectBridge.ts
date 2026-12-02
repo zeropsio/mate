@@ -749,6 +749,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             }
             case "Archive":
               return told({ _tag: "Archive" });
+            case "Hold":
+              return told({ _tag: "HoldForCrew", held: crewCommand.held });
             case "Seam":
               return told({
                 _tag: "MarkSeam",
@@ -765,8 +767,21 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     },
   );
 
+  // A pool writer's copy, on the crew's front: its lease, its mount and its service read there.
+  const copyAcquire: EffectHandler = {
+    kind: "crew.copy.acquire",
+    run: (row) => {
+      const asked = row.payload as Asked<"crew.copy.acquire">;
+      return Effect.map(
+        context.acquireCopy({ handle: asked.handle, pool: asked.pool }),
+        (value): HandlerResult => ({ _tag: "Done", outcome: { kind: "ok", value } }),
+      );
+    },
+  };
+
   const handlers: ReadonlyArray<EffectHandler> = [
     deliver,
+    copyAcquire,
     laneCreate,
     laneReset,
     laneKeep,

@@ -86,6 +86,8 @@ export type CrewDomainEventDraft =
   /** A run in a Draft waits for its builders' trees; `null`: it did not start. */
   | { readonly _tag: "RunStartUpdated"; readonly starting: StartingRun | null }
   | { readonly _tag: "RunStarted"; readonly run: RunRecord }
+  /** The conversation that set the crew up waits while it starts; `null`: it goes on. */
+  | { readonly _tag: "HoldUpdated"; readonly holding: ConversationId | null }
   | { readonly _tag: "RunUpdated"; readonly set: Partial<Omit<RunRecord, "id">> }
   | { readonly _tag: "LeadUpdated"; readonly set: Partial<LeadRecord> }
   | { readonly _tag: "ClaimUpdated"; readonly host: string; readonly claim: ClaimRecord | null }
@@ -159,6 +161,7 @@ const CREW_EVENT_TAGS: ReadonlySet<string> = new Set<CrewEventTag>([
   "TaskUpdated",
   "RunStartUpdated",
   "RunStarted",
+  "HoldUpdated",
   "RunUpdated",
   "LeadUpdated",
   "ClaimUpdated",

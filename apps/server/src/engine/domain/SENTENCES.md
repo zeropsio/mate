@@ -161,3 +161,4 @@ next: ED176
 - ED173 — An opening answer that confirms its task needs no separate task link. An older opening answer can still name the change for the separate link.
 - ED174 — The Mate supplies the taken task UUID as `ZCP_TAKEN_TASK_ID` in the provider session's launch environment before sending its brief.
 - ED175 — A follow-up carries the task taken last before it only when HQ still holds that task on this Mate. A follow-up after the task ends can open a change as ordinary work.
+- ED+1 — A message to a Mate whose crew is starting waits in its queue, drawn as waiting, and runs once the crew's start settled; breaks: the Mate's turn plans against a crew whose copies are not there yet

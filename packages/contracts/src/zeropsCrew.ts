@@ -410,6 +410,17 @@ export const CrewRunDraftKey = Schema.Struct({
 });
 export type CrewRunDraftKey = typeof CrewRunDraftKey.Type;
 
+/**
+ * A run its Start recorded that waits for its builders' copies to hold its Draft's code: the card
+ * its press came from, the Draft, and how many builders' copies are still on their way there.
+ */
+export const CrewRunStarting = Schema.Struct({
+  ask: Schema.optionalKey(TrimmedNonEmptyString),
+  draft: CrewRunDraftKey,
+  waiting: NonNegativeInt,
+});
+export type CrewRunStarting = typeof CrewRunStarting.Type;
+
 /** The crew's latest run in any state; the run dialog takes its defaults from it. */
 export const CrewRun = Schema.Struct({
   id: CrewRunId,
@@ -613,6 +624,8 @@ export const CrewSnapshot = Schema.Struct({
   hosts: Schema.Array(CrewHost),
   board: Schema.Struct({ tasks: Schema.Array(CrewTask) }),
   run: Schema.NullOr(CrewRun),
+  /** A run Start recorded, still getting its copies; absent while none waits. */
+  starting: Schema.optionalKey(CrewRunStarting),
   attention: Schema.Array(CrewAttention),
   operations: Schema.optional(Schema.Array(CrewOperation)),
   /** Where a writer's copy may live (the crewmate editor's *Service*); empty where crew mode is off. */
@@ -710,6 +723,11 @@ export const CrewCommand = Schema.TaggedUnion({
   apply: {
     /** The Mate's own tint, which no crewmate it gives a tint takes (`crewTints`); absent: unknown. */
     mateTint: Schema.optionalKey(CrewTint),
+    /**
+     * The conversation the press came from: what the person writes there waits until the crew's
+     * copies are ready. Absent for a press from anywhere else; an older server ignores it.
+     */
+    from: Schema.optionalKey(CrewRunFrom),
     /** Start the crew's first run with the saved goal and the person's limits. */
     start: Schema.optionalKey(
       Schema.Struct({

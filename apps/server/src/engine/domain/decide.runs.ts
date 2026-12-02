@@ -117,7 +117,7 @@ export const isAutoCompaction = (run: RunRecord): boolean =>
  */
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
-  const next = paused(b) ? undefined : b.state.queue[0];
+  const next = paused(b) || b.state.heldBy !== null ? undefined : b.state.queue[0];
   if (next === undefined) {
     releaseLostWork(b);
     return armIdle(b);

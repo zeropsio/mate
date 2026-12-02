@@ -156,6 +156,8 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       return withTask(state, event.taskId, (task) =>
         attemptRowsOf(task, { ...task, ...event.set }),
       );
+    case "HoldUpdated":
+      return { ...state, holding: event.holding };
     case "RunStartUpdated":
       return { ...state, starting: event.starting };
     case "RunStarted":

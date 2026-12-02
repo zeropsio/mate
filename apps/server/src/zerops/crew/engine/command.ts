@@ -174,6 +174,7 @@ export const CREW_EFFECT_KINDS = {
   "crew.deliver": "deliver",
   "crew.tree.start": "git",
   "crew.tree.handBack": "git",
+  "crew.copy.acquire": "git",
   "crew.lane.create": "git",
   "crew.lane.reset": "git",
   "crew.lane.keep": "git",
@@ -234,6 +235,8 @@ export type DeliverCommand =
       readonly profile: { readonly kind: "crewmate"; readonly id: string; readonly name: string };
     }
   | { readonly _tag: "Archive" }
+  /** The queue of the conversation that set the crew up waits while it starts (`held`), then goes on. */
+  | { readonly _tag: "Hold"; readonly held: boolean }
   /**
    * A `crew.seam` marker on the crewmate's record: a landing, a close, a save. `words` are the
    * line's own when the decider has them (a save's); otherwise the wiring words the seam.
@@ -283,6 +286,16 @@ export type CrewEffectPayload =
       readonly host: string;
       readonly branch: string;
       readonly head: string;
+    }
+  /**
+   * A pool writer's own copy: its lease, acquired after Apply answered, then its mount read and
+   * its service's crew ports and tree. zcp reuses the pool's lease on the same branch, so a re-run
+   * holds the same copy.
+   */
+  | {
+      readonly kind: "crew.copy.acquire";
+      readonly handle: string;
+      readonly pool: string;
     }
   | ({
       readonly kind: "crew.lane.create";
@@ -407,6 +420,14 @@ export interface CrewEffectValues {
   readonly "crew.deliver": { readonly runId?: RunId };
   readonly "crew.tree.start": PlaceDraftAnswer;
   readonly "crew.tree.handBack": HandBackAnswer;
+  readonly "crew.copy.acquire":
+    | {
+        readonly _tag: "acquired";
+        readonly host: string;
+        readonly leaseId: string;
+        readonly read: HostRead;
+      }
+    | { readonly _tag: "failed"; readonly detail: string };
   readonly "crew.lane.create":
     | { readonly _tag: "ready" }
     | { readonly _tag: "failed"; readonly detail: string };

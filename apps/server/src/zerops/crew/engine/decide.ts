@@ -27,6 +27,7 @@ import { observed } from "./decide.observed.ts";
 import { readDeploy, recovering, loginsChanged, recovered } from "./decide.host.ts";
 import { pressed } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
+import { releaseOnceStarted } from "./decide.run.ts";
 import { wakeFired } from "./decide.wakes.ts";
 
 export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number): CrewDecision => {
@@ -34,6 +35,7 @@ export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number
   try {
     handle(b, envelope.input);
     if (b.state.applied !== null) settle(b);
+    releaseOnceStarted(b);
   } catch (error) {
     if (error instanceof Rejected) {
       return { _tag: "Reject", rejection: { reason: error.reason, detail: error.detail } };
