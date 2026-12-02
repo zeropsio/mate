@@ -19,6 +19,8 @@ export interface CrewRunLineState {
   /** `working`: someone is at it · `waiting`: it waits on the reader · `failed`: it broke. */
   readonly tone: "working" | "waiting" | "failed" | "quiet";
   readonly words: string;
+  /** A start that waits past its bound: *Stop* ends it, by its run's id. */
+  readonly stop?: string;
 }
 
 /** The Mate's crew as the line reads it: who is on it, its tasks, its hosts, what waits on you. */
@@ -85,7 +87,12 @@ const tasksWord = (count: number): string => (count === 1 ? "1 task" : `${count}
  */
 export type CrewRunStanding =
   /** Start was pressed and recorded: the run waits for `waiting` builders' copies to hold its Draft. */
-  | { readonly kind: "starting"; readonly waiting: number }
+  | {
+      readonly kind: "starting";
+      readonly waiting: number;
+      /** Why it still waits past its bound, and the run *Stop* ends; absent while it moves. */
+      readonly late?: { readonly words: string; readonly run: string };
+    }
   | { readonly kind: "start"; readonly titles: ReadonlyArray<string> }
   | { readonly kind: "asks"; readonly who: string; readonly question: string }
   | {
@@ -108,7 +115,13 @@ export type CrewRunStanding =
 export function crewRunStanding(input: Omit<CrewRunLineInput, "mateName">): CrewRunStanding | null {
   const { run, crew, key } = input;
   if (crew.starting !== undefined && crew.starting.ask === key) {
-    return { kind: "starting", waiting: crew.starting.waiting };
+    const late = startRow(crew, key)?.text;
+    const run = crew.starting.run;
+    return {
+      kind: "starting",
+      waiting: crew.starting.waiting,
+      ...(late == null || run === undefined ? {} : { late: { words: late, run } }),
+    };
   }
   if (run === null || run.ask !== key) return null;
   const startedAt = Date.parse(run.startedAt);
@@ -162,12 +175,32 @@ export function crewRunStanding(input: Omit<CrewRunLineInput, "mateName">): Crew
   };
 }
 
+/** A start's row the card pressed: why it still waits, or why its Draft refused it. */
+const startRow = (crew: Pick<CrewRunLineCrew, "attention">, key: string) =>
+  crew.attention.find((row) => row.kind === "draft-refused" && row.ask === key);
+
+/**
+ * Why this card's start did not begin, in its Draft's words — a copy holding work the Draft lacks,
+ * a tree on another branch, a fetch refused — said in place under its Start, which tries again;
+ * `null` while none was refused, or while the start still waits.
+ */
+export function crewStartRefused(
+  crew: Pick<CrewRunLineCrew, "attention" | "starting"> | null,
+  key: string,
+): string | null {
+  if (crew === null || crew.starting?.ask === key) return null;
+  return startRow(crew, key)?.text ?? null;
+}
+
 /** The line's words and tone for where its run stands ("Theo is building · 2 of 3"). */
 export function crewRunLineState(input: CrewRunLineInput): CrewRunLineState | null {
   const standing = crewRunStanding(input);
   if (standing === null) return null;
   if (standing.kind === "starting") {
     const copies = standing.waiting === 1 ? "1 copy" : `${standing.waiting} copies`;
+    if (standing.late !== undefined) {
+      return { tone: "waiting", words: standing.late.words, stop: standing.late.run };
+    }
     return {
       tone: "working",
       words: standing.waiting === 0 ? "Starting" : `Bringing ${copies} to the Draft`,

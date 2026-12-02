@@ -415,6 +415,8 @@ export type CrewRunDraftKey = typeof CrewRunDraftKey.Type;
  * its press came from, the Draft, and how many builders' copies are still on their way there.
  */
 export const CrewRunStarting = Schema.Struct({
+  /** Its id: *Stop* on a start still waiting names it. */
+  run: Schema.optionalKey(TrimmedNonEmptyString),
   ask: Schema.optionalKey(TrimmedNonEmptyString),
   draft: CrewRunDraftKey,
   waiting: NonNegativeInt,
@@ -523,6 +525,8 @@ export const CrewAttention = Schema.Struct({
   paths: Schema.Array(Schema.String),
   /** The dev service for `show-on-dev`. */
   host: Schema.NullOr(TrimmedNonEmptyString),
+  /** A start's `draft-refused` row: the card whose press it was, which says it in place. */
+  ask: Schema.optionalKey(TrimmedNonEmptyString),
   /**
    * Since when the row stands; for `stalled`, when the task's last turn ended;
    * for `review-wait`, when the task went into review.

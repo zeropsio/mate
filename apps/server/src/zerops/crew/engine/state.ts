@@ -417,6 +417,8 @@ export interface AttentionRecord {
   readonly taskId: string | null;
   readonly text: string;
   readonly at: number;
+  /** A start's row: the card that pressed it, which says it in place. */
+  readonly ask?: string;
   /** The work it stands for, as an operation the person can continue or drop. */
   readonly operation?: OperationFacts;
 }

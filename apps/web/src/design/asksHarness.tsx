@@ -1404,9 +1404,22 @@ const CREW_RUN_CREW = [
 
 const NOBODY_WORKING: ReadonlySet<string> = new Set();
 
-type CrewRunState = "ready" | "locked" | "started" | "over" | "other" | "noLead" | "none";
+type CrewRunState =
+  | "ready"
+  | "moving"
+  | "late"
+  | "refused"
+  | "locked"
+  | "started"
+  | "over"
+  | "other"
+  | "noLead"
+  | "none";
 const CREW_RUN_STATES: ReadonlyArray<readonly [CrewRunState, string]> = [
   ["ready", "Waiting"],
+  ["moving", "Copies moving"],
+  ["late", "Copies late"],
+  ["refused", "Draft refused"],
   ["locked", "Not yours to run"],
   ["started", "Started from the card"],
   ["over", "Its run is over"],
@@ -1439,9 +1452,53 @@ const crewRunOf = (state: CrewRunState) =>
       } as const)
     : null;
 
+/** A start in a Draft: still getting its copies, past its bound, or refused by its Draft. */
+const startRow = (text: string) => ({
+  id: "draft-start:apppool-6",
+  kind: "draft-refused" as const,
+  handle: "ivo",
+  taskId: null,
+  text,
+  paths: [],
+  host: null,
+  ask: CREW_RUN_ASK.key,
+  at: "2026-12-02T11:31:30.000Z",
+});
+const crewRunStart = (state: CrewRunState) => ({
+  crewmates: CREW_RUN_CREW,
+  board: { tasks: [] },
+  hosts: [],
+  attention:
+    state === "late"
+      ? [
+          startRow(
+            "The crew has waited 15 minutes for its copies: Ivo's copy is still busy with earlier work. Stop the start, or wait.",
+          ),
+        ]
+      : state === "refused"
+        ? [
+            startRow(
+              "Ivo's copy still holds work that is in no Draft yet (Catalogue page). Land or discard it, then start again.",
+            ),
+          ]
+        : [],
+  ...(state === "moving" || state === "late"
+    ? {
+        starting: {
+          run: "run-2",
+          ask: CREW_RUN_ASK.key,
+          draft: { repo: "app", number: 11 },
+          waiting: 2,
+        },
+      }
+    : {}),
+});
+
 /** The crew run card: drawn in the conversation only, so one density. */
 function CrewRun({ density }: { readonly density: AskDensity }) {
-  const [state, setState] = useState<CrewRunState>("ready");
+  const [state, setState] = useState<CrewRunState>(
+    () => CREW_RUN_STATES.find(([id]) => id === params.get("crewRun"))?.[0] ?? "ready",
+  );
   if (density === "compact") return null;
   return (
     <Specimen
@@ -1458,9 +1515,10 @@ function CrewRun({ density }: { readonly density: AskDensity }) {
               ? CREW_RUN_CREW.filter((crewmate) => crewmate.kind !== "lead")
               : CREW_RUN_CREW
         }
-        crew={{ crewmates: CREW_RUN_CREW, board: { tasks: [] }, hosts: [], attention: [] }}
+        crew={crewRunStart(state)}
         draft={null}
         lock={state === "locked" ? "someone-else" : null}
+        onStop={NOTHING}
         mate={{ name: MATE }}
         onOpenCrew={NOTHING}
         onStart={NOTHING}

@@ -32,6 +32,7 @@ import {
   isFree,
   isWorking,
   leadOf,
+  COPY_EFFECTS,
   membersInOrder,
   openTaskOf,
   questionKey,
@@ -393,6 +394,7 @@ export const startRun = (
     goal: source.goal ?? null,
   };
   if (beganOnceThere(b, starting) !== undefined) return;
+  b.arm(RUN_START_WAKE, run.id, b.now + RUN_START_WAIT_MS, as);
   for (const [host, member] of builderHosts(b.state)) startTree(b, starting, host, member);
 };
 
@@ -430,8 +432,70 @@ const beganOnceThere = (b: Builder, starting: StartingRun): StartingRun | undefi
     b.emit({ _tag: "RunStartUpdated", starting });
     return undefined;
   }
+  b.cancel(RUN_START_WAKE, starting.run.id, "the run began");
+  clearDraftRows(b);
   beginRun(b, starting.run, starting.as);
   return starting;
+};
+
+/** The wake that says a start in a Draft is taking longer than moving its copies can. */
+const RUN_START_WAKE = "run-start";
+
+/**
+ * How long a start in a Draft waits before it says why it still waits. Each builder's copy move is
+ * bounded on its own: zcp's fetch of the Draft 3 min (`LEASE_CALL_TIMEOUT`), reading and moving
+ * the tree 2 min each and its copy following 2 min per script (`INTEGRATION_SCRIPT_TIMEOUT`,
+ * `LANE_SCRIPT_TIMEOUT`, two for the follow): 11 min at the very worst, seconds when it goes well.
+ * Past 15 min the move itself is over; what is left is a wait on something else — earlier work in
+ * the copy's queue, a landing holding its tree — which the person is told, with Stop. A timer only
+ * says so: the move's own outcome still decides (engine rules), and the run begins if it comes.
+ */
+export const RUN_START_WAIT_MS = 15 * 60_000;
+
+/** The row that says why a start in a Draft still waits, beside the card that started it. */
+const startWaitsRow = (starting: StartingRun) => `draft-start:waiting:${starting.run.id}`;
+
+/** Why a start in a Draft still waits past its bound, by the builders it waits for. */
+export const startStillWaits = (b: Builder, runId: string): void => {
+  const starting = b.state.starting;
+  if (starting === null || starting.run.id !== runId) return;
+  const waiting = membersInOrder(b.state).filter(
+    (member) =>
+      (member.host !== null && starting.hosts.includes(member.host)) ||
+      (member.pool !== null && member.host === null && member.lane?.state === "creating"),
+  );
+  const why = waiting.map((member) => {
+    const busy = Object.values(b.state.effects).some(
+      (effect) =>
+        effect.handle === member.handle &&
+        COPY_EFFECTS.has(effect.kind) &&
+        effect.kind !== "crew.tree.start" &&
+        effect.kind !== "crew.copy.acquire",
+    );
+    return member.host === null
+      ? `${member.displayName}'s copy is still being made`
+      : busy
+        ? `${member.displayName}'s copy is still busy with earlier work`
+        : `${member.displayName}'s copy is still getting the Draft's code`;
+  });
+  b.emit({
+    _tag: "AttentionRaised",
+    row: {
+      id: startWaitsRow(starting),
+      handle: waiting[0]?.handle ?? null,
+      taskId: null,
+      text: `The crew has waited ${RUN_START_WAIT_MS / 60_000} minutes for its copies: ${why.join("; ") || "they are still moving"}. Stop the start, or wait.`,
+      at: b.now,
+      ...(starting.run.ask === undefined ? {} : { ask: starting.run.ask }),
+    },
+  });
+};
+
+/** The person stops a start still waiting for its copies: nothing of it begins. */
+const stopStart = (b: Builder, starting: StartingRun): void => {
+  b.cancel(RUN_START_WAKE, starting.run.id, "the start was stopped");
+  b.emit({ _tag: "RunStartUpdated", starting: null });
+  clearDraftRows(b);
 };
 
 /**
@@ -513,6 +577,8 @@ const raiseDraftRow = (
   step: "start" | "finish",
   asked: { readonly handle: string; readonly host: string },
   text: string,
+  /** The card whose start it refused: the card says it in place. */
+  card?: string,
 ): void =>
   b.emit({
     _tag: "AttentionRaised",
@@ -522,6 +588,7 @@ const raiseDraftRow = (
       taskId: null,
       text,
       at: b.now,
+      ...(card === undefined ? {} : { ask: card }),
     },
   });
 
@@ -547,8 +614,8 @@ export const treeStarted = (
     taskOf: (commit) => tasksInOrder(b.state).find((task) => task.landedCommit === commit)?.title,
   });
   if (words !== undefined) {
-    b.emit({ _tag: "RunStartUpdated", starting: null });
-    raiseDraftRow(b, "start", asked, words);
+    stopStart(b, starting);
+    raiseDraftRow(b, "start", asked, words, starting.run.ask);
     return undefined;
   }
   const integration = b.state.hosts[asked.host]?.integration;
@@ -638,6 +705,8 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
 };
 
 export const stopRun = (b: Builder, runId: string): void => {
+  const starting = b.state.starting;
+  if (starting !== null && starting.run.id === runId) return stopStart(b, starting);
   const run = requireRun(b, runId);
   const moved = runTransition(runFrom(run), { type: "stop" });
   if (moved.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`);

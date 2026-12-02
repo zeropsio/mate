@@ -332,6 +332,7 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
       handle: entry.handle,
       taskId: entry.taskId,
       text: entry.text,
+      ...(entry.ask === undefined ? {} : { ask: entry.ask }),
       paths: [],
       host: entry.id.startsWith("deploy-unreadable:")
         ? entry.id.slice("deploy-unreadable:".length)
@@ -571,6 +572,7 @@ const startingOf = (state: CrewState, starting: StartingRun): CrewRunStarting =>
     (member) => member.pool !== null && member.host === null && member.lane?.state === "creating",
   ).length;
   return {
+    run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
     draft: { repo: run.draft!.repo, number: run.draft!.number },
     waiting: starting.hosts.length + coming,

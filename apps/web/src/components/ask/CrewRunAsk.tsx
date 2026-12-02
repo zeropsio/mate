@@ -35,12 +35,13 @@ import { InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { List } from "../ui/list";
 import { Row } from "../ui/row";
+import { Failure } from "../ui/failure";
 import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { AskCard, AskFooter } from "./AskCard";
 import { CrewRunLine } from "./CrewRunLine";
-import { type CrewRunLineCrew, crewRunLineState } from "./crewRunLine.logic";
+import { type CrewRunLineCrew, crewRunLineState, crewStartRefused } from "./crewRunLine.logic";
 import { type CrewDraftLine, crewAskGoalLead, crewDraftLine } from "./crewAsk.logic";
 import {
   type CrewRunAsk,
@@ -132,6 +133,11 @@ function CrewRunAskCard({
         lock={access.reading ? null : (lock?.ownership ?? null)}
         mate={mate}
         onOpenCrew={() => openCrewTab(threadRef, { setUp: false })}
+        onStop={
+          !current || access.reading || access.reach({ kind: "stops" }) !== null
+            ? undefined
+            : (runId) => void commands.send({ _tag: "stop", runId })
+        }
         onStart={
           !current || access.reading || lock !== null
             ? null
@@ -181,6 +187,7 @@ export function CrewRunAskCardView({
   lock,
   onStart,
   onOpenCrew,
+  onStop,
 }: {
   readonly ask: CrewRunAsk;
   readonly mate: { readonly name: string } | undefined;
@@ -201,12 +208,15 @@ export function CrewRunAskCardView({
   /** Opens the run's limits; `null` while the crew is not current here or not this viewer's to run. */
   readonly onStart: (() => void) | null;
   readonly onOpenCrew: () => void;
+  /** Ends a start still waiting past its bound; absent where this viewer may not. */
+  readonly onStop?: ((runId: string) => void) | undefined;
 }) {
   const opensCrew = usePanelDraws({ kind: "crew" });
   const hasLead =
     crewmates === null ? null : crewmates.some((crewmate) => crewmate.kind === "lead");
   const state = crewRunAskState({ status, run, hasLead }, ask.key, mate?.name);
   const live = state.kind === "waiting";
+  const refused = crewStartRefused(crew, ask.key);
   const line =
     crew === null
       ? null
@@ -227,6 +237,7 @@ export function CrewRunAskCardView({
           working: working.has(crewmate.handle),
         }))}
         onOpen={opensCrew ? onOpenCrew : undefined}
+        onStop={onStop}
         state={line}
         title={ask.title}
       />
@@ -313,6 +324,11 @@ export function CrewRunAskCardView({
       why={
         live && ask.why !== undefined ? { who: mate?.name ?? "this Mate", words: ask.why } : null
       }
-    />
+    >
+      {/* A start its Draft refused says why in place; Start, above, tries again. */}
+      {live && refused !== null ? (
+        <Failure cause={refused} data-crew-start-refused="" role="alert" size="line" />
+      ) : null}
+    </AskCard>
   );
 }

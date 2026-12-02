@@ -69,7 +69,7 @@ import {
   crewCardState,
   crewPressFailedWords,
 } from "./crewCard.logic";
-import { type CrewRunLineState, crewRunLineState } from "./crewRunLine.logic";
+import { type CrewRunLineState, crewRunLineState, crewStartRefused } from "./crewRunLine.logic";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
@@ -226,7 +226,9 @@ function CrewAskCard({
       places={places}
       pressing={commands.isPending("filesPut") || commands.isPending("apply")}
       providers={providers}
-      refused={refused}
+      // A press refused, or a start its Draft refused after it answered: said in place.
+      refused={refused ?? crewStartRefused(snapshot, ask.key)}
+      onStop={(runId) => void commands.send({ _tag: "stop", runId })}
       standing={standing}
       started={started}
     />
@@ -263,6 +265,7 @@ export function CrewAskCardView({
   onRetry,
   onOpenCrew,
   onSignIn,
+  onStop,
 }: {
   readonly ask: CrewAsk;
   /** The Draft its first run works in, or that it builds on main; `null` for neither. */
@@ -283,6 +286,8 @@ export function CrewAskCardView({
   readonly onStart: () => void;
   /** Opens the setup filled in with the crew, each crewmate on what it runs on here. */
   readonly onEdit: (seats: ReadonlyArray<CrewAskSeat>) => void;
+  /** Ends a start still waiting past its bound, by its run's id. */
+  readonly onStop?: ((runId: string) => void) | undefined;
   /** Asks again for a crewmate's copy that could not be made. */
   readonly onRetry: (handle: string) => void;
   /** The Crew tab; absent where it cannot open here. */
@@ -345,7 +350,9 @@ export function CrewAskCardView({
       footer={
         <AskFooter
           action={
-            started !== null && onOpenCrew !== undefined ? (
+            started?.run?.stop !== undefined && onStop !== undefined ? (
+              <InlineButton onClick={() => onStop(started.run!.stop!)}>Stop</InlineButton>
+            ) : started !== null && onOpenCrew !== undefined ? (
               <InlineButton onClick={onOpenCrew}>{CREW_CARD_WORDS.open}</InlineButton>
             ) : undefined
           }
@@ -462,7 +469,7 @@ export function CrewAskCardView({
             </Text>
           ))
         : null}
-      {refused === null || !live ? null : (
+      {refused === null ? null : (
         <Failure cause={refused} role="alert" size="line" data-crew-ask-refused="" />
       )}
     </AskCard>

@@ -8,6 +8,7 @@ import {
   parseCrewAsk,
 } from "./crewAsk.logic";
 import { crewCardStart, crewPressFailedWords } from "./crewCard.logic";
+import { crewStartRefused } from "./crewRunLine.logic";
 
 const stateOf = (
   mate: { readonly status: "off" | "none" | "applied" | null; readonly ask: string | undefined },
@@ -138,4 +139,29 @@ it("AK18: A crew press that did not take says why beside it: the crew's refusal 
     "The pool is full.",
     "Not allowed.",
   ]);
+});
+
+const refusal = (ask: string, text: string) => ({
+  id: "draft-start:apppool-6",
+  kind: "draft-refused" as const,
+  handle: "ivo",
+  taskId: null,
+  text,
+  paths: [],
+  host: null,
+  ask,
+  at: "2026-12-02T11:31:30.000Z",
+});
+
+// witness: apps/web/src/components/ask/crewRunLine.logic.ts |   crew.attention.find((row) => row.kind === "draft-refused" && row.ask === key); →   crew.attention.find((row) => row.kind === "draft-refused");
+it("AK+3: A crew card whose start its Draft refused says why in place under its Start — a builder's copy holding work the Draft lacks among the reasons — and says nothing of another card's start, or while its own still waits; breaks: the card offers Start again as if nothing happened and the reason stands only on the Crew tab's rows", () => {
+  const held =
+    "Ivo's copy still holds work that is in no Draft yet (Task 1). Land or discard it, then start again.";
+  const crew = { attention: [refusal("card-a", held)] };
+  const draft = { repo: "app", number: 11 };
+  expect([
+    crewStartRefused(crew, "card-a"),
+    crewStartRefused(crew, "card-b"),
+    crewStartRefused({ ...crew, starting: { ask: "card-a", draft, waiting: 1 } }, "card-a"),
+  ]).toEqual([held, null, null]);
 });

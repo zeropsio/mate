@@ -32,12 +32,15 @@ export function CrewRunLine({
   faces,
   state,
   onOpen,
+  onStop,
 }: {
   readonly title: string;
   readonly faces: ReadonlyArray<CrewRunLineFace>;
   readonly state: CrewRunLineState;
   /** The Crew tab, at this run; absent where there is none to open. */
   readonly onOpen?: (() => void) | undefined;
+  /** Ends a start that waits past its bound (`state.stop`); absent where the reader may not. */
+  readonly onStop?: ((runId: string) => void) | undefined;
 }) {
   return (
     // It stands in an answer, on the words' edge: the crew's faces lead it as a voice's face
@@ -63,6 +66,11 @@ export function CrewRunLine({
             </TooltipPopup>
           </Tooltip>
         </span>
+        {state.stop === undefined || onStop === undefined ? null : (
+          <span className="shrink-0">
+            <InlineButton onClick={() => onStop(state.stop!)}>Stop</InlineButton>
+          </span>
+        )}
         {onOpen === undefined ? null : (
           <span className="shrink-0">
             <InlineButton onClick={onOpen}>Open crew run</InlineButton>

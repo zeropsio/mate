@@ -6,7 +6,7 @@
 import { type WakeId } from "@t3tools/contracts";
 import { type CrewState } from "./state.ts";
 import { type Builder } from "./decide.step.ts";
-import { checkLimits } from "./decide.run.ts";
+import { checkLimits, startStillWaits } from "./decide.run.ts";
 import { moveClaim, releaseClaim } from "./decide.claims.ts";
 
 const wakeKey = (state: CrewState, wakeId: string, kind: string): string =>
@@ -24,6 +24,8 @@ export const wakeFired = (b: Builder, wakeId: WakeId): void => {
       return;
     case "run-time":
       return checkLimits(b);
+    case "run-start":
+      return startStillWaits(b, key);
     case "claim-timeout": {
       const claim = b.state.claims[key];
       if (claim?.state === "requested") moveClaim(b, key, "timeout");

@@ -23,7 +23,7 @@ import { CrewStore } from "../CrewStore.ts";
 import { CrewWorkspace, dispatchStart } from "../CrewWorkspace.ts";
 import { taskAssignment, type CrewDecision, type CrewPieceHead } from "./command.ts";
 import { crewDomain, type CrewOwnerCommand } from "./CrewOwner.ts";
-import { decidePieceEnd, pieceLandings, pieceTasks } from "./decide.run.ts";
+import { RUN_START_WAIT_MS, decidePieceEnd, pieceLandings, pieceTasks } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
 import { makeLand, type LandValue } from "./effects/land.ts";
 import { makeTreeHandBack } from "./effects/treeHandBack.ts";
@@ -1845,7 +1845,12 @@ it("CD113: A run Start recorded in a Draft stands at once on the crew, named by 
   );
   const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
   const startingNow = () => crewSnapshotOf(w.state, view).starting;
-  expect(startingNow()).toEqual({ ask: "card", draft: { repo: "app", number: 3 }, waiting: 2 });
+  expect(startingNow()).toEqual({
+    run: w.state.starting!.run.id,
+    ask: "card",
+    draft: { repo: "app", number: 3 },
+    waiting: 2,
+  });
   w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
   expect(startingNow()?.waiting).toBe(1);
   w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
@@ -1880,3 +1885,27 @@ it("CD+1: A builder's copy follows its tree to the Draft a run starts in: a copy
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.wakes.ts |       return startStillWaits(b, key); →       return;
+it("CD+2: A start in a Draft still waiting for its copies past its bound says why beside its card — whose copy is still busy with earlier work or still getting the Draft's code — and Stop ends the start, its row gone; breaks: the card says it is bringing copies to the Draft forever, with no way on", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, ask: "card", draft: { number: 3 } },
+      door: { refusal: null },
+      changes: [DRAFT],
+    },
+    OTHER,
+  );
+  const runId = w.state.starting!.run.id;
+  w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
+  w.advance(RUN_START_WAIT_MS).fire("run-start", runId);
+  const waits = w.state.attention.find((row) => row.id.startsWith("draft-start:"));
+  expect([
+    waits?.ask,
+    waits?.text.includes("Frontend's copy is still getting the Draft's code"),
+  ]).toEqual(["card", true]);
+  w.press({ _tag: "stop", runId }, PERSON);
+  expect([w.state.starting, w.state.run?.id === runId, rows(w)]).toEqual([null, false, []]);
+});
