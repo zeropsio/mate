@@ -94,6 +94,7 @@ import { useCrewRunEnds } from "./useCrewRunEnds";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpenedIntoView } from "./useOpenedIntoView";
 import { useTaskCardReveal } from "./taskCardReveal";
+import { useAskReveal } from "../ask/askReveal";
 import { setTaskBarCard, taskBarScope, taskCardKey } from "../zerops/taskCardSight";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
@@ -532,7 +533,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const newestReleaseAsk = useTimelineProposals(stableRows);
   const crewEnds = useCrewRunEnds(stableRows);
 
-  const onLoadEarlier = useEarlierTurnsAnchor(listRef, rows, loadEarlier);
+  const { onLoadEarlier, letGo: letEarlierAnchorGo } = useEarlierTurnsAnchor(
+    listRef,
+    rows,
+    loadEarlier,
+  );
   const earlierInRows = rows.some((row) => row.id === EARLIER_SEAM_ID);
   const earlierLoading = loadEarlier?.loading === true;
   const earlierTurns = useMemo(
@@ -653,27 +658,35 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
 
   const person = useTimelinePersonInput({
-    rows,
-    onManualNavigation,
     listRef,
     onPersonInput,
     timelineViewportElement,
   });
   const { notePersonSession } = person;
-  // A Take, or the Board's Open its conversation, lands at the task's card (`?task=`).
-  const revealTaskCard = useCallback(
+  // A Take, or the Board's Open its conversation, lands at the task's card (`?task=`); "Show in
+  // conversation", or a waiting Mate's status, at an ask's card, read back to where it stands.
+  const revealRow = useCallback(
     (index: number) => {
       onManualNavigation();
       notePersonSession({ type: "input", at: performance.now() });
-      void listRef.current?.scrollToIndex({
+      letEarlierAnchorGo();
+      return listRef.current?.scrollToIndex({
         index,
         animated: !prefersReducedMotion(),
         viewOffset: 24,
       });
     },
-    [listRef, notePersonSession, onManualNavigation],
+    [letEarlierAnchorGo, listRef, notePersonSession, onManualNavigation],
   );
-  useTaskCardReveal(rows, listPlaced, revealTaskCard);
+  useTaskCardReveal(rows, listPlaced, revealRow);
+  const earlierRead = useMemo(
+    () =>
+      loadEarlier === null || loadEarlier === undefined
+        ? null
+        : { loading: earlierLoading, from: loadEarlier.from, onLoadEarlier },
+    [earlierLoading, loadEarlier, onLoadEarlier],
+  );
+  useAskReveal(rows, revealRow, earlierRead, kept?.shown ?? true);
 
   useOpenedIntoView(
     timelineViewportElement,

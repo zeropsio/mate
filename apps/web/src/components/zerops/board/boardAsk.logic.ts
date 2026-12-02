@@ -74,6 +74,21 @@ export function boardAskPlaces(key: string): ReadonlyArray<BoardAskPlace> {
 }
 
 /**
+ * The board ask that stands above the composer (`docksAboveComposer`): the newest one still open,
+ * whichever page of the conversation holds its card, read or not; `null` with none open.
+ */
+export function boardAskToDock(
+  activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
+): string | null {
+  const open = (activities ?? []).findLast(
+    (activity) =>
+      activity.kind === BOARD_ASK_ACTIVITY_KIND &&
+      (activity.payload as BoardAskActivityPayload).state === "open",
+  );
+  return open === undefined ? null : (open.payload as BoardAskActivityPayload).requestId;
+}
+
+/**
  * A selector of one board ask of the thread: its payload, the same object while its revision —
  * where the ask stands, who answered when, the tasks it put — is the same, so a change elsewhere
  * in the thread draws nothing new on the card. Its title, brief and plan never change once asked.

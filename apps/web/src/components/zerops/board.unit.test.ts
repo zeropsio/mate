@@ -1,6 +1,7 @@
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import { EventId, type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -17,6 +18,7 @@ import {
   rowLine,
   taskConversationRoute,
 } from "./projectAutomation/taskBoard.logic.ts";
+import { boardAskToDock } from "./board/boardAsk.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
@@ -749,4 +751,33 @@ it("MN355: A Board task a conversation names — the task its Board card put, ea
   expect(taskBeside("shop", "t-7")).toEqual({ groupId: "shop", taskId: "t-7" });
   // Proposed, not put yet: no id, nothing to open.
   expect(taskBeside("shop", null)).toBeNull();
+});
+
+// A Board proposal as the engine's request record reaches the thread: its run, and how it stands.
+const proposed = (
+  requestId: string,
+  run: string,
+  state: "open" | "put" | "declined" | "closed",
+): OrchestrationThreadActivity => ({
+  id: EventId.make(`${requestId}#board`),
+  tone: "info",
+  kind: "board.proposed",
+  summary: "Proposed for the Board",
+  payload: { requestId, title: `Task ${requestId}`, brief: "", state, answer: null, taskId: null },
+  turnId: TurnId.make(run),
+  createdAt: "2026-12-02T08:00:00.000Z",
+});
+
+// witness: apps/web/src/components/zerops/board/boardAsk.logic.ts |       (activity.payload as BoardAskActivityPayload).state === "open", →       (activity.payload as BoardAskActivityPayload).state !== "declined",
+it("MN356: A Board proposal still waiting on the person docks above the composer, the newest of those still open, however far back it was asked; one put on the Board or put off docks none; breaks: an ask made forty turns ago waits on the person with nothing above the composer, or a task already put stands there as if it still waited", () => {
+  expect([
+    boardAskToDock([proposed("r/29", "r/29", "open")]),
+    boardAskToDock([
+      proposed("r/12", "r/12", "open"),
+      proposed("r/29", "r/29", "open"),
+      proposed("r/61", "r/61", "put"),
+    ]),
+    boardAskToDock([proposed("r/29", "r/29", "put"), proposed("r/30", "r/30", "declined")]),
+    boardAskToDock(undefined),
+  ]).toEqual(["r/29", "r/29", null, null]);
 });

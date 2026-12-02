@@ -1350,6 +1350,24 @@ export function headedTask(
 }
 
 /**
+ * The engine requests whose card a row holds: what finds an ask's card by its request (the
+ * header's press on a waiting Mate) reads it here; none for every other row.
+ */
+export function askedRequests(row: MessagesTimelineRow): ReadonlyArray<string> {
+  switch (row.kind) {
+    case "origin-request":
+      return row.requestIds;
+    case "mirror-request":
+    case "board-request":
+      return [row.requestId];
+    case "start-request":
+      return [row.ask.requestId];
+    default:
+      return [];
+  }
+}
+
+/**
  * What stands where the person's message would, opening a run nobody typed:
  * a command, a resume, the task handed to a crewmate, the crew's report, what woke the Mate
  * (`woke:` — background work no run owns is a line of its own, not an opener).

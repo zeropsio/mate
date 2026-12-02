@@ -1,4 +1,4 @@
-next: AK24
+next: AK25
 
 - AK1 — A schedule ask proposes the schedule its fence names, its weekday and its clock as HQ counts them and its zone the Mate's or else the person's, and a fence with no brief, a cadence HQ has not, a week with no day or a time off the clock proposes none; breaks: the card offers a schedule HQ refuses, or makes one on another day or at another time than the Mate proposed
 - AK2 — A crew card says its crew is set up only once the Mate's own crew names that card as the one it was set up from; a crew set up otherwise, or one only HQ's last word names, says only that the Mate has a crew; breaks: a card nobody pressed says its crew is set up
@@ -21,3 +21,4 @@ next: AK24
 - AK21 — A crew card whose start its Draft refused says why in place under its Start — a builder's copy holding work the Draft lacks among the reasons — and says nothing of another card's start, or while its own still waits; breaks: the card offers Start again as if nothing happened and the reason stands only on the Crew tab's rows
 - AK22 — A crew run card in a taken Board task's chapter starts its run for that task only on a server that keeps it, and a card in no task's chapter starts a run for none; breaks: an older server drops the task while the card says the run is for it, or a chat's run is pinned to a task nobody took there
 - AK23 — A crew run card's line, once its run's end report arrived in the conversation, says how the run ended in the report's own words and tone, whichever run the crew is on since, until the card's press starts the crew again; breaks: the line says Finished while its report says the run stopped with work left, or an earlier run's report stands for the run the card started again
+- AK24 — A press to show an ask whose card stands in turns the conversation has not read reads them back a page at a time until a row holds the card, then shows it; with every turn read and no row holding it, the card is gone, and a page asked for that came back with nothing earlier was not read; breaks: the press reads one page and stops, so an ask forty turns back is never reached

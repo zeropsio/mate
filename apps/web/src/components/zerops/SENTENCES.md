@@ -1,4 +1,4 @@
-next: MN356
+next: MN357
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -311,3 +311,4 @@ next: MN356
 - MN353 — A Mate whose crew waits on the viewer gives its menu line to the crew over its own Draft ready, and keeps it only for its own Draft broken; breaks: a crew stands idle for an hour on the person's review while its Mate's row says only Draft ready
 - MN354 — A crew's faces in the menu, read from HQ's digest, wear the faces and corner marks the conversation's line gives the same crewmates: finished pieces happy and amber, a question asking and amber, failing checks asking and red; breaks: four crewmates wait for the person's review while the menu shows them plain
 - MN355 — A Board task a conversation names — the task its Board card put, each task of a plan it put, the task a crew run is for — opens beside the conversation by its title, and a proposal not on the Board yet has no task to open; breaks: a put task's card has no way to its task, or a proposal's title opens a task that does not exist
+- MN356 — A Board proposal still waiting on the person docks above the composer, the newest of those still open, however far back it was asked; one put on the Board or put off docks none; breaks: an ask made forty turns ago waits on the person with nothing above the composer, or a task already put stands there as if it still waited

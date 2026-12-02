@@ -18,7 +18,10 @@ const firstLoadedRowId = (rows: ReadonlyArray<MessagesTimelineRow>): string | un
 /** What hands the page back to the person while earlier turns are being placed. */
 const GESTURES = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
 
-/** Loading earlier turns keeps the row the person was reading where it stood. */
+/**
+ * Loading earlier turns keeps the row the person was reading where it stood, until `letGo` gives the
+ * page to something else.
+ */
 export function useEarlierTurnsAnchor(
   listRef: RefObject<LegendListRef | null>,
   rows: MessagesTimelineRow[],
@@ -126,13 +129,15 @@ export function useEarlierTurnsAnchor(
     const done = setTimeout(release, 1000);
     settlingRef.current = release;
   }, [listRef, rows]);
-  useLayoutEffect(
-    () => () => {
-      stopFollowingRef.current?.();
-      settlingRef.current?.();
-    },
-    [],
-  );
+  // Something else takes the page (a reveal scrolling to a card the earlier turns brought): the
+  // row is no longer held where it stood.
+  const letGo = useCallback(() => {
+    stopFollowingRef.current?.();
+    stopFollowingRef.current = null;
+    earlierAnchorRef.current = null;
+    settlingRef.current?.();
+  }, []);
+  useLayoutEffect(() => letGo, [letGo]);
 
-  return onLoadEarlier;
+  return { onLoadEarlier, letGo };
 }

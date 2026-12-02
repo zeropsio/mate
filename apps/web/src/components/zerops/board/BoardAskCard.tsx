@@ -42,6 +42,7 @@ export function BoardAskCardView({
   taking = false,
   head,
   onOpenTask,
+  dock = null,
 }: {
   readonly requestId: string;
   /** The application whose Board it goes on; `null` while not known. */
@@ -74,9 +75,15 @@ export function BoardAskCardView({
   readonly head?: ReactNode;
   /** Opens the task it put beside the conversation (`taskBeside`); absent for a proposal. */
   readonly onOpenTask?: (() => void) | undefined;
+  /** Above the composer while it waits: the asking Mate's face and the way to its card. */
+  readonly dock?: {
+    readonly face: ReactNode;
+    readonly onShowInConversation: () => void;
+  } | null;
 }) {
   const watching = use(ConversationWatchContext);
-  const editable = mayEdit && !watching;
+  // Its title and brief are edited on its card; above the composer, its presses alone.
+  const editable = mayEdit && !watching && dock === null;
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
   const fields = editable && (editing || state.kind === "failed");
@@ -89,7 +96,9 @@ export function BoardAskCardView({
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <AskCard
         askId={requestId}
-        density="full"
+        density={dock === null ? "full" : "compact"}
+        face={dock?.face}
+        onShowInConversation={dock?.onShowInConversation}
         footer={
           here && told ? (
             head
@@ -113,7 +122,7 @@ export function BoardAskCardView({
                   </Button>
                 ) : undefined
               }
-              density="full"
+              density={dock === null ? "full" : "compact"}
               main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
               onNotNow={onNotNow}
               state={state}

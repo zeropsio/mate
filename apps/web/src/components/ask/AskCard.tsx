@@ -43,7 +43,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Fact, Facts } from "../ui/facts";
 import { Spinner } from "../ui/spinner";
 import { StepNumber, type StepNumberState } from "../ui/step-number";
-import { useReportAskOnScreen } from "./askReveal";
+import { useAskRevealStanding, useReportAskOnScreen } from "./askReveal";
 import {
   type AskState,
   type AskStateKind,
@@ -153,15 +153,35 @@ function bodyOf(children: ReactNode): ReactNode | undefined {
   return Children.toArray(children).length === 0 ? undefined : children;
 }
 
+/** What "Show in conversation" says once it could not reach the card (`AskRevealStanding`). */
+const UNREACHED_WORDS = {
+  gone: "No longer in the conversation",
+  unread: "Couldn't load back to it",
+} as const;
+
 function AskCardDock(props: AskCardProps) {
   const { title } = props;
+  // While the conversation is read back to the card, the press finds it; where it could not, it
+  // says so in its place.
+  const reveal = useAskRevealStanding(props.askId);
   return (
     <AskDock
       actions={
         <>
           {props.footer}
-          {props.onShowInConversation === undefined ? null : (
-            <Button onClick={props.onShowInConversation} size="sm" variant="ghost">
+          {props.onShowInConversation === undefined ? null : reveal === "gone" ||
+            reveal === "unread" ? (
+            <Text render={<span />} variant="remark">
+              {UNREACHED_WORDS[reveal]}
+            </Text>
+          ) : (
+            <Button
+              aria-busy={reveal === "finding"}
+              onClick={props.onShowInConversation}
+              size="sm"
+              variant="ghost"
+            >
+              {reveal === "finding" ? <Spinner size="xs" /> : null}
               Show in conversation
             </Button>
           )}

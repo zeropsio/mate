@@ -242,6 +242,7 @@ import { boardAskPlaces, boardAskPlacesKey } from "./zerops/board/boardAsk.logic
 import { useBoardOffers, useStrandedTakesHere } from "../zerops/useBoardTasks";
 import { useApplicationOfProject } from "./zerops/useGitEnvironmentFormInputs";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
+import { BoardAskWatch } from "./zerops/board/BoardAskWatch";
 import { originAskPlaces, originAskPlacesKey } from "./zerops/origin/originAsk.logic";
 import { MateFaceAsMark } from "./zerops/primitives";
 import { mateAsker } from "./zerops/SidebarMateRow.logic";
@@ -7461,6 +7462,10 @@ function ConversationView(props: ChatViewProps) {
             <WorkspaceFileDropOverlay shown={!watching && isWorkspaceFileDragActive} />
             {/* Its open asks to connect a repository to GitHub, drawn or not. */}
             <MirrorAskWatch
+              threadRef={!watching && routeKind === "server" ? routeThreadRef : null}
+            />
+            {/* Its open proposals for the Board, drawn or not. */}
+            <BoardAskWatch
               threadRef={!watching && routeKind === "server" ? routeThreadRef : null}
             />
             <OpenMateProvider>

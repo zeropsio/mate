@@ -2,76 +2,217 @@
  * An ask's two homes, kept from showing it twice. The conversation's card says whether it is in
  * view, so the composer docks the ask only while it is not; "Show in conversation" takes the
  * person from the dock to the card: the dock names the ask and which conversation row holds its
- * card, the conversation scrolls that row into view and puts focus in the card. A row the
- * conversation has not loaded is not there to show, and nothing moves.
+ * card, the conversation scrolls that row into view, rings the card and puts focus in it. A row in
+ * turns the conversation has not read yet is read back to, a page at a time, the press finding it
+ * meanwhile; a card in none of its turns is said to be gone.
  */
-import { type ReactNode, useCallback, useEffect, useMemo } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { watchIntersections } from "~/lib/restingIntersections";
+import { askedRequests, type MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import { revealStep } from "./askReveal.logic";
 
 interface AskRevealTarget {
   readonly askId: string;
   /** Whether a conversation row holds the ask's card; the last row that does is the one shown. */
-  readonly holds: (row: { readonly kind: string }) => boolean;
+  readonly holds: (row: MessagesTimelineRow) => boolean;
 }
 
-const useRevealTarget = create<{ readonly target: AskRevealTarget | null }>()(() => ({
-  target: null,
-}));
+/**
+ * A press to show an ask that has not reached its card yet: `finding` while the conversation's
+ * earlier turns are read back to it, `gone` where none of its turns holds it, `unread` where
+ * earlier turns asked for did not come.
+ */
+export type AskRevealStanding = "finding" | "gone" | "unread";
+
+const useReveal = create<{
+  readonly target: AskRevealTarget | null;
+  readonly standing: Readonly<Record<string, AskRevealStanding>>;
+}>()(() => ({ target: null, standing: {} }));
+
+const standWith = (askId: string, standing: AskRevealStanding | null) =>
+  useReveal.setState((state) => {
+    if ((state.standing[askId] ?? null) === standing) return state;
+    const { [askId]: _was, ...rest } = state.standing;
+    return { standing: standing === null ? rest : { ...rest, [askId]: standing } };
+  });
 
 /** Asks the conversation to show an ask's card; a second press asks again. */
 export function showAskInConversation(target: AskRevealTarget): void {
-  useRevealTarget.setState({ target: { ...target } });
+  useReveal.setState(({ standing }) => {
+    const { [target.askId]: _was, ...rest } = standing;
+    return { target: { ...target }, standing: rest };
+  });
+}
+
+/** How a press to show this ask stands while it has not reached the card; `null` otherwise. */
+export function useAskRevealStanding(askId: string): AskRevealStanding | null {
+  return useReveal((state) => state.standing[askId] ?? null);
 }
 
 /** The conversation's waiting ask, whichever it is: what its status's press finds by the row. */
 const WAITING_ASK = "waiting";
 
+/** How the status's press to the waiting ask stands (`useAskRevealStanding`). */
+export function useWaitingAskRevealStanding(): AskRevealStanding | null {
+  return useAskRevealStanding(WAITING_ASK);
+}
+
 /**
- * Takes the person to the ask the open conversation waits on: where it is drawn, else by its row —
- * the conversation's last, where a waiting ask stands once nothing runs — and rung once there.
+ * Takes the person to the ask the open conversation waits on: where it is drawn, else by the row of
+ * its card — any of `requestIds`, the engine requests still open (`openCardedAsksKey`), however far
+ * back — and rung once there. With none named, the conversation's last row, where a waiting ask
+ * stands once nothing runs.
  */
-export function showWaitingAskAnywhere(): void {
+export function showWaitingAskAnywhere(requestIds: ReadonlyArray<string>): void {
   if (showWaitingAsk()) return;
-  showAskInConversation({ askId: WAITING_ASK, holds: () => true });
+  const open = new Set(requestIds);
+  showAskInConversation({
+    askId: WAITING_ASK,
+    holds: open.size === 0 ? () => true : (row) => askedRequests(row).some((id) => open.has(id)),
+  });
+}
+
+/** How long a page of earlier turns asked for may take before the reveal says it did not come. */
+const EARLIER_PAGE_DEADLINE_MS = 20_000;
+
+/** A reveal a list holds, and the page of earlier turns it asked for: where the read turns began
+ * then, when, and whether it was seen on its way since. */
+interface HeldReveal {
+  readonly target: AskRevealTarget;
+  asked: { readonly from: string; readonly at: number; seenLoading: boolean } | null;
+}
+
+/** The conversation's earlier turns, as its list reads them (`MessagesTimeline`'s `loadEarlier`). */
+interface EarlierTurns {
+  readonly loading: boolean;
+  /** Where the read turns begin; absent where the source does not say. */
+  readonly from?: string | undefined;
+  readonly onLoadEarlier: () => void;
 }
 
 /**
  * The conversation's side: the row that holds the asked card, scrolled to by `scrollTo` (the
- * list's own way there, so it stops following its end), then focus in the card's first control.
+ * list's own way there, so it stops following its end), then the card rung and focus in its first
+ * control. A row the list does not hold yet is read back to through its earlier turns (`revealStep`).
+ * Only the list shown takes a reveal; one it holds when it stops showing ends there.
  */
-export function useAskReveal<Row extends { readonly kind: string }>(
-  rows: ReadonlyArray<Row>,
+export function useAskReveal(
+  rows: ReadonlyArray<MessagesTimelineRow>,
   scrollTo: (index: number) => Promise<void> | undefined,
+  earlier: EarlierTurns | null,
+  shown: boolean,
 ): void {
-  const target = useRevealTarget((state) => state.target);
+  const target = useReveal((state) => state.target);
+  // The reveal this list holds, and the page of earlier turns it asked for.
+  const held = useRef<HeldReveal | null>(null);
+  const [woke, setDeadline] = useDeadline();
+  const loading = earlier?.loading === true;
+  // Where the read turns begin: a page that came moved it (the row count, where the source says
+  // nothing of it).
+  const from = earlier === null ? null : (earlier.from ?? `rows:${String(rows.length)}`);
+  const onLoadEarlier = earlier?.onLoadEarlier;
   useEffect(() => {
-    if (target === null) return;
-    useRevealTarget.setState({ target: null });
-    const index = rows.findLastIndex(target.holds);
-    if (index < 0) return;
-    void Promise.resolve(scrollTo(index)).then(() => {
-      if (target.askId === WAITING_ASK) {
-        showWaitingAsk();
+    if (target === null || !shown) return;
+    const before = held.current;
+    // A press for another ask takes over: the one before says nothing any more.
+    if (before !== null && before.target !== target) standWith(before.target.askId, null);
+    const mine: HeldReveal = before?.target === target ? before : { target, asked: null };
+    held.current = mine;
+    if (mine.asked !== null && loading) mine.asked.seenLoading = true;
+    const next = revealStep({
+      index: rows.findLastIndex(target.holds),
+      earlier: from === null ? null : { from, loading },
+      asked: mine.asked,
+    });
+    // A page asked for that has not come by its deadline did not come.
+    const overdue = mine.asked !== null && woke >= mine.asked.at + EARLIER_PAGE_DEADLINE_MS;
+    const step = next.kind === "wait" && overdue ? ({ kind: "unread" } as const) : next;
+    const settle = (standing: AskRevealStanding | null) => {
+      held.current = null;
+      if (useReveal.getState().target === target) useReveal.setState({ target: null });
+      standWith(target.askId, standing);
+    };
+    switch (step.kind) {
+      case "show": {
+        settle(null);
+        const rowId = rows[step.index]?.id;
+        void Promise.resolve(scrollTo(step.index)).then(() => {
+          const row =
+            rowId === undefined
+              ? null
+              : document.querySelector<HTMLElement>(
+                  `[data-timeline-row-id="${CSS.escape(rowId)}"]`,
+                );
+          // Its card in the row; the waiting ask's, the one there still waiting.
+          const card =
+            row?.querySelector<HTMLElement>(
+              `[data-ask-density="full"][data-ask-id="${CSS.escape(target.askId)}"]`,
+            ) ??
+            row?.querySelector<HTMLElement>(
+              target.askId === WAITING_ASK
+                ? '[data-ask-density="full"][data-ask-state="waiting"]'
+                : '[data-ask-density="full"]',
+            );
+          if (card != null) ringAsk(card);
+          else if (target.askId === WAITING_ASK) showWaitingAsk();
+        });
         return;
       }
-      const card = document.querySelector<HTMLElement>(
-        `[data-ask-density="full"][data-ask-id="${CSS.escape(target.askId)}"]`,
-      );
-      card
-        ?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")
-        ?.focus({ preventScroll: true });
-    });
-  }, [rows, scrollTo, target]);
+      case "gone":
+      case "unread":
+        settle(step.kind);
+        return;
+      case "read-earlier":
+        mine.asked = { from: from ?? "", at: performance.now(), seenLoading: false };
+        standWith(target.askId, "finding");
+        setDeadline(EARLIER_PAGE_DEADLINE_MS);
+        onLoadEarlier?.();
+        return;
+      case "wait":
+        standWith(target.askId, "finding");
+        return;
+    }
+  }, [from, loading, onLoadEarlier, rows, scrollTo, setDeadline, shown, target, woke]);
+  // A list that stops showing ends the reveal it holds, and says nothing of it any more.
+  useEffect(() => {
+    if (!shown) return;
+    return () => {
+      const mine = held.current;
+      held.current = null;
+      if (mine === null) return;
+      if (useReveal.getState().target === mine.target) useReveal.setState({ target: null });
+      standWith(mine.target.askId, null);
+    };
+  }, [shown]);
+}
+
+/** When a deadline set last went off (`performance.now()`), and the setter: one at a time. */
+function useDeadline(): readonly [number, (ms: number) => void] {
+  const [woke, setWoke] = useState(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const set = useCallback((ms: number) => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setWoke(performance.now());
+    }, ms);
+  }, []);
+  return [woke, set] as const;
 }
 
 /**
  * Takes the person to what the open conversation waits on them for, where it is drawn now: the ask
- * above the composer, else the last card still waiting in the conversation. It is brought into
- * view and rings once (`data-zerops-flash`), and focus goes to what it asks with. `false` where
- * neither is drawn — a card the list has set aside — and the caller goes by the card's row
+ * above the composer, else the last card still waiting in the conversation (`ringAsk`). `false`
+ * where neither is drawn — a card the list has set aside — and the caller goes by the card's row
  * (`showAskInConversation`).
  */
 export function showWaitingAsk(root: ParentNode = document): boolean {
@@ -81,6 +222,14 @@ export function showWaitingAsk(root: ParentNode = document): boolean {
       ...root.querySelectorAll<HTMLElement>('[data-ask-density="full"][data-ask-state="waiting"]'),
     ].at(-1);
   if (ask === undefined) return false;
+  ringAsk(ask);
+  return true;
+}
+
+/**
+ * An ask brought into view, rung once (`data-zerops-flash`), and focus in what it asks with.
+ */
+function ringAsk(ask: HTMLElement): void {
   const still = prefersReducedMotion();
   ask.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
   ask.removeAttribute("data-zerops-flash");
@@ -90,12 +239,42 @@ export function showWaitingAsk(root: ParentNode = document): boolean {
   ask.addEventListener("animationend", () => ask.removeAttribute("data-zerops-flash"), {
     once: true,
   });
-  ask
-    .querySelector<HTMLElement>(
-      "input:not(:disabled), textarea:not(:disabled), button:not(:disabled):not([data-pending-user-input-toggle])",
-    )
-    ?.focus({ preventScroll: true });
-  return true;
+  const control = ask.querySelector<HTMLElement>(
+    "input:not(:disabled), textarea:not(:disabled), button:not(:disabled):not([data-pending-user-input-toggle])",
+  );
+  if (control === null) return;
+  control.focus({ preventScroll: true });
+  keepFocus(control);
+}
+
+/** How long a focus the reveal gave is kept from the list's own reordering. */
+const KEEP_FOCUS_MS = 3_000;
+
+/**
+ * Once the conversation's list stops moving it puts its rows' nodes back in reading order
+ * (LegendList's DOM sort, 500 ms after its last placement), and a moved node loses its focus to
+ * nothing: focus lost that way goes back, until the person does anything or a moment passed.
+ */
+function keepFocus(control: HTMLElement): void {
+  const view = control.ownerDocument.defaultView;
+  if (view === null) return;
+  const stop = () => {
+    control.removeEventListener("focusout", lost);
+    view.removeEventListener("pointerdown", stop, true);
+    view.removeEventListener("keydown", stop, true);
+    view.clearTimeout(timer);
+  };
+  const lost = (event: FocusEvent) => {
+    if (event.relatedTarget !== null) return stop();
+    view.requestAnimationFrame(() => {
+      if (control.isConnected && control.ownerDocument.activeElement === control.ownerDocument.body)
+        control.focus({ preventScroll: true });
+    });
+  };
+  const timer = view.setTimeout(stop, KEEP_FOCUS_MS);
+  control.addEventListener("focusout", lost);
+  view.addEventListener("pointerdown", stop, true);
+  view.addEventListener("keydown", stop, true);
 }
 
 /** The asks whose card is drawn in the conversation, and whether each is in view. */

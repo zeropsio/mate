@@ -6,7 +6,6 @@ import {
   type PersonScrollSession,
   type PersonScrollSessionEvent,
 } from "@t3tools/client-runtime/zerops/timelineFollow";
-import { type MessagesTimelineRow } from "./MessagesTimeline.logic";
 import {
   isTimelineScrollTarget,
   isVerticalWheel,
@@ -14,8 +13,6 @@ import {
   timelineScrollKeyInput,
   type WheelGestureLatch,
 } from "./timelineScrollTarget";
-import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { useAskReveal } from "../ask/askReveal";
 
 /** An input a person gave the list, before it moved it. */
 export type TimelinePersonInput =
@@ -24,14 +21,10 @@ export type TimelinePersonInput =
 
 /** What a person does to the list: each input starts or holds their scroll session and is handed up to decide follow. */
 export function useTimelinePersonInput({
-  rows,
-  onManualNavigation,
   listRef,
   onPersonInput,
   timelineViewportElement,
 }: {
-  rows: MessagesTimelineRow[];
-  onManualNavigation: () => void;
   listRef: RefObject<LegendListRef | null>;
   onPersonInput: (input: TimelinePersonInput) => void;
   timelineViewportElement: HTMLDivElement | null;
@@ -42,16 +35,6 @@ export function useTimelinePersonInput({
   const notePersonSession = useCallback((event: PersonScrollSessionEvent) => {
     personSessionRef.current = nextPersonScrollSession(personSessionRef.current, event);
   }, []);
-  // "Show in conversation" on an ask docked above the composer: the person's way to its card.
-  useAskReveal(rows, (index) => {
-    onManualNavigation();
-    notePersonSession({ type: "input", at: performance.now() });
-    return listRef.current?.scrollToIndex({
-      index,
-      animated: !prefersReducedMotion(),
-      viewOffset: 24,
-    });
-  });
   // The wheel gesture under way and whether it is the list's (`latchWheelGesture`).
   const wheelLatchRef = useRef<WheelGestureLatch | null>(null);
   const onPersonInputRef = useRef(onPersonInput);

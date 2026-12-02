@@ -57,7 +57,7 @@ import { readLocalApi } from "~/localApi";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ProjectFavicon } from "../ProjectFavicon";
-import { useThreadShell } from "../../state/entities";
+import { useThreadDetail, useThreadShell } from "../../state/entities";
 import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
 import { mateProjectPage, type ZeropsMateAt } from "~/zerops/mateIdentities";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
@@ -88,7 +88,12 @@ import {
 import { cn } from "~/lib/utils";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
-import { showWaitingAsk, showWaitingAskAnywhere } from "../ask/askReveal";
+import {
+  showWaitingAsk,
+  showWaitingAskAnywhere,
+  useWaitingAskRevealStanding,
+} from "../ask/askReveal";
+import { openCardedAsksKey } from "../ask/askReveal.logic";
 import { statusAskDoor } from "../ask/ask.logic";
 import { panelDraws } from "../zerops/watcherPanel.logic";
 import { useOpenVaultAskDoor } from "../zerops/vault/VaultAskContainer";
@@ -165,6 +170,9 @@ export function resolveRenameCommit(input: {
 // events (the second click dismisses it and dblclick still fires), so it
 // opens immediately.
 const TITLE_MENU_OPEN_DELAY_MS = 500;
+
+const selectOpenCardedAsks = (detail: { readonly activities?: unknown } | null): string =>
+  openCardedAsksKey(detail?.activities as Parameters<typeof openCardedAsksKey>[0]);
 
 export function shouldShowOpenInPicker(input: {
   readonly activeProjectName: string | undefined;
@@ -396,18 +404,24 @@ export const ChatHeader = memo(function ChatHeader({
           asked: waitsOnAnswer.key === true ? vaultAsk?.name : mateActivity?.question,
           askedOf: mateReadOnly ? mateOwner?.called : undefined,
         };
+  // The asks it waits on whose card stands in the conversation, however far back.
+  const openAsksKey = useThreadDetail(
+    waitsOnAnswer !== undefined && isServerThread ? activeThreadRef : null,
+    selectOpenCardedAsks,
+  );
+  const revealStanding = useWaitingAskRevealStanding();
   const openStatusAsk =
     waitsOnAnswer === undefined || mateReadOnly
       ? undefined
       : () => {
           // Drawn above the composer or in view: there. A value it asked: the vault's ask. Any
-          // other the list set aside: by its row.
+          // other: by its card's row, read back to where it stands.
           if (showWaitingAsk()) return;
           if (
             statusAskDoor({ key: waitsOnAnswer.key === true, vault: vaultAsk != null }) === "vault"
           )
             vaultAsk?.show();
-          else showWaitingAskAnywhere();
+          else showWaitingAskAnywhere(openAsksKey === "" ? [] : openAsksKey.split("\n"));
         };
   // A Mate's chat is headed by what the Mate is on in it — the subject its
   // row shows for the main chat (`agentActivity.ts`): the last task as the
@@ -753,6 +767,7 @@ export const ChatHeader = memo(function ChatHeader({
               <ConversationOpeningWaits className="contents">
                 <MateStatusMarker
                   ask={statusAsk}
+                  finding={openStatusAsk === undefined ? null : revealStanding}
                   mateName={mate?.name}
                   onOpen={openStatusAsk}
                   status={status}
