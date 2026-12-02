@@ -1,7 +1,9 @@
 /**
  * The composer's top — what waits on the person, in one look — in the composer's own frame: a
  * Mate's changes waiting for review (one change, two, three, and five: the newest three and "and 2
- * more"), and what it asks: an approval, a question and a vault value.
+ * more"), and what it asks: an approval, a question and a vault value; and the crew's current run
+ * while it waits on the reader out of view (`?crew=`: review, question, failed, plan, limit), its
+ * card in this conversation or, with `&card=none`, nowhere here.
  * The individual HQ states use `?state=` on `/design-composer-top.html`.
  */
 import {
@@ -24,10 +26,13 @@ import {
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import { ApprovalRequestId, EnvironmentId } from "@t3tools/contracts";
+import { ApprovalRequestId, type CrewSnapshot, EnvironmentId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { CrewRunDockView } from "~/components/ask/CrewRunDock";
+import { crewRunNow } from "~/components/ask/crewRunCard.logic";
+import { crewRunDock } from "~/components/ask/crewRunDock.logic";
 import { conversationReadOnly, type ZeropsConversationReadOnly } from "~/components/ChatView.logic";
 import { ComposerPendingApprovalActions } from "~/components/chat/ComposerPendingApprovalActions";
 import { ComposerPendingApprovalPanel } from "~/components/chat/ComposerPendingApprovalPanel";
@@ -48,12 +53,16 @@ import {
 import { ZeropsNextStepStrip, ZeropsStartStrip } from "~/components/zerops/ZeropsNextStepBanner";
 import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { TooltipProvider } from "~/components/ui/tooltip";
+import { CREW_RUN_CARD_STATES, type CrewRunCardStateId } from "./crew-run-card.fixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
 const ONLY = params.get("n");
 const ONLY_ASK = params.get("ask");
 const ONLY_STATE = params.get("state");
+const ONLY_CREW = params.get("crew");
+/** The run's card stands in no conversation here: started from the Crew tab. */
+const NO_CARD = params.get("card") === "none";
 
 const FACE = <MateFace size={24} state="needs" tint="sky" />;
 const nothing = async () => undefined;
@@ -167,6 +176,58 @@ const ASKS: ReadonlyArray<{ readonly name: string; readonly top: ReactNode }> = 
     ),
   },
 ];
+
+/** The conversation the harness's composer stands in. */
+const CONVERSATION = "conversation-harness";
+
+/** The crew's run in each state that waits on the reader, by the `?crew=` that shows it. */
+const CREW_DOCKS: ReadonlyArray<{ readonly name: string; readonly from: CrewRunCardStateId }> = [
+  { name: "review", from: "review" },
+  { name: "question", from: "question" },
+  { name: "failed", from: "failed" },
+  { name: "plan", from: "plan" },
+  { name: "limit", from: "limit" },
+];
+
+/** The run as it docks: its card in this conversation, or, started from the Crew tab, in none. */
+function crewDockTop(from: CrewRunCardStateId, card: boolean): ReactNode {
+  const {
+    key: _key,
+    proposal: _proposal,
+    report: _report,
+    draftClosed: _closed,
+    crew,
+    ...input
+  } = CREW_RUN_CARD_STATES[from].input;
+  const run = crew?.run ?? null;
+  const placed: CrewSnapshot | null =
+    crew === null || run === null
+      ? crew
+      : {
+          ...crew,
+          run: card
+            ? { ...run, from: { conversationId: CONVERSATION } }
+            : (({ ask: _ask, ...rest }) => rest)(run),
+        };
+  const shown = crewRunNow({ ...input, crew: placed });
+  const dock = crewRunDock({
+    card: shown,
+    crew: placed,
+    conversationId: CONVERSATION,
+    cardOnScreen: false,
+    watching: false,
+    crewChat: false,
+  });
+  if (dock === null) return null;
+  return (
+    <CrewRunDockView
+      dock={dock}
+      onPress={() => undefined}
+      onShowInConversation={dock.card === null ? undefined : () => undefined}
+      press={shown?.press ?? null}
+    />
+  );
+}
 
 const CHANGES = [
   ["apidev", 1, "Rebuild the full API on the new schema, with the old routes kept for a week"],
@@ -318,9 +379,10 @@ function Harness() {
       </TooltipProvider>
     );
   }
-  const one = ONLY !== null || ONLY_ASK !== null;
+  const one = ONLY !== null || ONLY_ASK !== null || ONLY_CREW !== null;
   const counts = ONLY !== null ? [Number(ONLY)] : one ? [] : [1, 2, 3, 5];
   const asks = ASKS.filter(({ name }) => (one ? name === ONLY_ASK : true));
+  const crewDocks = CREW_DOCKS.filter(({ name }) => (one ? name === ONLY_CREW : true));
   return (
     <TooltipProvider>
       <div className="flex min-h-screen flex-col items-center gap-10 bg-background p-10 text-foreground">
@@ -334,6 +396,14 @@ function Harness() {
         ))}
         {asks.map(({ name, top }) => (
           <Composer key={name} name={`Asks: ${name}`} state={name} top={top} />
+        ))}
+        {crewDocks.map(({ name, from }) => (
+          <Composer
+            key={name}
+            name={`Crew: ${name}${NO_CARD ? ", no card here" : ""}`}
+            state={`crew-${name}`}
+            top={crewDockTop(from, !NO_CARD)}
+          />
         ))}
       </div>
     </TooltipProvider>
