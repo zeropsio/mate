@@ -119,7 +119,7 @@ function TooltipTrigger(props: TooltipPrimitive.Trigger.Props) {
 }
 
 /** How a tooltip draws what it holds: a label, a paragraph or card, a preview, a command. */
-type TooltipVariant = "default" | "rich" | "glass" | "code";
+type TooltipVariant = "default" | "rich" | "popup" | "code";
 
 const TOOLTIP_LOOK: Record<TooltipVariant, string> = {
   // A label in the page's inverse: no edge, a soft lift, one line until it is long. Words inside
@@ -128,7 +128,7 @@ const TOOLTIP_LOOK: Record<TooltipVariant, string> = {
     "max-w-72 bg-tooltip text-pretty font-medium text-tooltip-foreground shadow-tooltip [--color-foreground:var(--color-tooltip-foreground)] [--color-muted-foreground:color-mix(in_oklab,var(--color-tooltip-foreground)_72%,transparent)]",
   // A paragraph or a small card (a description, a preview, a chart's readout) on the popup's ground.
   rich: "max-w-80 text-pretty",
-  glass: "dropdown-glass text-popover-foreground shadow-popup",
+  popup: "popup-surface text-popover-foreground shadow-popup",
   // Paths and commands: monospace that breaks anywhere, with room for a long one.
   code: "max-w-120 text-left font-mono text-[11px] leading-relaxed",
 };
@@ -153,7 +153,7 @@ function TooltipPopup({
   sideOffset?: TooltipPrimitive.Positioner.Props["sideOffset"];
   /**
    * `default` is a label: the control's name in a few words. `rich` holds a paragraph or a small
-   * card; `code` a path or a command; `glass` a preview over the menu.
+   * card; `code` a path or a command; `popup` a preview over the menu.
    */
   variant?: TooltipVariant;
   /** The key that does the same, as this platform writes it (`⌘K`), after the label. */
