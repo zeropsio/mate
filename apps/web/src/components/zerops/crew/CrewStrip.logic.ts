@@ -99,7 +99,7 @@ export function crewRunWaitWords(waits: CrewRunWait): string {
   }
 }
 
-/** Where the run stands in a word: before any piece, or once it no longer works. */
+/** Where the run stands in a word while it works; once it no longer does, the card's (`standing`). */
 const PHASE_WORD: Readonly<Partial<Record<CrewRunPhase, string>>> = {
   starting: "Starting",
   late: "Starting",
@@ -107,8 +107,6 @@ const PHASE_WORD: Readonly<Partial<Record<CrewRunPhase, string>>> = {
   paused: "Paused",
   limit: "At its limit",
   finishing: CREW_WRAPPING_UP,
-  stopped: "Stopped",
-  ended: "Finished",
 };
 
 /**
@@ -135,7 +133,7 @@ export function crewStripPress(input: {
     const words = crewRunWaitWords(card.waits);
     return { look: "waits", words, count: card.waits.count, label: words };
   }
-  const word = PHASE_WORD[card.phase];
+  const word = card.standing ?? PHASE_WORD[card.phase];
   if (card.total > 0) {
     const inCode = card.lanes?.find((lane) => lane.id === "code")?.marks.length ?? 0;
     const figures = `${inCode} of ${card.total} ${card.total === 1 ? "piece is" : "pieces are"} in ${crewPossessive(input.mateName)} code`;

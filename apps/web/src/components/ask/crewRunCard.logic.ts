@@ -324,8 +324,13 @@ export interface CrewRunCard {
   /** What the proposal gives the crew to do, before its first heading; `null` once it is none. */
   readonly goal: string | null;
   readonly groups: ReadonlyArray<CrewRunGroup>;
-  /** What the run used of its limits; empty with no run of this card on the crew. */
+  /**
+   * What the run used of its limits while it runs within them — under way, paused, at a limit;
+   * empty once it ended, finished or stopped, and with no run of this card on the crew.
+   */
   readonly usage: ReadonlyArray<CrewRunLimitPart>;
+  /** How a run that no longer works stands, in a word: "Finished", "Stopped"; `null` before. */
+  readonly standing: string | null;
   /** How the run ended, as its report says it; `null` before the report. */
   readonly end: CrewReportEnd | null;
   /** Why this reader may not act, and who may; `null` for one who may. */
@@ -504,6 +509,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     goal: null,
     groups: [],
     usage: [],
+    standing: null,
     end: null,
     watch,
   } satisfies Omit<CrewRunCard, "phase" | "roster">;
@@ -776,6 +782,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
 
   /** The card of the run on the crew: its lanes, its sentence, its press, its fold. */
   function runCard(phase: CrewRunPhase, on: CrewRun): CrewRunCard {
+    const standing = phase === "ended" ? "Finished" : phase === "stopped" ? "Stopped" : null;
     const theirReview = on.options.landing === "person" ? null : on.options.landing;
     const review = of("ready", "theirs").filter((piece) => piece.lane === "review");
     const asks = of("asks", "theirs").filter((piece) => piece.lane === "build");
@@ -899,8 +906,8 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
           }
         : phase === "finishing"
           ? { tone: "busy", words: CREW_WRAPPING_UP }
-          : (phase === "ended" || phase === "stopped") && onPlan.length === 0
-            ? { tone: "quiet", words: phase === "stopped" ? "Stopped" : "Finished" }
+          : standing !== null && onPlan.length === 0
+            ? { tone: "quiet", words: standing }
             : phase !== "running"
               ? null
               : question?.row?.text != null
@@ -1063,7 +1070,8 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",
       groups: groups(phase === "stopped", theirReview),
-      usage: crewRunLimitParts(on, elapsedMs, input.meter, input.plan),
+      usage: standing === null ? crewRunLimitParts(on, elapsedMs, input.meter, input.plan) : [],
+      standing,
     };
   }
 

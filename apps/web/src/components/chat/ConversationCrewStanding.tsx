@@ -6,8 +6,9 @@
  * header is narrow.
  *
  * Its popover is the run's card without its frame: the same lanes in one row, the one sentence
- * where they cannot say it, what the run used of its limits, the card's one press, and the Crew
- * tab. Names stand in each mark's tooltip and in the Crew tab, never in a list here.
+ * where they cannot say it, what the run used of its limits while it runs within them, the card's
+ * one press, and the Crew tab. A run that ended says how it stands first and has no meters.
+ * Names stand in each mark's tooltip and in the Crew tab, never in a list here.
  *
  * It draws `crewStripPress` and `crewRunNow`'s answers and decides nothing; a change of either
  * redraws in place and never moves the faces before it.
@@ -148,6 +149,12 @@ export function ConversationCrewStanding({
             </div>
             {card === null ? null : (
               <>
+                {/* A run that no longer works says how it stands first, in the card's words. */}
+                {card.standing === null ? null : (
+                  <Say
+                    card={{ ...card, say: card.say ?? { tone: "quiet", words: card.standing } }}
+                  />
+                )}
                 <Lanes
                   card={card}
                   onMark={(mark, from) => {
@@ -156,7 +163,7 @@ export function ConversationCrewStanding({
                   }}
                   track
                 />
-                <Say card={card} />
+                {card.standing === null ? <Say card={card} /> : null}
                 {card.watch === null ? null : (
                   <Text render={<p />} variant="note">
                     {card.watch}
