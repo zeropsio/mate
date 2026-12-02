@@ -3,6 +3,7 @@
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
 import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
+import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
 import type { BoardFace } from "~/zerops/useBoardTasks";
@@ -12,7 +13,7 @@ import type { NextReleaseInput } from "../system/NextRelease";
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
-import type { Board, BoardRow, BoardStages, PredictedBoard } from "./taskBoard.logic";
+import type { Board, BoardRow, BoardStages, PredictedBoard, WordsPress } from "./taskBoard.logic";
 
 /** How many rows each lane will hold while the Board reads (`predictedBoard`); none, no lane. */
 export interface Predicted extends PredictedBoard {
@@ -46,6 +47,14 @@ export interface BoardVerbs {
   readonly onAnswer: (taskId: string, text: string) => void;
   /** Drops one of a held task's needs that broke (`dropNeed`). */
   readonly onDropNeed: (taskId: string, neededId: string) => void;
+  /** Where the task's words stand in its panel: read, edited in place, or told (`taskWordsPress`). */
+  readonly wordsOf: (taskId: string) => WordsPress;
+  /** Opens its words for an edit in place, or its message box to tell its Mate. */
+  readonly onWords: (taskId: string, kind: "editing" | "telling") => void;
+  /** Closes them again, the words as they were. */
+  readonly onWordsClose: () => void;
+  /** Saves its edited words (`edit`): they close once HQ answers with them. */
+  readonly onSaveWords: (taskId: string, request: HqEditTaskRequest) => void;
 }
 
 /**

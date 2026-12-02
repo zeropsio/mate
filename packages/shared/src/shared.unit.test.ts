@@ -1053,7 +1053,7 @@ it("SH28: HQ person facts decode a watcher's entry without replacing it with the
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | return task.stored === "held" || (task.stored === "queued" && !task.givenBack) → return task.stored === "held" || task.stored === "queued"
-it("SH+1: A task's words are edited in its panel by the person who put it or by an owner or admin while no Mate works on it, held or queued; once a Mate has it its putter is offered to tell that Mate instead, and any other member neither; breaks: a brief changes under a Mate's work, or a putter cannot fix the words of a task nobody took", () => {
+it("SH37: A task's words are edited in its panel by the person who put it or by an owner or admin while no Mate works on it, held or queued; once a Mate has it its putter is offered to tell that Mate instead, and any other member neither; breaks: a brief changes under a Mate's work, or a putter cannot fix the words of a task nobody took", () => {
   const putByAna = (stored: string, more: Partial<BoardTask> = {}): BoardTask => ({
     stored,
     putBy: "ana",

@@ -4,7 +4,8 @@
  * application and its Mates (whose each is, and which are automated): whether a New task may be
  * put on the Board itself, where a Put on board may come from — only a Mate whose server takes the
  * Board — and each task's Take (which of their own Mates it may open in: only one whose server
- * reads the task's source), Release, Done, Stop, Answer and Drop the need. Surfaces draw these answers and never
+ * reads the task's source), Release, Done, Stop, Answer, Drop the need and what its panel offers
+ * for its words (edit them, or tell its Mate). Surfaces draw these answers and never
  * decide one; HQ decides again at the press.
  * `undefined` until Zerops is read: nothing is offered or refused on a guess.
  *
@@ -19,9 +20,11 @@ import {
   releaseTaskPermission,
   stopTaskPermission,
   takeTaskPermission,
+  taskEditable,
   type BoardMate,
   type BoardTask,
   type PermissionFacts,
+  type TaskWords,
 } from "@t3tools/shared/zeropsPermissions";
 
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
@@ -43,6 +46,8 @@ export interface BoardTaskOffer {
   readonly answer: boolean;
   /** Drop one of its needs: it is held, and the reader put it or is an owner or admin. */
   readonly dropNeed: boolean;
+  /** Its words: edited in place while no Mate works on it, else told to its Mate (`taskEditable`). */
+  readonly words: TaskWords;
 }
 
 /** One task's verbs for the person, by the verb rules over its record and the application's Mates. */
@@ -60,6 +65,7 @@ export function boardTaskOffer(
     stop: stopTaskPermission(facts, task).allow,
     answer: answerTaskPermission(facts, task).allow,
     dropNeed: dropNeedPermission(facts, task).allow,
+    words: taskEditable(facts, task),
   };
 }
 

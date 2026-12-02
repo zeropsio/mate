@@ -94,6 +94,7 @@ import {
   predictedBoard,
   spendLine,
   taskRowPress,
+  taskWordsPress,
 } from "./taskBoard.logic";
 
 /** Where the organization's connections are set: Settings › Automation. */
@@ -377,6 +378,12 @@ function useTaskBoard(
   const openConversation = useOpenTaskConversation();
   const takenConversations = useAtomValue(takenConversationsAtom);
   const [asking, setAsking] = useState<string | null>(null);
+  // The task whose words stand open in its panel, edited or told, and whether a save went since.
+  const [words, setWords] = useState<{
+    readonly taskId: string;
+    readonly kind: "editing" | "telling";
+    readonly sent: boolean;
+  } | null>(null);
   const setting = tasks.read.setting;
   const openChanges = useOpenTaskChanges(groupId);
   const held = setting.state === "known" ? setting.held : null;
@@ -540,6 +547,24 @@ function useTaskBoard(
             },
             onDropNeed: (taskId, neededId) => {
               void writes?.dropNeed(taskId, neededId);
+            },
+            wordsOf: (taskId) =>
+              taskWordsPress({ taskId, open: words, action: stops.stops[taskId] }),
+            onWords: (taskId, kind) => {
+              setWords({ taskId, kind, sent: false });
+            },
+            onWordsClose: () => {
+              setWords(null);
+            },
+            onSaveWords: (taskId, request) => {
+              setWords({ taskId, kind: "editing", sent: true });
+              void writes?.edit(taskId, request).then((task) => {
+                // Saved: its words stand in the Board's row already; the fields close.
+                if (task !== null)
+                  setWords((now) =>
+                    now?.taskId === taskId && now.kind === "editing" ? null : now,
+                  );
+              });
             },
           },
   };

@@ -401,12 +401,18 @@ const VERBS: BoardVerbs = {
   answerOf: () => ({ kind: "idle" }),
   onAnswer: nothing,
   onDropNeed: nothing,
+  wordsOf: () => ({ kind: "reading" }),
+  onWords: nothing,
+  onWordsClose: nothing,
+  onSaveWords: nothing,
 };
 function board(
   tasks: ReadonlyArray<HqAppTask>,
   spend: string,
   more: {
     readonly pressOf?: BoardVerbs["pressOf"];
+    /** Where each task's words stand in its panel: read by default. */
+    readonly wordsOf?: BoardVerbs["wordsOf"];
     readonly live?: BoardContext["live"];
     readonly held?: BoardContext["held"];
     /** Where a merged task's change stands in production; the shop's standings by default. */
@@ -458,6 +464,7 @@ function board(
       ...VERBS,
       offerOf: offers(tasks, more.role ?? "OWNER", more.mates),
       pressOf: more.pressOf ?? VERBS.pressOf,
+      wordsOf: more.wordsOf ?? VERBS.wordsOf,
       strandedOf: (taskId) => more.stranded?.includes(taskId) === true,
     },
   };
@@ -592,6 +599,32 @@ const RETURNS = task({
   takenAt: ago(5 * HOUR),
   startedAt: ago(5 * HOUR),
 });
+/** Care labels with the brief Rhea wrote. */
+const LABELS_BRIEFED: HqAppTask = {
+  ...LABELS,
+  brief:
+    "Print one label per pot with the plant's name.\n\nIt's done when the packing slip prints the labels.",
+};
+/** Care labels as an edit left them: new words, and who edited it in its history. */
+const LABELS_EDITED: HqAppTask = {
+  ...LABELS,
+  title: "Print a care label for every pot, with its watering",
+  brief:
+    "Print one label per pot with the plant's name, its light and how often to water it.\n\nIt's done when the packing slip prints the labels for every order.",
+  source: {
+    kind: "board",
+    putBy: RHEA,
+    title: "Print a care label for every pot, with its watering",
+  },
+  history: [{ kind: "edited", at: ago(1), by: ME }],
+};
+/** The greenhouse pick-up while Sol works on it, no question asked: its putter tells Sol. */
+const PICKUP_WORKING: HqAppTask = {
+  ...PICKUP,
+  state: "working",
+  detail: null,
+  history: [],
+};
 /** A Board holding tasks put on it directly beside one put from a conversation. */
 const DIRECT_TASKS: ReadonlyArray<HqAppTask> = [
   LABELS,
@@ -1691,6 +1724,79 @@ const PAGE_STATES: ReadonlyArray<{
         admin={ADMIN}
         open={open}
         view={board(withCrews(state), "$9.12 of $50", { live: BOARD_LIVE })}
+      />
+    ),
+  })),
+  ...(
+    [
+      ["page-edit", "a task put on the Board, read by an Owner: Edit beside its title", "reading"],
+      [
+        "page-edit-editing",
+        "its words edited in place: the title a field, the brief its field, Save and Cancel",
+        "editing",
+      ],
+      [
+        "page-edit-refused",
+        "its edit refused in HQ's words, the fields kept: a Mate took it meanwhile",
+        "refused",
+      ],
+      [
+        "page-edit-saved",
+        "its edit saved: the new words, and who edited it in its history",
+        "saved",
+      ],
+    ] as const
+  ).map(([id, what, words]) => ({
+    id,
+    title: `The Board's page, ${what}`,
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={LABELS.id}
+        view={board(
+          DIRECT_TASKS.map((each) =>
+            each.id === LABELS.id ? (words === "saved" ? LABELS_EDITED : LABELS_BRIEFED) : each,
+          ),
+          "$4.20 of $50",
+          {
+            live: DIRECT_LIVE,
+            wordsOf: (taskId) =>
+              taskId !== LABELS.id || words === "reading" || words === "saved"
+                ? { kind: "reading" }
+                : {
+                    kind: "editing",
+                    saving: false,
+                    refused:
+                      words === "refused"
+                        ? "A Mate has this task now, so its words stay as they are. Tell it what changed instead."
+                        : null,
+                  },
+          },
+        )}
+      />
+    ),
+  })),
+  ...(
+    [
+      ["page-tell", "your task a pool Mate works: Tell Sol… beside its title", false],
+      ["page-tell-open", "Tell Sol… pressed: the message box under the title", true],
+    ] as const
+  ).map(([id, what, open]) => ({
+    id,
+    title: `The Board's page, ${what}`,
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={PICKUP.id}
+        view={board(
+          DIRECT_TASKS.map((each) => (each.id === PICKUP.id ? PICKUP_WORKING : each)),
+          "$4.20 of $50",
+          {
+            live: new Map(),
+            wordsOf: (taskId) =>
+              open && taskId === PICKUP.id ? { kind: "telling" } : { kind: "reading" },
+          },
+        )}
       />
     ),
   })),

@@ -189,7 +189,7 @@ export interface BoardTaskRef {
 
 /** One moment of a task, as its history says it: what happened, and how long ago. */
 export interface BoardEvent {
-  readonly kind: "put" | "taken" | "handed" | "asked" | "answered" | "ready" | "ended";
+  readonly kind: "put" | "taken" | "handed" | "asked" | "answered" | "ready" | "edited" | "ended";
   readonly words: string;
   /** "4m ago", "2d ago". */
   readonly at: string;
@@ -1372,7 +1372,8 @@ function waitersOf(
 /**
  * What happened to a task so far, from what the Board's read carries, oldest first: where it came
  * from, its needs met, a person taking it or HQ handing it to a pool Mate, each question its Mate
- * asked and each answer its putter gave (who, never what), and how it ended.
+ * asked and each answer its putter gave (who, never what), each edit of its words (who), and how it
+ * ended.
  */
 export function historyOf(
   task: HqAppTask,
@@ -1414,6 +1415,8 @@ export function historyOf(
       add("asked", `${task.mate?.name ?? "Its Mate"} asked: ${event.question}`, event.at);
     else if (event.kind === "answered")
       add("answered", `${putter.charAt(0).toUpperCase()}${putter.slice(1)} answered`, event.at);
+    else if (event.kind === "edited")
+      add("edited", `Edited by ${personWords(event.by, context)}`, event.at);
     else add("ready", "Its needs were met", event.at);
   }
   add("ended", taskStatusWords(status === "review" ? "done" : status), task.endedAt);
@@ -1486,7 +1489,12 @@ export function taskRowPress(input: {
     | undefined;
 }): RowPress {
   if (input.asking === input.taskId) return { kind: "asking" };
-  const { action, opening } = input;
+  const { opening } = input;
+  // An edit's save stands in its own fields (`taskWordsPress`).
+  const action =
+    input.action?.kind === "working" && input.action.verb === "task-edit"
+      ? undefined
+      : input.action;
   if (opening?.kind === "opening") return { kind: "working", words: SENDING_TAKEN_WORDS };
   if (opening?.kind === "stranded") return { kind: "refused", words: opening.words };
   if (action?.kind === "working") return { kind: "working", words: UNDER_WAY[action.verb] ?? "…" };
@@ -1545,4 +1553,39 @@ export function spendLine(limits: HqTaskLimitsView): string {
   if (budget == null) return `${spent} this month`;
   const cap = Number.isInteger(budget) ? `$${String(budget)}` : costWords(budget);
   return `${spent} of ${cap} this month${limits.spentThisMonthUsd >= budget ? " · spent" : ""}`;
+}
+
+/**
+ * Where a task's words stand in its panel: read; edited in place (`editing`, its save under way or
+ * refused in HQ's words since it was sent); or its message box open to tell its Mate (`telling`).
+ */
+export type WordsPress =
+  | { readonly kind: "reading" }
+  | { readonly kind: "editing"; readonly saving: boolean; readonly refused: string | null }
+  | { readonly kind: "telling" };
+
+/**
+ * A task's words as its panel draws them: the reader's open edit or message box (`open`, this
+ * tab's own, the task it is on and whether a save was sent since it opened) over this account's
+ * latest write to the task (`appTaskWrites`).
+ */
+export function taskWordsPress(input: {
+  readonly taskId: string;
+  readonly open: {
+    readonly taskId: string;
+    readonly kind: "editing" | "telling";
+    readonly sent: boolean;
+  } | null;
+  readonly action: TaskWriteAction | undefined;
+}): WordsPress {
+  const { open, action } = input;
+  if (open === null || open.taskId !== input.taskId) return { kind: "reading" };
+  if (open.kind === "telling") return { kind: "telling" };
+  // Since its save was sent, the task's latest write is that save.
+  const edit = open.sent ? action : undefined;
+  return {
+    kind: "editing",
+    saving: edit?.kind === "working" && edit.verb === "task-edit",
+    refused: edit?.kind === "failed" || edit?.kind === "unresolved" ? edit.words : null,
+  };
 }

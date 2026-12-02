@@ -150,14 +150,6 @@ export function BoardTaskQuestion({
   /** Where it is answered instead, for a reader who answers it elsewhere (its conversation). */
   readonly children?: ReactNode;
 }) {
-  const [text, setText] = useState("");
-  const sending = answer?.state.kind === "sending";
-  const ready = answer !== undefined && !sending && text.trim() !== "";
-  const send = () => {
-    if (!ready) return;
-    answer.onSend(text.trim());
-    setText("");
-  };
   return (
     <Card size="sm" tone={wash ? "attention" : undefined} variant={wash ? "wash" : "inset"}>
       <Text render={<p />} variant="description">
@@ -168,50 +160,105 @@ export function BoardTaskQuestion({
       </Text>
       {children}
       {answer === undefined ? null : (
-        <div className="grid min-w-0 gap-1.5">
-          {/* The message box a conversation's words are written in: the answer reaches its Mate
-              as a message, so it is written like one. Text only: HQ carries it as words. */}
-          <ComposerFrame size="card">
-            <Textarea
-              aria-label="Your answer"
-              className="flex-1"
-              disabled={sending}
-              ref={fieldRef}
-              onChange={(event) => setText(event.target.value)}
-              onKeyDown={(event) => {
-                // As in a conversation: Enter sends, Shift+Enter starts a new line.
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  send();
-                }
-              }}
-              placeholder={`Answer ${asker}…`}
-              rows={1}
-              size="line"
-              value={text}
-            />
-            <Button
-              aria-label="Send the answer"
-              disabled={!ready}
-              onClick={send}
-              shape="round"
-              size="icon-sm"
-              variant="send"
-            >
-              <ArrowUpIcon aria-hidden="true" strokeWidth={2.2} />
-            </Button>
-          </ComposerFrame>
-          {answer.state.kind === "sent" ? (
-            <Text render={<p />} variant="note">
-              Sent. It goes on from your answer.
-            </Text>
-          ) : answer.state.kind === "refused" ? (
-            <Text render={<p />} role="alert" variant="error">
-              {answer.state.words}
-            </Text>
-          ) : null}
-        </div>
+        <TaskMessageBox
+          fieldRef={fieldRef}
+          label="Your answer"
+          onSend={answer.onSend}
+          placeholder={`Answer ${asker}…`}
+          sendLabel="Send the answer"
+          sent="Sent. It goes on from your answer."
+          state={answer.state}
+        />
       )}
     </Card>
+  );
+}
+
+/**
+ * The message box a task's words to its Mate are written in, as a conversation's are: they reach
+ * the Mate as a message, so they are written like one. Text only: HQ carries them as words. Enter
+ * sends, Shift+Enter starts a new line; then where they stand: sent, or refused in HQ's words.
+ */
+export function TaskMessageBox({
+  label,
+  placeholder,
+  sendLabel,
+  sent,
+  state,
+  onSend,
+  fieldRef,
+  autoFocus = false,
+  onEscape,
+}: {
+  readonly label: string;
+  readonly placeholder: string;
+  readonly sendLabel: string;
+  /** What a sent message says under the box. */
+  readonly sent: string;
+  readonly state: BoardAnswerState;
+  readonly onSend: (text: string) => void;
+  readonly fieldRef?: Ref<HTMLTextAreaElement> | undefined;
+  readonly autoFocus?: boolean;
+  /** Esc in the box, where it closes. */
+  readonly onEscape?: (() => void) | undefined;
+}) {
+  const [text, setText] = useState("");
+  const sending = state.kind === "sending";
+  const ready = !sending && text.trim() !== "";
+  const send = () => {
+    if (!ready) return;
+    onSend(text.trim());
+    setText("");
+  };
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      <ComposerFrame size="card">
+        <Textarea
+          aria-label={label}
+          autoFocus={autoFocus}
+          className="flex-1"
+          disabled={sending}
+          ref={fieldRef}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && onEscape !== undefined) {
+              // Esc closes the box and nothing else the page would close on it.
+              event.preventDefault();
+              event.stopPropagation();
+              onEscape();
+              return;
+            }
+            // As in a conversation: Enter sends, Shift+Enter starts a new line.
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              send();
+            }
+          }}
+          placeholder={placeholder}
+          rows={1}
+          size="line"
+          value={text}
+        />
+        <Button
+          aria-label={sendLabel}
+          disabled={!ready}
+          onClick={send}
+          shape="round"
+          size="icon-sm"
+          variant="send"
+        >
+          <ArrowUpIcon aria-hidden="true" strokeWidth={2.2} />
+        </Button>
+      </ComposerFrame>
+      {state.kind === "sent" ? (
+        <Text render={<p />} variant="note">
+          {sent}
+        </Text>
+      ) : state.kind === "refused" ? (
+        <Text render={<p />} role="alert" variant="error">
+          {state.words}
+        </Text>
+      ) : null}
+    </div>
   );
 }

@@ -11,6 +11,7 @@
  * @module data/operations/hqTaskSources
  */
 import type {
+  HqEditTaskRequest,
   HqPlanTasksRequest,
   HqPutTaskRequest,
   HqScheduleRequest,
@@ -64,6 +65,8 @@ export type TaskSourceWrite =
     }
   /** One of a held task's needs dropped by its putter or an owner or admin. */
   | { readonly kind: "task-need-drop"; readonly taskId: string; readonly neededId: string }
+  /** A person's put's title or brief changed by its putter or an owner or admin. */
+  | { readonly kind: "task-edit"; readonly taskId: string; readonly request: HqEditTaskRequest }
   /** A queued task taken for one of the person's own Mates. */
   | { readonly kind: "task-take"; readonly taskId: string; readonly mateProjectId: string }
   /** A taken task given back to the queue. */
@@ -126,6 +129,7 @@ export function taskSourceWriteSetting(write: TaskSourceWrite): TaskSourceSettin
     case "task-put":
     case "task-plan":
     case "task-need-drop":
+    case "task-edit":
     case "task-take":
     case "task-release":
     case "task-done":

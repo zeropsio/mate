@@ -30,6 +30,7 @@ export type TaskSourceWrites = Pick<
   | "putTaskPicture"
   | "planAppTasks"
   | "dropAppTaskNeed"
+  | "editAppTask"
   | "takeAppTask"
   | "releaseAppTask"
   | "doneAppTask"
@@ -101,6 +102,13 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
   if (cause.reason === "task_not_held") return "This task waits for no other task now.";
   if (cause.reason === "not_need_dropper")
     return "Only the person who put this task on the Board, or an owner or admin, drops what it waits for.";
+  // The permission's own words (`hq/refusals`), before a conflict's general ones.
+  if (cause.reason === "task_started" || cause.reason === "not_editor") return cause.message;
+  // An HQ older than the edit answers its route as an unknown path.
+  if (write === "task-edit" && cause.status === 404 && cause.reason === undefined)
+    return "HQ can't edit tasks yet. Try again once it is updated.";
+  if (write === "task-edit" && cause.status === 400)
+    return "A title holds 1 to 120 characters and a brief 1 to 8,000.";
   if (cause.status === 409) return "That task moved meanwhile. Look at the Board again.";
   return undefined;
 }
@@ -268,6 +276,10 @@ export function makeTaskSourceExecutor(options: {
               return api.dropAppTaskNeed(appId, write.taskId, write.neededId).then((task) => {
                 options.answeredTask(requestId, task);
               });
+            case "task-edit":
+              return api.editAppTask(appId, write.taskId, write.request).then((task) => {
+                options.answeredTask(requestId, task);
+              });
             case "task-take":
               return api
                 .takeAppTask(appId, write.taskId, { mateProjectId: write.mateProjectId })
@@ -325,6 +337,7 @@ export function makeTaskSourceExecutor(options: {
                       : write.kind === "task-put" ||
                           write.kind === "task-plan" ||
                           write.kind === "task-need-drop" ||
+                          write.kind === "task-edit" ||
                           write.kind === "task-take" ||
                           write.kind === "task-release" ||
                           write.kind === "task-done" ||

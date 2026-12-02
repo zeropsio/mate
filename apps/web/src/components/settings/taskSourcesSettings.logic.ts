@@ -158,6 +158,8 @@ export function workingWords(verb: TaskSourceWrite["kind"]): string {
       return "Putting it on the Board…";
     case "task-need-drop":
       return "Dropping the need…";
+    case "task-edit":
+      return "Saving…";
     case "task-take":
       return "Taking…";
     case "task-release":

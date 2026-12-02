@@ -24,7 +24,12 @@ import type {
   HqGithubManifestRequest,
   HqGithubManifestView,
 } from "@t3tools/shared/hqGithub";
-import type { HqAppTask, HqPlanTasksRequest, HqPutTaskRequest } from "@t3tools/shared/hqIntake";
+import type {
+  HqAppTask,
+  HqEditTaskRequest,
+  HqPlanTasksRequest,
+  HqPutTaskRequest,
+} from "@t3tools/shared/hqIntake";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useEffect, useLayoutEffect, useMemo } from "react";
@@ -275,6 +280,8 @@ export interface BoardTaskWrites {
   ) => Promise<ReadonlyArray<HqAppTask> | null>;
   /** Drops one of a held task's needs. */
   readonly dropNeed: (taskId: string, neededId: string) => Promise<HqAppTask | null>;
+  /** Changes a person's put's title or brief while no Mate works on it. */
+  readonly edit: (taskId: string, request: HqEditTaskRequest) => Promise<HqAppTask | null>;
   /** Takes a queued task for one of the person's own Mates. */
   readonly take: (taskId: string, mateProjectId: string) => Promise<HqAppTask | null>;
   readonly release: (taskId: string) => Promise<HqAppTask | null>;
@@ -296,6 +303,7 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
       put: (card, request, pictures) => host.putTask(key, card, request, pictures),
       plan: (card, request) => host.planTasks(key, card, request),
       dropNeed: (taskId, neededId) => host.dropNeed(key, taskId, neededId),
+      edit: (taskId, request) => host.editTask(key, taskId, request),
       take: (taskId, mateProjectId) => host.takeTask(key, taskId, mateProjectId),
       release: (taskId) => host.releaseTask(key, taskId),
       done: (taskId) => host.doneTask(key, taskId),

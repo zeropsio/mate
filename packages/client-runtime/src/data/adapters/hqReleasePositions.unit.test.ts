@@ -90,7 +90,7 @@ it("AD101: Where an application's merged tasks stand in production is asked of H
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | if (queued?.state !== "queued") return; → if (queued?.state !== "held") return;
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | (intent.write.kind === "task-take" && before.state !== "queued") → (intent.write.kind === "task-take" && before.state !== "held")
 it("AD120: A Take receipt replaces its queued task on the Board, preserving needs and history and surviving a Board read begun before the receipt.", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   const earlier = Promise.withResolvers<ReadonlyArray<HqAppTask>>();

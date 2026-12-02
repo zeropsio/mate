@@ -12,6 +12,7 @@
 import type { HqGithubManifestRequest, HqGithubManifestView } from "@t3tools/shared/hqGithub";
 import type {
   HqAppTask,
+  HqEditTaskRequest,
   HqPlanTasksRequest,
   HqPutTaskRequest,
   HqWebhookView,
@@ -89,6 +90,7 @@ function requestRecordOf(
     if (
       change.kind === "task-stop" ||
       change.kind === "task-need-drop" ||
+      change.kind === "task-edit" ||
       change.kind === "task-take" ||
       change.kind === "task-release" ||
       change.kind === "task-done" ||
@@ -325,26 +327,31 @@ export function makeTaskSourceSettings(options: {
           if (closed) return;
           tasks.set(requestId, task);
           const intent = store.state().operations.get(requestId)?.intent;
+          // A Take's row and an edit's words stand at once: the Board's read after it follows.
           if (
             intent?.kind !== "task-source" ||
-            intent.write.kind !== "task-take" ||
+            (intent.write.kind !== "task-take" && intent.write.kind !== "task-edit") ||
             intent.appId === null
           )
             return;
           const board = specOf("hqAppTasks", { orgId: intent.orgId, appId: intent.appId });
           const held = readsOfState(store.state()).fact("hqAppTasks", board.id);
           if (held.kind !== "known") return;
-          const queued = held.value.find((row) => row.id === task.id);
-          if (queued?.state !== "queued") return;
-          // A Take answers only its task. Needs and history come from the Board read.
-          const taken = {
-            ...(queued.needs === undefined ? {} : { needs: queued.needs }),
-            ...(queued.history === undefined ? {} : { history: queued.history }),
+          const before = held.value.find((row) => row.id === task.id);
+          if (
+            before === undefined ||
+            (intent.write.kind === "task-take" && before.state !== "queued")
+          )
+            return;
+          // A write answers only its task. Needs and history come from the Board read.
+          const answered = {
+            ...(before.needs === undefined ? {} : { needs: before.needs }),
+            ...(before.history === undefined ? {} : { history: before.history }),
             ...task,
           };
           reads.answered(
             board,
-            held.value.map((row) => (row === queued ? taken : row)),
+            held.value.map((row) => (row === before ? answered : row)),
           );
         },
         answeredPlan: (requestId, answered) => {
@@ -455,7 +462,13 @@ export function makeTaskSourceSettings(options: {
     change: Extract<
       TaskSourceWrite,
       {
-        readonly kind: "task-put" | "task-take" | "task-release" | "task-done" | "task-need-drop";
+        readonly kind:
+          | "task-put"
+          | "task-take"
+          | "task-release"
+          | "task-done"
+          | "task-need-drop"
+          | "task-edit";
       }
     >,
   ): Promise<HqAppTask | null> => {
@@ -501,6 +514,9 @@ export function makeTaskSourceSettings(options: {
     /** Drops one of a held task's needs: the task as it stands, or `null`. */
     dropNeed: (key: AppSettingKey, taskId: string, neededId: string) =>
       taskWrite(key, { kind: "task-need-drop", taskId, neededId }),
+    /** Changes a person's put's title or brief: the task with its new words, or `null`. */
+    editTask: (key: AppSettingKey, taskId: string, request: HqEditTaskRequest) =>
+      taskWrite(key, { kind: "task-edit", taskId, request }),
     /** Takes a queued task for one of the person's own Mates: the task taken, or `null`. */
     takeTask: (key: AppSettingKey, taskId: string, mateProjectId: string) =>
       taskWrite(key, { kind: "task-take", taskId, mateProjectId }),

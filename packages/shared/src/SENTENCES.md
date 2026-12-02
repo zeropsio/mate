@@ -1,4 +1,4 @@
-next: SH37
+next: SH38
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH36 — A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable
@@ -35,4 +35,4 @@ next: SH37
 - SH32 — The agent reads each picture of a brief where it stood as its label on a line of its own, numbered by the pictures it is given, and one it is not given as a line saying so; breaks: the agent's words point at the wrong picture, or a missing picture shifts the pictures after it
 - SH33 — A put's brief writes each picture of the composer's text as its markdown where its label stood, the n-th label with the n-th picture's path; breaks: a picture lands at another's place or under another's path
 - SH35 — A Board read carries a taken task's crew progress as HQ answers it, and reads none where HQ answers none or a state this client does not know, every other field kept; breaks: a newer HQ's crew state blanks every Board
-- SH+1 — A task's words are edited in its panel by the person who put it or by an owner or admin while no Mate works on it, held or queued; once a Mate has it its putter is offered to tell that Mate instead, and any other member neither; breaks: a brief changes under a Mate's work, or a putter cannot fix the words of a task nobody took
+- SH37 — A task's words are edited in its panel by the person who put it or by an owner or admin while no Mate works on it, held or queued; once a Mate has it its putter is offered to tell that Mate instead, and any other member neither; breaks: a brief changes under a Mate's work, or a putter cannot fix the words of a task nobody took

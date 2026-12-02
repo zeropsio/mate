@@ -122,6 +122,7 @@ import {
   HqSnoozesView,
   HqPlanAnswer,
   HqTaskAnswer,
+  type HqEditTaskRequest,
   type HqPlanTasksRequest,
   type HqPutTaskRequest,
   type HqSnooze,
@@ -1081,6 +1082,12 @@ export interface HqApi {
   ) => Promise<ReadonlyArray<HqAppTask>>;
   /** One of a held task's needs dropped (`POST …/tasks/:taskId/needs/:neededId/drop`). */
   readonly dropAppTaskNeed: (appId: string, taskId: string, neededId: string) => Promise<HqAppTask>;
+  /** A person's put's title or brief changed while no Mate works on it (`PATCH …/tasks/:taskId`). */
+  readonly editAppTask: (
+    appId: string,
+    taskId: string,
+    request: HqEditTaskRequest,
+  ) => Promise<HqAppTask>;
   /** A queued task taken for one of the person's own Mates (`POST …/tasks/:taskId/take`). */
   readonly takeAppTask: (
     appId: string,
@@ -2787,6 +2794,16 @@ export function makeHqApi(input: {
           await authorized(
             `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/needs/${encodeURIComponent(neededId)}/drop`,
             { method: "POST", body: JSON.stringify({}) },
+            true,
+          ),
+        )
+      ).task,
+    editAppTask: async (appId, taskId, request) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}`,
+            { method: "PATCH", body: JSON.stringify(request satisfies HqEditTaskRequest) },
             true,
           ),
         )

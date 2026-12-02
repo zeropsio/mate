@@ -7,10 +7,17 @@
  * press the reader may make, their next act in the primary ink. It reads the Board's row and nothing
  * more: nothing here is fetched or kept. The Board's page draws it beside its list; a conversation,
  * in its side panel (`TaskBeside`).
+ *
+ * Its words — the title and the brief — are edited in place by whoever may (`taskEditable`) while no
+ * Mate works on it: _Edit_ beside the title turns the title into a field and the brief into the
+ * field it is written in, each where it stood, Save and Cancel under the brief (⌘Enter saves, Esc
+ * cancels), a refusal in HQ's words over them. Once a Mate has it, its putter tells that Mate
+ * instead: _Tell ‹Mate›…_ opens the message box under the title.
  */
 import type { TaskTone } from "~/zerops/taskStatus";
-import { ArrowUpRightIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode, type Ref } from "react";
+import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
+import { ArrowUpRightIcon, PenLineIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { takeAnswerOnArrival } from "~/zerops/useBoardTasks";
 import { cn } from "~/lib/utils";
@@ -18,11 +25,15 @@ import { cn } from "~/lib/utils";
 import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Fact, Facts } from "../../ui/facts";
+import { Failure } from "../../ui/failure";
+import { Input } from "../../ui/input";
 import { Row } from "../../ui/row";
 import { ScrollArea } from "../../ui/scroll-area";
 import { Separator } from "../../ui/separator";
+import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
-import { BoardTaskQuestion } from "../board/BoardTaskRow";
+import { Textarea } from "../../ui/textarea";
+import { BoardTaskQuestion, TaskMessageBox } from "../board/BoardTaskRow";
 import type { BoardVerbs, BoardView } from "./boardView";
 import { crewPress, faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardList";
 import type { RowPress } from "./projectAutomation.logic";
@@ -38,10 +49,12 @@ import {
   type BoardTaskRef,
   TAKEN_TASK_PRESSES,
   LANES,
+  type WordsPress,
 } from "./taskBoard.logic";
 import { TaskBrief } from "../TaskBrief";
 
 const RESTS: RowPress = { kind: "idle" };
+const READING: WordsPress = { kind: "reading" };
 
 /** The ink a state's word stands in, by what it means. */
 const TONE_INK: Readonly<Record<TaskTone, string>> = {
@@ -81,7 +94,9 @@ export function TaskPanel({
 }) {
   const { verbs } = board;
   const face = faceOfRow(row, board);
-  const press = verbs?.pressOf(row.id) ?? RESTS;
+  const words = verbs?.wordsOf(row.id) ?? READING;
+  // Its words' own fields say where their save stands; the foot says nothing of it meanwhile.
+  const press = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
   const offer = verbs?.offerOf(row.id);
   const can = taskVerbs({ row, offer, press, stranded: verbs?.strandedOf(row.id) === true });
   const state = laneState(row.lane, row.status, row.briefQueued, row.linkedStanding);
@@ -90,6 +105,18 @@ export function TaskPanel({
     verbs !== undefined && row.answeredHere && row.question !== null && offer?.answer === true;
   const route = row.route;
   const openCrew = crewPress(row, board);
+  const asking = row.question !== null && row.lane === "waiting";
+  const editing = words.kind === "editing" && verbs !== undefined && offer?.words === "edit";
+  // Its putter tells its Mate where no question already holds a box for them.
+  const tells = offer?.words === "tell" && !asking;
+  const draft = useWordsDraft(row, editing);
+  const save = () => {
+    if (!editing || words.saving || !draft.ready) return;
+    const request = draft.request();
+    // Nothing changed: the words close as they were.
+    if (request === null) verbs.onWordsClose();
+    else verbs.onSaveWords(row.id, request);
+  };
   // The way to its conversation stands beside who has it: the foot holds what acts on the task.
   const conversation =
     can.conversation && route !== null ? (
@@ -127,14 +154,69 @@ export function TaskPanel({
       </div>
       <ScrollArea className="min-h-0 flex-1" scrollFade>
         <div className="grid min-w-0 gap-6 px-5 pt-1 pb-6">
-          <h2
-            className="m-0 text-title leading-7 font-semibold text-balance text-foreground outline-none"
-            ref={headingRef}
-            tabIndex={-1}
-          >
-            {row.title}
-          </h2>
-          {row.question !== null && row.lane === "waiting" ? (
+          {editing ? (
+            <Input
+              aria-label="Title"
+              autoFocus
+              disabled={words.saving}
+              onChange={(event) => draft.setTitle(event.target.value)}
+              onKeyDown={(event) => {
+                draft.keys(event, () => verbs.onWordsClose(), save);
+              }}
+              size="lg"
+              value={draft.title}
+            />
+          ) : (
+            <div className="flex min-w-0 items-start gap-3">
+              <h2
+                className="m-0 min-w-0 flex-1 text-title leading-7 font-semibold text-balance text-foreground outline-none"
+                ref={headingRef}
+                tabIndex={-1}
+              >
+                {row.title}
+              </h2>
+              {verbs !== undefined && offer?.words === "edit" ? (
+                <Button
+                  aria-label="Edit its title and brief"
+                  className="mt-0.5 shrink-0"
+                  onClick={() => {
+                    verbs.onWords(row.id, "editing");
+                  }}
+                  size="xs"
+                  variant="ghost-muted"
+                >
+                  <PenLineIcon aria-hidden="true" />
+                  Edit
+                </Button>
+              ) : verbs !== undefined && tells && words.kind !== "telling" ? (
+                <Button
+                  className="mt-0.5 shrink-0"
+                  onClick={() => {
+                    verbs.onWords(row.id, "telling");
+                  }}
+                  size="xs"
+                  variant="ghost-muted"
+                >
+                  {`Tell ${asker}…`}
+                </Button>
+              ) : null}
+            </div>
+          )}
+          {verbs !== undefined && tells && words.kind === "telling" ? (
+            <TaskMessageBox
+              autoFocus
+              label={`Tell ${asker}`}
+              onEscape={verbs.onWordsClose}
+              onSend={(text) => {
+                verbs.onAnswer(row.id, text);
+              }}
+              placeholder={`Tell ${asker}…`}
+              sendLabel={`Send it to ${asker}`}
+              sent={`Sent. ${asker} reads it next.`}
+              state={verbs.answerOf(row.id)}
+            />
+          ) : null}
+          {asking ? (
             <Question
               asker={asker}
               board={board}
@@ -222,7 +304,49 @@ export function TaskPanel({
               </Fact>
             )}
           </Facts>
-          {row.brief === null ? null : (
+          {editing ? (
+            <Part title="Brief">
+              <Textarea
+                aria-label="Brief"
+                disabled={words.saving}
+                onChange={(event) => draft.setBrief(event.target.value)}
+                onKeyDown={(event) => {
+                  draft.keys(event, () => verbs.onWordsClose(), save);
+                }}
+                value={draft.brief}
+              />
+              {draft.over === null ? null : (
+                <Text render={<p />} variant="error">
+                  {draft.over}
+                </Text>
+              )}
+              {words.refused === null ? null : (
+                <Failure cause={words.refused} role="alert" size="line" />
+              )}
+              <div className="flex items-center justify-end gap-2">
+                <Text className="me-auto" render={<p />} variant="remark">
+                  ⌘Enter saves · Esc cancels
+                </Text>
+                <Button
+                  disabled={words.saving}
+                  onClick={verbs.onWordsClose}
+                  size="sm"
+                  variant="ghost"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  disabled={words.saving || !draft.ready}
+                  onClick={save}
+                  size="sm"
+                  variant="primary"
+                >
+                  {words.saving ? <Spinner size="xs" /> : null}
+                  Save
+                </Button>
+              </div>
+            </Part>
+          ) : row.brief === null ? null : (
             <Part title="Brief">
               {/* Markdown, as it was written for whoever takes it, as a change's description is. */}
               <TaskBrief surface={false} text={row.brief} />
@@ -250,6 +374,67 @@ export function TaskPanel({
       <Actions board={board} can={can} press={press} row={row} verbs={verbs} />
     </div>
   );
+}
+
+/**
+ * The words being edited, from the task's as they stood when its fields opened; none kept once they
+ * close. `request` is what changed, trimmed (`null`: nothing); `over` says a field past what HQ keeps.
+ */
+function useWordsDraft(row: BoardRow, open: boolean) {
+  const [draft, setDraft] = useState<{ readonly title: string; readonly brief: string } | null>(
+    null,
+  );
+  if (open && draft === null) setDraft({ title: row.title, brief: row.brief ?? "" });
+  if (!open && draft !== null) setDraft(null);
+  const title = (draft?.title ?? row.title).trim();
+  const brief = (draft?.brief ?? row.brief ?? "").trim();
+  const past = (length: number, max: number, what: string) =>
+    `${(length - max).toLocaleString("en")} characters past the ${max.toLocaleString("en")} a ${what} holds.`;
+  const over =
+    title.length > BOARD_TITLE_MAX
+      ? past(title.length, BOARD_TITLE_MAX, "title")
+      : brief.length > BOARD_BRIEF_MAX
+        ? past(brief.length, BOARD_BRIEF_MAX, "brief")
+        : null;
+  return {
+    title: draft?.title ?? row.title,
+    brief: draft?.brief ?? row.brief ?? "",
+    over,
+    // A task read without its brief has only its title to edit.
+    ready: title !== "" && (brief !== "" || row.brief === null) && over === null,
+    setTitle: (next: string) => {
+      setDraft((now) => (now === null ? now : { ...now, title: next }));
+    },
+    setBrief: (next: string) => {
+      setDraft((now) => (now === null ? now : { ...now, brief: next }));
+    },
+    request: (): HqEditTaskRequest | null => {
+      const changed = {
+        ...(title === row.title ? {} : { title }),
+        ...(row.brief === null || brief === row.brief ? {} : { brief }),
+      };
+      return Object.keys(changed).length === 0 ? null : changed;
+    },
+    /** Esc cancels; ⌘Enter or Ctrl+Enter saves, and Enter in the title's one line. */
+    keys: (
+      event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
+      cancel: () => void,
+      save: () => void,
+    ) => {
+      if (event.key === "Escape") {
+        // Esc leaves the fields and nothing else the page would close on it.
+        event.preventDefault();
+        event.stopPropagation();
+        cancel();
+        return;
+      }
+      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+      if (event.metaKey || event.ctrlKey || event.currentTarget instanceof HTMLInputElement) {
+        event.preventDefault();
+        save();
+      }
+    },
+  };
 }
 
 /** Who has it, in the panel's words: a pool Mate by name, a person and their Mate. */
