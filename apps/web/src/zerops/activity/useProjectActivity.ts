@@ -60,6 +60,18 @@ export function useProjectActivityDemand(projectId: string | null): void {
 
 /** What the store holds of a project's processes, whoever holds its history: it holds nothing. */
 export function useProjectActivityRead(projectId: string | null): ProjectActivitySnapshot {
+  const read = useProjectProcessesRead(projectId);
+  return useMemo(
+    () =>
+      read === NOT_READ_PROCESSES
+        ? EMPTY_PROJECT_ACTIVITY_SNAPSHOT
+        : projectActivitySnapshotOf(read),
+    [read],
+  );
+}
+
+/** The project's process rows with the evidence of whether history answered. */
+export function useProjectProcessesRead(projectId: string | null): ProjectProcesses {
   const inventory = useInventoryRead();
   const orgId = useAccountOrgId();
   const read = useProjection(
@@ -71,13 +83,8 @@ export function useProjectActivityRead(projectId: string | null): ProjectActivit
   const withheld =
     inventory === null ||
     (projectId !== null && projectAuthority(inventory, projectId).kind === "withheld");
-  return useMemo(
-    () => (withheld ? EMPTY_PROJECT_ACTIVITY_SNAPSHOT : projectActivitySnapshotOf(read)),
-    [read, withheld],
-  );
+  return withheld ? NOT_READ_PROCESSES : read;
 }
-
-const NOTHING_RUNNING: ReadonlyArray<ActivityProcess> = [];
 
 /**
  * What runs or waits in a project now, as the organization's running work lists it: nothing while
@@ -85,17 +92,7 @@ const NOTHING_RUNNING: ReadonlyArray<ActivityProcess> = [];
  */
 export function useProjectRunning(projectId: string | null): ReadonlyArray<ActivityProcess> {
   // Read where a surface may stand outside an account (the menu's popover): nothing runs there.
-  const inventory = useInventoryRead();
-  const orgId = useAccountOrgId();
-  const read = useProjection(
-    projectProcesses,
-    orgId === null || projectId === null ? null : { orgId, projectId },
-    NOT_READ_ATOM,
-  );
-  const withheld =
-    inventory === null ||
-    (projectId !== null && projectAuthority(inventory, projectId).kind === "withheld");
-  return withheld ? NOTHING_RUNNING : read.running;
+  return useProjectProcessesRead(projectId).running;
 }
 
 /** Several projects' processes at once, without holding any history. */

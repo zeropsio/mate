@@ -89,7 +89,6 @@ import { mateArrivalNotice, mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { type ArrivalService, type ArrivalStepInput } from "~/zerops/mateArrival";
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 import {
-  birthPress,
   mateArrival,
   operationFailureDetails,
   type MateComing,
@@ -293,7 +292,10 @@ const linkFixtures: ReadonlyArray<readonly [string, Reachability | null]> = [
   ...(["direct-not-found", "direct-forbidden", "complete-scope-omits-verified"] as const).map(
     (because) => [`gone-${because}`, { kind: "gone", because }] as const,
   ),
-  ["update-required", { kind: "update-required", actual: "0.10.0", minimum: "0.14.0" }],
+  [
+    "update-required",
+    { kind: "update-required", actual: "0.10.0", minimum: "0.14.0", latest: "supported" },
+  ],
   ["update-unavailable", { kind: "update-unavailable" }],
   ["no-address", { kind: "no-address", reason: "subdomain-off" }],
   ["zerops-unavailable", { kind: "waiting-for-zerops" }],
@@ -502,7 +504,7 @@ const BIRTH_PLAY = BIRTH_ORDER.filter((birth) => birth !== "birth-no-container")
 /** One moment of *Play a birth*: long enough to read, short enough to catch what flashes. */
 const BIRTH_STEP_MS = 1_600;
 
-/** HQ's open birth of the Mate as its navigation holds it, for the page's press (`birthPress`). */
+/** HQ's open birth of the Mate as its navigation holds it. */
 function openBirth(birth: NonNullable<BirthMoment["birth"]>): SharedBirth {
   return {
     id: "birth-wren",
@@ -554,7 +556,11 @@ function birthComing(
   const moment: BirthMoment = BIRTH_MOMENTS[id];
   const progress = birthProgress(moment, nowMs);
   const { page, arrival } = mateArrival({
-    press: moment.birth === undefined ? undefined : birthPress(openBirth(moment.birth)),
+    birth:
+      moment.birth === undefined
+        ? { kind: "none" }
+        : { kind: "open", birth: openBirth(moment.birth) },
+    firstBuild: { kind: "unread" },
     candidate: moment.candidate,
     nowMs,
     link: moment.link,

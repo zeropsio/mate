@@ -21,7 +21,7 @@ const readStating = (projectId: string | null): ContainerMachine => {
     descriptor: {
       environmentId: ENV_A,
       serverVersion: "0.16.0",
-      update: null,
+      update: { read: "pending" },
       identity: "ok",
       identityCheckedAt: null,
     },

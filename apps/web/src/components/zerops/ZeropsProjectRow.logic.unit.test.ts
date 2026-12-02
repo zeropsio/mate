@@ -1,4 +1,4 @@
-import { waitingWords } from "@t3tools/client-runtime/data";
+import { NOT_SET_UP_LINE, waitingWords } from "@t3tools/client-runtime/data";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { mateState } from "@t3tools/client-runtime/zerops/mateState";
 import { createElement } from "react";
@@ -88,9 +88,16 @@ it("MN10: A Mate the person may see but not open offers no verb, not even a rest
   expect(verbs).toMatchObject({ start: false, restart: false });
 
   expect(deriveZeropsRowAction(row(running, { ...every, open: false }, "open")).kind).toBe("none");
-  expect(deriveZeropsRowAction(row(failedBirth, { ...every, remove: false }, "open")).kind).toBe(
+  const readyToRemove: ZeropsRowInput = {
+    ...row(failedBirth, every, "open"),
+    coming: { kind: "failed", verb: "remove", line: NOT_SET_UP_LINE },
+  };
+  expect(deriveZeropsRowAction(readyToRemove).kind).toBe("remove");
+  expect(deriveZeropsRowAction({ ...readyToRemove, can: { ...every, remove: false } }).kind).toBe(
     "none",
   );
+  expect(deriveZeropsRowAction({ ...readyToRemove, visibility: "listed" }).kind).toBe("none");
+  expect(deriveZeropsRowAction(row(failedBirth, every, "open")).kind).toBe("none");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | can.start && → true &&

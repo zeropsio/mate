@@ -1,4 +1,4 @@
-next: PJ190
+next: PJ192
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -146,7 +146,6 @@ next: PJ190
 - PJ161 — A birth HQ stopped is its own card, and one HQ runs or finished never is, whatever Zerops shows of its container; breaks: a Mate whose container failed shows Delete alone and never its restart
 - PJ162 — A crewmate's conversation names the person who cleared it on that line, and no one on a new session the crew opened by itself; breaks: a colleague's Start fresh, or the crew's own, reads as the person looking having cleared it
 - PJ163 — A failed environment or Put it live operation carries the project HQ says it could not place, and no project is named when HQ omits it; breaks: the person cannot identify the project involved.
-- PJ165 — A Mate container left with no deployment past its first build's grace has failed and offers only its removal, never a deploy from the browser; breaks: the browser restarts a birth HQ owns
 - PJ167 — A task's brief stands in the story where its run took it, under the turn before's end, and nowhere while it waits; a person's own message stands where it was sent, steered or queued; breaks: a second task's brief is drawn inside the first task's run, or a message sent while the Mate works leaves the work it joined
 - PJ168 — A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it
 - PJ169 — A kept-code answer waits once recorded, offers another answer with the reason when unsent, and stays closed to another answer when unconfirmed; breaks: Delete code can be sent again while HQ might be taking it, or an unsent answer cannot be retried
@@ -165,3 +164,5 @@ next: PJ190
 - PJ187 — A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message stays a line of the card it was sent into; breaks: the working card stands above a finished answer and its asks, or the person's message jumps below that answer
 - PJ188 — HQ's work report keeps all its lines and their times when the separate person facts are absent; breaks: the Mate's owner loses the entry for their unattached work
 - PJ189 — A birth's create failure keeps HQ's optional Zerops observation and its status when supplied; breaks: the web loses the evidence distinguishing no answer from an unexpected reply
+- PJ190 — A Mate reads as failed with Remove only when HQ's births and its build's process were both read; an unread one reads as coming; breaks: Remove is offered for a Mate that is being built
+- PJ191 — The menu, the Mate's page and the projects page read one answer for one Mate; breaks: a row says coming where its page says failed

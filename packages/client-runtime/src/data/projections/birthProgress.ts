@@ -18,7 +18,7 @@ import { hqNavigation } from "./hqNavigation.ts";
 import { organizationProjects, rosterAnswered } from "./projects.ts";
 import { projectServices } from "./services.ts";
 import { projectProcesses } from "./processes.ts";
-import { firstBuildState, type MateComingInput } from "./mateArrival.ts";
+import { firstBuildState } from "./firstBuild.ts";
 import {
   accessLostLine,
   operationFailureWords,
@@ -131,9 +131,24 @@ export interface SharedBirth {
 }
 
 export interface SharedBirthState {
+  readonly read: "pending" | "answered" | "failed";
   readonly open: ReadonlyArray<SharedBirth>;
   /** HQ retains a birth ID on the linked Mate after its admitted hello ends the birth. */
   readonly readyProjectIds: ReadonlyArray<string>;
+}
+
+export const UNREAD_BIRTHS: SharedBirthState = { read: "pending", open: [], readyProjectIds: [] };
+
+export type MateBirthRead =
+  | { readonly kind: "unread" }
+  | { readonly kind: "none" }
+  | { readonly kind: "open"; readonly birth: SharedBirth };
+
+/** Only a complete HQ navigation answer can establish that a Mate has no open birth. */
+export function mateBirthReadOf(births: SharedBirthState, projectId: string): MateBirthRead {
+  if (births.read !== "answered") return { kind: "unread" };
+  const birth = births.open.find((entry) => entry.projectId === projectId);
+  return birth === undefined ? { kind: "none" } : { kind: "open", birth };
 }
 
 export const sharedBirths: Projection<
@@ -145,7 +160,16 @@ export const sharedBirths: Projection<
   derive: (read, { orgId, personId }) => {
     const navigation = hqNavigation.derive(read, orgId);
     const structure = navigation.structure;
-    if (structure === null) return { open: [], readyProjectIds: [] };
+    const birthRead =
+      navigation.unavailableReason !== undefined || navigation.updateRequired
+        ? "failed"
+        : navigation.read === "read"
+          ? "answered"
+          : navigation.retrying
+            ? "failed"
+            : "pending";
+    if (structure === null || birthRead !== "answered")
+      return { ...UNREAD_BIRTHS, read: birthRead };
     const roster = organizationProjects.derive(read, orgId);
     const current = roster.complete && rosterAnswered.derive(read, orgId);
     const membership = read.fact("organizationUser", orgId);
@@ -239,7 +263,7 @@ export const sharedBirths: Projection<
           : [],
       ),
     );
-    return { open, readyProjectIds };
+    return { read: birthRead, open, readyProjectIds };
   },
   equals: sameValue,
 };
@@ -389,18 +413,6 @@ export function birthPresentation(birth: SharedBirth): {
   };
 }
 
-/**
- * What HQ's open birth of a Mate tells the Mate's own page (`mateArrival`'s press): its container
- * is being brought up, on HQ's clock, until the project lists it — through HQ's steps and while its
- * service is being made and listed, not only while HQ runs its own steps. Once it is listed, and
- * while the birth needs attention, the container's own reads speak, with their verbs.
- */
-export function birthPress(birth: SharedBirth): MateComingInput["press"] {
-  return birth.progress.phase === "container-starting" || birthPresentation(birth).attention
-    ? undefined
-    : { container: true, startedAt: birth.startedAt };
-}
-
 const failureOf = (process: ProcessValue | undefined): string | null | undefined => {
   if (process?.status !== "FAILED" && process?.status !== "CANCELED") return undefined;
   return process.failReason ?? process.error?.message ?? null;
@@ -455,7 +467,7 @@ export function birthProgressOf(evidence: BirthEvidence): BirthProgress {
     return { phase, next: { kind: "blocked" }, reason: importFailure };
   const build = firstBuildState(evidence.processes, service?.id);
   const containerReason =
-    build?.kind === "failed"
+    build.kind === "failed"
       ? build.why
       : service?.status.endsWith("FAILED") === true
         ? "Container failed."

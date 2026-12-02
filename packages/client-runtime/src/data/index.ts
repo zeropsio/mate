@@ -167,10 +167,11 @@ export { HQ_SLOW } from "../zerops/hqSlow.ts";
 export { projectCreations } from "./projections/creation.ts";
 export { creationImports } from "./projections/creationImports.ts";
 export {
-  birthPress,
   birthStopped,
   birthPresentation,
+  mateBirthReadOf,
   sharedBirths,
+  type MateBirthRead,
   type SharedBirth,
   type SharedBirthState,
 } from "./projections/birthProgress.ts";
@@ -458,9 +459,8 @@ export { makeVcsReads, makeVcsWire } from "./adapters/mateVcs.ts";
 export { mateVcs, type VcsKey } from "./projections/mateVcs.ts";
 
 export { creationHandoff } from "./projections/creationHandoff.ts";
+export { firstBuildProjectIds } from "./projections/firstBuild.ts";
 export {
-  firstBuildTargets,
-  firstBuildsOf,
   mateConversationEnvironment,
   mateComingPage,
   mateProjectUnavailable,
@@ -472,9 +472,9 @@ export {
   type MateComingInput,
   type MateComingPage,
   mateComing,
+  mateComingInputOf,
+  comingOfBirth,
   mateComingDeadlines,
-  firstBuildState,
-  type FirstBuildState,
   listingLacksCreation,
   LISTING_CATCH_UP_MS,
   arrivalHoldsThrough,
@@ -536,11 +536,7 @@ export * from "./projections/mateActions.ts";
 export { makeArchiveReads, makeArchiveWire } from "./adapters/mateArchive.ts";
 export { mateArchive, type ArchiveReading } from "./projections/mateArchive.ts";
 
-export {
-  setupFailure,
-  setupFailureLogQuery,
-  setupFailureReason,
-} from "./projections/setupFailure.ts";
+export { setupFailureLogQuery, setupFailureReason } from "./projections/setupFailure.ts";
 export type { MateFeedFamily } from "./families/mateFeeds.ts";
 
 export {

@@ -1,7 +1,6 @@
 import {
   COMING_UP_LINE,
   ALMOST_THERE_LINE,
-  TAKING_LONGER_LINE,
   RESTARTING_SERVICE_STATUSES,
   mateProjectChangeOf,
 } from "@t3tools/client-runtime/data";
@@ -22,7 +21,6 @@ import {
 } from "@t3tools/client-runtime/connection";
 import {
   hasMate,
-  isGenericPlatformError,
   readZeropsMembership,
   type ZeropsEnvironmentRole,
   type ZeropsEnvironmentServices,
@@ -110,11 +108,6 @@ export interface ZeropsRowInput {
    * the conversation, not on a click.
    */
   readonly waiting?: boolean | undefined;
-  /**
-   * Its container's first build is past its grace (`firstBuildOverdue`): still on its way, taking
-   * longer than usual.
-   */
-  readonly firstBuildOverdue?: boolean | undefined;
   /** Which verbs the caller can actually perform; a verb it cannot is never offered. */
   readonly can: {
     /** Opening covers connecting: a ready Mate opens by connecting first. */
@@ -236,18 +229,6 @@ const RUNNING_PROCESS_DETAIL: Readonly<
 
 /** The line under a Mate whose project is gone on Zerops while HQ still holds it. */
 const MATE_PROJECT_GONE_LINE = "Its project is gone on Platform. HQ still holds this Mate.";
-
-/**
- * The line under a project the platform failed to create, with the
- * platform's own words when it gave any worth repeating. Its empty internal
- * error says nothing a person can act on, so the line stays at the fact.
- */
-export function creationFailedLine(message: string | undefined): string {
-  const said = message?.trim();
-  if (!said || isGenericPlatformError(said)) return "Could not be created.";
-  const sentence = said.charAt(0).toUpperCase() + said.slice(1);
-  return `Could not be created. ${/[.!?]$/u.test(sentence) ? sentence : `${sentence}.`}`;
-}
 
 /**
  * The sentence `connection/errors.ts` gives a 500 from the door — an
@@ -474,6 +455,19 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
   if (candidate.group === "connected" && !awaitsEnable(input)) {
     return { status: { label: "Connected", tone: "ok" } };
   }
+  if (input.coming?.kind === "failed") {
+    return {
+      status: { label: "Setup failed", tone: "failed" },
+      detail: input.coming.line,
+      detailIsError: true,
+    };
+  }
+  if (input.coming?.kind === "coming") {
+    return {
+      status: { label: "Preparing", pulse: true, tone: "busy" },
+      detail: input.coming.line,
+    };
+  }
   if (candidate.group === "provisioning") {
     if (RESTARTING_SERVICE_STATUSES.has(candidate.service?.status ?? "")) {
       return {
@@ -491,22 +485,13 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
     }
     return {
       status: { label: "Preparing", pulse: true, tone: "busy" },
-      detail: input.firstBuildOverdue === true ? TAKING_LONGER_LINE : COMING_UP_LINE,
+      detail: COMING_UP_LINE,
     };
   }
   if (candidate.group === "unavailable") {
     // Deleted on Zerops while HQ still holds its Mate: said as it is, nothing offered.
     if (candidate.projectGone === true) {
       return { status: { label: "Gone", tone: "off" }, detail: MATE_PROJECT_GONE_LINE };
-    }
-    // The platform failed to make the project: it will sit in NEW for good,
-    // so the row says so in the failed tone rather than "coming up" forever.
-    if (candidate.creationFailed !== undefined) {
-      return {
-        status: { label: "Not created", tone: "failed" },
-        detail: creationFailedLine(candidate.creationFailed.message),
-        detailIsError: true,
-      };
     }
     // A project that merely has no container is not unavailable. Read on a
     // Mate's card this is a Mate whose body is gone — the tag declares it,
@@ -695,6 +680,9 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
   if (input.visibility === "listed") return { kind: "none" };
 
   const change = mateProjectChangeOf(candidate.project.hq?.operation);
+  if (input.coming?.kind === "failed" && input.coming.verb === "remove") {
+    return can.remove ? { kind: "remove", label: "Remove" } : { kind: "none" };
+  }
   const enable: ZeropsRowAction = can.enable
     ? { kind: "enable", label: "Enable Zerops Mate" }
     : { kind: "none" };
@@ -708,10 +696,6 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
     case "provisioning":
       return { kind: "none" };
     case "unavailable":
-      // Nothing will ever run here; the one thing to do is take it away.
-      if (candidate.creationFailed !== undefined) {
-        return can.remove ? { kind: "remove", label: "Remove" } : { kind: "none" };
-      }
       // An explicit dev role or a declared Mate with no container, or an existing plain project its
       // viewer may bring a Mate into (`plainZeropsProject`) — its services read with none, or not
       // read at all: 0.13 reads them only once something leases the project, and Set up Mate reads

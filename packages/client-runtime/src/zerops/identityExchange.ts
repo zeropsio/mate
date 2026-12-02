@@ -8,7 +8,7 @@
  * (the web app, same-origin) — a client with no such notion (mobile) omits it and always gets the
  * plain `/mate` prefix.
  */
-import type { EnvironmentId, ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
@@ -17,6 +17,7 @@ import { ZeropsMateConnectionTarget } from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import { zeropsMateBaseUrl } from "./candidates.ts";
 import { diagnosticFailure, mateDiagnostics, type IdentityExchangeReason } from "./diagnostics.ts";
+import type { ReadMateDescriptor } from "./environments/descriptor.ts";
 import type { DescriptorFacts, ExchangeFailure } from "./environments/environmentMachine.ts";
 import { mateServerCompatibility } from "./serverCompatibility.ts";
 
@@ -65,11 +66,11 @@ const refusalFailure = (reason: Extract<ExchangeFailure, { class: "refusal" }>["
   ({ class: "refusal", reason }) as const;
 
 /** The descriptor facts the environment machine reasons on (C6). */
-export function descriptorFacts(descriptor: ExecutionEnvironmentDescriptor): DescriptorFacts {
+export function descriptorFacts(descriptor: ReadMateDescriptor): DescriptorFacts {
   return {
     environmentId: descriptor.environmentId,
     serverVersion: descriptor.serverVersion,
-    update: descriptor.update ?? null,
+    update: descriptor.updateEvidence,
     identity: descriptor.zerops?.identity ?? "unknown",
     identityCheckedAt: descriptor.zerops?.identityCheckedAt ?? null,
   };
@@ -84,7 +85,7 @@ export function descriptorFacts(descriptor: ExecutionEnvironmentDescriptor): Des
 export async function exchangeAtMate(
   deps: {
     /** `/.well-known/t3/environment` at the Mate's base URL. */
-    readonly readDescriptor: (httpBaseUrl: string) => Promise<ExecutionEnvironmentDescriptor>;
+    readonly readDescriptor: (httpBaseUrl: string) => Promise<ReadMateDescriptor>;
   },
   containerOrigin: string,
   options: {

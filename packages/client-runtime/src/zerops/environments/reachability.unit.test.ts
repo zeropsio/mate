@@ -71,14 +71,17 @@ const versionRefused = (step: Step, descriptor: DescriptorFacts | null): Step =>
   );
 };
 
-/** A server below the floor; `latest` is the newest Mate its zcp installs, null when zcp says nothing. */
+/** A server below the floor, with its tooling's answer about the latest Mate it installs. */
 const below = (latest: string | null): DescriptorFacts => ({
   environmentId: ENV_A,
   serverVersion: "0.15.2",
-  update:
-    latest === null
-      ? null
-      : { installed: "0.15.2", latest, available: true, checkedAt: "2026-11-20T10:00:00Z" },
+  update: {
+    read: "answered",
+    update:
+      latest === null
+        ? null
+        : { installed: "0.15.2", latest, available: true, checkedAt: "2026-11-20T10:00:00Z" },
+  },
   identity: "ok",
   identityCheckedAt: null,
 });
@@ -93,6 +96,7 @@ it("EN18: A Mate reads update-required or update-unavailable only from a descrip
     kind: "update-required",
     actual: "0.15.2",
     minimum: MINIMUM_MATE_SERVER_VERSION,
+    latest: "supported",
   });
   const stuck = versionRefused(exchanging(), below(null));
   expect(selectReachability(stuck.machine, ENV_A)).toEqual({ kind: "update-unavailable" });

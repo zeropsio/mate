@@ -1,16 +1,38 @@
 import { expect, it } from "vite-plus/test";
 import { EnvironmentId } from "@t3tools/contracts";
+import { AtomRegistry } from "effect/reactivity";
 import {
   initialEnvironment,
   selectReachability,
   type MateLink,
 } from "../../zerops/environments/index.ts";
 import type { ZeropsProject } from "../../zerops/api/project.ts";
-import { deriveZeropsCandidates } from "../../zerops/candidates.ts";
-import { birthPress, type SharedBirth } from "./birthProgress.ts";
-import { mateArrival, mateNoticeDecision } from "./mateArrival.ts";
+import { deriveZeropsCandidates, type ZeropsCandidate } from "../../zerops/candidates.ts";
+import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
+import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { recorded } from "../__fixtures__/recorded.ts";
+import { hqAppFamily, hqAppsScope } from "../families/hqNavigation.ts";
+import { NOT_READ_PROCESSES } from "../reads.ts";
+import { makeAccountStore } from "../store.ts";
+import {
+  birthPresentation,
+  mateBirthReadOf,
+  sharedBirths,
+  type SharedBirth,
+} from "./birthProgress.ts";
+import {
+  COMING_UP_LINE,
+  mateArrival,
+  mateComing,
+  mateComingInputOf,
+  mateNoticeDecision,
+  TAKING_LONGER_LINE,
+} from "./mateArrival.ts";
+import { projectProcesses } from "./processes.ts";
+
 const environmentId = EnvironmentId.make("env");
 const candidate = { group: "ready", service: { status: "ACTIVE" } } as const;
+const emptyArrival = { birth: { kind: "none" }, firstBuild: { kind: "unread" } } as const;
 function link(patch: Partial<MateLink> = {}): MateLink {
   return {
     key: "p:s",
@@ -26,9 +48,9 @@ function link(patch: Partial<MateLink> = {}): MateLink {
 it("PJ60: A project its owner says is deleted or denied stops a retained environment and the arrival", () => {
   for (const kind of ["deleted", "denied"] as const) {
     const result = mateArrival({
-      press: undefined,
+      ...emptyArrival,
       candidate,
-      created: true,
+      tab: { made: {} },
       cameUp: true,
       link: link(),
       recovery: { standing: { kind }, status: undefined, process: undefined },
@@ -64,7 +86,7 @@ it("PJ66: A browser socket loss keeps a ready container out of renewed creation 
   };
   const reachability = selectReachability(machine, environmentId);
   const result = mateArrival({
-    press: undefined,
+    ...emptyArrival,
     candidate,
     link: link({ reachability }),
     cameUp: false,
@@ -80,7 +102,7 @@ it("PJ66: A browser socket loss keeps a ready container out of renewed creation 
 it("PJ87: An arrival holds its board through its link's first three failures and then lets the link's words speak; breaks: a new Mate warming up reads as not answering, or one that never answers keeps saying it is coming.", () => {
   const boardAfter = (failuresSinceConnect: number) =>
     mateArrival({
-      press: undefined,
+      ...emptyArrival,
       candidate,
       cameUp: true,
       link: link({
@@ -98,9 +120,9 @@ it("PJ87: An arrival holds its board through its link's first three failures and
 it("PJ88: A Mate whose computer is up and has not answered stays coming until its wait is past its cap; breaks: the seconds in which a new Mate is installed and starts read as a Mate that isn't answering.", () => {
   const coming = (overdue: boolean) =>
     mateArrival({
-      press: undefined,
+      ...emptyArrival,
       candidate,
-      created: true,
+      tab: { made: {} },
       link: link({
         environmentId: undefined,
         answered: false,
@@ -116,10 +138,10 @@ it("PJ184: A new Mate's first unreachable address holds its arrival during addre
   const reachability = { kind: "address-unreachable" } as const;
   const after = (nowMs: number, patch: Partial<MateLink> = {}) =>
     mateArrival({
+      ...emptyArrival,
       candidate,
-      created: true,
+      tab: { made: { startedAt: 0 } },
       cameUp: true,
-      madeAt: 0,
       nowMs,
       link: link({ environmentId: undefined, answered: false, reachability, ...patch }),
     });
@@ -166,29 +188,23 @@ it("PJ139: A Mate whose project holds no container reads as having none while no
   for (const status of ["NEW", "CREATING", "ACTIVE"]) {
     const project = { id: "p", name: "Quinn", status } as unknown as ZeropsProject;
     const [listed] = deriveZeropsCandidates(project, [], new Map());
-    const nothing = mateArrival({ candidate: listed, nowMs: 1 });
+    const nothing = mateArrival({ ...emptyArrival, candidate: listed, nowMs: 1 });
     expect([status, nothing.coming, nothing.page?.kind]).toEqual([
       status,
       undefined,
       "no-container",
     ]);
-    const pressed = mateArrival({ candidate: listed, nowMs: 1, press: { container: true } });
+    const pressed = mateArrival({
+      ...emptyArrival,
+      candidate: listed,
+      nowMs: 1,
+      tab: { press: {} },
+    });
     expect([status, pressed.page?.kind]).toEqual([status, "coming"]);
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mateArrival.ts | return { kind: "failed", line: "Nothing is deployed yet.", verb: "remove" }; → return { kind: "failed", line: "Nothing is deployed yet.", verb: "try-again" };
-it("PJ165: A Mate container left with no deployment past its first build's grace has failed and offers only its removal, never a deploy from the browser; breaks: the browser restarts a birth HQ owns", () => {
-  const noDeployment = {
-    group: "unavailable",
-    service: { status: "READY_TO_DEPLOY", created: "2026-11-27T00:00:00Z", activeAppVersion: null },
-  } as const;
-  expect(
-    mateArrival({ candidate: noDeployment, nowMs: Date.parse("2026-11-27T12:00:00Z") }).coming,
-  ).toEqual({ kind: "failed", line: "Nothing is deployed yet.", verb: "remove" });
-});
-
-// witness: packages/client-runtime/src/data/projections/mateArrival.ts | const listedOnly = input.listedOnly === true && input.press === undefined; → const listedOnly = input.listedOnly === true;
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts | const listedOnly = input.listedOnly === true && !bringing; → const listedOnly = input.listedOnly === true;
 it("PJ183: A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back", () => {
   const birth = (progress: SharedBirth["progress"]): SharedBirth => ({
     id: "b",
@@ -227,7 +243,8 @@ it("PJ183: A Mate HQ's open birth brings reads as coming from HQ's steps until i
   ] as const;
   for (const [progress, candidate, listedOnly, page] of rows) {
     const read = mateArrival({
-      press: progress === undefined ? undefined : birthPress(birth(progress)),
+      ...emptyArrival,
+      birth: progress === undefined ? { kind: "none" } : { kind: "open", birth: birth(progress) },
       candidate,
       listedOnly,
       nowMs: 1,
@@ -239,5 +256,142 @@ it("PJ183: A Mate HQ's open birth brings reads as coming from HQ's steps until i
       listedOnly,
       page,
     ]);
+  }
+});
+
+const service = {
+  id: "s1",
+  name: "zcp",
+  status: "READY_TO_DEPLOY",
+  created: "2026-11-27T10:00:00Z",
+  activeAppVersion: null,
+};
+const pastGrace = Date.parse("2026-11-27T10:06:00Z");
+const waitingForBuild = (id: string): ZeropsCandidate => ({
+  key: `${id}:${service.id}`,
+  group: "provisioning",
+  project: { id, name: "Quinn", status: "ACTIVE" },
+  service,
+});
+
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts | firstBuild.kind === "none" && → firstBuild.kind !== "running" &&
+it("PJ190: A Mate reads as failed with Remove only when HQ's births and its build's process were both read; an unread one reads as coming; breaks: Remove is offered for a Mate that is being built", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  try {
+    const delivery = recorded("scope-values", "mate-hq/navigation.birth.waiting-token-expired");
+    const appEntry = delivery.values.find(({ key }) => key.startsWith("app:"));
+    if (appEntry === undefined) throw new Error("Missing HQ application");
+    const appId = appEntry.key.slice("app:".length);
+    const app = hqAppFamily.hq!.decode(appEntry.value, appId);
+    const birth = app?.births?.find((birth) => birth.projectId != null);
+    if (app?.name === undefined || birth?.projectId == null)
+      throw new Error("Missing bound HQ birth");
+    const listedApp = { id: appId, name: app.name, projects: [] };
+    const projectId = birth.projectId;
+    const listed = waitingForBuild(projectId);
+    const birthKey = { orgId: ORG, personId: "reader" };
+    const birthProjection = store.data.project(sharedBirths, birthKey);
+    const birthReading = () => mateBirthReadOf(registry.get(birthProjection), projectId);
+
+    liveZerops({ running: [], projects: [listed.project] }).forEach(store.dispatch);
+    const key = { orgId: ORG, projectId };
+    const process = processValue({ id: "build-1", projectId, serviceStackIds: [service.id] });
+    const failed = {
+      ...NOT_READ_PROCESSES,
+      history: "read",
+      retained: [{ ...process, status: "FAILED", failReason: "No capacity." }],
+    } as const;
+    const tested = (processRead: Parameters<typeof mateComingInputOf>[0]["processRead"]) =>
+      mateComing(
+        mateComingInputOf({ birth: birthReading(), processRead, nowMs: pastGrace }, listed),
+      );
+    const longer = { kind: "coming", line: TAKING_LONGER_LINE };
+    expect(tested(failed)).toEqual(longer);
+
+    seedHqNavigation(store, ORG, {
+      structure: {
+        apps: [{ ...listedApp, births: [birth] }],
+        ungrouped: [],
+      },
+    });
+    const found = birthReading();
+    if (found.kind !== "open") throw new Error("HQ did not deliver the recorded birth");
+    expect(tested(failed)).toMatchObject({
+      kind: "coming",
+      line: birthPresentation(found.birth).row,
+      birth: { attention: true },
+    });
+    expect(birthPresentation(found.birth).actions).toContain("continue-operation");
+
+    seedHqNavigation(store, ORG, {
+      structure: {
+        apps: [{ ...listedApp, births: [] }],
+        ungrouped: [],
+      },
+    });
+    expect(birthReading()).toEqual({ kind: "none" });
+    expect(tested(failed)).toMatchObject({
+      kind: "failed",
+      verb: "remove",
+      details: "No capacity.",
+    });
+    const processRead = registry.get(store.data.project(projectProcesses, key));
+    const histories = [
+      [processRead, longer],
+      [{ ...NOT_READ_PROCESSES, history: "failed" }, longer],
+      [{ ...NOT_READ_PROCESSES, history: "read", retained: [process] }, longer],
+      [
+        { ...NOT_READ_PROCESSES, history: "read", retained: [{ ...process, status: "FINISHED" }] },
+        longer,
+      ],
+      [
+        { ...NOT_READ_PROCESSES, history: "read", retained: [] },
+        { kind: "failed", verb: "remove" },
+      ],
+    ] as const;
+    for (const [history, expected] of histories) expect(tested(history)).toMatchObject(expected);
+
+    store.dispatch({
+      kind: "stream",
+      key: hqAppsScope(ORG),
+      now: 0,
+      event: {
+        kind: "fault",
+        fault: { outcome: "authoritative-denial", message: "HQ refused" },
+        jitter: 0,
+      },
+    });
+    expect(tested(failed)).toEqual(longer);
+  } finally {
+    store.close();
+    registry.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts |     tab, →     tab: tab?.made === undefined ? undefined : { made: tab.made },
+it("PJ191: The menu, the Mate's page and the projects page read one answer for one Mate; breaks: a row says coming where its page says failed", () => {
+  const listed = waitingForBuild("p1");
+  const reads = {
+    birth: { kind: "none" },
+    processRead: { ...NOT_READ_PROCESSES, history: "read", retained: [] },
+    nowMs: pastGrace,
+  } as const;
+  const shared = mateComingInputOf(reads, listed);
+  const rows = mateComing(shared);
+  expect(rows).toMatchObject({ kind: "failed", verb: "remove" });
+  expect(mateArrival(shared).page).toEqual({ kind: "coming", coming: rows });
+
+  const startedAt = pastGrace - 1_000;
+  const pressed = mateComingInputOf(reads, listed, { press: { startedAt } });
+  const coming = { kind: "coming", line: COMING_UP_LINE, since: startedAt };
+  expect(mateArrival(pressed)).toMatchObject({ coming, page: { kind: "coming", coming } });
+
+  const { activeAppVersion: _active, ...unreadDeployment } = service;
+  const { created: _created, ...unreadAge } = service;
+  for (const uncertain of [unreadDeployment, unreadAge]) {
+    expect(mateComing(mateComingInputOf(reads, { ...listed, service: uncertain }))).toMatchObject({
+      kind: "coming",
+    });
   }
 });

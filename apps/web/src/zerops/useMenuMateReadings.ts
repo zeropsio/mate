@@ -1,5 +1,4 @@
 import { lastKnownMateWords, MATE_AWAY_GRACE_MS } from "./lastKnownMate.logic";
-import { useProjectsActivityRead } from "./activity/useProjectActivity";
 /**
  * How the left menu reads each Mate it draws: what its row says (`useMateRowActivity` — its
  * attention as the account's store holds it, at rest while that word is not of now) and
@@ -9,10 +8,7 @@ import { useProjectsActivityRead } from "./activity/useProjectActivity";
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  applyProjectCreationVerdict,
-  type ZeropsCandidate,
-} from "@t3tools/client-runtime/zerops/candidates";
+import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { Atom } from "effect/reactivity";
 import {
   accountReadsAtom,
@@ -30,11 +26,17 @@ import { restingActivity, type ZeropsAgentActivity } from "./agentActivity";
 import { mateActivityAtom } from "./mateActivityAtoms";
 import type { MatesActivity } from "./useZeropsAgentActivity";
 import { useEnvironmentLinks } from "../routes/-environmentTargets";
-import { mateArrival, mateComingDeadlines, type MateComing } from "@t3tools/client-runtime/data";
+import {
+  mateBirthReadOf,
+  mateArrival,
+  mateComingDeadlines,
+  mateComingInputOf,
+  type MateComing,
+} from "@t3tools/client-runtime/data";
 import { useWakeAt } from "./useNowMs";
 import { useProjectCreations } from "./useProjectCreations";
 import { useZeropsFirstBuilds } from "./useZeropsFirstBuilds";
-import { comingOfBirth, useSharedBirthState } from "./sharedBirths";
+import { useSharedBirthState } from "./sharedBirths";
 
 /**
  * What a Mate's row says (`useMatesActivity`), for a candidate the menu lists: by its project, else
@@ -183,27 +185,29 @@ const matesWithAttentionAtom = Atom.make((get) =>
 export function useMateComingOf(
   candidates: ReadonlyArray<ZeropsCandidate>,
 ): (candidate: ZeropsCandidate) => MateComing | undefined {
-  const { open: births } = useSharedBirthState();
+  const births = useSharedBirthState();
   const { mateLink } = useEnvironmentLinks();
   const verdicts = useProjectCreations(candidates);
   const firstBuilds = useZeropsFirstBuilds(candidates);
-  const processFacts = useProjectsActivityRead(candidates.map((candidate) => candidate.project.id));
   const wokeAt = useComingClock(candidates);
   return useCallback(
     (candidate: ZeropsCandidate) => {
-      const birth = births.find((entry) => entry.projectId === candidate.project.id);
-      if (birth !== undefined) return comingOfBirth(birth);
-      return mateArrival({
-        candidate: applyProjectCreationVerdict(candidate, verdicts.get(candidate.project.id)),
-        // A new getter at each deadline (`useComingClock`): the menu is memoised, and nothing
-        // else may change then.
-        nowMs: Math.max(Date.now(), wokeAt),
-        processes: processFacts[candidate.project.id]?.processes,
-        link: mateLink(candidate),
-        firstBuild: firstBuilds.get(candidate.key),
-      }).coming;
+      const { id } = candidate.project;
+      return mateArrival(
+        mateComingInputOf(
+          {
+            birth: mateBirthReadOf(births, id),
+            // A new getter at each deadline (`useComingClock`), even if nothing else changed.
+            nowMs: Math.max(Date.now(), wokeAt),
+            link: mateLink(candidate),
+            creation: verdicts.get(id),
+            processRead: firstBuilds.get(id),
+          },
+          candidate,
+        ),
+      ).coming;
     },
-    [births, firstBuilds, mateLink, verdicts, wokeAt, processFacts],
+    [births, firstBuilds, mateLink, verdicts, wokeAt],
   );
 }
 
@@ -213,7 +217,7 @@ export function useMateComingOf(
  * The line's getter is a new function at each, and the menu's list reads it anew only then: a
  * deadline left out here is a line that stays.
  */
-function useComingClock(candidates: ReadonlyArray<ZeropsCandidate>): number {
+export function useComingClock(candidates: ReadonlyArray<ZeropsCandidate>): number {
   return useWakeAt(
     useMemo(() => candidates.flatMap((candidate) => mateComingDeadlines(candidate)), [candidates]),
   );

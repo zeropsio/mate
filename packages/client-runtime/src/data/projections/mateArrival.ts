@@ -1,6 +1,6 @@
-import { failedSetupProcess } from "./setupFailure.ts";
 import type { EnvironmentId, MateHqKey } from "@t3tools/contracts";
 import {
+  applyProjectCreationVerdict,
   FIRST_BUILD_GRACE_MS,
   type ZeropsCandidateGroup,
   type ZeropsCandidate,
@@ -17,6 +17,11 @@ import type { MateRecovery } from "./mateRecovery.ts";
 import { startsAgain } from "../../zerops/mateState.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ReachabilityAction } from "../../zerops/environments/index.ts";
+import type { ZeropsProjectCreation } from "../../zerops/projectCreation.ts";
+import type { ProjectProcesses } from "../../zerops/projectProcesses.ts";
+import { birthPresentation, type MateBirthRead, type SharedBirth } from "./birthProgress.ts";
+import { firstBuildState, type FirstBuildState } from "./firstBuild.ts";
+import { failedSetupProcess } from "./setupFailure.ts";
 
 /**
  * The two lines under a Mate that is on its way. Expectations, not status
@@ -69,19 +74,22 @@ export type MateComing =
       readonly details?: string | undefined;
     };
 
-export interface MateComingInput {
-  readonly link?: MateLink;
-  readonly setupFailure?: ActivityProcess | undefined;
-  readonly processes?: ReadonlyArray<ActivityProcess> | undefined;
-  /** The setup HQ runs for it, where HQ's navigation names one (its environment operation). */
-  readonly press?:
+export interface MateComingTab {
+  readonly press?: { readonly startedAt?: number | undefined } | undefined;
+  readonly made?:
     | {
-        /** When its setup began, wall ms: the person's first press (board D1). */
         readonly startedAt?: number | undefined;
-        /** Whether a Mate container is being brought up at all. */
-        readonly container: boolean;
+        readonly setUpFailed?: string | undefined;
+        /** A whole listing read well after this tab made it lacks it (`listingLacksCreation`). */
+        readonly listingLacksIt?: boolean | undefined;
       }
     | undefined;
+}
+
+export interface MateComingInput {
+  readonly birth: MateBirthRead;
+  readonly link?: MateLink | undefined;
+  readonly setupFailure?: ActivityProcess | undefined;
   /** Its project as the listing reads it, once it holds it. */
   readonly candidate:
     | {
@@ -104,26 +112,35 @@ export interface MateComingInput {
     | undefined;
   /** Now, wall ms: how long its first build has taken, and whether its arrival still shows. */
   readonly nowMs?: number | undefined;
-  /** Why this tab's press stopped after the platform had taken the project. */
-  readonly setUpFailed?: string | undefined;
-  /**
-   * This tab made it (`newMate.ts`'s creation). It holds the creation for its whole life: only a
-   * link that has not answered since (`MateLink.answered`) makes it a Mate still on its way.
-   */
-  readonly created?: boolean | undefined;
-  /** When this tab made it, wall ms: the press its creation began with. */
-  readonly madeAt?: number | undefined;
-  /**
-   * Its link's wait is one an arrival holds through (`arrivalHoldsThrough`); `undefined` where
-   * the caller does not read its link.
-   */
-  readonly linkHolds?: boolean | undefined;
-  /** A whole listing read well after this tab made it lacks it (`listingLacksCreation`). */
-  readonly listingLacksIt?: boolean | undefined;
-  /** Its container's first build, where its project's processes are read (`firstBuildState`). */
-  readonly firstBuild?: FirstBuildState | undefined;
-  /** Its link still waits for its first answer (`arrivalAwaitsAnswer`). */
-  readonly answerAwaited?: boolean | undefined;
+  readonly firstBuild: FirstBuildState;
+  readonly tab?: MateComingTab | undefined;
+}
+
+type MateComingReads = Pick<MateComingInput, "birth" | "link" | "nowMs"> & {
+  readonly creation?: ZeropsProjectCreation | undefined;
+  readonly processRead?: Pick<ProjectProcesses, "retained" | "history" | "processes"> | undefined;
+};
+
+/** Join the account's arrival evidence before any surface makes its presentation. */
+export function mateComingInputOf(
+  reads: MateComingReads,
+  candidate: ZeropsCandidate | undefined,
+  tab?: MateComingTab,
+): MateComingInput {
+  const { creation, processRead, ...input } = reads;
+  const service = candidate?.service;
+  const history = processRead?.history === "read" ? (processRead.retained ?? []) : undefined;
+  return {
+    ...input,
+    candidate:
+      candidate === undefined ? undefined : applyProjectCreationVerdict(candidate, creation),
+    firstBuild: firstBuildState(history, service?.id),
+    setupFailure:
+      service?.status === "READY_TO_DEPLOY" || tab?.press !== undefined || tab?.made !== undefined
+        ? failedSetupProcess(history ?? processRead?.processes, service?.id)
+        : undefined,
+    tab,
+  };
 }
 
 /**
@@ -145,12 +162,6 @@ export function mateComingDeadlines(
 }
 
 /** Whether `at` is within `graceMs` of now; an unknown time or now counts as young. */
-/** A container made within its first build's grace, by a known time: its first build is due. */
-function buildDue(created: string | undefined, nowMs: number | undefined): boolean {
-  const ms = Date.parse(created ?? "");
-  return nowMs !== undefined && !Number.isNaN(ms) && nowMs - ms < FIRST_BUILD_GRACE_MS;
-}
-
 function youngAt(at: string | undefined, nowMs: number | undefined, graceMs: number): boolean {
   const ms = Date.parse(at ?? "");
   return nowMs === undefined || Number.isNaN(ms) || nowMs - ms < graceMs;
@@ -169,10 +180,8 @@ const CONTAINER_CATCH_UP_MS = 3 * 60_000;
 const ADDRESS_CATCH_UP_MS = 6 * 60_000;
 
 /** This tab made it within the listing's catch-up: a container not listed yet is on its way. */
-const containerCatchingUp = (input: Pick<MateComingInput, "madeAt" | "nowMs">): boolean =>
-  input.madeAt !== undefined &&
-  input.nowMs !== undefined &&
-  input.nowMs - input.madeAt < CONTAINER_CATCH_UP_MS;
+const containerCatchingUp = (madeAt: number | undefined, nowMs: number | undefined): boolean =>
+  madeAt !== undefined && nowMs !== undefined && nowMs - madeAt < CONTAINER_CATCH_UP_MS;
 
 /** A reason, as a sentence: capitalised, and ended; empty where it says nothing. */
 export function asSentence(reason: string): string {
@@ -195,36 +204,37 @@ function containerDown(status: string | undefined): boolean {
  * being made at all: a Mate that is only asleep, stopped or restarting is not coming.
  */
 export function mateComing(input: MateComingInput): MateComing | undefined {
+  if (input.birth.kind === "open") return comingOfBirth(input.birth.birth);
   const coming = comingWords(input);
   // The Mate this tab made counts on one clock, from its Create or Add, whatever step it is on —
   // its row's "Coming up · 0:05" never drops its clock as the press's own record goes.
-  return coming?.kind === "coming" && input.created === true && input.madeAt !== undefined
-    ? { ...coming, since: input.madeAt }
-    : coming;
+  const madeAt = input.tab?.made?.startedAt;
+  return coming?.kind === "coming" && madeAt !== undefined ? { ...coming, since: madeAt } : coming;
+}
+
+/** A birth uses HQ's line, clock and attention on every device. */
+export function comingOfBirth(birth: SharedBirth): MateComing {
+  const shown = birthPresentation(birth);
+  return {
+    kind: "coming",
+    line: shown.row,
+    birth: { attention: shown.attention, ...(shown.waitsOnMaker ? { waitsOnMaker: true } : {}) },
+    since: birth.startedAt,
+  };
 }
 
 function comingWords(input: MateComingInput): MateComing | undefined {
-  const { press, candidate } = input;
-  if (candidate?.group === "connected" || input.link?.reachability?.kind === "ready")
-    return undefined;
-  if (input.link?.reachability != null && isTerminalReachability(input.link.reachability))
-    return undefined;
-  // A missing deployment is affirmative platform evidence, not an overdue start. A live press or
-  // build still owns the first deployment; a clock never turns that work into a failed setup. A
-  // container within its first build's grace has not had it read yet: its import ends READY_TO_DEPLOY
-  // a moment before its first build is listed (measured: "could not be added" for 0.4 s, then back).
-  // Its way out is HQ's birth contract: delete it and create again, never a deploy from this browser.
-  if (
-    candidate?.service?.status === "READY_TO_DEPLOY" &&
-    candidate.service.activeAppVersion === null &&
-    press?.container !== true &&
-    input.firstBuild?.kind !== "running" &&
-    !buildDue(candidate.service.created, input.nowMs)
-  ) {
-    return { kind: "failed", line: "Nothing is deployed yet.", verb: "remove" };
-  }
-  const created = input.created === true;
-  if (candidate?.creationFailed !== undefined) {
+  const { candidate, firstBuild, link, tab } = input;
+  const reachability = link?.reachability;
+  if (candidate?.group === "connected" || reachability?.kind === "ready") return undefined;
+  if (reachability != null && isTerminalReachability(reachability)) return undefined;
+  const press = tab?.press;
+  const made = tab?.made;
+  const service = candidate?.service;
+  const firstBuilding = service?.status === "READY_TO_DEPLOY";
+  const overdue = firstBuilding && !youngAt(service.created, input.nowMs, FIRST_BUILD_GRACE_MS);
+  const noBirth = input.birth.kind === "none";
+  if (noBirth && candidate?.creationFailed !== undefined) {
     return {
       kind: "failed",
       line: NOT_SET_UP_LINE,
@@ -232,46 +242,47 @@ function comingWords(input: MateComingInput): MateComing | undefined {
       verb: "remove",
     };
   }
-  // A service's latest historical process is not the live request's terminal receipt.
-  const setupFailed =
-    input.setupFailure ??
-    (press !== undefined || created || input.candidate?.service?.status === "READY_TO_DEPLOY"
-      ? failedSetupProcess(input.processes, input.candidate?.service?.id)
-      : undefined);
-  if (setupFailed !== undefined)
-    return { kind: "failed", line: "Setup stopped.", verb: "try-again" };
-  if (input.setUpFailed !== undefined) {
-    const why = asSentence(input.setUpFailed);
+  if (noBirth && firstBuilding && firstBuild.kind === "failed") {
     return {
       kind: "failed",
       line: NOT_SET_UP_LINE,
-      details: why,
+      details: asSentence(firstBuild.why),
       verb: "remove",
     };
   }
-  // Its container waits for its first build: one that failed never brings it (the platform leaves
-  // the service READY_TO_DEPLOY), and says so with Remove wherever its build's process is read.
-  const firstBuild = candidate?.service?.status === "READY_TO_DEPLOY";
-  if (firstBuild && input.firstBuild?.kind === "failed") {
-    const why = asSentence(input.firstBuild.why);
-    return {
-      kind: "failed",
-      line: NOT_SET_UP_LINE,
-      details: why,
-      verb: "remove",
-    };
+  // Import leaves the service READY_TO_DEPLOY before the first build appears in history.
+  if (
+    noBirth &&
+    firstBuild.kind === "none" &&
+    overdue &&
+    service.activeAppVersion === null &&
+    press === undefined
+  ) {
+    return { kind: "failed", line: "Nothing is deployed yet.", verb: "remove" };
+  }
+  if (noBirth && (!firstBuilding || firstBuild.kind === "none")) {
+    if (input.setupFailure !== undefined)
+      return { kind: "failed", line: "Setup stopped.", verb: "try-again" };
+    if (made?.setUpFailed !== undefined) {
+      return {
+        kind: "failed",
+        line: NOT_SET_UP_LINE,
+        details: asSentence(made.setUpFailed),
+        verb: "remove",
+      };
+    }
   }
   // The machine ends the arrival wait when its container or link needs attention, whatever this
   // tab pressed. Until a machine names it, the platform can still say its container is down.
-  const reachability = input.link?.reachability;
-  if (
-    input.link !== undefined &&
-    reachability != null &&
-    !arrivalHoldsThrough(reachability, input.link)
-  )
+  const waitingForBuild =
+    firstBuilding &&
+    reachability?.kind === "container" &&
+    reachability.container.level === "provisioning";
+  if (link !== undefined && !waitingForBuild && !arrivalHoldsThrough(link.reachability, link)) {
     return undefined;
-  if (reachability == null && containerDown(candidate?.service?.status)) return undefined;
-  if (press !== undefined && press.container) {
+  }
+  if (reachability == null && containerDown(service?.status)) return undefined;
+  if (press !== undefined) {
     return {
       kind: "coming",
       line: COMING_UP_LINE,
@@ -279,28 +290,22 @@ function comingWords(input: MateComingInput): MateComing | undefined {
     };
   }
   if (press === undefined && candidate?.missingContainer === true) {
-    return created && containerCatchingUp(input)
+    return containerCatchingUp(made?.startedAt, input.nowMs)
       ? { kind: "coming", line: COMING_UP_LINE }
       : undefined;
   }
-  // Past its grace a first build is taking longer, however long — a slow or queued one looks the
-  // same from its status as one whose process is not read yet — with no verb that cannot work on a
-  // service never deployed. Only its build's process says it failed (above), never its age.
-  if (firstBuild) {
-    const overdue = !youngAt(candidate?.service?.created, input.nowMs, FIRST_BUILD_GRACE_MS);
-    return { kind: "coming", line: overdue ? TAKING_LONGER_LINE : COMING_UP_LINE };
-  }
+  if (firstBuilding) return { kind: "coming", line: overdue ? TAKING_LONGER_LINE : COMING_UP_LINE };
   // Made here and not answered since: its press is over and its container on its way — while
   // nothing is listed for it yet, or its link waits on nothing but time. A link that wants
   // somebody, or a project gone, says so in its own words. A Mate that answered once is never
   // coming up again, whatever its link waits for now.
-  const answered = input.link?.answered === true;
+  const answered = link?.answered === true;
   if (
-    input.created === true &&
+    made !== undefined &&
     !answered &&
     (candidate === undefined
-      ? input.linkHolds !== false && input.listingLacksIt !== true
-      : candidate.group === "provisioning" || input.linkHolds === true)
+      ? made.listingLacksIt !== true
+      : candidate.group === "provisioning" || link !== undefined)
   ) {
     return { kind: "coming", line: COMING_UP_LINE };
   }
@@ -309,11 +314,12 @@ function comingWords(input: MateComingInput): MateComing | undefined {
   // never answered reads as any other. The window that made it reads its creation above: past an
   // arrival's held failures its link's words speak there, with *Try now*.
   if (
-    input.created !== true &&
+    made === undefined &&
     candidate?.group === "ready" &&
     candidate.arriving !== undefined &&
     (input.nowMs === undefined || input.nowMs < candidate.arriving.until) &&
-    input.answerAwaited === true
+    link !== undefined &&
+    arrivalAwaitsAnswer(link)
   ) {
     return { kind: "coming", line: COMING_UP_LINE };
   }
@@ -328,68 +334,6 @@ function comingWords(input: MateComingInput): MateComing | undefined {
     return { kind: "coming", line: COMING_UP_LINE };
   }
   return undefined;
-}
-
-const FAILED_PROCESS_STATUSES: ReadonlySet<string> = new Set(["FAILED", "CANCELED"]);
-const LIVE_PROCESS_STATUSES: ReadonlySet<string> = new Set(["PENDING", "RUNNING"]);
-/**
- * The statuses a build's version ends badly in (`AppVersionStatusEnum`): a deploy that fails after
- * its build — an init command, its runtime's prepare — leaves the process FINISHED and says it
- * here (zerops-docs, deployment lifecycle: "Diagnose via `appVersion.status`").
- */
-const FAILED_VERSION_STATUSES: ReadonlySet<string> = new Set([
-  "BUILD_VALIDATION_FAILED",
-  "BUILD_FAILED",
-  "PREPARING_RUNTIME_FAILED",
-  "DEPLOY_FAILED",
-  "CANCELLED",
-]);
-
-/** A Mate's first build as its project's processes say it: still running, or failed and why. */
-export type FirstBuildState =
-  | { readonly kind: "running" }
-  | { readonly kind: "failed"; readonly why: string };
-
-/**
- * Its container's first deployment, as its project's processes say it: its newest build or deploy for that
- * service queued or running, or ended failed or cancelled — its process's, or its version's own
- * failure once the process ended. `undefined` while nothing says either.
- */
-export function firstBuildState(
-  processes:
-    | ReadonlyArray<{
-        readonly actionName: string;
-        readonly serviceStackIds: ReadonlyArray<string>;
-        readonly status: string;
-        readonly created: string;
-        readonly failReason?: string | undefined;
-        readonly appVersion?: { readonly status?: string | undefined } | undefined;
-      }>
-    | undefined,
-  serviceId: string | undefined,
-): FirstBuildState | undefined {
-  if (processes === undefined || serviceId === undefined) return undefined;
-  const newest = processes
-    .filter(
-      (process) =>
-        (process.actionName === "stack.build" || process.actionName === "stack.deploy") &&
-        process.serviceStackIds.includes(serviceId),
-    )
-    .sort((left, right) => Date.parse(right.created) - Date.parse(left.created))[0];
-  if (newest === undefined) return undefined;
-  if (LIVE_PROCESS_STATUSES.has(newest.status)) return { kind: "running" };
-  if (FAILED_PROCESS_STATUSES.has(newest.status)) {
-    return {
-      kind: "failed",
-      why: newest.failReason ?? "Its container's first build did not finish",
-    };
-  }
-  const version = newest.appVersion?.status;
-  if (version === undefined || !FAILED_VERSION_STATUSES.has(version)) return undefined;
-  return {
-    kind: "failed",
-    why: newest.failReason ?? `Its container's first deploy failed: ${version}`,
-  };
 }
 
 /**
@@ -692,11 +636,10 @@ function isNamedChiefRefusal(reachability: Reachability | null | undefined): boo
 
 /** Account evidence is joined here; browser presenters receive the same decision. */
 export function mateArrival(
-  input: Omit<MateComingInput, "linkHolds" | "answerAwaited"> & {
+  input: MateComingInput & {
     readonly listing?: {
       readonly complete: boolean;
       readonly wholeForPerson?: boolean;
-      readonly lacksCreation?: boolean;
     };
     readonly listedOnly?: boolean;
     readonly admissionRefusal?: Extract<Reachability, { readonly kind: "refused-role" }> | null;
@@ -704,17 +647,17 @@ export function mateArrival(
     readonly cameUp?: boolean;
   },
 ) {
-  const coming = mateComing({
-    ...input,
-    linkHolds:
-      input.link === undefined
-        ? undefined
-        : arrivalHoldsThrough(input.link.reachability, input.link),
-    answerAwaited: input.link === undefined ? undefined : arrivalAwaitsAnswer(input.link),
-  });
+  const coming = mateComing(input);
+  const birth = input.birth.kind === "open" ? input.birth.birth : undefined;
+  const birthProgressing =
+    birth !== undefined && coming?.kind === "coming" && !coming.birth?.attention;
+  const bringing =
+    input.tab?.press !== undefined ||
+    (birthProgressing && birth.progress.phase !== "container-starting");
+  const made = input.tab?.made;
   // HQ grants the person's entry within the birth, so its entry before that is no verdict: a Mate
   // HQ is still bringing up is listed only once nothing brings it.
-  const listedOnly = input.listedOnly === true && input.press === undefined;
+  const listedOnly = input.listedOnly === true && !bringing;
   const standing = input.recovery?.standing.kind;
   const sourceReachability = input.admissionRefusal ?? input.link?.reachability;
   const namedRefusal = isNamedChiefRefusal(sourceReachability);
@@ -726,14 +669,22 @@ export function mateArrival(
       : listedOnly
         ? { kind: "refused-role" }
         : (sourceReachability ?? null);
+  // The row keeps HQ's line. The page can also show the link's own way forward.
+  const showComing =
+    reachability?.kind !== "update-required" &&
+    (birth === undefined ||
+      (birthProgressing &&
+        (input.link === undefined
+          ? !containerDown(input.candidate?.service?.status)
+          : arrivalHoldsThrough(input.link.reachability, input.link))));
   const page = mateComingPage({
-    coming: listedOnly || unavailable ? undefined : coming,
+    coming: showComing && !listedOnly && !unavailable ? coming : undefined,
     candidate: listedOnly || unavailable ? undefined : input.candidate,
     complete:
       unavailable ||
       ((input.listing?.complete === true || input.listing?.wholeForPerson === true) &&
-        input.press === undefined &&
-        (input.created !== true || input.listing?.lacksCreation === true)),
+        !bringing &&
+        (made === undefined || made.listingLacksIt === true)),
     linked: !unavailable && !listedOnly && input.link?.environmentId !== undefined,
     reachability,
   });
@@ -742,11 +693,10 @@ export function mateArrival(
     cameUp: input.cameUp === true,
     failuresSinceConnect: input.link?.failuresSinceConnect ?? 0,
     addressDue:
-      input.created === true &&
       input.link?.answered !== true &&
-      input.madeAt !== undefined &&
+      made?.startedAt !== undefined &&
       input.nowMs !== undefined &&
-      input.nowMs - input.madeAt < ADDRESS_CATCH_UP_MS,
+      input.nowMs - made.startedAt < ADDRESS_CATCH_UP_MS,
   });
   return {
     coming: unavailable || listedOnly ? undefined : coming,
@@ -869,37 +819,6 @@ export function mateConversationEnvironment(
     link?.environmentId ??
     (candidate?.group === "connected" ? (candidate.environmentId ?? null) : null)
   );
-}
-
-/** A candidate whose container waits for its first build, and where its build's process is read. */
-interface FirstBuildTarget {
-  readonly key: string;
-  readonly projectId: string;
-  readonly serviceId: string;
-}
-
-/** The candidates whose container waits for its first build. */
-export function firstBuildTargets(
-  candidates: ReadonlyArray<Pick<ZeropsCandidate, "key" | "project" | "service">>,
-): ReadonlyArray<FirstBuildTarget> {
-  return candidates.flatMap((candidate) =>
-    candidate.service?.status === "READY_TO_DEPLOY"
-      ? [{ key: candidate.key, projectId: candidate.project.id, serviceId: candidate.service.id }]
-      : [],
-  );
-}
-
-/** Each target's first build, by candidate key, from its project's processes as read. */
-export function firstBuildsOf(
-  targets: ReadonlyArray<FirstBuildTarget>,
-  processesOf: (projectId: string) => Parameters<typeof firstBuildState>[0],
-): ReadonlyMap<string, FirstBuildState> {
-  const builds = new Map<string, FirstBuildState>();
-  for (const target of targets) {
-    const state = firstBuildState(processesOf(target.projectId), target.serviceId);
-    if (state !== undefined) builds.set(target.key, state);
-  }
-  return builds;
 }
 
 /** Project-owner refusal or deletion is terminal even for a retained environment. */

@@ -1,7 +1,5 @@
 import {
-  birthPresentation,
   sharedBirthsAtom,
-  type MateComing,
   type SharedBirth,
   type SharedBirthState,
 } from "@t3tools/client-runtime/data";
@@ -10,21 +8,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
 export { birthPresentation as sharedBirthPresentation } from "@t3tools/client-runtime/data";
-
-/**
- * A Mate's coming while HQ's birth of it is open, from the press to its hello, as its listed row
- * says it: the birth's row line and HQ's clock of it (`startedAt`, when HQ accepted its
- * operation) — never a clock of the tab that pressed, so every device draws one line and one time.
- */
-export function comingOfBirth(birth: SharedBirth): MateComing {
-  const shown = birthPresentation(birth);
-  return {
-    kind: "coming",
-    line: shown.row,
-    birth: { attention: shown.attention, ...(shown.waitsOnMaker ? { waitsOnMaker: true } : {}) },
-    since: birth.startedAt,
-  };
-}
 
 /** The organization's births, proven by the account data layer for this person. */
 export function useSharedBirthState(): SharedBirthState {

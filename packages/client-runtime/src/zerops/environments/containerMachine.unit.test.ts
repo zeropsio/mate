@@ -26,7 +26,7 @@ const READY: ProbeReading = {
   descriptor: {
     environmentId: EnvironmentId.make("env-a"),
     serverVersion: "0.11.40",
-    update: null,
+    update: { read: "pending" },
     identity: "ok",
     identityCheckedAt: null,
   },

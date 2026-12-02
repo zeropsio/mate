@@ -84,6 +84,13 @@ Zerops revokes anyway (a sign-out, a rotation elsewhere, a lapse) stops the oper
 `token_expired`, and it waits for the person it names (`continueBy`), its maker: their Continue hands
 a fresh token the same way, and no surface continues a birth otherwise.
 
+- The menu, Mate page and Projects page join the same arrival evidence through `mateComingInputOf`.
+  HQ's complete navigation establishes whether it holds an open birth. For a Mate outside a birth,
+  Zerops owns the first build. Its history must answer before an empty process list can support Remove.
+- The descriptor's tooling read owns the version-floor answer. An older descriptor, a failed read
+  or an unreadable update leaves Restart available to an operator.
+  Older servers' reported update status still feeds update displays and operation settlement.
+
 An access change (grants, an application's level, a role, a removal, an invitation, its resend, a
 read-access grant) is an HQ operation too, one per person: the web starts it with the same carried
 token and draws its progress, its failure and who may continue it only from HQ's `access:` navigation

@@ -1,4 +1,5 @@
 import type { EnvironmentId, ExecutionEnvironmentUpdate } from "@t3tools/contracts";
+import { descriptorUpdateValueOf } from "../../zerops/environments/descriptor.ts";
 import type { OperationKind, Settlement } from "./kind.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { OperationReceipt, OperationResults } from "../model.ts";
@@ -141,7 +142,8 @@ export function updateOutcome(
 export function updateServer(read: ProjectionReads, environmentId: string): UpdateServer | null {
   const link = mateOfEnvironment.derive(read, environmentId);
   const reading = link?.container.reading?.reading;
-  return link?.watched === true && reading?.kind === "ready" ? reading.descriptor : null;
+  if (link?.watched !== true || reading?.kind !== "ready") return null;
+  return { ...reading.descriptor, update: descriptorUpdateValueOf(reading.descriptor.update) };
 }
 /** What the press's answer said, read off its receipt; absent when it was lost. */
 export function updateAnswer(

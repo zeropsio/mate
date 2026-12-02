@@ -13,11 +13,11 @@
  * - Each read is one header-less GET (no CORS preflight), ended at `DESCRIPTOR_READ_DEADLINE_MS`
  *   as `blocked`. A reader that gives up leaves the read to the others.
  */
-import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
-
 import { readMatePath, type FetchLike, type MatePathReading } from "./matePath.ts";
+import {
+  readMateDescriptor,
+  type ReadMateDescriptor,
+} from "../../zerops/environments/descriptor.ts";
 import type { Instant } from "../../zerops/environments/exchange.ts";
 import type { ExchangeClock } from "../../zerops/environments/exchange.ts";
 
@@ -38,10 +38,7 @@ interface DescriptorShare {
     options: { readonly fresh: boolean; readonly signal?: AbortSignal },
   ) => Promise<DescriptorReading>;
   /** The descriptor itself, shared; rejects when the Mate did not answer with one. */
-  readonly descriptor: (
-    httpBaseUrl: string,
-    signal?: AbortSignal,
-  ) => Promise<ExecutionEnvironmentDescriptor>;
+  readonly descriptor: (httpBaseUrl: string, signal?: AbortSignal) => Promise<ReadMateDescriptor>;
 }
 
 interface DescriptorSharePorts {
@@ -50,7 +47,7 @@ interface DescriptorSharePorts {
 }
 
 interface Settled extends DescriptorReading {
-  readonly descriptor: ExecutionEnvironmentDescriptor | null;
+  readonly descriptor: ReadMateDescriptor | null;
 }
 
 interface Slot {
@@ -61,10 +58,8 @@ interface Slot {
   settledOrder: number;
 }
 
-const decodeDescriptor = Schema.decodeUnknownOption(ExecutionEnvironmentDescriptor);
-
-const descriptorOf = (reading: MatePathReading): ExecutionEnvironmentDescriptor | null =>
-  reading.kind === "json" ? Option.getOrNull(decodeDescriptor(reading.body)) : null;
+const descriptorOf = (reading: MatePathReading): ReadMateDescriptor | null =>
+  reading.kind === "json" ? readMateDescriptor(reading.body) : null;
 
 const keyOf = (httpBaseUrl: string): string => httpBaseUrl.replace(/\/+$/, "");
 

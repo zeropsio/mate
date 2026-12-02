@@ -392,7 +392,9 @@ export function comingMenu(phase: ComingPhase): ComingMenu {
     coming: (candidate) => {
       const held = births.find((entry) => entry.projectId === candidate.project.id);
       return mateArrival({
-        press: held === undefined ? undefined : { startedAt: held.startedAt, container: true },
+        birth: { kind: "none" },
+        firstBuild: { kind: "unread" },
+        tab: held === undefined ? undefined : { press: { startedAt: held.startedAt } },
         candidate,
       }).coming;
     },

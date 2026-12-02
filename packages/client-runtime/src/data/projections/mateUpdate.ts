@@ -1,4 +1,5 @@
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
+import { descriptorUpdateValueOf } from "../../zerops/environments/descriptor.ts";
 import { operationResult } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -29,7 +30,9 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
     const mate = mateOfEnvironment.derive(read, environmentId);
     const source = mate?.container.reading?.reading;
     const automatic =
-      mate?.watched === true && source?.kind === "ready" ? source.descriptor.update : undefined;
+      mate?.watched === true && source?.kind === "ready"
+        ? descriptorUpdateValueOf(source.descriptor.update)
+        : undefined;
     const checked =
       automatic?.automatic === undefined
         ? availability.kind === "known"

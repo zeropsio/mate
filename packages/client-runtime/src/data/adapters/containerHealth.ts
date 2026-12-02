@@ -41,40 +41,17 @@
  * them apart by `ZCP_MATE_ENABLED`, read off Zerops once no Mate answers.
  */
 
-import { EnvironmentId, type ExecutionEnvironmentUpdate } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 
 import { zeropsMateBaseUrl } from "../../zerops/candidates.ts";
 import type { ZeropsContainerHealth } from "../../zerops/containerHealth.ts";
+import { descriptorUpdateOf } from "../../zerops/environments/descriptor.ts";
 import type { DescriptorFacts } from "../../zerops/environments/environmentMachine.ts";
 import type { Instant } from "../../zerops/environments/exchange.ts";
 import type { ProbeAnswer, ProbeRead } from "../../zerops/environments/probe.ts";
 
 export { readMatePath, type FetchLike, type MatePathReading } from "./matePath.ts";
 import { readMatePath, type FetchLike, type MatePathReading } from "./matePath.ts";
-
-/**
- * The descriptor's `update` field (spec-mate.md §2.9), decoded loosely: any
- * shape short of all four fields is read as absent (MU-3) rather than a
- * partial reading fabricated from what is there.
- */
-function parseDescriptorUpdate(value: unknown): ExecutionEnvironmentUpdate | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const body = value as Record<string, unknown>;
-  if (
-    typeof body.installed === "string" &&
-    typeof body.latest === "string" &&
-    typeof body.available === "boolean" &&
-    typeof body.checkedAt === "string"
-  ) {
-    return {
-      installed: body.installed,
-      latest: body.latest,
-      available: body.available,
-      checkedAt: body.checkedAt,
-    };
-  }
-  return undefined;
-}
 
 /** Whether this document really is a mate server's, served under the right prefix. */
 function isZeropsMateDescriptor(body: Record<string, unknown>): boolean {
@@ -128,7 +105,7 @@ function descriptorFactsOf(body: Record<string, unknown>): DescriptorFacts | nul
   return {
     environmentId: EnvironmentId.make(body.environmentId),
     serverVersion: body.serverVersion,
-    update: parseDescriptorUpdate(body.update) ?? null,
+    update: descriptorUpdateOf(body.updateRead, body.update),
     // Absent on a server too old to report it: never asked, which is not "could not check".
     identity: identity === "ok" || identity === "failed" ? identity : "unknown",
     identityCheckedAt:

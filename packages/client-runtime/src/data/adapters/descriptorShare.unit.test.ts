@@ -75,7 +75,7 @@ it("AD46: A Mate's descriptor read is served to the readers after it only within
   expect(after.sentAt.mono).toBeGreaterThan(failed.sentAt.mono);
 });
 
-// witness: packages/client-runtime/src/data/adapters/descriptorShare.ts | Option.getOrNull(decodeDescriptor(reading.body)) → (reading.body as unknown as ExecutionEnvironmentDescriptor)
+// witness: packages/client-runtime/src/data/adapters/descriptorShare.ts | readMateDescriptor(reading.body) → (reading.body as unknown as ReadMateDescriptor)
 it("AD47: A door read the Mate answers with something that is not a descriptor is refused and never served to a reader after it", async () => {
   const { share, advance } = rig(async () => json({ hello: "world" }));
   const asked = share.descriptor(BASE, signal);

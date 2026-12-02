@@ -4,7 +4,7 @@
  * withholds (DESIGN §4.2 G12) reads as not read. What a surface listing many Mates follows each
  * one's own process by, never a clock.
  */
-import type { ActivityProcess } from "@t3tools/client-runtime/zerops/activity/dto";
+import type { ProjectProcesses } from "@t3tools/client-runtime/data";
 import { useEffect, useMemo, useRef } from "react";
 
 import { projectAuthority, useInventoryRead } from "../inventoryContext";
@@ -14,7 +14,7 @@ import { useProjectsActivityRead } from "./useProjectActivity";
 /** Each project's processes by id; none for a project not read yet, or one the grant withholds. */
 export function useProjectsProcesses(
   projectIds: ReadonlyArray<string>,
-): ReadonlyMap<string, ReadonlyArray<ActivityProcess> | undefined> {
+): ReadonlyMap<string, ProjectProcesses | undefined> {
   const inventory = useInventoryRead();
   const admitted = useMemo(
     () =>
@@ -57,8 +57,5 @@ export function useProjectsProcesses(
     [],
   );
   const reads = useProjectsActivityRead(admitted);
-  return useMemo(
-    () => new Map(admitted.map((id) => [id, reads[id]?.processes] as const)),
-    [admitted, reads],
-  );
+  return useMemo(() => new Map(admitted.map((id) => [id, reads[id]] as const)), [admitted, reads]);
 }

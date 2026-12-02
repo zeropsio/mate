@@ -249,41 +249,6 @@ export function applyProjectCreationVerdict<Candidate extends ZeropsCandidate>(
  */
 export const FIRST_BUILD_GRACE_MS = 300_000;
 
-/**
- * A container waiting for its first build past its grace: still on its way — a slow or queued
- * build looks the same from its status as one that failed, so only its build's own process says
- * which (`firstBuildState`) — and taking longer than usual. A creation time not known, or one
- * ahead of this browser's clock, is not overdue.
- */
-export function firstBuildOverdue(
-  candidate: Pick<ZeropsCandidate, "service">,
-  nowMs: number,
-): boolean {
-  if (candidate.service?.status !== "READY_TO_DEPLOY") return false;
-  const created = Date.parse(candidate.service.created ?? "");
-  return !Number.isNaN(created) && nowMs - created >= FIRST_BUILD_GRACE_MS;
-}
-
-/**
- * A container waiting for its first build, read against its build's own process where the caller
- * read one: failed or cancelled, it never comes — unavailable, in the platform's words, so its row
- * offers what removes it. Queued, running, or not known, it stays on its way: a clock never says a
- * build that still runs has failed.
- */
-export function applyFirstBuildVerdict<Candidate extends ZeropsCandidate>(
-  candidate: Candidate,
-  build:
-    | { readonly kind: "running" }
-    | { readonly kind: "failed"; readonly why: string }
-    | undefined,
-): Candidate {
-  if (candidate.group !== "provisioning" || candidate.service?.status !== "READY_TO_DEPLOY") {
-    return candidate;
-  }
-  if (build?.kind !== "failed") return candidate;
-  return { ...candidate, group: "unavailable", reason: build.why };
-}
-
 /** Where the platform stands on turning a container's address on (`subdomainEnableOf`). */
 export type SubdomainEnable = "on" | "off";
 

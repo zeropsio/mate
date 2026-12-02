@@ -1,0 +1,55 @@
+{
+  "$provenance": {
+    "producer": "mate",
+    "schema": "GET /.well-known/t3/environment 200",
+    "target": "zeropsio/mate v0.15.101, published zerops-mate-0.15.101.tgz, standalone on localhost",
+    "command": "node node_modules/zerops-mate/dist/bin.mjs serve --mode web --host 127.0.0.1 --base-dir state --no-browser floor-recording",
+    "steps": [
+      "Install the published v0.15.101 package in an isolated npm project.",
+      "Use the published node-pty 1.1.0 macOS prebuild in place of its bundled Linux prebuild.",
+      "Serve the package on loopback with an empty state directory and a fresh floor-recording workspace.",
+      "Read GET /.well-known/t3/environment once after the server writes server-runtime.json.",
+      "Replace the local hostname in label with floor-recording."
+    ],
+    "recordedAt": "2026-12-02T18:24:08.836Z"
+  },
+  "value": {
+    "environmentId": "442e64af-36f6-44a7-8a47-e764ee860628",
+    "label": "floor-recording",
+    "platform": {
+      "os": "darwin",
+      "arch": "arm64"
+    },
+    "serverVersion": "0.15.101",
+    "bootId": "7874f947-6afc-4543-9224-c6452f73648d",
+    "capabilities": {
+      "accountLifecycleVersion": 1,
+      "repositoryIdentity": true,
+      "mateEngine": {
+        "protocol": 1
+      },
+      "connectionProbe": true,
+      "attachmentUploads": true,
+      "contentAddressedImages": true,
+      "questionAttachments": true,
+      "fileAttachments": {
+        "maxUploadBytes": 52428800
+      },
+      "vcsStackedActions": true,
+      "worktreesAllowed": true,
+      "usageLimitSources": true,
+      "usagePriceOverrides": true,
+      "usageModelAliases": true,
+      "threadTitleRegeneration": true,
+      "threadPullRequestLinking": true,
+      "agentActivityPublishing": false,
+      "mateUpdate": false,
+      "mateUpdateCheck": false,
+      "dataConsole": false,
+      "agentLoginCode": false,
+      "projectCloneTracking": true,
+      "agentSignOut": false,
+      "mateLogins": false
+    }
+  }
+}

@@ -1,9 +1,6 @@
 /** The latest container setup attempt, and a reason grounded in its result and log. */
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { BuildLogQuery } from "../../zerops/activity/buildLog.ts";
-import type { Projection } from "../store.ts";
-import { sameValue } from "./equal.ts";
-import { projectProcesses, type ProjectKey } from "./processes.ts";
 
 const SETUP_ACTIONS = new Set([
   "stack.create",
@@ -40,17 +37,6 @@ export function failedSetupProcess(
     return latest;
   return undefined;
 }
-
-export const setupFailure: Projection<
-  ProjectKey & { readonly serviceId: string | undefined },
-  ActivityProcess | undefined
-> = {
-  name: "setupFailure",
-  keyOf: ({ orgId, projectId, serviceId }) => `${orgId}/${projectId}/${serviceId ?? ""}`,
-  derive: (read, key) =>
-    failedSetupProcess(projectProcesses.derive(read, key).processes, key.serviceId),
-  equals: sameValue,
-};
 
 /** Runtime logs are bounded by this process's own start and end; never a previous attempt's tail. */
 export function setupFailureLogQuery(

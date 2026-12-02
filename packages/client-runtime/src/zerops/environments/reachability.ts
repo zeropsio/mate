@@ -49,7 +49,12 @@ export type Reachability =
   | { readonly kind: "refused-configuration" }
   /** The Mate refused its credential; waits for the user or an input change. */
   | { readonly kind: "refused-credential" }
-  | { readonly kind: "update-required"; readonly actual: string; readonly minimum: string }
+  | {
+      readonly kind: "update-required";
+      readonly actual: string;
+      readonly minimum: string;
+      readonly latest: "supported" | "unknown";
+    }
   | { readonly kind: "update-unavailable" }
   | {
       readonly kind: "connecting";
@@ -121,21 +126,26 @@ export const environmentLinkable = (verdict: Reachability): boolean =>
   verdict.kind !== "gone" && verdict.kind !== "replaced";
 
 /**
- * A server below the client floor: `update-required` when zcp's newest Mate clears the floor —
- * the upgrade restart installs it — and the terminal `update-unavailable` when it does not or zcp
- * says nothing (MU-1, MU-3). Both versions are judged by `mateServerCompatibility`, the one
- * comparison against the floor.
+ * Tooling must answer before this app can rule out a restart as a way to reach the floor.
  */
 const floorVerdict = (
   descriptor: DescriptorFacts,
-): Extract<Reachability, { readonly kind: "update-required" | "update-unavailable" }> =>
-  descriptor.update !== null && mateServerCompatibility(descriptor.update.latest) === "supported"
-    ? {
-        kind: "update-required",
-        actual: descriptor.serverVersion,
-        minimum: MINIMUM_MATE_SERVER_VERSION,
-      }
-    : { kind: "update-unavailable" };
+): Extract<Reachability, { readonly kind: "update-required" | "update-unavailable" }> => {
+  const { update } = descriptor;
+  const latest =
+    update.read !== "answered"
+      ? "unknown"
+      : update.update === null
+        ? "none"
+        : mateServerCompatibility(update.update.latest);
+  if (latest === "none" || latest === "too-old") return { kind: "update-unavailable" };
+  return {
+    kind: "update-required",
+    actual: descriptor.serverVersion,
+    minimum: MINIMUM_MATE_SERVER_VERSION,
+    latest,
+  };
+};
 
 const CONTAINER_VERDICT_LEVELS: ReadonlySet<ContainerVerdict["level"]> = new Set([
   "creating",
@@ -394,11 +404,15 @@ export function reachabilityPhrase(
       return phrase("This Mate didn't accept the sign-in.", ["try-again"]);
     case "update-required":
       return phrase(
-        `This Mate runs ${verdict.actual}; this app needs ${verdict.minimum} or newer. Restarting it installs a newer one.`,
+        `This Mate runs ${verdict.actual}; this app needs ${verdict.minimum} or newer. ${
+          verdict.latest === "supported"
+            ? "Restarting it installs a newer one."
+            : "Restart it to check for a newer version."
+        }`,
         ["restart"],
       );
     case "update-unavailable":
-      return phrase("This project's Zerops tooling installs an older Mate than this app supports.");
+      return phrase("This project's Zerops tooling offers no Mate this app supports.");
     case "connecting":
       return phrase(
         verdict.unavailableReason === undefined

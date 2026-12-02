@@ -14,10 +14,11 @@
  * - Every non-terminal credential state holds a timer, waits on a named input, or waits for the
  *   user (I7).
  */
-import type { EnvironmentId, ExecutionEnvironmentUpdate } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 
 import type { ConnectionBlockedReason } from "../../connection/model.ts";
 import type { Instant } from "./exchange.ts";
+import type { DescriptorUpdateRead } from "./descriptor.ts";
 import type { AbsenceEvidence } from "../knowledge/known.ts";
 import {
   backoffOn,
@@ -230,7 +231,7 @@ export type Credential =
 export interface DescriptorFacts {
   readonly environmentId: EnvironmentId;
   readonly serverVersion: string;
-  readonly update: ExecutionEnvironmentUpdate | null;
+  readonly update: DescriptorUpdateRead;
   readonly identity: "unknown" | "ok" | "failed";
   readonly identityCheckedAt: string | null;
 }

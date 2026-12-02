@@ -1,8 +1,8 @@
-import { waitingWords } from "@t3tools/client-runtime/data";
+import { comingOfBirth, waitingWords } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 import type { SharedBirth } from "@t3tools/client-runtime/data";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { comingOfBirth, sharedBirthPresentation } from "../../zerops/sharedBirths.ts";
+import { sharedBirthPresentation } from "../../zerops/sharedBirths.ts";
 import {
   mateBornLine,
   mateComingRowView,
@@ -11,7 +11,7 @@ import {
 } from "./SidebarMateRow.logic.ts";
 import { comingDeletionStage, comingHandOverDestination } from "./ZeropsMateComingPage.logic.ts";
 
-// witness: apps/web/src/zerops/sharedBirths.ts | since: birth.startedAt, → since: undefined,
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts | since: birth.startedAt, → since: undefined,
 it("MN20: A Mate's coming line and clock are its HQ birth's from the press to the hello, on every device; breaks: two devices show different clocks or lines for one Mate coming", () => {
   const birth: SharedBirth = {
     id: "birth-1",
@@ -92,7 +92,7 @@ it("MN59: A coming Mate's page hands over to its own conversation's route in pla
   });
 });
 
-// witness: apps/web/src/zerops/sharedBirths.ts | shown.waitsOnMaker ? { waitsOnMaker: true } : {} → false ? { waitsOnMaker: true } : {}
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts | shown.waitsOnMaker ? { waitsOnMaker: true } : {} → false ? { waitsOnMaker: true } : {}
 it("MN68: A birth HQ holds for its maker's Continue says it waits for its maker, not for you, to whoever HQ does not offer that Continue, and still waits for you to the maker it offers it to; breaks: an Owner or member is told a Mate waits for them when nothing they can press moves it", () => {
   const birth = (offers: SharedBirth["offers"]): SharedBirth => ({
     id: "birth-1",

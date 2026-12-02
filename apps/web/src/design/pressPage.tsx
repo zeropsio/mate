@@ -219,8 +219,10 @@ function HarnessMatePage({
   const coming =
     mateArrival({
       candidate: { group: "provisioning", service: { status: "CREATING" } },
+      birth: { kind: "none" },
+      firstBuild: { kind: "unread" },
       nowMs,
-      created: true,
+      tab: { made: {} },
     }).coming ?? newProjectComing(made);
   const mate = mateOf(made);
   return (

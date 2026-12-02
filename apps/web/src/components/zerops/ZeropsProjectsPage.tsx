@@ -57,13 +57,7 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
-import {
-  applyFirstBuildVerdict,
-  firstBuildOverdue,
-  applyProjectCreationVerdict,
-  normalizeOrigin,
-  type ZeropsCandidate,
-} from "@t3tools/client-runtime/zerops/candidates";
+import { normalizeOrigin, type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { NOTHING_DEPLOYED, stopTone } from "@t3tools/client-runtime/zerops/flow";
@@ -106,8 +100,6 @@ import {
 } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { withheldProjectNotices, useInventoryRead } from "~/zerops/inventoryContext";
-import { useProjectCreations } from "~/zerops/useProjectCreations";
-import { useZeropsFirstBuilds } from "~/zerops/useZeropsFirstBuilds";
 import { useNowMs } from "~/zerops/useNowMs";
 import { mateUpdateStatus } from "~/zerops/mateUpdate";
 import { useMateUpdateStates } from "~/zerops/useMateUpdate";
@@ -806,7 +798,7 @@ export function ZeropsProjectsContent({
   const { listing, error, refresh: refreshCandidates } = useZeropsCandidates();
   // The rows read so far; `listing` says whether they are all there are, and
   // the page's notice says so while they are not (`projectsListingNotice`).
-  const observedCandidates = useMemo(() => heldCandidates(listing).rows, [listing]);
+  const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
   // An agent's name must be new on the account, not just in the group: it is
   // what the left menu calls the row, and two Adas is two of nothing.
   const taken = useTakenBotNames();
@@ -825,23 +817,6 @@ export function ZeropsProjectsContent({
   } = useZeropsProjectConnection();
   // The New projects this tab is making: drawn from the press, as the left menu draws them.
   const made = useCreations();
-  // A project on its way up is read against the platform's verdict on its
-  // creation: one whose `project.create` failed is not coming up, however
-  // long the page waits, and its row says so instead — a creation that fails
-  // late too (H20), as the process's own change arrives.
-  const creationVerdicts = useProjectCreations(observedCandidates);
-  // A first build whose process failed reads as the platform leaves it, with what removes it.
-  const firstBuilds = useZeropsFirstBuilds(observedCandidates);
-  const candidates = useMemo(
-    () =>
-      observedCandidates.map((candidate) =>
-        applyFirstBuildVerdict(
-          applyProjectCreationVerdict(candidate, creationVerdicts.get(candidate.project.id)),
-          firstBuilds.get(candidate.key),
-        ),
-      ),
-    [creationVerdicts, firstBuilds, observedCandidates],
-  );
   // A Mate this tab pressed, or set up with its one Create (`sendMateSetUp`),
   // lands the person in its conversation once it is connected. A lease (the
   // account runtime's) reaches the door — it never navigates by design — so
@@ -908,7 +883,7 @@ export function ZeropsProjectsContent({
   // Each Mate as its menu row reads it: HQ's word of it, or its socket's.
   const activityOf = useMateRowActivity(useMatesActivity());
   // Whether a Mate is still coming up, or never came, as its menu row says it: its card says the same.
-  const comingOf = useMateComingOf(observedCandidates);
+  const comingOf = useMateComingOf(candidates);
   // *Last activity* stands the projects by when their Mates last did something, which the
   // listing does not hold: it comes newest first and is put in that order here. The ranking is
   // its key, so the tree is put in order again when a project moves, not on a working Mate's
@@ -994,8 +969,6 @@ export function ZeropsProjectsContent({
       candidate,
       coming: comingOf(candidate),
       health: candidateHealth.get(candidate.key),
-      // A first build past its grace is still on its way, taking longer.
-      firstBuildOverdue: firstBuildOverdue(candidate, nowMs),
       ...(mateFlag === undefined ? {} : { mateFlag }),
       waiting,
       can: mateRowCan(mateOffersOf(candidate.project.id), stateOf(candidate).operates),
@@ -1911,6 +1884,7 @@ export function ZeropsProjectsContent({
     // way in, or out of reach, gets a word; one that is simply there
     // says nothing.
     const projectTrouble =
+      input.coming?.kind === "failed" ||
       candidate.group === "provisioning" ||
       (candidate.group === "unavailable" && candidate.missingContainer !== true);
     // A group environment says what it follows and what it runs — the
@@ -1973,10 +1947,9 @@ export function ZeropsProjectsContent({
             </Badge>
           ) : undefined
         }
-        // A project the platform failed to create holds nothing; its
-        // line is what happened, not "No services yet".
+        // The arrival verdict tells why the project failed to set up.
         summary={
-          candidate.creationFailed !== undefined
+          input.coming?.kind === "failed"
             ? presentation.detail
             : declared === undefined
               ? summaryOf(candidate)

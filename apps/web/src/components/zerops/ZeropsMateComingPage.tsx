@@ -3,11 +3,12 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { useMateRecovery } from "~/zerops/useMateRecovery";
 import { useHqMateRefusal } from "~/zerops/useHqMateRefusal";
 import {
-  birthPress,
+  mateBirthReadOf,
   mateDeletionOfProject,
   operationFailureDetails,
   recoveryNotice,
   type MateDeletion,
+  type MateBirthRead,
 } from "@t3tools/client-runtime/data";
 import { ConversationOpeningWaits } from "../chat/ConversationOpeningStage";
 import { useAtomValue } from "@effect/atom-react";
@@ -22,13 +23,13 @@ import {
   shownHqMenuNavigationAtom,
   shownMateVisibilityAtom,
   mateArrival,
-  setupFailure as setupFailureProjection,
+  mateComingInputOf,
   setupFailureLogQuery,
   setupFailureReason,
 } from "@t3tools/client-runtime/data";
 import type { ActivityProcess } from "@t3tools/client-runtime/zerops/activity/dto";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
-import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
+import { useAccountDataOptional, useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useBuildLog } from "~/zerops/activity/useBuildLog";
 import { environmentShell } from "~/state/shell";
 /**
@@ -82,7 +83,6 @@ import {
   readMateFace,
 } from "@t3tools/client-runtime/zerops";
 import type { SharedBirth } from "@t3tools/client-runtime/data";
-import { applyProjectCreationVerdict } from "@t3tools/client-runtime/zerops/candidates";
 import {
   reachabilityCountsDown,
   type MateVoice,
@@ -119,14 +119,12 @@ import {
 } from "~/state/entities";
 import { useAccountEnvironments, useConnectMate } from "~/zerops/accountEnvironments";
 import {
-  firstBuildState,
   LISTING_CATCH_UP_MS,
   listingLacksCreation,
   mateConnectKey,
   mateConversationEnvironment,
   mateFeedReadsAtom,
   type MateComing,
-  type MateComingInput,
 } from "@t3tools/client-runtime/data";
 import { mateOpeningPhrase } from "~/zerops/mateComing";
 import {
@@ -164,9 +162,13 @@ import {
   mateArrivalNotice,
   type MateOperationRefusal,
 } from "~/zerops/mateNoticeVoice";
-import { useProjectActivity } from "~/zerops/activity/useProjectActivity";
+import {
+  useProjectActivityDemand,
+  useProjectProcessesRead,
+} from "~/zerops/activity/useProjectActivity";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import {
+  useComingClock,
   useHqMainChats,
   useToldActivity,
   useLastKnownMateWords,
@@ -232,8 +234,6 @@ const NO_LEVELS: ReadonlyMap<string, MateContainerLevel> = new Map();
 /** The slate face a Mate wears where nobody picked one. */
 const NO_FACE: ZeropsMateFace = { tint: "slate", shape: "squircle" };
 
-const NO_SETUP_FAILURE = Atom.make<ActivityProcess | undefined>(undefined);
-
 const EMPTY_SHELL_STATUS =
   Atom.make<import("@t3tools/client-runtime/state/shell").EnvironmentShellStatus>("empty");
 
@@ -245,21 +245,19 @@ export function ZeropsMateComingPage({
   /** The task whose card the conversation it hands over to opens at (`?task=`). */
   readonly task?: string | undefined;
 }) {
-  const { open, readyProjectIds } = useSharedBirthState();
-  const birth = open.find((entry) => entry.projectId === projectId);
+  const births = useSharedBirthState();
+  const birth = mateBirthReadOf(births, projectId);
   // A setup under way shows its progress, step by step, whoever runs it — HQ too; only one HQ
   // stopped is the birth's own card, with what it needs (the owner, 2026-11-12: "it used to have
   // like a nice progress screen"; 2026-11-20: "not the progress for the full time?"). One whose
   // container is in trouble is the Mate's own page, with its own verbs.
-  if (birth !== undefined && sharedBirthPresentation(birth).stopped)
-    return <SharedBirthStage birth={birth} />;
+  if (birth.kind === "open" && sharedBirthPresentation(birth.birth).stopped)
+    return <SharedBirthStage birth={birth.birth} />;
   return (
     <ExistingMateComingPage
       projectId={projectId}
-      birthId={birth?.id}
-      birthReady={readyProjectIds.includes(projectId)}
-      birthStartedAt={birth?.startedAt}
-      press={birth === undefined ? undefined : birthPress(birth)}
+      birth={birth}
+      birthReady={births.readyProjectIds.includes(projectId)}
       task={task}
     />
   );
@@ -450,27 +448,19 @@ function MateDeletionStage({
 
 function ExistingMateComingPage({
   projectId,
-  birthId,
+  birth,
   birthReady,
-  birthStartedAt,
-  press,
   task,
 }: {
   readonly projectId: string;
   /** The task whose card the conversation it hands over to opens at (`?task=`). */
   readonly task: string | undefined;
-  /** Its open birth at HQ, whose offers are its page's way out while HQ refuses its link. */
-  readonly birthId: string | undefined;
+  readonly birth: MateBirthRead;
   readonly birthReady: boolean;
-  /** When HQ accepted its open birth: the setup's one clock, from HQ's run through the hello. */
-  readonly birthStartedAt: number | undefined;
-  /**
-   * HQ's open birth brings its container up (`birthPress`): through its steps and while no
-   * container is listed yet, it is being brought up.
-   */
-  readonly press: MateComingInput["press"];
 }) {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const openBirth = birth.kind === "open" ? birth.birth : undefined;
+  const birthStartedAt = openBirth?.startedAt;
   // The birth's start, kept while this page stands: HQ ends the birth at the Mate's hello, and the
   // conversation still opens after it on the same clock.
   const [setupClock, setSetupClock] = useState(birthStartedAt);
@@ -490,7 +480,11 @@ function ExistingMateComingPage({
   useUsualAgent(projectId);
   const { listing, wholeForPerson, refresh: rereadListing } = useZeropsDetailCandidates();
   const held = useMemo(() => heldCandidates(listing), [listing]);
-  const listed = held.rows.find((candidate) => candidate.project.id === projectId);
+  const candidate = held.rows.find((candidate) => candidate.project.id === projectId);
+  const arrivalCandidates = useMemo(
+    () => (candidate === undefined ? [] : [candidate]),
+    [candidate],
+  );
   const account = useAccountDataOptional();
   const project = useAtomValue(listedProjectAtom(projectId));
   const ownershipAnswered = useAtomValue(hqMateAnsweredAtom(projectId));
@@ -511,14 +505,7 @@ function ExistingMateComingPage({
     [birthReady, creations, projectId],
   );
   // The platform's verdict on its creation, read while it may still be refused (H20).
-  const verdicts = useProjectCreations(listed === undefined ? [] : [listed]);
-  const candidate = useMemo(
-    () =>
-      listed === undefined
-        ? undefined
-        : applyProjectCreationVerdict(listed, verdicts.get(projectId)),
-    [listed, projectId, verdicts],
-  );
+  const verdicts = useProjectCreations(arrivalCandidates);
   const deletion = candidate === undefined ? undefined : mateDeletionOfProject(candidate.project);
   const deletionStage = comingDeletionStage(deletion, mayRemoveMate(mateOffersOf(projectId)));
   const showingDeletion = deletionStage.takesPage;
@@ -528,7 +515,7 @@ function ExistingMateComingPage({
   const containerHealth = candidate === undefined ? undefined : health.get(candidate.key);
   // Made here and still not listed a minute on: its organization's projects are read once more —
   // a deletion the socket pushed leaves the listing's time at its last full read.
-  const unlisted = creation !== undefined && listed === undefined;
+  const unlisted = creation !== undefined && candidate === undefined;
   // From the press of Create or Add.
   const madeAt = creation?.startedAt;
   const reread = useRef(false);
@@ -547,7 +534,7 @@ function ExistingMateComingPage({
   const listingLacksIt =
     creation !== undefined &&
     listingLacksCreation({
-      listed: listed !== undefined,
+      listed: candidate !== undefined,
       complete: held.complete,
       listedAtMs: listing.state === "known" ? listing.asOf.atMs : undefined,
       madeAtMs: creation.startedAt,
@@ -564,16 +551,36 @@ function ExistingMateComingPage({
   );
   // Its first build's processes, read only while its container waits for that build.
   const firstBuilding = candidate?.service?.status === "READY_TO_DEPLOY";
-  const { processes: firstBuildProcesses } = useProjectActivity(firstBuilding ? projectId : null);
-  // A press of it in another browser, as HQ holds it: the container can still be coming up.
-  const orgId = useAccountOrgId();
-  const failedProcess = useProjection(
-    setupFailureProjection,
-    orgId === null || (creation === undefined && !firstBuilding)
-      ? null
-      : { orgId, projectId, serviceId: candidate?.service?.id },
-    NO_SETUP_FAILURE,
+  useProjectActivityDemand(firstBuilding ? projectId : null);
+  const processRead = useProjectProcessesRead(
+    firstBuilding || creation !== undefined ? projectId : null,
   );
+  const wokeAt = useComingClock(arrivalCandidates);
+  const arrivalInput = mateComingInputOf(
+    {
+      birth,
+      nowMs: Math.max(Date.now(), wokeAt),
+      link,
+      processRead,
+      creation: verdicts.get(projectId),
+    },
+    candidate,
+    creation === undefined
+      ? undefined
+      : {
+          press:
+            creation.failed === null && creation.step !== "created"
+              ? { startedAt: creation.startedAt }
+              : undefined,
+          made: {
+            startedAt: creation.startedAt,
+            setUpFailed: creation.failed?.uncertain === false ? creation.failed.reason : undefined,
+            listingLacksIt,
+          },
+        },
+  );
+  const orgId = useAccountOrgId();
+  const failedProcess = arrivalInput.setupFailure;
   const failureQuery = setupFailureLogQuery(failedProcess, candidate?.service?.id);
   const failureLog = useBuildLog({
     projectId: failureQuery === null ? null : projectId,
@@ -710,19 +717,8 @@ function ExistingMateComingPage({
       : Atom.map(environmentShell.stateValueAtom(environmentId), (state) => state.status),
   );
   const { coming, page, arrival, projectUnavailable } = mateArrival({
-    press,
-    candidate,
-    setUpFailed: made?.failed?.reason,
-    nowMs: Date.now(),
-    created: made !== undefined,
-    madeAt: made?.startedAt,
-    listingLacksIt,
-    link,
-    setupFailure: failedProcess,
-    firstBuild: firstBuilding
-      ? firstBuildState(firstBuildProcesses, candidate?.service?.id)
-      : undefined,
-    listing: { complete: held.complete, wholeForPerson, lacksCreation: listingLacksIt },
+    ...arrivalInput,
+    listing: { complete: held.complete, wholeForPerson },
     listedOnly,
     recovery,
     admissionRefusal,
@@ -786,7 +782,7 @@ function ExistingMateComingPage({
   const linkWord = arrivalLink(mate, {
     link: hqLink,
     containerStatus: candidate?.service?.status,
-    refusal: linkRefusal,
+    refusal: openBirth === undefined ? null : linkRefusal,
     nowMs: Date.now(),
   });
   const tryNow =
@@ -914,9 +910,9 @@ function ExistingMateComingPage({
   const exitEntry =
     linkWord.exit === "entry"
       ? deleteEntry
-      : birthId === undefined
+      : openBirth === undefined
         ? undefined
-        : mateActions.birthActionsFor(birthId).find((entry) => entry.id === "delete");
+        : mateActions.birthActionsFor(openBirth.id).find((entry) => entry.id === "delete");
   const removeEntry = exitEntry === undefined || "separator" in exitEntry ? undefined : exitEntry;
 
   const restartSetup = useRestartMate();
@@ -945,7 +941,7 @@ function ExistingMateComingPage({
             .finally(() => setRetryingSetup(false));
         };
   const failedReason =
-    arrival?.kind !== "failed" || failedProcess === undefined
+    arrival?.kind !== "failed" || arrival.verb !== "try-again" || failedProcess === undefined
       ? undefined
       : setupFailureReason(
           mate.name,
@@ -1024,7 +1020,11 @@ function ExistingMateComingPage({
                 film={filmInSlot ? <LadderFilm /> : undefined}
                 mate={mate}
                 nowMs={progress?.nowMs}
-                onRemove={deletion?.kind === "failed" ? undefined : removeEntry?.onSelect}
+                onRemove={
+                  deletion?.kind !== "failed" && shown?.kind === "failed" && shown.verb === "remove"
+                    ? removeEntry?.onSelect
+                    : undefined
+                }
                 removeDisabled={removeEntry?.disabled}
                 removeLabel={linkWord.exit === "birth" ? removeEntry?.label : undefined}
                 {...(setupOrigin === undefined

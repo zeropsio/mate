@@ -8,7 +8,7 @@ import {
 } from "./projections/hqMateDirectory.ts";
 import { mateEntryVisibility, type MateVisibility } from "../zerops/mateAccess.ts";
 import { mateHealth } from "./projections/mateHealth.ts";
-import { sharedBirths, type SharedBirthState } from "./projections/birthProgress.ts";
+import { sharedBirths, UNREAD_BIRTHS, type SharedBirthState } from "./projections/birthProgress.ts";
 /**
  * What a screen, and the account runtime's derivations outside React, may reach of the account's
  * data: the store's reads and the hold on a detail — never its writer. An app sets
@@ -113,7 +113,7 @@ export const accountReadsAtom = Atom.writable(
 export const sharedBirthsAtom = Atom.family((personId: string) => {
   const source = Atom.make((get): SharedBirthState => {
     const account = get(accountReadsAtom);
-    if (account === null || account.orgId === null) return { open: [], readyProjectIds: [] };
+    if (account === null || account.orgId === null) return UNREAD_BIRTHS;
     return get(account.data.project(sharedBirths, { orgId: account.orgId, personId }));
   });
   // Status changes do not release and reacquire reads whose identities did not change.
