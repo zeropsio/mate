@@ -1,10 +1,13 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-import { readHqKept, replaceWhole } from "./keptFile.ts";
+import { writeFileStringAtomically } from "../atomicWrite.ts";
+import { readHqKept } from "./keptFile.ts";
 
 /** The `mate` of a link's `state` frame as HQ sent it: any object, read past what this build knows. */
 export const HeardMate = Schema.Record(Schema.String, Schema.Unknown);
@@ -53,7 +56,7 @@ export const makeMateStateFile = (at: string, projectId: string) =>
     const kept = (yield* readHqKept(at, decodeDocument)).pipe(
       Option.filter((document) => document.mate?.projectId === projectId),
     );
-    const writeDocument = yield* replaceWhole(at);
+    const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
     let heard = Option.match(kept, {
       onNone: () => ({ heardAt: null, mate: null }),
       onSome: ({ heardAt, mate }) => ({ heardAt, mate }),
@@ -65,7 +68,11 @@ export const makeMateStateFile = (at: string, projectId: string) =>
       Effect.gen(function* () {
         const json = yield* encodeDocument({ ...link, ...heard });
         if (json === written) return;
-        yield* writeDocument(json);
+        yield* writeFileStringAtomically({
+          filePath: at,
+          contents: json,
+          replaceSymlink: true,
+        }).pipe(Effect.provideContext(fileServices));
         written = json;
       }).pipe(
         Effect.catch((error) =>

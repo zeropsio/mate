@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import { writeFileStringAtomically } from "../atomicWrite.ts";
 import * as ProcessRunner from "../processRunner.ts";
 
 const BOOT_SERVICE_NAME = "t3code";
@@ -463,16 +464,19 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   });
   const unitPath = detectedManager?.unitPath ?? "";
   const logPath = path.join(input.logsDir, "boot-service.log");
-  const writeDurably = (filePath: string, contents: string) =>
+  const installUnit = (filePath: string, contents: string) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const directory = path.dirname(filePath);
-        yield* fs.makeDirectory(directory, { recursive: true });
-        const tempPath = yield* fs.makeTempFileScoped({ directory, prefix: ".service-write-" });
-        yield* fs.writeFileString(tempPath, contents, { mode: 0o600 });
-        yield* (yield* fs.open(tempPath, { flag: "r" })).sync;
-        yield* fs.rename(tempPath, filePath);
-        yield* (yield* fs.open(directory, { flag: "r" })).sync;
+        yield* writeFileStringAtomically({
+          filePath,
+          contents,
+          directoryMode: 0o777,
+          replaceSymlink: true,
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+        );
+        yield* (yield* fs.open(path.dirname(filePath), { flag: "r" })).sync;
       }),
     ).pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
   const plan: BootServicePlan = {
@@ -584,10 +588,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     }
 
     yield* Effect.gen(function* () {
-      yield* fs
-        .makeDirectory(path.dirname(unitPath), { recursive: true })
-        .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
-      yield* writeDurably(unitPath, manager.render(plan));
+      yield* installUnit(unitPath, manager.render(plan));
 
       yield* runSteps(manager.activate);
     }).pipe(

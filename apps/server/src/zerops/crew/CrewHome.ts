@@ -34,6 +34,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
+import { writeFileStringAtomically } from "../../atomicWrite.ts";
 import { ServerConfig } from "../../config.ts";
 
 /** The one crew of a Mate. */
@@ -110,13 +111,17 @@ export const make = Effect.gen(function* () {
       const parsed = parseCrewHome(CREW_ID, merged);
       if (parsed.issues.length > 0) return yield* refusalOf(parsed.issues);
       yield* Effect.forEach(files, (file) =>
-        Effect.gen(function* () {
-          const target = path.join(directory, file.path);
-          yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-          const staging = `${target}.saving`;
-          yield* fs.writeFileString(staging, file.content);
-          yield* fs.rename(staging, target);
-        }).pipe(Effect.mapError(io("write"))),
+        writeFileStringAtomically({
+          filePath: path.join(directory, file.path),
+          contents: file.content,
+          mode: 0o666,
+          directoryMode: 0o777,
+          replaceSymlink: true,
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+          Effect.mapError(io("write")),
+        ),
       );
     });
 

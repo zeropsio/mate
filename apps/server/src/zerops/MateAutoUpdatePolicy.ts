@@ -10,8 +10,9 @@ import * as Semaphore from "effect/Semaphore";
 import type * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
-import { readHqKept, replaceWhole } from "./keptFile.ts";
+import { readHqKept } from "./keptFile.ts";
 
 export interface AutoUpdatePolicyLink {
   /**
@@ -76,11 +77,11 @@ const samePolicy = (
 export const makeHeardAutoUpdatePolicyFile = (at: string, hqOrigin: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
     const heard = (yield* readHqKept(at, decodeKept)).pipe(
       Option.filter((kept) => kept.hqOrigin === hqOrigin),
       Option.map((kept) => kept.policy),
     );
-    const writePolicy = yield* replaceWhole(at);
     let written = heard;
     return {
       heard,
@@ -91,7 +92,11 @@ export const makeHeardAutoUpdatePolicyFile = (at: string, hqOrigin: string) =>
             yield* fs.remove(at, { force: true });
           } else {
             const json = yield* encodeKept({ hqOrigin, policy: policy.value });
-            yield* writePolicy(json);
+            yield* writeFileStringAtomically({
+              filePath: at,
+              contents: json,
+              replaceSymlink: true,
+            }).pipe(Effect.provideContext(fileServices));
           }
           written = policy;
         }).pipe(

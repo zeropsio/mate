@@ -12,14 +12,16 @@
 import { MateTaskLimits } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { writeFileStringAtomically } from "../atomicWrite.ts";
 import * as ServerConfig from "../config.ts";
-import { readKeptLedger, replaceWhole } from "./keptFile.ts";
+import { readKeptLedger } from "./keptFile.ts";
 
 /** How many tasks the ledger keeps: the oldest go first, long after HQ stopped asking of them. */
 const KEPT_TASKS = 200;
@@ -129,7 +131,7 @@ export const make = Effect.gen(function* () {
   const file = path.join(stateDir, "automated-tasks.json");
   const read = yield* Effect.result(readKeptLedger(file));
   if (read._tag === "Failure") return yield* ledgerOver(new Map(), () => Effect.void);
-  const write = yield* replaceWhole(file);
+  const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const kept = new Map<string, TaskEntry>();
   const unread = new Map<string, unknown>();
   for (const [id, value] of Object.entries(read.success)) {
@@ -138,12 +140,15 @@ export const make = Effect.gen(function* () {
     else kept.set(id, entry.value);
   }
   return yield* ledgerOver(kept, (entries) =>
-    write(
-      JSON.stringify({
+    writeFileStringAtomically({
+      filePath: file,
+      contents: JSON.stringify({
         ...Object.fromEntries(unread),
         ...Object.fromEntries([...entries].map(([id, entry]) => [id, encodeEntryValue(entry)])),
       }),
-    ).pipe(
+      replaceSymlink: true,
+    }).pipe(
+      Effect.provideContext(fileServices),
       Effect.catch((error) =>
         Effect.logWarning("zerops tasks: the task ledger could not be kept", {
           reason: error.reason._tag,

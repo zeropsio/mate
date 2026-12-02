@@ -2,7 +2,6 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
@@ -93,27 +92,4 @@ export const readKeptLedger = Effect.fnUntraced(function* (file: string) {
     );
   }
   return noEntries;
-});
-
-/** The owner serializes writes. A failed write leaves the previous whole file. */
-export const replaceWhole = Effect.fnUntraced(function* (file: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const directory = path.dirname(file);
-  const staged = path.join(directory, `.${path.basename(file)}.next`);
-  const encoder = new TextEncoder();
-  return (contents: string) =>
-    Effect.gen(function* () {
-      yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const next = yield* fs.open(staged, { flag: "w", mode: 0o600 });
-          yield* next.writeAll(encoder.encode(contents));
-          yield* next.sync;
-        }),
-      ).pipe(
-        Effect.andThen(fs.rename(staged, file)),
-        Effect.onError(() => fs.remove(staged, { force: true }).pipe(Effect.ignore)),
-      );
-    });
 });

@@ -484,7 +484,7 @@ it.effect("AM10: A task's stop, limits, spending and turns outlive the Mate's re
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/keptFile.ts | fs.open(staged, { flag: "w", mode: 0o600 }) → fs.open(file, { flag: "w", mode: 0o600 })
+// witness: apps/server/src/atomicWrite.ts | fs.open(tempPath, { flag: "wx", mode }) → fs.open(targetPath, { flag: "w", mode })
 it.effect(
   "AM11: A ledger write the Mate could not finish leaves the last whole ledger, never a half-written one",
   () =>

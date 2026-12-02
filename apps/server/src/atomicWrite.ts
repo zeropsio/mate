@@ -4,22 +4,33 @@ import * as Path from "effect/Path";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 
 /**
- * Replaces a file's contents via a sibling temp file and rename. A symlinked
- * target is resolved first so the link survives and its destination is
- * rewritten, since renaming over the link itself would swap it for a regular file.
+ * Syncs a staged file before renaming it into place. New files and directories
+ * are private by default. Follow links for files such as settings whose
+ * destinations are chosen by the user. Callers that own the directory entry
+ * can ask to replace a link at that entry.
  */
 export const writeFileStringAtomically = (input: {
   readonly filePath: string;
   readonly contents: string;
+  readonly mode?: number;
+  readonly directoryMode?: number;
+  /** Apply the modes explicitly, including to a directory that already exists. */
+  readonly enforceModes?: boolean;
+  readonly replaceSymlink?: boolean;
 }) =>
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const targetPath = yield* resolveSymlinkTarget(input.filePath);
+      const targetPath = input.replaceSymlink
+        ? path.resolve(input.filePath)
+        : yield* resolveSymlinkTarget(input.filePath);
       const targetDirectory = path.dirname(targetPath);
+      const mode = input.mode ?? 0o600;
+      const directoryMode = input.directoryMode ?? 0o700;
 
-      yield* fs.makeDirectory(targetDirectory, { recursive: true });
+      yield* fs.makeDirectory(targetDirectory, { recursive: true, mode: directoryMode });
+      if (input.enforceModes) yield* fs.chmod(targetDirectory, directoryMode);
       // The temp directory is cleanup, not part of the write: failing to remove
       // it (a virus scanner holding it on Windows) must not fail a write that
       // already landed.
@@ -32,7 +43,14 @@ export const writeFileStringAtomically = (input: {
       );
       const tempPath = path.join(tempDirectory, "contents.tmp");
 
-      yield* fs.writeFileString(tempPath, input.contents);
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const staged = yield* fs.open(tempPath, { flag: "wx", mode });
+          if (input.enforceModes) yield* fs.chmod(tempPath, mode);
+          yield* staged.writeAll(new TextEncoder().encode(input.contents));
+          yield* staged.sync;
+        }),
+      );
       yield* fs.rename(tempPath, targetPath);
     }),
   );

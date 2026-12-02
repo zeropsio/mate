@@ -40,6 +40,7 @@ import {
 import type { KeyLinkDown, LinkedMate } from "@t3tools/shared/mateLink";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -47,9 +48,10 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { writeFileStringAtomically } from "../atomicWrite.ts";
 import * as ServerConfig from "../config.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
-import { readHqKept, replaceWhole } from "./keptFile.ts";
+import { readHqKept } from "./keptFile.ts";
 
 /** What an automated Mate answers a sign-in, or a run on one: nobody's subscription runs it. */
 export const AUTOMATED_MATE_SIGNS_NOBODY_IN =
@@ -105,10 +107,10 @@ const encodeAutomatedFile = Schema.encodeSync(AutomatedFile);
 export const make = Effect.gen(function* () {
   const settings = yield* ServerSettingsService;
   const path = yield* Path.Path;
+  const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const { stateDir } = yield* ServerConfig.ServerConfig;
   const flagPath = path.join(stateDir, "automated-mate.json");
   const kept = Option.getOrUndefined(yield* readHqKept(flagPath, decodeAutomatedFile));
-  const writeFlag = yield* replaceWhole(flagPath);
   const automated = yield* Ref.make(kept?.automated === true);
   // The organization's model, as an offered slug; none: the default.
   const picked = yield* Ref.make<string | undefined>(
@@ -118,12 +120,14 @@ export const make = Effect.gen(function* () {
   /** Keeps HQ's word for the next start; a write that fails is told, and HQ says it again. */
   const keep = Effect.gen(function* () {
     const model = yield* Ref.get(picked);
-    yield* writeFlag(
-      encodeAutomatedFile({
+    yield* writeFileStringAtomically({
+      filePath: flagPath,
+      contents: encodeAutomatedFile({
         automated: yield* Ref.get(automated),
         ...(model === undefined ? {} : { model }),
       }),
-    );
+      replaceSymlink: true,
+    }).pipe(Effect.provideContext(fileServices));
   }).pipe(
     keeping.withPermit,
     Effect.catch((error) =>

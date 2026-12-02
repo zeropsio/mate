@@ -20,6 +20,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { codexShadowHome } from "../spi/driverHomes.ts";
 import { watchFiles, type WatchFiles } from "./fileWatch.ts";
 import {
@@ -192,11 +193,15 @@ export const makeLoginHomes = (
         const configPath = claudeConfig(target);
         const config = yield* readRecord(configPath);
         if (account === undefined || config === undefined) return;
-        const next = `${configPath}.mate-sign-in`;
-        yield* fs.writeFileString(next, encodeJson({ ...config, oauthAccount: account }), {
-          mode: 0o600,
-        });
-        yield* fs.rename(next, configPath);
+        yield* writeFileStringAtomically({
+          filePath: configPath,
+          contents: encodeJson({ ...config, oauthAccount: account }),
+          directoryMode: 0o777,
+          replaceSymlink: true,
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+        );
       }).pipe(
         Effect.catchTags({ PlatformError: (error) => Effect.fail(unavailable(error.message)) }),
       );

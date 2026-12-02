@@ -15,13 +15,13 @@
 
 import { McpServersError } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
-import * as SecureRandom from "effect/crypto/SecureRandom";
-import * as Hex from "effect/encoding/Hex";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+
+import { writeFileStringAtomically } from "../../atomicWrite.ts";
 
 /** The file no longer holds the text the change was planned from. */
 export class McpFileConflict extends Schema.TaggedError<McpFileConflict>()("McpFileConflict", {
@@ -57,7 +57,6 @@ const writeError = (file: string, cause: unknown) =>
 export const nodeFileStore = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const crypto = yield* SecureRandom.SecureRandom;
 
   const read = (file: string) =>
     fs.readFileString(file).pipe(
@@ -81,14 +80,15 @@ export const nodeFileStore = Effect.gen(function* () {
         Effect.map((info) => info.mode & 0o777),
         Effect.catch(() => Effect.succeed(0o600)),
       );
-      yield* fs
-        .makeDirectory(path.dirname(target), { recursive: true })
-        .pipe(Effect.mapError((cause) => writeError(file, cause)));
-      const suffix = Hex.encode(yield* crypto.randomBytes(4).pipe(Effect.orDie));
-      const temporary = `${target}.mate-${suffix}.tmp`;
-      yield* fs.writeFileString(temporary, text, { mode }).pipe(
-        Effect.andThen(fs.rename(temporary, target)),
-        Effect.tapError(() => fs.remove(temporary).pipe(Effect.ignore)),
+      yield* writeFileStringAtomically({
+        filePath: target,
+        contents: text,
+        mode,
+        directoryMode: 0o777,
+        replaceSymlink: true,
+      }).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
         Effect.mapError((cause) => writeError(file, cause)),
       );
     });

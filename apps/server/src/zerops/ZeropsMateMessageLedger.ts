@@ -15,14 +15,16 @@
 import { MateMessage, MateMessageEnd, MateMessageNotAdmittedReason } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { writeFileStringAtomically } from "../atomicWrite.ts";
 import * as ServerConfig from "../config.ts";
-import { readKeptLedger, replaceWhole } from "./keptFile.ts";
+import { readKeptLedger } from "./keptFile.ts";
 
 /**
  * How many acknowledged messages the ledger keeps, by id only: one HQ sends again is answered
@@ -157,7 +159,7 @@ export const make = Effect.gen(function* () {
       Effect.fail(new MateMessageLedgerUnwritten({ cause: read.failure })),
     );
   }
-  const write = yield* replaceWhole(file);
+  const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const kept = new Map<string, MessageEntry>();
   const unread = new Map<string, unknown>();
   for (const [id, value] of Object.entries(read.success)) {
@@ -166,12 +168,17 @@ export const make = Effect.gen(function* () {
     else kept.set(id, entry.value);
   }
   return yield* ledgerOver(kept, (entries) =>
-    write(
-      JSON.stringify({
+    writeFileStringAtomically({
+      filePath: file,
+      contents: JSON.stringify({
         ...Object.fromEntries(unread),
         ...Object.fromEntries([...entries].map(([id, entry]) => [id, encodeEntryValue(entry)])),
       }),
-    ).pipe(Effect.mapError((cause) => new MateMessageLedgerUnwritten({ cause }))),
+      replaceSymlink: true,
+    }).pipe(
+      Effect.provideContext(fileServices),
+      Effect.mapError((cause) => new MateMessageLedgerUnwritten({ cause })),
+    ),
   );
 });
 

@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 
+import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
 import { fingerprintOf } from "./ZeropsGitCredential.ts";
 
@@ -25,17 +26,17 @@ export const makeObserveCredentialFile = (at: string) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const writes = yield* Semaphore.make(1);
-    const directory = path.dirname(at);
-    const staged = path.join(directory, `.${path.basename(at)}.next`);
     const keep = (credential: string) =>
-      Effect.gen(function* () {
-        yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
-        yield* fs.chmod(directory, 0o700);
-        yield* fs.remove(staged, { force: true });
-        yield* fs.writeFileString(staged, credential, { mode: 0o600 });
-        yield* fs.chmod(staged, 0o600);
-        yield* fs.rename(staged, at);
-      }).pipe(Effect.onError(() => fs.remove(staged, { force: true }).pipe(Effect.ignore)));
+      writeFileStringAtomically({
+        filePath: at,
+        contents: credential,
+        mode: 0o600,
+        enforceModes: true,
+        replaceSymlink: true,
+      }).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      );
     return ZeropsObserveCredentialFile.of({
       write: (credential) =>
         writes.withPermits(1)(

@@ -194,7 +194,7 @@ it.effect("CR5: With no key at all, no own-key request is sent", () =>
   }),
 );
 
-// witness: apps/server/src/zerops/ZeropsObserveCredentialFile.ts | yield* fs.chmod(staged, 0o600); → yield* fs.chmod(staged, 0o644);
+// witness: apps/server/src/zerops/ZeropsObserveCredentialFile.ts | mode: 0o600, → mode: 0o644,
 it.effect(
   "CR6: The Observe credential is kept whole in a file only its user can read (0600), in a directory only its user can enter (0700), replaced in one rename that leaves no staged file",
   () =>

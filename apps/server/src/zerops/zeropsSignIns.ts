@@ -160,8 +160,6 @@ export const signedAtFile = (at: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const directory = path.dirname(at);
-    const staged = path.join(directory, `.${path.basename(at)}.next`);
     return {
       read: fs.readFileString(at).pipe(
         Effect.flatMap(decodeSignedAt),
@@ -174,13 +172,12 @@ export const signedAtFile = (at: string) =>
         ),
       ),
       write: (all) =>
-        Effect.gen(function* () {
-          const json = yield* encodeSignedAt(all);
-          yield* fs.makeDirectory(directory, { recursive: true });
-          yield* fs.writeFileString(staged, json, { mode: 0o600 });
-          yield* fs.rename(staged, at);
-        }).pipe(
-          Effect.onError(() => fs.remove(staged, { force: true }).pipe(Effect.ignore)),
+        encodeSignedAt(all).pipe(
+          Effect.flatMap((contents) =>
+            writeFileStringAtomically({ filePath: at, contents, replaceSymlink: true }),
+          ),
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
           Effect.catch((error) =>
             Effect.logWarning("zerops sign-ins: times not kept", { reason: error._tag }),
           ),
