@@ -1,4 +1,4 @@
-next: ZV495
+next: ZV496
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -393,3 +393,4 @@ next: ZV495
 - ZV492 — A merged change names Stage only for a matching deploy to a Stage that follows main
 - ZV493 — A deployed merge with no production through Mate never waits for a release
 - ZV494 — A change's history lists only the steps that happened, oldest first: each version accepted, its merge, Stage taking it or not, and the release it went live in, each with the time and the person HQ recorded and no time where HQ recorded none; breaks: the history reads newest first, guesses a time, or tells a step that never happened
+- ZV495 — Under Last activity a project stands at the moment a Mate of it started coming up, before that Mate did any work, and falls back to its Mates' own work once that making failed; breaks: a project being made sinks below quieter ones until its Mate is set up

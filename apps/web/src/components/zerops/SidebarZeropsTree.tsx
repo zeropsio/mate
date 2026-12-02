@@ -1361,13 +1361,15 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       ),
   };
   const byActivity = projectOrder.order === "activity";
-  // A project stands at the latest work of the Mates it lists (Mine / Everyone): under *Mine* a
-  // colleague's Mate, hidden, never moves it.
+  // A project stands at the latest work of the Mates it lists (Mine / Everyone), a Mate coming up
+  // from its making's start: under *Mine* a colleague's Mate, hidden, never moves it.
   const view = byActivity
     ? inActivityOrder(
         tree,
         activityRanking(tree, (item) =>
-          shown?.(item) === false ? undefined : activityMomentOf(getActivity?.(item)),
+          shown?.(item) === false
+            ? undefined
+            : activityMomentOf(getActivity?.(item), getComing?.(item)),
         ),
       )
     : tree;

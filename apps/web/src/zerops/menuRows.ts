@@ -63,7 +63,7 @@ export const menuComingAtom = Atom.make((get): boolean => menuComing(get(menuTre
 
 /**
  * A Mate of the tree that no row draws, as its group draws it: its birth's id is its key from the
- * first frame, its project's once HQ names one, its clock HQ's.
+ * first frame, its project's once HQ names one, its clock HQ's, failed once HQ says its birth failed.
  */
 export function comingMember(
   member: MenuMate,
@@ -79,6 +79,7 @@ export function comingMember(
     kind: role === "stage" || role === "devstage" ? "devstage" : "mate",
     name: groupName === undefined ? name : nameUnderApp(name, groupName),
     ...(Number.isNaN(startedAt) ? {} : { startedAt }),
+    ...(member.birth?.state === "failed" ? { failed: true } : {}),
     ...(face?.tint === undefined || face.shape === undefined
       ? {}
       : { face: { tint: face.tint, shape: face.shape } }),

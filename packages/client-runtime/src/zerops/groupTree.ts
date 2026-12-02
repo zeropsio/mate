@@ -102,7 +102,9 @@ export function buildCanonicalGroupTree<T extends ZeropsProjectCarrier>(
 /**
  * The groups and ungrouped projects whose members ever did something, latest first, by group id
  * and by project id: what `inActivityOrder` puts the tree in. A group stands at the latest of its
- * members. `activeAt` answers in wall ms, `undefined` for a member that never did anything.
+ * members. `activeAt` answers in wall ms, `undefined` for a member that never did anything. A Mate
+ * still being made (`group.pending`) did something when its making started, until that making
+ * failed: a project rises the moment a Mate of it starts coming up, not once it is up.
  */
 export function activityRanking<T extends ZeropsProjectCarrier>(
   view: CanonicalGroupTreeView<T>,
@@ -117,6 +119,8 @@ export function activityRanking<T extends ZeropsProjectCarrier>(
   for (const { group, environments } of view.groups) {
     for (const { item } of environments)
       if (item !== undefined) note(group.groupId, activeAt(item));
+    for (const member of group.pending)
+      if (member.failed !== true) note(group.groupId, member.startedAt);
   }
   for (const item of view.ungrouped) note(item.project.id, activeAt(item));
   return [...moments].sort(([, left], [, right]) => right - left).map(([id]) => id);

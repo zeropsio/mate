@@ -57,6 +57,7 @@ import {
 import { threadStatusPill, type ThreadStatusPill } from "./statusPill";
 import {
   projectMateLimit,
+  type MateComing,
   type MateLimit,
   type MateLimitSource,
 } from "@t3tools/client-runtime/data";
@@ -638,10 +639,18 @@ export function activityOfNow(
 
 /**
  * When the Mate last did something, wall ms: what *Last activity* orders its project by. Nothing
- * where its conversation holds no work, whose date is only the chat's own.
+ * where its conversation holds no work, whose date is only the chat's own. A Mate still coming up
+ * did something when its making started (its row's clock), until that making stopped: its project
+ * rises from the start, as one HQ has not placed yet does (`activityRanking`).
  */
-export function activityMomentOf(activity: ZeropsAgentActivity | undefined): number | undefined {
-  return activity?.hasWork === true ? Date.parse(activity.at) : undefined;
+export function activityMomentOf(
+  activity: ZeropsAgentActivity | undefined,
+  coming: MateComing | undefined,
+): number | undefined {
+  const worked = activity?.hasWork === true ? Date.parse(activity.at) : undefined;
+  const making =
+    coming?.kind === "coming" && coming.birth?.attention !== true ? coming.since : undefined;
+  return making === undefined || (worked !== undefined && worked > making) ? worked : making;
 }
 
 /**

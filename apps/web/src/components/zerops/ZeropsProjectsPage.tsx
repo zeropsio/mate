@@ -907,13 +907,17 @@ export function ZeropsProjectsContent({
   const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
   // Each Mate as its menu row reads it: HQ's word of it, or its socket's.
   const activityOf = useMateRowActivity(useMatesActivity());
+  // Whether a Mate is still coming up, or never came, as its menu row says it: its card says the same.
+  const comingOf = useMateComingOf(observedCandidates);
   // *Last activity* stands the projects by when their Mates last did something, which the
   // listing does not hold: it comes newest first and is put in that order here. The ranking is
   // its key, so the tree is put in order again when a project moves, not on a working Mate's
   // every step.
   const activityRankingKey =
     projectOrder.order === "activity"
-      ? activityRanking(listedTree, (item) => activityMomentOf(activityOf(item))).join("\n")
+      ? activityRanking(listedTree, (item) =>
+          activityMomentOf(activityOf(item), comingOf(item)),
+        ).join("\n")
       : "";
   const groupTree = useMemo(
     () =>
@@ -926,8 +930,6 @@ export function ZeropsProjectsContent({
   const hqMates = useMatesLinkedInHq();
   // Whether a Mate's conversations are read: one with none says nothing was asked yet.
   const conversationsRead = useMateConversationsRead();
-  // Whether a Mate is still coming up, or never came, as its menu row says it: its card says the same.
-  const comingOf = useMateComingOf(observedCandidates);
   const updates = useMateUpdateStates();
   // Whether each project row opens for this person, as the tree carries HQ's `person.entry`. A
   // `listed` row is shown, never opened; one not judged yet is not held back.
