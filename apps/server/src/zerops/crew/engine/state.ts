@@ -456,6 +456,14 @@ export interface AppliedCrew {
   readonly briefVersion: number;
 }
 
+/**
+ * Bumped whenever the shape changes: a snapshot of another version is ignored and refolded. 2
+ * keeps the run that waits for its builders' trees (`starting`); 3 the conversation a starting
+ * crew holds (`holding`); 4 the Board task a run is for (`run.from.task`) and the words of
+ * progress told of it (`crew.taskProgress` effects).
+ */
+export const CREW_STATE_VERSION = 4;
+
 export interface CrewState {
   readonly ownerId: ConversationId;
   readonly headSeq: number;

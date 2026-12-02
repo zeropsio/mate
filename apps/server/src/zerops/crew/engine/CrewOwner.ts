@@ -36,7 +36,7 @@ import { OBSERVED_COMMAND_PREFIX } from "./CrewObserver.ts";
 import { decideCrew } from "./decide.ts";
 import { isKnownCrewEvent, type CrewEvent, type CrewEventDraft } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
-import { initialCrewState, type CrewState, type TaskRecord } from "./state.ts";
+import { CREW_STATE_VERSION, initialCrewState, type CrewState, type TaskRecord } from "./state.ts";
 
 /** What the crew owner takes: the crew's own inputs and the engine's three. */
 export type CrewOwnerCommand = CrewInput | EngineInput;
@@ -260,10 +260,7 @@ const projectCrew = (event: CrewEvent, state: CrewState) => {
 export const crewDomain: Domain<CrewState, CrewOwnerCommand, StoredCrewEvent, CrewEventDraft> = {
   kind: "crew",
   owns: (owner) => owner.startsWith("crew/"),
-  // 2 keeps the run that waits for its builders' trees (`starting`); 3 the conversation a starting
-  // crew holds (`holding`); 4 the Board task a run is for (`run.from.task`) and the words of
-  // progress told of it (`crew.taskProgress` effects).
-  stateVersion: 4,
+  stateVersion: CREW_STATE_VERSION,
   initial: (owner) => initialCrewState(owner),
   decide: decideOwner,
   evolve: (state, event) => evolveCrew(state, event),

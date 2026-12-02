@@ -35,6 +35,25 @@ export const runtimeCycleExcludes = [
 ];
 
 /**
+ * Every owner kind whose state the engine stores: its state type and its version constant, which
+ * `scripts/check-state-shapes.ts` reads; their modules are the gate's input set for it too.
+ */
+export const stateShapeOwners = [
+  {
+    owner: "conversation",
+    module: "apps/server/src/engine/domain/state.ts",
+    state: "ConversationState",
+    version: "STATE_VERSION",
+  },
+  {
+    owner: "crew",
+    module: "apps/server/src/zerops/crew/engine/state.ts",
+    state: "CrewState",
+    version: "CREW_STATE_VERSION",
+  },
+] as const;
+
+/**
  * The ratchet's resolution of workspace imports, from each package's `exports` into its `src`: the
  * ratchet follows these into packages beyond its source roots, so the gate reads them as its inputs.
  */

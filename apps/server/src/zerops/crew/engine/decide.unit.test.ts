@@ -1681,7 +1681,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | stateVersion: 4, → stateVersion: 1,
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 4; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2049,7 +2049,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | stateVersion: 4, → stateVersion: 3,
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 4; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>

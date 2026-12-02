@@ -386,6 +386,9 @@ jobs:
       - name: Check runtime cycle ratchet
         run: node scripts/gate-changed.ts --stage runtime-cycles
 
+      - name: Check engine state shapes
+        run: node scripts/gate-changed.ts --stage state-shapes
+
       - name: Exercise release-only workflow steps
         run: node scripts/gate-changed.ts --stage release-smoke
 

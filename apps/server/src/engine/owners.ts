@@ -88,7 +88,11 @@ export interface Domain<
   readonly kind: OwnerKind;
   /** Whether an owner id is this kind's; the conversation kind takes every id no other claims. */
   readonly owns: (owner: ConversationId) => boolean;
-  /** Bumped whenever the state's shape changes: a snapshot of another version is refolded. */
+  /**
+   * Bumped whenever the state's shape changes: a snapshot of another version is refolded. A kind
+   * names its state and this constant in `stateShapeOwners` (`scripts/gate-input-scopes.ts`); the
+   * gate refuses a shape change that leaves it alone.
+   */
   readonly stateVersion: number;
   readonly initial: (owner: ConversationId) => S;
   readonly decide: (state: S, envelope: OwnerEnvelope<C>, now: number) => OwnerDecision<D>;

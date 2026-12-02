@@ -14,6 +14,7 @@ import {
   runtimeCycleExcludes,
   runtimeCycleSourceRoots,
   sourceAliases,
+  stateShapeOwners,
   witnessOwners,
 } from "./gate-input-scopes.ts";
 import { fileReadInputs, hasFileReads } from "./gate-file-inputs.ts";
@@ -984,6 +985,8 @@ function stageReads(
     files = [...inputSet];
     if (stage.name === runtimeCycleStage)
       baseline = ["scripts/runtime-cycles.json", "scripts/check-runtime-cycles.ts"];
+    if (stage.name === stateShapeStage)
+      baseline = [stateShapeLedger, "scripts/check-state-shapes.ts"];
   } else if (stage.name === "check touched files") {
     files.push(...universe.filter((path) => path.startsWith("oxlint-plugin-t3code/")));
   } else if (stage.name.startsWith("typecheck ")) {
@@ -1358,6 +1361,8 @@ export function buildGateGraph(
 }
 
 const runtimeCycleStage = "runtime cycle ratchet";
+const stateShapeStage = "state shapes";
+const stateShapeLedger = "scripts/state-shapes.json";
 
 /** The ratchet scans its source roots and follows every workspace alias into that package's `src`. */
 function runtimeCycleReadRoots(root: string): string[] {
@@ -1461,7 +1466,7 @@ function deployedBuild(root: string, stage: GateStage): GateStage {
 export type StageInputSets = ReadonlyMap<string, ReadonlySet<string>>;
 
 /**
- * The input sets of the builds and the runtime cycle ratchet. A stage runs only when the diff
+ * The input sets of the builds, the runtime cycle ratchet and the state shape check. A stage runs only when the diff
  * touches its set: every other file it reads is the same as on `main`, which passed it.
  * `files` is the worktree's inventory with the diff's paths, so a deleted input still selects.
  */
@@ -1552,6 +1557,25 @@ export function stageInputSets(
       ),
     ),
   );
+  // The owners' state types and what they import, the server project's configuration, and every
+  // server source the check scans for an owner's version.
+  sets.set(
+    stateShapeStage,
+    new Set(
+      [
+        stateShapeLedger,
+        "apps/server/tsconfig.json",
+        ...manifests,
+        ...graph.files.inputFiles(
+          ["scripts/check-state-shapes.ts", ...stateShapeOwners.map(({ module }) => module)].filter(
+            (path) => present.has(path) || NodeFS.existsSync(NodePath.join(root, path)),
+          ),
+          universe,
+        ),
+        ...under(["apps/server/src"]).filter((path) => sourceFile.test(path) && !testFile(path)),
+      ].filter((path) => present.has(path) && !documentation(path)),
+    ),
+  );
   sets.set(
     "workflow schema",
     new Set(universe.filter((path) => /^\.github\/workflows\/.*\.ya?ml$/u.test(path))),
@@ -1627,6 +1651,13 @@ const gateStageTable = {
     nodeCheck(
       runtimeCycleStage,
       "scripts/check-runtime-cycles.ts",
+      c.ci ? [] : ["--base", c.comparison!],
+    ),
+  ]),
+  "state-shapes": scopedStage(stateShapeStage, (c): GateStage[] => [
+    nodeCheck(
+      stateShapeStage,
+      "scripts/check-state-shapes.ts",
       c.ci ? [] : ["--base", c.comparison!],
     ),
   ]),
