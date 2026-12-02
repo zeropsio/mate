@@ -1,5 +1,6 @@
 import { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import {
+  checkNotices,
   commentedNotice,
   droppedRepair,
   failedSetup,
@@ -15,6 +16,9 @@ export default defineFlow(states, {
   frame: "page",
   states: {
     "N-mate": noticeWithChange(noticeChanges.conflict),
+    "N-checks": noticeWithChange(noticeChanges.checksFailed, undefined, checkNotices.github),
+    "N-checks-many": noticeWithChange(noticeChanges.checksFailed, undefined, checkNotices.many),
+    "N-checks-unread": noticeWithChange(noticeChanges.checksFailed, undefined, checkNotices.unread),
     "N-settled": noticeWithChange(noticeChanges.merged),
     "N-dropped": noticeWithChange(noticeChanges.dropped),
     "N-repair-dropped": droppedRepair,

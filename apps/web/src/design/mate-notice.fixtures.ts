@@ -44,6 +44,55 @@ export const repairNotice = {
 
 const { appId, repo, number, branch, head } = repairNotice.item.about;
 
+/** HQ's words for a check notice, as HQ writes them: the change, its pull request, a line per failed check. */
+const checksWords = (checks: ReadonlyArray<readonly [string, string, number]>) =>
+  [
+    `GitHub's checks failed on change #${number} (repository ${repo}, branch ${branch}): pull request #41 https://github.example/acme/web/pull/41, commit ${head}.`,
+    ...checks.map(
+      ([name, conclusion, id]) =>
+        `- ${name}: ${conclusion}, check run ${id}, https://github.example/acme/web/actions/runs/9100/job/${id}`,
+    ),
+  ].join("\n");
+
+const checkNotice = (
+  id: string,
+  failed: ReadonlyArray<"preview-build" | "github">,
+  text: string,
+): NoticeProps => ({
+  ...repairNotice,
+  item: { id, kind: "notice", about: { appId, repo, number, branch, head, failed } },
+  text,
+});
+
+export const checkNotices = {
+  github: checkNotice(
+    "colours-checks",
+    ["github"],
+    checksWords([
+      ["Release smoke", "failure", 7001],
+      ["Unit tests", "timed_out", 7002],
+    ]),
+  ),
+  many: checkNotice(
+    "colours-many-checks",
+    ["github"],
+    checksWords([
+      ["Lint", "failure", 7101],
+      ["Type check", "failure", 7102],
+      ["Unit tests (node 22, ubuntu-latest, shard 1 of 4)", "failure", 7103],
+      ["Unit tests (node 22, ubuntu-latest, shard 2 of 4)", "failure", 7104],
+      ["End-to-end", "cancelled", 7105],
+      ["Release smoke", "failure", 7106],
+      ["Bundle size", "action_required", 7107],
+    ]),
+  ),
+  unread: checkNotice(
+    "colours-checks-unread",
+    ["github"],
+    "GitHub's checks failed on this change; read them with zerops_check_log.",
+  ),
+};
+
 const conflictingChange: HqChange = {
   appId,
   repo,
@@ -70,6 +119,18 @@ const conflictingChange: HqChange = {
 
 export const noticeChanges = {
   conflict: conflictingChange,
+  checksFailed: {
+    ...conflictingChange,
+    mergeability: "clean",
+    behind: false,
+    standing: { draft: null, change: { kind: "github-wait", reason: "checks" } },
+    pullRequest: {
+      number: 41,
+      url: "https://github.example/acme/web/pull/41",
+      state: "open",
+      checks: "failing",
+    },
+  },
   merged: {
     ...conflictingChange,
     state: "merged",
@@ -196,8 +257,12 @@ function lifecycleEntry(event: ChangeNoticeRow): TimelineEntry {
   return { kind: "change-notice", id: event.key, createdAt: event.at, event };
 }
 
-export function noticeWithChange(change: HqChange, ending?: ChangeNoticeRow) {
-  const messageId = MessageId.make(repairNotice.item.id);
+export function noticeWithChange(
+  change: HqChange,
+  ending?: ChangeNoticeRow,
+  notice: NoticeProps = repairNotice,
+): EvidenceFixture<TimelineProps> {
+  const messageId = MessageId.make(notice.item.id);
   const id = `${appId}/changes`;
   const entries: TimelineEntry[] = [
     {
@@ -207,8 +272,8 @@ export function noticeWithChange(change: HqChange, ending?: ChangeNoticeRow) {
       message: {
         id: messageId,
         role: "user",
-        text: repairNotice.text,
-        mateMessage: repairNotice.item,
+        text: notice.text,
+        mateMessage: notice.item,
         turnId: null,
         createdAt: deliveredAt,
         updatedAt: deliveredAt,
@@ -218,6 +283,20 @@ export function noticeWithChange(change: HqChange, ending?: ChangeNoticeRow) {
   ];
   if (ending !== undefined) entries.push(lifecycleEntry(ending));
   return timelineFixture(entries, [
+    // The menu's list names the change for a notice that reads no detail of it.
+    baseline(`hq:${orgId}:hq-apps`, [
+      {
+        family: "hqApp",
+        id: appId,
+        revision: hqRevision,
+        value: {
+          id: appId,
+          name: "Web",
+          projectIds: ["wren"],
+          changes: [{ ...change, hasHead: true }],
+        },
+      },
+    ]),
     baseline(`hq:${orgId}:hq-app-detail:${appId}`, [
       {
         family: "hqAppDetail",

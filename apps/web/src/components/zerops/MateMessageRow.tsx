@@ -33,7 +33,16 @@ import {
   type ScopedThreadRef,
   type ServerProviderSkill,
 } from "@t3tools/contracts";
-import { CheckIcon, ChevronDownIcon, SendIcon } from "lucide-react";
+import {
+  ArrowUpRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CircleAlertIcon,
+  CircleSlashIcon,
+  CircleXIcon,
+  FileIcon,
+  SendIcon,
+} from "lucide-react";
 import { createContext, type ReactNode, use, useCallback, useState } from "react";
 
 import { mateActivityAtom } from "../../zerops/mateActivityAtoms";
@@ -52,7 +61,13 @@ import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { MateFace } from "./primitives";
-import { mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic";
+import {
+  mateNoticeLook,
+  type NoticeCheck,
+  noticeCheckWord,
+  noticeChecksOf,
+  noticePersonSentence,
+} from "./MateMessageRow.logic";
 
 /**
  * Opens another Mate's conversation by its project: the conversation pane gives it (`OpenMateProvider`
@@ -106,18 +121,18 @@ export function MateMessageRow(props: MessageRowProps) {
   );
 }
 
+/** How many of a notice's lines stand before "N more". */
+const NOTICE_LINES_SHOWN = 5;
+
 function NoticeMessageRow({
   item,
   text,
   mateName,
-  markdownCwd,
-  threadRef,
-  skills,
 }: MessageRowProps & {
   readonly item: Extract<MateMessageItem, { kind: "notice" }>;
 }) {
-  const { heading, settled } = mateNoticeLook(item, useNoticeChange(item.about));
-  const [open, setOpen] = useState(false);
+  const change = useNoticeChange(item.about);
+  const { heading, settled } = mateNoticeLook(item, change);
   if (settled !== undefined)
     return (
       <SpeakerTurn
@@ -132,41 +147,139 @@ function NoticeMessageRow({
       />
     );
 
-  const conflict = "conflict" in item.about ? item.about.conflict : undefined;
-  const files = conflict?.paths.join(", ") ?? "";
-  const meta =
-    conflict === undefined
-      ? noticePersonSentence(mateName)
-      : `${files === "" || open ? "" : `${files} · `}${mateName} was asked to merge main into it.`;
-  // The notice opens the Mate's next turn with its heading and the work HQ asked it to do.
-  // The notice's full words fold under that line.
+  // The notice opens the Mate's next turn: what failed, a line for each thing that failed with its
+  // own mark, and that the Mate was told. HQ's words are the Mate's to read, never quoted here.
+  if ("conflict" in item.about)
+    return (
+      <SpeakerTurn face={<NoteMark />} name={heading} quiet surface="mate-message">
+        <NoticeLines
+          lines={item.about.conflict.paths.map((path) => ({
+            key: path,
+            mark: <FileIcon className="text-muted-foreground" />,
+            label: <span className="truncate font-mono text-line">{path}</span>,
+          }))}
+          told={`${mateName} was asked to merge main into it.`}
+        />
+      </SpeakerTurn>
+    );
+  const checks = item.about.failed.includes("github") ? noticeChecksOf(text) : [];
+  const pullRequest = change?.pullRequest;
+  const lines =
+    checks.length > 0
+      ? checks.map((check, index) => checkLine(check, index))
+      : item.about.failed.includes("github") && pullRequest !== undefined
+        ? [
+            {
+              key: "pull-request",
+              mark: <CircleXIcon className="text-status-failed-text" />,
+              label: <GitHubLink label="Its checks on GitHub" url={pullRequest.url} />,
+            },
+          ]
+        : [];
   return (
-    <SpeakerTurn
-      face={<NoteMark />}
-      meta={meta}
-      name={heading}
-      quiet
-      surface="mate-message"
-      toggle={{ open, onToggle: () => setOpen((shown) => !shown) }}
-    >
-      {/* What the Mate was told, quoted under the line that says it: on the line's own edge in
-          the quiet ink, so it never reads as the Mate's answer under it. */}
-      <div className="min-w-0 ps-7">
-        {files === "" ? null : (
-          <Text className="mb-1.5 wrap-anywhere" render={<p />} variant="code">
-            {files}
+    <SpeakerTurn face={<NoteMark />} name={heading} quiet surface="mate-message">
+      <NoticeLines lines={lines} told={noticePersonSentence(mateName)} />
+    </SpeakerTurn>
+  );
+}
+
+type NoticeLine = { readonly key: string; readonly mark: ReactNode; readonly label: ReactNode };
+
+/** A failed check: its mark says how it ended, its name opens its page on GitHub. */
+function checkLine(check: NoticeCheck, index: number): NoticeLine {
+  const word = noticeCheckWord(check.conclusion);
+  const mark =
+    check.conclusion === "cancelled" ||
+    check.conclusion === "skipped" ||
+    check.conclusion === "stale" ? (
+      <CircleSlashIcon className="text-muted-foreground" />
+    ) : check.conclusion === "action_required" ? (
+      <CircleAlertIcon className="text-status-attention" />
+    ) : (
+      <CircleXIcon className="text-status-failed-text" />
+    );
+  return {
+    key: `${index}:${check.name}`,
+    mark,
+    label: (
+      <>
+        {check.url === null ? (
+          <span className="truncate text-foreground">{check.name}</span>
+        ) : (
+          <GitHubLink label={check.name} url={check.url} />
+        )}
+        {word === null ? null : (
+          <Text className="shrink-0" render={<span />} variant="voice">
+            {word}
           </Text>
         )}
-        <ChatMarkdown
-          cwd={markdownCwd}
-          linkChangeNumbers
-          skills={skills}
-          text={text}
-          threadRef={threadRef}
-          variant="quoted"
-        />
-      </div>
-    </SpeakerTurn>
+      </>
+    ),
+  };
+}
+
+/** A name that opens its page on GitHub, the arrow saying it leaves. */
+function GitHubLink({ label, url }: { readonly label: string; readonly url: string }) {
+  return (
+    <InlineButton
+      className="min-w-0 shrink"
+      render={<a href={url} rel="noreferrer" target="_blank" />}
+      tone="plain"
+    >
+      <span className="truncate font-normal">{label}</span>
+      <ArrowUpRightIcon aria-hidden="true" className="text-muted-foreground" />
+    </InlineButton>
+  );
+}
+
+/**
+ * A notice's lines under its heading, each its mark in the faces' column and its words on the
+ * heading's edge, the first five and then a press for the rest; last, beside the Mate's face, that
+ * it was told.
+ */
+function NoticeLines({
+  lines,
+  told,
+}: {
+  readonly lines: ReadonlyArray<NoticeLine>;
+  readonly told: string;
+}) {
+  const { speaker } = use(TimelineRowCtx);
+  const [all, setAll] = useState(false);
+  const shown = all ? lines : lines.slice(0, NOTICE_LINES_SHOWN);
+  const rest = lines.length - shown.length;
+  return (
+    <div className="-mt-0.5 grid min-w-0">
+      {shown.length === 0 ? null : (
+        <ul className="grid min-w-0">
+          {shown.map((line, index) => (
+            <li
+              className={cn(
+                "flex min-h-7 min-w-0 items-center gap-2 text-prose",
+                index >= NOTICE_LINES_SHOWN && "animate-detail-in motion-reduce:animate-none",
+              )}
+              key={line.key}
+            >
+              <LineMark>{line.mark}</LineMark>
+              <span className="flex min-w-0 items-center gap-1.5">{line.label}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rest === 0 ? null : (
+        <Text className="flex min-h-7 items-center ps-7" render={<div />} variant="voice">
+          <InlineButton onClick={() => setAll(true)} tone="muted">
+            {rest} more
+          </InlineButton>
+        </Text>
+      )}
+      <Text className="mt-1.5 flex min-h-7 items-center gap-2" render={<p />} variant="voice">
+        <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center">
+          <MateFace shape={speaker.shape} size={16} state="idle" tint={speaker.tint} />
+        </span>
+        {told}
+      </Text>
+    </div>
   );
 }
 

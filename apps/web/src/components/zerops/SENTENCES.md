@@ -236,6 +236,7 @@ next: MN362
 - MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.
 - MN261 — The Board offers Review for the author's ready Draft in its box; an open row offers no press and names who moves next when its status has not said it; breaks: an open row invites the reader to a move that is someone else's, or leaves unsaid whose move it is
 - MN262 — A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started
+- MN+1 — A delivered check notice names each failed check its words list, with how it ended and its page on GitHub; breaks: a check reads under another's name or opens another's page
 - MN263 — A hand-over candidate's project grant is shown ahead of their organization role
 - MN264 — A hand-over picker offers the current owner only when the Mate's key was refused
 - MN265 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
