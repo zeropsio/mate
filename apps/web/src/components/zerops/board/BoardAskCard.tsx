@@ -126,7 +126,7 @@ export function BoardAskCardView({
             title={title}
           />
         ) : row !== null ? (
-          <BoardTaskRowView {...row} />
+          <BoardTaskRowView {...row} named />
         ) : null}
       </AskCard>
     </div>

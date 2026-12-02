@@ -27,6 +27,7 @@ export type BoardAnswerState =
 export function BoardTaskRowView({
   row,
   here = false,
+  named = false,
   face,
   question,
   answer,
@@ -38,6 +39,8 @@ export function BoardTaskRowView({
    * and where it stands, so the row says its title alone.
    */
   readonly here?: boolean;
+  /** Its card's title names it (a Board card's one task): the row says only who has it and its change. */
+  readonly named?: boolean;
   /** The face of the Mate that has it, where the reader's list holds it. */
   readonly face: BoardFace | undefined;
   /** What its pool Mate asks, while it waits on an answer; `null`: it asks nothing. */
@@ -61,40 +64,44 @@ export function BoardTaskRowView({
           : holder.name === "you"
             ? `In your ${holder.mate}`
             : `In ${holder.name}’s ${holder.mate}`;
+  const standing = who !== null || (!here && row.change !== null);
+  if (named && !standing && question === null) return null;
   return (
     <div className="grid min-w-0 gap-2" data-board-task={row.id} data-board-task-lane={row.lane}>
-      <p className="m-0 min-w-0 truncate text-prose">
-        {/* A record of what went to the Board, not a heading: the chapter's title is the bold one. */}
-        <span className="text-foreground">{row.title}</span>
-        {who === null && (here || row.change === null) ? null : (
-          <Text render={<span />} variant="voice">
-            {who === null ? null : ` · ${who}`}
-            {row.change === null || here ? null : (
-              <>
-                {" · "}
-                {row.change.external ? (
-                  <InlineButton
-                    render={<a href={row.change.href} rel="noreferrer" target="_blank" />}
-                  >
-                    {row.change.label}
-                    <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
-                  </InlineButton>
-                ) : onOpenChange === undefined ? (
-                  row.change.label
-                ) : (
-                  <InlineButton
-                    onClick={() => {
-                      if (row.change !== null) onOpenChange(row.change.href);
-                    }}
-                  >
-                    {row.change.label}
-                  </InlineButton>
-                )}
-              </>
-            )}
-          </Text>
-        )}
-      </p>
+      {named && !standing ? null : (
+        <p className="m-0 min-w-0 truncate text-prose">
+          {/* A record of what went to the Board, not a heading: the chapter's title is the bold one. */}
+          {named ? null : <span className="text-foreground">{row.title}</span>}
+          {!standing ? null : (
+            <Text render={<span />} variant="voice">
+              {who === null ? null : `${named ? "" : " · "}${who}`}
+              {row.change === null || here ? null : (
+                <>
+                  {named && who === null ? "" : " · "}
+                  {row.change.external ? (
+                    <InlineButton
+                      render={<a href={row.change.href} rel="noreferrer" target="_blank" />}
+                    >
+                      {row.change.label}
+                      <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
+                    </InlineButton>
+                  ) : onOpenChange === undefined ? (
+                    row.change.label
+                  ) : (
+                    <InlineButton
+                      onClick={() => {
+                        if (row.change !== null) onOpenChange(row.change.href);
+                      }}
+                    >
+                      {row.change.label}
+                    </InlineButton>
+                  )}
+                </>
+              )}
+            </Text>
+          )}
+        </p>
+      )}
       {question === null ? null : (
         <BoardTaskQuestion answer={answer} asker={who ?? "Its Mate"} question={question} />
       )}

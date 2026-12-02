@@ -230,7 +230,7 @@ it("PJ107: A message queued behind a working run leaves the working run the turn
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | const root = continues === undefined || answered.has(continues.id) ? run : continues; → const root = continues === undefined || (answered.has(continues.id) && behind === undefined) ? run : continues;
-it("PJ+1: A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message stays a line of the card it was sent into; breaks: the working card stands above a finished answer and its asks, or the person's message jumps below that answer", () => {
+it("PJ187: A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message stays a line of the card it was sent into; breaks: the working card stands above a finished answer and its asks, or the person's message jumps below that answer", () => {
   const run2 = "thread-ada/r/2";
   const first = engineRun("thread-ada", 1);
   const items = [

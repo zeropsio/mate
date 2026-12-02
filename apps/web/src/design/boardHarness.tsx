@@ -177,6 +177,8 @@ interface CardState {
   readonly record?: HqAppTask;
   readonly waiting?: boolean;
   readonly answer?: BoardAnswerState;
+  /** The Board offers Take into this conversation's Mate: the card's one press. */
+  readonly takeable?: boolean;
 }
 
 const CARDS: ReadonlyArray<CardState> = [
@@ -201,7 +203,13 @@ const CARDS: ReadonlyArray<CardState> = [
     }),
     editable: true,
   },
-  { id: "queued", title: "On the board, queued", state: putState(QUEUED), record: QUEUED },
+  {
+    id: "queued",
+    title: "On the board, queued: Take it into this Mate",
+    state: putState(QUEUED),
+    record: QUEUED,
+    takeable: true,
+  },
   {
     id: "pool",
     title: "In progress: the pool's Wren took it",
@@ -260,6 +268,7 @@ function Card({ card }: { readonly card: CardState }) {
       onBrief={nothing}
       onNotNow={nothing}
       onPut={nothing}
+      onTake={card.takeable === true ? nothing : undefined}
       onTitle={nothing}
       ready
       requestId={`board-${card.id}`}
