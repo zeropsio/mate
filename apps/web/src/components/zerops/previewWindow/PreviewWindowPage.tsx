@@ -15,14 +15,8 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
 import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
+import { PLACE_COLOR } from "../work/phaseLook";
 import { previewWindowView } from "./previewWindow.logic";
-
-const PLACE_COLOR = {
-  production: "var(--color-status-ok)",
-  stage: "var(--color-status-busy)",
-  preview: "var(--zerops-mate-tint-violet)",
-  draft: "var(--color-status-attention)",
-} as const;
 
 const addressOfRoute = ({ search }: { readonly search: Record<string, unknown> }) =>
   previewAddressSearch(search).at;

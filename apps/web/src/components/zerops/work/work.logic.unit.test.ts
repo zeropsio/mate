@@ -1,0 +1,363 @@
+import { flowChange, runVersionOffer, type AppAddress } from "@t3tools/client-runtime/zerops";
+import {
+  overviewStandingLiterals,
+  readyDraftReader,
+  runVersionLiterals,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import { expect, it } from "vite-plus/test";
+
+import { overviewSections } from "../projectAutomation/boardChanges.logic";
+import { boardLanes, boardOf, type BoardItem } from "../projectAutomation/taskBoard.logic";
+import { workOpenOffer, workPhases, type WorkPhaseTrack } from "./work.logic";
+
+const NOW = Date.parse("2026-02-20T12:00:00Z");
+const MERGED_AT = "2026-01-20T12:00:00Z";
+const { acceptedVersion, ...changeFields } = runVersionLiterals.change;
+const change = (number: number, patch: Partial<HqChange>): HqChange => ({
+  ...changeFields,
+  number,
+  repo: "web",
+  mateProjectId: "wren",
+  authorUserId: "dana",
+  ...patch,
+});
+
+const boardSource = (putBy: string) => ({ kind: "board", title: "From the Board", putBy }) as const;
+const task = (
+  id: string,
+  state: HqAppTask["state"],
+  patch: Partial<HqAppTask> = {},
+): HqAppTask => ({
+  id,
+  state,
+  title: id,
+  label: "",
+  url: null,
+  mate: null,
+  requestedBy: null,
+  createdAt: "2026-01-19T12:00:00Z",
+  startedAt: null,
+  endedAt: null,
+  spentUsd: null,
+  workedMs: null,
+  detail: null,
+  change: null,
+  pullRequest: null,
+  link: null,
+  ...patch,
+});
+
+function readBoard(
+  userId: string,
+  tasks: ReadonlyArray<HqAppTask>,
+  changes: ReadonlyArray<HqChange> = [],
+) {
+  const mateOf = (projectId: string) => {
+    const mate = overviewStandingLiterals.mates.find(
+      (candidate) => candidate.projectId === projectId,
+    );
+    return mate === undefined ? undefined : { name: mate.name, mine: mate.owner === userId };
+  };
+  const board = boardOf(tasks, NOW, {
+    viewerId: userId,
+    released: (row) => (row.id.startsWith("live-") ? "live" : "waiting"),
+  });
+  const read = { state: "known", board } as const;
+  const sections = overviewSections({
+    changes: changes.map((row) => flowChange(row, "https://hq.example")),
+    mateOf,
+    reader: { userId, person: () => undefined, clock: (at) => at },
+  });
+  return { read, sections, viewer: { mateOf } };
+}
+
+const keys = (rows: ReadonlyArray<BoardItem>) => rows.map(({ key }) => key);
+
+const readers = [
+  {
+    id: "dana",
+    draft: standingLiterals.ready,
+    checked: standingLiterals.mergeableAuthorWaitsForSoleMerger,
+    mine: [1, 1, 1, 1],
+    waits: [1, 0, 0, 0],
+  },
+  {
+    id: "sam",
+    draft: readyDraftReader,
+    checked: standingLiterals.mergeableMergerAsked,
+    mine: [0, 1, 0, 0],
+    waits: [0, 1, 0, 0],
+  },
+  {
+    id: "lee",
+    draft: readyDraftReader,
+    checked: standingLiterals.mergeableReader,
+    mine: [0, 0, 0, 0],
+    waits: [0, 0, 0, 0],
+  },
+];
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const lane = work && taskChangeStanding(change.pull) === "accepted" ? review : asks; → const lane = !work && taskChangeStanding(change.pull) === "accepted" ? review : asks;
+it("WK1: The counted phases include all their Board rows for each reader and Live supplies rows without a count", () => {
+  for (const role of readers) {
+    for (const size of [0, 1, 3, 12, 100]) {
+      const numbers = Array.from({ length: size }, (_, index) => index + 1);
+      const tasks = numbers.flatMap((number) =>
+        ["stage", "live"].map((phase) =>
+          task(`${phase}-${number}`, "merged", { endedAt: MERGED_AT, source: boardSource("dana") }),
+        ),
+      );
+      const changes = numbers.flatMap((number) => [
+        change(number, role.draft),
+        change(number + 100, { ...role.checked, acceptedVersion }),
+      ]);
+      const { read, sections, viewer } = readBoard(role.id, tasks, changes);
+      const lanes = boardLanes(read, sections, "work", NOW);
+      const everyone = Object.values(workPhases(lanes, undefined, viewer, false).phases);
+      const mineOnly = workPhases(lanes, undefined, viewer, true);
+      const mine = Object.values(mineOnly.phases);
+      const scenario = `${role.id}, ${size} works per phase`;
+      expect(
+        everyone.map(({ count }) => count),
+        scenario,
+      ).toEqual([size, size, size, 0]);
+      expect(
+        everyone.map(({ items }) => items.length),
+        scenario,
+      ).toEqual([size, size, size, size]);
+      expect(
+        everyone.map(({ waits }) => waits),
+        scenario,
+      ).toEqual(role.waits.map((n) => n * size));
+      expect(
+        mine.map(({ waits }) => waits),
+        scenario,
+      ).toEqual(everyone.map(({ waits }) => waits));
+      expect(
+        mine.map(({ items }) => items.length),
+        scenario,
+      ).toEqual(role.mine.map((n) => n * size));
+      expect(
+        mine.map(({ count }) => count),
+        scenario,
+      ).toEqual(
+        role.mine
+          .slice(0, 3)
+          .map((n) => n * size)
+          .concat(0),
+      );
+      expect(mineOnly.mergedOthers, scenario).toBe(size - mineOnly.phases.stage.count);
+    }
+  }
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | !work || !absorbed.has(row.id) → !work || absorbed.has(row.id)
+it("WK2: A waiting task with a change occupies one row in the Work tabs", () => {
+  const { read, sections, viewer } = readBoard(
+    "dana",
+    [task("task-for-8", "waiting", { change: { repo: "web", number: 8 } })],
+    [change(8, standingLiterals.ready)],
+  );
+  const phases = workPhases(
+    boardLanes(read, sections, "work", NOW),
+    undefined,
+    viewer,
+    false,
+  ).phases;
+  expect(keys(phases.draft.items)).toEqual(["web#8"]);
+  expect(phases.draft.items[0]).toMatchObject({ task: { id: "task-for-8" } });
+  expect(keys(boardLanes(read, sections, new Set(), NOW).box.items)).toEqual([
+    "task-for-8",
+    "web#8",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | taskLife({ row: item.row, proposal: null, holder: null, mood: null }).yours → item.row.origin.putBy === "you"
+it("WK3: A reader's Mine list keeps a colleague's work that needs the reader's answer", () => {
+  const { read, sections, viewer } = readBoard("sam", [
+    task("a-question-to-me", "waiting", { detail: "Which format?" }),
+    task("a-question-to-dana", "waiting", { source: boardSource("dana") }),
+  ]);
+  const lanes = boardLanes(read, sections, "work", NOW);
+  const mine = workPhases(lanes, undefined, viewer, true).phases.draft;
+  expect(mine.items.map(({ key, waits, mine }) => ({ key, waits, mine }))).toEqual([
+    { key: "a-question-to-me", waits: true, mine: true },
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | latestAt(right) - latestAt(left) → latestAt(left) - latestAt(right)
+it("WK4: Working on sorts waits, the reader's and others' work newest first within each group", () => {
+  const { read, sections, viewer } = readBoard(
+    "dana",
+    [
+      task("wait-task", "waiting", {
+        source: boardSource("dana"),
+        history: [{ kind: "asked", at: "2026-02-19T10:00:00Z", question: "Which format?" }],
+      }),
+      task("taken-task", "taken", {
+        source: boardSource("sam"),
+        taker: { kind: "person", userId: "dana", mateProjectId: "unlisted" },
+        takenAt: "2026-02-19T11:00:00Z",
+        history: [{ kind: "edited", at: "2026-02-19T08:00:00Z", by: "sam" }],
+      }),
+      task("my-mates-task", "working", {
+        mate: { projectId: "wren", name: "Wren" },
+        startedAt: "2026-02-19T07:00:00Z",
+      }),
+      task("other-task", "working", { startedAt: "2026-02-19T12:00:00Z" }),
+    ],
+    [
+      change(1, { ...standingLiterals.ready, updatedAt: "2026-02-19T09:00:00Z" }),
+      change(2, { ...standingLiterals.working, updatedAt: "2026-02-19T10:00:00Z" }),
+      change(3, {
+        ...standingLiterals.working,
+        authorUserId: "sam",
+        mateProjectId: "lark",
+        updatedAt: "2026-02-19T13:00:00Z",
+      }),
+    ],
+  );
+  const { phases } = workPhases(boardLanes(read, sections, "work", NOW), undefined, viewer, false);
+  expect(keys(phases.draft.items)).toEqual([
+    "wait-task",
+    "web#1",
+    "taken-task",
+    "web#2",
+    "my-mates-task",
+    "web#3",
+    "other-task",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | othersWork(draft, preview, stage, production, queued) → othersWork(draft, preview, stage, production)
+it("WK5: A colleague's queued task can offer Mine without increasing the Working on count", () => {
+  const tasks = [
+    task("third", "queued", { position: 3, source: boardSource("dana") }),
+    task("first", "queued", { position: 1, source: boardSource("sam") }),
+    task("second", "queued", { position: 2, source: boardSource("dana") }),
+    task("ended", "done", { source: boardSource("sam") }),
+  ];
+  const readAsDana = (show: ReadonlyArray<HqAppTask>, mine: boolean) => {
+    const { read, sections, viewer } = readBoard("dana", show);
+    return workPhases(boardLanes(read, sections, "work", NOW), undefined, viewer, mine);
+  };
+  const everyone = readAsDana(tasks, false);
+  const mine = readAsDana(tasks, true);
+  expect(everyone.hasOthers).toBe(true);
+  expect(keys(everyone.notStarted)).toEqual(["first", "second", "third"]);
+  expect(keys(mine.notStarted)).toEqual(["second", "third"]);
+  expect(mine.phases.draft.count).toBe(0);
+  expect(
+    readAsDana(
+      tasks.filter(({ id }) => id !== "first"),
+      true,
+    ).hasOthers,
+  ).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | ({ dot }) => dot === "here" → ({ dot }) => dot === "passed"
+it("WK6: Only the phase where the track says a build runs or failed receives its mark", () => {
+  const { read, sections, viewer } = readBoard("lee", []);
+  const lanes = boardLanes(read, sections, "work", NOW);
+  const building = {
+    face: { kind: "building", word: "Checking" },
+    dots: [
+      { id: "draft", dot: "passed" },
+      { id: "preview", dot: "here" },
+    ],
+  } as const satisfies WorkPhaseTrack;
+  const failed = {
+    face: { kind: "failed", word: "Build ran out of memory" },
+    dots: [
+      { id: "preview", dot: "passed" },
+      { id: "stage", dot: "here" },
+    ],
+  } as const satisfies WorkPhaseTrack;
+  const phases = (track: WorkPhaseTrack) =>
+    Object.values(workPhases(lanes, track, viewer, false).phases);
+  expect(phases(building).map(({ runs, failed }) => [runs, failed])).toEqual([
+    [undefined, undefined],
+    [building.face.word, undefined],
+    [undefined, undefined],
+    [undefined, undefined],
+  ]);
+  expect(phases(failed).map(({ runs, failed }) => [runs, failed])).toEqual([
+    [undefined, undefined],
+    [undefined, undefined],
+    [undefined, failed.face.word],
+    [undefined, undefined],
+  ]);
+});
+
+const { repo, number, mateProjectId } = runVersionLiterals.change;
+const viewed = { repo, number, mateProjectId };
+const checked = { draft: false, version: acceptedVersion };
+const runFacts = { supported: true, accepted: true, builtTree: acceptedVersion.builtTree };
+const address = (
+  key: string,
+  kind: "draft" | "preview",
+  served: AppAddress["change"],
+): AppAddress => ({
+  key,
+  host: `${key}.example`,
+  url: `https://${key}.example`,
+  place: kind,
+  kind,
+  ...(served === undefined ? {} : { change: served }),
+  mate: { projectId: mateProjectId, name: "Sprig" },
+  answers: "serves",
+  tab: key,
+  line: [],
+  versionKey: undefined,
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | draft ?? previews[0] ?? → draft ??
+it("WK7: Open uses the copy serving the displayed work before offering a start", () => {
+  const older = address("older-preview", "preview", {
+    ...viewed,
+    preview: { kind: "version", number: acceptedVersion.number - 1 },
+  });
+  const draft = address("draft", "draft", viewed);
+  const preview = address("matching-preview", "preview", {
+    ...viewed,
+    preview: { kind: "version", number: acceptedVersion.number },
+  });
+  const otherMate = { ...preview, mate: { projectId: "lark", name: "Lark" } };
+  const sleeping = { ...preview, answers: "stopped" } as const;
+  expect(workOpenOffer([preview, draft], viewed, { draft: true })).toEqual({
+    kind: "open",
+    address: draft,
+  });
+  for (const { id: viewerId } of readers) {
+    const start = runVersionOffer({ ...runFacts, viewerId });
+    const unsupported = runVersionOffer({ ...runFacts, viewerId, supported: false });
+    expect(
+      workOpenOffer([older, otherMate, sleeping, draft, preview], viewed, checked, start),
+      viewerId,
+    ).toEqual({ kind: "open", address: preview });
+    expect(workOpenOffer([older, otherMate, sleeping], viewed, checked, start), viewerId).toEqual({
+      kind: "start-and-open",
+    });
+    expect(
+      workOpenOffer([older, otherMate, sleeping], viewed, checked, unsupported),
+      viewerId,
+    ).toEqual({
+      kind: "none",
+    });
+  }
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | run?.kind === "start" ? { kind: "start-and-open" } → run != null ? { kind: "start-and-open" }
+it("WK8: A version that is already starting offers no second start", () => {
+  const viewerId = "lee";
+  const starting = runVersionOffer({ ...runFacts, viewerId, run: runVersionLiterals.starting });
+  const running = runVersionOffer({ ...runFacts, viewerId, run: runVersionLiterals.running });
+  expect(workOpenOffer([], viewed, checked, starting)).toEqual({ kind: "none" });
+  expect(workOpenOffer([], viewed, checked, running)).toMatchObject({
+    kind: "open",
+    address: { url: runVersionLiterals.running.parts[0]?.address },
+  });
+});

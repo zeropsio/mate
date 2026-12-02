@@ -27,6 +27,7 @@ import { SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
 import {
   changeNumberLabel,
   TASK_CHANGE_WORDS,
+  taskChangeStanding,
   type TaskChangeStanding,
 } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
@@ -211,6 +212,8 @@ export interface BoardRow {
    * short ("4m", "3h", "2d"); empty where not known.
    */
   readonly age: string;
+  /** The latest moment HQ names for this task, in milliseconds, for ordering it alongside changes. */
+  readonly latestAt: number;
   readonly endedAt?: string | undefined;
   /** How long its pool Mate reports it worked ("9m"), which is not how long it has had it; `null`: none. */
   readonly worked: string | null;
@@ -612,6 +615,7 @@ export function boardOf(
       task.change === null ? (task.changes ?? []) : [task.change, ...(task.changes ?? [])]
     ).map(({ repo, number }) => lineChangeKey({ repository: repo, number }));
     const workedMs = now?.workedMs ?? task.workedMs;
+    const startedAt = holder?.kind === "person" ? task.takenAt : task.startedAt;
     const time =
       lane === "queued"
         ? shortAge(task.createdAt, nowMs)
@@ -619,7 +623,7 @@ export function boardOf(
           ? (endedWords(task.endedAt, nowMs) ?? "—")
           : // How long its holder has had it, on the history's clock: since a person took it, or
             // since HQ handed it to a pool Mate.
-            shortAge((holder?.kind === "person" ? task.takenAt : task.startedAt) ?? null, nowMs);
+            shortAge(startedAt ?? null, nowMs);
     const age = isEndedLane(lane) ? shortAge(task.endedAt, nowMs) : time;
     const holderName = holder?.kind === "person" ? holder.mate : (holder?.name ?? null);
     const carried = context.takenConversation?.(task.id);
@@ -651,6 +655,14 @@ export function boardOf(
       who: whoWords(holderName, time),
       time: time === "—" ? "" : time,
       age: age === "—" ? "" : age,
+      latestAt: [
+        task.createdAt,
+        task.takenAt,
+        task.startedAt,
+        task.endedAt,
+        now?.askedAt,
+        task.history?.findLast((event) => event !== undefined)?.at,
+      ].reduce((latest, at) => Math.max(latest, Date.parse(at ?? "") || 0), 0),
       endedAt: task.endedAt ?? undefined,
       // A pool Mate's own count of the minutes it worked, which its panel says as such.
       worked: holder?.kind === "pool" && workedMs != null ? workedWords(workedMs) : null,
@@ -767,25 +779,34 @@ function taskOfChange(change: BoardChangeRow, open: ReadonlyArray<BoardRow>): Bo
  * few, and count the week's while they hold earlier ones too. While the Board reads, the box
  * and each lane hold the rows navigation says will land, and the merged lane is unnamed: whether
  * its tasks stand under Merged or Live is HQ's positions answer.
+ * The Work tabs keep accepted changes in Review even when they ask the reader, and take one row
+ * for a change and its task even when the task was in the box.
  */
 export function boardLanes(
   read: BoardView["read"],
   sections: BoardChangeOverview | undefined,
-  opened: ReadonlySet<Lane>,
+  opened: ReadonlySet<Lane> | "work",
   nowMs = Date.now(),
   stages?: BoardStages,
 ) {
+  const work = opened === "work";
   const lanes = read.state === "known" ? read.board.lanes : undefined;
-  const open = lanes === undefined ? [] : [...lanes.progress, ...lanes.review];
+  const waitingTasks = lanes?.waiting ?? [];
+  const open =
+    lanes === undefined ? [] : [...lanes.progress, ...lanes.review, ...(work ? waitingTasks : [])];
   const absorbed = new Set<string>();
   const changeItem = (change: BoardChangeRow): BoardChangeItem => {
     const task = taskOfChange(change, open);
     if (task !== null) absorbed.add(task.id);
     return { kind: "change", key: lineChangeKey(change.pull), change, task };
   };
-  const asks = (sections?.waiting ?? []).map(changeItem);
+  const asks: BoardChangeItem[] = [];
   const progress = (sections?.inProgress ?? []).map(changeItem);
   const review = (sections?.inReview ?? []).map(changeItem);
+  for (const change of sections?.waiting ?? []) {
+    const lane = work && taskChangeStanding(change.pull) === "accepted" ? review : asks;
+    lane.push(changeItem(change));
+  }
   const taskIds = new Set<string>();
   const linkedChanges = new Set<string>();
   if (lanes !== undefined) {
@@ -817,7 +838,7 @@ export function boardLanes(
     ];
   });
   const box = {
-    items: [...(lanes?.waiting ?? []).map(taskItem), ...asks],
+    items: [...waitingTasks.filter((row) => !work || !absorbed.has(row.id)).map(taskItem), ...asks],
     placeholders: read.state === "reading" ? read.predicted.waiting : 0,
   };
   const listed = LANES.flatMap((lane) => {
@@ -865,7 +886,7 @@ export function boardLanes(
             : items.length === 0
               ? undefined
               : String(items.length),
-        items: more && !opened.has(lane.id) ? items.slice(0, fold) : items,
+        items: more && !work && !opened.has(lane.id) ? items.slice(0, fold) : items,
         earlier: more && fold !== null ? items.length - fold : 0,
         weekly,
         placeholders,
