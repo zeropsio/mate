@@ -290,13 +290,32 @@ it("ED71: A question asked by message is answered once the agent took the answer
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.questions.ts | if (typeof said !== "string" || (said.trim() === "" && files.length === 0)) throw unanswered(); → if (typeof said !== "string" || (said === "" && files.length === 0)) throw unanswered();
+// witness: apps/server/src/engine/domain/decide.questions.ts | if (typeof answer === "string") return answer.trim(); → if (typeof answer === "string") return answer;
 it("ED72: An answer that leaves a question unanswered is refused", () => {
   const scene = play([
     ...afterTurn,
     { ...answeredByMessage, answer: { answers: { "0": "pnpm", "1": " " } } } as Command,
   ]);
   expect(scene.decision).toMatchObject({ _tag: "Reject", rejection: { reason: "empty-message" } });
+});
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | if (!Array.isArray(answer) || answer.some((chosen) => typeof chosen !== "string")) return null; → if (!Array.isArray(answer) || answer.every((chosen) => typeof chosen === "string")) return null;
+it("ED177: The options a person chose for a question asked by message go to the agent as their words, each on its own line, and choosing none leaves it unanswered; breaks: a question that takes several answers, asked again after a restart, refuses every answer but typed words", () => {
+  const chose = (chosen: ReadonlyArray<string>) =>
+    play([
+      ...afterTurn,
+      { ...answeredByMessage, answer: { answers: { "0": chosen, "1": "api" } } } as Command,
+    ]);
+  expect(chose(["pnpm", "bun"]).events.find((e) => e._tag === "ItemOpened")).toMatchObject({
+    body: {
+      kind: "person",
+      text: "Which package manager?\npnpm\nbun\n\nWhat should it be named?\napi",
+    },
+  });
+  expect(chose([]).decision).toMatchObject({
+    _tag: "Reject",
+    rejection: { reason: "empty-message" },
+  });
 });
 
 // witness: apps/server/src/engine/domain/decide.effects.ts | if (b.run(run.id).state === "running") markWaiting(b, b.run(run.id), answered.id); → if (b.run(run.id).state === "waiting") markWaiting(b, b.run(run.id), answered.id);
