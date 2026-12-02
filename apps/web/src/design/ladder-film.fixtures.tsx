@@ -11,7 +11,6 @@ import {
   type ArrivalProgress,
 } from "~/components/zerops/ZeropsMateComingPage";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
-import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
 
 import type states from "./ladder-film.states";
 
@@ -75,7 +74,7 @@ export function LadderFilmFixture({ frame }: { readonly frame: State }) {
         coming={{
           kind: "coming",
           pressed: true,
-          sentence: comingSentenceOf({ coming, progress }),
+          sentence: "Usually two to four minutes.",
           below: (
             <ComingBelow
               coming={coming}

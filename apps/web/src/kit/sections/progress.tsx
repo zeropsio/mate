@@ -21,7 +21,7 @@ export default defineKitSection({
       >
         <ChosenProgress />
       </SpecimenBlock>
-      <SpecimenBlock title="With a surface">
+      <SpecimenBlock title="With an illustrated step">
         <div className="@container">
           <Progress
             at={1}
