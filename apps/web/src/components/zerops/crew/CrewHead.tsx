@@ -7,8 +7,8 @@
  *
  * The mode line's height is its own: its words change in place, fading in,
  * and nothing under it moves. It leads with the amber dot while anything of
- * the crew waits on the viewer, as the conversation's line does; under it,
- * while a run works on its own, where it stands against its limits. Over it,
+ * the crew waits on the viewer, as the conversation's line does; under it, in
+ * every state, the crew's limits (`crewModeLine`). Over it,
  * while a run is on, where its work goes and the Board task it is for, which
  * opens the Board at that task.
  *
@@ -199,11 +199,10 @@ export function CrewHead({
           />
         )}
       </div>
-      {mode.limits === null ? null : (
-        <Text className="tabular-nums" data-crew-limits render={<p />} truncate variant="remark">
-          {mode.limits}
-        </Text>
-      )}
+      {/* In every state, its words changing in place: the rows under the head never move. */}
+      <Text className="tabular-nums" data-crew-limits render={<p />} truncate variant="remark">
+        {mode.limits}
+      </Text>
       {error === null ? null : <Failure cause={error} role="alert" size="line" />}
     </div>
   );

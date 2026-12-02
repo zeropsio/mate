@@ -147,6 +147,38 @@ export function crewRunLimitsWords(
 }
 
 /**
+ * The limits the crew's next run keeps, said at rest where a run's limits stand while it works —
+ * "Stops at 8 h or 80 % of your Claude plan", "Stops at $20 or 8 h": money only where it means
+ * something, the plan's stop only where a plan limits the crew (`crewMetered`). A spend not chosen
+ * yet (`null`) is the one Start asks for, and says so.
+ */
+export function crewRunKeepsWords(
+  options: Pick<CrewRunOptions, "timeLimitHours" | "stopAtUsagePercent"> & {
+    readonly budgetUsd: CrewRunOptions["budgetUsd"] | null;
+  },
+  meter: CrewMeter,
+  plan: string = NEUTRAL_PLAN,
+): string {
+  const { budgetUsd, timeLimitHours, stopAtUsagePercent } = options;
+  const money = crewShowsMoney(meter);
+  const limits = [
+    money && typeof budgetUsd === "number" ? dollars(budgetUsd) : null,
+    timeLimitHours === "unlimited" ? null : `${timeLimitHours} h`,
+    crewShowsPlan(meter) && stopAtUsagePercent !== null
+      ? `${stopAtUsagePercent} % of ${plan}`
+      : null,
+  ].filter((limit) => limit !== null);
+  const last = limits.pop();
+  const stops =
+    last === undefined
+      ? "Stops only when you stop it"
+      : limits.length === 0
+        ? `Stops at ${last}`
+        : `Stops at ${limits.join(", ")} or ${last}`;
+  return money && budgetUsd === null ? `${stops} · Start asks what it may spend` : stops;
+}
+
+/**
  * The limits a run goes on under, as Start and Keep going say them: money where it means
  * something, the plan's stop where a plan limits the crew, and the hours — or `null` for none.
  */

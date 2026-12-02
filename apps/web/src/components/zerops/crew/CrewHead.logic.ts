@@ -2,9 +2,11 @@
  * The Crew tab's head: the goal's title, and the mode line under it — what the
  * crew is doing, how far its plan is, and its one press (the owner's
  * decision, 2026-09-29: one Stop, and *Keep going…* when a limit stopped it) —
- * with, while a run works on its own, where it stands against its limits on a
- * quiet line of its own (the owner, 2026-12-02: "simplify, unify, make
- * clearer"). How far the plan is and the limits are the conversation's line's
+ * and the crew's limits on a quiet line of their own, in every state, so
+ * nothing moves when a run starts or stops (the owner, 2026-12-02: "simplify,
+ * unify, make clearer"; state changes in place): where a run stands while it
+ * is on, where it stood once paused or stopped, the limits the next run keeps
+ * at rest. How far the plan is and the limits are the conversation's line's
  * words (`crewPlanProgress`, `crewRunLimitsWords`): one fact, said one way.
  *
  * - No run on: it works when you give it something; while someone works, it
@@ -34,6 +36,7 @@ import {
   CREW_WRAPPING_UP,
   crewBriefPlainText,
   crewOnItsOwnWord,
+  crewRunKeepsWords,
   crewRunLimitsWords,
   crewStoppedWords,
   crewStripPlanWord,
@@ -42,6 +45,8 @@ import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/c
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { CrewRun, CrewSummary, CrewTask } from "@t3tools/contracts";
 import { CREW_BRIEF_TEMPLATE } from "@t3tools/shared/crewTemplates";
+
+import { CREW_RUN_DEFAULT_LIMITS } from "./CrewRunDialog.logic";
 
 export type CrewModePressKind = keyof typeof CREW_MODE_PRESS;
 
@@ -57,8 +62,11 @@ export interface CrewModeLine {
   readonly words: string;
   /** How far its plan is, as the conversation's line says it; `null` while the plan holds no piece. */
   readonly progress: string | null;
-  /** While a run works on its own, where it stands against its limits; else `null`. */
-  readonly limits: string | null;
+  /**
+   * The crew's limits, in every state, so the head never changes height: where a run stands against
+   * them while it is on or stopped, else the limits the next run keeps.
+   */
+  readonly limits: string;
   readonly press: CrewModePress | null;
 }
 
@@ -138,17 +146,28 @@ export function crewModeLine(input: CrewModeInput): CrewModeLine {
   const { run } = input;
   const plan = crewPlanProgress(input.tasks);
   const progress = plan === null ? null : crewStripPlanWord(plan.done, plan.total);
-  const line = (words: string, pressed: CrewModePress | null, limits: string | null = null) => ({
+  // Where a run stood when it stopped, or the limits the next one keeps: the last run's, else the
+  // run dialog's first.
+  const stood =
+    run === null ? null : crewRunLimitsWords(run, run.elapsedMs, input.meter, input.plan);
+  const keeps = crewRunKeepsWords(
+    run === null ? CREW_RUN_DEFAULT_LIMITS : run.options,
+    input.meter,
+    input.plan,
+  );
+  const line = (words: string, pressed: CrewModePress | null, limits: string): CrewModeLine => ({
     words,
     progress,
     limits,
     press: pressed,
   });
   if (run === null || run.state === "finished" || run.state === "stopped") {
-    if (input.readying === true) return line(CREW_COPIES_READYING, null);
-    if (atWork(input)) return line(CREW_WORKING_WITH_YOU, press("letItWork"));
-    return line(input.waitsOnYou ? CREW_WAITING_ON_YOU : CREW_WORKS_WHEN_ASKED, null);
+    const limits = run?.state === "stopped" && stood !== null ? stood : keeps;
+    if (input.readying === true) return line(CREW_COPIES_READYING, null, limits);
+    if (atWork(input)) return line(CREW_WORKING_WITH_YOU, press("letItWork"), limits);
+    return line(input.waitsOnYou ? CREW_WAITING_ON_YOU : CREW_WORKS_WHEN_ASKED, null, limits);
   }
+  const limits = stood ?? keeps;
   switch (run.state) {
     case "running": {
       const { at, elapsedMs } = crewRunStanding(run, input);
@@ -159,20 +178,19 @@ export function crewModeLine(input: CrewModeInput): CrewModeLine {
       );
     }
     case "finishing":
-      return line(CREW_WRAPPING_UP, null);
+      return line(CREW_WRAPPING_UP, null, limits);
     case "paused": {
-      // Why it stopped names the limit it reached: no limits line under it.
       const words = crewStoppedWords(run, input.plan);
       switch (run.reason) {
         case "refused":
-          return line(words, press("tryAgain"));
+          return line(words, press("tryAgain"), limits);
         case "time":
-          return line(words, leftToDo(input) ? press("keepGoing") : null);
+          return line(words, leftToDo(input) ? press("keepGoing") : null, limits);
         case "budget":
         case "usage":
         case "person":
         case null:
-          return line(words, press("keepGoing"));
+          return line(words, press("keepGoing"), limits);
       }
     }
   }

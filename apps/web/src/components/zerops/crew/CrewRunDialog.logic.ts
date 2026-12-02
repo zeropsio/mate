@@ -47,6 +47,16 @@ export interface CrewRunDraft {
 const DEFAULT_HOURS = 8;
 const DEFAULT_USAGE_PERCENT = 80;
 
+/**
+ * The limits a crew's first run starts from, as the run dialog offers them: its hours and its plan's
+ * stop; its spend is the person's to choose (`null`). The Crew tab's head says them at rest.
+ */
+export const CREW_RUN_DEFAULT_LIMITS = {
+  budgetUsd: null,
+  timeLimitHours: DEFAULT_HOURS,
+  stopAtUsagePercent: DEFAULT_USAGE_PERCENT,
+} as const;
+
 /** Who may land in this crew: the lead only with a lead, the check only without one. */
 function crewLandingModes(hasLead: boolean): ReadonlyArray<CrewLandingMode> {
   return hasLead ? ["person", "lead"] : ["person", "check"];
