@@ -55,8 +55,10 @@ it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there
   const automatic = sheet({ ...draft, ...standingLiterals.readyMergeFirst });
   expect(internal.map(({ press }) => press)).toEqual(["accept", "accept-merge", "drop"]);
   expect(internal.every(({ sentence }) => sentence !== undefined)).toBe(true);
-  expect(internal[0]?.sentence).toContain(reviewContext.mateName);
-  expect(github[0]?.sentence).not.toBe(internal[0]?.sentence);
+  expect(internal[0]?.sentence).toBe(changePressWords("accept").sentence);
+  expect(github[0]?.sentence).toBe(
+    changePressWords("accept", { mergeRoute: { via: "github" } }).sentence,
+  );
   expect(github[0]?.write).toEqual(internal[0]?.write);
   expect(automatic.firstAccept).toBe("accept-merge");
   expect(automatic.writes.map(({ write }) => write)).toEqual([

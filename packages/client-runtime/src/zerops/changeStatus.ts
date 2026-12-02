@@ -6,6 +6,7 @@ import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from ".
 import { BUILD_SUMMARY_WORDS, buildWords, shortBuildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
+import { PHASE_WORDS as CHANGE_PLACE_WORDS } from "./phaseWords.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
 import type { ReleaseStanding } from "./releaseStanding.ts";
 import { changeOnStage } from "./stageMarks.ts";
@@ -105,12 +106,7 @@ export interface ChangePlacement {
   readonly stageScope?: Parameters<typeof changeOnStage>[2];
 }
 
-export const CHANGE_PLACE_WORDS = {
-  draft: "Draft",
-  preview: "Preview",
-  stage: "Stage",
-  production: "Production",
-} as const;
+export { CHANGE_PLACE_WORDS };
 
 export interface ChangeStatus {
   /** The place reported for the change, or the destination of its displayed build. */

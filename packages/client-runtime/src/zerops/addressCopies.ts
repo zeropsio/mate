@@ -4,6 +4,7 @@ import type { HqMateWork } from "@t3tools/shared/hqStream";
 import type { Answers, AppAddress } from "./appAddresses.ts";
 import { crewTryOf } from "./crew/crewTry.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
+import { PHASE_WORDS } from "./phaseWords.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
 
 type Mate = NonNullable<AppAddress["mate"]>;
@@ -66,9 +67,9 @@ export function crewCopyAddress(
     mate,
     ...(change === undefined ? {} : { change }),
     answers,
-    tab: `Draft · ${crewmate.displayName}`,
+    tab: `${PHASE_WORDS.draft} · ${crewmate.displayName}`,
     line: [
-      "Draft",
+      PHASE_WORDS.draft,
       crewmate.displayName,
       ...(change === undefined ? [] : [`for #${change.number}`]),
     ],

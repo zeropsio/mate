@@ -144,6 +144,7 @@ export {
   type ChangesByNumber,
 } from "./changeLinks.ts";
 export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
+export { PHASE_WORDS } from "./phaseWords.ts";
 export {
   changeStatus,
   CHANGE_PLACE_WORDS,

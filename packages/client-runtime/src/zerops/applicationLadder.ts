@@ -3,6 +3,7 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
 import type { GroupEnvironment } from "./groupEnvironments.ts";
 import type { UnreadEnvironment } from "./hq/environments.ts";
+import { PHASE_WORDS } from "./phaseWords.ts";
 
 type LadderEnvironment = Pick<GroupEnvironment, "tier" | "sources">;
 
@@ -105,7 +106,7 @@ export function changePressWords(
     mainStages = [],
     githubRepos,
     mateName = "Mate",
-    mergerName = "a merger",
+    mergerName,
     repo,
     mergeRoute,
     tag,
@@ -122,18 +123,18 @@ export function changePressWords(
       const github = changeUsesGithub({ githubRepos, repo, mergeRoute });
       return {
         label: "Accept",
-        sentence: `Puts this version on ${mateName}'s Preview. If it passes, it becomes a change${github ? " and a PR on GitHub" : ""}.`,
+        sentence: `Checks this version. If it passes, it becomes a change${github ? " and a PR on GitHub" : ""}.`,
       };
     }
     case "accept-only":
       return {
         label: "Accept only",
-        sentence: "Puts it on the Preview; it waits there to be merged.",
+        sentence: `Checks it; it waits under ${PHASE_WORDS.preview} to be merged.`,
       };
     case "accept-merge":
       return {
         label: "Accept and merge",
-        sentence: `Puts it on the Preview, then adds it to main by itself${mergeEnd}`,
+        sentence: `Checks it, then adds it to main by itself${mergeEnd}`,
       };
     case "merge":
       return { label: "Merge", sentence: `Adds this change to main${mergeEnd}` };
@@ -142,17 +143,17 @@ export function changePressWords(
     case "rebuild":
       return {
         label: "Try on today's main",
-        sentence: "Builds this version again on today's main; Merge waits until it passes.",
+        sentence: "Checks this version again on today's main; Merge waits until it passes.",
       };
     case "stop":
       return {
         label: "Stop",
-        sentence: `Stops putting it on the Preview. ${PREVIEW_BUILD_MAY_FINISH}`,
+        sentence: `Stops the check. ${PREVIEW_BUILD_MAY_FINISH}`,
       };
     case "ask":
       return {
-        label: askToMergeLabel(mergerName),
-        sentence: `Puts it in ${mergerName}'s For you.`,
+        label: mergerName === undefined ? ASK_TO_MERGE : askToMergeLabel(mergerName),
+        sentence: `${mergerName ?? "A merger"} sees it waiting under ${PHASE_WORDS.preview}.`,
       };
     case "ask-mate":
       return {

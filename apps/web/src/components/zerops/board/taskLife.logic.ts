@@ -1,10 +1,10 @@
 /**
  * A Board task's life, as every surface that draws it says it — its card in a conversation, its
- * row on the Board, its opened panel's head: the stop of its five it stands at (On the Board,
- * Taken, Draft, Merged, Live), where it stands there in two or three words and their ink, whether
+ * row on the Board, its opened panel's head: its current stop, its words and their ink, whether
  * work runs there now, whether it waits on the reader, its one fact and its crew's count. One
  * answer: the surfaces only lay it out; what leads it is the Board's row's lead (`rowLead`).
  */
+import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 
 /** The stops of a task's life, in order. */
@@ -15,9 +15,9 @@ export type TaskStop = (typeof TASK_STOPS)[number];
 export const TASK_STOP_NAMES: Readonly<Record<TaskStop, string>> = {
   board: "On the Board",
   taken: "Taken",
-  draft: "Draft",
-  merged: "Merged",
-  live: "Live",
+  draft: PHASE_WORDS.draft,
+  merged: PHASE_WORDS.stage,
+  live: PHASE_WORDS.production,
 };
 
 /** A stop's ink: grey at rest, blue at work or to look at, green landed, amber for the reader, red failed. */
@@ -275,7 +275,7 @@ function standingOf(
     case "unreleased":
       return {
         stop: "merged",
-        words: "Merged",
+        words: PHASE_WORDS.stage,
         ...merged(
           change === null
             ? "Goes live with the next release"
@@ -283,10 +283,10 @@ function standingOf(
         ),
       };
     case "live":
-      return { stop: "live", words: "Live", tone: "success", fact: change };
+      return { stop: "live", words: PHASE_WORDS.production, tone: "success", fact: change };
     case "merged":
     case "final":
-      return { stop: "merged", words: "Merged", ...merged(change), endsMerged: true };
+      return { stop: "merged", words: PHASE_WORDS.stage, ...merged(change), endsMerged: true };
     case "closed":
       return { stop: reached, words: "Closed", tone: "neutral", ended: true, fact: change };
     case "done":

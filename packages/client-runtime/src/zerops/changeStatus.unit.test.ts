@@ -8,7 +8,7 @@ import { recordedValue } from "../data/__fixtures__/recorded.ts";
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
 import { stageNoticeEvidence, stageNoticePlacement } from "./__fixtures__/changeNotices.ts";
 import { applicationLadder } from "./applicationLadder.ts";
-import { changeStatus } from "./changeStatus.ts";
+import { changeStatus, CHANGE_PLACE_WORDS } from "./changeStatus.ts";
 import type { HqJob } from "./hq/environments.ts";
 import { changeReleaseStanding } from "./releaseStanding.ts";
 import { rebuildingPreviewLiteral, standingLiterals } from "./standingLiterals.ts";
@@ -338,6 +338,21 @@ it("ZV492: A merged change names Stage only for a matching deploy to a Stage tha
     place: "stage",
     build: { kind: "live" },
   });
+});
+
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | place: "production", → place: "stage",
+it("ZV501: A standing line gives each phase its own name, including Live once a release carries the work", () => {
+  const environments = [stage];
+  const ladder = applicationLadder({ environments });
+  const statuses = [
+    changeStatus(draft, reader),
+    changeStatus(acceptedChange, reader, { previews: [observation] }),
+    changeStatus(mergedChange, reader, { ladder, environments }),
+    changeStatus({ ...mergedChange, release: "live", liveIn: "v1.8.0" }, reader),
+  ];
+  expect(
+    statuses.map(({ place }) => (place === undefined ? undefined : CHANGE_PLACE_WORDS[place])),
+  ).toEqual(["Working on", "Checked", "Merged", "Live"]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | build.kind === "live" && releaseWait !== undefined ? releaseWait : shortBuildWords(input) → build.kind === "live" ? "waits for a release" : shortBuildWords(input)

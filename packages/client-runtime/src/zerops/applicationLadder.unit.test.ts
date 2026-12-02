@@ -7,13 +7,37 @@ import { expect, it } from "vite-plus/test";
 import { applicationLadder, changePressWords } from "./applicationLadder.ts";
 import { readerMoveWords } from "./mateNextStep.ts";
 
-// witness: packages/client-runtime/src/zerops/applicationLadder.ts | Builds this version again on today's main; Merge waits until it passes. → Builds this version again on today's main. Merge does not need it.
+// witness: packages/client-runtime/src/zerops/applicationLadder.ts | Checks this version again on today's main; Merge waits until it passes. → Checks this version again on today's main. Merge does not need it.
 it("ZV417: Try on today's main describes HQ T18 and T9 holding Merge until the build passes", () => {
   expect(changePressWords("rebuild")).toEqual({
     label: "Try on today's main",
-    sentence: "Builds this version again on today's main; Merge waits until it passes.",
+    sentence: "Checks this version again on today's main; Merge waits until it passes.",
   });
   expect(readerMoveWords("rebuild", "Theo")).toBe(changePressWords("rebuild").label);
+});
+
+// witness: packages/client-runtime/src/zerops/applicationLadder.ts | const github = changeUsesGithub({ githubRepos, repo, mergeRoute }); → const github = changeUsesGithub({ githubRepos, repo });
+it("ZV500: Acceptance names what the recorded merge route creates and where checked work waits for a merger", () => {
+  const context = { repo: "web", githubRepos: ["web"] };
+  expect(changePressWords("accept", context)).toEqual({
+    label: "Accept",
+    sentence: "Checks this version. If it passes, it becomes a change and a PR on GitHub.",
+  });
+  expect(changePressWords("accept", { ...context, mergeRoute: { via: "hq" } }).sentence).toBe(
+    "Checks this version. If it passes, it becomes a change.",
+  );
+  expect(changePressWords("accept-only")).toEqual({
+    label: "Accept only",
+    sentence: "Checks it; it waits under Checked to be merged.",
+  });
+  expect(changePressWords("ask", { mergerName: "Ada" })).toEqual({
+    label: "Ask Ada to merge",
+    sentence: "Ada sees it waiting under Checked.",
+  });
+  expect(changePressWords("ask")).toEqual({
+    label: "Ask a merger to merge",
+    sentence: "A merger sees it waiting under Checked.",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | const mergeEnd = mainStages.length === 0 ? "." : `; ${STAGE_AFTER_MERGE}.`; → const mergeEnd = ".";
@@ -23,7 +47,7 @@ it("ZV485: Accept and merge and both automatic merging modes describe HQ T4, T7,
     environments: [{ tier: "production", sources: "release" }],
   });
   const prefixes = {
-    "accept-merge": "Puts it on the Preview, then adds it to main by itself",
+    "accept-merge": "Checks it, then adds it to main by itself",
     "accept-and-merge": "You accept each draft. Mate merges the change when it is ready",
     "straight-to-main": "Finished drafts go on the Preview and merge by themselves when ready",
   } as const;
@@ -40,7 +64,7 @@ it("ZV485: Accept and merge and both automatic merging modes describe HQ T4, T7,
 it("ZV486: Stop describes HQ T8 without promising to recall a build already started", () => {
   expect(changePressWords("stop")).toEqual({
     label: "Stop",
-    sentence: "Stops putting it on the Preview. A build already started may still finish.",
+    sentence: "Stops the check. A build already started may still finish.",
   });
 });
 
@@ -49,10 +73,10 @@ it("ZV487: HQ change and release press consequences have one client owner", () =
   const root = NodeURL.fileURLToPath(new URL("../../../../", import.meta.url));
   const owner = "packages/client-runtime/src/zerops/applicationLadder.ts";
   const pressPhrases = [
-    /Puts (?:this version on|it on the Preview|it in .*For you)/u,
+    /Checks it; it waits under|Checks it, then adds it to main by itself|sees it waiting under/u,
     /Adds this change to main|Builds nothing|Stage then builds it by itself/u,
-    /Builds this version again on today|Merge does not need it/u,
-    /Stops putting it on the Preview|A build already started may still finish/u,
+    /Checks this version(?:\.| again on today)|Merge does not need it/u,
+    /Stops the check\.|A build already started may still finish/u,
     /brings in main and gives you a new version to accept|Closes it\. Its code is kept/u,
     /You accept each draft|Finished drafts go on the Preview/u,
     /Tags main as \$\{tag\}\. Production redeploys|Mate pushes .*What happens next is up to/u,

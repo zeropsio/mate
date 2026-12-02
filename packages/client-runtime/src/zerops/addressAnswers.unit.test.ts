@@ -317,8 +317,8 @@ it("ZV471: A held Draft's published address stays out of the list until its dev 
 });
 
 const birth = { role: "preview", standing: { kind: "birth" } } as const;
-const beforeAcceptance = ["Preview", "nothing accepted yet"];
-const addressOnly = ["Preview"];
+const beforeAcceptance = ["Checked", "nothing accepted yet"];
+const addressOnly = ["Checked"];
 
 function firstPreview(
   runtime: Runtime | undefined,
@@ -375,14 +375,14 @@ const placedPreviews = [
   [{ role: "preview", standing: { kind: "version", has: undefined } }, addressOnly],
   [
     { role: "preview", standing: { kind: "work", title: "Guestbook" } },
-    ["Preview", "Guestbook", "built while working", "not accepted"],
+    ["Checked", "Guestbook", "built while working", "not accepted"],
   ],
   [
     {
       role: "preview",
       standing: { kind: "unpassed", failed: true, at: "2026-12-01T08:03:00.000Z" },
     },
-    ["Preview", "did not pass", "08:03"],
+    ["Checked", "did not pass", "08:03"],
   ],
 ] as const satisfies ReadonlyArray<readonly [AddressVersion, ReadonlyArray<string>]>;
 

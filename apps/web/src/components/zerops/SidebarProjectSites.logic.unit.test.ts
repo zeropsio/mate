@@ -347,7 +347,7 @@ it("MN303: Production's Sites row keeps the active release's time and distinguis
       ],
     )[0],
   ).toMatchObject({
-    addressLine: ["Production", "v1.4.0", "10:00"],
+    addressLine: ["Live", "v1.4.0", "10:00"],
     links: [{ url: productionRoute.url }],
   });
   expect(
@@ -362,7 +362,7 @@ it("MN303: Production's Sites row keeps the active release's time and distinguis
       },
     ])[0],
   ).toMatchObject({
-    addressLine: ["Production", "outside Mate"],
+    addressLine: ["Live", "outside Mate"],
     links: [{ url: "https://outside.sprig.example" }],
   });
 });

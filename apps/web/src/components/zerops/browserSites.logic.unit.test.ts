@@ -62,7 +62,7 @@ it("MN304: Each ladder address names its place and the version that runs there",
   const cases: ReadonlyArray<readonly [AddressVersion, string]> = [
     [
       { role: "draft", title: "An extra page", number: 8 },
-      "Draft · An extra page · #8 · temporary",
+      "Working on · An extra page · #8 · temporary",
     ],
     [
       {
@@ -85,21 +85,24 @@ it("MN304: Each ladder address names its place and the version that runs there",
           },
         },
       },
-      "Preview · Colours · version 3 · accepted 08:15",
+      "Checked · Colours · version 3 · accepted 08:15",
     ],
     [
       { role: "preview", standing: { kind: "work", title: "Colours" } },
-      "Preview · Colours · built while working · not accepted",
+      "Checked · Colours · built while working · not accepted",
     ],
-    [{ role: "preview", standing: { kind: "birth" } }, "Preview · nothing accepted yet"],
+    [{ role: "preview", standing: { kind: "birth" } }, "Checked · nothing accepted yet"],
     [
       { role: "preview", standing: { kind: "unpassed", failed: true, at } },
-      "Preview · did not pass · 08:15",
+      "Checked · did not pass · 08:15",
     ],
-    [{ role: "preview", standing: { kind: "unknown" } }, "Preview"],
-    [{ role: "stage", title: "Show notes by tag", at }, "Stage · Show notes by tag · merged 08:15"],
-    [{ role: "production", release: "v1.4.0", at }, "Production · v1.4.0 · 08:15"],
-    [{ role: "production", outside: true }, "Production · outside Mate"],
+    [{ role: "preview", standing: { kind: "unknown" } }, "Checked"],
+    [
+      { role: "stage", title: "Show notes by tag", at },
+      "Merged · Show notes by tag · merged 08:15",
+    ],
+    [{ role: "production", release: "v1.4.0", at }, "Live · v1.4.0 · 08:15"],
+    [{ role: "production", outside: true }, "Live · outside Mate"],
   ];
   expect(cases.map(([version]) => addressVersionLine(version))).toEqual(
     cases.map(([, line]) => line),

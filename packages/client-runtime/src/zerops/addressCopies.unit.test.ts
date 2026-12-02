@@ -165,9 +165,11 @@ it("ZV439: A running crewmate address names its attached Draft and uses its own 
     kind: "crew",
     place: "draft",
     answers: "serves",
+    tab: `Working on · ${writer.displayName}`,
     change: { repo: joined.repo, number: joined.change },
   });
-  expect(address?.line.slice(1)).toEqual([
+  expect(address?.line).toEqual([
+    "Working on",
     writer.displayName,
     expect.stringContaining(`#${joined.change}`),
   ]);

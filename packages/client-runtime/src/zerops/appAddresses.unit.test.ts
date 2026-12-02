@@ -11,6 +11,7 @@ import {
 import {
   addressAt,
   addressAtUrl,
+  addressGroups,
   appAddresses,
   appPlaceStops,
   appPlaceVersions,
@@ -108,7 +109,7 @@ it("ZV446: A Stage building a new merge names the version its address still serv
       projectId: stageRead.project.id,
       answers: "serves",
       versionKey: activeSha,
-      line: ["Stage", "Show notes by tag", "merged 14:02"],
+      line: ["Merged", "Show notes by tag", "merged 14:02"],
     },
   ]);
 });
@@ -135,7 +136,7 @@ it("ZV447: A Stage with an active commit and no matching merge says main even wi
     },
     () => "Stage",
   );
-  expect(appPlaceVersions({ places, addressTime })).toMatchObject([{ line: ["Stage", "main"] }]);
+  expect(appPlaceVersions({ places, addressTime })).toMatchObject([{ line: ["Merged", "main"] }]);
   expect(appAddresses({ places, mates: [], ...unreadServices })).toEqual([]);
 });
 
@@ -151,7 +152,7 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
       },
       () => "Stage",
     );
-    const line = ["Production", "outside Mate"];
+    const line = ["Live", "outside Mate"];
     expect(appPlaceVersions({ places, addressTime })).toMatchObject([{ line }]);
     expect(appAddresses({ places, mates: [], ...unreadServices })).toMatchObject(
       address === null ? [] : [{ url: address, line }],
@@ -326,7 +327,7 @@ it("ZV42: A link with credentials, outside HTTP or to an unlisted host resolves 
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | Number(right.mine === true) - Number(left.mine === true) → Number(left.mine === true) - Number(right.mine === true)
-it("ZV432: Application addresses run from Draft through Production with the reader's Mates first within each place.", () => {
+it("ZV432: Application addresses use the phase names in ladder order with the reader's Mates first within each place.", () => {
   const otherHost = { ...preview, service: "apistage", url: "https://api.sprig.example" };
   const finch = {
     ...wren,
@@ -372,13 +373,19 @@ it("ZV432: Application addresses run from Draft through Production with the read
     addressTime,
   });
   expect(addresses.map(({ place, tab, host }) => [place, tab, host])).toEqual([
-    ["draft", "Draft #8", draftHost],
-    ["draft", "Draft #9", "draft.finch.sprig.example"],
-    ["preview", `Preview · Wren v3 · ${previewRoute.host}`, previewRoute.host],
-    ["preview", "Preview · Wren v3 · api.sprig.example", "api.sprig.example"],
-    ["preview", "Preview · Finch v3", "preview.finch.sprig.example"],
-    ["stage", "Stage", stageRoute.host],
-    ["production", "Production v1.8.0", productionRoute.host],
+    ["draft", "Working on #8", draftHost],
+    ["draft", "Working on #9", "draft.finch.sprig.example"],
+    ["preview", `Checked · Wren v3 · ${previewRoute.host}`, previewRoute.host],
+    ["preview", "Checked · Wren v3 · api.sprig.example", "api.sprig.example"],
+    ["preview", "Checked · Finch v3", "preview.finch.sprig.example"],
+    ["stage", "Merged", stageRoute.host],
+    ["production", "Live v1.8.0", productionRoute.host],
+  ]);
+  expect(addressGroups(addresses).map(({ title }) => title)).toEqual([
+    "Working on",
+    "Checked",
+    "Merged",
+    "Live",
   ]);
   expect(addresses.filter(({ answers }) => answers === "serves").map(({ host }) => host)).toEqual([
     draftHost,
@@ -387,16 +394,16 @@ it("ZV432: Application addresses run from Draft through Production with the read
     stageRoute.host,
     productionRoute.host,
   ]);
-  expect(addresses[0]?.line).toEqual(["Draft", "An extra page", "#8", "temporary"]);
+  expect(addresses[0]?.line).toEqual(["Working on", "An extra page", "#8", "temporary"]);
   expect(addresses[2]?.line).toEqual([
-    "Preview",
+    "Checked",
     "Polish the checkout",
     "version 3",
     "accepted 08:03",
   ]);
   expect(addresses[2]?.versionKey).toBe('["version","web",12,3,null,"deploy-preview"]');
-  expect(addresses[5]?.line).toEqual(["Stage", "Add a guestbook", "merged 08:03"]);
-  expect(addresses[6]?.line).toEqual(["Production", "v1.8.0", "08:03"]);
+  expect(addresses[5]?.line).toEqual(["Merged", "Add a guestbook", "merged 08:03"]);
+  expect(addresses[6]?.line).toEqual(["Live", "v1.8.0", "08:03"]);
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | input.services[projectId]?.find(({ name }) => name === service)?.base → input.services[projectId]?.[0]?.base
@@ -455,8 +462,8 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
     ...unreadServices,
   });
   expect(addresses.map(({ tab }) => tab)).toEqual([
-    "Production v1.8.0 · api.sprig.example",
-    `Production v1.8.0 · ${productionRoute.host}`,
+    "Live v1.8.0 · api.sprig.example",
+    `Live v1.8.0 · ${productionRoute.host}`,
   ]);
 });
 

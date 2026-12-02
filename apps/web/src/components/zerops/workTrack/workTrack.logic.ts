@@ -1,7 +1,7 @@
 /**
  * Where a Mate's work stands, as its top bar's pill and the pill's popover say it: the stops its
- * work passes — Draft, Preview, the stage `main` feeds, Production — each with this Mate's open
- * changes that stand there, and the furthest stop any of its work has reached.
+ * work passes, each with this Mate's open changes that stand there, and the furthest stop any of
+ * its work has reached.
  *
  * - An open change's place comes from its own status. Accepted changes away from Preview
  *   still have a row in the pill.
@@ -18,6 +18,7 @@
 import {
   changeStatus,
   offered,
+  PHASE_WORDS,
   type AppAddress,
   type BuildState,
   type ChangePlacement,
@@ -30,7 +31,7 @@ import type { CardChange, PlaceLine } from "../projects/projectCard.logic";
 import type { NextReleaseView } from "../system/NextRelease.logic";
 import { mergedNotLive } from "../system/projectLine.logic";
 
-export type TrackStopId = "draft" | "preview" | "stage" | "production";
+export type TrackStopId = keyof typeof PHASE_WORDS;
 
 /** A stop on the pill's mini track: went through, stands there now, or not there yet. */
 export type TrackDot = "passed" | "here" | "ahead";
@@ -108,7 +109,7 @@ export type TrackFace =
   | { readonly kind: "held" }
   | {
       readonly kind: "building";
-      readonly word: "Preview" | "Stage";
+      readonly word: "Checking" | "Building";
       readonly progress?: Extract<BuildState, { readonly kind: "building" }>["progress"];
     }
   | { readonly kind: "failed"; readonly word: string }
@@ -123,13 +124,6 @@ export interface WorkTrack {
   /** Stage and Production are not known yet: their room is held under the stops. */
   readonly held: boolean;
 }
-
-const NAMES = {
-  draft: "Draft",
-  preview: "Preview",
-  stage: "Stage",
-  production: "Production",
-} as const;
 
 const QUIET: Readonly<Partial<Record<TrackStopId, string>>> = {
   draft: "No drafts",
@@ -242,7 +236,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
         : said === undefined && place.nothingDeployed === true);
     return {
       id,
-      name: NAMES[id],
+      name: PHASE_WORDS[id],
       rows: here,
       builds,
       ...(place === undefined ? {} : { place }),
@@ -270,7 +264,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
   const reached =
     active === undefined
       ? furthest(input, { preview: previews.length > 0, draft: drafts.length > 0 })
-      : { word: NAMES[active], at: ids.indexOf(active), here: true };
+      : { word: PHASE_WORDS[active], at: ids.indexOf(active), here: true };
   const previewBuild = previewBuilds.find(({ status }) => status.kind === "building")?.status.build;
   const face: TrackFace =
     failure !== undefined
@@ -278,7 +272,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
       : active !== undefined
         ? {
             kind: "building",
-            word: NAMES[active],
+            word: active === "preview" ? "Checking" : "Building",
             progress:
               active === "preview" && previewBuild?.kind === "building"
                 ? previewBuild.progress
@@ -312,8 +306,8 @@ function furthest(
   { rows, project, notDraftYet }: WorkTrackInput,
   placed: { readonly preview: boolean; readonly draft: boolean },
 ): Reached | undefined {
-  if (placed.preview) return { word: "Preview", at: 1, here: true };
-  if (placed.draft) return { word: "Draft", at: 0, here: true };
+  if (placed.preview) return { word: PHASE_WORDS.preview, at: 1, here: true };
+  if (placed.draft) return { word: PHASE_WORDS.draft, at: 0, here: true };
   if (notDraftYet) return { word: "Not a draft yet", at: 0, here: false };
   if (rows.length > 0) return { word: "View", at: -1, here: false };
   const mine = (project?.changes ?? []).filter(
@@ -322,10 +316,10 @@ function furthest(
   const stageAt = project?.stage === undefined ? undefined : 2;
   const productionAt = 2 + (stageAt === undefined ? 0 : 1);
   if (mine.some((change) => change.where?.kind === "released" && change.where.live))
-    return { word: "Live", at: productionAt, here: true };
+    return { word: PHASE_WORDS.production, at: productionAt, here: true };
   if (stageAt !== undefined && mine.some((change) => change.where?.kind === "on-stage"))
-    return { word: "On stage", at: stageAt, here: true };
+    return { word: PHASE_WORDS.stage, at: stageAt, here: true };
   if (mine.some((change) => !change.open && change.where !== undefined))
-    return { word: "Merged", at: stageAt ?? productionAt, here: false };
+    return { word: PHASE_WORDS.stage, at: stageAt ?? productionAt, here: false };
   return undefined;
 }

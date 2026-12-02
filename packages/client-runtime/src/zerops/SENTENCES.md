@@ -1,4 +1,4 @@
-next: ZV500
+next: ZV502
 
 - ZV497 — A failure on the Mate card keeps the attention mark of a ready draft
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
@@ -7,6 +7,8 @@ next: ZV500
 - ZV485 — Accept and merge and both automatic merging modes describe HQ T4, T7, T9 and T10 with the applicable Stage rollout
 - ZV486 — Stop describes HQ T8 without promising to recall a build already started
 - ZV487 — HQ change and release press consequences have one client owner
+- ZV500 — Acceptance names what the recorded merge route creates and where checked work waits for a merger
+- ZV501 — A standing line gives each phase its own name, including Live once a release carries the work
 - ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
@@ -331,7 +333,7 @@ next: ZV500
 - ZV408 — The strip keeps HQ's waiting total and Review all queue while a result card hides its row; breaks: scrolling to a result card subtracts its draft from the strip count
 - ZV409 — The Mate menu counts every draft and change HQ asks the reader to review; breaks: a ready draft hides an accepted change that also waits for them
 - ZV412 — A single Draft that asks the reader keeps its count above its own strip press
-- ZV432 — Application addresses run from Draft through Production with the reader's Mates first within each place.
+- ZV432 — Application addresses use the phase names in ladder order with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
 - ZV421 — Stage contributes an application address only when it has a public web address.
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.

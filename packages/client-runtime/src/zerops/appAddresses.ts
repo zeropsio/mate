@@ -24,6 +24,7 @@ import {
   poolWorkspaceServers,
   type MatePartEntry,
 } from "./mateParts.ts";
+import { PHASE_WORDS as addressRoleTitle } from "./phaseWords.ts";
 import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
 import { isPlatformSubdomain, type ZeropsPublicRoute } from "./publicRoutes.ts";
 import { acceptedVersionOfRun } from "./runVersion.ts";
@@ -32,13 +33,6 @@ import { previewAtAddress, type PreviewAtAddress, type YourAppRead } from "./you
 
 export { offered };
 export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
-
-const addressRoleTitle = {
-  draft: "Draft",
-  preview: "Preview",
-  stage: "Stage",
-  production: "Production",
-} as const;
 
 const ownDomainsFirst = (left: { readonly url: string }, right: { readonly url: string }) =>
   Number(isPlatformSubdomain(left.url)) - Number(isPlatformSubdomain(right.url));

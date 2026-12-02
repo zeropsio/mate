@@ -5,7 +5,7 @@
  * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
  * when it ended (`endedWords`).
  */
-import type { ReleaseStanding } from "@t3tools/client-runtime/zerops";
+import { PHASE_WORDS, type ReleaseStanding } from "@t3tools/client-runtime/zerops";
 import {
   TASK_CHANGE_WORDS,
   taskChangeStanding,
@@ -44,10 +44,10 @@ export const TASK_STATUS_WORDS: Readonly<Record<Exclude<TaskStatus, "review">, s
   working: "Working",
   waiting: "Waiting for you",
   stopping: "Stopping",
-  merged: "Merged",
-  unreleased: "Merged",
-  live: "Live",
-  final: "Merged",
+  merged: PHASE_WORDS.stage,
+  unreleased: PHASE_WORDS.stage,
+  live: PHASE_WORDS.production,
+  final: PHASE_WORDS.stage,
   closed: "Closed",
   done: "Done",
   failed: "Failed",

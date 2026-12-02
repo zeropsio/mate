@@ -545,7 +545,7 @@ it("MN343: A Merged or Live lane that merged nothing this week still shows its l
   });
 });
 
-// witness: apps/web/src/zerops/taskStatus.ts | merged: "Merged", → merged: "Done",
+// witness: apps/web/src/zerops/taskStatus.ts | merged: PHASE_WORDS.stage, → merged: "Done",
 it("MN235: A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, with the merge mark, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done", () => {
   const { lanes } = boardOf([mergedTask("m", 9, "2026-11-27T11:00:00Z")], NOW, {
     appId: "shop",

@@ -13,6 +13,7 @@ import type {
 import { mateTaskSourceLabel } from "@t3tools/contracts";
 
 import { blockingHolds } from "./baseNote.ts";
+import { PHASE_WORDS } from "./phaseWords.ts";
 
 type AskStanding = { readonly kind: "question" | "running" };
 
@@ -170,7 +171,7 @@ function itemNote(item: ItemStanding | null, acceptedVersion: StandingAnswer["ac
 export const MERGED_AUTOMATICALLY = "Merged automatically";
 
 export const TASK_CHANGE_WORDS = {
-  draft: "Draft",
+  draft: PHASE_WORDS.draft,
   accepted: "Ready to merge",
 } as const;
 

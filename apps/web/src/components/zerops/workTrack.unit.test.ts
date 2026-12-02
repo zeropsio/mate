@@ -104,13 +104,13 @@ it("MN298: The header hides the work pill for seed-only or undescribed work and 
   expect(header(mateHeaderReview(quiet, "Wren"))).toContain(">View<");
 });
 
-// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (placed.draft) return { word: "Draft", at: 0, here: true }; → if (placed.draft && project?.changes.length === 0) return { word: "Draft", at: 0, here: true };
+// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (placed.draft) return { word: PHASE_WORDS.draft, at: 0, here: true }; → if (placed.draft && project?.changes.length === 0) return { word: PHASE_WORDS.draft, at: 0, here: true };
 it("MN297: The track shows open work before past results, places Drafts running on the Preview there, and counts merged changes that still wait for production; breaks: a release takes the place of an open Draft", () => {
   const cases = [
     {
       input: { rows: [draft(3), draft(2), draft(1)], notDraftYet: false, project: project([]) },
       expected: {
-        face: { kind: "reached", word: "Draft" },
+        face: { kind: "reached", word: "Working on" },
         stops: [
           ["draft", [3, 2, 1], undefined],
           ["preview", [], undefined],
@@ -126,7 +126,7 @@ it("MN297: The track shows open work before past results, places Drafts running 
         project: project([]),
       },
       expected: {
-        face: { kind: "reached", word: "Preview" },
+        face: { kind: "reached", word: "Checked" },
         stops: [
           ["draft", [9], undefined],
           ["preview", [8], undefined],
@@ -142,7 +142,7 @@ it("MN297: The track shows open work before past results, places Drafts running 
         project: project([landed({ kind: "on-stage" }), landed({ kind: "on-stage" }, "moss")]),
       },
       expected: {
-        face: { kind: "reached", word: "Preview" },
+        face: { kind: "reached", word: "Checked" },
         unplaced: [10],
         stops: [
           ["draft", [9], undefined],
@@ -162,7 +162,7 @@ it("MN297: The track shows open work before past results, places Drafts running 
         ]),
       },
       expected: {
-        face: { kind: "reached", word: "Preview" },
+        face: { kind: "reached", word: "Checked" },
         stops: [
           ["draft", [], undefined],
           ["preview", [8], undefined],
@@ -178,7 +178,7 @@ it("MN297: The track shows open work before past results, places Drafts running 
         project: project([landed({ kind: "released", tag: "v0.4.1", live: true })]),
       },
       expected: {
-        face: { kind: "reached", word: "Draft" },
+        face: { kind: "reached", word: "Working on" },
         stops: [
           ["draft", [10], undefined],
           ["preview", [], undefined],
@@ -327,7 +327,7 @@ it("MN328: Stage progress keeps the pill available after the last open change me
     expect(state.review).toBeUndefined();
     expect(headerOf(state)).toContain('data-zerops-surface="sidebar-project-review"');
     const model = modelOf(state);
-    expect(model.face.kind).toBe("building");
+    expect(model.face).toMatchObject({ kind: "building", word: "Building" });
     expect(model.dots).toContainEqual({ id: "stage", dot: "here" });
     expect(model.stops.find((stop) => stop.id === "stage")?.builds[0]?.status.press).toBe(
       "See progress",
