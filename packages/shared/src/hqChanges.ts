@@ -395,9 +395,7 @@ export const HqAcceptedChangeStanding = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("not-merged"), reason: Schema.String, notice: Notice }),
   Schema.Struct({
     kind: Schema.Literal("mergeable"),
-    notes: Schema.optionalKey(
-      Schema.Array(Schema.Literals(["main moved", "checks state", "accepted by rule"])),
-    ),
+    notes: Schema.optionalKey(Schema.Array(Schema.Literals(["main moved", "checks state"]))),
   }),
   UnrecognizedStanding,
 ]);

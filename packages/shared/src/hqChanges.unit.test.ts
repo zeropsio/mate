@@ -39,6 +39,18 @@ it("SH25: Change standing keeps HQ's notes for an acceptance that will merge and
   expect(read(merged)).toEqual(merged);
 });
 
+// witness: packages/shared/src/hqChanges.ts | Schema.Literals(["main moved", "checks state"]) → Schema.Literals(["main moved", "checks state", "accepted by rule"])
+it("SH+1: A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable", () => {
+  const read = Schema.decodeUnknownSync(HqChangeStanding);
+  const notes = ["main moved", "checks state"];
+  const standing = { draft: null, change: { kind: "mergeable", notes } };
+  expect(read(standing)).toEqual(standing);
+  expect(
+    read({ ...standing, change: { ...standing.change, notes: [...notes, "accepted by rule"] } })
+      .change,
+  ).toEqual({ kind: "unknown" });
+});
+
 // witness: packages/shared/src/hqChanges.ts | const HqChangeNotice = Schema.Literals(["waiting", "taken"]); → const HqChangeNotice = Schema.Literals(["taken"]);
 it("SH29: Change standing keeps HQ's notice receipt on either side of a failed Preview", () => {
   const read = Schema.decodeUnknownSync(HqChangeStanding);
