@@ -1688,7 +1688,45 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 5; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | return run.draft?.handed?.includes(task.landedCommit) === true; → return true;
+it("CD121: In a Draft two builders' pool trees share, a landing goes to the Draft at once, and a task that depends on it starts on another builder's tree only once the Draft holds it and that tree has followed the Draft; breaks: the dependent starts on a copy without the work it depends on and blocks", () => {
+  const w = new CrewWorld();
+  w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+    door: { refusal: null },
+    changes: [DRAFT],
+  });
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);
+  finish(w, "backend");
+  landIt(w, 1);
+  const landed = "c".repeat(40);
+  const asked = () =>
+    w.effects.flatMap(({ payload }) =>
+      payload.kind === "crew.tree.handBack" || payload.kind === "crew.tree.start"
+        ? [[payload.kind, payload.host, payload.head]]
+        : payload.kind === "crew.lane.reset"
+          ? [[payload.kind, payload.handle]]
+          : [],
+    );
+  expect([asked(), w.turns("frontend")]).toEqual([
+    [["crew.tree.handBack", "apppool-1", landed]],
+    [],
+  ]);
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  expect([asked(), w.turns("frontend")]).toEqual([[["crew.tree.start", "apppool-2", landed]], []]);
+  w.settle("crew.tree.start", "frontend", { kind: "fast-forwarded" });
+  expect(asked()).toEqual([["crew.lane.reset", "frontend"]]);
+  w.start("frontend");
+  expect(w.turns("frontend")).toEqual(["task"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 6; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -1727,7 +1765,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 5; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 6; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2139,7 +2177,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 5; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 6; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>

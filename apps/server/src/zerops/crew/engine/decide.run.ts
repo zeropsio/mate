@@ -37,6 +37,7 @@ import {
   membersInOrder,
   openTaskOf,
   questionKey,
+  runOn,
   reviewKey,
   reviewUnderWay,
   runElapsedMs,
@@ -556,12 +557,14 @@ const clearDraftRows = (b: Builder): void => {
   }
 };
 
-/** A row a Draft refused a start or a finish with. */
-export const isDraftRow = (id: string): boolean => /^draft-(?:start|finish):/u.test(id);
+/** The step of a run in a Draft a row stands for: its start, its finish, or a tree following it. */
+type DraftStep = "start" | "finish" | "follow";
 
-/** The row a Draft refused a start or a finish on a host with. */
-export const draftRowId = (step: "start" | "finish", host: string): string =>
-  `draft-${step}:${host}`;
+/** A row a Draft refused a start, a finish or a tree's following with. */
+export const isDraftRow = (id: string): boolean => /^draft-(?:start|finish|follow):/u.test(id);
+
+/** The row a Draft refused a step on a host with. */
+export const draftRowId = (step: DraftStep, host: string): string => `draft-${step}:${host}`;
 
 const beginRun = (b: Builder, run: RunRecord, as: Principal): void => {
   b.emit({ _tag: "RunStarted", run: { ...run, startedAt: b.now } });
@@ -580,7 +583,7 @@ const draftAsked = <K extends DraftEffect>(pending: PendingEffect, _kind: K) =>
 
 const raiseDraftRow = (
   b: Builder,
-  step: "start" | "finish",
+  step: DraftStep,
   asked: { readonly handle: string; readonly host: string },
   text: string,
   /** The card whose start it refused: the card says it in place. */
@@ -609,8 +612,30 @@ export const treeStarted = (
 ): StartingRun | undefined => {
   const asked = draftAsked(pending, "crew.tree.start");
   const starting = b.state.starting;
-  if (starting === null || starting.run.id !== asked.run) return undefined;
-  const words = placeRefusalWords(answer, {
+  if (starting === null || starting.run.id !== asked.run) {
+    treeFollowed(b, asked, answer);
+    return undefined;
+  }
+  const words = placeWords(b, asked, answer);
+  if (words !== undefined) {
+    stopStart(b, starting);
+    raiseDraftRow(b, "start", asked, words, starting.run.ask);
+    return undefined;
+  }
+  if (asked.pool) treeAt(b, asked.host, asked.head);
+  return beganOnceThere(b, {
+    ...starting,
+    hosts: starting.hosts.filter((host) => host !== asked.host),
+  });
+};
+
+/** The row's words for a tree its Draft's code did not reach; `undefined` where it did. */
+const placeWords = (
+  b: Builder,
+  asked: { readonly title: string; readonly host: string; readonly handle: string },
+  answer: PlaceDraftAnswer,
+): string | undefined =>
+  placeRefusalWords(answer, {
     title: asked.title,
     host: asked.host,
     // A copy on the tree that holds work is that crewmate's; else the tree's builder.
@@ -619,40 +644,35 @@ export const treeStarted = (
     ),
     taskOf: (commit) => tasksInOrder(b.state).find((task) => task.landedCommit === commit)?.title,
   });
-  if (words !== undefined) {
-    stopStart(b, starting);
-    raiseDraftRow(b, "start", asked, words, starting.run.ask);
-    return undefined;
-  }
-  const integration = b.state.hosts[asked.host]?.integration;
-  if (asked.pool && integration != null && integration.head !== asked.head) {
-    b.emit({
-      _tag: "HostUpdated",
-      host: asked.host,
-      set: { integration: { ...integration, head: asked.head } },
-    });
-  }
-  return beganOnceThere(b, {
-    ...starting,
-    hosts: starting.hosts.filter((host) => host !== asked.host),
-  });
-};
 
-/** A finishing run's head answered: the run finishes once every head is in its Draft's branch. */
+/**
+ * A head handed to the run's Draft answered. Pushed, the Draft holds it and every landing of its
+ * tree; a finishing run finishes once every head is in its Draft's branch. Refused, a finish stops
+ * and a landing's tree no longer follows the Draft this run, named on its row.
+ */
 export const treeHandedBack = (
   b: Builder,
   pending: PendingEffect,
   answer: HandBackAnswer,
 ): void => {
   const asked = draftAsked(pending, "crew.tree.handBack");
-  const run = b.state.run;
-  if (run?.handBack == null || run.id !== asked.run) return;
+  const run = runOn(b.state);
+  if (run?.draft === undefined || run.id !== asked.run) return;
   const words = handBackRefusalWords(answer, asked.title);
   if (words !== undefined) {
-    b.emit({ _tag: "RunUpdated", set: { handBack: null } });
-    raiseDraftRow(b, "finish", asked, words);
+    if (run.handBack != null) b.emit({ _tag: "RunUpdated", set: { handBack: null } });
+    raiseDraftRow(b, run.handBack != null ? "finish" : "follow", asked, words);
     return;
   }
+  const handed = new Set(run.draft.handed);
+  for (const commit of pieceLandings(pieceTasks(b.state, run)).get(asked.host) ?? []) {
+    handed.add(commit);
+  }
+  b.emit({
+    _tag: "RunUpdated",
+    set: { draft: { ...run.draft, head: asked.head, handed: [...handed] } },
+  });
+  if (run.handBack == null) return;
   const { integrations } = run.handBack;
   const hosts = run.handBack.hosts.filter((host) => host !== asked.host);
   b.emit({
@@ -667,6 +687,144 @@ export const treeHandedBack = (
     return;
   }
   endRun(b, run, tasks, inDraft(b.state, run, end));
+};
+
+/* ------------------------------------------------------------ a Draft pool trees share */
+
+/*
+ * Builders on a pool's leases each land on their own tree, so one builder's landing reaches
+ * another's tree only through the Draft. Where a run's Draft has two or more such trees, the Draft
+ * is where their landings meet as the run goes: each landing is handed there at once, one at a
+ * time, a task that depends on it waits until the Draft holds it, and a tree follows the Draft
+ * before its builder's next task starts or its next landing is made, so that landing goes onto the
+ * Draft's head as a fast-forward. A crew with one such tree hands its work over at the finish.
+ */
+
+/** The run whose Draft two or more builders' pool trees share. */
+const sharedDraftRun = (state: CrewState): RunRecord | undefined => {
+  const run = runOn(state);
+  if (run?.draft === undefined) return undefined;
+  const pools = [...builderHosts(state).values()].filter((member) => member.pool !== null);
+  return pools.length > 1 ? run : undefined;
+};
+
+/**
+ * A task's dependency is met once it landed; in a Draft pool trees share, a landing of this run on
+ * a pool tree once the Draft holds it, so a task on another tree never starts without it.
+ */
+export const dependencyMet = (state: CrewState, id: string): boolean => {
+  const task = state.tasks[id];
+  if (task?.state !== "landed") return false;
+  const run = sharedDraftRun(state);
+  if (run === undefined || task.landedCommit === null || task.landedHost === null) return true;
+  if (!isPoolHost(state, task.landedHost) || (task.landedAt ?? 0) < run.startedAt) return true;
+  return run.draft?.handed?.includes(task.landedCommit) === true;
+};
+
+/**
+ * Why a pool builder's next task or landing waits for its shared Draft, or `undefined` when its
+ * tree holds the Draft's head. A tree behind it is brought there first; a landing also waits while
+ * another landing is on its way to the Draft, so two never race onto its branch.
+ */
+export const draftHold = (
+  b: Builder,
+  member: MemberRecord,
+  doing: "start" | "land",
+): string | undefined => {
+  const run = sharedDraftRun(b.state);
+  const host = member.host;
+  if (run?.draft === undefined || member.pool === null || host === null) return undefined;
+  const effects = Object.values(b.state.effects);
+  if (
+    effects.some(
+      (effect) =>
+        effect.host === host &&
+        (effect.kind === "crew.tree.start" || effect.kind === "crew.tree.handBack"),
+    )
+  ) {
+    return "its tree is on its way to the Draft";
+  }
+  if (
+    doing === "land" &&
+    effects.some(
+      (effect) =>
+        effect.kind === "crew.tree.handBack" ||
+        (effect.kind === "crew.land" &&
+          effect.handle !== member.handle &&
+          b.state.members[effect.handle ?? ""]?.pool != null),
+    )
+  ) {
+    return "another builder's landing is on its way to the Draft";
+  }
+  if (b.state.attention.some((row) => row.id === draftRowId("follow", host))) {
+    return "its tree can't follow the Draft";
+  }
+  if (b.state.hosts[host]?.integration?.head === run.draft.head) return undefined;
+  const { draft } = run;
+  b.effect(
+    {
+      kind: "crew.tree.start",
+      handle: member.handle,
+      host,
+      pool: true,
+      branch: draft.branch,
+      head: draft.head,
+      // Its landings are in the Draft already: a tree holding one that is not stays where it is.
+      landed: [],
+    },
+    member.handle,
+    { handle: member.handle, host },
+    { run: run.id, title: draftTitle(draft, changesRead(b)) },
+  );
+  return "its tree is getting the Draft's newest code";
+};
+
+/** A pool builder's landing in a Draft pool trees share goes to the Draft at once. */
+export const handLanding = (b: Builder, member: MemberRecord, commit: string): void => {
+  const run = sharedDraftRun(b.state);
+  if (run?.draft === undefined || member.pool === null || member.host === null) return;
+  treeAt(b, member.host, commit);
+  b.effect(
+    {
+      kind: "crew.tree.handBack",
+      handle: member.handle,
+      host: member.host,
+      branch: run.draft.branch,
+      head: commit,
+    },
+    member.handle,
+    { handle: member.handle, host: member.host },
+    { run: run.id, title: draftTitle(run.draft, changesRead(b)) },
+  );
+};
+
+/**
+ * A tree brought to its run's Draft as the run went: it stands at that head, a copy on it holding
+ * its own work left as it is; a tree the head did not reach no longer follows the Draft this run.
+ */
+const treeFollowed = (
+  b: Builder,
+  asked: ReturnType<typeof draftAsked<"crew.tree.start">>,
+  answer: PlaceDraftAnswer,
+): void => {
+  if (runOn(b.state)?.id !== asked.run) return;
+  if (answer.kind === "holds-work" && answer.copy !== undefined) {
+    return treeAt(b, asked.host, asked.head);
+  }
+  const words = placeWords(b, asked, answer);
+  if (words === undefined) return treeAt(b, asked.host, asked.head);
+  raiseDraftRow(b, "follow", asked, words);
+};
+
+/** Your tree on a host stands at `head`, as the crew moved it. */
+const treeAt = (b: Builder, host: string, head: string): void => {
+  const integration = b.state.hosts[host]?.integration ?? null;
+  if (integration?.head === head) return;
+  b.emit({
+    _tag: "HostUpdated",
+    host,
+    set: { integration: { branch: integration?.branch ?? null, head } },
+  });
 };
 
 /** A Draft effect that failed for good: its step refused, with what stopped it. */
@@ -945,10 +1103,16 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
   clearDraftRows(b);
   const { draft } = run;
   const integrations = read?.integrations ?? [];
+  // A head whose landings the Draft holds already, handed as the run went, goes there no more.
+  const handed = new Set(draft?.handed);
   const toHand =
     draft === undefined
       ? []
-      : integrations.filter((verified) => isPoolHost(b.state, verified.draft.host));
+      : integrations.filter(
+          (verified) =>
+            isPoolHost(b.state, verified.draft.host) &&
+            !verified.commits.every((commit) => handed.has(commit)),
+        );
   if (draft === undefined || end.kind !== "draft" || toHand.length === 0) {
     endRun(b, run, tasks, end);
     return "finished";

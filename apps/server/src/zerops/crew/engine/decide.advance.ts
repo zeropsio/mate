@@ -15,10 +15,10 @@ import {
   type MemberRecord,
   type TaskRecord,
 } from "./state.ts";
-import { type Builder, dispatchPrincipal, landed } from "./decide.step.ts";
+import { type Builder, dispatchPrincipal } from "./decide.step.ts";
 import { rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { land } from "./decide.land.ts";
-import { wakeLead, checkLimits, followClock } from "./decide.run.ts";
+import { wakeLead, checkLimits, followClock, dependencyMet, draftHold } from "./decide.run.ts";
 import { claimTurn } from "./decide.claims.ts";
 
 /**
@@ -44,11 +44,11 @@ export const pump = (
       task.starting === null &&
       task.cantStart === null &&
       (task.source !== "lead" || run !== undefined) &&
-      task.dependsOn.every((id) => landed(b.state, id)) &&
+      task.dependsOn.every((id) => dependencyMet(b.state, id)) &&
       (task.reviews === undefined || b.state.tasks[task.reviews]?.state === "review"),
   );
   const next = startable.find((task) => task.id === own?.taskId) ?? startable[0];
-  if (next === undefined) return;
+  if (next === undefined || draftHold(b, member, "start") !== undefined) return;
   const ownCall = own !== undefined && own.taskId === next.id;
   startTask(b, next, ownCall ? own.principal : dispatchPrincipal(b.state, next), ownCall);
 };

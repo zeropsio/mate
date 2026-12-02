@@ -270,7 +270,10 @@ export type CrewEffectPayload =
       /** Who the command acts for: the delivery's principal (a `Send`'s own, the presser, the engine). */
       readonly principal: Principal;
     }
-  /** A builder's tree brought to the Draft its run works in, before any task is sent there. */
+  /**
+   * A builder's tree brought to the Draft its run works in, before any task is sent there, and
+   * again as the run goes where builders' pool trees share the Draft.
+   */
   | {
       readonly kind: "crew.tree.start";
       readonly handle: string;
@@ -279,10 +282,13 @@ export type CrewEffectPayload =
       readonly pool: boolean;
       readonly branch: string;
       readonly head: string;
-      /** The last run's landings there, when it worked in the same Draft. */
+      /** The last run's landings there, when it worked in the same Draft; none as the run goes. */
       readonly landed: ReadonlyArray<string>;
     }
-  /** A finishing run's verified head handed to its Draft's branch. */
+  /**
+   * A finishing run's verified head, or a landing in a Draft pool trees share, handed to its
+   * Draft's branch.
+   */
   | {
       readonly kind: "crew.tree.handBack";
       readonly handle: string;
