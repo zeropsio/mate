@@ -1524,6 +1524,12 @@ const WAITING_CHANGES: BoardChangesView = {
   onReviewAll: nothing,
 };
 
+/** One change waiting for the reader, the first of `WAITING_CHANGES`, beside the Mates' questions. */
+const ONE_WAITING_CHANGE: BoardChangesView = {
+  ...WAITING_CHANGES,
+  sections: { ...WAITING_CHANGES.sections, waiting: WAITING_CHANGES.sections.waiting.slice(0, 1) },
+};
+
 /**
  * The Board's page, a task's panel open on each kind of task, by the name `?state=` draws it under:
  * what the reader answers here or in its conversation, Takes, works, reviews; what waits for others
@@ -1556,6 +1562,18 @@ const PAGE_STATES: ReadonlyArray<{
       />
     ),
   })),
+  {
+    id: "page-waits-one",
+    title: "The Board's page, one change waiting for you beside Mates' questions: Review opens it",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        changes={ONE_WAITING_CHANGE}
+        open={null}
+        view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
+      />
+    ),
+  },
   {
     id: "page-waits",
     title: "The Board's page, three changes waiting for you and nothing else",

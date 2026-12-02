@@ -341,7 +341,7 @@ it("ZV361: The strip of one conflicting change offers Review both while its auth
 });
 
 // witness: packages/client-runtime/src/zerops/waitingHead.ts | const count = asking.length; → const count = things.length;
-it("ZV402: The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, Review all for several and no head press for a question, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft", () => {
+it("ZV402: The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, also beside a question, Review all for several and no head press for a question alone, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft", () => {
   const draftAsks = { kind: "draft", asks: true, busy: false } as const;
   const changeAsks = { kind: "change", asks: true, busy: false } as const;
   const moving = { kind: "change", asks: false, busy: true } as const;
@@ -354,7 +354,8 @@ it("ZV402: The list of what waits for the reader counts only the things that ask
       { count: 2, words: "1 draft and 1 change wait for you", asks: true, press: "review-all" },
     ],
     [[changeAsks, moving, waits], { count: 1, asks: true, press: "review" }],
-    [[question, changeAsks], { count: 2, asks: true, press: undefined }],
+    [[question, changeAsks], { count: 2, asks: true, press: "review" }],
+    [[question], { count: 1, asks: true, press: undefined }],
     [[moving, moving, waits], { count: 3, asks: false, press: undefined }],
   ] as const) {
     expect(waitingHead(things)).toMatchObject(head);

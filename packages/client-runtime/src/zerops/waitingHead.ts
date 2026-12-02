@@ -15,7 +15,10 @@ export interface WaitingThing {
   readonly busy: boolean;
 }
 
-/** The head's one press: Review for one change that asks, Review all for several. */
+/**
+ * The head's one press: Review for one change that asks, also beside a question or a release,
+ * which open from their own rows; Review all for several.
+ */
 export type WaitingPress = "review" | "review-all";
 
 export interface WaitingHead {
@@ -56,7 +59,7 @@ export function waitingHead(things: ReadonlyArray<WaitingThing>, mateName?: stri
       words: `${workCount(asking) ?? String(count)} ${plural(count, "waits", "wait")} for you`,
       count,
       asks: true,
-      press: reviewed > 1 ? "review-all" : reviewed === 1 && count === 1 ? "review" : undefined,
+      press: reviewed > 1 ? "review-all" : reviewed === 1 ? "review" : undefined,
     };
   }
   const all = things.length;
