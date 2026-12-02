@@ -5,9 +5,17 @@
  * what became of its press from the crew, never from the press. Once that run ends, the crew's
  * report arrives in the card's conversation (`crewReportOf`).
  */
-import type { CrewCommand, CrewRun, CrewRunDraftKey, CrewStatus } from "@t3tools/contracts";
+import type {
+  CrewCommand,
+  CrewRun,
+  CrewRunDraftKey,
+  CrewRunFrom,
+  CrewStatus,
+  ExecutionEnvironmentCapabilities,
+} from "@t3tools/contracts";
 import { CREW_REPORT_OPENER, isCrewReport } from "@t3tools/shared/userAsk";
 
+import type { ChapterTask } from "../chat/chapterTask";
 import { crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { type AskState, askKeyOf } from "./ask.logic";
 import { crewAskDraftOf, crewAskGoalLead } from "./crewAsk.logic";
@@ -59,6 +67,23 @@ export function crewRunBrief(ask: Pick<CrewRunAsk, "goal">): {
   readonly text: string;
 } {
   return { title: crewGoalTitleOf(crewAskGoalLead(ask.goal)), text: `${ask.goal}\n` };
+}
+
+/**
+ * Where Start says the run comes from: the card's conversation, which the run reports to, and,
+ * for a card standing in a taken Board task's chapter, that task, which the run's Mate then tells
+ * HQ its progress on. Only a server that keeps the task (`crewRunTask`) is sent it: an older one
+ * drops it, so the card says the run is for the task only there (`forTask`).
+ */
+export function crewRunFrom(
+  conversationId: string,
+  chapter: ChapterTask | null,
+  capabilities: Pick<ExecutionEnvironmentCapabilities, "crewRunTask">,
+): { readonly from: CrewRunFrom; readonly forTask: ChapterTask | null } {
+  if (chapter === null || capabilities.crewRunTask !== true) {
+    return { from: { conversationId }, forTask: null };
+  }
+  return { from: { conversationId, task: chapter.taskId }, forTask: chapter };
 }
 
 /**

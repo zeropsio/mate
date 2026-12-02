@@ -1406,6 +1406,7 @@ const NOBODY_WORKING: ReadonlySet<string> = new Set();
 
 type CrewRunState =
   | "ready"
+  | "task"
   | "moving"
   | "late"
   | "refused"
@@ -1417,6 +1418,7 @@ type CrewRunState =
   | "none";
 const CREW_RUN_STATES: ReadonlyArray<readonly [CrewRunState, string]> = [
   ["ready", "Waiting"],
+  ["task", "For a Board task"],
   ["moving", "Copies moving"],
   ["late", "Copies late"],
   ["refused", "Draft refused"],
@@ -1517,6 +1519,7 @@ function CrewRun({ density }: { readonly density: AskDensity }) {
         }
         crew={crewRunStart(state)}
         draft={null}
+        forTask={state === "task" ? CREW_RUN_TASK : null}
         lock={state === "locked" ? "someone-else" : null}
         onStop={NOTHING}
         mate={{ name: MATE }}
@@ -1530,19 +1533,38 @@ function CrewRun({ density }: { readonly density: AskDensity }) {
   );
 }
 
-/** The crew-run card for work in an open Draft, as HQ lists the Mate's Drafts. */
-const CREW_RUN_DRAFT_STATES: Readonly<Record<string, ReadonlyArray<MateOpenDraft>>> = {
-  "Q-crew-run-draft": [{ repo: "app", number: 3, title: "First page" }],
-  "Q-crew-run-closed": [],
+/** The title of the taken Board task a crew-run card's chapter is of. */
+const CREW_RUN_TASK = "Let shoppers save a cart for later";
+
+/**
+ * The crew-run card for work in an open Draft, as HQ lists the Mate's Drafts, and in a taken
+ * Board task's chapter.
+ */
+const CREW_RUN_DRAFT_STATES: Readonly<
+  Record<string, { readonly open: ReadonlyArray<MateOpenDraft>; readonly forTask: string | null }>
+> = {
+  "Q-crew-run-draft": { open: [{ repo: "app", number: 3, title: "First page" }], forTask: null },
+  "Q-crew-run-closed": { open: [], forTask: null },
+  "Q-crew-run-task": {
+    open: [{ repo: "app", number: 3, title: "First page" }],
+    forTask: CREW_RUN_TASK,
+  },
 };
 
-function CrewRunInDraft({ open }: { readonly open: ReadonlyArray<MateOpenDraft> }) {
+function CrewRunInDraft({
+  open,
+  forTask,
+}: {
+  readonly open: ReadonlyArray<MateOpenDraft>;
+  readonly forTask: string | null;
+}) {
   return (
     <CrewRunAskCardView
       ask={CREW_RUN_ASK}
       crew={{ crewmates: CREW_RUN_CREW, board: { tasks: [] }, hosts: [], attention: [] }}
       crewmates={CREW_RUN_CREW}
       draft={crewDraftLine({ number: 3 }, open)}
+      forTask={forTask}
       lock={null}
       mate={{ name: MATE }}
       onOpenCrew={NOTHING}
@@ -1675,7 +1697,9 @@ function Harness() {
                 standing={{ kind: "open" }}
               />
             )}
-            {inDraft === undefined ? null : <CrewRunInDraft open={inDraft} />}
+            {inDraft === undefined ? null : (
+              <CrewRunInDraft forTask={inDraft.forTask} open={inDraft.open} />
+            )}
           </div>
         </div>
       </div>

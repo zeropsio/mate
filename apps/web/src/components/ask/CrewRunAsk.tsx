@@ -6,7 +6,8 @@
  * it ends, and tells its lead to plan the goal (`crewRunTell`). The run names this card, so the
  * card follows it (`crewRunAskState`): once its run is on, the card is the run's one line
  * (`CrewRunLine`). A viewer who may not run the crew (D6) reads the card with the reason in place
- * of the press.
+ * of the press. A card in a taken Board task's chapter says the run is for that task, and Start
+ * names it, where the Mate keeps it (`crewRunFrom`).
  */
 import {
   CREW_SETUP_WORDS,
@@ -21,9 +22,11 @@ import {
   parseCrewHome,
   renderCrewHome,
 } from "@t3tools/shared/crewHome";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, use, useMemo, useState } from "react";
 
+import { type ChapterTask, ChapterTaskContext } from "../chat/chapterTask";
 import { usePanelDraws } from "../chat/conversationWatch";
+import { useServerConfigs } from "~/state/entities";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { withBrief } from "~/zerops/crew/crewHome";
 import { useCrew } from "~/zerops/crew/useCrew";
@@ -47,6 +50,7 @@ import {
   type CrewRunAsk,
   crewRunAskState,
   crewRunBrief,
+  crewRunFrom,
   crewRunTell,
   parseCrewRunAsk,
 } from "./crewRunAsk.logic";
@@ -64,6 +68,7 @@ export function CrewRunAskFence({
   readonly children: ReactNode;
 }) {
   const ask = useMemo(() => (isStreaming ? null : parseCrewRunAsk(code)), [code, isStreaming]);
+  const chapter = use(ChapterTaskContext);
   // Half-written JSON is nothing to read: the card appears once the Mate finished it.
   if (isStreaming) return null;
   if (ask === null || threadRef === undefined) return children;
@@ -72,7 +77,7 @@ export function CrewRunAskFence({
     // The answer's full width: the run's line, which takes the card's place, says a title and a
     // state on one line, and the compact card stands as wide as every other ask.
     <div className="chat-markdown-island my-4">
-      <CrewRunAskCard ask={ask} threadRef={threadRef} />
+      <CrewRunAskCard ask={ask} chapter={chapter} threadRef={threadRef} />
     </div>
   );
 }
@@ -95,12 +100,18 @@ const saveGoal =
 
 function CrewRunAskCard({
   ask,
+  chapter,
   threadRef,
 }: {
   readonly ask: CrewRunAsk;
+  /** The taken Board task whose chapter the card stands in; `null` for none. */
+  readonly chapter: ChapterTask | null;
   readonly threadRef: ScopedThreadRef;
 }) {
   const { environmentId } = threadRef;
+  const capabilities = useServerConfigs().get(environmentId)?.environment.capabilities;
+  // A client's thread is its engine conversation, which the run reports to.
+  const { from, forTask } = crewRunFrom(threadRef.threadId, chapter, capabilities ?? {});
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const { status, snapshot, view, current } = useCrew(environmentId);
@@ -130,6 +141,7 @@ function CrewRunAskCard({
         crew={snapshot}
         crewmates={crewmates}
         draft={draft}
+        forTask={forTask?.title ?? null}
         lock={access.reading ? null : (lock?.ownership ?? null)}
         mate={mate}
         onOpenCrew={() => openCrewTab(threadRef, { setUp: false })}
@@ -145,10 +157,9 @@ function CrewRunAskCard({
                 setDialog({
                   mode: "start",
                   after: crewRunTell(ask),
-                  // A client's thread is its engine conversation, which the run reports to.
                   card: {
                     key: ask.key,
-                    from: { conversationId: threadRef.threadId },
+                    from,
                     draft: ask.draft,
                     before: saveGoal(ask),
                   },
@@ -183,6 +194,7 @@ export function CrewRunAskCardView({
   crew,
   crewmates,
   draft,
+  forTask,
   working,
   lock,
   onStart,
@@ -203,6 +215,8 @@ export function CrewRunAskCardView({
   > | null;
   /** The Draft its run works in; `null` for work of its own. */
   readonly draft: CrewDraftLine | null;
+  /** The title of the Board task its run is for; `null` for a run for none. */
+  readonly forTask: string | null;
   /** Why this viewer may not run the crew; `null` where they may, or while that is read. */
   readonly lock: Parameters<typeof crewLockWords>[0] | null;
   /** Opens the run's limits; `null` while the crew is not current here or not this viewer's to run. */
@@ -317,7 +331,7 @@ export function CrewRunAskCardView({
       note={live && lock !== null ? crewLockWords(lock) : undefined}
       kind="crew"
       label="Crew run"
-      line={live ? draft?.words : undefined}
+      line={live ? crewRunCardLine(forTask, draft) : undefined}
       state={state.kind}
       title={ask.title}
       where={null}
@@ -331,4 +345,12 @@ export function CrewRunAskCardView({
       ) : null}
     </AskCard>
   );
+}
+
+/** The card's one line under its title: the Board task its run is for, then where its work goes. */
+function crewRunCardLine(forTask: string | null, draft: CrewDraftLine | null): string | undefined {
+  const words = [forTask === null ? null : `For “${forTask}”`, draft?.words ?? null].filter(
+    (part): part is string => part !== null,
+  );
+  return words.length === 0 ? undefined : words.join(" · ");
 }

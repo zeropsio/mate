@@ -5,7 +5,13 @@ import { expect, it } from "vite-plus/test";
 import { crewStartFromCard } from "../zerops/crew/CrewRunDialog.logic";
 import { crewSetupApply, crewStartState } from "../zerops/crew/CrewSetup.logic";
 import { crewDraftLine, parseCrewAsk } from "./crewAsk.logic";
-import { crewReportOf, crewRunAskState, crewRunTell, parseCrewRunAsk } from "./crewRunAsk.logic";
+import {
+  crewReportOf,
+  crewRunAskState,
+  crewRunFrom,
+  crewRunTell,
+  parseCrewRunAsk,
+} from "./crewRunAsk.logic";
 
 const runOf = (state: CrewRun["state"], ask?: string) =>
   ({ state, ...(ask === undefined ? {} : { ask }) }) as CrewRun;
@@ -135,4 +141,18 @@ it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ
       lock: null,
     }).disabled,
   ).toBe(true);
+});
+
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts | if (chapter === null || capabilities.crewRunTask !== true) { → if (chapter === null) {
+it("AK22: A crew run card in a taken Board task's chapter starts its run for that task only on a server that keeps it, and a card in no task's chapter starts a run for none; breaks: an older server drops the task while the card says the run is for it, or a chat's run is pinned to a task nobody took there", () => {
+  const chapter = { taskId: "task-7", title: "Fix the sign-in redirect" };
+  expect([
+    crewRunFrom("conversation-1", chapter, { crewRunTask: true }),
+    crewRunFrom("conversation-1", chapter, {}),
+    crewRunFrom("conversation-1", null, { crewRunTask: true }),
+  ]).toEqual([
+    { from: { conversationId: "conversation-1", task: "task-7" }, forTask: chapter },
+    { from: { conversationId: "conversation-1" }, forTask: null },
+    { from: { conversationId: "conversation-1" }, forTask: null },
+  ]);
 });

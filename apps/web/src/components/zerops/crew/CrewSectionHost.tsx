@@ -57,6 +57,7 @@ import { useOpenReview } from "../../../zerops/review";
 import { useMateOpenDrafts } from "../../../zerops/useMateOpenDrafts";
 import { useKnownMate } from "../../../zerops/useZeropsMates";
 import { crewDraftLine } from "../../ask/crewAsk.logic";
+import { useCrewRunTask } from "../../../zerops/crew/useCrewRunTask";
 import { ZeropsAskDialog } from "../ZeropsAskDialog";
 import { crewDevHosts, crewWaitingMembers } from "./CrewEditors.logic";
 import { useCrewHome } from "../../../zerops/crew/useCrewHome";
@@ -263,6 +264,7 @@ export function CrewSectionHost({
 
   const send = (command: CrewCommand, origin: string) => commands.send(command, origin);
   const run = snapshot.run;
+  const runTask = useCrewRunTask(environmentId, run);
   const plan = crew === null ? null : crewPlanCard(snapshot, crew);
 
   const body = (() => {
@@ -338,6 +340,7 @@ export function CrewSectionHost({
     }
     return (
       <CrewSection
+        task={runTask}
         draft={crewDraftLine(
           run === null || run.state === "finished" || run.state === "stopped"
             ? undefined

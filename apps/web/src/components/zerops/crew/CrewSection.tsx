@@ -48,6 +48,7 @@ import { LockIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import type { CrewDraftLine } from "../../ask/crewAsk.logic";
+import type { CrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { EmptyState } from "../../ui/empty";
 import { Failure } from "../../ui/failure";
 import { MateFace } from "../primitives";
@@ -150,6 +151,8 @@ export interface CrewSectionProps {
   readonly view: CrewView<EnvironmentThreadShell>;
   /** Where the run that is on puts its work; `null` for work of its own, or with no run on. */
   readonly draft: CrewDraftLine | null;
+  /** The Board task the run that is on is for; `null` for none, or with no run on. */
+  readonly task: CrewRunTask | null;
   readonly mateName: string;
   /** The Mate's tree, where the composer's `@` finds files; `null` while unread. */
   readonly treeCwd: string | null;
@@ -219,6 +222,7 @@ export function CrewSection(props: CrewSectionProps) {
       <CrewHead
         crew={snapshot.crew ?? { briefTitle: "", briefExcerpt: "" }}
         draft={props.draft}
+        task={props.task}
         error={props.errorAt(CREW_ORIGIN.run) ?? engineError}
         letItWork={run === null || run.state === "finished" || run.state === "stopped"}
         mode={{ ...mode, press }}

@@ -47,6 +47,7 @@ import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
+import { ChapterTaskContext } from "./chapterTask";
 import type { CrewTaskOutcome, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
 import { Text } from "~/components/ui/text";
@@ -452,16 +453,18 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     <>
       <FoldRoom fold={row.foldsFrom} words={row.message.id} />
       <TurnChangeContext value={row.change ?? null}>
-        <MateProse
-          message={row.message}
-          report={row.report ?? null}
-          showMeta={row.showAssistantMeta}
-          // `part-words`: under what is not its run's line (a task's heading, a seam, a message).
-          speaks={row.gap === "part-words"}
-          headed={row.cardWords === true}
-          underTask={row.underTask === true}
-          taskOutcomes={row.taskOutcomes ?? NO_OUTCOMES}
-        />
+        <ChapterTaskContext value={row.chapterTask ?? null}>
+          <MateProse
+            message={row.message}
+            report={row.report ?? null}
+            showMeta={row.showAssistantMeta}
+            // `part-words`: under what is not its run's line (a task's heading, a seam, a message).
+            speaks={row.gap === "part-words"}
+            headed={row.cardWords === true}
+            underTask={row.underTask === true}
+            taskOutcomes={row.taskOutcomes ?? NO_OUTCOMES}
+          />
+        </ChapterTaskContext>
       </TurnChangeContext>
     </>
   );

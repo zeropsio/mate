@@ -1927,7 +1927,7 @@ const progressWords = (w: CrewWorld) =>
 const FOR_TASK = { conversationId: "mate-thread", task: "task-7" } as const;
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | was.total === now.total → true
-it("CD+1: A crew run started for a Board task tells HQ its progress once per move of its state or its pieces, each word numbered above the last, and a run for no task tells nothing; breaks: the Board shows the crew at its first word while it works on, or HQ is told a word at every step", () => {
+it("CD116: A crew run started for a Board task tells HQ its progress once per move of its state or its pieces, each word numbered above the last, and a run for no task tells nothing; breaks: the Board shows the crew at its first word while it works on, or HQ is told a word at every step", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
@@ -1955,7 +1955,7 @@ it("CD+1: A crew run started for a Board task tells HQ its progress once per mov
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const pieces = runTasks(state, run).filter((task) => task.state !== "proposed"); → const pieces = runTasks(state, run);
-it("CD+2: A run's progress counts its pieces but the proposed ones, done the landed ones and a reader's reported done, and waits on its person while the crew's attention holds a row; breaks: the Board counts a plan nobody approved, or says the crew works while it waits on you", () => {
+it("CD117: A run's progress counts its pieces but the proposed ones, done the landed ones and a reader's reported done, and waits on its person while the crew's attention holds a row; breaks: the Board counts a plan nobody approved, or says the crew works while it waits on you", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), reader("reviewer")));
   w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
@@ -1995,7 +1995,7 @@ it("CD+2: A run's progress counts its pieces but the proposed ones, done the lan
 
 // witness: apps/server/src/zerops/crew/engine/effects/taskProgress.ts | if (answer.outcome === "unreachable") { → if (answer.outcome === "refused") {
 it.effect(
-  "CD+3: A word of progress HQ refused is settled and not told again, one HQ did not answer is told again, and one the worker gave up on raises nothing for the person; breaks: a released task's Mate tells HQ forever, or a word lost to an outage never reaches the Board",
+  "CD118: A word of progress HQ refused is settled and not told again, one HQ did not answer is told again, and one the worker gave up on raises nothing for the person; breaks: a released task's Mate tells HQ forever, or a word lost to an outage never reaches the Board",
   () =>
     Effect.gen(function* () {
       const w = new CrewWorld();
@@ -2051,7 +2051,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | stateVersion: 4, → stateVersion: 3,
 it.effect(
-  "CD+4: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
+  "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

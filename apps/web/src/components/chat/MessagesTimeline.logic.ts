@@ -125,6 +125,7 @@ import { taskAskHeads } from "../zerops/taskChapter.logic";
 import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
+import type { ChapterTask } from "./chapterTask";
 
 export type TimelineLatestTurn = Pick<
   OrchestrationLatestTurn,
@@ -698,6 +699,8 @@ type MessagesTimelineRowBody =
        * that heading names, so its box says the change's number and standing, never the title again.
        */
       underTask?: true;
+      /** The Board task whose chapter its words stand in (`ChapterTaskContext`). */
+      chapterTask?: ChapterTask;
     }
   | ({
       /**
@@ -4522,6 +4525,15 @@ export function deriveMessagesTimelineRows(input: {
     else if (isPersonRow(row) || opensRun(row)) headed = false;
     else if (headed && isMateProse(row)) underTask.add(index);
   });
+  // The Board task whose chapter each answer stands in: from its heading down to the next task's.
+  const chapters = new Map<number, ChapterTask>();
+  let chapter: ChapterTask | null = null;
+  rows.forEach((row, index) => {
+    const task = headedTask(row);
+    if (task !== null) {
+      chapter = task.taskId === null ? null : { taskId: task.taskId, title: task.source.title };
+    } else if (chapter !== null && isMateProse(row)) chapters.set(index, chapter);
+  });
   if (cache !== undefined) forgetUnused(cache);
   return rows.map((row, index) => {
     const card = cards.get(index);
@@ -4541,6 +4553,7 @@ export function deriveMessagesTimelineRows(input: {
         ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
         ...(worded.has(index) ? { cardWords: true as const } : {}),
         ...(underTask.has(index) ? { underTask: true as const } : {}),
+        ...(chapters.has(index) ? { chapterTask: chapters.get(index)! } : {}),
       };
     }
     return {
@@ -4554,6 +4567,9 @@ export function deriveMessagesTimelineRows(input: {
       ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
       ...(worded.has(index) ? { cardWords: true as const } : {}),
       ...(underTask.has(index) && row.kind === "message" ? { underTask: true as const } : {}),
+      ...(chapters.has(index) && row.kind === "message"
+        ? { chapterTask: chapters.get(index)! }
+        : {}),
     };
   });
 }
@@ -4642,6 +4658,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.change?.repository === bm.change?.repository &&
         a.change?.number === bm.change?.number &&
         a.underTask === bm.underTask &&
+        a.chapterTask?.taskId === bm.chapterTask?.taskId &&
+        a.chapterTask?.title === bm.chapterTask?.title &&
         sameValue(a.report, bm.report)
       );
     }
