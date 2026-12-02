@@ -1,29 +1,45 @@
 /**
- * The crew reports to the Mate that started its run. The receipt says how the piece ended and
- * names the work still in a copy. Reports recorded as text use their original words.
+ * The crew reports to the Mate that started its run: how the run ended, first, as words with a
+ * tone; then where its pieces are now (`crewReportEnd`), each group under its count — added to the
+ * Mate's code, still with a crewmate (a row each, its face and its pieces), open with nobody on it.
+ * A piece goes by its name, its whole title on hover and in the group's unfolded list. Reports
+ * recorded as text keep their original words.
  */
-import type { CrewRunEndReceipt } from "@t3tools/contracts";
-import { UsersIcon } from "lucide-react";
-import { use } from "react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { CrewRunEndReceipt, ThreadId } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { ChevronDownIcon, UsersIcon } from "lucide-react";
+import { Fragment, use, useState, type ReactNode } from "react";
 
+import { cn } from "~/lib/utils";
+import { buildThreadRouteParams } from "~/threadRoutes";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { InlineButton } from "../ui/button";
+import { Dot, type DotTone } from "../ui/dot";
+import { Row } from "../ui/row";
 import { Text } from "../ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateFace } from "../zerops/primitives";
 import type { CrewRunLineFace } from "./CrewRunLine";
+import { crewReportEnd, type CrewReportEnd, type CrewReportPiece } from "./crewReport.logic";
 
 type CrewReportBody =
   | { readonly text: string; readonly receipt?: never }
   | { readonly receipt: CrewRunEndReceipt; readonly text?: never };
 
+/** A crewmate's face on the report, with the chat its name opens; `null` before its first turn. */
+export type CrewReportFace = CrewRunLineFace & { readonly chat: ThreadId | null };
+
 export function CrewReport(body: CrewReportBody) {
   const { threadRef, activeThreadEnvironmentId, speaker } = use(TimelineRowCtx);
   const { view } = useCrew(activeThreadEnvironmentId);
   const opensCrew = usePanelDraws({ kind: "crew" });
+  const navigate = useNavigate();
+  const opens = threadRef !== null && opensCrew ? threadRef : null;
   return (
     <CrewReportView
       {...body}
@@ -35,13 +51,19 @@ export function CrewReport(body: CrewReportBody) {
               displayName: row.crewmate.displayName,
               tint: row.crewmate.tint,
               working: row.working,
+              chat: row.shell?.id ?? null,
             }))
       }
       mateName={speaker.name}
-      onOpen={
-        threadRef === null || !opensCrew
+      onOpen={opens === null ? undefined : () => openCrewTab(opens, { setUp: false })}
+      onOpenChat={
+        opens === null
           ? undefined
-          : () => openCrewTab(threadRef, { setUp: false })
+          : (chat) =>
+              void navigate({
+                to: "/$environmentId/$threadId",
+                params: buildThreadRouteParams(scopeThreadRef(opens.environmentId, chat)),
+              })
       }
     />
   );
@@ -51,83 +73,248 @@ export function CrewReportView({
   mateName,
   faces,
   onOpen,
+  onOpenChat,
   ...body
 }: CrewReportBody & {
   readonly mateName: string;
-  readonly faces: ReadonlyArray<CrewRunLineFace>;
+  readonly faces: ReadonlyArray<CrewReportFace>;
   /** The Crew tab, at the run; absent where there is none to open. */
   readonly onOpen?: (() => void) | undefined;
+  /** A crewmate's chat, by its name on its row; absent where there is none to open. */
+  readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
 }) {
   return (
     <div data-conversation-event="crew-report">
-      <SpeakerTurn
-        face={<CrewFaces faces={faces} />}
-        meta={
-          onOpen === undefined ? null : <InlineButton onClick={onOpen}>Open crew run</InlineButton>
-        }
-        name="The crew"
-      >
-        {body.receipt === undefined ? (
-          <p className="min-w-0 text-prose text-pretty text-foreground">{body.text}</p>
-        ) : (
-          <CrewReportEnd mateName={mateName} receipt={body.receipt} />
-        )}
+      <SpeakerTurn face={<CrewFaces faces={faces} />} name="The crew">
+        <div className="grid min-w-0 gap-5">
+          {body.receipt === undefined ? (
+            <p className="min-w-0 text-prose text-pretty text-foreground">{body.text}</p>
+          ) : (
+            <CrewReportEndView
+              end={crewReportEnd(body.receipt, mateName)}
+              faces={faces}
+              onOpenChat={onOpenChat}
+            />
+          )}
+          {onOpen === undefined ? null : (
+            // The way on, after what it reports: the run in the Crew tab.
+            <Text render={<p />} variant="description">
+              <InlineButton onClick={onOpen}>Open crew run</InlineButton>
+            </Text>
+          )}
+        </div>
       </SpeakerTurn>
     </div>
   );
 }
 
-function CrewReportEnd({
-  mateName,
-  receipt: { end, landed },
+const TONE: Readonly<Record<CrewReportEnd["tone"], DotTone>> = {
+  added: "success",
+  stopped: "warning",
+  quiet: "neutral",
+};
+
+/** At most this many pieces stand on a line; the rest fold behind "+N more". */
+const SHOWN = 3;
+
+function CrewReportEndView({
+  end,
+  faces,
+  onOpenChat,
 }: {
-  readonly mateName: string;
-  readonly receipt: CrewRunEndReceipt;
+  readonly end: CrewReportEnd;
+  readonly faces: ReadonlyArray<CrewReportFace>;
+  readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
 }) {
-  const holding = end.kind === "draft" || end.kind === "not-finished" ? end.holding : [];
-  const last =
-    end.kind === "draft"
-      ? `Added to ${mateName}’s code`
-      : end.kind === "no-draft"
-        ? "Finished with no changes to add"
-        : end.kind === "not-finished"
-          ? "The crew did not finish the piece"
-          : "The crew’s run ended";
   return (
-    <div className="min-w-0 space-y-1.5">
-      {landed.length > 0 ? (
-        <Text render={<p />} variant="description">
-          {landed.join(" · ")}
-        </Text>
-      ) : null}
-      {holding.length > 0 ? (
-        <Text render={<p />} variant="remark">
-          {holding
-            .map(({ task, copy }) =>
-              copy === null
-                ? `${task} remains open`
-                : `${copy}’s own copy of ${mateName}’s code still holds ${task}`,
-            )
-            .join(". ")}
-        </Text>
-      ) : null}
-      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <Text variant="heading">{last}</Text>
-        {end.kind === "draft"
-          ? end.drafts.map(({ host, branch }) => (
-              <Text
-                key={host}
-                render={<code />}
-                variant="code"
-                chip
-                className="break-all text-muted-foreground"
-              >
-                {end.drafts.length === 1 ? branch : `${host} · ${branch}`}
-              </Text>
-            ))
-          : null}
+    <div className="grid min-w-0 gap-5">
+      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <Dot tone={TONE[end.tone]} />
+        <Text variant="heading">{end.verdict}</Text>
+        {end.drafts.map(({ host, branch }) => (
+          <Text key={host} chip className="break-all" render={<code />} variant="code">
+            {end.drafts.length === 1 ? branch : `${host} · ${branch}`}
+          </Text>
+        ))}
       </p>
+      {end.added.length === 0 ? null : (
+        <PieceGroup count={end.added.length} label="Added" lines={[end.added]}>
+          {(open, onOpen) => <Pieces onOpen={onOpen} open={open} pieces={end.added} />}
+        </PieceGroup>
+      )}
+      {end.held.length === 0 ? null : (
+        <PieceGroup
+          count={end.heldCount}
+          label="Still with the crew"
+          lines={end.held.map((holder) => holder.pieces)}
+        >
+          {/* The names stand in one column, so every crewmate's pieces start on one edge. */}
+          {(open, onOpen) => (
+            <div
+              className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 [--row-pad-x:0px] [--row-pad-y:0px]"
+              role="list"
+            >
+              {end.held.map((holder) => {
+                const face = faces.find((candidate) => candidate.displayName === holder.name);
+                const chat = face?.chat ?? null;
+                return (
+                  <Row columns key={holder.name} role="listitem">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="flex size-5 shrink-0 items-center justify-center"
+                      >
+                        <MateFace
+                          size={16}
+                          state={face?.working === true ? "working" : "idle"}
+                          tint={face?.tint ?? "slate"}
+                        />
+                      </span>
+                      <Text variant="heading">
+                        {chat === null || onOpenChat === undefined ? (
+                          holder.name
+                        ) : (
+                          <InlineButton onClick={() => onOpenChat(chat)} tone="plain">
+                            {holder.name}
+                          </InlineButton>
+                        )}
+                      </Text>
+                    </span>
+                    <Pieces onOpen={onOpen} open={open} pieces={holder.pieces} />
+                  </Row>
+                );
+              })}
+            </div>
+          )}
+        </PieceGroup>
+      )}
+      {end.open.length === 0 ? null : (
+        <PieceGroup count={end.open.length} label="Still open" lines={[end.open]}>
+          {(open, onOpen) => <Pieces onOpen={onOpen} open={open} pieces={end.open} />}
+        </PieceGroup>
+      )}
     </div>
+  );
+}
+
+/** Whether a line of pieces leaves anything out: pieces past the first few, or a title cut. */
+const folds = (pieces: ReadonlyArray<CrewReportPiece>): boolean =>
+  pieces.length > SHOWN || pieces.some((piece) => piece.name !== piece.title);
+
+/**
+ * A group of pieces under its name and count, the name hugging what it heads. Where a line of it
+ * leaves anything out, the name unfolds the group: every piece's whole title, one a line.
+ */
+function PieceGroup({
+  label,
+  count,
+  lines,
+  children,
+}: {
+  readonly label: string;
+  readonly count: number;
+  /** Its lines of pieces, to know whether it folds anything. */
+  readonly lines: ReadonlyArray<ReadonlyArray<CrewReportPiece>>;
+  readonly children: (open: boolean, onOpen: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const words = `${label} · ${count}`;
+  return (
+    <section className="grid min-w-0 gap-1.5">
+      <Text render={<h4 />} variant="label">
+        {lines.some(folds) ? (
+          <InlineButton aria-expanded={open} onClick={() => setOpen(!open)} tone="muted">
+            {words}
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={cn(
+                "transition-[rotate] duration-200 ease-out-strong motion-reduce:transition-none",
+                open && "rotate-180",
+              )}
+            />
+          </InlineButton>
+        ) : (
+          words
+        )}
+      </Text>
+      {children(open, () => setOpen(true))}
+    </section>
+  );
+}
+
+/** One way a line of pieces stands, eased into the other: its height and its ink. */
+const REVEAL =
+  "grid transition-[grid-template-rows,opacity] duration-200 ease-out-strong *:min-h-0 *:overflow-hidden motion-reduce:transition-none";
+
+/**
+ * A line of pieces by their names, the first few, then "+N more", which unfolds its group; its
+ * group unfolded, every piece's whole title, one a line. Nothing folded is lost.
+ */
+function Pieces({
+  pieces,
+  open,
+  onOpen,
+}: {
+  readonly pieces: ReadonlyArray<CrewReportPiece>;
+  readonly open: boolean;
+  readonly onOpen: () => void;
+}) {
+  const hidden = pieces.length - Math.min(pieces.length, SHOWN);
+  const line = (
+    <Text render={<p />} variant="description">
+      {pieces.slice(0, SHOWN).map((piece, index) => (
+        <Fragment key={piece.title}>
+          {index === 0 ? null : ", "}
+          <PieceName piece={piece} />
+        </Fragment>
+      ))}
+      {hidden === 0 ? null : (
+        <>
+          {" "}
+          <InlineButton onClick={onOpen} tone="muted">
+            +{hidden} more
+          </InlineButton>
+        </>
+      )}
+    </Text>
+  );
+  if (!folds(pieces)) return line;
+  return (
+    <div className="grid min-w-0">
+      <div
+        className={cn(REVEAL, open ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}
+        inert={open}
+      >
+        <div>{line}</div>
+      </div>
+      <div
+        className={cn(REVEAL, open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0")}
+        inert={!open}
+      >
+        <ul className="grid gap-0.5">
+          {pieces.map((piece) => (
+            <Text key={piece.title} render={<li />} variant="description">
+              {/* Its name in the line's ink, so the piece reads as the one named above it. */}
+              <span className="text-foreground">{piece.name}</span>
+              {piece.title.slice(piece.name.length)}
+            </Text>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** A piece by its name; where that cuts its title, the whole title on hover. */
+function PieceName({ piece }: { readonly piece: CrewReportPiece }) {
+  if (piece.name === piece.title) return <span className="text-foreground">{piece.name}</span>;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="text-foreground" />}>{piece.name}</TooltipTrigger>
+      <TooltipPopup className="max-w-sm" side="top">
+        {piece.title}
+      </TooltipPopup>
+    </Tooltip>
   );
 }
 

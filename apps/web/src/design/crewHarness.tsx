@@ -770,22 +770,81 @@ const MAXIMIZED = params.get("max") === "1";
 /** The left menu's width: the owner's 435 by default, `?menu=` for another. */
 const MENU = Number(params.get("menu") ?? 435);
 
-const LANDED_REPORT = {
-  end: {
-    kind: "draft",
-    drafts: [{ host: "appdev", branch: "ui/navigation", head: "c".repeat(40) }],
-    holding: [],
-  },
-  landed: ["Main navigation", "Breadcrumbs"],
-} as const satisfies CrewRunEndReceipt;
+/** The crew a report names: who holds what, by the names its receipt carries. */
+const REPORT_FACES = [
+  ["tove", "Tove", "sky"],
+  ["rin", "Rin", "amber"],
+  ["oskar", "Oskar", "olive"],
+  ["lume", "Lume", "violet"],
+  ["ash", "Ash", "rose"],
+].map(([handle, displayName, tint]) => ({
+  handle: handle!,
+  displayName: displayName!,
+  tint: tint as MateTintId,
+  working: false,
+  chat: ThreadId.make(`thread-${handle!}`),
+}));
 
-const RUN_ENDS: Readonly<Record<string, CrewRunEndReceipt>> = {
-  landed: LANDED_REPORT,
-  "landed-holding": {
-    ...LANDED_REPORT,
-    end: { ...LANDED_REPORT.end, holding: [{ task: "Search", copy: "Rin" }] },
+const ADDED = ["Main navigation", "Breadcrumbs"];
+const BRANCH = { host: "appdev", branch: "ui/navigation", head: "c".repeat(40) };
+
+/** The owner's case: stopped with nine pieces in four crewmates' copies and eight reviews open. */
+const HELD = [
+  { task: "Foundations: shared controls in every app, tokens and type", copy: "Tove" },
+  { task: "Shared: one header and footer across the apps", copy: "Tove" },
+  { task: "Tokens: colour and spacing for both themes", copy: "Tove" },
+  { task: "Shop: product list, filters and the basket", copy: "Rin" },
+  { task: "Checkout: address, payment and the receipt", copy: "Rin" },
+  { task: "Account: sign in, profile and saved addresses", copy: "Oskar" },
+  { task: "Search: instant results across products and help", copy: "Oskar" },
+  { task: "Help centre: articles, search and contact", copy: "Lume" },
+  { task: "Notices: the banner and the inbox", copy: "Lume" },
+  ...[
+    "Foundations",
+    "Shared",
+    "Tokens",
+    "Shop",
+    "Checkout",
+    "Account",
+    "Search",
+    "Help centre",
+  ].map((piece) => ({ task: `Review ${piece}`, copy: null })),
+];
+
+/** The crew's report in each way a run ends, as the Mate's conversation draws it. */
+const REPORTS: Readonly<
+  Record<string, { readonly receipt: CrewRunEndReceipt } | { readonly text: string }>
+> = {
+  stopped: { receipt: { end: { kind: "not-finished", holding: HELD }, landed: [] } },
+  "stopped-landed": {
+    receipt: { end: { kind: "not-finished", holding: HELD.slice(3, 5) }, landed: ADDED },
   },
-  "read-only": { end: { kind: "no-draft" }, landed: [] },
+  landed: {
+    receipt: {
+      end: { kind: "draft", drafts: [{ ...BRANCH, number: 12 }], holding: [] },
+      landed: ADDED,
+    },
+  },
+  "landed-holding": {
+    receipt: {
+      end: { kind: "draft", drafts: [BRANCH], holding: [HELD[7]!, HELD[16]!] },
+      landed: ADDED,
+    },
+  },
+  "two-drafts": {
+    receipt: {
+      end: {
+        kind: "draft",
+        drafts: [BRANCH, { host: "apidev", branch: "api/search", head: "d".repeat(40) }],
+        holding: [],
+      },
+      landed: [...ADDED, "Search endpoint"],
+    },
+  },
+  "read-only": { receipt: { end: { kind: "no-draft" }, landed: [] } },
+  text: {
+    text: "The crew's run finished. Main navigation and Breadcrumbs are in Wren's code, on ui/navigation.",
+  },
 };
 
 const COLUMN = STATES[STATE === "own" ? "plan" : STATE] ?? STATES.idle!;
@@ -910,8 +969,8 @@ function Column() {
  * the Zerops and Crew tabs — which, maximized, takes the conversation's room.
  */
 function Harness() {
-  const receipt = RUN_ENDS[STATE];
-  if (receipt !== undefined) {
+  const report = REPORTS[STATE];
+  if (report !== undefined) {
     return (
       <div
         className="flex min-h-screen bg-background text-foreground"
@@ -920,10 +979,11 @@ function Harness() {
         <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
         <main className="mx-auto w-full min-w-0 max-w-3xl px-6 py-10">
           <CrewReportView
-            faces={SEATS.slice(0, 3).map((seat) => ({ ...seat, working: false }))}
+            {...report}
+            faces={REPORT_FACES}
             mateName="Wren"
             onOpen={noop}
-            receipt={receipt}
+            onOpenChat={noop}
           />
         </main>
       </div>

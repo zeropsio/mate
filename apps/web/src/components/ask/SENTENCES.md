@@ -1,4 +1,4 @@
-next: AK15
+next: AK16
 
 - AK1 — A schedule ask proposes the schedule its fence names, its weekday and its clock as HQ counts them and its zone the Mate's or else the person's, and a fence with no brief, a cadence HQ has not, a week with no day or a time off the clock proposes none; breaks: the card offers a schedule HQ refuses, or makes one on another day or at another time than the Mate proposed
 - AK2 — A crew card says its crew is set up only once the Mate's own crew names that card as the one it was set up from; a crew set up otherwise, or one only HQ's last word names, says only that the Mate has a crew; breaks: a card nobody pressed says its crew is set up
@@ -12,3 +12,4 @@ next: AK15
 - AK11 — A start choice answers its existing request with the single value of that press; breaks: the Mate starts from a version the person did not pick
 - AK12 — A crew run and a crew setup card hand the Draft their fence names to the start, and a fence whose Draft does not read is no card; breaks: the crew builds on main while its card names a Draft
 - AK13 — A card names the Draft its run works in by HQ's title now, and once HQ lists the Mate's open Drafts without it the card says so and its Start is off; breaks: a crew is started in a Draft already merged, or a card calls a Draft closed before HQ was read
+- AK15 — The crew's end report says how its run ended first, then where each piece is now — added, still with the crewmate whose copy holds it, grouped under that crewmate in the order the report first names it, or open with nobody on it — each group counted, each piece named by its title up to the first colon and its whole title kept; breaks: a crewmate's pieces are split, credited to another or counted as open, or a stopped run reads as finished
