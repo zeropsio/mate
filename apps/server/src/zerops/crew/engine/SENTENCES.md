@@ -1,6 +1,7 @@
-next: CD121
+next: CD123
 
-- CD108 — A Crew preview grant follows its own request and member. A missing dev server offers recovery and a late read from an ended request cannot grant the next one
+- CD108 — A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one
+- CD122 — A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes
 - CD109 — Starting Crew setup with a goal sends that goal to the lead once under the chosen limits, and its builders wait for plan approval
 - CD1 — A conversation that outgrows its context rotates at once; the third time the task stops
 - CD2 — Show on dev: request, Allow sends the claim turn, dev serving the copy holds it, Back to my tree releases
@@ -119,3 +120,4 @@ next: CD121
 - CD118 — A word of progress HQ refused is settled and not told again, one HQ did not answer is told again, and one the worker gave up on raises nothing for the person; breaks: a released task's Mate tells HQ forever, or a word lost to an outage never reaches the Board
 - CD119 — A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing
 - CD120 — A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended
+- CD121 — In a Draft two builders' pool trees share, a landing goes to the Draft at once, and a task that depends on it starts on another builder's tree only once the Draft holds it and that tree has followed the Draft; breaks: the dependent starts on a copy without the work it depends on and blocks

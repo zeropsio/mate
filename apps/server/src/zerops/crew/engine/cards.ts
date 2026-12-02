@@ -248,6 +248,26 @@ export const claimStartCard = (
     host,
   );
 
+/** How a crewmate's request to show its copy on dev ended without showing it. */
+export type ClaimEnding = "no-server" | "unreadable" | "declined" | "timed-out";
+
+const OTHER_WAY =
+  "Check your work another way (build, type-check, tests) and go on with your piece.";
+
+const CLAIM_ENDINGS: Readonly<Record<ClaimEnding, (host: string) => string>> = {
+  "no-server": (host) =>
+    `${host} has no dev server to show your copy on. ${OTHER_WAY} ` +
+    `Don't ask to show it on ${host} again.`,
+  unreadable: (host) =>
+    `${host}'s dev server couldn't be read, so your copy isn't shown there. ${OTHER_WAY}`,
+  declined: (host) => `The person declined to show your copy on ${host}. ${OTHER_WAY}`,
+  "timed-out": (host) => `Your request to show your copy on ${host} timed out. ${OTHER_WAY}`,
+};
+
+/** The answer `crew_show_on_dev` promised, when its request ends without a claim turn. */
+export const claimAnswerCard = (host: string, ending: ClaimEnding) =>
+  noticeCard("answer", `Not shown on ${host}`, CLAIM_ENDINGS[ending](host), host);
+
 /** The release turn: *Back to my tree*, a report, or a timeout. */
 export const claimReleaseCard = (host: string, handle: string, devServer: DevServerShape) =>
   noticeCard(

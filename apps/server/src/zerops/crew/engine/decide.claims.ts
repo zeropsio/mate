@@ -5,11 +5,17 @@
  */
 import { type Principal } from "@t3tools/contracts";
 import { claimTransition, type ClaimEvent } from "../crewMachines.ts";
-import { claimReleaseCard, claimStartCard } from "./cards.ts";
+import { claimAnswerCard, claimReleaseCard, claimStartCard, type ClaimEnding } from "./cards.ts";
 import { copyWorkDir } from "../crewShowOnDev.ts";
 import { type CrewEffectPayload, type CrewEffectValues } from "./command.ts";
-import { runningRun, type ClaimRecord, type MemberRecord, type PendingEffect } from "./state.ts";
-import { wrongState, type Builder, crewAs } from "./decide.step.ts";
+import {
+  openTaskOf,
+  runningRun,
+  type ClaimRecord,
+  type MemberRecord,
+  type PendingEffect,
+} from "./state.ts";
+import { wrongState, type Builder, crewAs, dispatchPrincipal } from "./decide.step.ts";
 import { sendTurn } from "./decide.turns.ts";
 
 /** How long a Show-on-dev request waits for the person's answer. */
@@ -27,6 +33,29 @@ export const moveClaim = (b: Builder, host: string, event: ClaimEvent): boolean 
     b.emit({ _tag: "ClaimUpdated", host, claim: { ...claim, state: moved.to } });
   }
   return true;
+};
+
+/**
+ * A request ends without its claim turn, and the crewmate that asked hears how, once: its
+ * `crew_show_on_dev` promised the answer as a message. The person's own *Show on dev* asks with
+ * no reason, and no crewmate waits on it. `as` is whose press ended it; without one the turn goes
+ * as its open task's dispatch would.
+ */
+export const endRequest = (
+  b: Builder,
+  host: string,
+  event: "deny" | "refused" | "timeout",
+  ending: ClaimEnding,
+  as?: Principal,
+): void => {
+  const claim = b.state.claims[host];
+  if (claim === undefined || !moveClaim(b, host, event) || claim.reason === null) return;
+  const member = b.state.members[claim.handle];
+  if (member === undefined) return;
+  const open = openTaskOf(b.state, member.handle);
+  const turnAs =
+    as ?? (open === undefined ? { kind: "engine" as const } : dispatchPrincipal(b.state, open));
+  sendTurn(b, member, claimAnswerCard(host, ending), turnAs, "answer", null);
 };
 
 export const requestClaim = (b: Builder, member: MemberRecord, reason: string | null): void => {
@@ -160,12 +189,22 @@ const claimForRead = (b: Builder, pending: PendingEffect) => {
   return { host, claim, purpose };
 };
 
+/**
+ * The grant's read found nothing to show the copy on. The person who allowed it sees why beside
+ * the request, with the way to set the dev server up; a request the run's dev grant allowed
+ * (`crewAs`) has nobody there to set it up, so it ends at once and its crewmate hears why.
+ */
 const refuseGrant = (
   b: Builder,
   host: string,
   claim: ClaimRecord,
   refusal: NonNullable<ClaimRecord["refusal"]>,
 ) => {
+  if (claim.grantedBy?.kind === "crew") {
+    const ending: ClaimEnding = refusal === "missing-server" ? "no-server" : "unreadable";
+    endRequest(b, host, "refused", ending, claim.grantedBy);
+    return;
+  }
   b.emit({
     _tag: "ClaimUpdated",
     host,

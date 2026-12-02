@@ -30,7 +30,13 @@ import { seam, mergeIn, checkPassed } from "./decide.land.ts";
 import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
-import { draftEffectFailed, isRunReport, treeHandedBack, treeStarted } from "./decide.run.ts";
+import {
+  draftEffectFailed,
+  handLanding,
+  isRunReport,
+  treeHandedBack,
+  treeStarted,
+} from "./decide.run.ts";
 import { message } from "./decide.presses.ts";
 import { copyAcquired } from "./decide.home.ts";
 
@@ -557,6 +563,7 @@ const landSettled = (
           number: done.number,
           commit: outcome.commit,
         });
+        handLanding(b, member, outcome.commit);
       }
       return;
     }

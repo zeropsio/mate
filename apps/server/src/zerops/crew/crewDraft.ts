@@ -1,7 +1,8 @@
 /**
  * A crew run in an open Draft of its Mate: the one decision over the run's start, a builder's tree
- * being brought to the Draft, each copy on that tree following it, and the verified head going
- * back to it at finish. The engine's
+ * being brought to the Draft, each copy on that tree following it, and a head going back to it: the
+ * verified head at finish, or each landing at once where builders' pool trees share the Draft. The
+ * engine's
  * effects carry its answer out; the crew's rows and refusals are its answer in words.
  *
  * @module crew/crewDraft

@@ -4,7 +4,6 @@ export const FILM_COLORS = {
   "--lf-quiet": "color-mix(in oklab, var(--muted-foreground) 66%, var(--card))",
   "--lf-edge": "var(--border)",
   "--lf-rule": "var(--zerops-rule)",
-  "--lf-developer": "color-mix(in oklab, var(--muted-foreground) 89%, var(--card))",
   "--lf-blue": "var(--message-action)",
   "--lf-link": "var(--info)",
   "--lf-draft": "var(--zerops-status-attention)",
@@ -26,9 +25,5 @@ export const FILM_COLORS = {
   "--lf-window": "color-mix(in oklab, var(--muted) 55%, var(--card))",
   "--lf-scrim": "color-mix(in oklab, var(--lf-ink) 26%, transparent)",
   "--lf-window-shadow":
-    "drop-shadow(0 10px 20px color-mix(in oklab, var(--color-black) 10%, transparent)) drop-shadow(0 1px 2px color-mix(in oklab, var(--color-black) 6%, transparent))",
-  "--lf-small-shadow":
-    "drop-shadow(0 3px 6px color-mix(in oklab, var(--color-black) 10%, transparent))",
-  "--lf-button-shadow":
-    "drop-shadow(0 1px 1.5px color-mix(in oklab, var(--color-black) 20%, transparent))",
+    "drop-shadow(0 0 5px color-mix(in oklab, var(--color-black) 10%, transparent))",
 };

@@ -60,7 +60,7 @@ import {
   finishRun,
   holdWhileStarting,
 } from "./decide.run.ts";
-import { moveClaim, requestClaim, grantClaim, releaseClaim } from "./decide.claims.ts";
+import { endRequest, requestClaim, grantClaim, releaseClaim } from "./decide.claims.ts";
 import { pump } from "./decide.advance.ts";
 import { recover, runApp } from "./decide.host.ts";
 
@@ -281,8 +281,7 @@ export const pressed = (
         (press.requestId !== undefined && press.requestId !== claim.requestId)
       )
         throw wrongState(`that preview request on ${press.host} has ended`);
-      moveClaim(b, press.host, "deny");
-      return;
+      return endRequest(b, press.host, "deny", "declined", as);
     }
     case "claimRelease":
       return releaseClaim(b, press.host, as, "press");

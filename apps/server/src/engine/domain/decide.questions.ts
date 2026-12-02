@@ -80,11 +80,11 @@ const answerByMessage = (
   const questions = request.questions ?? [];
   if (questions.length === 0) throw unanswered();
   const replies = questions.map((question) => {
-    const said = answers[question.id];
+    const said = saidOf(answers[question.id]);
     const files = byQuestion[question.id] ?? [];
-    if (typeof said !== "string" || (said.trim() === "" && files.length === 0)) throw unanswered();
+    if (said === null || (said === "" && files.length === 0)) throw unanswered();
     const named = files.map((file) => `Attached file: ${file.name} (${file.id})`).join("\n");
-    return [`${question.question}\n${said.trim()}`, named].filter(Boolean).join("\n");
+    return [`${question.question}\n${said}`, named].filter(Boolean).join("\n");
   });
   // The message carries every attachment as V1's does: pictures and files, each also named.
   const attachments = Object.values(byQuestion).flat();
@@ -122,6 +122,19 @@ const answerByMessage = (
   });
   b.emit({ ...answered, bySend: carrier });
   b.result = { ...b.result, requestId: request.id, runId: carrier };
+};
+
+/**
+ * A question's answer as the person's words: what they typed, or the options they chose, each on
+ * its own line (a question that takes several answers one list). `null` for anything else.
+ */
+const saidOf = (answer: unknown): string | null => {
+  if (typeof answer === "string") return answer.trim();
+  if (!Array.isArray(answer) || answer.some((chosen) => typeof chosen !== "string")) return null;
+  return (answer as ReadonlyArray<string>)
+    .map((chosen) => chosen.trim())
+    .filter((chosen) => chosen !== "")
+    .join("\n");
 };
 
 /**

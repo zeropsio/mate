@@ -1614,8 +1614,8 @@ export function ComingBelow({
     film == null
       ? undefined
       : (meter: ReactNode) => (
-          <Card variant="flush">
-            {meter}
+          <Card className="overflow-hidden" variant="well">
+            {meter === null ? null : <div className="px-6 pt-3 pb-2">{meter}</div>}
             {film}
           </Card>
         );

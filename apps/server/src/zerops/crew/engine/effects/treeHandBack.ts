@@ -1,7 +1,8 @@
 /**
- * `crew.tree.handBack` (replay-safe): a finishing run's verified head put on its Draft's branch
- * through zcp. Git takes a fast-forward alone; no flag asks for more. The pushed head is its
- * receipt: pushed again it changes nothing.
+ * `crew.tree.handBack` (replay-safe): a head of a builder's tree put on its run's Draft's branch
+ * through zcp: a finishing run's verified head, or a landing in a Draft pool trees share. Git takes
+ * a fast-forward alone; no flag asks for more. The pushed head is its receipt: pushed again it
+ * changes nothing.
  *
  * @module zerops/crew/engine/effects/treeHandBack
  */

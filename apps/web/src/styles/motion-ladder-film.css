@@ -4079,22 +4079,6 @@
   }
 }
 
-@keyframes lf-scene-developer-2 {
-  0% {
-    opacity: 0;
-  }
-  8.2278% {
-    opacity: 0;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  8.8608% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
 @keyframes lf-scene-dot-2 {
   0% {
     background-color: var(--lf-dim-mark);
@@ -4147,15 +4131,15 @@
   }
 }
 
-@keyframes lf-scene-developer-3 {
+@keyframes lf-technical-3 {
   0% {
     opacity: 0;
   }
-  18.3544% {
+  21.7722% {
     opacity: 0;
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
-  18.9873% {
+  22.4051% {
     opacity: 1;
   }
   100% {
@@ -4215,7 +4199,7 @@
   }
 }
 
-@keyframes lf-scene-developer-4 {
+@keyframes lf-technical-4 {
   0% {
     opacity: 0;
   }
@@ -4283,15 +4267,15 @@
   }
 }
 
-@keyframes lf-scene-developer-5 {
+@keyframes lf-technical-5 {
   0% {
     opacity: 0;
   }
-  50% {
+  55.5696% {
     opacity: 0;
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
-  50.6329% {
+  56.2025% {
     opacity: 1;
   }
   100% {
@@ -4351,15 +4335,15 @@
   }
 }
 
-@keyframes lf-scene-developer-6 {
+@keyframes lf-technical-6 {
   0% {
     opacity: 0;
   }
-  65.1899% {
+  69.557% {
     opacity: 0;
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
-  65.8228% {
+  70.1899% {
     opacity: 1;
   }
   100% {
@@ -4419,22 +4403,6 @@
   }
 }
 
-@keyframes lf-scene-developer-7 {
-  0% {
-    opacity: 0;
-  }
-  84.1772% {
-    opacity: 0;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  84.8101% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
 @keyframes lf-scene-dot-7 {
   0% {
     background-color: var(--lf-dim-mark);
@@ -4480,22 +4448,6 @@
   100% {
     opacity: 0;
     transform: translateY(-6px);
-  }
-}
-
-@keyframes lf-scene-developer-8 {
-  0% {
-    opacity: 0;
-  }
-  94.3038% {
-    opacity: 0;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  94.9367% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 1;
   }
 }
 
@@ -4572,475 +4524,6 @@
   100% {
     opacity: 1;
     transform: translateY(0px);
-  }
-}
-
-@keyframes lf-ladder-name-1 {
-  0% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  6.962% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  7.3418% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-  }
-  51.7722% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  52.1519% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  86.9367% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  87.3165% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-  }
-  92.2785% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  92.6582% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  92.9114% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  93.2911% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-  }
-  99.2405% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  99.6203% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  100% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-}
-
-@keyframes lf-ladder-mark-1 {
-  0% {
-    fill: var(--lf-dim-mark);
-  }
-  6.962% {
-    fill: var(--lf-dim-mark);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  7.3418% {
-    fill: var(--lf-draft);
-  }
-  51.7722% {
-    fill: var(--lf-draft);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  52.1519% {
-    fill: var(--lf-dim-mark);
-  }
-  86.9367% {
-    fill: var(--lf-dim-mark);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  87.3165% {
-    fill: var(--lf-draft);
-  }
-  92.2785% {
-    fill: var(--lf-draft);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  92.6582% {
-    fill: var(--lf-dim-mark);
-  }
-  92.9114% {
-    fill: var(--lf-dim-mark);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  93.2911% {
-    fill: var(--lf-draft);
-  }
-  99.2405% {
-    fill: var(--lf-draft);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  99.6203% {
-    fill: var(--lf-dim-mark);
-  }
-  100% {
-    fill: var(--lf-dim-mark);
-  }
-}
-
-@keyframes lf-ladder-name-2 {
-  0% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  7.7215% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  8.1013% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-  }
-  15.9494% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  16.3291% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  51.7722% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  52.1519% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-  }
-  66.5823% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  66.962% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  92.9114% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  93.2911% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-  }
-  99.2405% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  99.6203% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  100% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-}
-
-@keyframes lf-ladder-mark-2 {
-  0% {
-    fill: var(--lf-dim-mark);
-  }
-  7.7215% {
-    fill: var(--lf-dim-mark);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  8.1013% {
-    fill: var(--lf-preview);
-  }
-  15.9494% {
-    fill: var(--lf-preview);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  16.3291% {
-    fill: var(--lf-dim-mark);
-  }
-  51.7722% {
-    fill: var(--lf-dim-mark);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  52.1519% {
-    fill: var(--lf-preview);
-  }
-  66.5823% {
-    fill: var(--lf-preview);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  66.962% {
-    fill: var(--lf-dim-mark);
-  }
-  92.9114% {
-    fill: var(--lf-dim-mark);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  93.2911% {
-    fill: var(--lf-preview);
-  }
-  99.2405% {
-    fill: var(--lf-preview);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  99.6203% {
-    fill: var(--lf-dim-mark);
-  }
-  100% {
-    fill: var(--lf-dim-mark);
-  }
-}
-
-@keyframes lf-ladder-name-4 {
-  0% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  9.2405% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  9.6203% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-  }
-  15.9494% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  16.3291% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  71.7722% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  72.1519% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-  }
-  99.2405% {
-    color: var(--lf-ink);
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  99.6203% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-  100% {
-    color: var(--lf-quiet);
-    background-color: transparent;
-  }
-}
-
-@keyframes lf-ladder-mark-4 {
-  0% {
-    fill: var(--lf-dim-mark);
-  }
-  9.2405% {
-    fill: var(--lf-dim-mark);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  9.6203% {
-    fill: var(--lf-production);
-  }
-  15.9494% {
-    fill: var(--lf-production);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  16.3291% {
-    fill: var(--lf-dim-mark);
-  }
-  71.7722% {
-    fill: var(--lf-dim-mark);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  72.1519% {
-    fill: var(--lf-production);
-  }
-  99.2405% {
-    fill: var(--lf-production);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  99.6203% {
-    fill: var(--lf-dim-mark);
-  }
-  100% {
-    fill: var(--lf-dim-mark);
-  }
-}
-
-@keyframes lf-ladder-press-1 {
-  0% {
-    color: var(--lf-quiet);
-  }
-  10.2532% {
-    color: var(--lf-quiet);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  10.6329% {
-    color: var(--lf-ink);
-  }
-  15.9494% {
-    color: var(--lf-ink);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  16.3291% {
-    color: var(--lf-quiet);
-  }
-  51.6456% {
-    color: var(--lf-quiet);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  52.0253% {
-    color: var(--lf-ink);
-  }
-  63.2911% {
-    color: var(--lf-ink);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  63.6709% {
-    color: var(--lf-quiet);
-  }
-  92.9114% {
-    color: var(--lf-quiet);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  93.2911% {
-    color: var(--lf-ink);
-  }
-  99.2405% {
-    color: var(--lf-ink);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  99.6203% {
-    color: var(--lf-quiet);
-  }
-  100% {
-    color: var(--lf-quiet);
-  }
-}
-
-@keyframes lf-ladder-press-2 {
-  0% {
-    color: var(--lf-quiet);
-  }
-  10.7595% {
-    color: var(--lf-quiet);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  11.1392% {
-    color: var(--lf-ink);
-  }
-  15.9494% {
-    color: var(--lf-ink);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  16.3291% {
-    color: var(--lf-quiet);
-  }
-  66.4557% {
-    color: var(--lf-quiet);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  66.8354% {
-    color: var(--lf-ink);
-  }
-  82.2785% {
-    color: var(--lf-ink);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  82.6582% {
-    color: var(--lf-quiet);
-  }
-  92.9114% {
-    color: var(--lf-quiet);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  93.2911% {
-    color: var(--lf-ink);
-  }
-  99.2405% {
-    color: var(--lf-ink);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  99.6203% {
-    color: var(--lf-quiet);
-  }
-  100% {
-    color: var(--lf-quiet);
-  }
-}
-
-@keyframes lf-ladder-press-3 {
-  0% {
-    color: var(--lf-quiet);
-  }
-  11.2658% {
-    color: var(--lf-quiet);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  11.6456% {
-    color: var(--lf-ink);
-  }
-  15.9494% {
-    color: var(--lf-ink);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  16.3291% {
-    color: var(--lf-quiet);
-  }
-  71.6456% {
-    color: var(--lf-quiet);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  72.0253% {
-    color: var(--lf-ink);
-  }
-  82.2785% {
-    color: var(--lf-ink);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  82.6582% {
-    color: var(--lf-quiet);
-  }
-  92.9114% {
-    color: var(--lf-quiet);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  93.2911% {
-    color: var(--lf-ink);
-  }
-  99.2405% {
-    color: var(--lf-ink);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  99.6203% {
-    color: var(--lf-quiet);
-  }
-  100% {
-    color: var(--lf-quiet);
   }
 }
 
@@ -6005,207 +5488,63 @@
   }
 }
 
-@keyframes lf-ladder-ring-1 {
-  0% {
-    opacity: 0;
-    transform: scale(1);
-  }
-  6.962% {
-    opacity: 0;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  6.9873% {
-    opacity: 0.75;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  8.1013% {
-    opacity: 0;
-    transform: scale(3);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  8.1266% {
-    opacity: 0;
-    transform: scale(1);
-  }
-  86.9367% {
-    opacity: 0;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  86.962% {
-    opacity: 0.75;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  88.0759% {
-    opacity: 0;
-    transform: scale(3);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  88.1013% {
-    opacity: 0;
-    transform: scale(1);
-  }
-  92.9114% {
-    opacity: 0;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  92.9367% {
-    opacity: 0.75;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  94.0506% {
-    opacity: 0;
-    transform: scale(3);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  94.0759% {
-    opacity: 0;
-    transform: scale(1);
-  }
+/* The badge and place strip switch together when the change moves. */
+@keyframes lf-place-draft {
+  0%,
+  51.7722%,
+  92.2785%,
   100% {
     opacity: 0;
-    transform: scale(1);
+    animation-timing-function: step-end;
+  }
+  16.7089%,
+  86.9367% {
+    opacity: 1;
+    animation-timing-function: step-end;
   }
 }
 
-@keyframes lf-ladder-ring-2 {
-  0% {
+@keyframes lf-place-preview {
+  0%,
+  66.5823%,
+  100% {
     opacity: 0;
-    transform: scale(1);
-  }
-  7.7215% {
-    opacity: 0;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  7.7468% {
-    opacity: 0.75;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  8.8608% {
-    opacity: 0;
-    transform: scale(3);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  8.8861% {
-    opacity: 0;
-    transform: scale(1);
+    animation-timing-function: step-end;
   }
   51.7722% {
-    opacity: 0;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  51.7975% {
-    opacity: 0.75;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  52.9114% {
-    opacity: 0;
-    transform: scale(3);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  52.9367% {
-    opacity: 0;
-    transform: scale(1);
-  }
-  92.9114% {
-    opacity: 0;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  92.9367% {
-    opacity: 0.75;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  94.0506% {
-    opacity: 0;
-    transform: scale(3);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  94.0759% {
-    opacity: 0;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1);
+    opacity: 1;
+    animation-timing-function: step-end;
   }
 }
 
-@keyframes lf-ladder-ring-4 {
-  0% {
+@keyframes lf-place-merged {
+  0%,
+  71.7722%,
+  100% {
     opacity: 0;
-    transform: scale(1);
+    animation-timing-function: step-end;
   }
-  9.2405% {
+  66.5823% {
+    opacity: 1;
+    animation-timing-function: step-end;
+  }
+}
+
+@keyframes lf-place-production {
+  0%,
+  86.9367%,
+  100% {
     opacity: 0;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  9.2658% {
-    opacity: 0.75;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  10.3797% {
-    opacity: 0;
-    transform: scale(3);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  10.4051% {
-    opacity: 0;
-    transform: scale(1);
+    animation-timing-function: step-end;
   }
   71.7722% {
-    opacity: 0;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  71.7975% {
-    opacity: 0.75;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  72.9114% {
-    opacity: 0;
-    transform: scale(3);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  72.9367% {
-    opacity: 0;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1);
+    opacity: 1;
+    animation-timing-function: step-end;
   }
 }
 
-@keyframes lf-ladder-wash-1 {
+@keyframes lf-cue-accept-wash {
   0% {
-    background-color: transparent;
-  }
-  11.8987% {
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  12.0886% {
-    background-color: color-mix(in srgb, var(--lf-preview) 50%, transparent);
-  }
-  12.7848% {
-    background-color: color-mix(in srgb, var(--lf-preview) 50%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  13.7975% {
     background-color: transparent;
   }
   51.6456% {
@@ -6227,22 +5566,8 @@
   }
 }
 
-@keyframes lf-ladder-wash-2 {
+@keyframes lf-cue-merge-wash {
   0% {
-    background-color: transparent;
-  }
-  13.1646% {
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  13.3544% {
-    background-color: color-mix(in srgb, var(--lf-ink) 20%, transparent);
-  }
-  14.0506% {
-    background-color: color-mix(in srgb, var(--lf-ink) 20%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  15.0633% {
     background-color: transparent;
   }
   66.4557% {
@@ -6264,22 +5589,8 @@
   }
 }
 
-@keyframes lf-ladder-wash-3 {
+@keyframes lf-cue-release-wash {
   0% {
-    background-color: transparent;
-  }
-  14.4304% {
-    background-color: transparent;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  14.6203% {
-    background-color: color-mix(in srgb, var(--lf-production) 50%, transparent);
-  }
-  15.3165% {
-    background-color: color-mix(in srgb, var(--lf-production) 50%, transparent);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  16.3291% {
     background-color: transparent;
   }
   71.6456% {

@@ -305,12 +305,17 @@ export interface RunRecord {
    * Board task whose chapter the card stands in, which HQ is told the run's progress on.
    */
   readonly from?: { readonly conversationId: ConversationId; readonly task?: string };
-  /** The open Draft it works in, by HQ's keys, and the Draft's head it started from. */
+  /**
+   * The open Draft it works in, by HQ's keys, and the Draft's head as the crew last put it: where
+   * the run started, then each head the crew handed there.
+   */
   readonly draft?: {
     readonly repo: string;
     readonly number: number;
     readonly branch: string;
     readonly head: string;
+    /** The run's landings the crew handed to the Draft; absent until the first. */
+    readonly handed?: ReadonlyArray<string>;
   };
   /** Its finish waits for these hosts' verified heads to be in the Draft's branch. */
   readonly handBack?: {
@@ -358,6 +363,7 @@ export interface ClaimRecord {
   readonly requestedAt: number;
   readonly requestId?: string;
   readonly refusal?: "missing-server" | "unreadable" | undefined;
+  /** What the crewmate asked it for; `null` when the person's own *Show on dev* asked. */
   readonly reason: string | null;
   /** Allowed while the crewmate's turn ran: the claim turn goes out at its end. */
   readonly grantWaiting: boolean;
@@ -461,9 +467,10 @@ export interface AppliedCrew {
  * keeps the run that waits for its builders' trees (`starting`); 3 the conversation a starting
  * crew holds (`holding`); 4 the Board task a run is for (`run.from.task`) and the words of
  * progress told of it (`crew.taskProgress` effects); 5 a pending report's run and card keys in
- * its card's receipt (`runEnd.run`, `runEnd.ask`).
+ * its card's receipt (`runEnd.run`, `runEnd.ask`); 6 the landings a run handed to its Draft
+ * (`run.draft.handed`).
  */
-export const CREW_STATE_VERSION = 5;
+export const CREW_STATE_VERSION = 6;
 
 export interface CrewState {
   readonly ownerId: ConversationId;

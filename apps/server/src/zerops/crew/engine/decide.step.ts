@@ -287,9 +287,6 @@ export const createTask = (
 /** A task's attempts as the board shows them: none before its first start. */
 export const attemptsOf = (task: TaskRecord): number => (task.started ? task.counters.attempt : 0);
 
-export const landed = (state: CrewState, id: string): boolean =>
-  state.tasks[id]?.state === "landed";
-
 export const statsSet = (stats: LaneStatsValue | undefined, member: MemberRecord) =>
   stats === undefined || member.lane === null ? {} : { lane: { ...member.lane, stats } };
 

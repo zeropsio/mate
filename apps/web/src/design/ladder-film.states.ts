@@ -2,6 +2,7 @@ export default {
   title: "How work flows in Mate",
   area: "Onboarding",
   states: [
+    { id: "play", label: "Play the film" },
     { id: "scene-1", label: "Introduction" },
     { id: "scene-2", label: "The whole path" },
     { id: "scene-3", label: "Request and Draft review" },

@@ -1,6 +1,6 @@
 /**
  * `crew.tree.start` (replay-safe): a builder's tree brought to the Draft its run works in, before
- * any task is sent there.
+ * any task is sent there, and again as the run goes where builders' pool trees share the Draft.
  *
  * A leased copy's tree takes in the Draft's branch through zcp, then moves to the Draft's head
  * under its landing lock (`CrewIntegration.placeTree`), so no landing runs beside it. A dev

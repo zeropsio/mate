@@ -1,5 +1,6 @@
 import type { MateComing } from "@t3tools/client-runtime/data";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { ComposerFrame } from "~/components/ui/composer-frame";
 import { Textarea } from "~/components/ui/textarea";
 import { LadderFilmReplay } from "~/components/zerops/ladderFilm";
@@ -48,6 +49,15 @@ const progress: ArrivalProgress = {
 const coming = { kind: "coming", line: "Coming up. A few minutes." } satisfies MateComing;
 
 export function LadderFilmFixture({ frame }: { readonly frame: State }) {
+  if (frame === "play") {
+    return (
+      <div className="mx-auto my-auto w-full max-w-[55rem]">
+        <Card className="overflow-hidden" variant="well">
+          <LadderFilmPanel />
+        </Card>
+      </div>
+    );
+  }
   if (frame === "gave-way") {
     return (
       <div className="mx-auto mt-auto w-full max-w-3xl px-3 pb-5" data-ladder-film-gave-way="">

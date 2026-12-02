@@ -30,6 +30,7 @@ import {
   dispatchPrincipal,
 } from "./decide.step.ts";
 import { checkpoint, continueTask, deliver } from "./decide.turns.ts";
+import { draftHold } from "./decide.run.ts";
 import { continueCard } from "./cards.ts";
 
 /** How long a task stands with nobody acting on it before it waits on the person. */
@@ -68,6 +69,17 @@ export const land = (
     return;
   }
   const member = b.member(task.owner);
+  // Waiting for its Draft is no refusal: a pressed task lands as its presser once it may.
+  const draftWait = draftHold(b, member, "land");
+  if (draftWait !== undefined) {
+    if (by === "press" && task.landAs === null) {
+      b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { landAs: principal } });
+    }
+    if (b.state.heldLandings[task.id] !== draftWait) {
+      b.emit({ _tag: "LandingHeld", taskId: task.id, words: draftWait });
+    }
+    return;
+  }
   const landing = step(
     b,
     task,
