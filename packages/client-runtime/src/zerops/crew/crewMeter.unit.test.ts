@@ -45,7 +45,7 @@ it('CA10: A Claude subscription is a plan however its CLI names it: the long for
 });
 
 // witness: packages/client-runtime/src/zerops/crew/phrases.ts |     meter !== "unknown" || budgetUsd !== "unlimited" || Math.round(run.spentUsd * 100) !== 0; →     true;
-it("CA+1: A run's limits show what it spent wherever money may mean something, except a crew whose logins are not known that spent nothing with no dollar limit set, where a zero spend says nothing; a metered or mixed crew keeps its spend at zero, and a dollar limit always shows; breaks: a crew on a subscription whose account is unread reads $0.00 spent beside its plan's percent, or a metered crew's money vanishes before its first cent", () => {
+it("CA11: A run's limits show what it spent wherever money may mean something, except a crew whose logins are not known that spent nothing with no dollar limit set, where a zero spend says nothing; a metered or mixed crew keeps its spend at zero, and a dollar limit always shows; breaks: a crew on a subscription whose account is unread reads $0.00 spent beside its plan's percent, or a metered crew's money vanishes before its first cent", () => {
   const run = (spentUsd: number, budgetUsd: number | "unlimited") => ({
     spentUsd,
     usagePercent: 0,

@@ -1374,8 +1374,10 @@ function CrewSetUp({ density }: { readonly density: AskDensity }) {
               state === "starting" ? CREW_STARTING : state === "working" ? CREW_WORKING : null
             }
             availability={state === "signIn" ? CODEX_SIGNED_OUT : undefined}
+            // The Mate has an open Draft and the fence names none: a card that can still start
+            // says it builds on main; a set-up crew's card says nothing of it.
             draft={
-              state === "main"
+              state === "main" || state === "working" || state === "applied"
                 ? crewDraftLine(undefined, [{ repo: "app", number: 11, title: "Checkout setup" }])
                 : null
             }

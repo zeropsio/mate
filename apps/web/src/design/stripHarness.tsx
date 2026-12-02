@@ -67,6 +67,7 @@ import { CrewmateMenuPopup } from "~/components/zerops/crew/CrewmateMenu";
 import { crewmateMenuModel } from "~/components/zerops/crew/CrewmateMenu.logic";
 import { crewStripModels, crewStripPress } from "~/components/zerops/crew/CrewStrip.logic";
 import { crewRunNow, type CrewRunViewer } from "~/components/ask/crewRunCard.logic";
+import { panelDraws } from "~/components/zerops/watcherPanel.logic";
 import { crewRowThread } from "~/components/zerops/crew/CrewRows.logic";
 import { crewCopyAddress } from "@t3tools/client-runtime/zerops";
 import { crewTryPress, crewTryStops } from "@t3tools/client-runtime/zerops/crew/crewTry";
@@ -491,6 +492,16 @@ const RUN_ENDED: CrewBoard = {
   }),
 };
 
+/** At work with nothing spent yet, on logins whose accounts are not known. */
+const RUN_UNSPENT: CrewBoard = {
+  ...RUN_WORKING,
+  run: runOf({
+    spentUsd: 0,
+    usagePercent: 0,
+    options: { ...CATALOGUE_RUN.options, budgetUsd: "unlimited" },
+  }),
+};
+
 const RUN_NONE: CrewBoard = { tasks: [], attention: [], run: null };
 
 const crewThread = (seat: CrewSeat) => `thread-crew-${seat.handle}-1`;
@@ -733,6 +744,16 @@ const STATES: ReadonlyArray<HeadState> = [
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: RUN_LIMIT,
+    on: "lead",
+  },
+  {
+    id: "run-unknown",
+    title:
+      "Logins whose accounts are not known, nothing spent and no dollar limit: the popover shows no $0.00",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_UNSPENT,
+    meter: "unknown",
     on: "lead",
   },
   {
@@ -1111,6 +1132,8 @@ function Frame({
           crewmate.mark === "attention" ? { ...crewmate, mark: null } : crewmate,
         )
       : lined;
+  // A watcher's panel draws no Crew tab, as `ConversationStrip` reads it: nothing opens it here.
+  const opensTab = panelDraws({ kind: "crew" }, watching);
   const viewer: CrewRunViewer = watching
     ? { kind: "reads", lock: "reads-along", owner: "Dana" }
     : { kind: "runs" };
@@ -1129,7 +1152,7 @@ function Frame({
           meter: state.meter ?? "plan",
           plan: "your Claude plan",
           nowMs: Date.parse(at(30)),
-          opensTab: true,
+          opensTab,
           opensChanges: true,
         });
   const press =
@@ -1137,7 +1160,13 @@ function Frame({
   const standing =
     press === null
       ? null
-      : { press, card, onPress: () => {}, onMark: () => {}, onOpenTab: () => {} };
+      : {
+          press,
+          card,
+          onPress: () => {},
+          onMark: () => {},
+          onOpenTab: opensTab ? () => {} : undefined,
+        };
   const menu = (crewmate: LineCrewmate): ReactNode => {
     const row = view?.crewmates.find((each) => each.crewmate.handle === crewmate.handle);
     if (row === undefined || snapshot === null) return null;
