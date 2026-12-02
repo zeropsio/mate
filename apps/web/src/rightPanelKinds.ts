@@ -152,11 +152,14 @@ export const RIGHT_PANEL_KIND_META = {
   crew: {
     launcher: {
       label: "Crew",
-      description: "Set up a crew and follow its tasks.",
+      description: "Set up a crew and follow its plan.",
       shortcut: "C",
       unavailableHint: "Available in a Zerops project with crew mode on.",
     },
-    page: { title: "Crew", line: (mate) => `Crewmates who build a job's parts beside ${mate}.` },
+    page: {
+      title: "Crew",
+      line: (mate) => `Crewmates who build the crew's plan beside ${mate}, piece by piece.`,
+    },
     availability: (input) =>
       input.zeropsPanel === "available" &&
       (input.crewStatus === "none" || input.crewStatus === "applied")
