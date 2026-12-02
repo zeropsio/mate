@@ -135,19 +135,24 @@ const htmlFlows = Object.entries(sources).map(([path, source]): KitFlow => {
 const flowNameOf = (path: string): string =>
   path.slice(path.lastIndexOf("/") + 1, -".states.ts".length);
 
-const definedFlows = Object.entries(definitions).map(([path, flow]): KitFlow => ({
-  id: `design-${flowNameOf(path)}`,
-  title: flow.title,
-  area: flow.area,
-  href: `${import.meta.env.BASE_URL}design-${flowNameOf(path)}.html`,
-  module: path.replace(/\.states\.ts$/u, ".flow.tsx"),
-  states: flow.states.map(({ id, label }) => ({
+const flowsById = new Map(htmlFlows.map((flow) => [flow.id, flow]));
+for (const [path, flow] of Object.entries(definitions)) {
+  const id = `design-${flowNameOf(path)}`;
+  flowsById.set(id, {
     id,
-    label,
-    search: new URLSearchParams({ state: id }).toString(),
-  })),
-}));
+    title: flow.title,
+    area: flow.area,
+    href: `${import.meta.env.BASE_URL}${id}.html`,
+    // Work's generated HTML names its renderer. Its typed definition owns the state addresses.
+    module: flowsById.get(id)?.module ?? path.replace(/\.states\.ts$/u, ".flow.tsx"),
+    states: flow.states.map(({ id, label }) => ({
+      id,
+      label,
+      search: new URLSearchParams({ state: id }).toString(),
+    })),
+  });
+}
 
-export const KIT_FLOWS: readonly KitFlow[] = [...htmlFlows, ...definedFlows].toSorted(
-  (left, right) => left.title.localeCompare(right.title),
+export const KIT_FLOWS: readonly KitFlow[] = [...flowsById.values()].toSorted((left, right) =>
+  left.title.localeCompare(right.title),
 );

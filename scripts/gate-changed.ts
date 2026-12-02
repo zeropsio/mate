@@ -1098,6 +1098,7 @@ const alwaysRunStages = new Set([
   "check touched files",
   "imported lock",
   "showcase scenes",
+  "work harness metadata",
   "css motion",
   "css theme tokens",
   "generated theme tokens",
@@ -1673,6 +1674,9 @@ const gateStageTable = {
   ],
   showcase: (): GateStage[] => [
     nodeCheck("showcase scenes", "scripts/showcase-scenes.ts", ["--check"]),
+  ],
+  "work-harness": (): GateStage[] => [
+    nodeCheck("work harness metadata", "scripts/generate-work-harness.mjs", ["--check"]),
   ],
   "css-motion": (): GateStage[] => [nodeCheck("css motion", "scripts/check-css-motion.ts")],
   "css-tokens": (): GateStage[] => [nodeCheck("css theme tokens", "scripts/check-css-tokens.ts")],
