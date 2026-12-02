@@ -123,10 +123,72 @@ export const crewOnItsOwnWord = (at: "working" | "waiting-on-you" | "between"): 
       ? CREW_WAITING_ON_YOU
       : "On its own";
 
+/** One limit a run stands against, as its words and how far along it is. */
+export interface CrewRunLimitPart {
+  readonly kind: "money" | "plan" | "time";
+  /** "$6.40 of $20", "35 % of your Claude plan", "1 h 12 m of 8 h". */
+  readonly words: string;
+  /** How far it is, 0 to 1; `null` for a limit it has none of. */
+  readonly used: number | null;
+  /** Where it stops, 0 to 1, for a limit that stops short of its whole: the plan's. */
+  readonly stop: number | null;
+  /** It reached where it stops. */
+  readonly reached: boolean;
+}
+
 /**
- * Where a run stands against its limits: what it spent where money means something, how much of
- * the plan it used where a plan limits it, and how long its crew worked — "$6.40 of $20 · 1 h 12 m
- * of 8 h", "35 % of your Claude plan · 3 m of 8 h".
+ * Where a run stands against its limits, each on its own: what it spent where money means
+ * something, how much of the plan it used where a plan limits it, and how long its crew worked.
+ */
+export function crewRunLimitParts(
+  run: Pick<CrewRun, "spentUsd" | "usagePercent" | "options">,
+  elapsedMs: number,
+  meter: CrewMeter,
+  plan: string = NEUTRAL_PLAN,
+): ReadonlyArray<CrewRunLimitPart> {
+  const { budgetUsd, timeLimitHours, stopAtUsagePercent } = run.options;
+  const spent = dollars(run.spentUsd, true);
+  const time = formatCrewDuration(elapsedMs);
+  const parts: Array<CrewRunLimitPart> = [];
+  if (crewShowsMoney(meter)) {
+    parts.push(
+      budgetUsd === "unlimited"
+        ? { kind: "money", words: `${spent} spent`, used: null, stop: null, reached: false }
+        : {
+            kind: "money",
+            words: `${spent} of ${dollars(budgetUsd)}`,
+            used: run.spentUsd / budgetUsd,
+            stop: null,
+            reached: run.spentUsd >= budgetUsd,
+          },
+    );
+  }
+  if (crewShowsPlan(meter) && run.usagePercent !== null) {
+    parts.push({
+      kind: "plan",
+      words: `${Math.round(run.usagePercent)} % of ${plan}`,
+      used: run.usagePercent / 100,
+      stop: stopAtUsagePercent === null ? null : stopAtUsagePercent / 100,
+      reached: stopAtUsagePercent !== null && run.usagePercent >= stopAtUsagePercent,
+    });
+  }
+  parts.push(
+    timeLimitHours === "unlimited"
+      ? { kind: "time", words: time, used: null, stop: null, reached: false }
+      : {
+          kind: "time",
+          words: `${time} of ${timeLimitHours} h`,
+          used: elapsedMs / (timeLimitHours * 3_600_000),
+          stop: null,
+          reached: elapsedMs >= timeLimitHours * 3_600_000,
+        },
+  );
+  return parts;
+}
+
+/**
+ * Where a run stands against its limits, on one line — "$6.40 of $20 · 1 h 12 m of 8 h",
+ * "35 % of your Claude plan · 3 m of 8 h" (`crewRunLimitParts`).
  */
 export function crewRunLimitsWords(
   run: Pick<CrewRun, "spentUsd" | "usagePercent" | "options">,
@@ -134,21 +196,8 @@ export function crewRunLimitsWords(
   meter: CrewMeter,
   plan: string = NEUTRAL_PLAN,
 ): string {
-  const { budgetUsd, timeLimitHours } = run.options;
-  const spent = dollars(run.spentUsd, true);
-  const time = formatCrewDuration(elapsedMs);
-  return [
-    crewShowsMoney(meter)
-      ? budgetUsd === "unlimited"
-        ? `${spent} spent`
-        : `${spent} of ${dollars(budgetUsd)}`
-      : null,
-    crewShowsPlan(meter) && run.usagePercent !== null
-      ? `${Math.round(run.usagePercent)} % of ${plan}`
-      : null,
-    timeLimitHours === "unlimited" ? time : `${time} of ${timeLimitHours} h`,
-  ]
-    .filter((part) => part !== null)
+  return crewRunLimitParts(run, elapsedMs, meter, plan)
+    .map((part) => part.words)
     .join(" · ");
 }
 
