@@ -383,7 +383,8 @@ export type Run = typeof Run.Type;
 /**
  * The earlier run a person's message waited behind, queued while it worked (started before it, not
  * yet ended): on an agent that takes a message only after its turn. Such a message is part of that
- * work, as one steered into it is: its run draws on that run's card, live and after a reload.
+ * work, as one steered into it is: a line of that run's card, live and after a reload, and its run
+ * draws on that card until a run of the card ended with an answer.
  */
 export function queuedBehind<
   R extends {

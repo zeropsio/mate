@@ -14,6 +14,7 @@ import {
   engineHeader,
   engineRow,
   engineRun,
+  noteItem,
   personItem,
   workItem,
 } from "../__fixtures__/mateEngine.ts";
@@ -226,6 +227,58 @@ it("PJ107: A message queued behind a working run leaves the working run the turn
   expect(thread(state)?.latestTurn).toMatchObject({ turnId: run1, state: "running" });
   expect(thread(state)?.session).toMatchObject({ status: "running", activeTurnId: run1 });
   expect(engineStopTarget(readsOfState(state), key, run1)).toBe(run1);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const root = continues === undefined || answered.has(continues.id) ? run : continues; → const root = continues === undefined || (answered.has(continues.id) && behind === undefined) ? run : continues;
+it("PJ+1: A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message stays a line of the card it was sent into; breaks: the working card stands above a finished answer and its asks, or the person's message jumps below that answer", () => {
+  const run2 = "thread-ada/r/2";
+  const first = engineRun("thread-ada", 1);
+  const items = [
+    personItem(run1, 1, "Look into the component catalogue"),
+    personItem(run2, 1, "Add some state tracking too", { at: (first.startedAt ?? 0) + 500 }),
+    noteItem(run1, 2, "Here is the analysis.", { at: (first.startedAt ?? 0) + 900 }),
+  ];
+  const queued = { queuedAt: (first.startedAt ?? 0) + 500 };
+  const working = held({
+    runs: [
+      { ...first, state: "running", turnState: "running", end: null, endedAt: null },
+      engineRun("thread-ada", 2, { ...queued, state: "queued", startedAt: null, endedAt: null }),
+    ],
+    items,
+  });
+  const answered = held({
+    runs: [
+      engineRun("thread-ada", 1, {
+        summary: { items: 2, calls: {}, answerItemId: `${run1}/i/2` as never, lastItemSeq: 2 },
+      }),
+      engineRun("thread-ada", 2, {
+        ...queued,
+        startedAt: (first.endedAt ?? 0) + 3,
+        state: "running",
+        end: null,
+        endedAt: null,
+      }),
+    ],
+    items,
+  });
+  const cards = (state: AccountState) =>
+    Object.entries(engineRunCards.derive(readsOfState(state), key) ?? {}).map(([card, held]) => [
+      card,
+      held.runs.map((run) => run.id),
+    ]);
+  const placed = (state: AccountState) =>
+    thread(state)?.messages.map((message) => [message.text, message.turnId]);
+  expect(cards(working)).toEqual([[run1, [run1, run2]]]);
+  expect(cards(answered)).toEqual([
+    [run1, [run1]],
+    [run2, [run2]],
+  ]);
+  expect(placed(answered)).toEqual([
+    ["Look into the component catalogue", run1],
+    ["Add some state tracking too", run1],
+    ["Here is the analysis.", run1],
+  ]);
+  expect(thread(answered)?.session?.activeTurnId).toBe(run2);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | status: header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "stopped"), → status: header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "running"),

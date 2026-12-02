@@ -163,3 +163,4 @@ next: PJ187
 - PJ182 — A task HQ shows outside the queue drops the pending Take even before its receipt arrives.
 - PJ183 — A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back
 - PJ186 — An active certificate offers a custom domain only after its DNS check passes
+- PJ+1 — A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message stays a line of the card it was sent into; breaks: the working card stands above a finished answer and its asks, or the person's message jumps below that answer

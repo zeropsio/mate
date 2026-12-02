@@ -1156,8 +1156,11 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // A person's message sent while a run worked, on a driver that takes it only after its turn (and
   // so queued as the next run), is part of that work as a steered one is: it stands above the
   // working card, a line of it, and its run goes on in that card (the owner, 2026-10-13: the same
-  // for every agent and every message). A task's brief is not: it is a turn of its own where its
-  // run took it (`personStoryAt`).
+  // for every agent and every message) — until a run on that card ended with an answer. Then its run
+  // goes on as any continuation does, on its own card under that answer, and the message stays a
+  // line of the card it was sent into: the working card is the conversation's bottom (the owner,
+  // 2026-10-14), never a long answer and its asks under it. A task's brief is not: it is a turn of
+  // its own where its run took it (`personStoryAt`).
   const briefRuns = new Set(
     valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).flatMap((item) =>
       item.kind === "person" &&
@@ -1169,6 +1172,8 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     ),
   );
   const roots = new Map<string, RunRecord>();
+  /** The card a queued message was sent into, by its run, where that run draws a card of its own. */
+  const sentInto = new Map<string, string>();
   const answered = new Set<string>();
   for (const run of every) {
     if (hidden(run)) {
@@ -1176,19 +1181,17 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
       roots.set(run.id, joined ?? run);
       continue;
     }
-    const behind =
+    const queued =
       run.joins === null && run.trigger.kind === "person" && !briefRuns.has(run.id)
         ? queuedBehind(runs, run)
         : undefined;
-    const joined = run.joins === null ? undefined : roots.get(run.joins);
-    const root =
-      behind !== undefined
-        ? (roots.get(behind.id) ?? behind)
-        : joined === undefined || answered.has(joined.id)
-          ? run
-          : joined;
+    const behind = queued === undefined ? undefined : (roots.get(queued.id) ?? queued);
+    const continues = behind ?? (run.joins === null ? undefined : roots.get(run.joins));
+    const root = continues === undefined || answered.has(continues.id) ? run : continues;
+    if (behind !== undefined && root === run) sentInto.set(run.id, behind.id);
     roots.set(run.id, root);
-    if (run.summary.answerItemId !== null) answered.add(root.id);
+    // A run still working may name its words so far its answer: only its end answers the card.
+    if (run.state === "ended" && run.summary.answerItemId !== null) answered.add(root.id);
   }
   const rootOf = (run: RunRecord): RunRecord => roots.get(run.id) ?? run;
   const cardOf: CardOf = (runId) => {
@@ -1196,6 +1199,9 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     const run = byId.get(runId);
     return run === undefined ? runId : rootOf(run).id;
   };
+  /** The card a person's message stands in: the one it was sent into, else its run's. */
+  const messageCardOf: CardOf = (runId) =>
+    (runId === null ? null : sentInto.get(runId)) ?? cardOf(runId);
   // The turn is the live run; a queued run is a message waiting its turn (behind a working run, or
   // held by a usage-limit pause), never the work Stop ends.
   const activeRun = header?.activeRunId == null ? null : (byId.get(header.activeRunId) ?? null);
@@ -1216,6 +1222,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     runs,
     rootOf,
     cardOf,
+    messageCardOf,
     latest,
     turn: compacting ? { ...turn, status: "ready" as const } : turn,
   };
@@ -1277,7 +1284,11 @@ export function engineThreadOf(
   if (conversation.kind !== "known") return null;
   const { header } = conversation.value;
   const conversationKey = engineConversationId(key);
-  const { runs, rootOf, cardOf, latest, turn } = cardsOf(read, conversationKey, header);
+  const { runs, rootOf, cardOf, messageCardOf, latest, turn } = cardsOf(
+    read,
+    conversationKey,
+    header,
+  );
   const items = valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).sort(
     (left, right) => left.seq - right.seq,
   );
@@ -1328,7 +1339,7 @@ export function engineThreadOf(
   for (const item of items) {
     const message = messageOf(
       item,
-      cardOf,
+      item.kind === "person" ? messageCardOf : cardOf,
       neverStarted,
       (runId) => runById.get(runId)?.state === "queued",
       refusedAtAdmission,
