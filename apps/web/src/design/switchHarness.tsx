@@ -395,7 +395,7 @@ const novaLanding = (createdAt: string): TimelineEntry => ({
   createdAt,
   event: {
     key: `landed:${LANDED_ID}`,
-    phraseKey: "merged-in-mate",
+    phraseKey: "merged",
     changeRef: {
       appId: "application-harness",
       repo: "storefront",

@@ -41,7 +41,7 @@ export function useReleaseStanding(appId: string | null): ReleaseStandingOf {
 }
 
 /** A merged change's position, once the application's positions read has covered it. */
-export function useChangeReleaseStanding(appId: string) {
+export function useChangeReleaseStanding(appId: string | null) {
   const setting = useAppTaskSource("hqAppReleasePositions", appId).read.setting;
   return useCallback(
     ({ repository, number }: Pick<FlowPullRequest, "repository" | "number">) => {

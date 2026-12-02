@@ -123,18 +123,6 @@ function versionOnPreview(
   );
 }
 
-/** An Acceptance is a chat fact. Its Preview wording requires a matching running observation. */
-export function acceptedVersionLine(
-  change: ChangeIdentity,
-  version: Pick<NonNullable<HqChange["acceptedVersion"]>, "number" | "title">,
-  previews: ChangePlacement["previews"],
-): string {
-  const title = `"${version.title}"`;
-  const onPreview = versionOnPreview(change, version.number, previews);
-  if (version.number > 1) return `${title}${onPreview ? ` ${ON_PREVIEW}` : ""} has the new version`;
-  return `${title}${onPreview ? ` is ${ON_PREVIEW}` : ""} · it is a change now`;
-}
-
 /** Name what HQ currently reports in place of the accepted version in the sheet. */
 export function previewReplacementNote(
   change: ChangeIdentity,

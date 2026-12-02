@@ -172,6 +172,17 @@ it("RV27: Review names a live release only when its own recorded history contain
   expect(verdict.body).toContain("v0.1.0");
 });
 
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined; → change.merge?.state === "merged" ? undefined : undefined;
+it("RV37: A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it", () => {
+  const change = changeNoticeLiterals.merged;
+  const title = (viewerId: string) =>
+    changeSheetVerdict(change, changeReviewLook(change, undefined), { ...reviewContext, viewerId })
+      .title;
+  expect(title("dana")).toContain("Ada K.");
+  expect(title("ada")).toContain("you");
+  expect(title("ada")).not.toContain("Ada K.");
+});
+
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const canMerge = readerWords.isAuthor && mayMerge === true; → const canMerge = readerWords.isAuthor && mayMerge === false;
 it("RV16: The sheet's body names who can merge a ready draft and whether the Mate was told of a failure", () => {
   const at = "2026-11-29T08:15:00Z";

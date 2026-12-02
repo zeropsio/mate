@@ -1,9 +1,6 @@
 import { EnvironmentId, MessageId } from "@t3tools/contracts";
 import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
-import {
-  projectChangeNoticeFixtures,
-  stageNoticeFixtureRows,
-} from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
+import { projectChangeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { ComponentProps } from "react";
 
@@ -236,50 +233,18 @@ export const droppedRepair = noticeWithChange(noticeChanges.dropped, {
   key: "app:web#6:closed",
   at: settledAt,
   changeRef: { appId, repo, number, title: conflictingChange.title },
-  phraseKey: "dropped-in-mate",
+  phraseKey: "dropped",
 });
 
 export const mergedRepair = noticeWithChange(noticeChanges.merged, {
   key: "app:web#6:merged",
   at: settledAt,
   changeRef: { appId, repo, number, title: conflictingChange.title },
-  phraseKey: "merged-in-mate",
+  phraseKey: "merged",
 });
 
-const changeNoticeFixtures = projectChangeNoticeFixtures();
-
-export function changeNotice(n: keyof typeof changeNoticeFixtures) {
-  return timelineFixture([lifecycleEntry(changeNoticeFixtures[n])], names);
-}
-
-const releasedAt = "2026-01-15T08:25:00.000Z";
-const releasedTitle = changeNoticeFixtures.mergedByPerson.changeRef.title;
-export const changeLifecycle = timelineFixture(
-  [
-    lifecycleEntry(changeNoticeFixtures.previewFailed),
-    lifecycleEntry(changeNoticeFixtures.accepted),
-    lifecycleEntry(changeNoticeFixtures.mergedByPerson),
-    {
-      kind: "release-ended",
-      id: "release-ended:v0.2.0:web#1",
-      createdAt: releasedAt,
-      event: {
-        key: "release-ended:v0.2.0:web#1",
-        changeTitle: releasedTitle,
-        tag: "v0.2.0",
-        outcome: "live",
-        taggedAt: releasedAt,
-        endedAt: releasedAt,
-        cause: undefined,
-        stillRuns: undefined,
-      },
-    },
-  ],
-  names,
-);
-
-export const changeStageLifecycle = timelineFixture(
-  stageNoticeFixtureRows().map(lifecycleEntry),
+export const commentedNotice = timelineFixture(
+  [lifecycleEntry(projectChangeNoticeFixtures().commented)],
   names,
 );
 

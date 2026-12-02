@@ -3249,12 +3249,7 @@ export function deriveMessagesTimelineRows(input: {
   for (const entry of input.timelineEntries) {
     if (entry.kind === "change-notice") {
       const { changeRef, phraseKey } = entry.event;
-      if (
-        phraseKey.startsWith("merged-") ||
-        phraseKey === "dropped-in-mate" ||
-        phraseKey === "closed-on-github" ||
-        phraseKey === "your-change-closed-on-github"
-      ) {
+      if (phraseKey === "merged" || phraseKey === "dropped") {
         endedChanges.add(changeRoutePath(changeRef.appId, changeRef.repo, changeRef.number));
       }
     }
@@ -3288,7 +3283,7 @@ export function deriveMessagesTimelineRows(input: {
     const fromMate = entry.message.mateMessage;
     if (fromMate !== undefined) {
       if (lastOfMateMessage.get(fromMate.id) !== entry.id) return null;
-      // The lifecycle row already tells how the change ended.
+      // The change ended: its box says how, and the repair it asked for is moot.
       if (fromMate.kind === "notice" && "conflict" in fromMate.about) {
         const { appId, repo, number } = fromMate.about;
         if (endedChanges.has(changeRoutePath(appId, repo, number))) return null;

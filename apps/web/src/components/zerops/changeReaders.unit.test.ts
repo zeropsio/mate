@@ -11,12 +11,13 @@ import {
   previewStageRead,
 } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 import {
-  projectChangeNoticeFixtures,
-  skippedStageReason,
+  stageNoticeEvidence,
+  stageNoticePlacement,
 } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
-import { changeStageLifecycle, droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
+import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
 import {
+  CHANGE_PLACE_WORDS,
   changeNoticeRows,
   canViewChange,
   changeReviewActions,
@@ -33,7 +34,6 @@ import {
   changeNoticeLiterals as N,
   navigationStandingLiteral,
   navigationStandingLiterals,
-  noticeStackLiterals,
   readyDraftReader,
   standingLiterals as L,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -46,7 +46,6 @@ import {
 } from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
-import { mateNoticeLook } from "./MateMessageRow.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
 import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
 import { ProjectReviewMarks } from "./SidebarProjectReview";
@@ -108,38 +107,6 @@ it("MN274: A completed rollback appears in the conversation of work that it remo
   expect(conversationReleases({ ...input, mine: new Set(["api#3"]) })).toEqual([]);
 });
 
-// witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | const carried = history?.changes.filter(isOurs) ?? []; → const carried = history?.changes ?? [];
-it("MN305: A live release leaves a chat row for each carried change that belongs to the conversation, using its release title.", () => {
-  const at = "2026-11-30T08:30:00.000Z";
-  const event = {
-    key: "live:v2",
-    tag: "v2",
-    taggedAt: at,
-    endedAt: at,
-    outcome: "live",
-    cause: undefined,
-    stillRuns: undefined,
-  } as const;
-  const changes = [
-    { repo: "web", number: 2, title: "Green buttons" },
-    { repo: "web", number: 3, title: "Wider table" },
-    { repo: "api", number: 4, title: "Inventory" },
-  ];
-  expect(
-    conversationReleases({
-      events: [event],
-      releases: [{ tag: event.tag, taggedAt: at, history: { changes } }],
-      messages: [{ text: "", createdAt: "2026-11-30T08:00:00.000Z" }],
-      hqAddress: undefined,
-      asks: ["2026-11-30T08:20:00.000Z"],
-      mine: new Set(["web#2", "web#3"]),
-    }),
-  ).toEqual([
-    { ...event, key: "live:v2:web#2", changeTitle: "Green buttons" },
-    { ...event, key: "live:v2:web#3", changeTitle: "Wider table" },
-  ]);
-});
-
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || outcome.rollbackOf !== undefined → outcome.rollbackOf !== undefined
 it("MN275: A release ask describes a previous success in the past tense and names a rollback as a rollback", () => {
   const taggedAt = "2026-11-30T08:30:00.000Z";
@@ -198,43 +165,35 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
   ).toMatchObject({ label: "View" });
 });
 
-// witness: apps/web/src/components/chat/conversation.logic.ts | return drawnNotices.has(event.phraseKey); → return event.phraseKey !== "merged-by-person" && drawnNotices.has(event.phraseKey);
-it("MN300: The author's chat draws a Merge row with the person HQ recorded merging the change.", () => {
-  const change = {
-    ...N.merged,
-    merge: { id: "merge", state: "merged", via: "hq", version: 1, by: "ada" },
-  } as const satisfies HqChange;
-  const rows = deriveMessagesTimelineRows({
-    timelineEntries: deriveTimelineEntries(
-      [],
-      [],
-      [],
-      [],
-      [],
-      changeNoticeRows([change], "mate", "dana"),
-    ),
-    isWorking: false,
-    activeTurnStartedAt: null,
-  });
-  expect(rows).toContainEqual(
-    expect.objectContaining({
-      kind: "event",
-      event: expect.objectContaining({
-        type: "change-notice",
-        event: expect.objectContaining({ phraseKey: "merged-by-person", personId: "ada" }),
-      }),
-    }),
-  );
+// witness: apps/web/src/components/chat/runResult.logic.ts | !merged || status.short === "merged" → !merged || status.short !== ""
+it("MN341: A merged change's line in its turn says where it runs now, on Stage or live in Production, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live.", () => {
+  const { failed: change } = stageNoticeEvidence.changes;
+  const { failed: job } = stageNoticeEvidence.jobs;
+  const merged = chatStandingRow(change, groupId, reader);
+  expect(merged?.change?.status.place).toBeUndefined();
+  const live = chatStandingRow({ ...change, release: "live" }, groupId, reader);
+  expect(live?.words).toContain(CHANGE_PLACE_WORDS.production);
+  expect(live?.words).not.toBe(merged?.words);
+  const stage = chatStandingRow(change, groupId, reader, stageNoticePlacement([job]));
+  expect(stage?.words).toContain(CHANGE_PLACE_WORDS.stage);
+  expect(stage?.tone).toBe("failed");
+  expect(merged?.tone).not.toBe("failed");
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, repo, number))) return null; → if (endedChanges.has(changeRoutePath(appId, repo, number)) && fromMate.settled !== undefined) return null;
-it("MN249: A Merge or Drop settles the repair notice for that exact change.", () => {
+it("MN249: A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended", () => {
   const visible = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
     deriveMessagesTimelineRows({
       timelineEntries,
       isWorking: false,
       activeTurnStartedAt: null,
-    }).flatMap((row) => (row.kind === "mate-message" ? [row.id] : []));
+    }).flatMap((row) =>
+      row.kind === "mate-message"
+        ? [row.id]
+        : row.kind === "event" && row.event.type === "change-notice"
+          ? [row.event.event.key]
+          : [],
+    );
 
   for (const { props } of [droppedRepair, mergedRepair]) {
     const [repair, ending] = props.timelineEntries;
@@ -302,8 +261,8 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
   }
 });
 
-// witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | mentioned.has(`${row.changeRef.repo}#${row.changeRef.number}`) && →
-it("MN183: Chat draws each Acceptance and Merge once in fact order for the changes this conversation names.", () => {
+// witness: apps/web/src/components/chat/conversation.logic.ts | return event.phraseKey === "commented"; → return event.phraseKey !== "dropped";
+it("MN183: Chat keeps each reader-visible Merge and Drop of a change it named once, in fact order, and draws none of them as a row: the change's box says how it stands; breaks: a merge is counted twice, a reader is told about a change they never saw, or a merge line lands under a turn it isn't about.", () => {
   const { acceptedVersion: _accepted, versions: _versions, ...record } = N.closedOnGitHub;
   const dropped = {
     ...record,
@@ -319,11 +278,7 @@ it("MN183: Chat draws each Acceptance and Merge once in fact order for the chang
     closedAt: "2026-01-15T08:24:00.000Z",
   } satisfies HqChange;
   const { merge: _merge, ...merged } = N.merged;
-  const notices = changeNoticeRows(
-    [merged, dropped, otherThread, merged, mergedAsPartOf],
-    "mate",
-    "dana",
-  );
+  const notices = changeNoticeRows([merged, dropped, otherThread, merged, mergedAsPartOf], "mate");
   const placed = conversationChangeNotices(
     notices,
     [{ text: "", createdAt: record.openedAt }],
@@ -336,17 +291,12 @@ it("MN183: Chat draws each Acceptance and Merge once in fact order for the chang
     isWorking: false,
     activeTurnStartedAt: null,
   });
-  expect(placed.map((row) => row.phraseKey)).toEqual([
-    "accepted",
-    "merged-in-mate",
-    "merged-as-part-of",
-    "dropped-in-mate",
+  expect(placed.map((row) => `${row.changeRef.number} ${row.phraseKey}`)).toEqual([
+    "1 merged",
+    "4 merged",
+    "2 dropped",
   ]);
-  expect(
-    rows.flatMap((row) =>
-      row.kind === "event" && row.event.type === "change-notice" ? [row.event.event.key] : [],
-    ),
-  ).toEqual(placed.slice(0, 3).map((row) => row.key));
+  expect(rows.filter((row) => row.kind === "event")).toEqual([]);
   expect(
     conversationChangeNotices(
       notices,
@@ -355,56 +305,11 @@ it("MN183: Chat draws each Acceptance and Merge once in fact order for the chang
       new Set(["web#1"]),
       mateChangesByNumber([], "mate"),
     ).map((row) => row.phraseKey),
-  ).toEqual(["merged-in-mate"]);
-});
-
-// witness: apps/web/src/components/chat/conversation.logic.ts | return drawnNotices.has(event.phraseKey); → return event.phraseKey !== "on-stage" && drawnNotices.has(event.phraseKey);
-it("MN318: The timeline places Stage success and failure among the conversation's change facts.", () => {
-  const { timelineEntries } = changeStageLifecycle.props;
-  const rows = deriveMessagesTimelineRows({
-    timelineEntries,
-    isWorking: false,
-    activeTurnStartedAt: null,
-  });
-  const stageRows = rows.flatMap((row) =>
-    row.kind === "event" &&
-    row.event.type === "change-notice" &&
-    (row.event.event.phraseKey === "on-stage" || row.event.event.phraseKey === "stage-failed")
-      ? [row.event.event]
-      : [],
-  );
-  expect(stageRows).toMatchObject([
-    { phraseKey: "on-stage", changeRef: { title: "Search" } },
-    {
-      phraseKey: "stage-failed",
-      changeRef: { title: "Inbox" },
-      state: { reason: skippedStageReason },
-    },
-  ]);
-});
-
-// witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | (row.phraseKey !== "preview-failed" || !toldFailures.has(row.buildId)), → (row.phraseKey !== "preview-failed" || toldFailures.has(row.buildId)),
-it("MN308: A delivered repair notice is the chat's only row for the Preview build it names.", () => {
-  const failure = projectChangeNoticeFixtures().previewFailed;
-  if (failure.phraseKey !== "preview-failed") throw new Error("Missing failed Preview build");
-  const { item } = noticeStackLiterals.previewFailure;
-  const told = { ...item, about: { ...item.about, buildId: failure.buildId } };
-  const place = (mateMessage?: typeof told) =>
-    conversationChangeNotices(
-      [failure],
-      [{ text: "", createdAt: N.accepted.openedAt, mateMessage }],
-      undefined,
-      new Set([`${failure.changeRef.repo}#${failure.changeRef.number}`]),
-      mateChangesByNumber([N.accepted], N.accepted.mateProjectId),
-    );
-  expect(place()).toEqual([failure]);
-  expect(place(item)).toEqual([failure]);
-  expect(place(told)).toEqual([]);
-  expect(mateNoticeLook(told, N.accepted).heading).toBe('"Colours" did not pass on the Preview');
+  ).toEqual(["merged"]);
 });
 
 // witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | if (change !== undefined) named.add(`${change.repo}#${number}`); → if (change !== undefined && left.size > 0) named.add(`${change.repo}#${number}`);
-it("MN251: A conversation that names its Mate's change by number alone places that change's notices; breaks: the author drops or accepts a change in the chat that made it and the chat says nothing.", () => {
+it("MN251: A conversation that names its Mate's change by number alone places that change's notices; breaks: a change merged or dropped after a chat named it never settles that chat's repair notice.", () => {
   const dropped = {
     ...N.closedOnGitHub,
     ...L.droppedInMate,
@@ -420,21 +325,16 @@ it("MN251: A conversation that names its Mate's change by number alone places th
     createdAt: string = dropped.openedAt,
   ) =>
     conversationChangeNotices(
-      changeNoticeRows(changes, "mate", "dana"),
+      changeNoticeRows(changes, "mate"),
       [{ text, createdAt }],
       undefined,
       new Set(),
       mateChangesByNumber(changes, "mate"),
     ).map(({ changeRef, phraseKey }) => `${changeRef.repo}#${changeRef.number} ${phraseKey}`);
 
-  expect(placed("Never merge Draft #2")).toEqual(["web#2 accepted", "web#2 dropped-in-mate"]);
-  expect(placed("#2 again: **#2**, (#2)", [dropped, dropped])).toEqual([
-    "web#2 accepted",
-    "web#2 dropped-in-mate",
-  ]);
-  expect(placed("Draft #2", [dropped], "2026-01-15T08:20:00.000Z")).toEqual([
-    "web#2 dropped-in-mate",
-  ]);
+  expect(placed("Never merge Draft #2")).toEqual(["web#2 dropped"]);
+  expect(placed("#2 again: **#2**, (#2)", [dropped, dropped])).toEqual(["web#2 dropped"]);
+  expect(placed("Draft #2", [dropped], "2026-01-15T08:31:00.000Z")).toEqual([]);
   expect(placed("Never merge Draft #2", [dropped, twin])).toEqual([]);
   expect(placed("Draft #2", [other])).toEqual([]);
   for (const text of [
@@ -446,7 +346,7 @@ it("MN251: A conversation that names its Mate's change by number alone places th
     "https://elsewhere.example/#2",
   ])
     expect(placed(text)).toEqual([]);
-  expect(placed("#21")).toEqual(["web#21 accepted", "web#21 dropped-in-mate"]);
+  expect(placed("#21")).toEqual(["web#21 dropped"]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateAddresses.ts | draftDisposition(change) === "open"; → draftDisposition(change) === "open" && (change.may?.length ?? 0) > 0;

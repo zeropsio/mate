@@ -188,6 +188,19 @@ export const mergedAutomaticallyReport = {
   },
 } satisfies ComponentProps<typeof TurnReport>;
 
+/** The same change, its release live in Production: its box says so, and nothing under it does. */
+export const mergedLiveReport = {
+  ...mergedAutomaticallyReport,
+  outcome: {
+    ...mergedAutomaticallyReport.outcome,
+    key: "outcome:merged-live",
+    turnKey: "merged-live",
+  },
+  facts: {
+    changes: { ...mergedAutomaticallyReport.facts.changes, releaseOf: () => "live" as const },
+  },
+} satisfies ComponentProps<typeof TurnReport>;
+
 export const draftAddressUrl = "https://apppool-9abc-4001.prg1.example.app/contact";
 const draftHost = new URL(draftAddressUrl).hostname;
 export const contactDraftAddress: AppAddress = {

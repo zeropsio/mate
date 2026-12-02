@@ -532,8 +532,6 @@ export interface ReleaseEndedEvent {
   /** Stable across reads, so a timeline can key on it. */
   readonly key: string;
   readonly tag: string;
-  /** The recorded title of a change this release carried, for that change's chat row. */
-  readonly changeTitle?: string;
   readonly outcome: "live" | "failed";
   /** A successful release seen in retained history that production has moved past. */
   readonly historical?: true;
@@ -553,7 +551,6 @@ export interface ReleaseEndedEvent {
 export function releaseEndedWords(event: ReleaseEndedEvent): string {
   if (event.outcome === "live") {
     if (event.rollbackOf !== undefined) return `Rolled back to ${event.rollbackOf} as ${event.tag}`;
-    if (event.changeTitle !== undefined) return `"${event.changeTitle}" is live · ${event.tag}`;
     return `${event.tag} ${event.historical === true ? "went live" : "is live"}`;
   }
   const failed = `Release ${event.tag} didn't go live${event.cause === undefined ? "" : `: ${event.cause}`}`;

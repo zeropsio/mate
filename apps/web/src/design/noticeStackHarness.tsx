@@ -16,7 +16,6 @@ import {
 } from "@tanstack/react-router";
 import { AtomRegistry } from "effect/reactivity";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
-import { changeNoticeRows } from "@t3tools/client-runtime/zerops";
 import {
   navigationStandingLiteral,
   noticeStackLiterals,
@@ -26,8 +25,6 @@ import {
   ComposerBannerStack,
   type ComposerBannerStackItem,
 } from "~/components/chat/ComposerBannerStack";
-import { EventLine } from "~/components/chat/ConversationRows";
-import { drawsNotice } from "~/components/chat/conversation.logic";
 import { Button } from "~/components/ui/button";
 import { ToastProvider } from "~/components/ui/toast";
 import { TooltipProvider } from "~/components/ui/tooltip";
@@ -85,7 +82,7 @@ function Composer({
 const params = new URLSearchParams(location.search);
 const state = params.get("state");
 
-function conversationNotices(state: "N-rows" | "N-mate") {
+function conversationNotices() {
   const { changes, people, previewFailure } = noticeStackLiterals;
   const [change] = changes;
   const registry = AtomRegistry.make({
@@ -110,26 +107,12 @@ function conversationNotices(state: "N-rows" | "N-mate") {
           data-kit-state={`notice-stack/${state}`}
         >
           <div className="w-full min-w-0 max-w-3xl">
-            {state === "N-rows" ? (
-              changeNoticeRows(changes, change.mateProjectId, change.authorUserId)
-                .filter(drawsNotice)
-                .map((notice) => (
-                  <EventLine
-                    key={notice.key}
-                    event={{ type: "change-notice", event: notice }}
-                    at={notice.at}
-                    speaker={{ name: previewFailure.mateName, tint: "sky" }}
-                    timestampFormat="24-hour"
-                  />
-                ))
-            ) : (
-              <MateMessageRow
-                {...previewFailure}
-                markdownCwd={undefined}
-                threadRef={undefined}
-                skills={[]}
-              />
-            )}
+            <MateMessageRow
+              {...previewFailure}
+              markdownCwd={undefined}
+              threadRef={undefined}
+              skills={[]}
+            />
           </div>
         </div>
       </TooltipProvider>
@@ -160,9 +143,8 @@ const newVersionRouter = createRouter({
 
 function shown(name: string | null) {
   switch (name) {
-    case "N-rows":
     case "N-mate":
-      return conversationNotices(name);
+      return conversationNotices();
     case "N-new-version":
       return <RouterProvider router={newVersionRouter} />;
     default:

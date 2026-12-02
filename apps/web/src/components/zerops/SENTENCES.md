@@ -1,4 +1,4 @@
-next: MN341
+next: MN342
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -162,7 +162,7 @@ next: MN341
 - MN180 — A Git tab with no rows or pending reads shows its empty state beside any read failure; breaks: Open changes leaves a blank page under a banner
 - MN181 — Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.
 - MN182 — The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.
-- MN183 — Chat draws each Acceptance and Merge once in fact order for the changes this conversation names.
+- MN183 — Chat keeps each reader-visible Merge and Drop of a change it named once, in fact order, and draws none of them as a row: the change's box says how it stands; breaks: a merge is counted twice, a reader is told about a change they never saw, or a merge line lands under a turn it isn't about.
 - MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open the Draft's site opens a change HQ only answered as accepted.
 - MN185 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
 - MN186 — A turn that makes two drafts offers a separate review for each, once per draft. A newer turn takes over the review when its own result can show it.
@@ -218,9 +218,9 @@ next: MN341
 - MN246 — Sites keeps the Preview HQ names when the Mate has no local part pair yet
 - MN247 — Sites keeps a declared Stage visible while its addresses are unread or empty
 - MN248 — The version check and run address the selected change's repository and its accepted tree
-- MN249 — A Merge or Drop settles the repair notice for that exact change.
+- MN249 — A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended
 - MN250 — The Board's crew line names its automated Mates, which of them are free to take the next task — never one at work or one HQ holds on a change that waits for review — and the month's spend; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason
-- MN251 — A conversation that names its Mate's change by number alone places that change's notices; breaks: the author drops or accepts a change in the chat that made it and the chat says nothing.
+- MN251 — A conversation that names its Mate's change by number alone places that change's notices; breaks: a change merged or dropped after a chat named it never settles that chat's repair notice.
 - MN252 — The menu's empty place offers the organization's New project as its door answers, says why where it is refused, and draws nothing under an organization HQ refuses or with no project at all; breaks: a person whose list draws no Mate is offered a press that creates nothing or that HQ will refuse, or the menu says No Mate yet over Mates HQ refuses to list
 - MN253 — Add a Mate opens over a project HQ lists whether or not the menu draws it; breaks: the press on a kept project does nothing
 - MN254 — A Mate container on a project HQ holds no record of offers Set up Mate to a person HQ offers its record, and its menu opens the project in Zerops; breaks: a person who may take it in has no verb, or the verb is drawn where HQ refuses it
@@ -268,13 +268,10 @@ next: MN341
 - MN332 — The pill's Preview stop shows the address owner's version line and links only to an offered Preview.
 - MN298 — The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub
 - MN299 — The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge
-- MN300 — The author's chat draws a Merge row with the person HQ recorded merging the change.
 - MN303 — Production's Sites row keeps the active release's time and distinguishes an outside address
 - MN304 — Each ladder address names its place and the version that runs there
-- MN305 — A live release leaves a chat row for each carried change that belongs to the conversation, using its release title.
 - MN306 — The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.
 - MN307 — The result names your setting from matching detail and keeps navigation's press while it reads.
-- MN308 — A delivered repair notice is the chat's only row for the Preview build it names.
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
@@ -284,7 +281,6 @@ next: MN341
 - MN315 — The turn result shows the failed Preview's reason and offers Review for that change.
 - MN316 — A ready Draft stays neutral in the turn result.
 - MN317 — The turn result marks a merged change as complete when navigation has dropped it.
-- MN318 — The timeline places Stage success and failure among the conversation's change facts.
 - MN319 — A delivered repair notice reads failure details only from the build it names.
 - MN320 — The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs
 - MN321 — The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway
@@ -300,3 +296,4 @@ next: MN341
 - MN338 — The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor
 - MN339 — A finished task's panel says what its Mate said it did, in the Mate's own closing words; breaks: a task an automated Mate finished leaves everyone on the Board with nothing about what was done
 - MN340 — The pill names a failed deploy of a merged change as Stage did not take it
+- MN341 — A merged change's line in its turn says where it runs now, on Stage or live in Production, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live.

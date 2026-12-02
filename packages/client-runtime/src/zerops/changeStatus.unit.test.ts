@@ -6,9 +6,8 @@ import type { ReleasePosition } from "@t3tools/shared/hqRelease";
 
 import { recordedValue } from "../data/__fixtures__/recorded.ts";
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
-import { stageNoticeEvidence } from "./__fixtures__/changeNotices.ts";
+import { stageNoticeEvidence, stageNoticePlacement } from "./__fixtures__/changeNotices.ts";
 import { applicationLadder } from "./applicationLadder.ts";
-import { changeNoticeRows } from "./changeNotices.ts";
 import { changeStatus } from "./changeStatus.ts";
 import type { HqJob } from "./hq/environments.ts";
 import { changeReleaseStanding } from "./releaseStanding.ts";
@@ -303,24 +302,8 @@ it("ZV489: An Acceptance claims Preview only for the change and version HQ obser
     },
     observation,
   ];
-  const notices = changeNoticeRows(
-    [displaced, acceptedChange],
-    acceptedChange.mateProjectId,
-    reader.mateName,
-    undefined,
-    { previews },
-  );
-  expect(
-    notices.flatMap((notice) => ("line" in notice ? [[notice.changeRef.number, notice.line]] : [])),
-  ).toContainEqual([
-    acceptedChange.number,
-    `"${accepted.title}" is on the Preview · it is a change now`,
-  ]);
-  expect(
-    notices.flatMap((notice) =>
-      "line" in notice && notice.line.includes("on the Preview") ? [notice.changeRef.number] : [],
-    ),
-  ).toEqual([acceptedChange.number]);
+  expect(changeStatus(acceptedChange, reader, { previews }).place).toBe("preview");
+  expect(changeStatus(displaced, reader, { previews }).place).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | ? `ready to merge · ${previewNote}` → ? "ready to merge"
@@ -330,27 +313,6 @@ it("ZV490: A mergeable accepted version away from its Preview keeps its merge st
   expect(status.place).toBeUndefined();
   expect(status.short).toBe("ready to merge · not on the Preview now");
   expect(changeStatus(acceptedChange, reader, { previews: [] }).short).toBe(status.short);
-});
-
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const onPreview = versionOnPreview(change, version.number, previews); → const onPreview = versionOnPreview(change, version.number, previews) || previews?.length === 0;
-it("ZV491: An Accept that passes with no Preview build parts announces the change without a Preview place", () => {
-  // HQ preview_writes.go passes the Accept with Parts: [] when the application has no stage.
-  const stageLess = {
-    ...acceptedChange,
-    previewBuild: { ...acceptedChange.previewBuild!, parts: [], steps: [] },
-  };
-  const notices = changeNoticeRows(
-    [stageLess],
-    stageLess.mateProjectId,
-    reader.mateName,
-    undefined,
-    {
-      previews: [],
-    },
-  );
-  expect(notices.find(({ phraseKey }) => phraseKey === "accepted")).toMatchObject({
-    line: `"${accepted.title}" · it is a change now`,
-  });
 });
 
 const mergedChange = recordedChange("change.merged");
@@ -396,4 +358,18 @@ it("ZV493: A deployed merge with no production through Mate never waits for a re
     place: "stage",
     short: "deployed",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | return { kind: "failed", step: { part }, reason: job.reason, job }; → return { kind: "failed", step: { part }, reason: job.state === "unresolved" ? null : job.reason, job };
+it("ZV474: Stage jobs that HQ skips or leaves unresolved report their own reason on the change's status.", () => {
+  const { failed: change } = stageNoticeEvidence.changes;
+  const { failed: job } = stageNoticeEvidence.jobs;
+  for (const [state, reason] of [
+    ["skipped", "its deploy failed at 2026-12-01T21:14:00Z; Run again to retry"],
+    ["unresolved", "A person must inspect the original handle in Zerops"],
+  ] as const) {
+    expect(
+      changeStatus(change, reader, stageNoticePlacement([{ ...job, state, reason }])),
+    ).toMatchObject({ place: "stage", kind: "failed", build: { kind: "failed", reason } });
+  }
 });

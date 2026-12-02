@@ -6,6 +6,7 @@ export default {
     { id: "ask-to-merge", label: "The result offers to ask the recorded merger" },
     { id: "accepted-by-setting", label: "The result shows your own setting" },
     { id: "merged-automatically", label: "The result shows how a change merged" },
+    { id: "merged-live", label: "The result shows a merged change live in Production" },
     { id: "preview-building", label: "The result shows a Preview being built again" },
     { id: "preview-failed", label: "The result shows why a Preview did not pass" },
     { id: "draft-address", label: "A Draft has a development address" },

@@ -20,12 +20,7 @@ import {
  * Presentational: every word comes from the row. Every row here has its final
  * height from its first frame; only words and fixed-size marks change in place.
  */
-import {
-  buildWords,
-  releaseEndedWords,
-  type ReleaseEndedEvent,
-} from "@t3tools/client-runtime/zerops";
-import { ACCEPTANCE_MODE_WORDS } from "@t3tools/client-runtime/zerops/standingTable";
+import { type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
@@ -327,29 +322,26 @@ function EventShell({
   icon,
   at,
   timestampFormat,
-  wrap = false,
 }: {
   readonly children: ReactNode;
   /** Its mark: what kind of thing happened. */
   readonly icon: ReactNode;
   readonly at: string | undefined;
   readonly timestampFormat: TimestampFormat;
-  readonly wrap?: boolean;
 }) {
-  const wordsClass = wrap ? "min-w-0 wrap-break-word" : "min-w-0 truncate";
   return (
     <Text
-      className={cn("flex min-w-0 gap-2", wrap ? "items-start" : "items-center")}
+      className="flex min-w-0 items-center gap-2"
       render={<div />}
       variant="voice"
       data-conversation-event
     >
       <LineMark>{icon}</LineMark>
       {at === undefined ? (
-        <span className={wordsClass}>{children}</span>
+        <span className="min-w-0 truncate">{children}</span>
       ) : (
         <Tooltip>
-          <TooltipTrigger render={<span className={wordsClass} />}>{children}</TooltipTrigger>
+          <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
           <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
         </Tooltip>
       )}
@@ -387,8 +379,6 @@ function ReleaseEndedLine({
           <>
             Rolled back to {tag(event.rollbackOf)} as {tag(event.tag)}
           </>
-        ) : event.changeTitle !== undefined ? (
-          releaseEndedWords(event)
         ) : (
           <>
             {tag(event.tag)} {event.historical === true ? "went live" : "is live"}
@@ -403,7 +393,7 @@ function CommentedNoticeWords({
   notice,
   title,
 }: {
-  readonly notice: Extract<DrawnChangeNotice, { phraseKey: "commented" }>;
+  readonly notice: DrawnChangeNotice;
   readonly title: string;
 }) {
   const person = useRecordedPerson(notice.personId);
@@ -415,65 +405,8 @@ function CommentedNoticeWords({
   return `${by} commented on ${title} · ${mate ?? "Mate"} was told`;
 }
 
-function MergerName({ id, fallback }: { readonly id: string; readonly fallback: string }) {
-  const person = useRecordedPerson(id);
-  return person === "you" ? "You" : (person ?? fallback);
-}
-
 export function ChangeNoticeWords({ notice }: { readonly notice: DrawnChangeNotice }) {
-  const changeTitle = notice.changeRef.title;
-  const title = `"${changeTitle}"`;
-  const stage = "stageBuilding" in notice && notice.stageBuilding ? " · Stage is building" : "";
-  switch (notice.phraseKey) {
-    case "accepted":
-    case "version-accepted":
-      return notice.line;
-    case "accepted-by-your-setting":
-    case "accepted-by-rule":
-      return `${notice.line} · ${ACCEPTANCE_MODE_WORDS[notice.phraseKey]}`;
-    case "on-stage":
-      return buildWords({ place: "stage", title: changeTitle, state: { kind: "live" } }).line;
-    case "preview-failed":
-    case "stage-failed": {
-      const { title: headline, detail } = buildWords(
-        notice.phraseKey === "preview-failed"
-          ? { place: "preview", title: changeTitle, origin: notice.origin, state: notice.state }
-          : { place: "stage", title: changeTitle, state: notice.state },
-      );
-      return (
-        <>
-          <WrongWords>{headline}</WrongWords>
-          {detail === "" ? null : ` · ${detail}`}
-        </>
-      );
-    }
-    case "merged-by-you":
-      return `Merged ${title} · You${stage}`;
-    case "merged-by-person":
-      return (
-        <>
-          Merged {title} · <MergerName fallback="A teammate" id={notice.personId} />
-          {stage}
-        </>
-      );
-    case "merged-by-rule":
-      return `Merged ${title} · automatically${stage}`;
-    case "merged-on-github":
-      return notice.personId === undefined ? (
-        `Merged ${title} · GitHub${stage}`
-      ) : (
-        <>
-          Merged {title} · <MergerName fallback="GitHub" id={notice.personId} />
-          {stage}
-        </>
-      );
-    case "merged-as-part-of":
-      return `Merged ${title} · as part of ${notice.landing?.title === undefined ? "another change" : `"${notice.landing.title}"`}${stage}`;
-    case "merged-in-mate":
-      return `Merged ${title}${stage}`;
-    case "commented":
-      return <CommentedNoticeWords notice={notice} title={title} />;
-  }
+  return <CommentedNoticeWords notice={notice} title={`"${notice.changeRef.title}"`} />;
 }
 
 /** Something that happened in the conversation, not something the Mate wrote. */
@@ -489,26 +422,16 @@ export function EventLine({
   readonly timestampFormat: TimestampFormat;
 }) {
   switch (event.type) {
-    case "change-notice": {
-      const { phraseKey } = event.event;
-      const failed = phraseKey === "stage-failed" || phraseKey === "preview-failed";
+    case "change-notice":
       return (
         <EventShell
           at={at}
-          icon={
-            failed ? (
-              <TriangleAlertIcon className="text-status-failed-text" />
-            ) : phraseKey === "commented" ? (
-              <MessageSquareIcon className="size-3.5" />
-            ) : null
-          }
+          icon={<MessageSquareIcon className="size-3.5" />}
           timestampFormat={timestampFormat}
-          wrap={failed}
         >
           <ChangeNoticeWords notice={event.event} />
         </EventShell>
       );
-    }
     case "release":
       return <ReleaseEndedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
     case "compaction":

@@ -75,8 +75,8 @@ it("ZV368: An HQ-confirmed Drop removes a Draft from review and records its Drop
     workKind: "draft",
     presses: [],
   });
-  expect(changeNoticeRows([closed], nav.mateProjectId, "dana")).toEqual([
-    expect.objectContaining({ phraseKey: "dropped-in-mate", at: now }),
+  expect(changeNoticeRows([closed], nav.mateProjectId)).toEqual([
+    expect.objectContaining({ phraseKey: "dropped", at: now }),
   ]);
 });
 

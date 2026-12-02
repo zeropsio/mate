@@ -147,6 +147,7 @@ export {
   changeStatus,
   CHANGE_PLACE_WORDS,
   changeNextActor,
+  changePastActor,
   changeStageDeployment,
   changeWaitsForRelease,
   previewBuildTitle,

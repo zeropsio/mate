@@ -38,7 +38,6 @@ import {
   type ReleaseEndedEvent,
 } from "@t3tools/client-runtime/zerops";
 import { changesLeftIn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
-import type { MateMessageItem } from "@t3tools/contracts";
 import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ReleaseHistory } from "@t3tools/shared/hqRelease";
@@ -51,7 +50,6 @@ import { useProductionAddresses } from "./useProductionAddresses";
 import {
   useAppsChanges,
   useAppsEnvironments,
-  useChangePlacement,
   useCompactProjectFlows,
   useHqAddress,
 } from "./projectFlows";
@@ -197,11 +195,7 @@ export function useZeropsServedPlaces(
 }
 const NO_PLACES: ReadonlyArray<ServedPlace> = [];
 
-type SaidMessage = {
-  readonly text: string;
-  readonly createdAt: string;
-  readonly mateMessage?: MateMessageItem | undefined;
-};
+type SaidMessage = { readonly text: string; readonly createdAt: string };
 
 type MateChange = Pick<HqChange, "repo" | "number" | "mateProjectId">;
 type MateChanges = ChangesByNumber<MateChange>;
@@ -279,22 +273,9 @@ export function conversationChangeNotices(
   const first = messages[0];
   if (notices.length === 0 || first === undefined) return NO_CHANGE_NOTICES;
   const mentioned = conversationChanges(messages, hqAddress, left, byNumber);
-  // A delivered repair notice is already the conversation's record of that build failing.
-  const toldFailures = new Set(
-    messages.flatMap(({ mateMessage }) =>
-      mateMessage?.kind === "notice" &&
-      "failed" in mateMessage.about &&
-      mateMessage.about.failed.includes("preview-build") &&
-      mateMessage.about.buildId !== undefined
-        ? [mateMessage.about.buildId]
-        : [],
-    ),
-  );
   const placed = notices.filter(
-    (row) =>
-      mentioned.has(`${row.changeRef.repo}#${row.changeRef.number}`) &&
-      row.at >= first.createdAt &&
-      (row.phraseKey !== "preview-failed" || !toldFailures.has(row.buildId)),
+    ({ changeRef, at }) =>
+      mentioned.has(`${changeRef.repo}#${changeRef.number}`) && at >= first.createdAt,
   );
   return placed.length === 0 ? NO_CHANGE_NOTICES : placed;
 }
@@ -343,7 +324,6 @@ export function useZeropsConversationChangeNotices(
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const changes = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
   const projectId = mate?.project.id;
-  const placement = useChangePlacement(groupId, projectId);
   const readerId = useZeropsSession().user?.id;
   const hqAddress = useHqAddress();
   const left = useMemo(() => changesLeftIn(entries), [entries]);
@@ -365,14 +345,10 @@ export function useZeropsConversationChangeNotices(
     () =>
       projectId === undefined || readerId === undefined
         ? NO_CHANGE_NOTICES
-        : changeNoticeRows(
-            changes,
-            projectId,
-            readerId,
-            ({ repo, number }) => comments.get(`${repo}#${number}`),
-            placement,
+        : changeNoticeRows(changes, projectId, ({ repo, number }) =>
+            comments.get(`${repo}#${number}`),
           ),
-    [changes, comments, placement, projectId, readerId],
+    [changes, comments, projectId, readerId],
   );
   return useMemo(
     () => conversationChangeNotices(notices, messages, hqAddress, left, byNumber),
@@ -477,21 +453,18 @@ export function conversationReleases(input: {
       if (!failed.has(release.tag)) break;
     }
   }
-  const placed = events.flatMap((event) => {
-    if (event.endedAt < first.createdAt) return [];
-    const history = byTag.get(event.tag);
-    const carried = history?.changes.filter(isOurs) ?? [];
-    if (event.outcome === "live" && event.rollbackOf === undefined && carried.length > 0) {
-      return carried.map(({ repo, number, title }) => ({
-        ...event,
-        key: `${event.key}:${repo}#${number}`,
-        changeTitle: title,
-      }));
-    }
-    return asked.has(event.tag) || carried.length > 0 || history?.removed?.some(isOurs) === true
-      ? [event]
-      : [];
-  });
+  // A release that carried its work is told only where it didn't go live, or rolled its work back
+  // out: a live one is said on each change's own box and task heading, never again at the end.
+  const ours = (tag: string) => {
+    const history = byTag.get(tag);
+    return [...(history?.changes ?? []), ...(history?.removed ?? [])].some(isOurs);
+  };
+  const placed = events.filter(
+    (event) =>
+      event.endedAt >= first.createdAt &&
+      (asked.has(event.tag) ||
+        (ours(event.tag) && (event.outcome === "failed" || event.rollbackOf !== undefined))),
+  );
   return placed.length === 0 ? NO_ENDS : placed;
 }
 

@@ -216,14 +216,9 @@ next: ZV494
 - ZV277 — Lowering is offered only when a choice takes Merge from the rule and this reader has merges waiting
 - ZV278 — An acceptance that will merge and a change merged by rule keep HQ's notes, and a change ready to merge names the rule exactly when HQ says the rule accepted its version; breaks: the rule line appears for a person's Accept or in another standing
 - ZV279 — An unrecognized reason keeps the not-merged row and only HQ's presses
-- ZV280 — Every reader sees Acceptance, Merge and GitHub close facts for an admitted change; breaks: a teammate misses a landing or the chat credits someone else's Merge to them.
-- ZV281 — A replay keeps the same notice keys after more facts arrive; breaks: the chat says the same Acceptance or Merge again on reconnect.
+- ZV280 — A conversation keeps an admitted change's Merge and its Drop or GitHub close as facts; breaks: a turn misses what landed while it ran, or a repair notice stays after its change was closed on GitHub.
+- ZV281 — A replay keeps the same notice keys after more facts arrive; breaks: the chat counts the same Merge again on reconnect.
 - ZV282 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
-- ZV283 — A named ask has one shared key and wording for its author, its recipient and other readers; breaks: a teammate misses an ask or is told to merge work assigned to someone else.
-- ZV284 — A later Acceptance, a replaced ask and a second refused Merge each introduce one fact key; breaks: another action on the same change is swallowed or a replay makes another row.
-- ZV285 — Personal automatic Accept names the setting for its author and rule attribution belongs to an automated Mate; an automatic Merge keeps its own key after replay.
-- ZV286 — A refused automatic Merge has a shared key and reason while HQ names who it waits on; breaks: another eligible merger is addressed or an unknown reason loses the notice.
-- ZV287 — Every reader sees a pull request open and update for published Accepted versions; breaks: the chat claims GitHub has code that was accepted on the Preview but is still sending.
 - ZV288 — A failed draft takes the Mate line before a ready draft
 - ZV289 — A ready draft takes the Mate line before a change asking for a merge
 - ZV290 — A change asking for a merge takes the Mate line before a conflict
@@ -291,7 +286,7 @@ next: ZV494
 - ZV353 — The author addresses their Mate; breaks: the comment field says the author is writing to themselves.
 - ZV354 — An automated Mate's comment field names that Mate alone; breaks: the field adds a person to a change with no human author.
 - ZV355 — Authors and colleagues read the same HQ conversation in order, including the Mate's reply; breaks: a colleague cannot read the response to their comment.
-- ZV356 — The comment notice appears for the author, the commenter and other readers once HQ tells the Mate; breaks: a teammate misses the handoff or sees it before it happens.
+- ZV356 — The comment notice appears once HQ tells the Mate; breaks: a teammate misses the handoff or sees it before it happens.
 - ZV357 — Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.
 - ZV358 — Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown
 - ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix
@@ -315,7 +310,6 @@ next: ZV494
 - ZV378 — Stop pins a Rebuild by the build's own version, also while newer work is shown; breaks: a Rebuild under newer work has no Stop, or its Stop answers that the draft moved
 - ZV379 — Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
 - ZV382 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
-- ZV383 — A later Acceptance names its version number once, also after a Rebuild of that version stops
 - ZV384 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback
 - ZV385 — A Mate with no login evidence stays unknown
 - ZV386 — An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in
@@ -335,7 +329,6 @@ next: ZV494
 - ZV404 — A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task
 - ZV408 — The strip keeps HQ's waiting total and Review all queue while a result card hides its row; breaks: scrolling to a result card subtracts its draft from the strip count
 - ZV409 — The Mate menu counts every draft and change HQ asks the reader to review; breaks: a ready draft hides an accepted change that also waits for them
-- ZV410 — A failed Preview build leaves one chat fact at its recorded time when HQ replays the build.
 - ZV412 — A single Draft that asks the reader keeps its count above its own strip press
 - ZV432 — Application addresses run from Draft through Production with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
@@ -343,13 +336,10 @@ next: ZV494
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
-- ZV426 — The Merge fact keeps its key and gains Stage progress when matching build evidence arrives.
-- ZV427 — A Stage success enters chat once per change and job at its completion time.
-- ZV428 — A Stage failure leaves one chat fact with the failed part and the matching job's reason.
 - ZV429 — A failed build points chat to the current main only when it was a try on today's main.
 - ZV472 — A Stage deploy replaced more than once takes the standing of its final replacement.
 - ZV473 — A Stage deploy whose replacement is absent from that environment has no standing.
-- ZV474 — Stage jobs that HQ skips or leaves unresolved report their own reason in chat.
+- ZV474 — Stage jobs that HQ skips or leaves unresolved report their own reason on the change's status.
 - ZV475 — A Stage failure belongs to history once another deploy is current on that service.
 - ZV433 — An accepted version's review opens only the Preview serving that version of its change on its Mate.
 - ZV434 — A first version offers its Draft site and work-built Preview only while each address is offered.
@@ -400,6 +390,5 @@ next: ZV494
 - ZV488 — A Preview, Stage or Production address carries the type of the service its route names.
 - ZV489 — An Acceptance claims Preview only for the change and version HQ observes on this Mate
 - ZV490 — A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs
-- ZV491 — An Accept that passes with no Preview build parts announces the change without a Preview place
 - ZV492 — A merged change names Stage only for a matching deploy to a Stage that follows main
 - ZV493 — A deployed merge with no production through Mate never waits for a release

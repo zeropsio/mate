@@ -1,4 +1,4 @@
-next: RV37
+next: RV38
 
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
@@ -26,3 +26,4 @@ next: RV37
 - RV34 — Try is offered only for an older main or a failed try and only when HQ offers it for the shown version; breaks: an unnecessary build can block Merge or a person cannot retry a failed build
 - RV35 — A first-version review offers to open the running Preview that holds its work.
 - RV36 — Merge describes HQ T9 and T10 including the rollout only when a Stage follows main
+- RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it

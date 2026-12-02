@@ -923,21 +923,12 @@ const noticeVersionTwo = {
   builtRef: "refs/changes/1/versions/2/built",
 } satisfies NonNullable<HqChange["acceptedVersion"]>;
 
-const noticeVersionTwoByRule = { ...noticeVersionTwo, byRule: true } as const;
-
 const noticeLaterVersion = {
   ...noticeAccepted,
   head: noticeVersionTwo.head,
   acceptedVersion: noticeVersionTwo,
   versions: [noticeVersionTwo, noticeVersion],
   updatedAt: noticeVersionTwo.acceptedAt,
-} satisfies HqChange;
-
-const noticeRefused = {
-  ...noticeAccepted,
-  ...change({ kind: "not-merged", reason: "conflict" }, reviewMergeAndDrop, true),
-  merge: { ...noticeMerged.merge, id: "merge-refused-1", state: "refused" },
-  updatedAt: "2026-01-15T08:17:00.000Z",
 } satisfies HqChange;
 
 export const changeNoticeLiterals = {
@@ -947,40 +938,13 @@ export const changeNoticeLiterals = {
     ...standingLiterals.mergeableWithRule,
     versions: [noticeVersionByRule],
   },
-  asked: noticeAsked,
-  askedAgain: {
-    ...noticeAsked,
-    asked: { userId: "sam", at: "2026-01-15T08:15:00.000Z" },
-  },
   laterVersion: noticeLaterVersion,
-  pullOpened: noticePull,
-  pullUpdated: {
-    ...noticeLaterVersion,
-    pullRequest: noticePull.pullRequest,
-    mergeRoute: noticePull.mergeRoute,
-  },
-  refused: noticeRefused,
-  refusedAgain: {
-    ...noticeRefused,
-    ...change({ kind: "not-merged", reason: "refused" }, reviewMergeAndDrop, true),
-    merge: { ...noticeRefused.merge, id: "merge-refused-2" },
-    updatedAt: "2026-01-15T08:18:00.000Z",
-  },
   merged: noticeMerged,
   mergedByRule: {
     ...noticeMerged,
     ...standingLiterals.mergedByRule,
     acceptedVersion: noticeVersionByRule,
     versions: [noticeVersionByRule],
-  },
-  laterVersionMergedByRule: {
-    ...noticeMerged,
-    ...standingLiterals.mergedByRule,
-    head: noticeVersionTwoByRule.head,
-    landedHead: noticeVersionTwoByRule.head,
-    acceptedVersion: noticeVersionTwoByRule,
-    versions: [noticeVersionTwoByRule, noticeVersion],
-    merge: { ...noticeMerged.merge, version: noticeVersionTwoByRule.number },
   },
   mergedOnGitHub: {
     ...noticeMerged,

@@ -35,6 +35,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
 import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useChangePlacement } from "../../zerops/projectFlows";
+import { useChangeReleaseStanding } from "../../zerops/useReleaseStanding";
 import { useHqAppDetails } from "../../zerops/useHqAppDetail";
 import type { OutcomeModel } from "./conversation.logic";
 import { runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
@@ -155,6 +156,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const ended = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
   const placement = useChangePlacement(groupId, projectId);
+  const releaseOf = useChangeReleaseStanding(groupId ?? null);
   const session = useZeropsSessionOptional();
   const userId = session?.user?.id;
   const person = useHqPersonNames(session?.activeOrganization?.id);
@@ -168,6 +170,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
             groupId,
             rows,
             placement,
+            releaseOf,
             ...(ended === undefined ? {} : { ended }),
             reader: {
               mateName,
@@ -176,7 +179,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
               clock: (at) => formatShortTimestamp(at, timestampFormat),
             },
           },
-    [ended, groupId, mateName, person, placement, rows, timestampFormat, userId],
+    [ended, groupId, mateName, person, placement, releaseOf, rows, timestampFormat, userId],
   );
   // The crew's feed only for a run that worked a crew task.
   const crew = useCrew((outcome?.crewTask ?? null) === null ? null : environmentId);

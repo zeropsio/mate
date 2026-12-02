@@ -6,6 +6,7 @@ import {
   buildWords,
   changeNextActor,
   changeNextWords,
+  changePastActor,
   changeNoticeWords,
   changeStageDeployment,
   changeWaitsForRelease,
@@ -692,15 +693,19 @@ export function changeSheetVerdict(
               : place === "release"
                 ? "It reaches Production with a release."
                 : "";
+      // Who merged it, as HQ recorded it: the change's box says only that it merged.
+      const merger =
+        change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined;
+      const by = merger === undefined ? "" : ` by ${merger}`;
       return sheet({
         title:
           note === "merged-by-rule"
             ? "Merged automatically"
             : key === "merged-on-github"
-              ? "Merged on GitHub"
+              ? `Merged on GitHub${by}`
               : at === undefined
-                ? "Merged"
-                : `Merged ${at}`,
+                ? `Merged${by}`
+                : `Merged${by} ${at}`,
         body: production,
         ...(stage === undefined
           ? {}
