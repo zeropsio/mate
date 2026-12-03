@@ -31,7 +31,7 @@ import { ServiceBrowserLink, ServiceBrowserScope } from "~/components/ServiceBro
 import { ServiceBrowserPanels } from "~/components/ServiceBrowserPanel";
 import { Button } from "~/components/ui/button";
 import { BrowserSites } from "~/components/zerops/ZeropsBrowserSurface";
-import { addressTime } from "~/components/zerops/browserSites.logic";
+import { workMoment as formatMoment } from "~/components/zerops/work/workTime";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import {
   selectThreadRightPanelState,
@@ -166,7 +166,7 @@ const services: AppAddressesInput["services"] =
     ? { [projectId]: [{ name: previewService, status: "READY_TO_DEPLOY" }] }
     : {};
 const kitAddresses = (mates: AppAddressesInput["mates"]) =>
-  appAddresses({ places, mates, services, addressTime }).map((address) =>
+  appAddresses({ places, mates, services, formatMoment }).map((address) =>
     loopback ? address : { ...address, url: url(address.host.split(".")[0]!) },
   );
 const ADDRESSES = kitAddresses([mate]);

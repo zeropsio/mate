@@ -326,7 +326,7 @@ it("MN303: Production's Sites row keeps the active release's time and distinguis
         places,
         mates: [],
         services: productionServices,
-        addressTime: (at) => at?.slice(11, 16),
+        formatMoment: (at) => at?.slice(11, 16),
       }),
       mates: [],
     });
@@ -429,7 +429,7 @@ it("MN336: The Sites globe has a direct shortcut only for a single offered Produ
   const addresses = (
     place: AppAddressesInput["places"][number],
     services: AppAddressesInput["services"] = productionServices,
-  ) => appAddresses({ places: [place], mates: [], services, addressTime: () => undefined });
+  ) => appAddresses({ places: [place], mates: [], services, formatMoment: () => undefined });
   expect(productionShortcut(addresses(place))?.url).toBe(productionRoute.url);
   for (const status of ["STOPPED", "READY_TO_DEPLOY"]) {
     const services = { [place.projectId]: [{ ...production.runtime, status }] };
@@ -561,7 +561,7 @@ function rows(
     mates: [prepared],
     services: {},
     runVersions: prepared.runVersions,
-    addressTime: () => undefined,
+    formatMoment: () => undefined,
   });
   const sections = sitesRows({ ...application, addresses, mates: [prepared], viewerId });
   const mateSections = sections.filter((section) => section.kind === "mate");

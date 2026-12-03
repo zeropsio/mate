@@ -314,7 +314,7 @@ function previewRebuiltAt(standing: PreviewAtAddress, service: string): string |
     : undefined;
 }
 
-type AddressTime = (at: string | undefined, prefix?: string) => string | undefined;
+type PlaceMoment = (at: string | undefined, prefix?: string) => string | undefined;
 type DraftAddressVersion = Omit<Extract<AddressVersion, { role: "draft" }>, "role">;
 
 export interface AppAddressesInput {
@@ -338,7 +338,7 @@ export interface AppAddressesInput {
       | undefined
     >
   >;
-  readonly addressTime: AddressTime;
+  readonly formatMoment: PlaceMoment;
 }
 
 /** A review can open only the copy or Preview that serves the work it shows. */
@@ -386,7 +386,7 @@ export function draftAddressLine(
 /** The title has a reserved position so a surface can render it separately. */
 function addressVersionParts(
   version: AddressVersion,
-  addressTime: AddressTime,
+  formatMoment: PlaceMoment,
 ): ReadonlyArray<string | undefined> {
   switch (version.role) {
     case "draft":
@@ -400,30 +400,30 @@ function addressVersionParts(
             : [
                 standing.has.title,
                 `version ${standing.has.version}`,
-                addressTime(standing.has.at, "accepted "),
+                formatMoment(standing.has.at, "accepted "),
               ];
         case "work":
           return [standing.title, "built while working", "not accepted"];
         case "birth":
           return [undefined, "nothing accepted yet"];
         case "unpassed":
-          return standing.failed ? [undefined, "did not pass", addressTime(standing.at)] : [];
+          return standing.failed ? [undefined, "did not pass", formatMoment(standing.at)] : [];
         case "unknown":
           return [];
       }
     }
     case "stage":
-      return [version.title?.trim() || "main", addressTime(version.at, "merged ")];
+      return [version.title?.trim() || "main", formatMoment(version.at, "merged ")];
     case "production":
       return version.outside
         ? [undefined, "outside Mate"]
-        : [version.release, addressTime(version.at)];
+        : [version.release, formatMoment(version.at)];
   }
 }
 
-function versionLine(version: AddressVersion, addressTime: AddressTime): ReadonlyArray<string> {
+function versionLine(version: AddressVersion, formatMoment: PlaceMoment): ReadonlyArray<string> {
   if (version.role === "draft") return draftAddressLine(version, true);
-  return [addressRoleTitle[version.role], ...addressVersionParts(version, addressTime)].filter(
+  return [addressRoleTitle[version.role], ...addressVersionParts(version, formatMoment)].filter(
     hasWord,
   );
 }
@@ -456,14 +456,14 @@ export interface AppPlaceVersion {
 /** A place can have an active version without a public address. */
 export function appPlaceVersions({
   places,
-  addressTime,
-}: Pick<AppAddressesInput, "places" | "addressTime">): ReadonlyArray<AppPlaceVersion> {
+  formatMoment,
+}: Pick<AppAddressesInput, "places" | "formatMoment">): ReadonlyArray<AppPlaceVersion> {
   return places.map((place) => ({
     kind: place.role,
     environmentId: place.environmentId,
     projectId: place.projectId,
     release: place.role === "production" ? place.release : undefined,
-    line: versionLine(place, addressTime),
+    line: versionLine(place, formatMoment),
   }));
 }
 
@@ -539,7 +539,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     const { place } = address;
     const answers = answersOf({ place, projectId, service, host, routePort }, input);
     if (place === "draft" && !offered({ place, answers })) return;
-    const line = answerLine(version, answers, versionLine(version, input.addressTime));
+    const line = answerLine(version, answers, versionLine(version, input.formatMoment));
     const serviceType =
       projectId === undefined
         ? undefined

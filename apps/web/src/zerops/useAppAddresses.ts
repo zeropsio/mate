@@ -58,7 +58,7 @@ interface ApplicationRead extends AppPlaceAddressRead {
 
 interface AddressReaders {
   readonly stageTitle: (name: string) => string;
-  readonly addressTime: AppAddressesInput["addressTime"];
+  readonly formatMoment: AppAddressesInput["formatMoment"];
 }
 
 interface ConversationRead {
@@ -85,7 +85,7 @@ function usePlaceStops(
 /** Place lines need the application's deployment and route reads without the Mate holds. */
 export function useAppPlaceAddresses(
   read: AppPlaceAddressRead,
-  { stageTitle, addressTime }: Pick<AddressReaders, "stageTitle" | "addressTime">,
+  { stageTitle, formatMoment }: Pick<AddressReaders, "stageTitle" | "formatMoment">,
 ) {
   const places = usePlaceStops(read, stageTitle);
   const services = useProjectsServiceValues(
@@ -93,10 +93,10 @@ export function useAppPlaceAddresses(
   );
   return useMemo(
     () => ({
-      addresses: appAddresses({ places, mates: [], services, addressTime }),
-      versions: appPlaceVersions({ places, addressTime }),
+      addresses: appAddresses({ places, mates: [], services, formatMoment }),
+      versions: appPlaceVersions({ places, formatMoment }),
     }),
-    [places, services, addressTime],
+    [places, services, formatMoment],
   );
 }
 
@@ -104,7 +104,7 @@ export function useAppPlaceAddresses(
 export function useAppAddresses(
   groupId: string | undefined,
   application: ApplicationRead,
-  { stageTitle, addressTime }: AddressReaders,
+  { stageTitle, formatMoment }: AddressReaders,
   { conversation, from: source }: AddressContext = {},
 ) {
   const { groupFlow, groupName, groupRead } = application;
@@ -243,13 +243,13 @@ export function useAppAddresses(
       };
     });
     return {
-      addresses: appAddresses({ places: stops, mates, runVersions, services, addressTime }),
+      addresses: appAddresses({ places: stops, mates, runVersions, services, formatMoment }),
       crewCopies: mates.flatMap(({ crewCopies }) => crewCopies),
-      placeVersions: appPlaceVersions({ places: stops, addressTime }),
+      placeVersions: appPlaceVersions({ places: stops, formatMoment }),
       mateReads,
     };
   }, [
-    addressTime,
+    formatMoment,
     conversation,
     copies,
     crews,

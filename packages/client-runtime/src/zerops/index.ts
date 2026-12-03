@@ -144,7 +144,20 @@ export {
   type ChangesByNumber,
 } from "./changeLinks.ts";
 export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
-export { PHASE_WORDS, WORK_STATE_WORDS, workStateWords, workActivityWords } from "./phaseWords.ts";
+export {
+  PHASE_WORDS,
+  WORK_STATE_WORDS,
+  WORK_GROUP_WORDS,
+  WORK_EMPTY_WORDS,
+  WORK_PLACE_WORDS,
+  WORK_COUNT_WORDS,
+  WORK_BATCH_WORDS,
+  WORK_PRESS_WORDS,
+  workStateWords,
+  workActivityWords,
+  workStepWords,
+  workWords,
+} from "./phaseWords.ts";
 export { knownWorkState, type WorkState } from "./phaseWords.ts";
 export { works } from "./work/works.ts";
 export {

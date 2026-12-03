@@ -55,7 +55,7 @@ import {
 
 import { toastManager } from "~/lib/toasts";
 import { isMacPlatform } from "~/lib/utils";
-import { addressTime } from "./browserSites.logic";
+import { workMoment as formatMoment } from "./work/workTime";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -164,7 +164,7 @@ const NO_PLACE_READ: AppPlaceAddressRead = {
   flow: undefined,
   productionSince: undefined,
 };
-const productionAddressReaders = { stageTitle: (name: string) => name, addressTime };
+const productionAddressReaders = { stageTitle: (name: string) => name, formatMoment };
 
 /** The section a key names, else — for a stage named differently — the first stage's. */
 function sectionIn(root: HTMLElement, key: string): HTMLElement | null {
@@ -1450,7 +1450,7 @@ function SitesPreviewDetails({
   const note = standing.kind === "version" ? standing.note : undefined;
   const details = [
     change?.disposition === "not-merged" ? "not merged" : change?.disposition,
-    addressTime(standing.rebuiltAt, "rebuilt "),
+    formatMoment(standing.rebuiltAt, "rebuilt "),
     standing.kind === "unpassed" && standing.failed !== true
       ? "A deployment without a confirmed passing build"
       : undefined,

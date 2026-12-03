@@ -20,7 +20,7 @@ const wren: Mate = {
   deployments: new Map(),
 };
 const addressesOf = (mate: Mate) =>
-  appAddresses({ places: [], mates: [mate], services: {}, addressTime: () => undefined });
+  appAddresses({ places: [], mates: [mate], services: {}, formatMoment: () => undefined });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | kind: site.kind, → kind: site.kind === "preview" ? "draft" : site.kind,
 it("ZV425: A Mate's Preview route does not create a workspace address.", () => {

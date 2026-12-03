@@ -19,6 +19,146 @@ export const WORK_STATE_WORDS = {
 
 export type WorkState = keyof typeof WORK_STATE_WORDS;
 
+export const WORK_GROUP_WORDS = {
+  waits: "Waits for you",
+  checking: CHECKING_WORD,
+  merging: "Merging",
+  making: "In the making",
+  others: "Waits for others",
+  queued: WORK_STATE_WORDS.notStarted,
+  yours: "Yours",
+  unassigned: "Unassigned",
+  merged: (tag: string | null) => (tag === null ? "Merged so far" : `Merged since ${tag}`),
+  live: (tag: string) => `In ${tag}`,
+  carries: "What goes out",
+} as const;
+
+export const WORK_EMPTY_WORDS = {
+  draft: "Nothing in progress",
+  preview: "Nothing checked yet",
+  stage: (tag: string | null) =>
+    tag === null ? "Nothing merged yet" : `Nothing merged since ${tag}`,
+  production: "Nothing live yet",
+} as const;
+
+export const WORK_PLACE_WORDS = {
+  stage: "Stage",
+  same: (tag: string) => `runs ${tag}, the same as production`,
+  ahead: (count: number, tag: string) => `${count} merged since ${tag}`,
+  building: "takes the merge",
+  none: "not added",
+  live: (tag: string, moment?: string) => (moment ? `${tag} · since ${moment}` : tag),
+  release: (tag: string) => `Production runs ${tag}`,
+  first: "Not live yet",
+} as const;
+
+export const WORK_COUNT_WORDS = {
+  waits: (count: number) => (count === 1 ? "waits for you" : `${count} wait for you`),
+  outside: (count: number) => `The release also carries ${count} from other Mates`,
+  menu: (count: number, word: string) => `${count} ${word.toLowerCase()}`,
+} as const;
+
+export const WORK_BATCH_WORDS = {
+  accept: { press: "Accept all", completed: "accepted" },
+  merge: { press: "Merge all", completed: "merged" },
+} as const;
+
+export const WORK_PRESS_WORDS = {
+  stop: "Stop",
+  check: "Let it try again",
+  fix: (mate: string) => `Ask ${mate} to fix it`,
+  seeWhy: "See why",
+  stage: "Add stage",
+  release: (tag: string) => `Release ${tag}…`,
+  first: "Put it live…",
+} as const;
+
+export function workStepWords(step: number, of: number, batch = false): string {
+  return `${batch ? "" : "step "}${step} of ${of}`;
+}
+
+type WorkWords = { readonly row?: string; readonly bar: string; readonly menu: string };
+
+function sentence(word: string, menu?: string): WorkWords {
+  const bar = word.charAt(0).toUpperCase() + word.slice(1);
+  return { row: word, bar, menu: menu ?? bar };
+}
+
+/** Wording for facts the Work read names. Optional actors are supplied by the owning read. */
+export function workWords({
+  state,
+  ask,
+  actor,
+  at,
+  tag,
+  queuePosition,
+}: {
+  readonly state: string | undefined;
+  readonly ask?: string | undefined;
+  readonly actor?: string | undefined;
+  readonly at?: string | undefined;
+  readonly tag?: string | null | undefined;
+  readonly queuePosition?: number | undefined;
+}): WorkWords {
+  switch (ask) {
+    case "accept":
+    case "accept-merge":
+      return sentence("ready");
+    case "answer":
+      return sentence("asks you");
+    case "asks-other":
+      if (actor !== undefined) return sentence(`asks ${actor}`);
+      break;
+    case "asked-to-merge":
+      if (actor !== undefined) return sentence(`asked ${actor} to merge`, PHASE_WORDS.preview);
+      break;
+    case "merge-main":
+      return sentence("conflicts with main");
+    case "merge-after-check":
+      return {
+        row: "then it merges",
+        bar: `${CHECKING_WORD} · then it merges`,
+        menu: CHECKING_WORD,
+      };
+  }
+  switch (knownWorkState(state)) {
+    case "notStarted":
+      return {
+        ...(actor === undefined ? {} : { row: `put by ${actor}` }),
+        bar:
+          queuePosition === undefined
+            ? WORK_STATE_WORDS.notStarted
+            : `Not started · ${queuePosition} in line`,
+        menu: "",
+      };
+    case "making":
+      return { bar: WORK_GROUP_WORDS.making, menu: WORK_GROUP_WORDS.making };
+    case "checked":
+      return actor === undefined
+        ? sentence("checked")
+        : {
+            row: `accepted by ${actor}`,
+            bar: `Accepted by ${actor}${at ? ` ${at}` : ""}`,
+            menu: PHASE_WORDS.preview,
+          };
+    case "merged":
+      return {
+        bar:
+          actor === undefined
+            ? PHASE_WORDS.stage
+            : `Merged by ${actor}${at ? ` ${at}` : ""} · on Stage`,
+        menu: PHASE_WORDS.stage,
+      };
+    case "live":
+      return {
+        bar: tag == null ? PHASE_WORDS.production : `Live in ${tag}`,
+        menu: tag == null ? PHASE_WORDS.production : `Live · ${tag}`,
+      };
+    default:
+      return sentence(workStateWords(state));
+  }
+}
+
 export function knownWorkState(state: string | undefined): WorkState {
   return state !== undefined && Object.hasOwn(WORK_STATE_WORDS, state)
     ? (state as WorkState)
@@ -33,15 +173,37 @@ export function workStateWords(
   return WORK_STATE_WORDS[knownWorkState(state)];
 }
 
-export function workActivityWords(code: string | undefined, failed = false): string {
-  switch (code) {
-    case "preview":
-      return failed ? "Check failed" : CHECKING_WORD;
-    case "stage":
-      return failed ? "Stage deploy failed" : "Putting on Stage";
-    case "release":
-      return failed ? "Release failed" : "Releasing";
-    default:
-      return "Work status unavailable";
+export function workActivityWords(code: string | undefined, failed = false, tag?: string): string {
+  if (failed) {
+    switch (code) {
+      case "preview":
+      case "check":
+        return "Check did not pass";
+      case "draft":
+        return "Draft could not be prepared";
+      case "merge":
+        return "Merge was refused";
+      case "stage":
+        return "Stage build did not pass";
+      case "release":
+        return tag === undefined ? "Release did not go live" : `${tag} didn’t go live`;
+    }
+  } else {
+    switch (code) {
+      case "making":
+        return "Making";
+      case "preview":
+      case "checking":
+        return CHECKING_WORD;
+      case "merging":
+        return WORK_GROUP_WORDS.merging;
+      case "stage":
+      case "staging":
+        return "Building Stage";
+      case "release":
+      case "releasing":
+        return tag === undefined ? "Putting work live" : `Putting ${tag} live`;
+    }
   }
+  return WORK_STATE_WORDS.unknown;
 }

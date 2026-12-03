@@ -25,7 +25,7 @@ const emptyInput: AppAddressesInput = {
   places: [],
   mates: [],
   services: {},
-  addressTime: () => undefined,
+  formatMoment: () => undefined,
 };
 const preview = {
   place: "preview",
@@ -343,7 +343,7 @@ function firstPreview(
       },
     ],
     services: runtime === undefined ? {} : { [preview.projectId]: [runtime] },
-    addressTime: (at) => at?.slice(11, 16),
+    formatMoment: (at) => at?.slice(11, 16),
   });
 }
 

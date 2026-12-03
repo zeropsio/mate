@@ -36,7 +36,7 @@ import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { AppMateAddressRead } from "~/zerops/useAppAddresses";
 
-import { addressTime } from "./browserSites.logic";
+import { workMoment as formatMoment } from "./work/workTime";
 import {
   chipFace,
   placeTitle,
@@ -412,7 +412,7 @@ function previewProgress(
   const status = changeStatus(change, {
     mateName: mate,
     person: () => undefined,
-    clock: (at) => addressTime(at) ?? at,
+    clock: (at) => formatMoment(at) ?? at,
   });
   return status.build === undefined ? undefined : { title: previewBuildTitle(change), status };
 }

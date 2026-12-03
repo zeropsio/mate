@@ -2,13 +2,13 @@ import type { AppPlaceAddressRead } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
 import { useAppPlaceAddresses } from "~/zerops/useAppAddresses";
-import { addressTime } from "../browserSites.logic";
+import { workMoment as formatMoment } from "../work/workTime";
 import { environmentTitle } from "../place/place.logic";
 import { placeLines } from "../projects/projectCard.logic";
 
 const readers = {
   stageTitle: (name: string) => environmentTitle("stage", name),
-  addressTime,
+  formatMoment,
 };
 
 export function usePlaceLines(

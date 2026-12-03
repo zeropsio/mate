@@ -28,7 +28,7 @@ const mate = { ...identity, sites: [], deployments: new Map() };
 const app = {
   places: [],
   services: {},
-  addressTime: () => undefined,
+  formatMoment: () => undefined,
 } satisfies Omit<AppAddressesInput, "mates">;
 const worktree = {
   repo: "web",

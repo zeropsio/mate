@@ -64,3 +64,6 @@ next: WK69
 - WK64 — Working on counts waiting and in-progress work separately and leaves a single Draft to its own Accept
 - WK65 — Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin
 - WK66 — A refused Accept keeps HQ's reason, leads the remaining works and lets the next Draft be accepted
+- WK+1 — The Work row uses an age until day eight, then shows the date
+- WK+2 — The Work moment identifies the day for an older event
+- WK+3 — Activity elapsed keeps the seconds from the activity's own start

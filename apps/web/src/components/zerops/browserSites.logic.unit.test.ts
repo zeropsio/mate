@@ -2,7 +2,7 @@ import { knownCopies } from "@t3tools/client-runtime/zerops/__fixtures__/address
 import { expect, it } from "vite-plus/test";
 import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
 import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { addressTime } from "./browserSites.logic";
+import { workMoment as formatMoment } from "./work/workTime";
 
 const address = { url: "https://web.example.com", service: "web" };
 
@@ -52,11 +52,11 @@ function addressVersionLine(version: AddressVersion) {
       },
     ],
     services: {},
-    addressTime: (at, prefix) => addressTime(at, prefix, new Date(2026, 10, 28, 12).getTime()),
+    formatMoment: (at, prefix) => formatMoment(at, prefix, new Date(2026, 10, 28, 12).getTime()),
   })[0]?.line.join(" · ");
 }
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | answerLine(version, answers, versionLine(version, input.addressTime)) → [address.tab]
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | answerLine(version, answers, versionLine(version, input.formatMoment)) → [address.tab]
 it("MN304: Each ladder address names its place and the version that runs there", () => {
   const at = new Date(2026, 10, 28, 8, 15).toISOString();
   const cases: ReadonlyArray<readonly [AddressVersion, string]> = [

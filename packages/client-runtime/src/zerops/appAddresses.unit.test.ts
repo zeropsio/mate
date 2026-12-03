@@ -24,9 +24,9 @@ import { deployedVersion } from "./groupRows.ts";
 import { runVersionLiterals as L } from "./standingLiterals.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
-const addressTime: AppAddressesInput["addressTime"] = (at, prefix = "") =>
+const formatMoment: AppAddressesInput["formatMoment"] = (at, prefix = "") =>
   at === undefined ? undefined : prefix + at.slice(11, 16);
-const unreadServices = { services: {}, addressTime };
+const unreadServices = { services: {}, formatMoment };
 const { stage: stageRead, production: productionRead } = runtimeRead;
 const stageRoute = stageRead.routes[0]!;
 const productionRoute = productionRead.routes[0]!;
@@ -103,7 +103,7 @@ it("ZV446: A Stage building a new merge names the version its address still serv
     () => "Stage",
   );
   const services = { [stageRead.project.id]: [stageRead.runtime] };
-  expect(appAddresses({ places, mates: [], services, addressTime })).toMatchObject([
+  expect(appAddresses({ places, mates: [], services, formatMoment })).toMatchObject([
     {
       environmentId: "env-sprig-stage",
       projectId: stageRead.project.id,
@@ -114,7 +114,7 @@ it("ZV446: A Stage building a new merge names the version its address still serv
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | return [version.title?.trim() || "main", addressTime(version.at, "merged ")]; → return [version.title?.trim(), addressTime(version.at, "merged ")];
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | return [version.title?.trim() || "main", formatMoment(version.at, "merged ")]; → return [version.title?.trim(), formatMoment(version.at, "merged ")];
 it("ZV447: A Stage with an active commit and no matching merge says main even without a public address", () => {
   const places = appPlaceStops(
     {
@@ -136,7 +136,7 @@ it("ZV447: A Stage with an active commit and no matching merge says main even wi
     },
     () => "Stage",
   );
-  expect(appPlaceVersions({ places, addressTime })).toMatchObject([{ line: ["Merged", "main"] }]);
+  expect(appPlaceVersions({ places, formatMoment })).toMatchObject([{ line: ["Merged", "main"] }]);
   expect(appAddresses({ places, mates: [], ...unreadServices })).toEqual([]);
 });
 
@@ -153,7 +153,7 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
       () => "Stage",
     );
     const line = ["Live", "outside Mate"];
-    expect(appPlaceVersions({ places, addressTime })).toMatchObject([{ line }]);
+    expect(appPlaceVersions({ places, formatMoment })).toMatchObject([{ line }]);
     expect(appAddresses({ places, mates: [], ...unreadServices })).toMatchObject(
       address === null ? [] : [{ url: address, line }],
     );
@@ -370,7 +370,7 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
       [stageRead.project.id]: [stageRead.runtime],
       [productionRead.project.id]: [productionRead.runtime],
     },
-    addressTime,
+    formatMoment,
   });
   expect(addresses.map(({ place, tab, host }) => [place, tab, host])).toEqual([
     ["draft", "Working on #8", draftHost],
@@ -419,7 +419,7 @@ it("ZV488: A Preview, Stage or Production address carries the type of the servic
       ],
       [productionRead.project.id]: [{ ...productionRead.runtime, base: "ubuntu/nginx@latest" }],
     },
-    addressTime,
+    formatMoment,
   });
   expect(
     [previewRoute, stageRoute, productionRoute].map(

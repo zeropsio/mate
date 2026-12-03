@@ -380,3 +380,10 @@ next: ZV505
 - ZV499 — A Mate below this app's floor offers Restart unless its tooling answered that it installs nothing newer; breaks: a page with nothing to press for a Mate a restart would repair
 - ZV502 — A change keeps the tag of its landed release after a newer one while HQ places the change live
 - ZV504 — A Mate keeps its own name while HQ and Zerops show different application names
+- ZV+1 — A row can leave out the phase already named by its head
+- ZV+2 — A Work bar names the accepted actor or live version when it is known
+- ZV+3 — The menu's Work wording can fit both an ask and a version
+- ZV+4 — The Work activity words name the action and the target release
+- ZV+5 — A Work failure names what failed, including the target release
+- ZV+6 — The place words distinguish Stage at the live version from first production
+- ZV+7 — Work headings and counts name the reader's asks and the release boundary
