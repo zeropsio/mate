@@ -16,7 +16,7 @@ export function PreviewAddressTools({
   fullPage,
 }: {
   readonly address: AppAddress | undefined;
-  readonly fullPage: PreviewLocation;
+  readonly fullPage?: PreviewLocation | undefined;
 }) {
   return (
     <>
@@ -31,15 +31,17 @@ export function PreviewAddressTools({
       >
         <ArrowUpRightIcon aria-hidden="true" />
       </Button>
-      <Button
-        aria-label="Full page"
-        render={<Link {...fullPage} />}
-        size="icon-sm"
-        title="Full page"
-        variant="ghost-muted"
-      >
-        <Maximize2Icon aria-hidden="true" />
-      </Button>
+      {fullPage === undefined ? null : (
+        <Button
+          aria-label="Full page"
+          render={<Link {...fullPage} />}
+          size="icon-sm"
+          title="Full page"
+          variant="ghost-muted"
+        >
+          <Maximize2Icon aria-hidden="true" />
+        </Button>
+      )}
     </>
   );
 }

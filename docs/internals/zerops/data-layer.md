@@ -114,8 +114,8 @@ paints at HQ's first answer, never waiting on the roster or a timer; with HQ unr
 load it shows no project rows and says so.
 
 - The application address projection (`packages/client-runtime/src/zerops/appAddresses.ts`) owns
-  matching Mates' routes to open HQ Drafts and to Preview placements. Sites and the Versions
-  window read that list through `useApplicationAddresses`, which also supplies the conversation's
+  matching Mates' routes to open HQ Drafts and to Preview placements. Sites and the full-page
+  preview read that list through `useApplicationAddresses`, which also supplies the conversation's
   browser panel. Drafts and crew copies enter the list only when they serve an open HQ Draft.
   A run of an accepted version stays in the list while it serves. Groups follow ladder order,
   with the reader's Mates first in each place. The pill

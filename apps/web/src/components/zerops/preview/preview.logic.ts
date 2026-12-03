@@ -1,6 +1,7 @@
-import { offered, type AppAddress } from "@t3tools/client-runtime/zerops";
+import { addressGroups, offered, type AppAddress } from "@t3tools/client-runtime/zerops";
 
 import type { WorkLook, WorkReference } from "~/rightPanelStore";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 
 import type { WorkPreviewWindow } from "../previewWindow/previewWindow.logic";
 
@@ -11,6 +12,38 @@ export function lookTarget(target: Pick<AppAddress, "host" | "change"> | WorkRef
   return change === undefined
     ? { host }
     : { host, work: { repository: change.repo, number: change.number } };
+}
+
+export function previewPlaceLocation(
+  groupId: string,
+  address: AppAddress,
+  source: Parameters<typeof previewWindowLocation>[2],
+) {
+  const { host, work } = lookTarget(address);
+  return { ...previewWindowLocation(groupId, host, source, work), replace: true } as const;
+}
+
+/** Keep the projection's ladder order and its order of copies within a place. */
+export function placeSwitcherView(addresses: ReadonlyArray<AppAddress>, currentHost?: string) {
+  const groups = addressGroups(addresses);
+  return groups.map(({ place, title, rows }) => {
+    const selected = rows.find(({ host }) => host === currentHost);
+    const group = { place, title, current: selected !== undefined };
+    if (rows.length > 1) return { ...group, kind: "menu" as const, rows, selected };
+    if (groups.length === 1 && selected !== undefined) return { ...group, kind: "label" as const };
+    return { ...group, kind: "choice" as const, address: rows[0]! };
+  });
+}
+
+export function previewAddressDetails(address: AppAddress) {
+  const [, title, ...rest] = address.line;
+  return {
+    title,
+    detail:
+      address.place === "production" && rest.length > 0
+        ? `since ${rest.join(" · ")}`
+        : rest.join(" · "),
+  };
 }
 
 export const PREVIEW_WIDTHS = {

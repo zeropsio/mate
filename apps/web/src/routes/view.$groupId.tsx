@@ -6,10 +6,8 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 
-import {
-  PreviewWindowPage,
-  WorkPreviewWindowPage,
-} from "../components/zerops/previewWindow/PreviewWindowPage";
+import { previewPlaceLocation } from "../components/zerops/preview/preview.logic";
+import { PreviewWindowPage } from "../components/zerops/previewWindow/PreviewWindowPage";
 import { useApplicationAddresses } from "../components/zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "../components/zerops/system/useApplicationPlaces";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
@@ -41,7 +39,6 @@ function PreviewRoute() {
   const addresses = useApplicationAddresses(groupId, application, {
     from: source,
   });
-  const liveVersion = addresses.placeVersions.find(({ kind }) => kind === "production")?.release;
   const mates = useZeropsMateDirectory();
   const sourceMate =
     source === undefined
@@ -53,48 +50,41 @@ function PreviewRoute() {
   });
   const mateName = (projectId: string) =>
     application.groupFlow?.mates.find((mate) => mate.projectId === projectId)?.name;
-  const back =
-    source !== undefined && !canGoBack && conversation === null
-      ? undefined
-      : {
-          sourceMateName: sourceMate?.[1]?.name,
-          go: () => {
-            if (canGoBack) router.history.back();
-            else if (conversation !== null)
-              void router.navigate({
-                to: "/$environmentId/$threadId",
-                params: buildThreadRouteParams(conversation),
-                replace: true,
-              });
-            else
-              void router.navigate({
-                to: "/group/$groupId/flow",
-                params: { groupId },
-                replace: true,
-              });
-          },
-        };
+  const back = {
+    sourceMateName:
+      source !== undefined && !canGoBack && conversation === null
+        ? application.groupName
+        : sourceMate?.[1]?.name,
+    go: () => {
+      if (canGoBack) router.history.back();
+      else if (conversation !== null)
+        void router.navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(conversation),
+          replace: true,
+        });
+      else
+        void router.navigate({
+          to: "/group/$groupId/flow",
+          params: { groupId },
+          replace: true,
+        });
+    },
+  };
 
   const { repository, number } = search;
-  return repository === undefined || number === undefined ? (
+  return (
     <PreviewWindowPage
-      {...addresses}
-      application={application}
-      at={search.at}
-      back={back}
-      groupId={groupId}
-      liveVersion={liveVersion}
-    />
-  ) : (
-    <WorkPreviewWindowPage
       {...addresses}
       at={search.at}
       back={back}
       groupId={groupId}
       initialRequest={initialRequest}
-      key={JSON.stringify([groupId, repository, number])}
-      liveVersion={liveVersion}
-      work={{ repository, number }}
+      mateOf={(projectId) =>
+        [...mates.values()].find((mate) => mate?.projectId === projectId) ?? undefined
+      }
+      onPlace={(address) => void router.navigate(previewPlaceLocation(groupId, address, source))}
+      work={repository === undefined || number === undefined ? undefined : { repository, number }}
       workMateName={mateName}
     />
   );

@@ -12,6 +12,7 @@ import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWin
 import {
   previewWindowBackLabel,
   previewWindowView,
+  previewWindowWork,
   workPreviewWindow,
   workVersionRun,
 } from "./previewWindow.logic";
@@ -84,7 +85,7 @@ it("PW7: An explicit link to a known empty Preview does not open a frame or fall
   }
 });
 
-// witness: apps/web/src/zerops/previewWindowLocation.ts | search: { ...source, ...work, ...(host === undefined ? {} : { at: host }) }, → search: { from: "application", ...work, ...(host === undefined ? {} : { at: host }) },
+// witness: apps/web/src/zerops/previewWindowLocation.ts | search: { ...origin, ...work, ...(host === undefined ? {} : { at: host }) }, → search: { ...origin, from: "application", ...work, ...(host === undefined ? {} : { at: host }) },
 it("PW8: The Versions link carries the conversation it was opened from to the preview window.", () => {
   const selection = previewWindowLocation("sprig", undefined, {
     from: "conversation",
@@ -164,9 +165,18 @@ it("PW12: The full page opens the named work's serving draft even when another w
   };
   const view = workPreviewWindow([unrelated, draftAddress], "ready", draft, undefined, {});
   expect(view).toMatchObject({
-    number: draft.number,
-    phase: "draft",
+    work: { number: draft.number },
     view: { kind: "running", target: { url: draftAddress.url } },
+  });
+  const work = { repository: draft.repo, number: draft.number };
+  expect(previewWindowWork({ kind: "target", target: unrelated }, unrelated.host, work)).toEqual({
+    work,
+  });
+  expect(
+    previewWindowWork({ kind: "target", target: draftAddress }, draftAddress.host, work),
+  ).toEqual({
+    work,
+    address: draftAddress,
   });
 });
 
@@ -220,16 +230,18 @@ it("PW16: The full page keeps the Mate's reason when the accepted version fails 
   });
 });
 
-// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | address.place === phase && → address.place === "stage" &&
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | address.place === phase && offered(address) → address.place === "stage" && offered(address)
 it("PW17: When its work reaches Merged and then Live, the full page follows it from Stage to production.", () => {
   const change = { ...draft, state: "merged", mergedAt: draft.updatedAt } as const;
+  const work = { repository: draft.repo, number: draft.number };
+  const oldCopy = previewWindowView(addresses, draftAddress.host, "ready", application);
+  expect(previewWindowWork(oldCopy, draftAddress.host, work)).toEqual({ work });
   expect(workPreviewWindow(addresses, "ready", change, "merged", {})).toMatchObject({
-    phase: "stage",
+    work: undefined,
     view: { kind: "running", target: { place: "stage" } },
   });
-  expect(workPreviewWindow(addresses, "ready", change, "live", {}, "v1.8.0")).toMatchObject({
-    phase: "production",
-    title: "v1.8.0",
+  expect(workPreviewWindow(addresses, "ready", change, "live", {})).toMatchObject({
+    work: undefined,
     view: { kind: "running", target: { place: "production" } },
   });
   const secondHost = "www.sprig.example";
@@ -240,19 +252,20 @@ it("PW17: When its work reaches Merged and then Live, the full page follows it f
     url: `https://${secondHost}`,
   };
   expect(
-    workPreviewWindow([...addresses, alternate], "ready", change, "live", {}, "v1.8.0", secondHost)
-      .view,
-  ).toMatchObject({ kind: "running", target: { host: secondHost } });
-  expect(workPreviewWindow([], "ready", change, "live", {}, "v1.8.0")).toMatchObject({
-    phase: "production",
-    title: "v1.8.0",
+    previewWindowView([...addresses, alternate], secondHost, "ready", application),
+  ).toMatchObject({ kind: "target", target: { host: secondHost } });
+  expect(workPreviewWindow([], "ready", change, "live", {})).toMatchObject({
+    work: undefined,
     view: { kind: "empty" },
   });
 });
 
 // witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | return sourceMateName ?? (addressFrom === undefined ? workMateName : addressLabel) ?? "Back"; → return sourceMateName ?? addressLabel ?? "Back";
 it("PW18: Work opened from the application board names its Mate in the full-page back button.", () => {
-  const { groupName, bar } = fullpageRunning;
+  const {
+    groupName,
+    work: { bar },
+  } = fullpageRunning;
   expect(previewWindowBackLabel(undefined, bar.reader.mateName, groupName, undefined)).toBe(
     bar.reader.mateName,
   );

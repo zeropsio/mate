@@ -41,10 +41,18 @@ export function previewWindowLocation(
   source: PreviewWindowSource = { from: "application" },
   work?: PreviewWorkReference,
 ) {
+  const origin =
+    source.from === "conversation"
+      ? {
+          from: source.from,
+          mateProjectId: source.mateProjectId,
+          conversationId: source.conversationId,
+        }
+      : { from: source.from };
   return {
     to: "/view/$groupId",
     params: { groupId },
-    search: { ...source, ...work, ...(host === undefined ? {} : { at: host }) },
+    search: { ...origin, ...work, ...(host === undefined ? {} : { at: host }) },
   } as const;
 }
 

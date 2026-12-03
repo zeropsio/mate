@@ -73,15 +73,6 @@ const emptyPreview: AppAddress = {
 };
 
 const three = [preview, stage, production];
-const application: PreviewWindowProps["application"] = {
-  groupName: "Nextstore",
-  groupRead: "known",
-  places: [],
-  productionSince: undefined,
-  next: null,
-  flow: undefined,
-  groupFlow: undefined,
-};
 const standing = [
   address({
     ...preview,
@@ -115,10 +106,11 @@ export function previewWindowFixtures(Page: typeof PreviewWindowPage) {
     const entry: `/${string}` =
       host === undefined ? "/view/nextstore" : `/view/nextstore?at=${host}`;
     const props = {
-      application,
       at: host,
       groupId: "nextstore",
+      groupName: "Nextstore",
       addresses,
+      onPlace: () => {},
       read,
       from: { kind: "application" as const },
     };

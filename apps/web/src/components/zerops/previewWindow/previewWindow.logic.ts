@@ -5,7 +5,6 @@ import {
   homeOf,
   isVersionRun,
   offered,
-  PHASE_WORDS,
   runVersionOffer,
   workState,
   type AppAddress,
@@ -17,11 +16,11 @@ import {
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import type { WorkTab } from "~/rightPanelStore";
-import type { PreviewRunRequest } from "~/zerops/previewWindowLocation";
+import type { PreviewRunRequest, PreviewWorkReference } from "~/zerops/previewWindowLocation";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
-import { reviewRunTarget } from "../review/ZeropsChangeReview.logic";
 import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
+import { lookTarget } from "../preview/preview.logic";
+import { reviewRunTarget } from "../review/ZeropsChangeReview.logic";
 import { workOpenOffer } from "../work/work.logic";
 
 export type PreviewWindowView =
@@ -65,6 +64,27 @@ export function previewWindowView(
   if (target !== undefined) return { kind: "target", target };
   if (read === "reading") return { kind: "reading" };
   return { kind: at === undefined ? "empty" : "unknown-host" };
+}
+
+/** An explicit copy owns its contents while it serves. If it leaves the ladder,
+ * a link naming its work can still follow that work to its next place. */
+export function previewWindowWork(
+  view: PreviewWindowView,
+  at: string | undefined,
+  work: PreviewWorkReference | undefined,
+): { readonly work: PreviewWorkReference; readonly address?: AppAddress } | undefined {
+  const address = view.kind === "target" ? view.target : undefined;
+  const atWork = address === undefined ? undefined : lookTarget(address).work;
+  if (
+    work !== undefined &&
+    (at === undefined ||
+      view.kind === "reading" ||
+      view.kind === "unknown-host" ||
+      (atWork !== undefined &&
+        (atWork.repository !== work.repository || atWork.number !== work.number)))
+  )
+    return { work };
+  return address !== undefined && atWork !== undefined ? { work: atWork, address } : undefined;
 }
 
 type VersionLaunch =
@@ -148,9 +168,7 @@ export type WorkPreviewWindowView =
   | { readonly kind: "did-not-start"; readonly reason: string; readonly start: boolean };
 
 export interface WorkPreviewWindow {
-  readonly title: string;
-  readonly phase: WorkTab | undefined;
-  readonly number?: number | undefined;
+  readonly work: { readonly title: string; readonly number: number } | undefined;
   readonly view: WorkPreviewWindowView | PreviewWindowView;
 }
 
@@ -160,8 +178,6 @@ export function workPreviewWindow(
   change: HqChange,
   release: ReleaseStanding | undefined,
   versionRun: WorkVersionRun,
-  liveVersion?: string,
-  at?: string,
 ): WorkPreviewWindow {
   const phase =
     WORK_TAB_OF_HOME[homeOf(workState({ kind: "change", change, task: null }, release))];
@@ -169,15 +185,9 @@ export function workPreviewWindow(
     const target =
       read === "unavailable"
         ? undefined
-        : addresses.find(
-            (address) =>
-              address.place === phase &&
-              (at === undefined || address.host === at) &&
-              offered(address),
-          );
+        : addresses.find((address) => address.place === phase && offered(address));
     return {
-      phase,
-      title: phase === "stage" ? "Stage" : (liveVersion ?? PHASE_WORDS.production),
+      work: undefined,
       view:
         target === undefined
           ? { kind: read === "ready" ? "empty" : read }
@@ -186,7 +196,7 @@ export function workPreviewWindow(
   }
   const look = changeReviewLook(change, undefined);
   const view = workPreviewCopy(addresses, read, change, look, versionRun);
-  return { phase, title: look.title, number: change.number, view };
+  return { work: { title: look.title, number: change.number }, view };
 }
 
 /** The copy of the displayed Draft or accepted version, with the run's current state. */

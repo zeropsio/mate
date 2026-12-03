@@ -1,7 +1,7 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
@@ -134,20 +134,29 @@ function PicturePage({
   );
 }
 
+type PreviewBarProps = ComponentProps<typeof PreviewBar>;
+type BarMode<Size extends "panel" | "full"> = Omit<
+  Extract<PreviewBarProps, { size: Size }>,
+  "address" | "onReload" | "onStopRunning" | "stopping"
+>;
+type InteractiveProps = (
+  | BarMode<"panel">
+  | (BarMode<"full"> & {
+      readonly issue?: string | undefined;
+      readonly onReadAgain?: (() => void) | undefined;
+    })
+) &
+  ComponentProps<typeof PreviewStatus>;
 type FrameProps =
+  | InteractiveProps
   | (PictureProps & {
       readonly size: "picture";
       readonly address?: AppAddress | undefined;
       readonly work?: WorkPreviewWindow["view"] | undefined;
-    })
-  | ({
-      readonly size: "panel";
-      readonly view: WorkPreviewWindow["view"];
-    } & Omit<ComponentProps<typeof PreviewBar>, "address" | "onReload"> &
-      Omit<ComponentProps<typeof PreviewStatus>, "view">);
+    });
 
 export function PreviewFrame(props: FrameProps) {
-  if (props.size === "panel") return <PanelFrame {...props} />;
+  if (props.size !== "picture") return <InteractiveFrame {...props} />;
 
   const { address, work, ...picture } = props;
   const state = pictureState(address, false, work);
@@ -166,27 +175,51 @@ export function PreviewFrame(props: FrameProps) {
   );
 }
 
-function PanelFrame({
-  view,
-  back,
-  fullPage,
-  version,
-  ...status
-}: Extract<FrameProps, { size: "panel" }>) {
+function InteractiveFrame(props: InteractiveProps) {
+  const { view, groupName, onStart, onStop, stopping } = props;
   const [revision, setRevision] = useState(0);
   const address = view.kind === "target" || view.kind === "running" ? view.target : undefined;
   const frame = address === undefined ? undefined : previewFrameNavigation(address, revision);
+  const full = props.size === "full";
+  const Surface = full ? "main" : "div";
+  const title = full ? props.work?.title : props.title;
+  const stop = view.kind === "running" ? view.stop : undefined;
   return (
-    <div aria-label="Preview in Work" className="flex min-h-0 flex-1 flex-col" role="region">
+    <Surface
+      aria-label={full ? "Preview window" : "Preview in Work"}
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col",
+        full && "@container/preview bg-background",
+      )}
+      role={full ? undefined : "region"}
+    >
       <PreviewBar
+        {...props}
         address={address}
-        back={back}
-        fullPage={fullPage}
         onReload={() => setRevision((value) => value + 1)}
-        version={version}
+        onStopRunning={stop === undefined || onStop === undefined ? undefined : () => onStop(stop)}
       />
+      {full && (props.issue !== undefined || props.onReadAgain !== undefined) ? (
+        <div className="flex items-center gap-2 px-3 py-1">
+          {props.issue === undefined ? null : (
+            <Text role="status" variant="error">
+              {props.issue}
+            </Text>
+          )}
+          {props.onReadAgain === undefined ? null : (
+            <InlineButton onClick={props.onReadAgain}>Read again</InlineButton>
+          )}
+        </div>
+      ) : null}
       {frame === undefined ? (
-        <PreviewStatus {...status} view={view} />
+        <PreviewStatus
+          groupName={groupName}
+          onStart={onStart}
+          onStop={onStop}
+          stopping={stopping}
+          title={title}
+          view={view}
+        />
       ) : (
         <iframe
           className="min-h-0 w-full flex-1 border-0"
@@ -194,9 +227,9 @@ function PanelFrame({
           referrerPolicy="no-referrer"
           sandbox={previewFrameSandbox(frame.src, "interactive")}
           src={frame.src}
-          title={`Preview of ${address?.host ?? back.label}`}
+          title={title ?? `Preview of ${address?.host ?? groupName ?? "the application"}`}
         />
       )}
-    </div>
+    </Surface>
   );
 }

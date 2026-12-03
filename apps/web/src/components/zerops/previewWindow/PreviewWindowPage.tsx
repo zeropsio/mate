@@ -1,145 +1,107 @@
 import {
   changeLiveRelease,
-  PHASE_WORDS,
   type AppAddress,
   type VersionsFrom,
 } from "@t3tools/client-runtime/zerops";
-import { ArrowUpRight, CheckIcon, ChevronLeft, CopyIcon, RotateCwIcon } from "lucide-react";
-import { useState, type ComponentProps } from "react";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import type { ComponentProps } from "react";
 
-import { MateMark } from "~/components/MateMark";
-import { Button, InlineButton } from "~/components/ui/button";
-import { Dot } from "~/components/ui/dot";
-import { Text } from "~/components/ui/text";
 import { useClaimWholeWindow } from "~/components/wholeWindow";
-import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import type { WorkTab } from "~/rightPanelStore";
 import { useChangeReviewPress } from "~/zerops/changeActs";
-import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
 import type { PreviewRunRequest, PreviewWorkReference } from "~/zerops/previewWindowLocation";
 import { useChangePlacement } from "~/zerops/projectFlows";
-import { useOpenPutLive } from "~/zerops/putLive";
-import { useAddEnvironment } from "~/zerops/useAddEnvironment";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { PreviewStatus } from "../preview/PreviewStatus";
+
+import type { PreviewWorkBar } from "../preview/PreviewBar";
+import { PreviewFrame } from "../preview/PreviewFrame";
+import { previewAddressDetails } from "../preview/preview.logic";
 import { useChangeReviewRead } from "../review/reviewReads";
-import type { useApplicationPlaces } from "../system/useApplicationPlaces";
-import { ChangeWorkBar, OfferedWorkBar } from "../work/WorkBar";
-import { mergedBar, type MergedAction } from "../work/mergedTab.logic";
-import { PLACE_COLOR } from "../work/phaseLook";
-import { useMergedDelivery } from "../work/useMergedDelivery";
-import type { WorkBarIntent, WorkBarPress } from "../work/workBar.logic";
 import { formatWorkTime } from "../work/workTime";
 import {
   previewWindowBackLabel,
   previewWindowView,
+  previewWindowWork,
   workPreviewWindow,
-  type PreviewWindowView,
-  type WorkPreviewWindowView,
 } from "./previewWindow.logic";
 import { useWorkVersionRun } from "./useWorkVersionRun";
 
-interface PreviewAddresses {
-  readonly groupName: string | undefined;
-  readonly addresses: ReadonlyArray<AppAddress>;
-  readonly read: AppAddressesRead;
-  readonly liveVersion?: string | undefined;
-  readonly back?: PreviewBack | undefined;
-}
+type FullFrame = Extract<ComponentProps<typeof PreviewFrame>, { size: "full" }>;
+type PreviewPlaces = Pick<FullFrame, "addresses" | "groupName" | "mateOf" | "onPlace">;
 
 interface PreviewBack {
   readonly sourceMateName?: string | undefined;
   readonly go: () => void;
 }
 
-type PreviewBar = Omit<ComponentProps<typeof ChangeWorkBar>, "edge" | "leading" | "tools">;
-
-interface StageDelivery {
-  readonly presses: ReadonlyArray<WorkBarPress<MergedAction>>;
-  readonly onPress: (intent: WorkBarIntent<MergedAction>, from: HTMLElement) => void;
-}
-
-/** An address-only Stage link still offers the Merged tab's application actions. */
-export function PreviewWindowPage({
-  application,
-  groupId,
-  addresses,
-  read,
-  from,
-  at,
-  liveVersion,
-  back,
-}: Omit<PreviewAddresses, "groupName"> & {
-  readonly application: ReturnType<typeof useApplicationPlaces>;
+interface PreviewProps extends PreviewPlaces {
   readonly groupId: string;
+  readonly read: AppAddressesRead;
   readonly from: VersionsFrom;
   readonly at?: string | undefined;
-}) {
-  const { groupName } = application;
+  readonly work?: PreviewWorkReference | undefined;
+  readonly initialRequest?: PreviewRunRequest | undefined;
+  readonly back?: PreviewBack | undefined;
+  readonly workMateName?: ((projectId: string) => string | undefined) | undefined;
+}
+
+function frameBack({ back, from, groupName }: PreviewProps, mateName?: string): FullFrame["back"] {
+  if (back === undefined) return undefined;
+  return {
+    go: back.go,
+    label: previewWindowBackLabel(
+      back.sourceMateName,
+      mateName,
+      groupName,
+      mateName === undefined ? from : undefined,
+    ),
+  };
+}
+
+export function PreviewWindowPage(props: PreviewProps) {
+  useClaimWholeWindow();
+  const { addresses, at, read, from, work, groupId, groupName, mateOf, onPlace } = props;
   const view = previewWindowView(addresses, at, read, from);
-  const address = view.kind === "target" ? view.target : undefined;
-  const phase = address?.kind === "running" ? "preview" : address?.place;
-  const delivery = useMergedDelivery(groupId, application);
-  const putLive = useOpenPutLive();
-  const addEnvironment = useAddEnvironment();
-  const stageDelivery: StageDelivery | undefined =
-    phase === "stage"
-      ? {
-          presses: mergedBar(delivery).presses,
-          onPress: (intent, from) => {
-            if (intent.kind !== "press") return;
-            switch (intent.action) {
-              case "release":
-                delivery.release?.onReview(from);
-                break;
-              case "put-live":
-                putLive(groupId);
-                break;
-              case "add-stage":
-                addEnvironment(groupId, "stage");
-                break;
-            }
-          },
-        }
-      : undefined;
-  const title =
-    address?.place === "stage"
-      ? "Stage"
-      : address?.place === "production"
-        ? (liveVersion ?? PHASE_WORDS.production)
-        : address?.tab;
+  const selection = previewWindowWork(view, at, work);
+  if (selection !== undefined) {
+    return (
+      <WorkPreview
+        {...props}
+        address={selection.address}
+        key={JSON.stringify([groupId, selection.work.repository, selection.work.number])}
+        work={selection.work}
+      />
+    );
+  }
   return (
-    <PreviewWindowFrame
-      addressFrom={from}
-      back={back}
+    <PreviewFrame
+      addresses={addresses}
+      back={frameBack(props)}
       groupName={groupName}
-      phase={phase}
-      stageDelivery={stageDelivery}
-      title={title}
+      mateOf={mateOf}
+      onPlace={onPlace}
+      size="full"
       view={view}
     />
   );
 }
 
-interface WorkPageProps extends PreviewAddresses {
-  readonly groupId: string;
-  readonly at?: string | undefined;
+interface WorkPageProps extends PreviewProps {
   readonly work: PreviewWorkReference;
-  readonly initialRequest?: PreviewRunRequest | undefined;
-  readonly workMateName: (projectId: string) => string | undefined;
+  readonly address: AppAddress | undefined;
 }
 
-export function WorkPreviewWindowPage(props: WorkPageProps) {
-  const { groupId, work, groupName, back } = props;
-  const { read, readAgain, releases } = useChangeReviewRead({
-    appId: groupId,
-    repo: work.repository,
-    number: work.number,
-  });
+function WorkPreview(props: WorkPageProps) {
+  const { address, addresses, groupId, groupName, mateOf, onPlace, work } = props;
+  const version = address?.change?.preview;
+  const selectedVersion = version?.kind === "version" ? version.number : undefined;
+  const { read, readAgain, releases } = useChangeReviewRead(
+    { appId: groupId, repo: work.repository, number: work.number },
+    selectedVersion,
+  );
   const operation = useChangeReviewPress(read, readAgain);
   if (read.kind === "read") {
     return (
@@ -148,16 +110,15 @@ export function WorkPreviewWindowPage(props: WorkPageProps) {
         change={read.detail.change}
         operation={operation}
         releases={releases}
+        selectedVersion={selectedVersion}
       />
     );
   }
   return (
-    <PreviewWindowFrame
-      back={back}
+    <PreviewFrame
+      addresses={addresses}
+      back={frameBack(props, address?.mate?.name)}
       groupName={groupName}
-      number={work.number}
-      title={work.repository}
-      view={read.kind === "reading" ? { kind: "opening" } : { kind: "unavailable" }}
       issue={
         read.kind === "reading"
           ? undefined
@@ -165,33 +126,52 @@ export function WorkPreviewWindowPage(props: WorkPageProps) {
             ? "This work is no longer available."
             : read.reason
       }
+      mateOf={mateOf}
+      onPlace={onPlace}
       onReadAgain={read.kind === "unavailable" ? readAgain : undefined}
+      size="full"
+      view={
+        address !== undefined
+          ? { kind: "target", target: address }
+          : { kind: read.kind === "reading" ? "opening" : "unavailable" }
+      }
+      work={{
+        title:
+          (address === undefined ? undefined : previewAddressDetails(address).title) ??
+          work.repository,
+        number: work.number,
+      }}
     />
   );
 }
 
-function AdmittedWorkPreview({
-  groupId,
-  groupName,
-  addresses,
-  at,
-  read,
-  liveVersion,
-  back,
-  work,
-  workMateName,
-  change,
-  operation,
-  releases,
-  initialRequest,
-}: WorkPageProps & {
-  readonly change: PreviewBar["change"];
-  readonly operation: ReturnType<typeof useChangeReviewPress>;
-  readonly releases: Parameters<typeof changeLiveRelease>[1];
-}) {
+function AdmittedWorkPreview(
+  props: WorkPageProps & {
+    readonly change: PreviewWorkBar["change"];
+    readonly operation: ReturnType<typeof useChangeReviewPress>;
+    readonly releases: Parameters<typeof changeLiveRelease>[1];
+    readonly selectedVersion: number | undefined;
+  },
+) {
+  const {
+    address,
+    addresses,
+    change,
+    groupId,
+    groupName,
+    initialRequest,
+    mateOf,
+    onPlace,
+    operation,
+    read,
+    releases,
+    selectedVersion,
+    work,
+    workMateName,
+  } = props;
   const session = useZeropsSessionOptional();
   const userId = session?.user?.id;
-  const mateName = workMateName(change.mateProjectId) ?? "Its Mate";
+  const mateName = workMateName?.(change.mateProjectId) ?? "Its Mate";
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const placement = useChangePlacement(groupId, change.mateProjectId);
   const releaseOf = useChangeReleaseStanding(groupId);
@@ -199,199 +179,50 @@ function AdmittedWorkPreview({
   const release = liveTag === undefined ? releaseOf(work) : "live";
   const source = useRunVersionSource(change.mateProjectId);
   const run = useWorkVersionRun(change, source, userId, initialRequest);
-  const preview = workPreviewWindow(addresses, read, change, release, run.version, liveVersion, at);
+  const preview =
+    address === undefined
+      ? workPreviewWindow(addresses, read, change, release, run.version)
+      : {
+          view: { kind: "target" as const, target: address },
+          work: { title: changeReviewLook(change, selectedVersion).title, number: change.number },
+        };
   return (
-    <PreviewWindowFrame
-      {...preview}
-      back={back}
+    <PreviewFrame
+      addresses={addresses}
+      back={frameBack(props, mateName)}
       groupName={groupName}
-      title={preview.phase === "production" ? groupName : preview.title}
-      bar={{
-        blocked: operation.blocked,
-        change,
-        liveTag,
-        placement,
-        reader: { mateName, userId, person, clock: formatWorkTime },
-        release,
-        request: operation.request,
-        onPress: (intent) => {
-          if (intent.kind === "retry") void operation.retry?.();
-          else void operation.press(intent.action);
-        },
-      }}
-      issue={operation.request === undefined ? operation.reason : undefined}
-      onReadAgain={operation.reread}
+      issue={
+        preview.work !== undefined && operation.request === undefined ? operation.reason : undefined
+      }
+      mateOf={mateOf}
+      onPlace={onPlace}
+      onReadAgain={preview.work === undefined ? undefined : operation.reread}
       onStart={run.start}
       onStop={run.stop}
+      size="full"
       stopping={run.stopping}
+      view={preview.view}
+      work={
+        preview.work === undefined
+          ? undefined
+          : {
+              ...preview.work,
+              bar: {
+                blocked: operation.blocked,
+                change,
+                liveTag,
+                placement,
+                reader: { mateName, userId, person, clock: formatWorkTime },
+                release,
+                request: operation.request,
+                selectedVersion,
+                onPress: (intent) => {
+                  if (intent.kind === "retry") void operation.retry?.();
+                  else void operation.press(intent.action);
+                },
+              },
+            }
+      }
     />
-  );
-}
-
-export function PreviewWindowFrame({
-  addressFrom,
-  groupName,
-  title,
-  number,
-  phase,
-  view,
-  back,
-  bar,
-  stageDelivery,
-  issue,
-  onReadAgain,
-  onStart,
-  onStop,
-  stopping = false,
-}: {
-  readonly addressFrom?: VersionsFrom | undefined;
-  readonly groupName?: string | undefined;
-  readonly title?: string | undefined;
-  readonly number?: number | undefined;
-  readonly phase?: WorkTab | undefined;
-  readonly view: PreviewWindowView | WorkPreviewWindowView;
-  readonly back?: PreviewBack | undefined;
-  readonly bar?: PreviewBar | undefined;
-  readonly stageDelivery?: StageDelivery | undefined;
-  readonly issue?: string | undefined;
-  readonly onReadAgain?: (() => void) | undefined;
-  readonly onStart?: (() => void) | undefined;
-  readonly onStop?: ((runId: string) => void) | undefined;
-  readonly stopping?: boolean | undefined;
-}) {
-  useClaimWholeWindow();
-  const address = view.kind === "target" || view.kind === "running" ? view.target : undefined;
-  const [revision, setRevision] = useState(0);
-  const frame = address === undefined ? undefined : previewFrameNavigation(address, revision);
-  const addressState =
-    address?.place === "stage"
-      ? [address.line[1], address.line[2]?.replace(/^merged /u, "")].filter(Boolean).join(" · ")
-      : (address?.line.join(" · ") ?? "");
-  const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "link" });
-  const leading = (
-    <div className="flex min-w-0 items-center gap-2">
-      {back === undefined ? (
-        <MateMark className="size-4 shrink-0" />
-      ) : (
-        <Button className="shrink-0" onClick={back.go} size="sm" variant="ghost-muted">
-          <ChevronLeft aria-hidden="true" />
-          {previewWindowBackLabel(
-            back.sourceMateName,
-            bar?.reader.mateName,
-            groupName,
-            addressFrom,
-          )}
-        </Button>
-      )}
-      {phase === undefined ? null : (
-        <Text className="inline-flex shrink-0 items-center gap-1.5" variant="meta">
-          <Dot size="sm" style={{ color: PLACE_COLOR[phase] }} tone="current" />
-          {bar !== undefined && (phase === "stage" || phase === "production")
-            ? undefined
-            : PHASE_WORDS[phase]}
-        </Text>
-      )}
-      <Text title={title ?? groupName} truncate variant="label">
-        {title ?? groupName}
-      </Text>
-      {number === undefined ? null : (
-        <Text className="shrink-0" variant="meta">
-          #{number}
-        </Text>
-      )}
-    </div>
-  );
-  const stop = view.kind === "running" ? view.stop : undefined;
-  const tools = (
-    <>
-      {stop === undefined ? null : (
-        <Button disabled={stopping} onClick={() => onStop?.(stop)} size="sm" variant="secondary">
-          Stop
-        </Button>
-      )}
-      <Button
-        aria-label="Reload"
-        disabled={address === undefined}
-        onClick={() => setRevision((value) => value + 1)}
-        size="icon-sm"
-        title="Reload"
-        variant="ghost"
-      >
-        <RotateCwIcon />
-      </Button>
-      <Button
-        aria-label={isCopied ? "Link copied" : "Copy link"}
-        disabled={address === undefined}
-        onClick={() => {
-          if (address !== undefined) copyToClipboard(address.url, undefined);
-        }}
-        size="icon-sm"
-        title="Copy link"
-        variant="ghost"
-      >
-        {isCopied ? <CheckIcon /> : <CopyIcon />}
-      </Button>
-      <Button
-        aria-disabled={address === undefined || undefined}
-        aria-label="Open without the bar"
-        render={<a href={address?.url} rel="noreferrer" target="_blank" />}
-        size="icon-sm"
-        title="Open without the bar"
-        variant="ghost"
-      >
-        <ArrowUpRight />
-      </Button>
-    </>
-  );
-  return (
-    <main
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
-      aria-label="Preview window"
-    >
-      {bar === undefined ? (
-        <OfferedWorkBar
-          edge="bottom"
-          leading={leading}
-          tools={tools}
-          onPress={stageDelivery?.onPress ?? (() => {})}
-          presses={stageDelivery?.presses ?? []}
-          state={addressState}
-          tone="quiet"
-        />
-      ) : (
-        <ChangeWorkBar {...bar} edge="bottom" leading={leading} tools={tools} />
-      )}
-      {issue === undefined && onReadAgain === undefined ? null : (
-        <div className="flex items-center gap-2 px-3 py-1">
-          {issue === undefined ? null : (
-            <Text role="status" variant="error">
-              {issue}
-            </Text>
-          )}
-          {onReadAgain === undefined ? null : (
-            <InlineButton onClick={onReadAgain}>Read again</InlineButton>
-          )}
-        </div>
-      )}
-      {frame !== undefined ? (
-        <iframe
-          className="min-h-0 w-full flex-1 border-0"
-          key={frame.key}
-          referrerPolicy="no-referrer"
-          sandbox={previewFrameSandbox(frame.src, "interactive")}
-          src={frame.src}
-          title={title ?? address?.tab}
-        />
-      ) : (
-        <PreviewStatus
-          groupName={groupName}
-          onStart={onStart}
-          onStop={onStop}
-          stopping={stopping}
-          title={title}
-          view={view}
-        />
-      )}
-    </main>
   );
 }
