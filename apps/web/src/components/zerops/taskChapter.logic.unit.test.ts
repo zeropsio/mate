@@ -97,7 +97,7 @@ const takenRecord = (id: string, startedAt: string | null): HqAppTask => ({
 const newest = (id: string): HqNavigationMateTask => ({ id, title: id, url: null });
 
 // witness: apps/web/src/zerops/taskSession.logic.ts | ...(shown === "taken" && !input.working && change === null && !briefQueued → ...(shown === "taken" && !(input.working && input.current?.id === taskId) && change === null && !briefQueued
-it("MN+1: A task a person took says it is being worked on in its chapter's heading while the conversation's run in its chapter is active, whichever task HQ names its Mate's newest, and says Answered with Mark done only once that run ended and no change is linked to it; breaks: a chapter its Mate is working in reads Answered because a task taken after it is the newest, or an answered task reads as worked on forever because HQ names it the newest", () => {
+it("MN382: A task a person took says it is being worked on in its chapter's heading while the conversation's run in its chapter is active, whichever task HQ names its Mate's newest, and says Answered with Mark done only once that run ended and no change is linked to it; breaks: a chapter its Mate is working in reads Answered because a task taken after it is the newest, or an answered task reads as worked on forever because HQ names it the newest", () => {
   const heading = (working: boolean, current: string) => {
     const session = taskSession({
       source: FIRST,
@@ -127,7 +127,7 @@ it("MN+1: A task a person took says it is being worked on in its chapter's headi
 });
 
 // witness: apps/web/src/zerops/automatedMate.logic.ts | (message) => message.role === "user" && message.task !== undefined && message.queued !== true, → (message) => message.role === "user" && message.task !== undefined,
-it("MN+2: The task a conversation's run works on is the one whose brief opened the latest turn that started, never a task whose brief still waits behind that turn, and none where no task came; breaks: while a second task waits up next, the first task's chapter reads Answered though its Mate still works on it", () => {
+it("MN383: The task a conversation's run works on is the one whose brief opened the latest turn that started, never a task whose brief still waits behind that turn, and none where no task came; breaks: while a second task waits up next, the first task's chapter reads Answered though its Mate still works on it", () => {
   expect({
     second: chapterTaskKey([
       { role: "user", task: FIRST, taskId: "task-first" },

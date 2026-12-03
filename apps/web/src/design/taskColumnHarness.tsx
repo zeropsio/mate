@@ -21,7 +21,8 @@ import {
 } from "~/components/chat/timelineContext";
 import { MateTaskBarView, TaskChapterView, type TaskActs } from "~/components/zerops/MateTaskCard";
 import { taskBarCard } from "~/components/zerops/taskCardSight";
-import type { TaskSession } from "~/zerops/taskSession.logic";
+import { taskSession, type TaskSession } from "~/zerops/taskSession.logic";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
@@ -513,6 +514,132 @@ export function TaskBarColumn({
                 task={task}
               />
             ) : null}
+          </div>
+        </div>
+      </div>
+    </Standins>
+  );
+}
+
+/**
+ * A task a person took, in their Mate's one conversation, as its chapter's heading derives where it
+ * stands (`taskSession`): HQ names a second task, taken after it, its Mate's newest.
+ * `?unit=chapter&state=working` (the run in its chapter active), `&state=answered` (that run ended
+ * with an answer, no change linked), `&state=next` (the run active, the second task's brief waiting
+ * behind it: "Up next").
+ */
+const HOURS_TASK: MateTaskSource = {
+  kind: "conversation",
+  putBy: "u-tova",
+  mateProjectId: "p-wren",
+  conversationId: "c-wren",
+  title: "Show the shop's opening hours in the footer, with today's marked",
+};
+const NEXT_TASK: MateTaskSource = {
+  kind: "conversation",
+  putBy: "u-tova",
+  mateProjectId: "p-wren",
+  conversationId: "c-wren",
+  title: "Escape links and raw HTML in the guestbook's replies",
+};
+const HOURS_RECORD: HqAppTask = {
+  id: "task-60",
+  title: HOURS_TASK.title,
+  label: "a conversation",
+  url: null,
+  mate: null,
+  requestedBy: null,
+  createdAt: ago(600),
+  startedAt: ago(90),
+  endedAt: null,
+  spentUsd: null,
+  workedMs: null,
+  detail: null,
+  change: null,
+  pullRequest: null,
+  link: null,
+  state: "taken",
+};
+
+/** The run in the chapter, live while its Mate works, else ended with its answer. */
+const chapterRun = (live: boolean): ReadonlyArray<MessagesTimelineRow> =>
+  live
+    ? [
+        {
+          ...QUESTION_RECORD,
+          id: "record:chapter",
+          turnKey: "chapter",
+          live: true,
+          status: { ...QUESTION_RECORD.status, live: true, face: "working", endedAt: null },
+        },
+        {
+          kind: "card-end",
+          id: "card-end:chapter",
+          createdAt: ago(5),
+          card: "bottom",
+          cardWhole: true,
+        },
+      ]
+    : [
+        ...runCard("chapter"),
+        answer(
+          "chapter",
+          "The footer already shows the hours from the shop's settings, today's in bold.",
+          TurnId.make("turn-chapter"),
+        ),
+      ];
+
+export function TaskChapterStates({ state }: { readonly state: "working" | "answered" | "next" }) {
+  const working = state !== "answered";
+  const session = taskSession({
+    source: HOURS_TASK,
+    taskId: HOURS_RECORD.id,
+    current: { id: "task-61", title: NEXT_TASK.title, url: null },
+    working,
+    record: HOURS_RECORD,
+    released: undefined,
+    canStop: false,
+  });
+  const queued: MessagesTimelineRow = {
+    kind: "message",
+    id: "message:next-brief",
+    createdAt: ago(1),
+    message: {
+      id: MessageId.make("message-next-brief"),
+      role: "user",
+      text: NEXT_TASK.title,
+      turnId: TurnId.make("turn-next"),
+      streaming: false,
+      createdAt: ago(1),
+      updatedAt: ago(1),
+      task: NEXT_TASK,
+      taskId: "task-61",
+      queued: true,
+    },
+    receipt: "queued",
+    waitingTask: NEXT_TASK,
+    aside: true,
+    imageOnly: false,
+    showAssistantMeta: false,
+    gap: "part",
+  };
+  return (
+    <Standins>
+      <div className="flex min-h-screen bg-background text-foreground">
+        <div className="w-[435px] shrink-0 border-e border-border bg-sidebar" />
+        <div className="min-w-0 flex-1 px-3 pt-10 sm:px-5">
+          <div className="mx-auto w-full max-w-3xl" data-harness={`chapter-${state}`}>
+            <TaskChapterView
+              acts={{ board: ON_BOARD("task-60"), onDone: nothing, onRelease: nothing }}
+              origin={{ words: "Put on board by you" }}
+              session={session}
+              task={HOURS_TASK}
+              text={HOURS_TASK.title}
+            />
+            {spaced(chapterRun(working), TASK_ASK).map((row) => (
+              <TimelineRowContent key={row.id} row={row} />
+            ))}
+            {state === "next" ? <TimelineRowContent row={queued} /> : null}
           </div>
         </div>
       </div>

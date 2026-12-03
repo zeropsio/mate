@@ -52,7 +52,7 @@ import {
 } from "~/components/zerops/MateTaskCard";
 import { taskMessageOrigin } from "~/components/zerops/mateTaskMessage.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
-import { BarFrame, TaskBarColumn, TaskColumn } from "./taskColumnHarness";
+import { BarFrame, TaskBarColumn, TaskChapterStates, TaskColumn } from "./taskColumnHarness";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -539,6 +539,12 @@ const unit = params.get("unit");
 
 function Page() {
   if (unit === "column") return <TaskColumn />;
+  if (unit === "chapter") {
+    const state = params.get("state");
+    return (
+      <TaskChapterStates state={state === "answered" || state === "next" ? state : "working"} />
+    );
+  }
   if (unit === "bar")
     return (
       <TaskBarColumn
