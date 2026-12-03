@@ -196,6 +196,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
           kind: "writer",
           lane,
           ...(member.pool === null ? {} : { ownApp: appAddressOf(member) }),
+          ...(spec.database === "shared" ? { database: "shared" as const } : {}),
         },
       };
     });
