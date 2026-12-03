@@ -1,22 +1,33 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
-import { stateElement } from "../../design/mount";
+import { legacyStateElement, stateElement } from "../../design/mount";
+import { overviewFixtures } from "../../design/overview.fixtures";
+import overview from "../../design/overview.flow";
 import projectBoard from "../../design/project-board.flow";
+import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
+import { BoardPage } from "./projectAutomation/BoardPage";
+import { BoardWaitingList } from "./SidebarWaiting";
 
-async function lookAtBoard(state: string, inspect: (host: HTMLElement) => void) {
+async function lookAt(view: ReactElement, inspect: (host: HTMLElement) => void) {
   const actEnvironment = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,
     value: true,
   });
+  // Happy DOM never reports card intersections. Use the card's no-observer path.
+  const observer = Object.getOwnPropertyDescriptor(globalThis, "IntersectionObserver");
+  Object.defineProperty(globalThis, "IntersectionObserver", {
+    configurable: true,
+    value: undefined,
+  });
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   try {
-    await act(() => root.render(stateElement(projectBoard, state)));
+    await act(() => root.render(view));
     inspect(host);
   } finally {
     await act(() => root.unmount());
@@ -24,12 +35,14 @@ async function lookAtBoard(state: string, inspect: (host: HTMLElement) => void) 
     if (actEnvironment === undefined)
       Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
     else Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+    if (observer === undefined) Reflect.deleteProperty(globalThis, "IntersectionObserver");
+    else Object.defineProperty(globalThis, "IntersectionObserver", observer);
   }
 }
 
 // witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | {line === null ? null : <span className={LINE_SLOT}>{line}</span>} → <span className={LINE_SLOT}>{line}<span data-slot="stops" aria-hidden="true">● ─ ● ─ ● ─ ● ─ ●</span></span>
 it("MN399: Board rows show their work in the six phase groups without a phase stepper.", async () => {
-  await lookAtBoard("all-phases", (host) => {
+  await lookAt(stateElement(projectBoard, "all-phases"), (host) => {
     const lanes = Array.from(host.querySelectorAll("section[data-zerops-board]")).filter((lane) =>
       lane.querySelector("[data-zerops-row]"),
     );
@@ -46,13 +59,73 @@ it("MN399: Board rows show their work in the six phase groups without a phase st
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | const waits = head.count; → const waits = head.count + Number(next?.view.kind === "ready");
+// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | <BoardWaitingBox board={board} box={box} changes={changes} optionOf={optionOf} /> → <BoardWaitingBox board={board} box={{ ...box, placeholders: box.placeholders + Number(next?.view.kind === "ready") }} changes={changes} optionOf={optionOf} />
 it("MN406: A release offer alone opens from Merged and leaves the Board waiting box empty", async () => {
-  await lookAtBoard("release-offered", (host) => {
+  await lookAt(stateElement(projectBoard, "release-offered"), (host) => {
     expect(host.querySelector('[data-zerops-surface="board-box"]')).toBeNull();
     const press = host.querySelector<HTMLButtonElement>(
       '[data-zerops-board="Merged"] [data-zerops-row="release"] button[data-zerops-primary-action]',
     );
     expect(press?.disabled).toBe(false);
+  });
+});
+
+function NeedsYou() {
+  const { items } = useBoardWaits();
+  return createElement(BoardWaitingList, { items, onClose: () => {} });
+}
+
+// witness: apps/web/src/components/zerops/projects/ProjectCards.tsx | asks: board.asks, → asks: board.asks?.slice(0, 2),
+it("MN410: An Overview card lists every ask in its application's Board box and Needs you group", async () => {
+  const { evidence } = overviewFixtures.waiting;
+  const cases = [
+    { app: "tea", name: "Tea", keys: ["c:web:3"] },
+    { app: "postcards", name: "Postcards", keys: ["t:choose-paper", "c:web:7", "release:v1.2.0"] },
+  ];
+  const rows = (parent: Element | null) =>
+    Array.from(parent?.querySelectorAll("[data-zerops-row]") ?? [], (row) => ({
+      key: row.getAttribute("data-zerops-row"),
+      words: row.textContent,
+      answer: row.querySelector("textarea") !== null,
+    }));
+
+  const cards = new Map<string, ReturnType<typeof rows>>();
+  await lookAt(stateElement(overview, "waiting"), (host) => {
+    for (const { app, keys } of cases) {
+      const card = rows(
+        host.querySelector(`[data-zerops-group="${app}"] [data-zerops-surface="card-waits"]`),
+      );
+      expect(
+        card.map(({ key }) => key),
+        `Overview ${app}`,
+      ).toEqual(keys);
+      cards.set(app, card);
+    }
+  });
+  for (const { app } of cases) {
+    const board = legacyStateElement(
+      createElement(BoardPage, { groupId: app, task: null, onTask: () => {} }),
+      evidence,
+      { path: "/group/$groupId/board", entry: `/group/${app}/board` },
+    );
+    await lookAt(board, (host) => {
+      expect(rows(host.querySelector('[data-zerops-surface="board-box"]'))).toEqual(cards.get(app));
+    });
+  }
+  await lookAt(legacyStateElement(createElement(NeedsYou), evidence), (host) => {
+    const menu = Array.from(host.querySelectorAll("[data-waiting-kind]"));
+    expect(menu).toHaveLength(4);
+    for (const { app, name, keys } of cases) {
+      const group = menu.filter(
+        (row) => row.querySelector('[data-slot="row-meta"]')?.textContent === name,
+      );
+      expect(group).toHaveLength(keys.length);
+      group.forEach((row, index) => {
+        const title = row.querySelector('[data-slot="row-title"]')?.textContent;
+        expect(title).toBeTruthy();
+        expect(cards.get(app)?.[index]?.words).toContain(title);
+        expect(row.querySelector("textarea") !== null).toBe(cards.get(app)?.[index]?.answer);
+      });
+    }
   });
 });

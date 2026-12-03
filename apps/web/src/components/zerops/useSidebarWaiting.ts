@@ -169,13 +169,11 @@ export function useOfferedReleases(): ReadonlyArray<WaitingRelease> | undefined 
 }
 
 /** Read the display items for the Mates held by the menu. */
-export function useMateAttention(options?: {
-  readonly text?: boolean;
-}): ReadonlyArray<WaitingItem> {
+export function useMateAttention(): ReadonlyArray<WaitingItem> {
   const { listing } = useZeropsCandidates();
   const held = useMemo(() => heldCandidates(listing).rows, [listing]);
   const { rows } = useMenuRows(held);
-  const activityOf = useMateRowActivity(useMatesActivity(options?.text !== true));
+  const activityOf = useMateRowActivity(useMatesActivity(true));
   return useWaitsOf({ candidates: rows, activityOf });
 }
 

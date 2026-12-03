@@ -1,29 +1,37 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
-import { flowChange, nameUnderApp, type StandingReader } from "@t3tools/client-runtime/zerops";
-import { useMemo } from "react";
+import { flowChange, nameUnderApp } from "@t3tools/client-runtime/zerops";
+import { useCallback, useMemo } from "react";
 
+import { useClientSettings } from "~/hooks/useSettings";
+import { formatShortTimestamp } from "~/timestampFormat";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
+import { useOpenReview } from "~/zerops/review";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAppWork } from "~/zerops/useAppWork";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { boardChangeRows } from "./boardChanges.logic";
-import type { BoardView } from "./boardView";
+import type { BoardChangesView, BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
 /**
- * The application's changes for this reader: HQ's standing of each (`sections`) and
- * the Mate each is by (`mateOf`).
+ * The Board's change rows and the ways to open an ask, shared with the Overview card.
  */
-export function useBoardChangeRows(
+export function useBoardRows(
   groupId: string,
-  detail: HqAppDetailRead,
   faceOf: BoardView["faceOf"],
-  clock: StandingReader["clock"],
+  onPick: (taskId: string) => void,
 ) {
+  const detail = useHqAppDetail(groupId);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const clock = useCallback(
+    (at: string) => formatShortTimestamp(at, timestampFormat),
+    [timestampFormat],
+  );
+  const openReview = useOpenReview();
   const address = useHqAddress();
   const work = useAppWork(groupId);
   const workRows = work.rows;
@@ -82,5 +90,38 @@ export function useBoardChangeRows(
       }),
     [address, changes, clock, mateOf, person, workRows, user?.id],
   );
-  return { sections, stages, mateOf, work, hasMate: members?.some(({ kind }) => kind === "mate") };
+  const openChange = (repository: string, number: number, from: HTMLElement) =>
+    openReview({ kind: "change", groupId, repository, number }, { from });
+  const changesView: BoardChangesView = {
+    sections,
+    stages,
+    mateOf,
+    work,
+    failure: detail.failure?.message,
+    onOpenChange: ({ repository, number }, from) => openChange(repository, number, from),
+    onReviewAll: (pulls, from) => {
+      const queue = pulls.map(({ repository, number }) => ({
+        kind: "change" as const,
+        groupId,
+        repository,
+        number,
+      }));
+      const [first] = queue;
+      if (first !== undefined) openReview(first, { from, queue });
+    },
+  };
+  const onOpenAsk: NonNullable<BoardView["onOpenAsk"]> = (ask, from) => {
+    switch (ask.kind) {
+      case "release-failed":
+        openReview({ kind: "release", groupId }, { from });
+        break;
+      case "task":
+        onPick(ask.taskId);
+        break;
+      case "change":
+        openChange(ask.change.repo, ask.change.number, from);
+        break;
+    }
+  };
+  return { changes: changesView, onOpenAsk, hasMate: members?.some(({ kind }) => kind === "mate") };
 }

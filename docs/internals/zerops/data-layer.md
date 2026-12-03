@@ -203,8 +203,10 @@ Imports run one way: `components/` → `apps/web/src/zerops` → `packages/clien
 exceptions. Inside the client runtime `data` imports `zerops` and never the reverse:
 `t3code/no-upward-data-import` holds it with no exceptions.
 
-- The Board’s waiting box and the menu’s Needs you list share the account’s Board asks from HQ
-  navigation. A failed production release asks the requester named on the release standing.
+- The Board’s waiting box, the Overview project cards and the menu’s Needs you list share the
+  account’s Board asks from HQ navigation. The shared box keeps the projected title as Board
+  details and presses arrive. A failed production release asks the requester named on the release
+  standing.
   The Board’s Merged lane and the menu’s quiet release tag read the available offer independently
   of the asks.
 - HQ application Work supplies the four phase memberships, the queued keys and the release

@@ -1,4 +1,4 @@
-next: MN410
+next: MN411
 
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
@@ -323,3 +323,4 @@ next: MN410
 - MN407 — An unfolded project shows its first five Mates and offers the rest in order
 - MN408 — Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut
 - MN409 — A project row says Release failed when Production and Stage both failed
+- MN410 — An Overview card lists every ask in its application's Board box and Needs you group

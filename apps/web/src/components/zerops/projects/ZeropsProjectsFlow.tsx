@@ -29,7 +29,6 @@ import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { OverviewCardsStandIn } from "./OverviewStandIn";
 import { OtherContainers, OtherProjects } from "./ProjectList";
 import { ProjectCards } from "./ProjectCards";
-import type { ProjectWait } from "./projectCard.logic";
 import type { ChangesUnknown, RowMateActivity, UngroupedRow } from "./projectsView.logic";
 import { Text } from "~/components/ui/text";
 
@@ -103,13 +102,6 @@ export interface ProjectPageSlot {
   readonly unread: (undrawn: boolean) => ReactNode;
 }
 
-/** A wait on a project's card: what waits, its Mate's face, and what its verb does. */
-export interface CardWait {
-  readonly wait: ProjectWait;
-  readonly face: ReactNode;
-  readonly onVerb: (from: HTMLElement) => void;
-}
-
 /**
  * A Mate still being created, on a card's or a page's row, as HQ's birth says it: one statement
  * that fits the row, its tone where the setup stopped, the birth's own page (which says why and who
@@ -155,10 +147,7 @@ export interface ZeropsProjectsFlowProps<T> {
       readonly layout: MateLayout;
       readonly parts: ReadonlyArray<MatePart>;
       readonly review?: FlowPullRequest | undefined;
-      /**
-       * On a card whose Waiting on you says what this Mate waits on the viewer for: its row is
-       * never lifted and carries no verb of its own.
-       */
+      /** Shows only the Mate's status and time. The card's Board box carries the asks. */
       readonly quiet?: boolean | undefined;
       /** In Settings the card opens its configuration and the detail holds its verbs. */
       readonly settings?: { readonly onOpen?: () => void; readonly actions?: ReactNode };
@@ -266,23 +255,8 @@ export interface ZeropsProjectsFlowProps<T> {
         readonly onPress: () => void;
       }>)
     | undefined;
-  /**
-   * What waits on the viewer in a project beside its release (`projectWaits`), each with its
-   * Mate's face and what its one verb does — lifted on its card.
-   */
-  readonly cardWaits?: ((entry: ProjectsFlowGroup<T>) => ReadonlyArray<CardWait>) | undefined;
-  /**
-   * A broken production as what waits on the viewer: who would fix it — their own Mate in the
-   * project (`useAskMateToFix`) — or none, and what its verb does: asks that Mate, or opens the
-   * place's page.
-   */
-  readonly placeFix?:
-    | ((
-        entry: ProjectsFlowGroup<T>,
-      ) =>
-        | { readonly fixer: string | undefined; readonly onVerb: (from: HTMLElement) => void }
-        | undefined)
-    | undefined;
+  /** Applications with Board asks for the reader. Only their cards hold the Board box. */
+  readonly waitingProjects: ReadonlySet<string>;
   /**
    * Opens a place's vault over the page (`usePlaceVaultDrawer`): each place line that has one
    * (`placeVaultOf`) ends in its Vault door. None where the account reads no organization.

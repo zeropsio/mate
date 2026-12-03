@@ -16,7 +16,6 @@ import {
   type AppPlaceVersion,
   changeLineTone,
   flowStandingLine,
-  mateStartQuestion,
   type ChangeStandingLine,
   ENVIRONMENT_NOT_ADDED,
   PRODUCTION_DEPLOYING,
@@ -45,133 +44,13 @@ import {
   type MateRowView,
 } from "../SidebarMateRow.logic";
 import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
-import {
-  isMateWait,
-  waitingKindOf,
-  type AskAction,
-  type WaitingChange,
-  type WaitingItem,
-  type WaitingKind,
-  type WaitingMate,
-} from "~/zerops/waiting.logic";
+import { waitingKindOf, type WaitingKind } from "~/zerops/waiting.logic";
 import {
   mergedChangeWords,
   releaseIsLive,
   type MergedChangeWhere,
 } from "../system/ChangeRow.logic";
 import { releaseOfLanding, type HistoryReleaseInput } from "./projectHistory.logic";
-
-/**
- * One thing in a project that waits on the viewer, beside its release: a Mate of theirs that asks
- * (a question, a plan, a run stopped on an error, its agent's sign-in), or its changes waiting for
- * their review.
- */
-export type ProjectWait = (
-  | {
-      readonly kind: "ask";
-      readonly key: string;
-      readonly ask: "question" | "plan" | "failed" | "sign-in";
-      readonly mate: WaitingMate;
-    }
-  | {
-      readonly kind: "review";
-      readonly key: string;
-      readonly mate: WaitingMate;
-      /** The change its menu line names (`mateReviewWait`), which its press opens. */
-      readonly change: WaitingChange | undefined;
-    }
-) & { readonly act: AskAction };
-
-/** The card's Mate attention rows, with conversation questions before reviews. */
-export function projectWaits(input: {
-  readonly items: ReadonlyArray<WaitingItem>;
-  /** The project's flow: its Mates. */
-  readonly flow: { readonly mates: ReadonlyArray<Pick<GroupFlowMate, "projectId">> };
-}): ReadonlyArray<ProjectWait> {
-  const mates = new Set(input.flow.mates.map((mate) => mate.projectId));
-  const asks: Array<ProjectWait> = [];
-  const reviews: Array<ProjectWait> = [];
-  for (const item of input.items) {
-    // A project's card says what its Mates' conversations wait for; their crews say their own.
-    if (!isMateWait(item) || !mates.has(item.mate.projectId)) continue;
-    if (item.kind === "change")
-      reviews.push({
-        kind: "review",
-        key: item.key,
-        mate: item.mate,
-        act: item.act,
-        change: item.mate.change,
-      });
-    else asks.push({ kind: "ask", key: item.key, ask: item.kind, mate: item.mate, act: item.act });
-  }
-  return [...asks, ...reviews];
-}
-
-export function projectWaitWords(wait: ProjectWait): {
-  readonly text: string;
-  readonly verb: string;
-} {
-  const { name, text } = wait.mate;
-  const verb = wait.act.label;
-  // Its menu line's words for the change it names (`mateReviewWait`), never a count.
-  if (wait.kind === "review") return { text: text === undefined ? name : `${name}: ${text}`, verb };
-  switch (wait.ask) {
-    case "question":
-      return {
-        text:
-          mateStartQuestion(wait.mate.startQuestion === true ? "start" : undefined, true, name)
-            ?.title ?? (text === undefined ? `${name} asks you` : `${name} asks: ${text}`),
-        verb,
-      };
-    case "plan":
-      return { text: `${name} has a plan for you to approve`, verb };
-    case "failed":
-      return { text: `${name} stopped on an error`, verb };
-    case "sign-in":
-      return { text: `${name} waits for your sign-in`, verb };
-  }
-}
-
-/** A wait's verb named for a screen reader: whose, and in which project. */
-export function projectWaitLabel(wait: ProjectWait, project: string): string {
-  const { name } = wait.mate;
-  if (wait.kind === "review") {
-    const words = wait.act.kind === "press" ? wait.act.words : undefined;
-    return `${words ?? `${wait.act.label} ${name}'s ${wait.mate.work ?? "change"}`} in ${project}`;
-  }
-  switch (wait.ask) {
-    case "question":
-      return `Open ${name}’s question in ${project}`;
-    case "plan":
-      return `See ${name}'s plan in ${project}`;
-    case "failed":
-      return `Open ${name}’s error in ${project}`;
-    case "sign-in":
-      return `Sign ${name} in, in ${project}`;
-  }
-}
-
-/**
- * A broken place as what waits on the viewer: production down, its release or deploy failed — in
- * its own words, and the one verb: their Mate asked to fix it, or, with no Mate of theirs there,
- * the place's page, which says why.
- */
-export function placeFixWords(
-  line: Pick<PlaceLine, "kind" | "name" | "dot" | "words">,
-  fixer: string | undefined,
-  project: string,
-): { readonly text: string; readonly verb: string; readonly label: string } {
-  const place = placeLabel(line);
-  const what = line.words[0];
-  const text = line.dot === "down" || what === undefined ? `${place} is down` : `${place}: ${what}`;
-  return fixer === undefined
-    ? { text, verb: "See why", label: `See why in ${project}'s ${place.toLowerCase()}` }
-    : {
-        text,
-        verb: `Ask ${fixer} to fix it`,
-        label: `Ask ${fixer} to fix ${place.toLowerCase()} in ${project}`,
-      };
-}
 
 /** At most this many Mates stand on a card; past it the quiet ones fold. */
 const CARD_MATES_SHOWN = 4;
@@ -764,9 +643,7 @@ export function cardSecondWords(input: {
   }
 }
 
-/**
- * The Mate's changes in Waiting on you, as HQ marked them.
- */
+/** The Mate's changes HQ marked for the reader's attention. */
 export function mateChangesForReview(
   flow: Pick<GroupFlow, "pullRequests">,
   mateProjectId: string,

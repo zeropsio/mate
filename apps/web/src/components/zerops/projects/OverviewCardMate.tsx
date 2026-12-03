@@ -148,10 +148,7 @@ export function OverviewCardMate({
   /** A verb its container needs (Start, Remove). */
   readonly containerActions: ReactNode;
   readonly onOpen: (() => void) | undefined;
-  /**
-   * Its card's Waiting on you says what it waits on the viewer for: the row is never lifted and
-   * carries no verb of its own, only its words and its time.
-   */
+  /** Shows only the Mate's status and time. The card's Board box carries the asks. */
   readonly quiet?: boolean;
   /**
    * On its project's own page: the same reading as a card in the Mates grid (`MateCard`) — its

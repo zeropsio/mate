@@ -55,7 +55,7 @@ import {
   shownHqProjectPeopleAtom,
 } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
-import { useOfferedReleases, useMateAttention } from "~/components/zerops/useSidebarWaiting";
+import { useOfferedReleases } from "~/components/zerops/useSidebarWaiting";
 import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
@@ -195,7 +195,6 @@ import {
   useStopDeploymentsShown,
 } from "~/zerops/projectFlows";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
-import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useCreateMateBirth, useSendMateSetUp } from "~/zerops/useCreateMateBirth";
 import { deployRowTone } from "./ZeropsProjectRow.logic";
 import { ZeropsSetUpMateDialog } from "./ZeropsSetUpMateDialog";
@@ -209,7 +208,6 @@ import {
   type ProjectPageSlot,
   type ProjectsFlowGroup,
 } from "./projects/ZeropsProjectsFlow";
-import { projectWaits } from "./projects/projectCard.logic";
 import { CardGroupMenu } from "./projects/CardGroupMenu";
 import {
   overviewKeeps,
@@ -1468,7 +1466,6 @@ export function ZeropsProjectsContent({
     });
   };
   const openReview = useOpenReview();
-  const askToFix = useAskMateToFix();
   const navigate = useNavigate();
   // The change that adds a project's setup files, where one waits: what moves on a stage or a
   // production held for want of them.
@@ -1729,8 +1726,6 @@ export function ZeropsProjectsContent({
     deployments,
     lines: groupLines,
   });
-  // Project cards show local Mate attention. The overview count reads Board asks.
-  const mateAttention = useMateAttention({ text: true });
   const { items: waiting } = useBoardWaits();
   const offeredReleases = useOfferedReleases();
   const personFacts = useAtomValue(shownHqPersonFactsAtom);
@@ -2513,70 +2508,9 @@ export function ZeropsProjectsContent({
                 : addMateWhy(group.groupId, door),
           };
         }}
-        // A broken production waits on the viewer: their own Mate in the project is asked to fix
-        // it, as the menu's production chip asks; with none of theirs there, its page says why.
-        placeFix={(entry) => {
-          const fixer = [...entry.mates.values()].find(
-            (candidate) => projectPeople[candidate.project.id]?.waitsOnViewer === true,
-          );
-          const { production } = entry.flow;
-          const projectId = "stop" in production ? production.stop.id : undefined;
-          return {
-            fixer: fixer === undefined ? undefined : projectNameInApp(fixer.project),
-            onVerb: () => {
-              if (fixer !== undefined) {
-                askToFix(
-                  fixer.project.id,
-                  overview.productionFix(entry) ?? {
-                    what: "Production is not running as it should.",
-                    ask: "Find out why and fix it.",
-                  },
-                );
-                return;
-              }
-              if (projectId === undefined) return;
-              void navigate({
-                to: "/group/$groupId/$projectId",
-                params: { groupId: entry.group.groupId, projectId },
-              });
-            },
-          };
-        }}
-        cardWaits={(entry) =>
-          projectWaits({ items: mateAttention, flow: entry.flow }).map((wait) => ({
-            wait,
-            face: (
-              <MateFace
-                shape={wait.mate.shape}
-                size={24}
-                state={wait.mate.face}
-                tint={wait.mate.tint}
-              />
-            ),
-            onVerb: (from) => {
-              if (wait.kind === "review") {
-                const { change } = wait;
-                if (change === undefined) {
-                  openMateById(wait.mate.projectId);
-                  return;
-                }
-                openReview(
-                  {
-                    kind: "change",
-                    groupId: change.groupId,
-                    repository: change.repository,
-                    number: change.number,
-                  },
-                  { from },
-                );
-              } else openMateById(wait.mate.projectId);
-            },
-          }))
-        }
+        waitingProjects={filterFacts.waits}
         renderProductionRun={({ group }) => <ProductionRun groupId={group.groupId} />}
-        // The release is offered where the one gate says it (`releaseAvailable`); it waits on the
-        // viewer where the one list holds it, the menu's count with it — else its card says only
-        // that it is ready for production.
+        // The release offer has its own strip on the card.
         renderReleaseVerb={({ group }) =>
           offeredReleases?.some((release) => release.groupId === group.groupId) ? (
             <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} />

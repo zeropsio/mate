@@ -9,6 +9,7 @@
  * (`waitingHead`). The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel, a
  * change's review, the release's review.
  */
+import type { BoardAsk } from "@t3tools/client-runtime/data";
 import { displayChangeTitle, SEND_TAKEN_LABEL, waitingHead } from "@t3tools/client-runtime/zerops";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
@@ -393,7 +394,7 @@ function BoardItemRow({
   readonly children?: ReactNode;
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
   readonly picked?: boolean;
-  readonly option: RowOption;
+  readonly option: RowOption | undefined;
   /** The task it is, for its panel to hand the keyboard back to it. */
   readonly task?: string | undefined;
   readonly state?: string | undefined;
@@ -405,11 +406,11 @@ function BoardItemRow({
       data-zerops-row={rowKey}
       data-zerops-task={task}
       id={anchor}
-      role="none"
+      role={option === undefined ? undefined : "none"}
     >
       <Row
         aria-description={description}
-        aria-selected={picked}
+        aria-selected={option === undefined ? undefined : picked}
         className={PRESS}
         columns
         data-picked={picked ? "" : undefined}
@@ -418,15 +419,15 @@ function BoardItemRow({
           if (onOpen === undefined) return;
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
           event.preventDefault();
-          option.onFocus();
+          option?.onFocus();
           onOpen(event.currentTarget);
         }}
-        onFocus={option.onFocus}
+        onFocus={option?.onFocus}
         picked={picked}
         pressable={onOpen !== undefined}
-        render={<div />}
-        role="option"
-        tabIndex={option.tabIndex}
+        render={option === undefined ? <Button variant="bare" /> : undefined}
+        role={option === undefined ? undefined : "option"}
+        tabIndex={option?.tabIndex}
       >
         <span className={LEAD}>{lead}</span>
         <span className={ONE_LINE}>
@@ -461,6 +462,7 @@ const LANE_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "done"]);
 function TaskItem({
   item,
   rowKey,
+  title,
   board,
   inBox,
   option,
@@ -468,9 +470,10 @@ function TaskItem({
 }: {
   readonly item: Extract<BoardItem, { kind: "task" }>;
   readonly rowKey: string;
+  readonly title: string;
   readonly board: BoardView;
   readonly inBox: boolean;
-  readonly option: RowOption;
+  readonly option: RowOption | undefined;
   readonly stages: BoardStages | undefined;
 }) {
   const { row, change } = item;
@@ -514,7 +517,7 @@ function TaskItem({
     look.word ?? (queue === null ? null : { text: queue, tone: "quiet" });
   return (
     <BoardItemRow
-      anchor={inBox ? boardAskAnchor(rowKey) : undefined}
+      anchor={inBox && option !== undefined ? boardAskAnchor(rowKey) : undefined}
       description={look.said}
       end={end}
       lead={
@@ -540,7 +543,7 @@ function TaskItem({
       rowKey={rowKey}
       state={`${row.lane}:${row.status}`}
       task={row.id}
-      title={row.title}
+      title={title}
     >
       {!picked && row.act !== undefined && (inBox || row.act.kind === "conversation") ? (
         <BoardTaskQuestion
@@ -556,12 +559,13 @@ function TaskItem({
 
 /**
  * A change on the Board in the grammar of every row, one row with the task it became where the
- * Board holds it, titled by the task: who holds it, its status when needed, and its press where
- * the move is the reader's. Pressing the row opens its review.
+ * Board holds it. It shows who holds it, its status when needed, and its press where the move
+ * is the reader's. Pressing the row opens its review.
  */
 function ChangeItem({
   item,
   rowKey,
+  title,
   board,
   changes,
   option,
@@ -570,9 +574,10 @@ function ChangeItem({
   readonly item: BoardChangeItem;
   readonly inBox: boolean;
   readonly rowKey: string;
+  readonly title: string;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
-  readonly option: RowOption;
+  readonly option: RowOption | undefined;
 }) {
   const { change, task } = item;
   const { pull, holder } = change;
@@ -601,7 +606,7 @@ function ChangeItem({
           : { kind: "nobody", words: holder.words };
   return (
     <BoardItemRow
-      anchor={inBox ? boardAskAnchor(rowKey) : undefined}
+      anchor={inBox && option !== undefined ? boardAskAnchor(rowKey) : undefined}
       description={look.said}
       end={change.act === undefined ? null : <AskAct act={change.act} onPress={open} />}
       lead={
@@ -626,8 +631,145 @@ function ChangeItem({
       rowKey={rowKey}
       state={`change:${String(pull.number)}`}
       task={task?.id}
-      title={task?.title ?? displayChangeTitle(pull)}
+      title={title}
     />
+  );
+}
+
+function BoardWorkRow({
+  item,
+  board,
+  changes,
+  ask,
+  option,
+}: {
+  readonly item: BoardItem;
+  readonly board: BoardView;
+  readonly changes: BoardChangesView | undefined;
+  readonly ask?: BoardAsk;
+  readonly option: RowOption | undefined;
+}) {
+  const rowKey = ask?.key ?? item.key;
+  const inBox = ask !== undefined;
+  return item.kind === "task" ? (
+    <TaskItem
+      board={board}
+      inBox={inBox}
+      item={item}
+      option={option}
+      rowKey={rowKey}
+      stages={changes?.stages}
+      title={ask?.title ?? item.row.title}
+    />
+  ) : changes === undefined ? null : (
+    <ChangeItem
+      board={board}
+      changes={changes}
+      inBox={inBox}
+      item={item}
+      option={option}
+      rowKey={rowKey}
+      title={ask?.title ?? item.task?.title ?? displayChangeTitle(item.change.pull)}
+    />
+  );
+}
+
+/** The reader's asks keep their navigation titles as Board details and presses arrive. */
+export function BoardWaitingBox({
+  box,
+  board,
+  changes,
+  optionOf,
+}: {
+  readonly box: ReturnType<typeof boardLanes>["box"];
+  readonly board: BoardView;
+  readonly changes: BoardChangesView | undefined;
+  readonly optionOf?: (key: string) => RowOption;
+}) {
+  const heading = useId();
+  const overview = optionOf === undefined;
+  const head = waitingHead(
+    box.entries.map(({ ask }) => ({
+      kind: ask.kind === "change" ? ("change" as const) : ("other" as const),
+      asks: true,
+      busy: false,
+    })),
+  );
+  const waits = head.count;
+  const placeholders = overview ? 0 : box.placeholders;
+  if (waits === 0 && placeholders === 0) return null;
+  const reviewed = box.entries.flatMap(({ item }) =>
+    item?.kind === "change" && item.change.button !== undefined ? [item.change.pull] : [],
+  );
+  const onReviewAll = changes?.onReviewAll;
+  return (
+    <Card
+      className={cn("@container/board-box", overview && "mt-4")}
+      data-zerops-surface={overview ? "card-waits" : "board-box"}
+      id={overview ? undefined : "waits-for-you"}
+      size="rows"
+      tone={overview ? "attention" : undefined}
+      variant={overview ? "wash" : undefined}
+    >
+      <section aria-labelledby={heading}>
+        <div className={BOX_HEADING}>
+          {waits === 0 ? (
+            <Skeleton className="my-1 h-3.5 w-36" surface="card" />
+          ) : overview ? (
+            <SectionHeader
+              count={waits}
+              id={heading}
+              level={3}
+              size="panel"
+              title="Waiting on you"
+            />
+          ) : (
+            <Text id={heading} render={<h3 />} truncate variant="heading">
+              {head.words}
+            </Text>
+          )}
+          {head.press === "review-all" && reviewed.length >= 2 && onReviewAll !== undefined ? (
+            <Button
+              onClick={(event) => {
+                onReviewAll(reviewed, event.currentTarget);
+              }}
+              size="sm"
+              variant="primary"
+            >
+              {REVIEW_ALL_LABEL}
+            </Button>
+          ) : null}
+        </div>
+        <ul aria-labelledby={heading} className={ROWS} role={overview ? undefined : "listbox"}>
+          {box.entries.map(({ ask, item }) =>
+            item === undefined ? (
+              <BoardItemRow
+                key={ask.key}
+                anchor={overview ? undefined : boardAskAnchor(ask.key)}
+                end={CHEVRON}
+                lead={<TaskGlyph glyph={ask.kind === "release-failed" ? "failed" : "queued"} />}
+                line={ask.kind === "release-failed" ? ask.tag : null}
+                onOpen={(from) => board.onOpenAsk?.(ask, from)}
+                option={optionOf?.(ask.key)}
+                rowKey={ask.key}
+                state={ask.kind === "release-failed" ? "failed" : "queued"}
+                title={ask.title}
+              />
+            ) : (
+              <BoardWorkRow
+                ask={ask}
+                board={board}
+                changes={changes}
+                item={item}
+                key={ask.key}
+                option={optionOf?.(ask.key)}
+              />
+            ),
+          )}
+        </ul>
+        {placeholders > 0 ? <Placeholders count={placeholders} /> : null}
+      </section>
+    </Card>
   );
 }
 
@@ -803,59 +945,17 @@ export function BoardLanes({
       setCursor(key);
     },
   });
-  const itemRow = (item: BoardItem, inBox: boolean, rowKey = item.key) => {
-    if (item.kind === "task")
-      return (
-        <TaskItem
-          board={board}
-          inBox={inBox}
-          item={item}
-          key={rowKey}
-          option={optionOf(rowKey)}
-          rowKey={rowKey}
-          stages={changes?.stages}
-        />
-      );
-    return changes === undefined ? null : (
-      <ChangeItem
-        board={board}
-        changes={changes}
-        inBox={inBox}
-        item={item}
-        key={rowKey}
-        option={optionOf(rowKey)}
-        rowKey={rowKey}
-      />
-    );
-  };
-  // The box's changes that wait for the reader's review, for the one press that walks them all.
-  const reviewed = box.entries.flatMap(({ item }) =>
-    item?.kind === "change" && item.change.button !== undefined ? [item.change.pull] : [],
+  const itemRow = (item: BoardItem) => (
+    <BoardWorkRow
+      board={board}
+      changes={changes}
+      item={item}
+      key={item.key}
+      option={optionOf(item.key)}
+    />
   );
-  const onReviewAll = changes?.onReviewAll;
-  const boxHeading = `${ids}-box`;
-  const head = waitingHead(
-    box.entries.map(({ ask }) => ({
-      kind: ask.kind === "change" ? ("change" as const) : ("other" as const),
-      asks: true,
-      busy: false,
-    })),
-  );
-  const waits = head.count;
-  const boxPress =
-    head.press === "review-all" && reviewed.length >= 2 && onReviewAll !== undefined ? (
-      <Button
-        onClick={(event) => {
-          onReviewAll(reviewed, event.currentTarget);
-        }}
-        size="sm"
-        variant="primary"
-      >
-        {REVIEW_ALL_LABEL}
-      </Button>
-    ) : null;
   if (
-    waits === 0 &&
+    box.entries.length === 0 &&
     box.placeholders === 0 &&
     lanes.length === 0 &&
     changes?.failure === undefined
@@ -871,44 +971,7 @@ export function BoardLanes({
           <Failure cause={changes.failure} role="alert" size="line" />
         </div>
       )}
-      {waits === 0 && box.placeholders === 0 ? null : (
-        // What waits on the reader: the Board's one box.
-        <Card data-zerops-surface="board-box" id="waits-for-you" size="rows">
-          <section aria-labelledby={boxHeading}>
-            <div className={BOX_HEADING}>
-              {waits === 0 ? (
-                <Skeleton className="my-1 h-3.5 w-36" surface="card" />
-              ) : (
-                <Text id={boxHeading} render={<h3 />} truncate variant="heading">
-                  {head.words}
-                </Text>
-              )}
-              {boxPress}
-            </div>
-            <ul aria-labelledby={boxHeading} className={ROWS} role="listbox">
-              {box.entries.map(({ ask, item }) =>
-                item === undefined ? (
-                  <BoardItemRow
-                    key={ask.key}
-                    anchor={boardAskAnchor(ask.key)}
-                    end={CHEVRON}
-                    lead={<TaskGlyph glyph={ask.kind === "release-failed" ? "failed" : "queued"} />}
-                    line={ask.kind === "release-failed" ? ask.tag : null}
-                    onOpen={(from) => board.onOpenAsk?.(ask, from)}
-                    option={optionOf(ask.key)}
-                    rowKey={ask.key}
-                    state={ask.kind === "release-failed" ? "failed" : "queued"}
-                    title={ask.title}
-                  />
-                ) : (
-                  itemRow(item, true, ask.key)
-                ),
-              )}
-            </ul>
-            {box.placeholders > 0 ? <Placeholders count={box.placeholders} /> : null}
-          </section>
-        </Card>
-      )}
+      <BoardWaitingBox board={board} box={box} changes={changes} optionOf={optionOf} />
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
         const laneRelease = lane.id === "merged" ? next : undefined;
@@ -939,7 +1002,7 @@ export function BoardLanes({
               ))
             ) : lane.items.length === 0 && laneRelease === undefined ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                {lane.items.map((item) => itemRow(item, false))}
+                {lane.items.map(itemRow)}
                 {laneRelease === undefined ? null : (
                   <BoardItemRow
                     end={
@@ -987,7 +1050,7 @@ function LaneGroup({
   toggle,
 }: {
   readonly group: BoardLaneGroup;
-  readonly renderItem: (item: BoardItem, inBox: boolean) => ReactNode;
+  readonly renderItem: (item: BoardItem) => ReactNode;
   readonly toggle: (id: string) => void;
 }) {
   const id = useId();
@@ -999,7 +1062,7 @@ function LaneGroup({
       ))}
       {group.items.length === 0 ? null : (
         <ul aria-labelledby={id} className={ROWS} role="listbox">
-          {group.items.map((item) => renderItem(item, false))}
+          {group.items.map(renderItem)}
         </ul>
       )}
       {group.more === undefined ? null : <MoreRows more={group.more} toggle={toggle} />}
@@ -1087,7 +1150,7 @@ function NoTasks({ project }: { readonly project: BoardView["emptyProject"] }) {
  * is as wide as its press.
  */
 const ROWS =
-  "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_minmax(13rem,auto)] gap-y-0.5 max-sm:grid-cols-[auto_minmax(0,1fr)_auto] p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]";
+  "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_minmax(13rem,auto)] gap-y-0.5 max-sm:grid-cols-[auto_minmax(0,1fr)_auto] @max-[36rem]/board-box:grid-cols-[auto_minmax(0,1fr)_auto] p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]";
 
 /**
  * A row: its press across it, its end over it. It stays lit while its press is pointed at, unless
@@ -1103,15 +1166,16 @@ const LEAD = "col-start-1 row-start-1 me-3 grid size-6 place-items-center";
 /** The title, and its one line under it: a source's row. */
 const TEXT = "col-start-2 row-start-1 grid min-w-0";
 const TITLE =
-  "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
+  "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal @max-[36rem]/board-box:line-clamp-2 @max-[36rem]/board-box:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 /**
  * A piece of work's row: its title and, when there is a status, a line beside it. On a phone the
  * status sits under the title.
  */
 const ONE_LINE =
-  "col-start-2 row-start-1 flex min-w-0 items-center gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
-const LINE_SLOT = "flex h-5 w-60 min-w-0 shrink-0 items-center max-sm:w-auto";
+  "col-start-2 row-start-1 flex min-w-0 items-center gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5 @max-[36rem]/board-box:flex-col @max-[36rem]/board-box:items-stretch @max-[36rem]/board-box:gap-0.5";
+const LINE_SLOT =
+  "flex h-5 w-60 min-w-0 shrink-0 items-center max-sm:w-auto @max-[36rem]/board-box:w-auto";
 
 /** The row's end, inside its ground: the reader's press, or its age. */
 const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";

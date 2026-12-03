@@ -24,8 +24,6 @@ import { useOpenReview } from "~/zerops/review";
 import { mateDecision } from "../mateDecision.logic";
 import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
-import type { FixProblem } from "~/zerops/fixRequest";
-import { fixProblemOf } from "../SidebarProductionChip.logic";
 import {
   applicationPlaceFacts,
   applicationStage,
@@ -87,20 +85,6 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
   };
 
   /**
-   * What a Mate is told of a broken production when asked to fix it, as the menu's production chip
-   * tells it (`fixProblemOf`); `undefined` where the chip is unread or production is well.
-   */
-  const productionFix = (entry: ProjectsFlowGroup<T>): FixProblem | undefined => {
-    const { chip, releases, down, prodStop } = placesOf(entry);
-    if (chip === undefined) return undefined;
-    return fixProblemOf({
-      chip,
-      failure: releases.kind === "answered" ? releases.failure : undefined,
-      down: prodStop === undefined ? [] : (down.get(prodStop.id) ?? []),
-    });
-  };
-
-  /**
    * What production's rarer verbs need on its card's ···: its place, the release it would roll
    * back to while it runs well, and whether it has a history to open — `undefined` with no
    * production to speak of.
@@ -156,7 +140,6 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
     cardPlaces,
     productionBroken,
     productionVerbs,
-    productionFix,
     renderHistory,
   };
 }

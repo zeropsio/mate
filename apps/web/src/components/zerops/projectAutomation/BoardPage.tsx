@@ -10,7 +10,6 @@
  */
 import { Link } from "@tanstack/react-router";
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -22,13 +21,9 @@ import {
 import { MOTION } from "@t3tools/shared/brand";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
-import { useClientSettings } from "~/hooks/useSettings";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { formatShortTimestamp } from "~/timestampFormat";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { useAddMate } from "~/zerops/newMate";
-import { useOpenReview } from "~/zerops/review";
-import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { cn } from "~/lib/utils";
 
 import { Button, InlineButton } from "../../ui/button";
@@ -44,11 +39,11 @@ import { useApplicationPlaceRead } from "../system/useApplicationPlaces";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import { boardProductionTrouble } from "./boardPage.logic";
-import type { BoardChangesView, BoardView } from "./boardView";
+import type { BoardView } from "./boardView";
 import { ProjectAutomationView, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import type { BoardPersonFilter } from "./taskBoard.logic";
 import { boardRows, TaskPanel } from "./TaskPanel";
-import { useBoardChangeRows } from "./useBoardChangeRows";
+import { useBoardRows } from "./useBoardRows";
 
 /**
  * How wide the page's content must be for the panel to stand beside the list: the panel's 440 px,
@@ -80,7 +75,6 @@ export function BoardPage({
   const { flow, facts } = useApplicationPlaceRead(groupId);
   const { board, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
   const release = useReleaseOffer(groupId);
-  const openReview = useOpenReview();
   const { attention } = useProjectSettings(groupId, flow, release.offered);
   const settingsCount = projectSettingsSections(attention).filter(
     (section) => section.attention,
@@ -90,18 +84,7 @@ export function BoardPage({
   const [person, setPerson] = useState<BoardPersonFilter>("everyone");
   const addMate = useAddMate();
   const addDoor = useAddMateDoor()(groupId);
-  const detail = useHqAppDetail(groupId);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const clock = useCallback(
-    (at: string) => formatShortTimestamp(at, timestampFormat),
-    [timestampFormat],
-  );
-  const { sections, stages, mateOf, work, hasMate } = useBoardChangeRows(
-    groupId,
-    detail,
-    board.faceOf,
-    clock,
-  );
+  const { changes, onOpenAsk, hasMate } = useBoardRows(groupId, board.faceOf, onTask);
   const emptyProject =
     hasMate === false && name !== undefined
       ? {
@@ -113,44 +96,10 @@ export function BoardPage({
   const view: BoardView = {
     ...board,
     selected: task,
-    onPick: (id) => onTask(id),
+    onPick: onTask,
     emptyProject,
     release: next,
-    onOpenAsk: (ask, from) => {
-      switch (ask.kind) {
-        case "release-failed":
-          release.onReview(from);
-          break;
-        case "task":
-          onTask(ask.taskId);
-          break;
-        case "change":
-          openReview(
-            { kind: "change", groupId, repository: ask.change.repo, number: ask.change.number },
-            { from },
-          );
-          break;
-      }
-    },
-  };
-  const changes: BoardChangesView = {
-    sections,
-    stages,
-    work,
-    failure: flow?.changesFailure ?? detail.failure?.message,
-    mateOf,
-    onOpenChange: ({ repository, number }, from) =>
-      openReview({ kind: "change", groupId, repository, number }, { from }),
-    onReviewAll: (pulls, from) => {
-      const queue = pulls.map(({ repository, number }) => ({
-        kind: "change" as const,
-        groupId,
-        repository,
-        number,
-      }));
-      const [first] = queue;
-      if (first !== undefined) openReview(first, { from, queue });
-    },
+    onOpenAsk,
   };
   return (
     <ZeropsHostedFrame bar={false} width="full">
@@ -170,7 +119,13 @@ export function BoardPage({
             <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
           )
         }
-        list={<ProjectAutomationView board={view} changes={changes} person={person} />}
+        list={
+          <ProjectAutomationView
+            board={view}
+            changes={{ ...changes, failure: flow?.changesFailure ?? changes.failure }}
+            person={person}
+          />
+        }
         onClose={() => {
           onTask(null);
         }}

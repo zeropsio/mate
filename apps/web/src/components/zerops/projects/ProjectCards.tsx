@@ -5,10 +5,9 @@
  * A card carries the project's state and what waits on the viewer, never lists or rare verbs: its
  * name and menu, a line per place, its waits lifted, its Mates (`ProjectCard`).
  *
- * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
- * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
+ * A Mate's row, the project's menu and the release's door are the page's slots
+ * (`ZeropsProjectsFlowProps`). Board asks use the Board's own box.
  */
-import { AskAct } from "../AskAct";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { environmentDoorLabel, PUT_LIVE_AFTER_CREATION } from "~/zerops/putLive.logic";
@@ -24,11 +23,10 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactElement,
   type ReactNode,
 } from "react";
 
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useHqAppDetailHold, useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
@@ -39,6 +37,10 @@ import { watchIntersections } from "~/lib/restingIntersections";
 import { fadeFillOver } from "~/lib/loadFills";
 import { makeRowFill } from "./cardRowFill";
 import { StopReadAgain } from "../StopReadAgain";
+import { BoardWaitingBox } from "../projectAutomation/BoardList";
+import { useAppBoard } from "../projectAutomation/ProjectAutomation";
+import { boardWorkWithAsks } from "../projectAutomation/taskBoard.logic";
+import { useBoardRows } from "../projectAutomation/useBoardRows";
 import { ProjectCardStandIn } from "./OverviewStandIn";
 import { ComingMateFace, drawn, GroupName, matesOf, type FlowMateEntry } from "./flowSteps";
 import {
@@ -46,9 +48,6 @@ import {
   foldMates,
   mateIsLoud,
   placeLabel,
-  placeFixWords,
-  projectWaitLabel,
-  projectWaitWords,
   type CardMateReading,
   type PlaceLine as PlaceLineData,
 } from "./projectCard.logic";
@@ -498,21 +497,18 @@ const NO_PARTS: ReadonlyArray<never> = [];
 const CARD_MATES = 3;
 
 /**
- * A card's Mates: up to three, the ones that need someone first, each as its menu row says it and
- * never lifted (what waits on the viewer is the card's Waiting on you); "+ N more" opens the
- * project's page, and *+ Add a Mate* is the label's action.
+ * A card's Mates: up to three, the ones that need someone first, with their menu status. The
+ * Board box carries the asks. "+ N more" opens the project's page and *+ Add a Mate* is the
+ * label's action.
  */
 function CardMates<T>({
   entry,
   props,
   onAdd,
   addWhy = null,
-  moreLinked,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
-  /** Its "+ N more" opens the page, where no other link on the card already does. */
-  readonly moreLinked: boolean;
   readonly onAdd?: (() => void) | undefined;
   /** Why the project takes no Mate now, known before the press: *Add a Mate* stands off with it. */
   readonly addWhy?: string | null;
@@ -564,19 +560,21 @@ function CardMates<T>({
         ),
       )}
       {more > 0 ? (
-        <MoreLink
-          label={`${String(more)} more Mates in ${entry.group.name}`}
-          link={
-            moreLinked ? (
+        <Text className="justify-self-start px-1.5 py-0.5" variant="description">
+          <InlineButton
+            aria-label={`${String(more)} more Mates in ${entry.group.name}`}
+            render={
               <Link
                 params={{ groupId: entry.group.groupId }}
                 search={{ setup: "mates" }}
                 to="/group/$groupId/flow"
               />
-            ) : undefined
-          }
-          more={more}
-        />
+            }
+            tone="muted"
+          >
+            + {more} more
+          </InlineButton>
+        </Text>
       ) : null}
       {setUps.map((setUp) => (
         <ZeropsMateVerb
@@ -619,101 +617,48 @@ function CardMates<T>({
   );
 }
 
-/**
- * "+ N more", named for a screen reader by what and where ("2 more waiting in Tea Shop").
- * A card holds one such link. Its other count stands as words.
- */
-function MoreLink({
-  more,
-  label,
-  link,
-}: {
-  readonly more: number;
-  readonly label: string;
-  readonly link?: ReactElement | undefined;
-}) {
-  // Its room stands around the words, as the rows' own over and beside it.
-  return (
-    <Text className="justify-self-start px-1.5 py-0.5" variant="description">
-      {link === undefined ? (
-        <>+ {more} more</>
-      ) : (
-        <InlineButton aria-label={label} render={link} tone="muted">
-          + {more} more
-        </InlineButton>
-      )}
-    </Text>
-  );
+/** The Board's box is held only on cards that have an ask for the viewer. */
+function OverviewBoardWaiting({ groupId }: { readonly groupId: string }) {
+  const navigate = useNavigate();
+  const { board } = useAppBoard(groupId);
+  const onPick = (taskId: string) => {
+    void navigate({ ...projectBoardLocation(groupId), search: { task: taskId } });
+  };
+  const { changes, onOpenAsk } = useBoardRows(groupId, board.faceOf, onPick);
+  const { box } = boardWorkWithAsks(board.read, changes.sections, {
+    asks: board.asks,
+    stages: changes.stages,
+  });
+  return <BoardWaitingBox board={{ ...board, onPick, onOpenAsk }} box={box} changes={changes} />;
 }
 
-/** At most this many waits stand on a card. The Board holds the rest. */
-const CARD_WAITS = 2;
-
-const WAITING_ON_YOU = "Waiting on you";
-/** The heading above a release the viewer can make. */
-const READY_FOR_PRODUCTION = "Ready for production";
-
-/**
- * The project's asks or release offer, each with its own action. At most two rows stand here.
- */
-function CardWaits({
-  groupId,
-  project,
-  waits,
-  heading = WAITING_ON_YOU,
-}: {
-  readonly groupId: string;
-  readonly project: string;
-  /** The strip's heading sets the tone for asks and release offers. */
-  readonly heading?: string;
-  readonly waits: ReadonlyArray<{
-    readonly key: string;
-    readonly face: ReactNode;
-    readonly text: string;
-    readonly verb: ReactNode;
-  }>;
-}) {
-  if (waits.length === 0) return null;
-  const more = waits.length - CARD_WAITS;
+function ReadyForProduction({ title, door }: { readonly title: string; readonly door: ReactNode }) {
   return (
     <Alert
-      aria-label={heading}
+      aria-label="Ready for production"
       className="mt-4"
-      data-zerops-surface={heading === WAITING_ON_YOU ? "card-waits" : "card-ready"}
+      data-zerops-surface="card-ready"
       role="region"
       surface="tint"
-      variant={heading === WAITING_ON_YOU ? "warning" : "default"}
     >
       <AlertTitle>
-        <SectionHeader level={3} size="panel" title={heading} />
+        <SectionHeader level={3} size="panel" title="Ready for production" />
       </AlertTitle>
       <AlertDescription>
-        {/* Each wait a row on the card's own ground inside the callout, reaching out toward its
-            edge: a sentence and its one verb; a narrow card puts the verb under the sentence. */}
         <div className="-mx-2 grid gap-2 text-foreground @container/waits">
-          {waits.slice(0, CARD_WAITS).map((wait) => (
-            <div
-              className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control bg-card p-2 shadow-edge @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5"
-              data-zerops-wait={wait.key}
-              key={wait.key}
+          <div
+            className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control bg-card p-2 shadow-edge @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5"
+            data-zerops-wait="release"
+          >
+            <span
+              aria-hidden="true"
+              className="grid size-6 place-items-center rounded-control text-primary"
             >
-              <span
-                aria-hidden="true"
-                className="grid size-6 place-items-center rounded-control text-primary"
-              >
-                {wait.face}
-              </span>
-              <span className="line-clamp-2 text-body leading-4.75">{wait.text}</span>
-              <span className="flex @max-[17rem]/waits:col-start-2">{wait.verb}</span>
-            </div>
-          ))}
-          {more > 0 ? (
-            <MoreLink
-              label={`${String(more)} more waiting in ${project}`}
-              link={<Link {...projectBoardLocation(groupId)} />}
-              more={more}
-            />
-          ) : null}
+              <PackageIcon className="size-4" />
+            </span>
+            <span className="line-clamp-2 text-body leading-4.75">{title}</span>
+            <span className="flex @max-[17rem]/waits:col-start-2">{door}</span>
+          </div>
         </div>
       </AlertDescription>
     </Alert>
@@ -790,66 +735,6 @@ function ProjectCard<T>({
   const production = lines.find((line) => line.kind === "production");
   const notLive = flow.production.kind === "absent";
   const putLive = notLive ? props.setUpProduction?.(entry) : undefined;
-  // A broken production first, then its Mates' asks and changes to review.
-  const broken =
-    production !== undefined && (production.dot === "down" || production.dot === "failed")
-      ? production
-      : undefined;
-  const fix = broken === undefined ? undefined : props.placeFix?.(entry);
-  const fixWords =
-    broken === undefined || fix === undefined
-      ? undefined
-      : placeFixWords(broken, fix.fixer, group.name);
-  const verb = (label: string, words: string, onVerb: (from: HTMLElement) => void) => (
-    <Button
-      aria-label={label}
-      onClick={(event) => {
-        onVerb(event.currentTarget);
-      }}
-      size="sm"
-      variant="secondary"
-    >
-      {words}
-    </Button>
-  );
-  const mateWaits = (props.cardWaits?.(entry) ?? []).map((wait) => {
-    const words = projectWaitWords(wait.wait);
-    return {
-      kind: wait.wait.kind,
-      key: wait.wait.key,
-      face: wait.face,
-      text: words.text,
-      verb: (
-        <AskAct
-          act={wait.wait.act}
-          ariaLabel={projectWaitLabel(wait.wait, group.name)}
-          onPress={wait.onVerb}
-          variant="secondary"
-        />
-      ),
-    };
-  });
-  const releaseWait = {
-    key: "release",
-    face: <PackageIcon className="size-4" />,
-    // The card is the project: its release says what it carries, not the project's name.
-    text: nextReleaseTitle(ready),
-    verb: drawn(releaseDoor) ? releaseDoor : null,
-  };
-  const waits = [
-    ...(fix === undefined || fixWords === undefined
-      ? []
-      : [
-          {
-            key: "place",
-            face: <PlaceDot dot={broken?.dot ?? "failed"} />,
-            text: fixWords.text,
-            verb: verb(fixWords.label, fixWords.verb, fix.onVerb),
-          },
-        ]),
-    ...mateWaits.filter((wait) => wait.kind === "ask"),
-    ...mateWaits.filter((wait) => wait.kind === "review"),
-  ];
   if (!detail.answered)
     return <ProjectCardStandIn id={cardId(group.groupId)} label={group.name} ref={detail.ref} />;
   return (
@@ -975,19 +860,15 @@ function ProjectCard<T>({
             ) : null}
           </div>
           <CardBody>
-            <CardWaits groupId={group.groupId} project={group.name} waits={waits} />
+            {props.waitingProjects.has(group.groupId) ? (
+              <OverviewBoardWaiting groupId={group.groupId} />
+            ) : null}
             {releaseShown ? (
-              <CardWaits
-                groupId={group.groupId}
-                heading={READY_FOR_PRODUCTION}
-                project={group.name}
-                waits={[releaseWait]}
-              />
+              <ReadyForProduction title={nextReleaseTitle(ready)} door={releaseDoor} />
             ) : null}
             <CardMates
               addWhy={addMate?.why ?? null}
               entry={entry}
-              moreLinked={waits.length <= CARD_WAITS}
               onAdd={addMate?.onAdd}
               props={props}
             />

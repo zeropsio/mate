@@ -1044,25 +1044,18 @@ function outsideMergedGroups(items: ReadonlyArray<BoardItem>, nowMs: number) {
   };
 }
 
-/** Form the box and lanes from the same Work keys and the reader's view of them. */
-export function boardLanes(
+/** Join the Board's asks to the work it has read, keeping each boxed row out of its lane. */
+export function boardWorkWithAsks(
   read: BoardView["read"],
   sections: BoardChangeOverview | undefined,
-  toggled: ReadonlySet<string>,
   {
     nowMs = Date.now(),
     stages,
-    person = "everyone",
-    appWork,
     asks = [],
-    showRelease = false,
   }: {
     readonly nowMs?: number;
     readonly stages?: BoardStages | undefined;
-    readonly person?: BoardPersonFilter | undefined;
-    readonly appWork?: AppWorkRead | undefined;
     readonly asks?: BoardView["asks"];
-    readonly showRelease?: boolean;
   } = {},
 ) {
   const work = laneRows(read, sections, nowMs, stages);
@@ -1088,6 +1081,31 @@ export function boardLanes(
     entries,
     placeholders: read.state === "reading" ? Math.max(0, read.predicted.box - asks.length) : 0,
   };
+  return { work, boxed, box };
+}
+
+/** Form the box and lanes from the same Work keys and the reader's view of them. */
+export function boardLanes(
+  read: BoardView["read"],
+  sections: BoardChangeOverview | undefined,
+  toggled: ReadonlySet<string>,
+  {
+    nowMs = Date.now(),
+    stages,
+    person = "everyone",
+    appWork,
+    asks,
+    showRelease = false,
+  }: {
+    readonly nowMs?: number;
+    readonly stages?: BoardStages | undefined;
+    readonly person?: BoardPersonFilter | undefined;
+    readonly appWork?: AppWorkRead | undefined;
+    readonly asks?: BoardView["asks"];
+    readonly showRelease?: boolean;
+  } = {},
+) {
+  const { work, boxed, box } = boardWorkWithAsks(read, sections, { nowMs, stages, asks });
   const mine = person === "mine";
   const workOf = (item: BoardItem) => appWork?.rows.get(item.workKey);
   const byLane = Map.groupBy(

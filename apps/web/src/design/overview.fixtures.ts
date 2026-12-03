@@ -1,9 +1,11 @@
 import { mateLineLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { ComponentProps } from "react";
 
 import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./overview.states";
+import { boardPreviewChanges, boardStageEvidence, boardTaskReads } from "./project-board.fixtures";
 import {
   matePlacement,
   projectApp,
@@ -131,6 +133,79 @@ const mateLines = {
 // Zerops still lists a project while HQ cannot place Mates in the organization.
 const platformOnly = [zeropsProject("office", "Office")];
 
+const paperTask = {
+  ...boardStageEvidence.stageTask,
+  id: "choose-paper",
+  title: "Choose paper stock",
+  state: "waiting",
+  detail: "Can we use recycled stock?",
+  mate: { projectId: "finch", name: "Finch" },
+  taker: { kind: "pool", mateProjectId: "finch" },
+  change: null,
+  endedAt: null,
+} as const satisfies HqAppTask;
+const galleryTask = {
+  ...boardStageEvidence.stageTask,
+  id: "filter-gallery",
+  title: "Filter postcards by city",
+  state: "review",
+  change: { repo: "web", number: 7 },
+} as const satisfies HqAppTask;
+const askedAt = minutesAgo(5);
+const postcardProduction = boardStageEvidence.environments.find(
+  ({ tier }) => tier === "production",
+)!;
+const waiting = {
+  ...listed,
+  apps: [
+    { ...tea, asks: { "c:web:3": { kind: "review", since: askedAt } } },
+    {
+      ...postcards,
+      asks: {
+        [`t:${paperTask.id}`]: { kind: "answer", since: askedAt },
+        "c:web:7": { kind: "review", since: askedAt },
+      },
+      asksYou: [{ appId: postcards.id, taskId: paperTask.id, title: paperTask.title, askedAt }],
+      environments: [
+        {
+          ...postcardProduction,
+          release: {
+            id: "postcards-rollout",
+            tag: "v1.2.0",
+            requestedBy: "studio-viewer",
+            planned: true,
+            ended: true,
+            landed: false,
+            endedAt: askedAt,
+            leftOut: [],
+          },
+        },
+      ],
+    },
+  ],
+  commits: [
+    projectDetail(tea.id, []),
+    projectDetail(postcards.id, [
+      {
+        kind: "changes",
+        value: [
+          {
+            ...boardPreviewChanges[3]!,
+            ...galleryTask.change,
+            mateProjectId: "finch",
+            task: {
+              id: galleryTask.id,
+              title: galleryTask.title,
+              source: { kind: "board", title: galleryTask.title, putBy: "studio-viewer" },
+            },
+          },
+        ],
+      },
+    ]),
+    ...boardTaskReads(postcards.id, [paperTask, galleryTask]),
+  ],
+} as const satisfies ProjectFacts;
+
 export const overviewFixtures = {
   default: overview(listed),
   "places-with-addresses": {
@@ -159,7 +234,7 @@ export const overviewFixtures = {
     commits: [projectDetail(postcards.id, [])],
   }),
   mine: overview(listed, "?show=mine"),
-  waiting: overview(listed, "?show=waiting"),
+  waiting: overview(waiting, "?show=waiting"),
   unread: overview({}),
   partial: overview({ apps: listed.apps, placements: listed.placements }),
   "detail-unread": overview({ ...listed, commits: [] }),
