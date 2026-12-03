@@ -417,6 +417,20 @@ it("CD7: In a run, a turn that ends without a report gets one nudge", () => {
   expect(w.turns("reviewer")).toEqual(["task", "nudge"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | (asked?.handle === member.handle && asked.state === "requested") → (asked?.handle === member.handle && asked.state === "held")
+it("CD135: In a run, a crewmate whose request to show its copy on dev waits on the person is not nudged when its turn ends without a report; the answer is its next turn; breaks: a builder told to stop until the person answers is nudged and re-asks or reports again while it waits", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  run(w, "person");
+  newTask(w, "backend", "HUD");
+  w.start("backend");
+  asksToShow(w);
+  turnEnds(w);
+  const waiting = w.turns("backend");
+  w.press({ _tag: "claimDeny", host: "appdev" });
+  expect([waiting, w.turns("backend")]).toEqual([["task"], ["task", "answer"]]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | reachedLimit(b.state, run, b.now) === "budget" → reachedLimit(b.state, run, b.now) === "time"
 it("CD8: A turn its agent ends at the run's budget stops its task at the budget, and is never sent again", () => {
   const w = new CrewWorld();
@@ -526,7 +540,7 @@ it("CD131: A noted error about a piece stands while the piece is held and clears
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | const inMateCheckout = member?.kind === "writer" && member.pool === null; → const inMateCheckout = member?.kind === "writer" && member.pool !== null;
-it("CD+1: A landing into the Mate's own checkout waits while a chat of the Mate runs a turn, and a landing on a pool writer's own tree goes at once; breaks: every landing of a pool crew waits on the Mate's chat, once for twenty minutes", () => {
+it("CD133: A landing into the Mate's own checkout waits while a chat of the Mate runs a turn, and a landing on a pool writer's own tree goes at once; breaks: every landing of a pool crew waits on the Mate's chat, once for twenty minutes", () => {
   const landsDuringChat = (member: ReturnType<typeof writer>) => {
     const w = new CrewWorld();
     w.apply(home(member));
@@ -599,7 +613,7 @@ it("CD15: A crewmate's question goes to the lead first; the lead's reply is its 
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | state.lead.woken[questionKey(task)] !== undefined && → state.lead.woken[questionKey(task)] === undefined &&
-it("CD+2: A crewmate that reports blocked again after the lead answered its question waits on the person: its question is on Waiting on you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
+it("CD134: A crewmate that reports blocked again after the lead answered its question waits on the person: its question is on Waiting on you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), reader("reviewer")));
   w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);

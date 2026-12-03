@@ -92,10 +92,14 @@ const carryOn = (b: Builder, member: MemberRecord, task: TaskRecord): void => {
       return;
     }
     case "working": {
+      // A crewmate whose request to show its copy on dev waits on the person was told to stop
+      // there: the answer comes as a turn of its own, so its silence is no missing report.
+      const asked = member.host === null ? undefined : b.state.claims[member.host];
       if (
         task.midway === null ||
         member.lastEnd?.completed !== true ||
-        task.nudgedAttempt === task.counters.attempt
+        task.nudgedAttempt === task.counters.attempt ||
+        (asked?.handle === member.handle && asked.state === "requested")
       ) {
         return;
       }
