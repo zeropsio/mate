@@ -1,11 +1,15 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { AtomRegistry } from "effect/reactivity";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { type CanonicalHqEnvironment, type HqJob } from "../../zerops/hq/environments.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
-import { hqAppsScope } from "../families/hqNavigation.ts";
+import { recordedValue } from "../__fixtures__/recorded.ts";
+import { hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { hqAppFamily, hqAppsScope } from "../families/hqNavigation.ts";
 import type { OperationReceipt } from "../model.ts";
 import { readsOfState } from "../store.ts";
 import { environmentById } from "./appEnvironments.ts";
@@ -19,7 +23,7 @@ const key = {
 };
 
 /** Production "prod" of application "shop" running web at v1.2.3, beside an application "other". */
-function fixture() {
+function fixture(productionTag = "v1.2.3") {
   const registry = AtomRegistry.make();
   const store = mountRoster(
     registry,
@@ -29,7 +33,7 @@ function fixture() {
       services: [
         {
           id: "web",
-          activeAppVersion: { id: "v1", name: "v1.2.3", source: "GIT" },
+          activeAppVersion: { id: "v1", name: productionTag, source: "GIT" },
           projectId: "prod",
           name: "web",
           status: "ACTIVE",
@@ -287,4 +291,79 @@ it("PJ173: A flow read without planning a release carries HQ's answer to whether
       .permission;
   expect(permission({ allowed: true })).toEqual({ allowed: true });
   expect(permission(undefined)).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/families/hqNavigation.ts | row.releaseOffer === undefined → row.releaseOffer === null
+it("PJ192: An application read that leaves its release offer unsaid keeps the release offered until HQ withdraws it", () => {
+  const { registry, store } = fixture("v0.1.0");
+  const atom = store.data.project(projectFlow, { ...key, permission: { allowed: true } });
+  const read = () => registry.get(atom)!;
+  const { change } = Schema.decodeUnknownSync(ChangeMetadataResponse)(
+    recordedValue("GET /api/apps/:appId/changes/:repo/:n/metadata 200", "mate-hq/change.merged"),
+  );
+  const scope = hqAppsScope(key.orgId);
+  const deliverApp = (raw: unknown, revision: number) => {
+    const value = hqAppFamily.hq!.decode(raw, "app:shop");
+    if (value === null) throw new Error("Unreadable app fixture");
+    store.dispatch({
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: [{ scope, generation: store.state().streams.get(scope)!.generation }],
+      reset: false,
+      removals: [],
+      rows: [
+        {
+          family: "hqApp",
+          id: "shop",
+          revision: { kind: "hq", incarnation: "seed", revision },
+          value,
+        },
+      ],
+    });
+  };
+  const offer = {
+    gate: { allow: true },
+    head: change.mergedSha ?? SHA,
+    suggestion: "v0.1.1",
+    summary: { subjects: [change.title], total: 1, changeCount: 1, more: 0, atLeast: false },
+    inFlight: null,
+  };
+  deliverApp({ id: "shop", name: "Shop", changes: [], releaseOffer: offer }, 2);
+  const expected = {
+    gate: { allowed: true },
+    permission: { allowed: true },
+    suggestion: "v0.1.1",
+    summary: { changeCount: 1 },
+  };
+  expect(read().release).toMatchObject(expected);
+
+  const detailScope = hqAppDetailScope(key.orgId, key.appId);
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: detailScope,
+    generation: 0,
+    via: "hq-stream",
+    members: ["shop/changes"],
+    rows: [
+      {
+        family: "hqAppDetail",
+        id: "shop/changes",
+        revision: { kind: "hq", incarnation: "seed", revision: 1 },
+        value: { kind: "changes", value: [change] },
+      },
+    ],
+  });
+  expect(read().merged).toHaveLength(1);
+  expect(read().release).toMatchObject(expected);
+
+  deliverApp({ id: "shop", name: "Shop renamed", changes: [] }, 3);
+  expect(readsOfState(store.state()).fact("hqApp", "shop")).toMatchObject({
+    value: { name: "Shop renamed" },
+  });
+  expect(read().merged).toHaveLength(1);
+  expect(read().release).toMatchObject(expected);
+
+  deliverApp({ id: "shop", name: "Shop renamed", changes: [], releaseOffer: null }, 4);
+  expect(read().release.gate.allowed).toBe(false);
+  registry.dispose();
 });

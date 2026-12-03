@@ -73,7 +73,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const ready = entry === undefined ? undefined : cardReady(entry.flow);
   const onStage = applicationStage(read)?.runsRelease;
   const next: NextReleaseInput | null =
-    entry === undefined || nextReleaseView({ release, ready, onStage }).kind === "none"
+    nextReleaseView({ release, ready, onStage }).kind === "none"
       ? null
       : { release, ready, onStage };
   const groupKnown = flows.knownGroups.has(groupId);

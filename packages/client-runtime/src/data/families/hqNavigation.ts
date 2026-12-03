@@ -208,17 +208,21 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
   family: "hqApp",
   authority: "hq",
   scope: navigation("hq-apps"),
-  // Incomplete newer data never erases the environments HQ already proved.
-  keepUnsaid: (held, row) =>
-    row.environments === undefined && held?.environments !== undefined
+  // HQ leaves unread fields unsaid. An explicit null withdraws its release offer.
+  keepUnsaid: (held, row) => ({
+    ...row,
+    ...(row.environments === undefined && held?.environments !== undefined
       ? {
-          ...row,
           environments: held.environments,
           ...(held.unreadEnvironments === undefined
             ? {}
             : { unreadEnvironments: held.unreadEnvironments }),
         }
-      : row,
+      : {}),
+    ...(row.releaseOffer === undefined && held?.releaseOffer !== undefined
+      ? { releaseOffer: held.releaseOffer }
+      : {}),
+  }),
   hq: {
     scope: "navigation",
     ...prefixed("app"),

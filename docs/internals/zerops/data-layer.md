@@ -189,6 +189,9 @@ Imports run one way: `components/` → `apps/web/src/zerops` → `packages/clien
 exceptions. Inside the client runtime `data` imports `zerops` and never the reverse:
 `t3code/no-upward-data-import` holds it with no exceptions.
 
+- HQ navigation owns an application's release offer. An application row that omits its offer keeps
+  HQ's last answer. An explicit `null` withdraws it. Place reads supply context for that offer.
+
 HQ supplies a change's standing, available presses (`may`), next move (`next`) and whether the
 move waits on each reader (`asks`). HQ names the actor and any change holding the Preview stage.
 One client table maps standing to a phrase key and tone and keeps the presses in HQ's order.
