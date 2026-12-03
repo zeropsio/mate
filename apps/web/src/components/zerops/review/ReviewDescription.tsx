@@ -94,7 +94,7 @@ export function ReviewDescription({
   const [kept, setKept] = useState(description);
   if (description !== undefined && description !== kept) setKept(description);
   const shown = reviewDescription({
-    description: description ?? (reading ? kept : undefined),
+    description: descriptionText(description ?? (reading ? kept : undefined), compact),
     reading,
   });
   // A description that was read for and turned out not to exist folds shut: what stood under its
@@ -152,6 +152,19 @@ export function ReviewDescription({
   );
 }
 
+/** Remove the generated signature at the end of a Work description. */
+function descriptionText(text: string | undefined, compact: boolean) {
+  if (!compact || text === undefined) return text;
+  return (
+    text
+      .replace(
+        /(?:^|\r?\n)[ \t]*(?:🤖[ \t]*)?Generated with (?:Claude Code|\[Claude Code\]\([^\r\n)]+\))[ \t\r\n]*$/u,
+        "",
+      )
+      .trimEnd() || undefined
+  );
+}
+
 /** A file the description names, its chip a link to it in the Git browser. */
 function DescriptionFile({
   at,
@@ -201,7 +214,10 @@ function DescriptionBody({
     [code],
   );
   return (
-    <div data-review-description="">
+    <div
+      className={compact ? "[&_:is(h1,h2,h3,h4,h5,h6)]:text-body!" : undefined}
+      data-review-description=""
+    >
       <MarkdownPictureContext value={draw}>
         <MarkdownFileContext value={code === undefined ? null : openFile}>
           {/* Its paths are the Mate's, written in its checkout of the change's repository. */}
