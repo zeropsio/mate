@@ -58,12 +58,18 @@ export const HqNavigationStatus = Schema.Struct({
 });
 export type HqNavigationStatus = typeof HqNavigationStatus.Type;
 
+export const APP_WORK_HISTORY_VERSION = 2;
+
 /** One renderer opens one socket for its organization and registers only demanded scopes. */
 export const HqScope = Schema.Union([
   AgentUsageScope,
   Schema.Struct({ kind: Schema.Literal("navigation") }),
   Schema.Struct({ kind: Schema.Literal("app-detail"), appId: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal("app-work"), appId: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("app-work"),
+    appId: Schema.String,
+    version: Schema.optionalKey(Schema.Literal(APP_WORK_HISTORY_VERSION)),
+  }),
   Schema.Struct({
     kind: Schema.Literal("discussion"),
     appId: Schema.String,
@@ -189,6 +195,7 @@ export const HqCoreProtocol = Schema.Struct({
   autoUpdatePolicy: Schema.Literal(AUTO_UPDATE_POLICY_PROTOCOL),
   agentUsage: Schema.Literal(AGENT_USAGE_REPORT_PROTOCOL),
   appWork: Schema.optionalKey(Schema.Literal(APP_WORK_PROTOCOL)),
+  appWorkHistory: Schema.optionalKey(Schema.Literal(APP_WORK_HISTORY_VERSION)),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;
 
@@ -257,8 +264,13 @@ export const hqScopeKey = (scope: HqScope): string => {
     case "agentUsage":
       return usageCanonical([scope.kind, scope.query, scope.detail ?? null]);
     case "app-detail":
-    case "app-work":
       return JSON.stringify([scope.kind, scope.appId]);
+    case "app-work":
+      return JSON.stringify([
+        scope.kind,
+        scope.appId,
+        ...(scope.version === undefined ? [] : [scope.version]),
+      ]);
     case "discussion":
       return JSON.stringify([
         scope.kind,

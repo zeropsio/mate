@@ -50,6 +50,7 @@ const checked = workFixture(
             authorUserId: "theo",
             mateProjectId: "vira",
             acceptedVersion: { ...version, acceptedBy: "theo", acceptedAt: "2026-11-28T09:05:00Z" },
+            asked: { userId: "theo", at: change.updatedAt },
           };
         return {
           ...change,

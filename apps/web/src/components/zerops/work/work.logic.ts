@@ -26,35 +26,53 @@ export interface WorkRowLineModel {
   readonly activity?: WorkActivity | undefined;
 }
 
+function workRowAge(row: AppWorkRow, nowMs?: number): string | undefined {
+  const at = row.updatedAt ?? row.acceptedAt ?? row.ask?.since;
+  return at === undefined ? undefined : shortAge(at, nowMs);
+}
+
+/** A Checked row and its bar use the same actors and moment. */
+export function workRowStanding(row: AppWorkRow, nowMs?: number) {
+  const { state, ask, acceptedAt, acceptedByName, askedOfName } = row;
+  const waitsForMerge = ask?.kind === "merge";
+  const time = waitsForMerge
+    ? workMoment(acceptedAt ?? ask.since, "", nowMs)
+    : workRowAge(row, nowMs);
+  return {
+    ...workWords({
+      state,
+      ask: ask?.kind,
+      actor: acceptedByName,
+      askedOf: askedOfName,
+      at: waitsForMerge || askedOfName !== undefined ? time : undefined,
+    }),
+    time,
+  };
+}
+
 /** Use the row's attribution and age even while its detail is still loading. */
 export function workRowLine(
   row: AppWorkRow,
   { detail = false, nowMs }: { readonly detail?: boolean; readonly nowMs?: number } = {},
 ): WorkRowLineModel {
-  const { holder, holderName, holderOwner, holderIsMine, state, ask } = row;
+  const { holder, holderName, holderOwner, holderIsMine } = row;
   let owner = holder === null ? undefined : holderName;
   if (owner !== undefined && holder?.kind === "mate") {
     if (holderIsMine === true) owner = `your ${owner}`;
     else if (holderOwner !== undefined) owner = `${holderOwner}’s ${owner}`;
   }
   const activity = workActivity(row, nowMs, "row");
-  if (activity?.elapsed !== undefined) return { owner, activity };
-  const at = row.updatedAt ?? row.acceptedAt ?? ask?.since;
-  const words =
-    activity === undefined
-      ? workWords({ state, ask: ask?.kind, actor: row.acceptedBy })
-      : undefined;
-  const time =
-    activity === undefined && ask?.kind === "merge"
-      ? workMoment(row.acceptedAt ?? ask.since, "", nowMs)
-      : at === undefined
-        ? undefined
-        : shortAge(at, nowMs);
+  if (activity !== undefined)
+    return {
+      owner,
+      activity,
+      time: activity.elapsed === undefined ? workRowAge(row, nowMs) : undefined,
+    };
+  const words = workRowStanding(row, nowMs);
   return {
     owner,
-    activity,
-    words: detail ? (words?.detail ?? words?.row) : words?.row,
-    time,
+    words: detail ? (words.detail ?? words.row) : words.row,
+    time: words.time,
   };
 }
 export interface WorkPhase<Row = WorkRow> {
@@ -97,6 +115,15 @@ export function workView(work: AppWorkRead, mateProjectId?: string) {
       ? workReleaseActivity({ tag: releasing, outcome: "releasing" })
       : undefined;
   const draft = phase(making);
+  const liveGroups = (work.answer?.phases.live ?? []).map(({ tag, keys }, index): WorkGroup => {
+    const rows = workNewestFirst(appWorkRows(work, keys).filter(belongs));
+    return {
+      key: tag,
+      label: WORK_GROUP_WORDS.live(tag),
+      rows,
+      ...(index > 0 && rows.length > 0 ? { fold: "closed" } : {}),
+    };
+  });
   return {
     phases: {
       draft: {
@@ -105,10 +132,9 @@ export function workView(work: AppWorkRead, mateProjectId?: string) {
       },
       preview: phase(active.checked.filter(belongs)),
       stage: phase(stageRows, release),
-      production: phase(
-        workNewestFirst(appWorkRows(work, work.answer?.phases.live).filter(belongs)),
-      ),
+      production: phase(liveGroups.flatMap(({ rows }) => rows)),
     },
+    liveGroups,
     notStarted,
     otherCarries:
       carries == null || mateProjectId === undefined ? 0 : carries.length - stageRows.length,

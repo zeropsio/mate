@@ -24,6 +24,7 @@ import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqMateScope } from "../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import type { Family } from "../model.ts";
+import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { streamOf } from "../reducer.ts";
@@ -749,6 +750,98 @@ it.effect(
         ["org", "status", "project:v2", "auto-update-policy", "persona-templates"].toSorted(),
       );
 
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | ? [{ ...registered, wire: { ...registered.wire, version: workVersion } }] → ? [registered]
+it.effect(
+  "AD+1: An HQ that gains Work history sends the new scope without the latest-only cursor and its earlier releases reach the reader",
+  () =>
+    Effect.gen(function* () {
+      const orgId = "org";
+      const appId = "shop";
+      const { store, fixture, link, fiber } = yield* opened(orgId);
+      const release = link.demandDetail({ family: "hqAppWork", ownerId: appId });
+      const latest = { kind: "app-work", appId } as const;
+      const history = { ...latest, version: 2 } as const;
+      const ready = scopeReady(NAVIGATION);
+      const first = { ...ready, core: { ...ready.core, appWork: 1 } };
+      const upgraded = { ...first, core: { ...first.core, appWorkHistory: 2 } };
+      const live = { tag: "v1.1.0", at: null };
+      const earlier = { tag: "v1.0.0", at: "2026-11-28T10:00:00Z", keys: ["c:web:1"] };
+      const work = {
+        phases: { making: [], checked: [], merged: [], live: null },
+        notStarted: [],
+        release: {
+          candidate: null,
+          carries: [],
+          gate: "closed",
+          reason: null,
+          tag: null,
+          inFlight: null,
+          outside: 0,
+        },
+        live,
+      };
+      const frame = {
+        type: "scope-reset" as const,
+        scope: latest,
+        incarnation: INCARNATION,
+        revision: 9,
+        values: [{ key: "work", value: work }],
+        removals: [],
+      };
+      const view = () => appWork.derive(readsOfState(store.state()), { orgId, appId });
+      const subscriptions = (onSegment: number) =>
+        fixture.sent.flatMap(({ segment, request }) =>
+          segment === onSegment && request.type === "subscribe"
+            ? request.scopes.filter(({ scope }) => scope.kind === "app-work")
+            : [],
+        );
+      yield* fixture.send(first);
+      yield* settle;
+      expect(subscriptions(1)).toEqual([{ scope: latest, knownKeys: [] }]);
+      yield* fixture.send(frame);
+      yield* fixture.send({ ...first, scope: latest, revision: frame.revision });
+      yield* settle;
+      expect(view().answer?.phases.live).toEqual([{ ...live, keys: null }]);
+
+      yield* fixture.endSegment;
+      yield* settle;
+      yield* fixture.send(upgraded);
+      yield* settle;
+      expect(subscriptions(2)).toEqual([{ scope: history, knownKeys: ["work"] }]);
+      const groups = [{ ...live, keys: null }, earlier];
+      yield* fixture.send({
+        ...frame,
+        scope: history,
+        revision: 1,
+        values: [
+          { key: "work", value: { ...work, phases: { ...work.phases, live: groups } } },
+          {
+            key: "work:c:web:1",
+            value: {
+              change: { repo: "web", number: 1 },
+              task: null,
+              state: "live",
+              title: "Update checkout",
+              ask: null,
+              holder: null,
+              mine: false,
+              failed: [],
+              busy: [],
+              stands: { stage: false, release: null, reason: null, liveIn: earlier.tag },
+            },
+          },
+        ],
+      });
+      yield* fixture.send({ ...upgraded, scope: history });
+      yield* settle;
+      expect(view().answer?.phases.live).toEqual(groups);
+      expect(view().rows.get("c:web:1")).toMatchObject({ state: "live", liveAt: earlier.at });
+      release();
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),

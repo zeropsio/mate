@@ -29,15 +29,16 @@ const states = [
     "Asks Robin",
   ],
   [
-    { state: "checked", ask: "merge", at: "08:23" },
+    { state: "checked", ask: "merge", actor: "you", askedOf: "you", at: "08:23" },
     "accepted by you",
     "Accepted by you 08:23",
     "Checked",
   ],
+  [{ state: "checked", ask: "merge" }, "accepted", "Accepted", "Checked"],
   [
-    { state: "checked", ask: "asked-to-merge", actor: "Robin" },
+    { state: "checked", actor: "Dana", askedOf: "Robin", at: "2h" },
     "asked Robin to merge",
-    "Asked Robin to merge",
+    "Asked Robin to merge · 2h",
     "Checked",
   ],
   [
@@ -81,7 +82,7 @@ it("ZV506: A Work bar names the accepted actor or the live version and its recor
   expect(bar).toContain(release.at);
 });
 
-// witness: packages/client-runtime/src/zerops/phaseWords.ts | return sentence(`asked ${actor} to merge`, PHASE_WORDS.preview); → return sentence(`asked ${actor} to merge`);
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | const words = sentence(`asked ${askedOf} to merge`, PHASE_WORDS.preview); → const words = sentence(`asked ${askedOf} to merge`);
 it("ZV507: The menu's Work wording can fit both an ask and a version", () => {
   expect(states.map(([facts]) => workWords(facts).menu)).toEqual(
     states.map(([, , , menu]) => menu),

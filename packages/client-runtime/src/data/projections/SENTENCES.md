@@ -173,3 +173,4 @@ next: PJ199
 - PJ198 — A failed production release asks the requester even when it created no delivery jobs
 - PJ195 — Reopening the same release candidate keeps its review and a new candidate reads once
 - PJ196 — Work publishes a changed row even when HQ keeps the same phase lists
+- PJ+1 — Checked Work names the accepter and the person asked to merge before change detail arrives

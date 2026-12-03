@@ -10,6 +10,7 @@ import { membershipInputs } from "../__fixtures__/membership.ts";
 import { makeHqPictureReads } from "../adapters/hqPictures.ts";
 import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import { membersScope } from "../families/organizationMembers.ts";
 import { releaseReviewOwner, releaseReviewScope } from "../families/hqReleaseReview.ts";
 import { projectsScope } from "../families/project.ts";
 import type { ScopeKey } from "../model.ts";
@@ -289,4 +290,53 @@ it("PJ196: Work publishes a changed row even when HQ keeps the same phase lists"
   } finally {
     stop();
   }
+});
+
+// witness: packages/client-runtime/src/data/projections/appWork.ts | const acceptedByName = changePastActor(row.acceptedBy, reader); → const acceptedByName = changePastActor(row.askedOf, reader);
+it("PJ+1: Checked Work names the accepter and the person asked to merge before change detail arrives", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  for (const input of membershipInputs("OWNER")) store.dispatch(input);
+  const roster = membersScope(ORG);
+  start(store, roster);
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: roster,
+    generation: 1,
+    via: "zerops-read",
+    members: [ORG],
+    rows: [
+      {
+        family: "organizationMembers",
+        id: ORG,
+        revision: { kind: "zerops", version: null },
+        value: [
+          { id: "robin-member", userId: "robin", status: "ACTIVE", user: { firstName: "Robin" } },
+        ],
+      },
+    ],
+  });
+  event(store, roster, { kind: "baseline-committed" });
+  start(store, workScope);
+  const checked = { ...row, state: "checked" };
+  readWork(store, { ...work, phases: { ...work.phases, checked: [key(1), key(2)], merged: [] } }, [
+    { ...checked, acceptedBy: "user", askedOf: "robin" },
+    {
+      ...checked,
+      change: { repo: "api", number: 2 },
+      acceptedBy: "robin",
+      askedOf: "user",
+      ask: { kind: "merge", since: time },
+    },
+  ]);
+  const { rows } = projected(store);
+  expect(rows.get(key(1))).toMatchObject({
+    acceptedByName: "you",
+    askedOfName: "Robin",
+    ask: null,
+  });
+  expect(rows.get(key(2))).toMatchObject({
+    acceptedByName: "Robin",
+    askedOfName: "you",
+    ask: { kind: "merge" },
+  });
 });

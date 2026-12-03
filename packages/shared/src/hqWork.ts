@@ -23,6 +23,8 @@ export const HqWorkRow = Schema.Struct({
   title: Schema.String,
   state: Schema.String,
   ask: Schema.NullOr(HqWorkAsk),
+  acceptedBy: Schema.optionalKey(Schema.String),
+  askedOf: Schema.optionalKey(Schema.String),
   mine: Schema.Boolean,
   holder: Schema.NullOr(Schema.Struct({ kind: Schema.String, id: Schema.String })),
   mate: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -33,8 +35,15 @@ export const HqWorkRow = Schema.Struct({
 export type HqWorkRow = typeof HqWorkRow.Type;
 
 const Keys = Schema.Array(Schema.String);
+const LiveRelease = Schema.Struct({ tag: Schema.String, at: Schema.NullOr(Schema.String) });
+const Phases = { making: Keys, checked: Keys, merged: Keys };
 export const HqWork = Schema.Struct({
-  phases: Schema.Struct({ making: Keys, checked: Keys, merged: Keys, live: Schema.NullOr(Keys) }),
+  phases: Schema.Struct({
+    ...Phases,
+    live: Schema.NullOr(
+      Schema.Array(Schema.Struct({ ...LiveRelease.fields, keys: Schema.NullOr(Keys) })),
+    ),
+  }),
   notStarted: Keys,
   release: Schema.Struct({
     candidate: Schema.NullOr(Schema.String),
@@ -45,9 +54,15 @@ export const HqWork = Schema.Struct({
     inFlight: Schema.NullOr(Schema.String),
     outside: Schema.NullOr(Schema.Int),
   }),
-  live: Schema.NullOr(Schema.Struct({ tag: Schema.String, at: Schema.NullOr(Schema.String) })),
+  live: Schema.NullOr(LiveRelease),
 });
 export type HqWork = typeof HqWork.Type;
+
+/** Without a version, HQ returns the latest release's membership alone. */
+export const HqLatestWork = Schema.Struct({
+  ...HqWork.fields,
+  phases: Schema.Struct({ ...Phases, live: Schema.NullOr(Keys) }),
+});
 
 export function changeWorkKey(repo: string, number: number): string {
   return `c:${repo}:${number}`;

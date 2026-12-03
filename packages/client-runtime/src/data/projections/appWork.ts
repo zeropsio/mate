@@ -35,7 +35,8 @@ export type AppWorkRow = HqWorkRow & {
   readonly conversationEnvironmentId?: EnvironmentId;
   readonly updatedAt?: string;
   readonly acceptedAt?: string;
-  readonly acceptedBy?: string | null;
+  readonly acceptedByName?: string;
+  readonly askedOfName?: string;
   readonly liveAt?: string;
   readonly batch?: AppWorkBatchOffer;
 };
@@ -164,12 +165,14 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         return { ...EMPTY_APP_WORK, unavailable, reconnecting: freshness.reconnecting };
 
       const answer = summary.value.value;
+      const liveReleases = answer.phases.live ?? [];
+      const landedAt = new Map(liveReleases.map(({ tag, at }) => [tag, at]));
       const keys = new Set([
         ...answer.notStarted,
         ...answer.phases.making,
         ...answer.phases.checked,
         ...answer.phases.merged,
-        ...(answer.phases.live ?? []),
+        ...liveReleases.flatMap(({ keys }) => keys ?? []),
         ...(answer.release.carries ?? []),
       ]);
       const app = read.fact("hqApp", appId);
@@ -242,10 +245,13 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
             ? undefined
             : people.get(holderPerson.ownerUserId)?.called;
         const accepted = change?.acceptedVersion;
-        const liveAt =
-          row.state === "live" && answer.live !== null && row.stands?.liveIn === answer.live.tag
-            ? answer.live.at
-            : null;
+        const acceptedByName = changePastActor(row.acceptedBy, reader);
+        const askedOfName =
+          row.askedOf === undefined
+            ? undefined
+            : (changePastActor(row.askedOf, reader) ?? "a merger");
+        const liveIn = row.state === "live" ? row.stands?.liveIn : undefined;
+        const liveAt = liveIn == null ? undefined : landedAt.get(liveIn);
         const batch = appWorkBatchOffer(row, change);
         rows.set(key, {
           ...row,
@@ -259,10 +265,9 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           ...(holderPerson?.mine === undefined ? {} : { holderIsMine: holderPerson.mine }),
           ...(change?.updatedAt === undefined ? {} : { updatedAt: change.updatedAt }),
           ...(accepted === undefined ? {} : { acceptedAt: accepted.acceptedAt }),
-          ...(accepted === undefined || row.ask?.kind !== "merge"
-            ? {}
-            : { acceptedBy: changePastActor(accepted.acceptedBy, reader) ?? null }),
-          ...(liveAt === null ? {} : { liveAt }),
+          ...(acceptedByName === undefined ? {} : { acceptedByName }),
+          ...(askedOfName === undefined ? {} : { askedOfName }),
+          ...(liveAt == null ? {} : { liveAt }),
           ...(batch === undefined ? {} : { batch }),
         });
       }
@@ -297,7 +302,11 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
                   making: admitted(answer.phases.making),
                   checked: admitted(answer.phases.checked),
                   merged: admitted(answer.phases.merged),
-                  live: answer.phases.live === null ? null : admitted(answer.phases.live),
+                  live:
+                    answer.phases.live?.map((release) => ({
+                      ...release,
+                      keys: release.keys === null ? null : admitted(release.keys),
+                    })) ?? null,
                 },
                 release: {
                   ...answer.release,

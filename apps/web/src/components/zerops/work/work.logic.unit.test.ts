@@ -27,6 +27,8 @@ const row = (key: string, patch: Partial<AppWorkRow> = {}): WorkRow => ({
 const work = (rows: ReadonlyArray<AppWorkRow>, inFlight: string | null = null) => {
   const keys = (state: string) =>
     rows.filter((entry) => entry.state === state).map((entry) => entry.key);
+  const liveKeys = keys("live");
+  const live = liveKeys.length === 0 ? null : { tag: "v1.0.0", at: null };
   return {
     ...EMPTY_APP_WORK,
     rows: new Map(rows.map((entry) => [entry.key, entry])),
@@ -35,7 +37,7 @@ const work = (rows: ReadonlyArray<AppWorkRow>, inFlight: string | null = null) =
         making: keys("making"),
         checked: keys("checked"),
         merged: keys("merged"),
-        live: keys("live"),
+        live: live === null ? [] : [{ ...live, keys: liveKeys }],
       },
       notStarted: keys("notStarted"),
       release: {
@@ -47,7 +49,7 @@ const work = (rows: ReadonlyArray<AppWorkRow>, inFlight: string | null = null) =
         inFlight,
         outside: 0,
       },
-      live: null,
+      live,
     },
   };
 };

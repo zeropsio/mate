@@ -993,7 +993,9 @@ function liveGroups(
   tag: string,
   work: AppWorkRead,
 ): ReadonlyArray<WorkGroup<BoardItem>> {
-  const currentKeys = new Set(work.answer?.phases.live ?? []);
+  const currentKeys = new Set(
+    work.answer?.phases.live?.find((release) => release.tag === tag)?.keys,
+  );
   const byVersion = Map.groupBy(items, (item) => {
     const key = item.workKey;
     if (currentKeys.has(key)) return tag;
@@ -1103,7 +1105,7 @@ export function boardLanes(
     (answer?.phases.making.length ?? 0) === 0 &&
     (answer?.phases.checked.length ?? 0) === 0 &&
     (answer?.phases.merged.length ?? 0) === 0 &&
-    (answer?.phases.live?.length ?? 0) === 0;
+    !answer?.phases.live?.some(({ keys }) => (keys?.length ?? 0) > 0);
   const listed = LANES.flatMap((lane) => {
     const { id } = lane;
     if (id === "live" && outside) return [];

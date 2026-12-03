@@ -33,6 +33,7 @@ export const WORK_GROUP_WORDS = {
   unassigned: "Unassigned",
   merged: (tag: string | null) => (tag === null ? "Merged so far" : `Merged since ${tag}`),
   live: (tag: string) => `In ${tag}`,
+  earlier: "Earlier versions",
   carries: "What goes out",
 } as const;
 
@@ -130,8 +131,8 @@ function sentence(word: string, menu?: string) {
   return { row: word, bar, menu: menu ?? bar };
 }
 
-function acceptedWords(actor: string | null, at: string | undefined): WorkWords {
-  const words = sentence(actor === null ? "accepted" : `accepted by ${actor}`, PHASE_WORDS.preview);
+function acceptedWords(actor: string | null | undefined, at: string | undefined): WorkWords {
+  const words = sentence(actor == null ? "accepted" : `accepted by ${actor}`, PHASE_WORDS.preview);
   return at === undefined ? words : { ...words, bar: `${words.bar} ${at}` };
 }
 
@@ -140,6 +141,7 @@ export function workWords({
   state,
   ask,
   actor,
+  askedOf,
   at,
   tag,
   queuePosition,
@@ -147,6 +149,7 @@ export function workWords({
   readonly state: string | undefined;
   readonly ask?: string | undefined;
   readonly actor?: string | null | undefined;
+  readonly askedOf?: string | undefined;
   readonly at?: string | undefined;
   readonly tag?: string | null | undefined;
   readonly queuePosition?: number | undefined;
@@ -161,10 +164,7 @@ export function workWords({
       if (actor != null) return sentence(`asks ${actor}`);
       break;
     case "merge":
-      return acceptedWords(actor === undefined ? "you" : actor, at);
-    case "asked-to-merge":
-      if (actor != null) return sentence(`asked ${actor} to merge`, PHASE_WORDS.preview);
-      break;
+      return acceptedWords(actor, at);
     case "merge-main":
     case "conflict":
       return sentence("conflicts with main");
@@ -187,7 +187,11 @@ export function workWords({
       };
     case "making":
       return { detail: MAKING_WORD, bar: MAKING_WORD, menu: WORK_GROUP_WORDS.making };
-    case "checked":
+    case "checked": {
+      if (askedOf !== undefined) {
+        const words = sentence(`asked ${askedOf} to merge`, PHASE_WORDS.preview);
+        return at === undefined ? words : { ...words, bar: `${words.bar} · ${at}` };
+      }
       return actor == null
         ? {
             row: "checked",
@@ -195,6 +199,7 @@ export function workWords({
             menu: PHASE_WORDS.preview,
           }
         : acceptedWords(actor, at);
+    }
     case "merged":
       return {
         bar:

@@ -6,46 +6,22 @@ import {
   WORK_STATE_WORDS,
 } from "@t3tools/client-runtime/zerops";
 
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
 import { cn } from "~/lib/utils";
-import type { WorkLook, WorkReference } from "~/rightPanelStore";
+import type { WorkLook, WorkSelection } from "~/rightPanelStore";
 
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { placeLineAddress } from "../system/PlaceLine.logic";
-import type { WorkRow } from "./work.logic";
+import type { WorkGroup, WorkRow } from "./work.logic";
 import { WorkEmptyLine } from "./WorkEmptyLine";
+import { WorkGroupHead } from "./WorkGroupHead";
 import { WorkGroupSection } from "./WorkList";
 import { ApplicationWorkPlace } from "./WorkPlace";
 import { workPlace } from "./workPlace.logic";
 import { workMoment } from "./workTime";
-
-function CurrentRelease({
-  tag,
-  items,
-  currentWorkKey,
-  mateOf,
-  onSelect,
-}: {
-  readonly tag: string;
-  readonly items: ReadonlyArray<WorkRow>;
-  readonly currentWorkKey: string | undefined;
-  readonly mateOf: BoardChangeMateOf;
-  readonly onSelect: ((change: WorkReference, row: WorkRow) => void) | undefined;
-}) {
-  return (
-    <WorkGroupSection
-      currentWorkKey={currentWorkKey}
-      group={{ key: "live", label: WORK_GROUP_WORDS.live(tag), rows: items }}
-      mateOf={mateOf}
-      onOpen={(work, row) => {
-        if ("repository" in work) onSelect?.(work, row);
-      }}
-      showAll
-    />
-  );
-}
 
 export function LiveTab({
   className,
@@ -54,7 +30,7 @@ export function LiveTab({
   groupRead,
   currentWorkKey,
   mateOf,
-  items,
+  groups,
   live,
   onLook,
   onSelect,
@@ -65,10 +41,10 @@ export function LiveTab({
   readonly groupRead: "reading" | "known" | "unavailable";
   readonly currentWorkKey?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
-  readonly items: ReadonlyArray<WorkRow>;
+  readonly groups: ReadonlyArray<WorkGroup>;
   readonly live: { readonly tag: string; readonly at: string | null } | null | undefined;
   readonly onLook: (look: WorkLook) => void;
-  readonly onSelect?: (change: WorkReference, row: WorkRow) => void;
+  readonly onSelect: (work: WorkSelection, row: WorkRow) => void;
 }) {
   const tag = live?.tag;
   if (live === null) return <WorkEmptyLine words={WORK_EMPTY_WORDS.production} />;
@@ -100,18 +76,31 @@ export function LiveTab({
         onLook={onLook}
       />
     );
+  const [current, ...history] = groups;
+  const recent = history.slice(0, 3);
+  const earlier = history.slice(3);
+  const list = { currentWorkKey, mateOf, onOpen: onSelect, showAll: true };
   return (
     <div className={cn("space-y-2", className)}>
       {choice?.kind === "picture" ? placeBlock : null}
-      {tag === undefined || items.length === 0 ? null : (
-        <CurrentRelease
-          currentWorkKey={currentWorkKey}
-          items={items}
-          key={tag}
-          mateOf={mateOf}
-          onSelect={onSelect}
-          tag={tag}
-        />
+      {current === undefined || current.rows.length === 0 ? null : (
+        <WorkGroupSection {...list} group={current} key={current.key} />
+      )}
+      {recent.map((group) => (
+        <WorkGroupSection {...list} group={group} key={group.key} />
+      ))}
+      {earlier.length === 0 ? null : (
+        <Collapsible>
+          <WorkGroupHead
+            count={earlier.length}
+            group={{ key: "earlier", label: WORK_GROUP_WORDS.earlier, fold: "closed" }}
+          />
+          <CollapsiblePanel>
+            {earlier.map((group) => (
+              <WorkGroupSection {...list} group={group} key={group.key} nested />
+            ))}
+          </CollapsiblePanel>
+        </Collapsible>
       )}
       {choice?.kind === "quiet" ? placeBlock : null}
     </div>

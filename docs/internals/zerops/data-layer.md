@@ -209,12 +209,13 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   asks.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. HQ's task read names each task's current Work key and can link to a dropped Draft in
-  its history. The client’s `appWork` projection joins those records with names, Mate observations
-  and Zerops’ release permission. Navigation's current Work arrives independently of the
-  application Work baseline. A pending baseline is distinct from an unavailable read.
-  Work rows use the Mate display name from its placement. The Live
-  bar takes its time from HQ’s application Work release only when the work names that release.
-  It retains the last complete Work answer and the last read
+  its history. The client requests versioned Live groups when HQ Core declares `appWorkHistory: 2`.
+  The client’s `appWork` projection joins those records with names, Mate observations and Zerops’
+  release permission. Navigation's current Work arrives independently of the application Work
+  baseline. A pending baseline is distinct from an unavailable read. Work rows use the Mate display
+  name from its placement. Checked attribution uses HQ’s accepter and next merger IDs and resolves
+  them through the roster. A Live bar takes its time from the release named by the Work row.
+  The projection retains the last complete Work answer and the last read
   roster during rereads. Each Work row decodes independently. A row whose details cannot be read
   still occupies its place in HQ’s membership and shows an unavailable state. The projection
   compares row entries as well as phase membership so a change to an ask, activity or offered
@@ -231,8 +232,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   owns the menu's current-work line. The current release’s carried keys determine the Merged
   list, count and release step. The Merged note counts the remaining carried keys and links to
   the Board, where the release can be reviewed for the whole application. The Board includes
-  boxed work in its lane count and draws its row once, in the box. Live groups named work by
-  its recorded release tag.
+  boxed work in its lane count and draws its row once, in the box. The Board opens the current
+  Live group from its release keys and groups earlier work by its recorded release tag.
 - HQ's Stage deploys and live release entries supply the Merged place's version comparison.
   The application Work answer owns the release offer independently of a Mate's visible rows.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`

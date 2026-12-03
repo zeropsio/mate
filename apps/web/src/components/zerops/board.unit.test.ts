@@ -645,14 +645,28 @@ it("MN234: Live opens work in the current production version and folds the three
       ...row,
       work: {
         ...taskWork(row.id, row.change, "live"),
-        stands: { stage: true, release: "carried", reason: null, liveIn: `v0.1.${version}` },
+        stands: {
+          stage: true,
+          release: "carried",
+          reason: null,
+          liveIn: version === 5 ? null : `v0.1.${version}`,
+        },
       },
     };
   });
   const board = { state: "known", board: boardOf(records, NOW, { appId: "shop" }) } as const;
+  const current = { tag: "v0.1.5", at: NOW_ISO };
   const appWork = deliveryRead({
-    phases: { making: [], checked: [], merged: [], live: [changeWorkKey("shop", 5)] },
-    live: { tag: "v0.1.5", at: NOW_ISO },
+    phases: {
+      making: [],
+      checked: [],
+      merged: [],
+      live: [
+        { ...current, keys: [changeWorkKey("shop", 5)] },
+        { tag: "v0.1.4", at: NOW_ISO, keys: [changeWorkKey("shop", 4)] },
+      ],
+    },
+    live: current,
   });
   const lanes = boardLanes(board, undefined, new Set(), { appWork, nowMs: NOW }).lanes;
   const live = lanes.find(({ id }) => id === "live");

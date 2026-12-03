@@ -19,6 +19,8 @@
   `fullpage-narrow`, `fullpage-narrow-places` (press the current place), and `fullpage-running`.
 - **Look at a release with unrecorded membership.** Open `live-membership-unknown` in the Work
   harness and read the release's place line once its evidence arrives.
+- **Look at Live release history.** Open `live` to see the current release open, the previous
+  three groups folded and the rest under Earlier versions.
 - **Look at Stage with an empty release offer.** Open `merged-stage-different` and
   `merged-stage-unknown` in the Work harness. Read the Stage line against its release evidence.
 - **Work detail shares the review read.** Its panel frame opens Description or Brief, and reads

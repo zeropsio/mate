@@ -242,12 +242,13 @@ function boardWorkRead(
     changes
       .filter((change) => phaseOf(change) === state)
       .map(({ repo, number }) => changeWorkKey(repo, number));
+  const live = delivery?.live ?? null;
   const summary: HqWork = {
     phases: {
       making: keys("making"),
       checked: keys("checked"),
       merged: keys("merged"),
-      live: keys("live"),
+      live: live === null ? [] : [{ ...live, keys: keys("live") }],
     },
     notStarted: [],
     release: {
@@ -260,7 +261,7 @@ function boardWorkRead(
       outside: null,
       ...delivery?.release,
     },
-    live: delivery?.live ?? null,
+    live,
   };
   return {
     kind: "baseline-commit",

@@ -11,6 +11,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { workActivity, type WorkActivity } from "./ActivityLine";
+import { workRowStanding } from "./work.logic";
 import { workMoment } from "./workTime";
 
 type NamedChange = (HqChange | HqNavigationChange) & {
@@ -62,32 +63,20 @@ export function workChangeStanding(
     const when = "closedAt" in change ? workMoment(change.closedAt ?? undefined, " ") : undefined;
     return { words: `Dropped${who}${when ?? ""} · its code is kept` };
   }
-  if (read?.ask?.kind === "merge") {
-    const actor =
-      accepted === undefined
-        ? read.acceptedBy
-        : (changePastActor(accepted.acceptedBy, reader) ?? null);
-    return {
-      words: workWords({
-        state,
-        ask,
-        actor,
-        at: workMoment(accepted?.acceptedAt ?? read.acceptedAt ?? read.ask.since),
-      }).bar,
-    };
-  }
+  if (read?.state === "checked") return { words: workRowStanding(read).bar };
   if (draft?.kind === "ready") return { words: workWords({ state: "making", ask: "accept" }).bar };
   if (merge?.kind === "mergeable") {
-    if (change.asked !== undefined) {
-      const actor = changePastActor(change.asked.userId, reader) ?? "a merger";
-      return { words: workWords({ state: "checked", ask: "asked-to-merge", actor }).bar };
-    }
     const actor = changePastActor(accepted?.acceptedBy, reader);
+    const askedOf =
+      change.asked === undefined
+        ? undefined
+        : (changePastActor(change.asked.userId, reader) ?? "a merger");
     return {
       words: workWords({
         state: "checked",
         actor,
-        at: workMoment(accepted?.acceptedAt),
+        askedOf,
+        at: askedOf === undefined ? workMoment(accepted?.acceptedAt) : undefined,
       }).bar,
     };
   }

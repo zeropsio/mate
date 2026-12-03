@@ -9,7 +9,20 @@ import workStates from "../work.states";
 import { workFixture } from "./fixtures";
 
 const url = new URL("./live-preview.htm?no-inline", import.meta.url);
-const live = workFixture({ production: 30 }, { arriveAfterPaint: true, livePicture: { url } });
+const live = workFixture(
+  { production: 30 },
+  {
+    arriveAfterPaint: true,
+    livePicture: { url },
+    earlierLive: [
+      { tag: "v1.1.9", numbers: [100, 104] },
+      { tag: "v1.1.8", numbers: [108] },
+      { tag: "v1.1.7", numbers: [112] },
+      { tag: "v1.1.6", numbers: [116] },
+      { tag: "v1.1.5", numbers: [120] },
+    ],
+  },
+);
 const unknownMembership = workFixture(
   { production: 1 },
   { arriveAfterPaint: true, liveMembershipUnknown: true, shared: true },

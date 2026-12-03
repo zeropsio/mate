@@ -169,6 +169,7 @@ export function workFixture(
     shared = false,
     arriveAfterPaint = false,
     liveMembershipUnknown = false,
+    earlierLive = [],
     livePicture,
     merge,
     arrange,
@@ -180,6 +181,10 @@ export function workFixture(
     readonly shared?: boolean;
     readonly arriveAfterPaint?: boolean;
     readonly liveMembershipUnknown?: boolean;
+    readonly earlierLive?: ReadonlyArray<{
+      readonly tag: string;
+      readonly numbers: ReadonlyArray<number>;
+    }>;
     readonly livePicture?: { readonly url: URL; readonly stopped?: boolean };
     readonly merge?: MergedFixture;
     readonly arrange?: (rows: WorkFixtureRows) => WorkFixtureRows;
@@ -372,6 +377,10 @@ export function workFixture(
         }),
   });
   const rows = arrange?.({ tasks, changes }) ?? { tasks, changes };
+  const earlierTags = new Map(
+    earlierLive.flatMap(({ tag, numbers }) => numbers.map((number) => [number, tag] as const)),
+  );
+  const currentRelease = released.filter(({ number }) => !earlierTags.has(number));
   const release: Release | undefined =
     (shared || livePicture !== undefined || merge !== undefined) &&
     production &&
@@ -388,8 +397,8 @@ export function workFixture(
           rollbackOf: null,
           history: {
             ranges: [],
-            changes: released,
-            commitCount: released.length,
+            changes: currentRelease,
+            commitCount: currentRelease.length,
             outsideCommitCount: 0,
           },
         }
@@ -417,6 +426,8 @@ export function workFixture(
           : phaseStates[phase];
     const member = members.find(({ projectId }) => projectId === change.mateProjectId);
     const task = change.task == null ? undefined : tasksById.get(change.task.id);
+    const acceptedBy = state === "checked" ? change.acceptedVersion?.acceptedBy : undefined;
+    const askedOf = state === "checked" ? change.asked?.userId : undefined;
     workRows.set(key, {
       task: change.task?.id ?? null,
       change: { repo: change.repo, number: change.number },
@@ -424,6 +435,8 @@ export function workFixture(
       ...(change.acceptedVersion === undefined
         ? {}
         : { acceptedAt: change.acceptedVersion.acceptedAt }),
+      ...(acceptedBy === undefined ? {} : { acceptedBy }),
+      ...(askedOf === undefined ? {} : { askedOf }),
       state,
       ask:
         change.asks === true
@@ -447,7 +460,7 @@ export function workFixture(
               release:
                 state === "live" ? "live" : carries.includes(key) ? "carried" : "not-carried",
               reason: null,
-              liveIn: state === "live" ? productionTag : null,
+              liveIn: state === "live" ? (earlierTags.get(change.number) ?? productionTag) : null,
             }
           : null,
     });
@@ -482,13 +495,26 @@ export function workFixture(
   }
   const workKeys = (state: string) =>
     [...workRows].flatMap(([key, row]) => (row.state === state ? [key] : []));
-  const liveKeys = workKeys("live");
+  const live = released.length === 0 ? null : { tag: productionTag, at: releasedAt };
+  const keysIn = (tag: string) =>
+    [...workRows].flatMap(([key, row]) => (row.stands?.liveIn === tag ? [key] : []));
+  const history =
+    live === null
+      ? []
+      : [
+          { ...live, keys: liveMembershipUnknown ? null : keysIn(live.tag) },
+          ...earlierLive.map(({ tag }, index) => ({
+            tag,
+            at: minutesAgo(350 + (index + 1) * 1440),
+            keys: keysIn(tag),
+          })),
+        ];
   const answer: HqWork = {
     phases: {
       making: workKeys("making"),
       checked: workKeys("checked"),
       merged: workKeys("merged"),
-      live: liveMembershipUnknown ? null : liveKeys,
+      live: production ? history : null,
     },
     notStarted: workKeys("notStarted"),
     release: {
@@ -500,7 +526,7 @@ export function workFixture(
       inFlight: null,
       outside: 0,
     },
-    live: liveKeys.length === 0 ? null : { tag: productionTag, at: releasedAt },
+    live,
   };
   const workCommit: Commit = {
     kind: "baseline-commit",

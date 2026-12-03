@@ -80,7 +80,7 @@ export function WorkPageView({
 }) {
   const navigate = useNavigate();
   const appWork = useAppWork(groupId);
-  const { phases, notStarted, otherCarries } = workView(appWork, mateProjectId);
+  const { phases, liveGroups, notStarted, otherCarries } = workView(appWork, mateProjectId);
   useHqAppDetailHold([groupId]);
   const mates = useZeropsReviewMates(groupId);
   const mateOf = (id: string) => mates.get(id);
@@ -265,7 +265,7 @@ export function WorkPageView({
                   currentWorkKey={currentWorkKey}
                   groupId={groupId}
                   groupRead={groupRead}
-                  items={phases.production.items}
+                  groups={liveGroups}
                   live={appWork.answer?.live}
                   mateOf={mateOf}
                   onLook={(look) => show({ tab, look })}

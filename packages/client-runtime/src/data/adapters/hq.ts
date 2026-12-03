@@ -20,6 +20,7 @@
  * @module data/adapters/hq
  */
 import {
+  APP_WORK_HISTORY_VERSION,
   APP_WORK_PROTOCOL,
   HQ_STREAM_FRAME_SCOPES,
   hqScopeKey,
@@ -202,6 +203,15 @@ interface Registered {
   readonly wire: HqScope;
   readonly owner: ScopeOwner;
   readonly families: ReadonlyArray<{ readonly spec: AnyFamilySpec; readonly scope: ScopeKey }>;
+}
+
+type AppWorkScope = Extract<HqScope, { readonly kind: "app-work" }>;
+
+/** Both wire versions feed the same application Work record family. */
+function otherWorkScope({ appId, version }: AppWorkScope): AppWorkScope {
+  return version === undefined
+    ? { kind: "app-work", appId, version: APP_WORK_HISTORY_VERSION }
+    : { kind: "app-work", appId };
 }
 
 export function hqNavigationLink(options: {
@@ -411,7 +421,7 @@ export function hqNavigationLink(options: {
     readingNavigation.clear();
   };
   type WorkRead = { readonly answer: Deferred.Deferred<void, StreamFault>; sent: boolean };
-  const workReads = new Map<string, Set<WorkRead>>();
+  const workReads = new Map<string, Set<WorkRead>>(); // By appId, independent of the wire version.
   const endWorkReads = (fault: StreamFault) => {
     for (const reads of workReads.values())
       for (const { answer } of reads) Deferred.doneUnsafe(answer, Effect.fail(fault));
@@ -496,7 +506,11 @@ export function hqNavigationLink(options: {
         { readonly registered: Registered; generations: ReadonlyArray<DeliveryScope> }
       >();
       let supportsChanges: boolean | undefined;
-      let supportsWork: boolean | undefined;
+      let workVersion:
+        | typeof APP_WORK_PROTOCOL
+        | typeof APP_WORK_HISTORY_VERSION
+        | false
+        | undefined;
       let changeReadiness = Deferred.makeUnsafe<void, StreamFault>();
       // HQ announces Core after its first values. Hold change-bearing deliveries only until
       // that declaration, along with any following deliveries of the same registration.
@@ -585,7 +599,8 @@ export function hqNavigationLink(options: {
           for (const scope of scopes) {
             const scopeKey = hqScopeKey(scope);
             answering.add(scopeKey);
-            for (const read of workReads.get(scopeKey) ?? []) read.sent = true;
+            if (scope.kind === "app-work")
+              for (const read of workReads.get(scope.appId) ?? []) read.sent = true;
           }
           yield* sendScopes(segment, scopes, (part) => ({ type: "retry" as const, scopes: part }));
         });
@@ -604,7 +619,11 @@ export function hqNavigationLink(options: {
             generations.push({ scope, generation: streamOf(store.state(), scope).generation });
           }
           const scopeKey = hqScopeKey(registered.wire);
-          if (registered.wire.kind === "app-work") workBaselining.add(scopeKey);
+          if (registered.wire.kind === "app-work") {
+            // Both versions replace the same facts. Only the version that committed them can resume.
+            cursors.delete(hqScopeKey(otherWorkScope(registered.wire)));
+            workBaselining.add(scopeKey);
+          }
           pendingChanges.delete(scopeKey);
           subscribed.set(scopeKey, { registered, generations });
         });
@@ -629,7 +648,10 @@ export function hqNavigationLink(options: {
           }
           const revision = {
             kind: "hq",
-            incarnation: message.incarnation,
+            incarnation:
+              message.scope.kind === "app-work"
+                ? protocolIdentity([message.incarnation, message.scope.version ?? null])
+                : message.incarnation,
             revision: message.revision,
           } as const;
           const rows: Row[] = [];
@@ -790,9 +812,12 @@ export function hqNavigationLink(options: {
               const wasAnswering = answering.delete(scopeKey);
               if (entry === undefined) return;
               const core = decodeHqProtocol(message.core);
-              if (supportsWork === undefined) {
-                supportsWork = core.appWork === APP_WORK_PROTOCOL;
-                if (!supportsWork) endWorkReads(HQ_PROTOCOL_MISMATCH);
+              if (workVersion === undefined) {
+                workVersion =
+                  core.appWork === APP_WORK_PROTOCOL
+                    ? (core.appWorkHistory ?? core.appWork)
+                    : false;
+                if (!workVersion) endWorkReads(HQ_PROTOCOL_MISMATCH);
                 wakeAttempt?.();
               }
               if (supportsChanges === undefined) {
@@ -809,7 +834,7 @@ export function hqNavigationLink(options: {
               if (message.scope.kind === "app-work") {
                 workBaselining.delete(scopeKey);
                 const incomplete = incompleteWork.has(scopeKey);
-                for (const read of workReads.get(scopeKey) ?? [])
+                for (const read of workReads.get(message.scope.appId) ?? [])
                   if (incomplete || (wasAnswering && read.sent))
                     workAnswers.set(read, incomplete ? WORK_READ_INCOMPLETE : undefined);
                 wakeAttempt?.();
@@ -882,10 +907,11 @@ export function hqNavigationLink(options: {
               // HQ failing the navigation for a moment answers no read: its retry's snapshot does.
               if (message.scope.kind === "navigation" && fault.outcome !== "transient")
                 navigationAnswer = { readers: [...readingNavigation, ...queuedNavigation], fault };
-              for (const read of workReads.get(scopeKey) ?? []) {
-                if (fault.outcome !== "transient") workAnswers.set(read, fault);
-                else read.sent = false;
-              }
+              if (message.scope.kind === "app-work")
+                for (const read of workReads.get(message.scope.appId) ?? []) {
+                  if (fault.outcome !== "transient") workAnswers.set(read, fault);
+                  else read.sent = false;
+                }
               if (message.disposition === "refused") refused.add(scopeKey);
               const jitter = yield* Random.next;
               for (const { scope } of entry.generations)
@@ -962,7 +988,12 @@ export function hqNavigationLink(options: {
         const now = yield* Clock.currentTimeMillis;
         const held = demands.scopes().flatMap((scope) => {
           const registered = detailOf(scope);
-          return registered === null ? [] : [registered];
+          if (registered === null) return [];
+          if (registered.wire.kind !== "app-work") return [registered];
+          if (!workVersion) return [];
+          return workVersion === APP_WORK_HISTORY_VERSION
+            ? [{ ...registered, wire: { ...registered.wire, version: workVersion } }]
+            : [registered];
         });
         const wanted = [nav, ...held];
         const keys = new Set(wanted.map(({ wire }) => hqScopeKey(wire)));
@@ -979,7 +1010,6 @@ export function hqNavigationLink(options: {
         for (const registered of wanted) {
           const stream = streamOf(store.state(), registered.families[0]!.scope);
           if (stream.phase === "refused") continue;
-          if (registered.wire.kind === "app-work" && supportsWork !== true) continue;
           if (registered.wire.kind === "discussion" && supportsChanges !== true) {
             if (supportsChanges === false)
               yield* signal(registered.families[0]!.scope, {
@@ -1033,14 +1063,14 @@ export function hqNavigationLink(options: {
         // A press queues a read after its receipt. A registration or retry already in flight
         // cannot answer it. The next retry on the live scope can, including a no-change answer.
         for (const { wire, families } of held) {
-          const scopeKey = hqScopeKey(wire);
-          const reads = workReads.get(scopeKey);
+          if (wire.kind !== "app-work") continue;
+          const reads = workReads.get(wire.appId);
           if (
             reads !== undefined &&
             [...reads].some(({ sent }) => !sent) &&
             streamOf(store.state(), families[0]!.scope).phase === "live"
           )
-            changed.set(scopeKey, wire);
+            changed.set(hqScopeKey(wire), wire);
         }
         if (open !== null) yield* askChanged(open);
         return wakeAt;
@@ -1110,7 +1140,7 @@ export function hqNavigationLink(options: {
         Effect.scoped(
           Effect.gen(function* () {
             supportsChanges = undefined;
-            supportsWork = undefined;
+            workVersion = undefined;
             workBaselining.clear();
             incompleteWork.clear();
             pendingChanges.clear();
@@ -1252,8 +1282,6 @@ export function hqNavigationLink(options: {
     readAppWork: (appId) =>
       Effect.suspend(() => {
         if (stopped) return Effect.fail(STOPPED);
-        const wire = { kind: "app-work", appId } as const;
-        const scopeKey = hqScopeKey(wire);
         const scope = detailScopeOf(orgId, { family: "hqAppWork", ownerId: appId });
         const core = hqProtocolOf(readsOfState(store.state()), orgId);
         if (core !== null && core.appWork !== APP_WORK_PROTOCOL)
@@ -1264,16 +1292,16 @@ export function hqNavigationLink(options: {
             message: "HQ refused to read this application's work.",
           });
         const waiting: WorkRead = { answer: Deferred.makeUnsafe(), sent: false };
-        const reads = workReads.get(scopeKey) ?? new Set<WorkRead>();
+        const reads = workReads.get(appId) ?? new Set<WorkRead>();
         reads.add(waiting);
-        workReads.set(scopeKey, reads);
+        workReads.set(appId, reads);
         const release = demands.hold(scope);
         wakeAttempt?.();
         return Deferred.await(waiting.answer).pipe(
           Effect.ensuring(
             Effect.sync(() => {
               reads.delete(waiting);
-              if (reads.size === 0 && workReads.get(scopeKey) === reads) workReads.delete(scopeKey);
+              if (reads.size === 0 && workReads.get(appId) === reads) workReads.delete(appId);
               release();
             }),
           ),
@@ -1316,6 +1344,7 @@ export function hqNavigationLink(options: {
         // Without an open segment the next one asks every scope anew.
         if (open !== null) {
           cursors.delete(hqScopeKey(scope));
+          if (scope.kind === "app-work") cursors.delete(hqScopeKey(otherWorkScope(scope)));
           refresh.add(registered.families[0]!.scope);
         }
         for (const { scope: fed } of registered.families)
