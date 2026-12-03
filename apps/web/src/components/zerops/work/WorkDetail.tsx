@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   buildWords,
+  changeLiveRelease,
   changeStatus,
   displayChangeTitle,
   draftChatWorking,
@@ -44,6 +45,7 @@ import { useAskMate } from "~/zerops/useAskMate";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
+import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
 import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
@@ -87,12 +89,13 @@ export function WorkDetail({
   readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
 }) {
   const { groupId, tab, threadRef, onBack } = target;
-  const { read, readAgain, changes } = useChangeReviewRead({
+  const { read, readAgain, changes, releases } = useChangeReviewRead({
     appId: groupId,
     repo: work.repository,
     number: work.number,
   });
   const operation = useChangeReviewPress(read, readAgain);
+  const release = useChangeReleaseStanding(groupId)(work);
   const task = row?.task ?? null;
   const taskId = task?.id;
   const published = changes?.find(
@@ -143,6 +146,8 @@ export function WorkDetail({
         {...target}
         change={published}
         mate={mateOf(published.mateProjectId)}
+        liveReleases={releases}
+        release={release}
         task={task}
       />
     );
@@ -184,6 +189,8 @@ export function WorkDetail({
       detail={read.detail}
       mate={read.detail.change.mateGone ? undefined : mateOf(read.detail.change.mateProjectId)}
       operation={operation}
+      liveReleases={releases}
+      release={release}
       task={task}
       face={row?.task?.holder == null ? undefined : faceOf?.(row.task.holder.projectId)}
     />
@@ -212,14 +219,18 @@ function workByline(
 /** The app's current, reader-scoped record already says the title, owner and standing. */
 function PendingWorkDetail({
   change,
+  liveReleases,
   mate,
+  release,
   task,
   groupId,
   tab,
   onBack,
 }: Omit<DetailTarget, "threadRef"> & {
   readonly change: HqChange;
+  readonly liveReleases: Parameters<typeof changeLiveRelease>[1];
   readonly mate: Mate;
+  readonly release: ChangeWorkBarInput["release"];
   readonly task: BoardRow | null;
 }) {
   const session = useZeropsSessionOptional();
@@ -244,6 +255,7 @@ function PendingWorkDetail({
       <ChangeWorkBar
         blocked
         change={change}
+        liveTag={changeLiveRelease(change, liveReleases, placement.environments)?.tag}
         onPress={() => {}}
         placement={placement}
         reader={{
@@ -252,6 +264,7 @@ function PendingWorkDetail({
           person: nameOf,
           clock: formatWorkTime,
         }}
+        release={release}
       />
     </div>
   );
@@ -259,8 +272,10 @@ function PendingWorkDetail({
 
 function AdmittedWorkDetail({
   detail,
+  liveReleases,
   mate,
   operation,
+  release,
   task,
   face,
   groupId,
@@ -268,8 +283,10 @@ function AdmittedWorkDetail({
   onBack,
 }: Omit<DetailTarget, "threadRef"> & {
   readonly detail: ChangeMetadataResponse;
+  readonly liveReleases: Parameters<typeof changeLiveRelease>[1];
   readonly mate: Mate;
   readonly operation: Press;
+  readonly release: ChangeWorkBarInput["release"];
   readonly task: BoardRow | null;
   readonly face: BoardFace | undefined;
 }) {
@@ -306,6 +323,7 @@ function AdmittedWorkDetail({
   const application = useApplicationPlaces(groupId);
   const { addresses } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
+  const liveTag = changeLiveRelease(change, liveReleases, placement.environments)?.tag;
   const mateName = mate?.name ?? "the Mate";
   const mine = person?.mine === true;
   const canAskMate = mine && conversation.write && mate !== undefined && look.open;
@@ -347,6 +365,7 @@ function AdmittedWorkDetail({
           : undefined,
         conversation: mine || !conversation.read ? undefined : openConversation,
       }}
+      liveTag={liveTag}
       mate={mate}
       onBack={onBack}
       operation={operation}
@@ -366,6 +385,7 @@ function AdmittedWorkDetail({
         userId: session?.user?.id,
         person: nameOf,
       }}
+      release={release}
       review={{ ...review, comments, hqAddress }}
       tab={tab}
       task={task}
@@ -481,6 +501,8 @@ interface WorkDetailViewProps {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly reader: Omit<StandingReader, "clock">;
   readonly placement?: ChangeWorkBarInput["placement"];
+  readonly release?: ChangeWorkBarInput["release"];
+  readonly liveTag?: ChangeWorkBarInput["liveTag"];
   readonly mate: Mate;
   readonly owner: string | null;
   readonly working: boolean;
@@ -501,10 +523,12 @@ interface WorkDetailViewProps {
 export function WorkDetailView({
   tab,
   detail,
+  liveTag,
   review,
   addresses,
   reader,
   placement,
+  release,
   mate,
   owner,
   working,
@@ -627,9 +651,11 @@ export function WorkDetailView({
       <ChangeWorkBar
         blocked={operation.blocked}
         change={change}
+        liveTag={liveTag}
         onPress={press}
         placement={placement}
         reader={standingReader}
+        release={release}
         request={operation.request}
       />
     </div>

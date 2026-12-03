@@ -1,4 +1,9 @@
-import { PHASE_WORDS, type AppAddress, type VersionsFrom } from "@t3tools/client-runtime/zerops";
+import {
+  changeLiveRelease,
+  PHASE_WORDS,
+  type AppAddress,
+  type VersionsFrom,
+} from "@t3tools/client-runtime/zerops";
 import { ArrowUpRight, CheckIcon, ChevronLeft, CopyIcon, RotateCwIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 
@@ -25,6 +30,7 @@ import { ProcessSteps } from "../primitives";
 import { useChangeReviewRead } from "../review/reviewReads";
 import { ChangeWorkBar, OfferedWorkBar } from "../work/WorkBar";
 import { PLACE_COLOR } from "../work/phaseLook";
+import { formatWorkTime } from "../work/workTime";
 import {
   previewWindowBackLabel,
   previewWindowView,
@@ -33,8 +39,6 @@ import {
   type WorkPreviewWindowView,
 } from "./previewWindow.logic";
 import { useWorkVersionRun } from "./useWorkVersionRun";
-
-const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 interface PreviewAddresses {
   readonly groupName: string | undefined;
@@ -91,14 +95,21 @@ interface WorkPageProps extends PreviewAddresses {
 
 export function WorkPreviewWindowPage(props: WorkPageProps) {
   const { groupId, work, groupName, back } = props;
-  const { read, readAgain } = useChangeReviewRead({
+  const { read, readAgain, releases } = useChangeReviewRead({
     appId: groupId,
     repo: work.repository,
     number: work.number,
   });
   const operation = useChangeReviewPress(read, readAgain);
   if (read.kind === "read") {
-    return <AdmittedWorkPreview {...props} change={read.detail.change} operation={operation} />;
+    return (
+      <AdmittedWorkPreview
+        {...props}
+        change={read.detail.change}
+        operation={operation}
+        releases={releases}
+      />
+    );
   }
   return (
     <PreviewWindowFrame
@@ -130,10 +141,12 @@ function AdmittedWorkPreview({
   workMateName,
   change,
   operation,
+  releases,
   initialRequest,
 }: WorkPageProps & {
   readonly change: PreviewBar["change"];
   readonly operation: ReturnType<typeof useChangeReviewPress>;
+  readonly releases: Parameters<typeof changeLiveRelease>[1];
 }) {
   const session = useZeropsSessionOptional();
   const userId = session?.user?.id;
@@ -141,26 +154,24 @@ function AdmittedWorkPreview({
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const placement = useChangePlacement(groupId, change.mateProjectId);
   const releaseOf = useChangeReleaseStanding(groupId);
+  const liveTag = changeLiveRelease(change, releases, placement.environments)?.tag;
+  const release = liveTag === undefined ? releaseOf(work) : "live";
   const source = useRunVersionSource(change.mateProjectId);
   const run = useWorkVersionRun(change, source, userId, initialRequest);
-  const preview = workPreviewWindow(
-    addresses,
-    read,
-    change,
-    releaseOf(work),
-    run.version,
-    liveVersion,
-  );
+  const preview = workPreviewWindow(addresses, read, change, release, run.version, liveVersion);
   return (
     <PreviewWindowFrame
       {...preview}
       back={back}
       groupName={groupName}
+      title={preview.phase === "production" ? groupName : preview.title}
       bar={{
         blocked: operation.blocked,
         change,
+        liveTag,
         placement,
-        reader: { mateName, userId, person, clock: (at) => CLOCK.format(new Date(at)) },
+        reader: { mateName, userId, person, clock: formatWorkTime },
+        release,
         request: operation.request,
         onPress: (intent) => {
           if (intent.kind === "retry") void operation.retry?.();
@@ -228,7 +239,9 @@ export function PreviewWindowFrame({
       {phase === undefined ? null : (
         <Text className="inline-flex shrink-0 items-center gap-1.5" variant="meta">
           <Dot size="sm" style={{ color: PLACE_COLOR[phase] }} tone="current" />
-          {PHASE_WORDS[phase]}
+          {bar !== undefined && (phase === "stage" || phase === "production")
+            ? undefined
+            : PHASE_WORDS[phase]}
         </Text>
       )}
       <Text title={title ?? groupName} truncate variant="label">

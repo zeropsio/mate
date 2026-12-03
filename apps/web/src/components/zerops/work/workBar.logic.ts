@@ -7,6 +7,7 @@ import {
   changeStatus,
   type ApplicationLadder,
   type ChangePlacement,
+  type ReleaseStanding,
   type ReviewAction,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
@@ -118,6 +119,8 @@ export interface ChangeWorkBarInput {
   readonly change: HqChange;
   readonly reader: StandingReader;
   readonly selectedVersion?: number | undefined;
+  readonly release?: ReleaseStanding | undefined;
+  readonly liveTag?: string | undefined;
   readonly placement?:
     | (ChangePlacement & { readonly ladder?: ApplicationLadder | undefined })
     | undefined;
@@ -132,10 +135,8 @@ function pressId(action: ChangeWrite): string {
 }
 
 function changeBarStanding(
-  change: HqChange,
+  { change, reader, placement, release, liveTag }: ChangeWorkBarInput,
   { row, version }: ChangeReviewLook,
-  reader: StandingReader,
-  placement: ChangePlacement | undefined,
 ): WorkBarStanding {
   const key = row?.phraseKey;
   const refused = key == null ? undefined : notMergedReasonWords(key);
@@ -156,9 +157,19 @@ function changeBarStanding(
     return { state: `Dropped${who}${when} · its code is kept`, tone: "quiet" };
   }
 
-  const status = changeStatus(change, reader, placement);
+  const status = changeStatus(
+    { ...change, release: liveTag === undefined ? release : "live", liveIn: liveTag },
+    reader,
+    placement,
+  );
   if (status.kind === "failed")
     return { state: status.failureLabel ?? status.short, tone: "failed" };
+  if (status.phase === "live") {
+    return { state: liveTag === undefined ? "Live" : `Live in ${liveTag}`, tone: "quiet" };
+  }
+  if (status.phase === "merged" && status.kind === "arrived") {
+    return { state: status.place === "stage" ? "Merged · on Stage" : "Merged", tone: "quiet" };
+  }
   if (status.place === "preview" && (status.kind === "building" || status.kind === "waiting")) {
     const phase = status.build?.kind === "building" ? status.build.step?.phase : undefined;
     const step =
@@ -180,14 +191,8 @@ function changeBarStanding(
 }
 
 /** The current change read supplies what the reader may press and how each write is pinned. */
-export function changeWorkBar({
-  change,
-  reader,
-  selectedVersion,
-  placement,
-  request,
-  blocked,
-}: ChangeWorkBarInput) {
+export function changeWorkBar(input: ChangeWorkBarInput) {
+  const { change, reader, selectedVersion, placement, request, blocked } = input;
   const look = changeReviewLook(change, selectedVersion);
   const { writes } = changeReviewWriteOffers(change, look, {
     ladder: placement?.ladder,
@@ -198,7 +203,7 @@ export function changeWorkBar({
     ? undefined
     : writes.find(({ press }) => press === "ask");
   return workBar({
-    ...changeBarStanding(change, look, reader, placement),
+    ...changeBarStanding(input, look),
     presses: writes.map((action) => ({
       ...action,
       id: pressId(action),
