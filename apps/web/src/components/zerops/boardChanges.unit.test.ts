@@ -12,6 +12,7 @@ import type { BoardView } from "./projectAutomation/boardView";
 import {
   boardLanes,
   boardOf,
+  boardRowKey,
   boardStagesOf,
   changeLine,
   type BoardItem,
@@ -395,6 +396,63 @@ it("MN337: Change rows lead Working on and Checked newest first", () => {
     "web#24",
     "web#23",
   ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   return inBox ? `box:${item.key}` : item.key; →   return item.key;
+it("MN380: Each row the Board draws keeps one key of its own across reads of equal data, a question or a change asking in the box apart from the same work's row in its lane; breaks: on every redraw the box's rows slide in from their rows in the lanes", () => {
+  // Each read builds its records anew, as a refresh hands over equal data in new objects.
+  const keys = (nowMs: number) => {
+    const question: HqAppTask = {
+      id: "pick-colour",
+      title: "Pick a colour",
+      label: "Board",
+      url: null,
+      state: "waiting",
+      mate: null,
+      requestedBy: null,
+      createdAt: "2026-01-15T08:00:00.000Z",
+      startedAt: null,
+      endedAt: null,
+      spentUsd: null,
+      workedMs: null,
+      detail: "Which colour should we use?",
+      change: null,
+      pullRequest: null,
+      link: null,
+      source: { kind: "board", putBy: "dana", title: "Pick a colour" },
+    };
+    const board = boardOf([question], nowMs, {
+      appId: "postcards",
+      viewerId: "dana",
+      waits: {
+        asksYou: [
+          {
+            appId: "postcards",
+            appName: "Postcards",
+            taskId: "pick-colour",
+            title: "Pick a colour",
+            at: "2026-01-15T08:01:00Z",
+          },
+        ],
+        heldBroken: [],
+      },
+    });
+    const { box, lanes } = boardLanes(
+      { state: "known", board },
+      read(literals.readers.author),
+      new Set(),
+      nowMs,
+    );
+    return {
+      box: box.items.map((item) => boardRowKey(item, true)),
+      lanes: lanes.flatMap(({ items }) => items.map((item) => boardRowKey(item, false))),
+    };
+  };
+  const first = keys(Date.parse("2026-01-20T08:15:00Z"));
+  const drawn = [...first.box, ...first.lanes];
+  expect(first.box).toHaveLength(2);
+  expect(new Set(drawn).size).toBe(drawn.length);
+  expect(keys(Date.parse("2026-01-20T08:16:00Z"))).toEqual(first);
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | if (!accepting && phrase !== "rebuilding" && !reporting) return undefined; → if (!accepting && !reporting) return undefined;

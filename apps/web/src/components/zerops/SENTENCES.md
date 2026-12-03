@@ -1,4 +1,4 @@
-next: MN380
+next: MN381
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A Board task's line stands at the stop it reached: before the Board while proposed, On the Board while queued or waiting for other tasks, Taken while a Mate has it and no Draft is linked yet, Draft once one is, Merged once merged and Live once its change runs in production; breaks: a Mate's linked Draft reads as still only taken, or a merged task as still in review
@@ -186,6 +186,7 @@ next: MN380
 - MN201 — Each open change has one Board work row and only HQ's asks also appear in the box
 - MN202 — While HQ's standing of any open change is unread, the Board lists none of them; breaks: the box says nothing asks the reader while the change that does is still loading
 - MN205 — The Board's box keeps questions before change asks and each joined work has one state lane
+- MN380 — Each row the Board draws keeps one key of its own across reads of equal data, a question or a change asking in the box apart from the same work's row in its lane; breaks: on every redraw the box's rows slide in from their rows in the lanes
 - MN337 — Change rows lead Working on and Checked newest first
 - MN209 — HQ's rebuilding standing keeps the accepted current revision under Checked and shows the queued Rebuild
 - MN210 — A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change

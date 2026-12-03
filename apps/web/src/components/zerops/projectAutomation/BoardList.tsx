@@ -48,6 +48,7 @@ import {
   NO_TASKS_WORDS,
   activeTask,
   boardLanes,
+  boardRowKey,
   changeLine,
   taskStageWords,
   taskVerbs,
@@ -381,7 +382,7 @@ function BoardItemRow({
   task,
   state,
 }: {
-  /** The key the keyboard finds the row by. */
+  /** The row's own key (`boardRowKey`): the keyboard finds it by it, its motion follows it. */
   readonly rowKey: string;
   readonly lead: ReactNode;
   readonly title: string;
@@ -699,22 +700,22 @@ export function BoardLanes({
     board.release !== undefined && boardReleaseRow(board.release) !== null
       ? board.release
       : undefined;
-  const boxKey = (item: BoardItem) => `box:${item.key}`;
   const laneItems = lanes.flatMap(({ items }) => items);
   const shown = [
-    ...box.items.map(boxKey),
+    ...box.items.map((item) => boardRowKey(item, true)),
     ...(release === undefined ? [] : [RELEASE_KEY]),
-    ...laneItems.map(({ key }) => key),
+    ...laneItems.map((item) => boardRowKey(item, false)),
   ];
   const isSelected = (item: BoardItem) =>
     (item.kind === "task" ? item.row.id : item.task?.id) === board.selected;
   const selectedAsk = board.selected === undefined ? undefined : box.items.find(isSelected);
+  const selectedRow = board.selected === undefined ? undefined : laneItems.find(isSelected);
   const selected =
     selectedAsk !== undefined
-      ? boxKey(selectedAsk)
-      : board.selected === undefined
+      ? boardRowKey(selectedAsk, true)
+      : selectedRow === undefined
         ? null
-        : (laneItems.find(isSelected)?.key ?? null);
+        : boardRowKey(selectedRow, false);
   const stop = activeTask(shown, cursor, selected);
   useLayoutEffect(() => {
     keys.current = { shown, stop };
@@ -766,7 +767,7 @@ export function BoardLanes({
     },
   });
   const itemRow = (item: BoardItem, inBox: boolean) => {
-    const rowKey = inBox ? boxKey(item) : item.key;
+    const rowKey = boardRowKey(item, inBox);
     if (item.kind === "task")
       return (
         <TaskItem

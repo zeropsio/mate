@@ -1038,6 +1038,15 @@ export function listed(said: ReadonlyArray<string>): string {
 }
 
 /**
+ * The key of a row the Board draws, one per row: a question or a change in the box apart from
+ * the same work's row in its lane. The keyboard walks rows by it and their motion follows it, so a
+ * read with equal data draws the same rows under the same keys.
+ */
+export function boardRowKey(item: BoardItem, inBox: boolean): string {
+  return inBox ? `box:${item.key}` : item.key;
+}
+
+/**
  * The row the keyboard stands on, among the rows shown in order: the one it was moved to last,
  * else the task open in its panel, else the first; `step` moves it one row down (1) or up (-1),
  * held at the list's ends. Enter opens this row, never another.
