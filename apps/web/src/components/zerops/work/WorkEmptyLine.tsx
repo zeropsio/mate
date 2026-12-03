@@ -15,8 +15,10 @@ export function WorkEmptyLine({
   if (reading) return <Loading label="Work" shape="lines" />;
   return (
     <EmptyState size="line">
-      <Dot hollow />
-      {words}
+      <span className="flex items-center gap-2">
+        <Dot hollow />
+        {words}
+      </span>
     </EmptyState>
   );
 }
