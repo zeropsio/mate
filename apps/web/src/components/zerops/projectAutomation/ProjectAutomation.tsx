@@ -82,6 +82,7 @@ import {
   spendLine,
   taskRowPress,
   taskWordsPress,
+  type BoardPersonFilter,
 } from "./taskBoard.logic";
 
 /** Where the organization's connections are set: Settings › Automation. */
@@ -368,7 +369,6 @@ function useTaskBoard(
     if (held === null) return null;
     const made = boardOf(held, nowMs, {
       appId: groupId,
-      inLine: pool.length > 0,
       waits,
       ownsMate: waitsOnViewer,
       mateOwner: (projectId) => matePeople[projectId]?.owner?.userId,
@@ -410,7 +410,6 @@ function useTaskBoard(
     waits,
     waitsOnViewer,
     matePeople,
-    pool.length,
     working,
   ]);
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
@@ -813,12 +812,14 @@ export interface AutomationControls {
 export function ProjectAutomationView({
   board,
   changes,
+  person,
   admin,
   sources,
 }: {
   /** The task board; absent, none is drawn. */
   readonly board?: BoardView | undefined;
   readonly changes?: BoardChangesView | undefined;
+  readonly person?: BoardPersonFilter | undefined;
   readonly admin?: AutomationControls | undefined;
   readonly sources?: {
     readonly rows: ReadonlyArray<SourceRow>;
@@ -834,7 +835,7 @@ export function ProjectAutomationView({
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
       data-zerops-surface="project-automation"
     >
-      {board === undefined ? null : <BoardLanes board={board} changes={changes} />}
+      {board === undefined ? null : <BoardLanes board={board} changes={changes} person={person} />}
       {/* Where its tasks come from, set off from its lanes. */}
       {sources === undefined || sources.reading || !landed ? null : (
         <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden">

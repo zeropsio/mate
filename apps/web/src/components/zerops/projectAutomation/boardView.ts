@@ -2,7 +2,7 @@
  * The Board as its views draw it — the project page's short Board, the Board's own page and a
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
-import type { BoardAsk, BoardTaskOffer } from "@t3tools/client-runtime/data";
+import type { AppWorkRead, BoardAsk, BoardTaskOffer } from "@t3tools/client-runtime/data";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
@@ -68,6 +68,14 @@ export interface BoardView {
     | { readonly state: "none" };
   /** The organization's spend this month against its budget (`spendLine`); `null` unknown. */
   readonly spend: string | null;
+  /** The application's name and Add a Mate offer when HQ lists no Mate for it. */
+  readonly emptyProject?:
+    | {
+        readonly name: string;
+        readonly onAdd?: (() => void) | undefined;
+        readonly addWhy?: string | undefined;
+      }
+    | undefined;
   readonly onReadAgain: () => void;
   /** Opens a task's conversation or its change, by its in-app path. */
   readonly onOpen: (route: string) => void;
@@ -90,9 +98,7 @@ export interface BoardView {
   /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
   readonly pickHref?: ((taskId: string) => string) | undefined;
   readonly asks?: ReadonlyArray<BoardAsk> | undefined;
-  /**
-   * What goes to production next, offered in Merged through `NextRelease`.
-   */
+  /** What goes to production next, offered in the box. */
   readonly release?: NextReleaseInput | undefined;
   readonly onOpenAsk?: ((ask: BoardAsk, from: HTMLElement) => void) | undefined;
 }
@@ -114,6 +120,7 @@ export interface SourceControls {
  */
 export interface BoardChangesView {
   readonly sections: BoardChangeOverview;
+  readonly work?: AppWorkRead;
   readonly stages?: BoardStages;
   /** HQ's words where the changes could not be read. */
   readonly failure?: string | undefined;

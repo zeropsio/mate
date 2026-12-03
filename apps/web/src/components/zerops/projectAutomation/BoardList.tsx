@@ -1,6 +1,6 @@
 /**
  * The Board's rows, on its page. One box first, of what waits on the reader: its Mates' questions,
- * the changes that ask them, and failed releases they started. Under it the lanes, each led by its
+ * the changes that ask them, and releases to review. Under it the lanes, each led by its
  * heading. Every piece of work is one row in one grammar, a task and the Draft it made alike: who
  * holds it now — a Mate's face, a person's avatar, nobody's empty seat (`rowLead`,
  * `ChangeHolder`) — its title, an exceptional status, and a press only where the move is the
@@ -13,6 +13,7 @@ import { displayChangeTitle, SEND_TAKEN_LABEL, waitingHead } from "@t3tools/clie
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
 import { boardAskAnchor } from "~/zerops/projectBoardLocation";
+import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
 import {
   useEffect,
@@ -29,6 +30,7 @@ import { cn } from "~/lib/utils";
 
 import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
+import { Collapsible, CollapsiblePanel } from "../../ui/collapsible";
 import { Failure } from "../../ui/failure";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
@@ -40,7 +42,9 @@ import { AskAct } from "../AskAct";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { TaskGlyph } from "../board/TaskGlyph";
 import { HolderMark, TaskLeadMark, useHolderMood, useTaskLife } from "../board/TaskLine";
-import { NextRelease } from "../system/NextRelease";
+import { nextReleaseView } from "../system/NextRelease.logic";
+import { WorkEmptyLine } from "../work/WorkEmptyLine";
+import { WorkGroupHead } from "../work/WorkGroupHead";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
@@ -48,14 +52,16 @@ import {
   NO_TASKS_WORDS,
   activeTask,
   boardLanes,
+  boardQueueWords,
   rowLook,
   taskStageWords,
   taskVerbs,
   type BoardChangeItem,
   type BoardItem,
+  type BoardLaneGroup,
+  type BoardPersonFilter,
   type BoardRow,
   type BoardStages,
-  type Lane,
   type RowLead,
   type RowWord,
   type TaskVerb,
@@ -63,6 +69,7 @@ import {
 } from "./taskBoard.logic";
 
 const RESTS: RowPress = { kind: "idle" };
+const RELEASE_KEY = "release";
 
 /** Who holds a task, the Mate wearing the state its row says (`RowLead`), in a lead of `size`. */
 export function TaskLead({
@@ -503,6 +510,9 @@ function TaskItem({
     pressed: boxed || verb !== null,
     age: row.age,
   });
+  const queue = inBox ? null : boardQueueWords(row, face?.name);
+  const word: RowWord | null =
+    look.word ?? (queue === null ? null : { text: queue, tone: "quiet" });
   return (
     <BoardItemRow
       anchor={inBox ? boardAskAnchor(rowKey) : undefined}
@@ -518,7 +528,7 @@ function TaskItem({
           state={state}
         />
       }
-      line={look.word === null ? null : <RowStatus word={look.word} />}
+      line={word === null ? null : <RowStatus word={word} />}
       onOpen={
         pick === undefined
           ? undefined
@@ -681,21 +691,27 @@ export function LaneHeading({
 
 /**
  * The Board's box and its lanes. The box holds what waits on the reader — its Mates' questions,
- * the changes that ask them, and failed releases they started. Its heading counts those asks.
- * Each lane follows, led by its heading; an ended lane shows its latest few until
- * the rest are asked for, in place. The keyboard walks every row across the box and the lanes with ↑ ↓ or j k
- * and opens one with Enter or Space (`activeTask`).
+ * the changes that ask them and releases to review. The lanes follow with their Work groups and
+ * folds. The keyboard walks visible rows with ↑ ↓ or j k and opens one with Enter or Space.
  */
 export function BoardLanes({
   board,
   changes,
+  person,
 }: {
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
+  readonly person?: BoardPersonFilter | undefined;
 }) {
   const { read } = board;
-  // The ended lanes opened past their latest few.
-  const [opened, setOpened] = useState<ReadonlySet<Lane>>(() => new Set());
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (id: string) => {
+    setToggled((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
   // The row the keyboard stands on: the task picked, else the one focused last, else the first.
   const [cursor, setCursor] = useState<string | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
@@ -705,17 +721,24 @@ export function BoardLanes({
     readonly stop: string | null;
   }>({ shown: [], stop: null });
   useRowMotion(list, read.state === "known");
-  const { box, lanes } = boardLanes(
-    read,
-    changes?.sections,
-    opened,
-    undefined,
-    changes?.stages,
-    board.asks,
-  );
-  const release = board.release === undefined ? null : <NextRelease {...board.release} />;
+  const { box, lanes, empty } = boardLanes(read, changes?.sections, toggled, {
+    stages: changes?.stages,
+    appWork: changes?.work,
+    person,
+    asks: board.asks,
+  });
+  const offer = board.release;
+  const release = offer === undefined ? undefined : nextReleaseView(offer);
+  const next =
+    offer !== undefined && (release?.kind === "ready" || release?.kind === "releasing")
+      ? { view: release, onOpen: offer.release.onReview }
+      : undefined;
   const laneItems = lanes.flatMap(({ items }) => items);
-  const shown = [...box.entries.map(({ ask }) => ask.key), ...laneItems.map((item) => item.key)];
+  const shown = [
+    ...box.entries.map(({ ask }) => ask.key),
+    ...(next === undefined ? [] : [RELEASE_KEY]),
+    ...laneItems.map(({ key }) => key),
+  ];
   const isSelected = (item: BoardItem) =>
     (item.kind === "task" ? item.row.id : item.task?.id) === board.selected;
   const selectedAsk =
@@ -727,12 +750,7 @@ export function BoardLanes({
             : item !== undefined && isSelected(item),
         );
   const selectedRow = board.selected === undefined ? undefined : laneItems.find(isSelected);
-  const selected =
-    selectedAsk !== undefined
-      ? selectedAsk.ask.key
-      : selectedRow === undefined
-        ? null
-        : selectedRow.key;
+  const selected = selectedAsk?.ask.key ?? selectedRow?.key ?? null;
   const stop = activeTask(shown, cursor, selected);
   useLayoutEffect(() => {
     keys.current = { shown, stop };
@@ -808,7 +826,6 @@ export function BoardLanes({
       />
     );
   };
-  const waits = box.entries.length;
   // The box's changes that wait for the reader's review, for the one press that walks them all.
   const reviewed = box.entries.flatMap(({ item }) =>
     item?.kind === "change" && item.change.button !== undefined ? [item.change.pull] : [],
@@ -817,13 +834,23 @@ export function BoardLanes({
   const boxHeading = `${ids}-box`;
   // The box's head: how many things wait for the reader, and the one press that reviews its
   // changes (`waitingHead`): a question or the release opens from its own row.
-  const head = waitingHead(
-    box.entries.map(({ ask }) => ({
+  const head = waitingHead([
+    ...box.entries.map(({ ask }) => ({
       kind: ask.kind === "change" ? ("change" as const) : ("other" as const),
       asks: true,
       busy: false,
     })),
-  );
+    ...(next === undefined
+      ? []
+      : [
+          {
+            kind: "other" as const,
+            asks: next.view.kind === "ready",
+            busy: next.view.kind === "releasing",
+          },
+        ]),
+  ]);
+  const waits = head.count;
   const boxPress =
     head.press === "review-all" && reviewed.length >= 2 && onReviewAll !== undefined ? (
       <Button
@@ -836,8 +863,13 @@ export function BoardLanes({
         {REVIEW_ALL_LABEL}
       </Button>
     ) : null;
-  if (waits === 0 && box.placeholders === 0 && lanes.length === 0 && release === null) {
-    if (read.state === "known") return <NoTasks />;
+  if (
+    waits === 0 &&
+    box.placeholders === 0 &&
+    lanes.length === 0 &&
+    changes?.failure === undefined
+  ) {
+    if (read.state === "known") return <NoTasks project={empty ? board.emptyProject : undefined} />;
     if (read.state !== "failed") return null;
   }
   return (
@@ -881,17 +913,32 @@ export function BoardLanes({
                   itemRow(item, true, ask.key)
                 ),
               )}
+              {next === undefined ? null : (
+                <BoardItemRow
+                  end={
+                    <Button
+                      data-zerops-primary-action={REVIEW_RELEASE_LABEL}
+                      onClick={(event) => next.onOpen(event.currentTarget)}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {next.view.verb}
+                    </Button>
+                  }
+                  lead={<TaskGlyph glyph="release" />}
+                  line={next.view.kind === "ready" ? next.view.facts.join(" · ") : null}
+                  onOpen={next.onOpen}
+                  option={optionOf(RELEASE_KEY)}
+                  rowKey={RELEASE_KEY}
+                  state={next.view.kind}
+                  title={next.view.title}
+                />
+              )}
             </ul>
             {box.placeholders > 0 ? <Placeholders count={box.placeholders} /> : null}
           </section>
         </Card>
       )}
-      {release !== null && !lanes.some(({ id }) => id === "merged") ? (
-        <section aria-labelledby={`${ids}-merged`} className={LANE} data-zerops-board="Merged">
-          <LaneHeading count={undefined} id={`${ids}-merged`} name="Merged" />
-          {release}
-        </section>
-      ) : null}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
         return (
@@ -902,7 +949,16 @@ export function BoardLanes({
             key={lane.id}
           >
             {lane.named ? (
-              <LaneHeading count={lane.count} id={heading} name={lane.name} />
+              lane.id === "merged" ? (
+                <WorkGroupHead
+                  count={lane.count}
+                  group={{ key: lane.id, label: lane.label }}
+                  id={heading}
+                  nested
+                />
+              ) : (
+                <LaneHeading count={lane.liveSince ?? lane.count} id={heading} name={lane.label} />
+              )
             ) : (
               // The merged tasks' lane is named once HQ said where their changes stand: Merged or
               // Live. Until then its heading holds its place unnamed.
@@ -910,48 +966,90 @@ export function BoardLanes({
                 <Skeleton className="my-1 h-3.5 w-28" surface="card" />
               </div>
             )}
-            {lane.id === "merged" ? release : null}
-            {lane.items.length === 0 ? null : (
+            {lane.waits === 0 ? null : (
+              <Text className={GROUP_NOTE} render={<p />} variant="meta">
+                {lane.waits} {lane.waits === 1 ? "of them waits" : "of them wait"} for you above
+              </Text>
+            )}
+            {lane.groups !== undefined ? (
+              lane.groups.map((group) => (
+                <LaneGroup group={group} key={group.id} renderItem={itemRow} toggle={toggle} />
+              ))
+            ) : lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
                 {lane.items.map((item) => itemRow(item, false))}
               </ul>
             )}
+            {lane.emptyWords === undefined ? null : <WorkEmptyLine words={lane.emptyWords} />}
             {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
             {lane.pendingMore ? <div aria-hidden="true" className={MORE} /> : null}
-            {lane.more ? (
-              // An ended lane past its latest few: opened in place, its words on the titles' edge
-              // in the rows' line ink, so it reads as the list going on rather than a link of its own.
-              <Text className={MORE} render={<div />} variant="remark">
-                <InlineButton
-                  aria-expanded={opened.has(lane.id)}
-                  onClick={() => {
-                    setOpened((was) => {
-                      const next = new Set(was);
-                      if (!next.delete(lane.id)) next.add(lane.id);
-                      return next;
-                    });
-                  }}
-                  tone="muted"
-                >
-                  {opened.has(lane.id)
-                    ? "Show fewer"
-                    : lane.weekly
-                      ? `Show ${String(lane.earlier)} earlier`
-                      : `Show all ${lane.count ?? ""}`}
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className={cn(
-                      "transition-transform duration-150",
-                      opened.has(lane.id) && "rotate-180",
-                    )}
-                  />
-                </InlineButton>
+            {lane.more === undefined ? null : <MoreRows more={lane.more} toggle={toggle} />}
+            {lane.otherCarries === 0 ? null : (
+              <Text className={GROUP_NOTE} render={<p />} variant="meta">
+                And {lane.otherCarries} of others
               </Text>
-            ) : null}
+            )}
           </section>
         );
       })}
     </div>
+  );
+}
+
+function LaneGroup({
+  group,
+  renderItem,
+  toggle,
+}: {
+  readonly group: BoardLaneGroup;
+  readonly renderItem: (item: BoardItem, inBox: boolean) => ReactNode;
+  readonly toggle: (id: string) => void;
+}) {
+  const id = useId();
+  const head = <WorkGroupHead count={group.count} group={group} id={id} nested />;
+  const body = (
+    <>
+      {group.groups?.map((child) => (
+        <LaneGroup group={child} key={child.id} renderItem={renderItem} toggle={toggle} />
+      ))}
+      {group.items.length === 0 ? null : (
+        <ul aria-labelledby={id} className={ROWS} role="listbox">
+          {group.items.map((item) => renderItem(item, false))}
+        </ul>
+      )}
+      {group.more === undefined ? null : <MoreRows more={group.more} toggle={toggle} />}
+    </>
+  );
+  return group.fold === undefined ? (
+    <section>
+      {head}
+      {body}
+    </section>
+  ) : (
+    <Collapsible onOpenChange={() => toggle(group.id)} open={group.open}>
+      {head}
+      <CollapsiblePanel>{body}</CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
+function MoreRows({
+  more,
+  toggle,
+}: {
+  readonly more: NonNullable<BoardLaneGroup["more"]>;
+  readonly toggle: (id: string) => void;
+}) {
+  return (
+    <Text className={MORE} render={<div />} variant="remark">
+      <InlineButton aria-expanded={more.open} onClick={() => toggle(more.id)} tone="muted">
+        {more.open ? "Show less" : more.label}
+        <ChevronDownIcon
+          aria-hidden="true"
+          className={cn("transition-transform duration-150", more.open && "rotate-180")}
+        />
+      </InlineButton>
+    </Text>
   );
 }
 
@@ -964,7 +1062,27 @@ const CHEVRON = (
  * A Board with no task yet, as a group of its own on the lanes' edge, built as the groups at the
  * page's foot are: that it holds none, what a task is for and how one gets here and gets done.
  */
-function NoTasks() {
+function NoTasks({ project }: { readonly project: BoardView["emptyProject"] }) {
+  if (project !== undefined) {
+    return (
+      <section className={LANE} data-zerops-board="empty-project">
+        <WorkEmptyLine words={`No Mate works on ${project.name} yet`} />
+        {project.onAdd === undefined && project.addWhy === undefined ? null : (
+          <div className="flex flex-wrap items-center gap-x-3 px-3">
+            <Button
+              disabled={project.onAdd === undefined}
+              onClick={project.onAdd}
+              size="sm"
+              variant="secondary"
+            >
+              Add a Mate
+            </Button>
+            {project.addWhy === undefined ? null : <Text variant="meta">{project.addWhy}</Text>}
+          </div>
+        )}
+      </section>
+    );
+  }
   return (
     <section className={LANE} data-zerops-board={NO_TASKS_WORDS.name}>
       <LaneHeading name={NO_TASKS_WORDS.name} />
@@ -1022,6 +1140,7 @@ const LANES_CLASS = "relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
 const LANE = "grid min-w-0 px-1.75";
 /** A lane's heading on the rows' edge, hugging its first row. */
 const LANE_HEADING = "px-3 pb-1";
+const GROUP_NOTE = "px-3 py-1";
 /** The box's head, inside the box, on the rows' edges: its words, and its one press at the end. */
 const BOX_HEADING = "flex min-h-8 items-center justify-between gap-3 px-3 pt-1.5 pb-1";
 

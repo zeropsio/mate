@@ -1,5 +1,5 @@
 /**
- * An application's home, `/group/$groupId/board`: the title and Settings,
+ * An application's home, `/group/$groupId/board`: the title, Settings and the person filter,
  * with the pool under them where an automated Mate works it (`PoolLine`), then the whole
  * Board (`ProjectAutomationView`). The task picked in `?task=<id>` opens in its panel (`TaskPanel`), so
  * a link or reload can restore it. The page stands in the project page's column,
@@ -25,6 +25,8 @@ import { useIsMobile } from "~/hooks/useMediaQuery";
 import { useClientSettings } from "~/hooks/useSettings";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { formatShortTimestamp } from "~/timestampFormat";
+import { useAddMateDoor } from "~/zerops/addMateDoor";
+import { useAddMate } from "~/zerops/newMate";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { cn } from "~/lib/utils";
@@ -33,16 +35,18 @@ import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { PageHeader } from "../../ui/page-header";
 import { Sheet, SheetPopup } from "../../ui/sheet";
+import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { projectSettingsSections } from "../project/projectSettings.logic";
 import { useProjectSettings } from "../project/useProjectSettings";
-import { nextReleaseView, PageTrail, readyOfFlow, usePageTrail } from "../system";
+import { PageTrail, readyOfFlow, usePageTrail } from "../system";
 import { useApplicationPlaceRead } from "../system/useApplicationPlaces";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import { boardProductionTrouble } from "./boardPage.logic";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { ProjectAutomationView, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
+import type { BoardPersonFilter } from "./taskBoard.logic";
 import { boardRows, TaskPanel } from "./TaskPanel";
 import { useBoardChangeRows } from "./useBoardChangeRows";
 
@@ -83,11 +87,35 @@ export function BoardPage({
   ).length;
   const trouble = boardProductionTrouble(facts);
   const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
-  const releaseKind = nextReleaseView(next).kind;
+  const [person, setPerson] = useState<BoardPersonFilter>("everyone");
+  const addMate = useAddMate();
+  const addDoor = useAddMateDoor()(groupId);
+  const detail = useHqAppDetail(groupId);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const clock = useCallback(
+    (at: string) => formatShortTimestamp(at, timestampFormat),
+    [timestampFormat],
+  );
+  const { sections, stages, mateOf, work, hasMate } = useBoardChangeRows(
+    groupId,
+    detail,
+    board.faceOf,
+    clock,
+  );
+  const emptyProject =
+    hasMate === false && name !== undefined
+      ? {
+          name,
+          onAdd: addDoor.kind === "offered" ? () => addMate(groupId) : undefined,
+          addWhy: addDoor.kind === "off" ? addDoor.why : undefined,
+        }
+      : undefined;
   const view: BoardView = {
     ...board,
     selected: task,
     onPick: (id) => onTask(id),
+    emptyProject,
+    release: next,
     onOpenAsk: (ask, from) => {
       switch (ask.kind) {
         case "release-failed":
@@ -104,18 +132,11 @@ export function BoardPage({
           break;
       }
     },
-    ...(releaseKind === "ready" || releaseKind === "releasing" ? { release: next } : {}),
   };
-  const detail = useHqAppDetail(groupId);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const clock = useCallback(
-    (at: string) => formatShortTimestamp(at, timestampFormat),
-    [timestampFormat],
-  );
-  const { sections, stages, mateOf } = useBoardChangeRows(groupId, detail, board.faceOf, clock);
   const changes: BoardChangesView = {
     sections,
     stages,
+    work,
     failure: flow?.changesFailure ?? detail.failure?.message,
     mateOf,
     onOpenChange: ({ repository, number }, from) =>
@@ -136,6 +157,8 @@ export function BoardPage({
       <BoardPageView
         board={view}
         name={name}
+        onPersonChange={setPerson}
+        person={person}
         pool={
           // Its room is held until the pool and the lanes are read: which Mates are free is said
           // once, never taken back. Where no automated Mate works the Board, nothing stands there,
@@ -147,7 +170,7 @@ export function BoardPage({
             <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
           )
         }
-        list={<ProjectAutomationView board={view} changes={changes} />}
+        list={<ProjectAutomationView board={view} changes={changes} person={person} />}
         onClose={() => {
           onTask(null);
         }}
@@ -183,6 +206,8 @@ export function BoardPageView({
   name,
   trail,
   settings,
+  person,
+  onPersonChange,
   pool,
   trouble,
   list,
@@ -192,6 +217,8 @@ export function BoardPageView({
   readonly name: string | undefined;
   readonly trail: ReactNode;
   readonly settings: { readonly count: number; readonly link: ReactElement };
+  readonly person: BoardPersonFilter;
+  readonly onPersonChange: (person: BoardPersonFilter) => void;
   /** The line under the title: the Board's pool (`PoolLine`). */
   readonly pool?: ReactNode;
   readonly trouble?: { readonly text: string; readonly link: ReactElement } | undefined;
@@ -256,9 +283,21 @@ export function BoardPageView({
       >
         <PageHeader
           actions={
-            <Button render={settings.link} size="sm" variant="ghost">
-              {settings.count === 0 ? "Settings" : `Settings · ${settings.count}`}
-            </Button>
+            <>
+              <Button render={settings.link} size="sm" variant="ghost">
+                {settings.count === 0 ? "Settings" : `Settings · ${settings.count}`}
+              </Button>
+              <ToggleGroup
+                aria-label="Whose work"
+                value={[person]}
+                onValueChange={([next]) => {
+                  if (next === "everyone" || next === "mine") onPersonChange(next);
+                }}
+              >
+                <Toggle value="everyone">Everyone</Toggle>
+                <Toggle value="mine">Mine</Toggle>
+              </ToggleGroup>
+            </>
           }
           line={
             trouble === undefined ? (

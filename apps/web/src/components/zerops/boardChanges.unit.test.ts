@@ -112,9 +112,10 @@ it("MN401: A task with an open Draft keeps its question and answer field in the 
     { state: "known", board },
     read(literals.readers.author),
     new Set(),
-    now,
-    undefined,
-    [{ ...wait, kind: "task", key: `t:${task.id}` }],
+    {
+      nowMs: now,
+      asks: [{ ...wait, kind: "task", key: `t:${task.id}` }],
+    },
   );
   expect(box.entries).toHaveLength(1);
   expect(box.entries[0]?.item).toMatchObject({
@@ -136,7 +137,10 @@ function stageLines(environments: typeof boardStageEvidence.environments | undef
   });
   const now = Date.parse("2026-01-20T08:15:00Z");
   const board = boardOf([stageTask], now, { workRows });
-  const { lanes } = boardLanes({ state: "known", board }, sections, new Set(), now, stages);
+  const { lanes } = boardLanes({ state: "known", board }, sections, new Set(), {
+    nowMs: now,
+    stages,
+  });
   const items = lanes.find(({ id }) => id === "merged")?.items ?? [];
   const lines = new Map(
     items.flatMap(({ change, stage }) =>
@@ -291,8 +295,8 @@ it("MN202: A Board row awaiting its Work verdict leaves the others readable", ()
   expect(result.rows.map(({ lane }) => lane)).toContain("unknown");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | !boxed.has(item) → boxed.has(item)
-it("MN205: The Board's box keeps questions before change asks and each joined work has one state lane", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const items = selected.filter((item) => !boxed.has(item)); → const items = selected;
+it("MN205: The Board puts questions before change asks in the box and each lane counts its boxed work once", () => {
   const task: HqAppTask = {
     id: "layout-task",
     title: "Layout",
@@ -394,9 +398,10 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
       asks: [question, asksFor(25)],
       box: [["question", "#25"], 0],
       lanes: [
-        ["checked", ["#24 layout-task", "other-repo"]],
-        ["merged", ["#19"]],
-        ["ended", ["#20"]],
+        ["making", 1, []],
+        ["checked", 3, ["#24 layout-task", "other-repo"]],
+        ["merged", 1, ["#19"]],
+        ["ended", 1, ["#20"]],
       ],
     },
     {
@@ -405,9 +410,10 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
       asks: [question, asksFor(24)],
       box: [["question", "#24 layout-task"], 0],
       lanes: [
-        ["checked", ["#25", "other-repo"]],
-        ["merged", ["#19"]],
-        ["ended", ["#20"]],
+        ["making", 1, []],
+        ["checked", 3, ["#25", "other-repo"]],
+        ["merged", 1, ["#19"]],
+        ["ended", 1, ["#20"]],
       ],
     },
     {
@@ -415,7 +421,10 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
       changes: read(undefined),
       asks: [question],
       box: [["question"], 0],
-      lanes: [["checked", ["layout-task", "other-repo"]]],
+      lanes: [
+        ["making", 1, []],
+        ["checked", 2, ["layout-task", "other-repo"]],
+      ],
     },
     {
       tasks: reading,
@@ -423,19 +432,19 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
       asks: [question, asksFor(25)],
       box: [["Pick a colour", "#25"], 0],
       lanes: [
-        ["checked", ["#24"]],
-        ["merged", ["#19"]],
-        ["ended", ["#20"]],
+        ["checked", 2, ["#24"]],
+        ["merged", 1, ["#19"]],
+        ["ended", 1, ["#20"]],
       ],
     },
   ];
   for (const { tasks, changes, asks, box, lanes } of cases) {
-    const board = boardLanes(tasks, changes, new Set(), undefined, undefined, asks);
+    const board = boardLanes(tasks, changes, new Set(), { asks });
     expect([
       board.box.entries.map(({ ask, item }) => (item === undefined ? ask.title : said(item))),
       board.box.placeholders,
     ]).toEqual(box);
-    expect(board.lanes.map((lane) => [lane.id, lane.items.map(said)])).toEqual(lanes);
+    expect(board.lanes.map((lane) => [lane.id, lane.count, lane.items.map(said)])).toEqual(lanes);
   }
   expect(board.lanes.checked.map((row) => row.id)).toEqual(["layout-task", "other-repo"]);
 
@@ -494,9 +503,14 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number, → (left.updatedAt ?? "").localeCompare(right.updatedAt ?? "") || left.number - right.number,
-it("MN337: Change rows lead Working on and Checked newest first", () => {
-  const sections = read(literals.legend);
+// witness: apps/web/src/components/zerops/work/work.logic.ts | rows.toSorted((a, b) => newest(b).localeCompare(newest(a))) → rows.toSorted((a, b) => newest(a).localeCompare(newest(b)))
+it("MN337: Within a Working on or Checked group the Board lists recent change rows first", () => {
+  const sections = read(
+    literals.legend.map((change) => ({
+      ...change,
+      updatedAt: change.number === 24 ? "2026-01-03T08:00:00Z" : "2026-01-02T08:00:00Z",
+    })),
+  );
   const task = {
     ...boardStageEvidence.stageTask,
     state: "working",
@@ -511,7 +525,6 @@ it("MN337: Change rows lead Working on and Checked newest first", () => {
     task.id,
   ]);
   expect(lanes.find(({ id }) => id === "checked")?.items.map(({ key }) => key)).toEqual([
-    "web#25",
     "web#24",
     "web#23",
   ]);
@@ -565,10 +578,9 @@ it("MN299: The Board hides a Draft held by a combination without a Work row and 
   });
   const board = { state: "known", board: boardOf([], 0, {}) } as const;
   expect(
-    boardLanes(board, sections, new Set(), Date.parse(mergedAt)).lanes.map(({ id, items }) => [
-      id,
-      items.map(({ key }) => key),
-    ]),
+    boardLanes(board, sections, new Set(), { nowMs: Date.parse(mergedAt) }).lanes.map(
+      ({ id, items }) => [id, items.map(({ key }) => key)],
+    ),
   ).toEqual([
     ["checked", [`${change.repo}#${String(change.number)}`]],
     ["merged", [`${change.repo}#30`]],

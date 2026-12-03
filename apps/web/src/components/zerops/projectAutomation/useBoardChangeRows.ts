@@ -25,7 +25,8 @@ export function useBoardChangeRows(
   clock: StandingReader["clock"],
 ) {
   const address = useHqAddress();
-  const workRows = useAppWork(groupId).rows;
+  const work = useAppWork(groupId);
+  const workRows = work.rows;
   const placement = useChangePlacement(groupId);
   const { user, activeOrganization } = useZeropsSession();
   const person = useHqPersonNames(activeOrganization?.id);
@@ -81,5 +82,5 @@ export function useBoardChangeRows(
       }),
     [address, changes, clock, mateOf, person, workRows, user?.id],
   );
-  return { sections, stages, mateOf };
+  return { sections, stages, mateOf, work, hasMate: members?.some(({ kind }) => kind === "mate") };
 }

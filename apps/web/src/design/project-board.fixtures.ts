@@ -41,13 +41,17 @@ function board(
     automated = false,
     commits = [],
     environments = [],
+    withoutMates = false,
+    delivery,
   }: {
     readonly automated?: boolean;
     readonly commits?: ReadonlyArray<Commit>;
     readonly environments?: ReadonlyArray<HqNavigationEnvironment>;
+    readonly withoutMates?: boolean;
+    readonly delivery?: { readonly carries: ReadonlyArray<string>; readonly live: HqWork["live"] };
   } = {},
 ): EvidenceFixture<ProjectBoardProps> {
-  const members = automated ? [...mates, automation] : mates;
+  const members = withoutMates ? [] : automated ? [...mates, automation] : mates;
   const projects = [
     ...members.map(({ projectId, name }) =>
       zeropsProject(projectId, `${appName} - ${name}`, ["mate"]),
@@ -67,6 +71,7 @@ function board(
         projectApp(appId, appName, {
           projectIds: projects.map(({ id }) => id),
           environments,
+          changes: changes ?? [],
         }),
       ],
       placements: members.map(({ projectId, name, owner }) => {
@@ -84,7 +89,7 @@ function board(
           ? []
           : [
               projectDetail(appId, [{ kind: "changes", value: changes }]),
-              boardWorkRead(appId, changes, viewerId),
+              boardWorkRead(appId, changes, viewerId, delivery),
             ]),
         ...commits,
       ],
@@ -178,15 +183,21 @@ const stageEnvironments: ReadonlyArray<HqNavigationEnvironment> = (
   };
 });
 
-function boardWorkRead(id: string, changes: ReadonlyArray<HqChange>, viewerId: string): Commit {
+function boardWorkRead(
+  id: string,
+  changes: ReadonlyArray<HqChange>,
+  viewerId: string,
+  delivery?: { readonly carries: ReadonlyArray<string>; readonly live: HqWork["live"] },
+): Commit {
   const phaseOf = (change: HqChange) =>
-    change.mergedSha != null
+    change.work?.state ??
+    (change.mergedSha != null
       ? "merged"
       : change.closedAt !== null
         ? "ended"
         : change.acceptedVersion !== undefined && change.standing?.change !== null
           ? "checked"
-          : "making";
+          : "making");
   const rows = changes.map((change) => {
     const state = phaseOf(change);
     return {
@@ -206,9 +217,10 @@ function boardWorkRead(id: string, changes: ReadonlyArray<HqChange>, viewerId: s
           busy: [],
           failed: [],
           stands:
-            state === "merged"
+            change.work?.stands ??
+            (state === "merged"
               ? { stage: true, release: "pending", reason: null, liveIn: null }
-              : null,
+              : null),
         } satisfies HqWorkRow,
       },
     };
@@ -218,18 +230,23 @@ function boardWorkRead(id: string, changes: ReadonlyArray<HqChange>, viewerId: s
       .filter((change) => phaseOf(change) === state)
       .map(({ repo, number }) => changeWorkKey(repo, number));
   const summary: HqWork = {
-    phases: { making: keys("making"), checked: keys("checked"), merged: keys("merged"), live: [] },
+    phases: {
+      making: keys("making"),
+      checked: keys("checked"),
+      merged: keys("merged"),
+      live: keys("live"),
+    },
     notStarted: [],
     release: {
       candidate: null,
-      carries: null,
+      carries: delivery?.carries ?? keys("merged"),
       gate: "closed",
       reason: null,
       tag: null,
       inFlight: null,
       outside: null,
     },
-    live: null,
+    live: delivery?.live ?? null,
   };
   return {
     kind: "baseline-commit",
@@ -257,6 +274,7 @@ const tasksInEveryPhase: ReadonlyArray<HqAppTask> = [
     state: "queued",
     change: null,
     endedAt: null,
+    position: 1,
     work: { key: "t:postcard-index", state: "notStarted", stands: null },
   },
   {
@@ -296,6 +314,13 @@ const tasksInEveryPhase: ReadonlyArray<HqAppTask> = [
     work: { key: "t:postcard-report", state: "ended", stands: null },
   },
 ];
+
+const deliveredChanges = stageChanges.flatMap((change) => {
+  const task = tasksInEveryPhase.find(
+    ({ work }) => work?.key === changeWorkKey(change.repo, change.number),
+  );
+  return task?.work === undefined ? [] : [{ ...change, work: task.work }];
+});
 
 export function boardTaskReads(
   appId: string,
@@ -369,10 +394,15 @@ export const projectBoardFixtures = {
   "O-automated": board("ada", [taskStandingLiterals.mergeableMerger], { automated: true }),
   "O-stuck": board("lee", stuck),
   "O-empty": board("lee", empty),
+  "no-mates": board("dana", [], { withoutMates: true }),
   "O-legend": board("dana", legend),
-  "all-phases": board("dana", author, {
+  "all-phases": board("dana", [...author, ...deliveredChanges], {
     commits: boardTaskReads(appId, tasksInEveryPhase),
     environments: stageEnvironments,
+    delivery: {
+      carries: [changeWorkKey(stageTask.change.repo, stageTask.change.number)],
+      live: { tag: "v1.2.0", at: stageTask.endedAt },
+    },
   }),
   "O-stage": board("dana", stageChanges, {
     commits: boardTaskReads(appId, [stageTask]),

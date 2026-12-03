@@ -181,9 +181,9 @@ next: MN404
 - MN198 — Accepting a new version moves the Preview and leaves the Running version row; breaks: the Running version row leaves Sites once a new version is accepted
 - MN201 — Each open change has one Board work row and only HQ's asks also appear in the box
 - MN202 — A Board row awaiting its Work verdict leaves the others readable
-- MN205 — The Board's box keeps questions before change asks and each joined work has one state lane
 - MN401 — A task with an open Draft keeps its question and answer field in the Board's waiting box; breaks: its question is replaced by a bare row and its Draft is listed again in a lane
-- MN337 — Change rows lead Working on and Checked newest first
+- MN205 — The Board puts questions before change asks in the box and each lane counts its boxed work once
+- MN337 — Within a Working on or Checked group the Board lists recent change rows first
 - MN209 — HQ's rebuilding standing keeps the accepted current revision under Checked and shows the queued Rebuild
 - MN210 — A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change
 - MN212 — A combination counts as one draft in the strip even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
@@ -203,10 +203,10 @@ next: MN404
 - MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended
 - MN232 — While the Board reads, the merged tasks hold as many rows as navigation says merged, under a heading named only once HQ said where their changes stand, and Done the others it says ended, each up to the few it shows; breaks: the Board jumps when its read lands, a merged task's row moving from Done, or it names a lane the merged tasks then leave
-- MN234 — A task whose change runs in production stands under Live, between Merged and Done, says Live wherever it is drawn, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done
+- MN234 — Live opens work in the current production version and folds the three preceding versions and earlier work
 - MN235 — A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done
 - MN236 — A task’s chapter and Usage say Live or Merged from its named Work verdict
-- MN237 — Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, never under Live; it says Merged and shows the ones that merged this week until the earlier ones are asked for; breaks: a merge that nothing will release reads as live, or sits among the failed and stopped tasks in Done
+- MN237 — With outside production the Board keeps the plain Merged lane and folds earlier merges without offering Live
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
 - MN241 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have
 - MN242 — The review dialog shows the newest three of five or more comments until the reader opens the earlier ones, and the change page shows all comments; breaks: a long conversation pushes the sheet's presses out of the dialog
@@ -292,8 +292,8 @@ next: MN404
 - MN340 — The Work bubble names a failed deploy of a merged change as Stage did not take it
 - MN341 — The result box uses the Work row’s failure and names its Stage or live standing
 - MN342 — A task proposed in a conversation and taken into that conversation's Mate is headed there by its proposal's card alone; a task taken in from anywhere else, or proposed here but taken by another Mate, is not; breaks: a conversation draws a second element for a task its proposal card already stands for, or a proposal card whose task went elsewhere says where that task stands as if it worked here
-- MN343 — A Merged or Live lane that merged nothing this week still shows its latest five, its heading counting them all and the rest behind Show earlier; breaks: the Board draws a lane heading over nothing but a Show 8 earlier
-- MN402 — A folded Board lane fills its visible slots and counts its rows after moving asks to the waiting box
+- MN402 — A folded Board lane fills its visible slots after boxing asks and keeps the full lane count
+- MN343 — Merged lists and counts the release offer and Mine shows the reader’s share without changing the offer
 - MN344 — A crewmate's job written in place on its page replaces only the job's first line, a line break in it read as a space, and keeps what the crewmate is told past that line; breaks: a quick edit of the job wipes its How it works, or a pasted line break moves half the job into it.
 - MN345 — A crewmate on the conversation's line wears its Crew tab row's face, marked amber while it needs the viewer and red while something of it is broken, red outranking amber; breaks: the line shows a crewmate idle while it asks the viewer, or amber while its checks fail
 - MN350 — The Crew tab's head says where a run working on its own stands against its limits, its clock running on while a crewmate works, and at rest the limits the next run keeps; breaks: the head's clock stands still while the crew works, or the head loses its limits at rest and the rows jump when a run starts
@@ -329,3 +329,4 @@ next: MN404
 - MN398 — Upgrading HQ preserves the Mate's Work line and the work and task asks in Needs you
 - MN399 — Board rows show their work in the six phase groups without a phase stepper.
 - MN403 — A project's only Mate exposes the same exact-name button selector as a nested Mate
+- MN+1 — Not started keeps HQ queue positions and shows ten rows until the reader opens the fold

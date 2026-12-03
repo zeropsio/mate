@@ -205,8 +205,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 `t3code/no-upward-data-import` holds it with no exceptions.
 
 - The Board’s waiting box and the menu’s Needs you list share the account’s Board asks from HQ
-  navigation. A failed production release asks the person who started the rollout. An available
-  release appears as an offer on Merged and in the menu.
+  navigation. A failed production release asks the person who started the rollout. The Board's
+  box and the menu also read the available release offer.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. The client’s `appWork` projection joins those records with names, Mate observations
   and Zerops’ release permission. Work rows use the Mate display name from its placement. The Live
@@ -227,7 +227,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   from the same Work phases and queue as the panel. Navigation's selected Work still
   owns the menu's current-work line. The current release’s carried keys determine the Merged
   list, count and release step. The Merged note counts the remaining carried keys and links to
-  the Board, where the release can be reviewed for the whole application.
+  the Board, where the release can be reviewed for the whole application. The Board includes
+  boxed work in its lane count and draws its row once, in the box. Live groups named work by
+  its recorded release tag.
 - HQ's Stage deploys and live release entries supply the Merged place's version comparison.
   The application Work answer owns the release offer independently of a Mate's visible rows.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`

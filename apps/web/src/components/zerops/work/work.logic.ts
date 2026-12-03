@@ -141,41 +141,60 @@ const FLAT_WORK_LIMIT = 12;
 const WORK_GROUP_ORDER = ["waits", "checking", "merging", "making", "others"] as const;
 type ActiveGroup = (typeof WORK_GROUP_ORDER)[number];
 
-export interface WorkGroup {
+export interface WorkGroup<Row = WorkRow> {
   readonly key: string;
   readonly label: string;
   readonly fold?: "open" | "closed";
-  readonly rows: ReadonlyArray<WorkRow>;
-  readonly holders?: ReadonlyArray<WorkGroup>;
+  readonly rows: ReadonlyArray<Row>;
+  readonly holders?: ReadonlyArray<WorkGroup<Row>>;
 }
 
-export function workGroupKey(row: WorkRow): ActiveGroup {
+type WorkGrouping = Pick<
+  WorkRow,
+  | "ask"
+  | "state"
+  | "failed"
+  | "busy"
+  | "holder"
+  | "mine"
+  | "holderOwnerId"
+  | "holderOwner"
+  | "acceptedAt"
+> & {
+  readonly holderName?: string | undefined;
+  readonly updatedAt?: string | undefined;
+  readonly waitsForOthers?: boolean;
+};
+
+export function workGroupKey(row: WorkGrouping): ActiveGroup {
   if (row.ask !== null) return "waits";
   if (row.failed.length > 0) return "others";
   if (row.busy.includes("preview")) return "checking";
   if (row.busy.includes("merging")) return "merging";
+  if (row.waitsForOthers === true) return "others";
   if (row.state === "making" && row.holder !== null) return "making";
   return "others";
 }
 
-function newest(row: WorkRow): string {
+function newest(row: WorkGrouping): string {
   return row.updatedAt ?? row.acceptedAt ?? row.ask?.since ?? "";
 }
 
-function workNewestFirst(rows: ReadonlyArray<WorkRow>): ReadonlyArray<WorkRow> {
+function workNewestFirst<Row extends WorkGrouping>(rows: ReadonlyArray<Row>): ReadonlyArray<Row> {
   return rows.toSorted((a, b) => newest(b).localeCompare(newest(a)));
 }
 
 /** Draw the phase's answers in action order, followed by HQ's queue in its own order. */
-export function workGroups(
-  rows: ReadonlyArray<WorkRow>,
-  notStarted: ReadonlyArray<WorkRow> = [],
-): ReadonlyArray<WorkGroup> {
-  const grouped = rows.length + notStarted.length > FLAT_WORK_LIMIT;
+export function workGroups<Row extends WorkGrouping>(
+  rows: ReadonlyArray<Row>,
+  notStarted: ReadonlyArray<Row> = [],
+  count = rows.length + notStarted.length,
+): ReadonlyArray<WorkGroup<Row>> {
+  const grouped = count > FLAT_WORK_LIMIT;
   const queue = notStarted.filter((row) => row.ask === null);
   const waitingQueue = notStarted.filter((row) => row.ask !== null);
   const byGroup = Map.groupBy(workNewestFirst([...rows, ...waitingQueue]), workGroupKey);
-  const groups = WORK_GROUP_ORDER.flatMap((key): WorkGroup[] => {
+  const groups = WORK_GROUP_ORDER.flatMap((key): WorkGroup<Row>[] => {
     const rows = byGroup.get(key);
     if (rows === undefined) return [];
     return [
@@ -197,9 +216,11 @@ export function workGroups(
   return groups;
 }
 
-function workHolders(rows: ReadonlyArray<WorkRow>): ReadonlyArray<WorkGroup> {
-  const yours: WorkRow[] = [];
-  type HolderGroup = Omit<WorkGroup, "rows"> & { rows: WorkRow[] };
+function workHolders<Row extends WorkGrouping>(
+  rows: ReadonlyArray<Row>,
+): ReadonlyArray<WorkGroup<Row>> {
+  const yours: Row[] = [];
+  type HolderGroup = Omit<WorkGroup<Row>, "rows"> & { rows: Row[] };
   const people = new Map<string, HolderGroup>();
   const mates = new Map<string, HolderGroup>();
   for (const row of rows) {
@@ -220,7 +241,7 @@ function workHolders(rows: ReadonlyArray<WorkRow>): ReadonlyArray<WorkGroup> {
     if (group === undefined) holders.set(key, { key, label, fold: "closed", rows: [row] });
     else group.rows.push(row);
   }
-  const groups: WorkGroup[] = [];
+  const groups: WorkGroup<Row>[] = [];
   if (yours.length > 0)
     groups.push({ key: "yours", label: WORK_GROUP_WORDS.yours, fold: "open", rows: yours });
   return [...groups, ...people.values(), ...mates.values()];

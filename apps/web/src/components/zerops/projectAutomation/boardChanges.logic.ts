@@ -34,6 +34,8 @@ export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
   /** Who holds it now (`changeHolder`). */
   readonly holder: ChangeHolder;
+  /** Whether its Mate belongs to the reader, also named for a change from an older release. */
+  readonly mateIsMine?: boolean | undefined;
   /** Merged with no further release pending. */
   readonly endsMerged: boolean;
   readonly who: string;
@@ -142,6 +144,7 @@ export function boardChangeRows(input: {
         lane: state,
         taskId: work?.task ?? pull.task?.id ?? null,
         holder: terminal ? { kind: "nobody" } : changeHolder(pull, reader, asks),
+        mateIsMine: mate?.mine,
         endsMerged:
           state === "merged" &&
           verdict?.stands?.release !== "carried" &&

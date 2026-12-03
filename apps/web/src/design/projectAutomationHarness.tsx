@@ -16,6 +16,7 @@
  * route imports this module.
  */
 import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
+import { changeWorkKey } from "@t3tools/client-runtime/data";
 import {
   WORK_STATE_WORDS,
   STRANDED_TAKE_WORDS,
@@ -63,7 +64,11 @@ import { taskLife } from "~/components/zerops/board/taskLife.logic";
 import { boardAskState } from "~/components/zerops/board/boardAsk.logic";
 import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
-import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import {
+  boardOf,
+  type BoardContext,
+  type BoardPersonFilter,
+} from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { askAct } from "~/zerops/waiting.logic";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
@@ -431,8 +436,14 @@ function board(
     readonly working?: ReadonlyArray<string>;
   } = {},
 ): BoardView {
+  const asks = [...(more.waits?.asksYou ?? []), ...(more.waits?.heldBroken ?? [])].map((wait) => ({
+    ...wait,
+    kind: "task" as const,
+    key: `t:${wait.taskId}`,
+  }));
   return {
     ...(more.release === undefined ? {} : { release: more.release }),
+    asks,
     read: {
       state: "known",
       board: boardOf(
@@ -1473,7 +1484,7 @@ const waitingChange = (
   stuck,
   ...(move === undefined ? {} : { move }),
 });
-/** Three of the shop's changes that ask Mara, the Board's box and their own lanes: a merge, a conflict, a Draft. */
+/** Three of the shop's changes that ask Mara: a merge, a conflict, and a Draft. */
 const WAITING_CHANGES: BoardChangesView = {
   sections: {
     rows: [
@@ -2308,7 +2319,28 @@ function BoardPageAt({
   readonly changes?: BoardChangesView | undefined;
 }) {
   const [selected, setSelected] = useState(open);
-  const board: BoardView = { ...view, selected, onPick: setSelected };
+  const [person, setPerson] = useState<BoardPersonFilter>("everyone");
+  const changeAsks = (changes?.sections.rows ?? []).flatMap(({ pull, asks }) =>
+    asks
+      ? [
+          {
+            kind: "change" as const,
+            appId: "plant-shop",
+            appName: "Plant Shop",
+            key: changeWorkKey(pull.repository, pull.number),
+            title: pull.title,
+            change: { repo: pull.repository, number: pull.number },
+            mateProjectId: undefined,
+          },
+        ]
+      : [],
+  );
+  const board: BoardView = {
+    ...view,
+    asks: [...(view.asks ?? []), ...changeAsks],
+    selected,
+    onPick: setSelected,
+  };
   return (
     <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-[minmax(0,1fr)]">
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
@@ -2329,12 +2361,15 @@ function BoardPageAt({
               admin={admin}
               board={board}
               changes={changes}
+              person={person}
               sources={sources}
             />
           }
           onClose={() => {
             setSelected(null);
           }}
+          onPersonChange={setPerson}
+          person={person}
           settings={{
             count: settingsCount,
             link: <Link params={{ groupId: "tea" }} to="/group/$groupId/flow" />,

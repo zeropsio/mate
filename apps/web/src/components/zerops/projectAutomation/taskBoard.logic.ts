@@ -2,7 +2,7 @@
  * The application's Board shows the work in its HQ state. The box above it lists questions and
  * the changes that ask the reader, with the next release underneath.
  */
-import { shortAge } from "../work/workTime";
+import { shortAge, workMoment } from "../work/workTime";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import {
@@ -13,9 +13,11 @@ import {
   type HqTaskProgress,
 } from "@t3tools/shared/hqIntake";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import { compareReleaseTags } from "@t3tools/shared/hqRelease";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import type {
   AppWorkRow,
+  AppWorkRead,
   BoardTaskOffer,
   BoardWaitsRead,
   TaskSourceWrite,
@@ -32,7 +34,11 @@ import {
   BUILD_SUMMARY_WORDS,
   knownWorkState,
   stageBuildStatus,
+  WORK_EMPTY_WORDS,
+  WORK_GROUP_WORDS,
+  WORK_PLACE_WORDS,
   WORK_STATE_WORDS,
+  workStandingActivity,
   type WorkState,
   type ChangeStageState,
   type ChangeStatus,
@@ -54,19 +60,21 @@ import {
 } from "~/zerops/taskStatus";
 
 import { lineChangeKey } from "../system/projectLine.logic";
-import { TASK_STOP_NAMES, type TaskLife } from "../board/taskLife.logic";
+import {
+  queuePositionWords,
+  taskHandoffWords,
+  TASK_STOP_NAMES,
+  type TaskLife,
+} from "../board/taskLife.logic";
+import { workGroups, workReleaseRows, workRowWindow, type WorkGroup } from "../work/work.logic";
 import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 
-/** How many tasks Done shows until the rest are asked for, and Merged and Live at least; HQ answers more. */
+/** How many tasks Done shows until the rest are asked for. */
 export const RECENT_SHOWN = 5;
-
-/** How far back Merged and Live show their tasks until the earlier ones are asked for: a week. */
-export const LIVE_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
-
-const mergedThisWeek = (endedAt: string | undefined, nowMs: number) =>
-  nowMs - Date.parse(endedAt ?? "") < LIVE_SHOWN_MS;
+const QUEUE_SHOWN = 10;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The Board's order and the heading for each work state. */
 export type Lane = WorkState;
@@ -176,6 +184,7 @@ export interface BoardRow {
   /** The latest moment HQ names for this task, in milliseconds, for ordering it alongside changes. */
   readonly latestAt: number;
   readonly endedAt?: string | undefined;
+  readonly liveIn?: string | undefined;
   /** How long its pool Mate reports it worked ("9m"), which is not how long it has had it; `null`: none. */
   readonly worked: string | null;
   readonly cost: string;
@@ -353,11 +362,6 @@ export interface BoardContext {
   /** Whether HQ holds a Mate, by its project, on its open change (`heldOnItsChange`). */
   readonly held?: (projectId: string) => boolean;
   /** The reader's Zerops user id: a task they put or took says "you". */
-  /**
-   * An automated Mate takes the Board's queued tasks in their order: a queued row says its place
-   * in line. `false`: none does, there is no line, and a queued task waits for someone to take it.
-   */
-  readonly inLine?: boolean;
   readonly viewerId?: string | undefined;
   /** What every surface calls a person, by their Zerops user id. */
   readonly personName?: (userId: string) => string | undefined;
@@ -651,10 +655,8 @@ export function boardOf(
       title: task.title,
       origin: originOf(task, context),
       holder,
-      position:
-        lane === "notStarted" && status === "queued"
-          ? (task.position ?? (context.inLine === false ? null : lanes.notStarted.length + 1))
-          : null,
+      position: lane === "notStarted" && status === "queued" ? (task.position ?? null) : null,
+      liveIn: work?.stands?.liveIn ?? undefined,
       // Its putter drops the need or stops it (an owner or admin may too).
       state:
         broken.length > 0 ? `Waits on ${asks ?? "a person"}` : stateOf(status, holder, task, asks),
@@ -728,8 +730,8 @@ export function boardOf(
     blocked,
     waitingTasks,
     shown: {
-      merged: lanes.merged.filter((row) => mergedThisWeek(row.endedAt, nowMs)).length,
-      live: lanes.live.filter((row) => mergedThisWeek(row.endedAt, nowMs)).length,
+      merged: workRowWindow(lanes.merged, false).rows.length,
+      live: workRowWindow(lanes.live, false).rows.length,
       ended: RECENT_SHOWN,
     },
   };
@@ -739,6 +741,7 @@ export function boardOf(
 export interface BoardChangeItem {
   readonly kind: "change";
   readonly key: string;
+  readonly workKey: string;
   readonly change: BoardChangeRow;
   readonly task: BoardRow | null;
   readonly age?: string;
@@ -769,13 +772,19 @@ export type BoardItem =
   | {
       readonly kind: "task";
       readonly key: string;
+      readonly workKey: string;
       readonly row: BoardRow;
       readonly change?: BoardChangeRow;
       readonly stage?: ChangeStatus | undefined;
     }
   | BoardChangeItem;
 
-const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row });
+const taskItem = (row: BoardRow): BoardItem => ({
+  kind: "task",
+  key: row.id,
+  workKey: row.workKey ?? `t:${row.id}`,
+  row,
+});
 
 const workEndedAt = (item: BoardItem) =>
   item.change?.pull.mergedAt ??
@@ -820,6 +829,7 @@ function laneRows(
     const { pull, lane: state } = change;
     const task = change.taskId === null ? null : (byId.get(change.taskId) ?? null);
     const key = lineChangeKey(pull);
+    const workKey = changeWorkKey(pull.repository, pull.number);
     const stage = state === "merged" ? stages?.get(key) : undefined;
     // Keep the task panel as the Board's door for task-backed terminal rows: the task stands
     // where its change does, in that lane's state, so its line is lit at its lane.
@@ -828,6 +838,7 @@ function laneRows(
         ? {
             kind: "task",
             key,
+            workKey,
             row:
               task.lane === state
                 ? task
@@ -838,6 +849,7 @@ function laneRows(
         : {
             kind: "change",
             key,
+            workKey,
             change,
             task,
             age: shortAge(pull.mergedAt ?? pull.updatedAt ?? null, nowMs),
@@ -849,24 +861,208 @@ function laneRows(
   return [...open, ...taskOnly, ...terminal];
 }
 
-/** Each work goes in its state lane. The Board's separate box keeps its asks. */
+const boardTaskOf = (item: BoardItem) => (item.kind === "task" ? item.row : item.task);
+
+function boardLaneOf(item: BoardItem): Lane {
+  if (item.kind === "change") {
+    const { lane, pull } = item.change;
+    // The first check is still work in progress. A rebuild of an accepted change stays Checked.
+    return lane === "checked" && pull.standing?.draft?.kind === "accepting" ? "making" : lane;
+  }
+  return item.row.briefQueued ? "notStarted" : item.row.lane;
+}
+
+/** Use HQ's queue position, the Mate already holding a brief, or the needs it still holds. */
+export function boardQueueWords(row: BoardRow, mate: string | undefined): string | null {
+  if (row.briefQueued) {
+    return taskHandoffWords(mate ?? (row.holder?.kind === "person" ? row.holder.mate : null));
+  }
+  if (row.lane !== "notStarted") return null;
+  if (row.position !== null) return queuePositionWords(row.position);
+  if (row.status !== "held") return null;
+  const needs = row.needs.filter(({ state }) => state === "waiting");
+  return needs.length === 0
+    ? null
+    : `Waits for ${listed(needs.map(({ title }) => (title === null ? "another task" : quoted(title))))}`;
+}
+
+export type BoardPersonFilter = "everyone" | "mine";
+
+function boardItemIsMine(item: BoardItem, work: AppWorkRow | undefined): boolean {
+  if (work !== undefined) return work.mine;
+  const task = boardTaskOf(item);
+  // Named reads for older work carry attribution even when they have no app-work row.
+  return (
+    task?.origin.putBy === "you" ||
+    (task?.holder?.kind === "person" && task.holder.name === "you") ||
+    item.change?.mateIsMine === true
+  );
+}
+
+function boardGroupRow(item: BoardItem, work: AppWorkRow | undefined) {
+  const task = boardTaskOf(item);
+  const pull = item.change?.pull;
+  const holder = task?.holder;
+  const activity = work ?? workStandingActivity(pull?.standing);
+  const checking = pull?.standing?.draft?.kind === "accepting";
+  const waiting = task?.status === "waiting" || item.change?.holder.kind === "person";
+  const namedHolder =
+    holder?.kind === "person"
+      ? { kind: "person", id: holder.userId }
+      : holder?.kind === "pool"
+        ? { kind: "mate", id: holder.projectId }
+        : pull === undefined || item.change?.holder.kind === "nobody"
+          ? null
+          : { kind: "mate", id: pull.mateProjectId };
+  return {
+    ...activity,
+    busy: checking ? ["preview"] : activity.busy,
+    item,
+    ask: null,
+    state: boardLaneOf(item),
+    holder: work === undefined ? namedHolder : work.holder,
+    waitsForOthers: waiting,
+    mine: boardItemIsMine(item, work),
+    holderName:
+      work?.holderName ?? (holder?.kind === "pool" ? holder.name : holder?.called) ?? undefined,
+    updatedAt:
+      work?.updatedAt ??
+      pull?.updatedAt ??
+      (task?.latestAt ? new Date(task.latestAt).toISOString() : undefined),
+  };
+}
+
+interface BoardMore {
+  readonly id: string;
+  readonly open: boolean;
+  readonly label: string;
+}
+
+export interface BoardLaneGroup {
+  readonly id: string;
+  readonly key: string;
+  readonly label: string;
+  readonly fold?: "open" | "closed";
+  readonly open: boolean;
+  readonly count: number;
+  readonly items: ReadonlyArray<BoardItem>;
+  readonly groups?: ReadonlyArray<BoardLaneGroup>;
+  readonly more?: BoardMore;
+}
+
+function boardLaneGroup<Row>(
+  group: WorkGroup<Row>,
+  parent: string,
+  toggled: ReadonlySet<string>,
+  itemOf: (row: Row) => BoardItem,
+  showAll: boolean,
+): BoardLaneGroup {
+  const id = `${parent}/${group.key}`;
+  const open = group.fold === undefined || (group.fold === "open") !== toggled.has(id);
+  const groups = group.holders?.map((holder) =>
+    boardLaneGroup(holder, id, toggled, itemOf, showAll),
+  );
+  const expanded = toggled.has(`${id}/more`);
+  const { rows, more } = workRowWindow(group.rows, expanded);
+  return {
+    id,
+    key: group.key,
+    label: group.label,
+    ...(group.fold === undefined ? {} : { fold: group.fold }),
+    open,
+    count: group.rows.length,
+    items: open && groups === undefined ? rows.map(itemOf) : [],
+    ...(open && groups !== undefined ? { groups } : {}),
+    ...(open && groups === undefined && more > 0
+      ? {
+          more: {
+            id: `${id}/more`,
+            open: expanded,
+            label: showAll ? `Show all ${group.rows.length}` : `Show ${more} more`,
+          },
+        }
+      : {}),
+  };
+}
+
+function visibleGroupItems(group: BoardLaneGroup): ReadonlyArray<BoardItem> {
+  return group.groups?.flatMap(visibleGroupItems) ?? group.items;
+}
+
+function liveGroups(
+  items: ReadonlyArray<BoardItem>,
+  tag: string,
+  work: AppWorkRead,
+): ReadonlyArray<WorkGroup<BoardItem>> {
+  const currentKeys = new Set(work.answer?.phases.live ?? []);
+  const byVersion = Map.groupBy(items, (item) => {
+    const key = item.workKey;
+    if (currentKeys.has(key)) return tag;
+    return (
+      work.rows.get(key)?.stands?.liveIn ??
+      item.change?.pull.work?.stands?.liveIn ??
+      boardTaskOf(item)?.liveIn ??
+      null
+    );
+  });
+  const earlier = [...byVersion.keys()]
+    .filter((version): version is string => version !== null && version !== tag)
+    .sort((a, b) => compareReleaseTags(b, a));
+  const groups: WorkGroup<BoardItem>[] = [];
+  const current = byVersion.get(tag);
+  if (current !== undefined)
+    groups.push({ key: tag, label: WORK_GROUP_WORDS.live(tag), rows: current });
+  for (const version of earlier.slice(0, 3)) {
+    groups.push({
+      key: version,
+      label: WORK_GROUP_WORDS.live(version),
+      fold: "closed",
+      rows: byVersion.get(version) ?? [],
+    });
+  }
+  const older = [
+    ...earlier.slice(3).flatMap((version) => byVersion.get(version) ?? []),
+    ...(byVersion.get(null) ?? []),
+  ];
+  if (older.length > 0) {
+    groups.push({ key: "earlier", label: "Earlier versions", fold: "closed", rows: older });
+  }
+  return groups;
+}
+
+function outsideMergedGroups(items: ReadonlyArray<BoardItem>, nowMs: number) {
+  const week = items.filter((item) => nowMs - Date.parse(workEndedAt(item)) < WEEK_MS).length;
+  return {
+    rows: items.slice(0, Math.max(week, RECENT_SHOWN)),
+    earlier: items.slice(Math.max(week, RECENT_SHOWN)),
+  };
+}
+
+/** Form the box and lanes from the same Work keys and the reader's view of them. */
 export function boardLanes(
   read: BoardView["read"],
   sections: BoardChangeOverview | undefined,
-  opened: ReadonlySet<Lane>,
-  nowMs = Date.now(),
-  stages?: BoardStages,
-  asks: NonNullable<BoardView["asks"]> = [],
+  toggled: ReadonlySet<string>,
+  {
+    nowMs = Date.now(),
+    stages,
+    person = "everyone",
+    appWork,
+    asks = [],
+  }: {
+    readonly nowMs?: number;
+    readonly stages?: BoardStages | undefined;
+    readonly person?: BoardPersonFilter | undefined;
+    readonly appWork?: AppWorkRead | undefined;
+    readonly asks?: BoardView["asks"];
+  } = {},
 ) {
   const work = laneRows(read, sections, nowMs, stages);
   const byChange = new Map<string, BoardItem>();
   const byTask = new Map<string, BoardItem>();
   for (const item of work) {
-    if (item.change !== undefined) {
-      const { repository, number } = item.change.pull;
-      byChange.set(changeWorkKey(repository, number), item);
-    }
-    const task = item.kind === "task" ? item.row : item.task;
+    if (item.change !== undefined) byChange.set(item.workKey, item);
+    const task = boardTaskOf(item);
     if (task !== null && !byTask.has(task.id)) byTask.set(task.id, item);
   }
   const boxed = new Set<BoardItem>();
@@ -884,54 +1080,129 @@ export function boardLanes(
     entries,
     placeholders: read.state === "reading" ? Math.max(0, read.predicted.box - asks.length) : 0,
   };
-  const unboxed = work.filter((item) => !boxed.has(item));
+  const mine = person === "mine";
+  const workOf = (item: BoardItem) => appWork?.rows.get(item.workKey);
+  const byLane = Map.groupBy(
+    mine ? work.filter((item) => boxed.has(item) || boardItemIsMine(item, workOf(item))) : work,
+    boardLaneOf,
+  );
+  const byKey = new Map((byLane.get("merged") ?? []).map((item) => [item.workKey, item]));
+  const carries = appWork === undefined ? undefined : workReleaseRows(appWork);
+  const visibleCarries = mine ? carries?.filter((row) => row.mine) : carries;
+  const answer = appWork?.answer;
+  const live = answer?.live;
+  const tag = live?.tag;
+  const outside = answer?.release.reason === "outside-production";
+  const ready = read.state === "known" && answer !== undefined;
+  const empty =
+    work.length === 0 &&
+    box.entries.length === 0 &&
+    (carries?.length ?? 0) === 0 &&
+    (answer?.notStarted.length ?? 0) === 0 &&
+    (answer?.phases.making.length ?? 0) === 0 &&
+    (answer?.phases.checked.length ?? 0) === 0 &&
+    (answer?.phases.merged.length ?? 0) === 0 &&
+    (answer?.phases.live?.length ?? 0) === 0;
   const listed = LANES.flatMap((lane) => {
-    const items = unboxed.filter(
-      (item) => (item.kind === "task" ? item.row.lane : item.change.lane) === lane.id,
-    );
-    const placeholders = read.state === "reading" ? (read.predicted[lane.id] ?? 0) : 0;
-    if (items.length === 0 && placeholders === 0) return [];
-    const weekly = lane.id === "merged" || lane.id === "live";
-    // Merged and Live hold what merged this week, and never fewer than their latest few: a lane
-    // that merged nothing this week still shows its last merges, never a heading over a Show more.
-    const week =
-      weekly && read.state === "known"
-        ? items.filter((item) => mergedThisWeek(workEndedAt(item), nowMs)).length
-        : null;
-    const fold =
-      lane.id === "ended" ? RECENT_SHOWN : week === null ? null : Math.max(week, RECENT_SHOWN);
-    const more = fold !== null && items.length > fold;
-    const predictedMore =
-      read.state !== "reading"
+    const { id } = lane;
+    if (id === "live" && outside) return [];
+    const inLane = byLane.get(id) ?? [];
+    const merged = id === "merged";
+    const release = merged && !outside && answer !== undefined;
+    const selected = release
+      ? (visibleCarries ?? []).flatMap(({ key }) => {
+          const item = byKey.get(key);
+          return item === undefined ? [] : [item];
+        })
+      : inLane;
+    const items = selected.filter((item) => !boxed.has(item));
+    const count = release ? visibleCarries?.length : selected.length;
+    const waits = selected.length - items.length;
+    const predicted = read.state === "reading" ? (read.predicted[id] ?? 0) : 0;
+    if (
+      selected.length === 0 &&
+      !count &&
+      predicted === 0 &&
+      (!ready || empty || id === "notStarted" || id === "ended" || id === "unknown")
+    )
+      return [];
+
+    const groups =
+      id === "making" || id === "checked"
+        ? workGroups(
+            items.map((item) => boardGroupRow(item, workOf(item))),
+            [],
+            count,
+          ).map((group) => boardLaneGroup(group, id, toggled, ({ item }) => item, false))
+        : id === "live" && tag !== undefined && appWork !== undefined
+          ? liveGroups(items, tag, appWork).map((group) =>
+              boardLaneGroup(group, id, toggled, (item) => item, true),
+            )
+          : undefined;
+    const expanded = toggled.has(id);
+    const limit = id === "notStarted" ? QUEUE_SHOWN : id === "ended" ? RECENT_SHOWN : null;
+    const outsideMerged = merged && outside ? outsideMergedGroups(items, nowMs) : undefined;
+    const window =
+      outsideMerged !== undefined
+        ? { rows: expanded ? items : outsideMerged.rows, more: outsideMerged.earlier.length }
+        : merged
+          ? workRowWindow(items, expanded)
+          : {
+              rows: expanded || limit === null ? items : items.slice(0, limit),
+              more: limit === null ? 0 : Math.max(0, items.length - limit),
+            };
+    const emptyWords =
+      !ready || items.length > 0 || waits > 0 || (count ?? 0) > 0
         ? undefined
-        : lane.id === "merged"
-          ? read.predicted.mergedMore
-          : lane.id === "live"
-            ? read.predicted.liveMore
-            : lane.id === "ended"
-              ? read.predicted.doneMore
-              : undefined;
+        : id === "making"
+          ? WORK_EMPTY_WORDS.draft
+          : id === "checked"
+            ? WORK_EMPTY_WORDS.preview
+            : merged
+              ? release && carries === undefined
+                ? WORK_EMPTY_WORDS.stageUnavailable
+                : WORK_EMPTY_WORDS.stage(tag ?? null)
+              : WORK_EMPTY_WORDS.production;
     return [
       {
         ...lane,
-        named: !(read.state === "reading" && lane.id === "merged"),
-        // Merged and Live say how many merged this week while they hold earlier ones too.
-        count:
-          weekly && more && week !== null && week > 0
-            ? `${String(week)} this week`
-            : items.length === 0
-              ? undefined
-              : String(items.length),
-        items: more && !opened.has(lane.id) ? items.slice(0, fold) : items,
-        earlier: more && fold !== null ? items.length - fold : 0,
-        weekly,
-        placeholders,
-        more,
-        pendingMore: predictedMore === true,
+        label: release ? WORK_GROUP_WORDS.merged(tag ?? null) : lane.name,
+        named: !(read.state === "reading" && merged && answer === undefined),
+        liveSince:
+          id === "live" && tag !== undefined
+            ? WORK_PLACE_WORDS.live(tag, workMoment(live?.at ?? undefined, "", nowMs))
+            : undefined,
+        count: count || undefined,
+        waits,
+        items: groups?.flatMap(visibleGroupItems) ?? window.rows,
+        groups,
+        emptyWords,
+        otherCarries: release && mine ? (carries?.length ?? 0) - (visibleCarries?.length ?? 0) : 0,
+        placeholders: Math.max(predicted, (count ?? 0) - selected.length),
+        more:
+          window.more === 0
+            ? undefined
+            : {
+                id,
+                open: expanded,
+                label:
+                  id === "ended"
+                    ? "Show more"
+                    : outsideMerged !== undefined
+                      ? `Earlier · ${window.more}`
+                      : `Show all ${items.length}`,
+              },
+        pendingMore:
+          read.state === "reading" &&
+          (id === "merged"
+            ? read.predicted.mergedMore
+            : id === "live"
+              ? read.predicted.liveMore
+              : id === "ended" && read.predicted.doneMore),
       },
     ];
   });
-  return { box, lanes: listed };
+  return { box, lanes: listed, empty };
 }
 
 /** A task's own mark, where no face carries its state. */
