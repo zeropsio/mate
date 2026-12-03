@@ -6,7 +6,8 @@
  * version M. Nothing else — not the roster (PRD Δ7: adding or renaming a
  * crewmate would otherwise invalidate every prompt), not pieces (they arrive as
  * cards), not memory (the state packet carries it). The rules name only what
- * is fixed after Apply — the handle, the kind and the copy — so a rename or a
+ * is fixed after Apply — the handle, the kind, the copy and a pool copy's app
+ * address — so a rename or a
  * model change never touches the prompt; the brief and job text change it
  * only through their versions.
  *
@@ -22,7 +23,13 @@ import type { CrewLane } from "./CrewDefinition.ts";
 import { CREW_PAYLOAD_TIMEOUT_SECONDS } from "./CrewPolicy.ts";
 
 export type CrewPromptMember =
-  | { readonly handle: string; readonly kind: "writer"; readonly lane: CrewLane }
+  | {
+      readonly handle: string;
+      readonly kind: "writer";
+      readonly lane: CrewLane;
+      /** A pool writer's: its app's address on its own container, null while unknown. */
+      readonly ownApp?: string | null;
+    }
   | { readonly handle: string; readonly kind: "reader" | "lead" };
 
 export interface CrewPromptInput {
@@ -45,7 +52,20 @@ const WRITER_NO_CREW_TOOLS =
 const READER_NO_CREW_TOOLS =
   "- You have no crew tools: answer in this conversation; the person reads it.";
 
-const writerRules = (handle: string, lane: CrewLane, crewTools: boolean): ReadonlyArray<string> => [
+/** A pool writer's container is its own: its app, its browser and verify need no one's leave. */
+const ownContainerRule = (lane: CrewLane, ownApp: string | null): string =>
+  `- ${lane.host} is a container of your own: nothing on it is the person's, so you never ask to show your work on dev. ${
+    ownApp === null
+      ? `Check your app there with curl: the crew does not know the container's address, so the browser cannot reach it.`
+      : `Run your app from your copy in the background, listening on 0.0.0.0:$CREW_PORT, open it with the browser at ${ownApp}, and verify ${lane.host}, whenever you need.`
+  }`;
+
+const writerRules = (
+  handle: string,
+  lane: CrewLane,
+  crewTools: boolean,
+  ownApp: string | null | undefined,
+): ReadonlyArray<string> => [
   `You are @${handle}, a crewmate of this Mate. You change files only in your own copy of the code.`,
   "",
   `- Your copy is branch ${lane.branch}, checked out at ${lane.mountDir}/ (on ${lane.host}: ${lane.remoteDir}).`,
@@ -53,6 +73,7 @@ const writerRules = (handle: string, lane: CrewLane, crewTools: boolean): Readon
   `- Run commands as ssh ${lane.host} "<command>". They already run in your copy: leave out any cd ${lane.remoteRoot}.`,
   `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: ssh ${lane.host} "nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!". Look in on it in later commands, waiting at most five minutes in each: timeout 300 sh -c 'while kill -0 <pid> 2>/dev/null; do sleep 5; done'; tail -n 40 /tmp/<name>.log.`,
   "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill or killall: a pattern also matches the ssh session it runs in.",
+  ...(ownApp === undefined ? [] : [ownContainerRule(lane, ownApp)]),
   "- Git is the engine's: it commits your work at the end of every turn. You may read history (git status, log, diff, show); never commit, reset, merge or push.",
   ...(crewTools
     ? [
@@ -113,7 +134,7 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
   const crewTools = input.crewTools ?? true;
   const rules =
     member.kind === "writer"
-      ? writerRules(member.handle, member.lane, crewTools)
+      ? writerRules(member.handle, member.lane, crewTools, member.ownApp)
       : member.kind === "reader"
         ? readerRules(member.handle, crewTools)
         : leadRules(member.handle);

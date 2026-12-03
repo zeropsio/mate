@@ -362,23 +362,41 @@ it("CM48: Only a turn the crew shaped for a Show-on-dev claim moves the dev serv
   ).toBe("deny");
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | const underClaim = ctx.holdsClaim && ctx.member.lane !== undefined; → const underClaim = ctx.member.lane !== undefined;
-it("CM49: A crewmate verifies its own host and opens the browser only while dev shows its work", () => {
-  expect(decision(holder, "mcp__zerops__zerops_verify", { serviceHostname: "appdev" }).kind).toBe(
-    "allow",
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | return new URL(url).hostname === container; → return new URL(url).hostname.endsWith(".zerops");
+it("CM49: A writer verifies its own host and opens the browser while dev shows its work, or at any time on a pool container of its own, the browser there only at that container's address; on a dev service shared with the person it needs the claim", () => {
+  const verify = (ctx: LiveGateContext, host: string) =>
+    decision(ctx, "mcp__zerops__zerops_verify", { serviceHostname: host }).kind;
+  const browse = (ctx: LiveGateContext, url: string) =>
+    decision(ctx, "mcp__zerops__zerops_browser", { url }).kind;
+  const poolLane = crewLane(
+    { host: "webpool-3", mountPath: "/var/www/webpool-3", remotePath: "/var/www" },
+    "backend",
   );
-  expect(decision(writer, "mcp__zerops__zerops_verify", { serviceHostname: "appdev" }).kind).toBe(
-    "deny",
-  );
-  expect(decision(holder, "mcp__zerops__zerops_verify", { serviceHostname: "apidev" }).kind).toBe(
-    "deny",
-  );
-  expect(decision(holder, "mcp__zerops__zerops_browser", { url: "https://appdev" }).kind).toBe(
-    "allow",
-  );
-  expect(decision(writer, "mcp__zerops__zerops_browser", { url: "https://appdev" }).kind).toBe(
-    "deny",
-  );
+  const onPool: LiveGateContext = {
+    ...writer,
+    member: { ...writer.member, lane: poolLane, container: "node-id-7.runtime.webpool.zerops" },
+  };
+  const unknownPool: LiveGateContext = {
+    ...onPool,
+    member: { ...onPool.member, container: null },
+  };
+  expect([
+    verify(holder, "appdev"),
+    verify(writer, "appdev"),
+    verify(holder, "apidev"),
+    browse(holder, "https://appdev"),
+    browse(writer, "https://appdev"),
+  ]).toEqual(["allow", "deny", "deny", "allow", "deny"]);
+  expect([
+    verify(onPool, "webpool-3"),
+    verify(onPool, "webpool-4"),
+    browse(onPool, "http://node-id-7.runtime.webpool.zerops:3001/#/s/buttons"),
+    browse(onPool, "http://node-id-7.runtime.webpool.zerops:6106/"),
+    browse(onPool, "http://node-id-8.runtime.webpool.zerops:3001/"),
+    browse(onPool, "https://mate.zerops.io/"),
+    verify(unknownPool, "webpool-3"),
+    browse(unknownPool, "http://node-id-7.runtime.webpool.zerops:3001/"),
+  ]).toEqual(["allow", "deny", "allow", "allow", "deny", "deny", "allow", "deny"]);
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | return new URL(url).origin === new URL(app).origin; → return new URL(url).hostname === new URL(app).hostname;

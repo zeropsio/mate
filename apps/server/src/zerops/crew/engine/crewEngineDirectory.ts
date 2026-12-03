@@ -174,12 +174,18 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
             kind: "writer",
             lane,
             ...(member.crewPort === null ? {} : { crewPort: member.crewPort }),
+            ...(member.pool === null ? {} : { container: member.container || null }),
             env: spec.env,
           },
           ...base,
           workspaceRoot: lane.mountDir,
         },
-        prompt: { handle: member.handle, kind: "writer", lane },
+        prompt: {
+          handle: member.handle,
+          kind: "writer",
+          lane,
+          ...(member.pool === null ? {} : { ownApp: appAddressOf(member) }),
+        },
       };
     });
 

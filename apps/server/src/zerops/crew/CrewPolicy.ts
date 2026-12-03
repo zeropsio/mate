@@ -13,8 +13,9 @@
  *   (`mcp__crew__*`), `Read` — and `Glob`/`Grep` with an explicit root — by
  *   realpath inside the code (`codeRoot`), and zcp's read-only tools.
  *   `zerops_workflow` for `status` only; `zerops_verify` and
- *   `zerops_browser` only while this crewmate's work is shown on dev, and a
- *   reader's browser on the own app of the writer whose task it reviews.
+ *   `zerops_browser` only while this crewmate's work is shown on dev, or at
+ *   any time on a pool container of the writer's own, and a reader's browser
+ *   on the own app of the writer whose task it reviews.
  * - **Writers:** `Write`/`Edit`/`MultiEdit`/`NotebookEdit` only inside their
  *   own copy by realpath, never on another crewmate's `migrations:` paths.
  *   `Bash` as `ssh <host> <payload>` to their own host, or as a plain
@@ -69,6 +70,11 @@ export interface CrewGateMember {
   /** A writer's copy; readers and the lead have none. */
   readonly lane?: CrewLane;
   readonly crewPort?: number;
+  /**
+   * A pool writer's: its copy's host is a container of its own, shared with no one, by its
+   * private hostname (null while the crew does not know it).
+   */
+  readonly container?: string | null;
   /** A reader's: the app of the writer whose task it reviews, the one place its browser opens. */
   readonly reviewsApp?: string;
   readonly env: Readonly<Record<string, string>>;
@@ -707,11 +713,7 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
     );
   // The supervisor serves the person's dev server: a crewmate drives it only by its claim command.
   if (/(?:^|[\s;&|(])zcp-devsup(?:$|[\s;&|)])/u.test(payload)) {
-    return deny(
-      claimCommand === undefined
-        ? "The dev server is the person's; ask to show your work on dev instead."
-        : `Run exactly: ${claimCommand}`,
-    );
+    return deny(claimCommand === undefined ? noDevServer(ctx) : `Run exactly: ${claimCommand}`);
   }
   const commands = withoutHereDocuments(payload);
   const refused = laneEscape(commands, lane) ?? gitRefusal(commands, lane) ?? killRefusal(commands);
@@ -727,12 +729,29 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
  */
 const decideDevServer = (ctx: LiveGateContext): GateDecision => {
   const { lane } = ctx.member;
-  if (ctx.turn === "work" || lane === undefined) {
-    return deny("The dev server is the person's; ask to show your work on dev instead.");
-  }
+  if (ctx.turn === "work" || lane === undefined) return deny(noDevServer(ctx));
   if (ctx.devServer === undefined) return deny("The dev server's command is not known yet.");
   return deny(`Run exactly: ${claimTurnCommand(ctx, lane)}`);
 };
+
+/**
+ * How a pool writer runs and opens its app on its own container: from its copy, in the
+ * background, on its crew port, at the container's private address.
+ */
+const ownContainerWay = (ctx: LiveGateContext): string => {
+  const { lane, container, crewPort } = ctx.member;
+  const port = crewPort ?? "<port>";
+  const host = lane?.host ?? "your host";
+  return container
+    ? `${host} is a container of your own: run your app from your copy in the background, listening on 0.0.0.0:${port} ($CREW_PORT), and open it with the browser at http://${container}:${port}; the browser opens any port of that address.`
+    : `${host} is a container of your own, but the crew does not know its address, so the browser cannot reach it: check your app with curl on ${host}.`;
+};
+
+/** The dev server a crewmate may not drive: the person's on a dev service, none on its own container. */
+const noDevServer = (ctx: LiveGateContext): string =>
+  ctx.member.container === undefined
+    ? "The dev server is the person's; ask to show your work on dev instead."
+    : ownContainerWay(ctx);
 
 /** A tool outside the crew's set: its name, and the one way left to get what it would give. */
 const unavailable = (tool: string): GateDecision =>
@@ -753,6 +772,17 @@ const notShowingOnDev = (ctx: LiveGateContext, what: string): GateDecision =>
         : `${what} is a writer's, while dev shows its work; ask through crew_report with a question.`,
   );
 
+/** A URL on the pool writer's own container, on any port. */
+const onOwnContainer = (ctx: LiveGateContext, url: unknown): boolean => {
+  const { container } = ctx.member;
+  if (!container || typeof url !== "string") return false;
+  try {
+    return new URL(url).hostname === container;
+  } catch {
+    return false;
+  }
+};
+
 /** A URL on the reviewed writer's own app: same scheme, host and port. */
 const onReviewedApp = (ctx: LiveGateContext, url: unknown): boolean => {
   const app = ctx.member.reviewsApp;
@@ -768,18 +798,21 @@ const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateD
   if (ZEROPS_READ_ONLY.has(tool)) return allow;
   const args = isRecord(input) ? input : {};
   const underClaim = ctx.holdsClaim && ctx.member.lane !== undefined;
+  // A pool writer's container is its own: nothing on it is the person's, so it needs no claim.
+  const ownHost = ctx.member.container !== undefined && ctx.member.lane !== undefined;
   switch (tool) {
     case "zerops_dev_server":
       return decideDevServer(ctx);
     case "zerops_verify": {
       const host = ctx.member.lane?.host;
-      if (!underClaim || host === undefined) return notShowingOnDev(ctx, "Verify");
+      if (!(underClaim || ownHost) || host === undefined) return notShowingOnDev(ctx, "Verify");
       return args.serviceHostname === host ? allow : deny(`Verify only your own host, ${host}.`);
     }
     case "zerops_browser":
-      return underClaim || onReviewedApp(ctx, args.url)
-        ? allow
-        : notShowingOnDev(ctx, "The browser");
+      if (underClaim || onReviewedApp(ctx, args.url) || onOwnContainer(ctx, args.url)) {
+        return allow;
+      }
+      return ownHost ? deny(ownContainerWay(ctx)) : notShowingOnDev(ctx, "The browser");
     case "zerops_workflow":
       return args.action === "status"
         ? allow

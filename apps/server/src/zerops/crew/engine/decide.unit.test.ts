@@ -2405,6 +2405,22 @@ it("CD+1: A pool builder's copy takes a crew port on its own container even when
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (member.pool !== null) { → if (member.pool === "never") {
+it("CD+2: A pool builder's request to show its copy on dev is answered at once with its own container's app address, and asks the person nothing; breaks: a builder on its own container waits on a grant no one can give", () => {
+  const w = new CrewWorld();
+  w.press({ _tag: "apply" }, PERSON, home(comingWriter("backend")));
+  w.settle("crew.copy.acquire", "backend", acquired("apppool-4"));
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  newTask(w, "backend", "Catalogue shell");
+  w.start("backend");
+  const answer = w.tool("backend", { tool: "show-on-dev", reason: "See the shell" });
+  expect([
+    answer._tag,
+    JSON.stringify(answer).includes("http://node-id-4.runtime.apppool.zerops:3001"),
+    w.state.claims["apppool-4"],
+  ]).toEqual(["Accept", true, undefined]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |   startTree(b, waiting, member.host, member); →
 it("CD111: A first run in a Draft waits for its pool builders' copies, brings each copy's tree to the Draft before the copy is cut, and begins once every tree is there; breaks: builders whose copies came after Start work on main, not on the Draft the card named", () => {
   const w = new CrewWorld();

@@ -48,7 +48,7 @@ next: CM70
 - CM46 — A writer's command runs in its own copy on its own service: an ssh command to that service or a plain command, its mount paths made the host's, is rewritten to run there; one to another host, with ssh options, after a second command or through an unquoted expansion is refused, and a reader and the lead run no command
 - CM47 — Git in a writer's copy only reads: its listings of branches, refs, remotes, stashes and ignored files run, while a commit, add, rm, mv, reset, checkout, merge, push, a stash, a branch or remote change, worktree, rebase, pull or fetch, Git -C out of the copy and -c are refused
 - CM48 — Only a turn the crew shaped for a Show-on-dev claim moves the dev server, by its one command from the claimed copy, and the release turn gives the tree back; a dev server call or supervisor command in an ordinary turn is refused, as is one on another host, port or command
-- CM49 — A crewmate verifies its own host and opens the browser only while dev shows its work
+- CM49 — A writer verifies its own host and opens the browser while dev shows its work, or at any time on a pool container of its own, the browser there only at that container's address; on a dev service shared with the person it needs the claim
 - CM50 — A person's thread in a Mate with a crew runs with no crew profile and no extension
 - CM51 — A crewmate whose stint is not live runs under the deny-all profile: read-only, no tools, and every call refused, ToolSearch and Read too
 - CM52 — A crewmate is read-only unless it is a writer

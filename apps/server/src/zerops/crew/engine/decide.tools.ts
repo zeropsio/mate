@@ -15,6 +15,7 @@ import type {
 import { messageCard } from "./cards.ts";
 import { type CrewToolCall } from "./command.ts";
 import {
+  appAddressOf,
   copyWriting,
   leadAnswered,
   openTaskOf,
@@ -97,6 +98,18 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
     }
     case "show-on-dev": {
       if (member.host === null) return replyError(b, `@${member.handle} has no copy of the code.`);
+      // A pool copy's container is the builder's own: no dev server of the person's to stand in for.
+      if (member.pool !== null) {
+        const app = appAddressOf(member);
+        return replyError(
+          b,
+          `${member.host} is a container of your own, so there is nothing to show on dev and no one to ask. ${
+            app === null
+              ? "Check your app there with curl: the crew does not know the container's address."
+              : `Run your app from your copy there and open it with the browser at ${app}; verify ${member.host} when you need.`
+          }`,
+        );
+      }
       const claim = b.state.claims[member.host];
       if (claim !== undefined && !(claim.handle === member.handle && claim.state === "requested")) {
         return replyError(
