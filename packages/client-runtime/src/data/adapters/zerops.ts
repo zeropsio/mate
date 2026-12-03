@@ -297,7 +297,7 @@ export function zeropsNavigationLink(options: {
    * no receiver, no registration and no attempt waits before it, and none fences it. Its rows
    * carry no revision: whatever the family's own scope reads replaces them, and that scope's whole
    * read forgets the rest (`reducer.ts`). An answer that lands once that scope is read whole says
-   * nothing it does not. The owner's 404 proves the project gone and its 403 withholds it, purging
+   * nothing it does not. The owner's 404 proves its row gone and its 403 withholds it, purging
    * what the read ahead wrote; any other failure leaves the scope unread, for the listing to say.
    */
   const readAhead = (scope: ScopeKey, token: object): Effect.Effect<void> | null => {
@@ -311,17 +311,19 @@ export function zeropsNavigationLink(options: {
       const generation = streamOf(store.state(), scope).generation;
       const answer = yield* read(detail.zerops.path(owner));
       if (answer.status === 403 || answer.status === 404) {
+        // A member read names that family's row; a project-scoped listing names its project.
+        const family = detail.member === true ? spec.family : "project";
         store.dispatch({ kind: "forget", scopes: [scope] });
         store.dispatch(
           answer.status === 404
             ? {
                 kind: "proven-deletion",
-                family: "project",
+                family,
                 id: owner.ownerId,
                 scope,
                 evidence: `GET ${detail.zerops.path(owner)} answered 404`,
               }
-            : { kind: "access", family: "project", id: owner.ownerId, scope, access: "denied" },
+            : { kind: "access", family, id: owner.ownerId, scope, access: "denied" },
         );
         return;
       }

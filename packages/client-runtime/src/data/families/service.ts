@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 
 import type { ServiceValue } from "../../zerops/projectServices.ts";
 import type { ScopeKey } from "../model.ts";
-import { scopeOf, type FamilySpec } from "./spec.ts";
+import { scopeOf, type FamilySpec, type ScopeOwner } from "./spec.ts";
 
 declare module "../model.ts" {
   interface FamilyValues {
@@ -187,6 +187,14 @@ const decodeClient = Schema.decodeUnknownOption(ClientRow);
 
 /** The route's project's services read ahead of the organization's listing. */
 export const ROUTE_SERVICES = "route-services";
+/** The route's HQ-named service read ahead of the organization's listing. */
+export const ROUTE_SERVICE = "route-service";
+
+const serviceById = {
+  path: ({ ownerId }: ScopeOwner) => `/service-stack/${encodeURIComponent(ownerId ?? "")}`,
+  items: (answer: unknown) =>
+    typeof answer === "object" && answer !== null && "id" in answer ? [answer] : undefined,
+};
 
 export const serviceFamily: FamilySpec<"service"> = {
   family: "service",
@@ -214,11 +222,14 @@ export const serviceFamily: FamilySpec<"service"> = {
       suffix: "service",
       leaving: "absent-unverified",
       member: true,
-      zerops: {
-        path: ({ ownerId }) => `/service-stack/${encodeURIComponent(ownerId ?? "")}`,
-        items: (answer) =>
-          typeof answer === "object" && answer !== null && "id" in answer ? [answer] : undefined,
-      },
+      zerops: serviceById,
+    },
+    {
+      suffix: ROUTE_SERVICE,
+      leaving: "absent-unverified",
+      member: true,
+      ahead: true,
+      zerops: serviceById,
     },
     {
       // The route's project's services, read ahead of the organization's listing

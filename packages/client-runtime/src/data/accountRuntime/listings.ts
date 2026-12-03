@@ -27,6 +27,7 @@ import type { ProjectServices } from "../../zerops/projectServices.ts";
 import { listedProject } from "../projections/projects.ts";
 import {
   accountReadsAtom,
+  hqMateServiceIdAtom,
   projectProcessesAtom,
   projectServicesAtom,
   shownProjectsAtom,
@@ -301,9 +302,8 @@ export interface RoutePreview {
 
 /**
  * The route's project as the store holds it from its reads ahead of the organization's listing
- * (`holdRoutePreview`), or as the listing holds it, whichever came: its rows, by
- * `projectCandidates`' rules, once its own row is known in the organization shown and — for an
- * active project, or one stopping, stopped or starting — its services are; null before. A project another organization owns is none.
+ * (`holdRoutePreview`), or as the listing holds it, whichever came. The service HQ names for its
+ * Mate answers as soon as its row and the project's are known in the organization shown.
  */
 export const routePreviewAtom = Atom.family((projectId: string) =>
   Atom.make((get): RoutePreview | null => {
@@ -312,7 +312,12 @@ export const routePreviewAtom = Atom.family((projectId: string) =>
     const orgId = account.orgId;
     const project = get(account.data.project(listedProject, { orgId, projectId }));
     if (project === null || project.clientId !== orgId) return null;
-    const services = get(projectServicesAtom(projectId));
+    const serviceId = get(hqMateServiceIdAtom(projectId));
+    const service = serviceId === null ? null : get(account.data.fact("service", serviceId));
+    const services: ProjectServices =
+      service?.kind === "known" && service.value.projectId === projectId
+        ? { services: [service.value], live: false, reconnecting: false }
+        : get(projectServicesAtom(projectId));
     if (
       (project.status === "ACTIVE" || projectStopsOrStarts(project.status)) &&
       services.services === undefined

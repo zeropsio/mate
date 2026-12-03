@@ -28,7 +28,7 @@ import { mateVariables } from "./projections/mateVariables.ts";
 import { projectProcesses } from "./projections/processes.ts";
 import type { ProjectProcesses } from "../zerops/projectProcesses.ts";
 import { ROUTE_PROJECT, type ProjectValue } from "./families/project.ts";
-import { ROUTE_SERVICES } from "./families/service.ts";
+import { ROUTE_SERVICE, ROUTE_SERVICES } from "./families/service.ts";
 import { projectServices, projectsServices } from "./projections/services.ts";
 import type { ProjectServices } from "../zerops/projectServices.ts";
 import { publicAccess, type PublicAccess } from "./projections/publicAccess.ts";
@@ -76,7 +76,12 @@ import {
   hqStatus,
   type HqNavigationRead,
 } from "./projections/hqNavigation.ts";
-import type { HqAppValue, HqPersonFacts, HqStatusValue } from "./families/hqNavigation.ts";
+import {
+  placementsScope,
+  type HqAppValue,
+  type HqPersonFacts,
+  type HqStatusValue,
+} from "./families/hqNavigation.ts";
 import type { AccountStore } from "./store.ts";
 import { platformMembership } from "./projections/platformCapabilities.ts";
 
@@ -568,49 +573,68 @@ export function holdServiceRead(
   };
 }
 
-/**
- * Holds the route's project read ahead of the organization's listing, from outside React: its own
- * row and its services, each over plain REST (`DetailListing.ahead`), through whichever account is
- * mounted in `registry`; let go on release. What it reads is the store's like any other answer.
- */
+/** The service HQ names for this project's Mate in the organization shown. */
+export const hqMateServiceIdAtom = Atom.family((projectId: string) =>
+  Atom.make((get): string | null => {
+    const account = get(accountReadsAtom);
+    if (account?.orgId == null) return null;
+    const placement = get(account.data.fact("placement", projectId));
+    return placement.kind === "known" && placement.scope === placementsScope(account.orgId)
+      ? (placement.value.mate?.serviceId ?? null)
+      : null;
+  }).pipe(Atom.withLabel(`data:hq-mate-service-id:${projectId}`)),
+);
+
+/** Holds the project's own row and the Mate's service ahead of the organization's listing. */
 export function holdRoutePreview(
   registry: AtomRegistry.AtomRegistry,
   projectId: string,
+  allowProjectServices: boolean,
 ): () => void {
+  const wanted = Atom.make((get) => {
+    const serviceId = get(hqMateServiceIdAtom(projectId));
+    const account = get(accountReadsAtom);
+    return {
+      demandDetail: serviceId !== null || allowProjectServices ? account?.demandDetail : undefined,
+      serviceId,
+    };
+  });
   let held: {
     readonly demandDetail: AccountReads["demandDetail"];
+    readonly serviceId: string | null;
     readonly release: () => void;
   } | null = null;
-  const hold = (account: AccountReads | null) => {
-    // The account's reads are published again as they change; the same account's demand is the
-    // same hold, so a read under way goes on through it.
-    if (account?.demandDetail === held?.demandDetail) return;
-    const before = held;
-    held =
-      account === null
-        ? null
-        : {
-            demandDetail: account.demandDetail,
-            release: (() => {
-              const project = account.demandDetail({
-                family: "project",
-                listing: ROUTE_PROJECT,
-                ownerId: projectId,
-              });
-              const services = account.demandDetail({
-                family: "service",
-                listing: ROUTE_SERVICES,
-                ownerId: projectId,
-              });
-              return () => {
-                project();
-                services();
-              };
-            })(),
-          };
-    before?.release();
-  };
-  const unsubscribe = registry.subscribe(accountReadsAtom, hold, { immediate: true });
+  const unsubscribe = registry.subscribe(
+    wanted,
+    ({ demandDetail, serviceId }) => {
+      if (held?.demandDetail === demandDetail && held?.serviceId === serviceId) return;
+      const before = held;
+      held = null;
+      if (demandDetail !== undefined) {
+        // Keep the project read held if HQ names the service while it is under way.
+        const project = demandDetail({
+          family: "project",
+          listing: ROUTE_PROJECT,
+          ownerId: projectId,
+        });
+        const services = demandDetail({
+          family: "service",
+          listing: serviceId === null ? ROUTE_SERVICES : ROUTE_SERVICE,
+          ownerId: serviceId ?? projectId,
+        });
+        held = {
+          demandDetail,
+          serviceId,
+          release: () => {
+            project();
+            services();
+          },
+        };
+      }
+      before?.release();
+    },
+    { immediate: true },
+  );
   return () => {
     unsubscribe();
     held?.release();

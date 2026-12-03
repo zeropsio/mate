@@ -6,8 +6,12 @@ import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
 
 import { fixtureOrganization } from "../__fixtures__/account.ts";
+import { recorded } from "../__fixtures__/recorded.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
+import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
+import type { DoorRequest } from "../accountRuntime/environments.ts";
 import { detailScopeOf } from "../demand.ts";
+import { placementFamily, placementsScope } from "../families/hqNavigation.ts";
 import { projectsScope } from "../families/project.ts";
 import { activeScope } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
@@ -18,6 +22,7 @@ import { factOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
+import { AccountEpoch } from "../../zerops/data/types.ts";
 import { ZeropsApiError } from "../../zerops/errors.ts";
 import { zeropsNavigationLink } from "./zerops.ts";
 import { makeZeropsWire, type ZeropsWireClient } from "./zeropsWire.ts";
@@ -73,6 +78,126 @@ const reopened = (store: AccountStore, fixture: ReturnType<typeof fixtureWire>) 
     yield* TestClock.adjust(next?.kind === "retry" ? next.at : 0);
     yield* settle;
   });
+
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | if (updatePreview(routedProject ?? onScreen, routedProject !== null)) return listingsChanged(); → if (updatePreview(routedProject, routedProject !== null)) return listingsChanged();
+it.effect(
+  "AD+1: Opening a Mate named by HQ starts its door exchange while the organization's service search is pending; breaks: no door request goes out before the search answers.",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const organization = fixtureOrganization(ORG);
+      const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
+      const placementKey = "project:v33";
+      const raw = frame.values.find(({ key }) => key === placementKey)?.value;
+      const placement = placementFamily.hq?.decode(raw, placementKey);
+      if (placement == null) throw new Error("The recorded Mate placement is unreadable.");
+      const fixture = fixtureWire(
+        (request) => {
+          switch (request.path) {
+            case PROJECT_SEARCH:
+            case "/service-stack/search":
+              return Effect.never;
+            case "/project/v33":
+              return Effect.succeed({
+                status: 200,
+                body: {
+                  id: "v33",
+                  name: "Shop",
+                  clientId: ORG,
+                  status: "ACTIVE",
+                  publicZone: "shop.prg1-zerops.zone",
+                  zeropsSubdomainHost: "shop",
+                },
+              });
+            case "/service-stack/v243":
+              return Effect.succeed({
+                status: 200,
+                body: {
+                  id: "v243",
+                  projectId: "v33",
+                  name: "renamed",
+                  status: "ACTIVE",
+                  base: "zcp@1",
+                  subdomainAccess: true,
+                  ports: [{ port: 8080 }],
+                },
+              });
+            default:
+              return platform(() => ({ items: [] }))(request);
+          }
+        },
+        { rest: true, opening: Effect.never },
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      registry.set(accountReadsAtom, {
+        data: store.data,
+        organization,
+        demandDetail: link.demandDetail,
+        renewHeld: () => {},
+      });
+
+      let door: DoorRequest | undefined;
+      const idle = () => () => {};
+      const account = yield* makeAccountRuntime({
+        account: { account: organization.account, epoch: AccountEpoch.make(1) },
+        signals: { hidden: () => false, online: () => true, listen: idle },
+        atomRegistry: registry,
+        store,
+        environments: {
+          clock: { now: () => ({ wall: 0, mono: 0 }), random: () => 0.5, setTimer: idle },
+          door: {
+            exchange: (request) => {
+              door = request;
+              return new Promise(() => {});
+            },
+            readDescriptor: () => new Promise(() => {}),
+            retryLink: () => {},
+            remove: () => {},
+            park: () => {},
+            unpark: () => {},
+          },
+          probe: async () => ({ reading: { kind: "unreachable" }, sentAt: { wall: 0, mono: 0 } }),
+          readInitAt: async () => null,
+          intents: { read: () => null, write: () => {} },
+          catalog: { listen: idle },
+          hqIndex: { projectOf: () => null, subscribe: idle },
+        },
+      });
+      account.environments.setActiveOrganization(ORG);
+      account.environments.setOnScreen("v33");
+      yield* TestClock.adjust(1_000);
+      const scope = placementsScope(ORG);
+      store.dispatch({
+        kind: "delivery",
+        scopes: [{ scope, generation: 0 }],
+        via: "hq-stream",
+        reset: false,
+        rows: [
+          {
+            family: "placement",
+            id: "v33",
+            value: placement,
+            revision: { kind: "hq", incarnation: frame.incarnation, revision: frame.revision },
+          },
+        ],
+        removals: [],
+      });
+      yield* settle;
+      yield* account.close("application-close");
+      yield* Fiber.interrupt(fiber);
+      store.close();
+      registry.dispose();
+
+      expect(fixture.requests.some(({ path }) => path === "/service-stack/search")).toBe(true);
+      expect(door).toMatchObject({
+        projectId: "v33",
+        organizationId: ORG,
+        origin: "https://renamed-shop-8080.prg1.zerops.app",
+        asked: true,
+      });
+    }),
+);
 
 // witness: packages/client-runtime/src/data/reads.ts | orgId === null ? undefined : get(account.data.project(platformMembership, orgId)).viewer; → orgId === null ? undefined : get.once(account.data.project(platformMembership, orgId)).viewer;
 it.effect(

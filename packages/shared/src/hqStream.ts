@@ -415,6 +415,8 @@ export const HqNavigationMate = Schema.Struct({
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
   standupRequestedBy: Schema.NullOr(Schema.String),
+  /** The Zerops service HQ records for this Mate. */
+  serviceId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   birthId: Schema.optionalKey(Schema.String),
   /** The accepted setup import, retained after its browser press ends. */
   importProcessId: Schema.optionalKey(Schema.String),

@@ -120,3 +120,4 @@ next: AD124
 - AD121 — A conversation's chapters ask HQ for the records of only the tasks they name that the application's Board read does not hold, each once and in one order, and for none before that read is known; breaks: a task's record is held twice, by the Board's read and by its chapter's, or an older chapter never learns where its task stands
 - AD122 — An unreadable HQ answer passes on the read failure as reported, without offering a reload
 - AD123 — A call's browser evidence belongs to its own call and its newest revision, whatever order frames arrive in
+- AD+1 — Opening a Mate named by HQ starts its door exchange while the organization's service search is pending; breaks: no door request goes out before the search answers.

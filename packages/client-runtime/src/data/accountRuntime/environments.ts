@@ -8,10 +8,9 @@
  *   (C1). A remembered Mate is looked for where it was registered until its project's services are
  *   read (A16);
  *   one they were read without is gone only once a direct read lacks it too (§9 C19). The route's
- *   project — HQ's word, or what this account remembered of it — is read ahead of the listing
- *   over plain REST (`holdRoutePreview`): its own row and its services, so the route's Mate is
- *   found while the platform's socket logs in and the organization's whole search runs. A listing
- *   change that changes no row and settles no absence feeds nothing. No React holds a fact here:
+ *   project and the Mate on screen are read ahead of the listing (`holdRoutePreview`): their
+ *   project and the service HQ names, so their Mate is found while the organization's search runs.
+ *   A listing change that changes no row and settles no absence feeds nothing. No React holds a fact here:
  *   the web and mobile hand over ports and send intents — the route, the active organization, a
  *   Connect.
  * - The account starts after sign-in verifies its principal, the tab from the account's signals, a container's
@@ -276,6 +275,7 @@ const RECENT_MS = 5 * 60_000;
 /** The route's project read ahead of the listing: the hold on its reads, and what they hold. */
 interface HeldPreview {
   readonly projectId: string;
+  readonly allowProjectServices: boolean;
   readonly stop: () => void;
   rows: RoutePreview | null;
 }
@@ -665,16 +665,18 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
    * the hold moves with the route, and goes once the listing reads the project itself. Whether
    * what the preview holds changed.
    */
-  const updatePreview = (projectId: string | null): boolean => {
+  const updatePreview = (projectId: string | null, allowProjectServices: boolean): boolean => {
     const wanted = projectId !== null && !listsProjectRows(listed, projectId) ? projectId : null;
-    if (preview?.projectId === wanted) return false;
+    if (preview?.projectId === wanted && preview.allowProjectServices === allowProjectServices)
+      return false;
     const before = preview?.rows ?? null;
     preview?.stop();
     preview = null;
     if (wanted !== null) {
-      const releaseReads = holdRoutePreview(atomRegistry, wanted);
+      const releaseReads = holdRoutePreview(atomRegistry, wanted, allowProjectServices);
       const held: HeldPreview = {
         projectId: wanted,
+        allowProjectServices,
         rows: atomRegistry.get(routePreviewAtom(wanted)),
         stop: () => {
           stopFollowing();
@@ -696,7 +698,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     if (adapter === null || closed) return;
     const routedProject = route === null ? null : projectOfEnvironment(route);
     // What the route's project read ahead holds is part of the listing: it is fed again, once.
-    if (updatePreview(routedProject)) return listingsChanged();
+    if (updatePreview(routedProject ?? onScreen, routedProject !== null)) return listingsChanged();
     const actionProjects = [...actions].map(({ environmentId }) =>
       projectOfEnvironment(environmentId),
     );
