@@ -1,9 +1,10 @@
 import type { ComponentProps } from "react";
 
 import { CheckedTabView } from "~/components/zerops/work/CheckedTab";
-import type { MergeAllState } from "~/components/zerops/work/mergeAll.logic";
+import type { WorkBatchState } from "~/components/zerops/work/workBatch.logic";
 import type { WorkRow } from "~/components/zerops/work/work.logic";
 import { WorkFilter } from "~/components/zerops/work/WorkFilter";
+import { WorkingOnTabView } from "~/components/zerops/work/WorkingOnTab";
 
 import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
@@ -20,8 +21,16 @@ function row(
   mateProjectId: string,
   who: string,
   waits: boolean,
+  phase: "checked" | "making" = "checked",
 ): WorkRow {
-  const words = waits ? "Accepted by you" : "Accepted by Theo";
+  const words =
+    phase === "checked"
+      ? waits
+        ? "Accepted by you"
+        : "Accepted by Theo"
+      : waits
+        ? "Draft ready"
+        : "In progress";
   return {
     kind: "change",
     key: `${repo}#${number}`,
@@ -45,7 +54,13 @@ function row(
       },
       numberLabel: `#${number}`,
       who,
-      status: { phase: "checked", kind: "open", short: words, sentence: words, accepted: words },
+      status: {
+        phase,
+        kind: "open",
+        short: words,
+        sentence: words,
+        ...(phase === "checked" ? { accepted: words } : {}),
+      },
       asks: waits,
       next: undefined,
       button: undefined,
@@ -65,7 +80,7 @@ const mates = {
 const empty = { count: 0, waits: 0 };
 
 function shown(
-  mergeAll: MergeAllState,
+  mergeAll: WorkBatchState,
   rows: ReadonlyArray<WorkRow>,
   waits: number,
   merged: ReadonlyArray<WorkRow> = [],
@@ -74,8 +89,7 @@ function shown(
     faceOf: undefined,
     mateOf: (id) => mates[id as keyof typeof mates],
     onOpen: noAction,
-    onMergeAll: noAction,
-    onStop: noAction,
+    onBatchPress: noAction,
     tabs: {
       active: "preview",
       phases: {
@@ -132,7 +146,7 @@ const sequenceFlow = defineFlow(
         {
           kind: "done",
           results: [
-            { link: link(2), outcome: { kind: "merged" } },
+            { link: link(2), outcome: { kind: "succeeded" } },
             {
               link: link(8),
               outcome: { kind: "conflict", reason: "It no longer merges cleanly into main." },
@@ -160,7 +174,88 @@ const sequenceFlow = defineFlow(
   },
 );
 
+const drafts = [
+  row(12, "Bulk restore", "lark", "You", true, "making"),
+  row(10, "Deleted items in search", "anya", "You", true, "making"),
+  row(8, "Restore from a saved list", "lark", "You", true, "making"),
+  row(4, "Sort deleted items by date", "anya", "You", true, "making"),
+];
+const making = row(13, "Restore to another list", "vira", "Theo", false, "making");
+const inFlight = {
+  current: link(4),
+  position: 2,
+  total: 5,
+  results: [{ link: link(2), outcome: { kind: "succeeded" } }],
+} as const;
+
+function working(
+  acceptAll: WorkBatchState,
+  waiting: ReadonlyArray<WorkRow>,
+): ComponentProps<typeof WorkingOnTabView> {
+  const rows = [...waiting, making];
+  return {
+    tabs: {
+      active: "draft",
+      phases: {
+        draft: { count: rows.length, waits: waiting.length },
+        preview: { count: 1, waits: 0 },
+        stage: empty,
+        production: empty,
+      },
+      notLiveYet: true,
+      onSelect: noAction,
+    },
+    faceOf: undefined,
+    mateOf: (id) => mates[id as keyof typeof mates],
+    notStarted: [],
+    onOpen: noAction,
+    reading: false,
+    readFailed: false,
+    rows,
+    count: waiting.length,
+    acceptAll,
+    onBatchPress: noAction,
+  };
+}
+
+const acceptFlow = defineFlow(
+  {
+    ...workStates,
+    states: [
+      { id: "acceptall-running", label: "acceptall-running" },
+      { id: "acceptall-stopping", label: "acceptall-stopping" },
+      { id: "acceptall-done", label: "acceptall-done" },
+    ],
+  },
+  {
+    view: WorkingOnTabView,
+    frame: "panel",
+    sheetWidth: 435,
+    panel: { kind: "work", mate: undefined },
+    states: {
+      "acceptall-running": working({ kind: "running", ...inFlight }, drafts),
+      "acceptall-stopping": working({ kind: "stopping", ...inFlight }, drafts),
+      "acceptall-done": working(
+        {
+          kind: "done",
+          results: [
+            ...inFlight.results,
+            {
+              link: link(4),
+              outcome: { kind: "refused", reason: "The Draft has changed. Open the newer work." },
+            },
+          ],
+        },
+        [drafts[0]!, drafts[3]!],
+      ),
+    },
+  },
+);
+
 export default {
+  "acceptall-running": stateElement(acceptFlow, "acceptall-running"),
+  "acceptall-stopping": stateElement(acceptFlow, "acceptall-stopping"),
+  "acceptall-done": stateElement(acceptFlow, "acceptall-done"),
   "mergeall-idle": stateElement(sequenceFlow, "mergeall-idle"),
   "mergeall-running": stateElement(sequenceFlow, "mergeall-running"),
   "mergeall-done": stateElement(sequenceFlow, "mergeall-done"),

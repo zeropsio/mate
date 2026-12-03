@@ -434,6 +434,9 @@ shows the change the moment it lands.
 - **Check Not started and New task at the foot of Working on.** Open `list-working-on` and
   `scale-working-12` at 435 px. When the rows arrive, the queue is open under twelve active works
   and folded with its count at twelve. Open `newtask-form` to check the form stays below the queue.
+- **Look at Accept all in Working on.** Open `list-working-on` for the offer,
+  `acceptall-running` for Stop, `acceptall-stopping` while the last Accept settles and
+  `acceptall-done` for the refusal at the head of the list.
 - **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press
   sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
   the press or retries the original request, and keeps its receipt in the model until the owning

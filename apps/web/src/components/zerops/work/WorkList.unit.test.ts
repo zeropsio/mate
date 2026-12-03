@@ -75,3 +75,18 @@ it("WK63: A Checked row and its opened bar show the same 24-hour acceptance time
   expect(barTime).toMatch(/^\d{2}:\d{2}$/u);
   expect(rowTime).toBe(barTime);
 });
+
+// witness: apps/web/src/components/zerops/work/WorkList.tsx | render={<h2 />} → render={group.key === "remaining" ? <div /> : <h2 />}
+it("WK64: Working on heads its waiting and in-progress rows with separate counts and offers Accept all for the one ready Draft", async () => {
+  const page = await show("list-working-on");
+  const counts = Array.from(
+    page.querySelectorAll("h2"),
+    (heading) => heading.textContent?.match(/ · (\d+)$/u)?.[1],
+  );
+  expect(counts).toEqual(["1", "2", undefined]);
+  expect(Array.from(page.querySelectorAll("ul"), (list) => list.children.length)).toEqual([
+    1, 2, 2,
+  ]);
+  const accept = page.querySelector('[data-slot="work-bar"] button:not(:disabled)');
+  expect(accept?.textContent?.match(/\((\d+)\)$/u)?.[1]).toBe("1");
+});

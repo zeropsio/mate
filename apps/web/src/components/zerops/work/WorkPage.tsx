@@ -22,6 +22,7 @@ import { useWorkPhases } from "./useWorkPhases";
 import { workForTabPress } from "./work.logic";
 import { WorkDetail } from "./WorkDetail";
 import { WorkFilter } from "./WorkFilter";
+import { WorkNewTask } from "./WorkNewTask";
 import { WorkingOnTab } from "./WorkingOnTab";
 import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 import { WorkTabs } from "./WorkTabs";
@@ -177,6 +178,19 @@ export function WorkPageView({
         >
           {feedback}
         </CheckedTab>
+      ) : tab === "draft" ? (
+        <WorkingOnTab
+          {...list}
+          changes={detail.changes}
+          detail={workDetail}
+          key={groupId}
+          notStarted={notStarted}
+          reading={reading}
+          readFailed={readFailure !== undefined}
+          tabs={tabs}
+        >
+          {feedback}
+        </WorkingOnTab>
       ) : tab === "stage" && workDetail === undefined ? (
         <MergedTab
           application={application}
@@ -221,17 +235,12 @@ export function WorkPageView({
           ) : null}
         </>
       )}
-      <WorkingOnTab
-        {...list}
+      <WorkNewTask
         active={tab === "draft" && selection === undefined}
-        defaultNewTaskOpen={defaultNewTaskOpen}
-        groupId={groupId}
-        notStarted={notStarted}
-        reading={reading}
-        readFailed={readFailure !== undefined}
-      >
-        {feedback}
-      </WorkingOnTab>
+        appId={groupId}
+        defaultOpen={defaultNewTaskOpen}
+        key={`new-task:${groupId}`}
+      />
     </section>
   );
 }

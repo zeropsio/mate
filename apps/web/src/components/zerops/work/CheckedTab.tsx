@@ -4,15 +4,20 @@ import { useMemo, type ComponentProps, type ReactNode } from "react";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
 
-import { mergeAllBar, mergeAllList, mergeAllQueue, type MergeAllState } from "./mergeAll.logic";
-import { useMergeAll } from "./useMergeAll";
+import {
+  workBatchBar,
+  workBatchList,
+  workBatchQueue,
+  type WorkBatchState,
+} from "./workBatch.logic";
+import { useWorkBatch } from "./useWorkBatch";
 import { OfferedWorkBar } from "./WorkBar";
 import { WorkList } from "./WorkList";
 import { WorkTabs } from "./WorkTabs";
 
 interface CheckedRows extends Omit<
   ComponentProps<typeof WorkList>,
-  "leading" | "notes" | "notStarted"
+  "leading" | "notes" | "notStarted" | "remainingLabel" | "waitsAction"
 > {
   readonly tabs: ComponentProps<typeof WorkTabs>;
   readonly children?: ReactNode;
@@ -28,15 +33,14 @@ export function CheckedTab({
   readonly changes: ReadonlyArray<HqChange> | undefined;
   readonly detail?: ReactNode;
 }) {
-  const queue = useMemo(() => mergeAllQueue(props.rows, changes), [props.rows, changes]);
-  const mergeAll = useMergeAll(queue);
+  const queue = useMemo(() => workBatchQueue("merge", props.rows, changes), [props.rows, changes]);
+  const mergeAll = useWorkBatch("merge", queue);
   return detail === undefined ? (
     <CheckedTabView
       {...props}
       count={queue.length}
       mergeAll={mergeAll.state}
-      onMergeAll={mergeAll.start}
-      onStop={mergeAll.stop}
+      onBatchPress={mergeAll.press}
     />
   ) : (
     <>
@@ -53,17 +57,15 @@ export function CheckedTabView({
   readFailed,
   count,
   mergeAll,
-  onMergeAll,
-  onStop,
+  onBatchPress,
   rows,
   ...context
 }: CheckedRows & {
   readonly count: number;
-  readonly mergeAll: MergeAllState;
-  readonly onMergeAll: () => void;
-  readonly onStop: () => void;
+  readonly mergeAll: WorkBatchState;
+  readonly onBatchPress: ReturnType<typeof useWorkBatch>["press"];
 }) {
-  const bar = mergeAllBar(mergeAll, count);
+  const bar = workBatchBar("merge", mergeAll, count);
   return (
     <>
       <WorkTabs {...tabs} />
@@ -71,25 +73,18 @@ export function CheckedTabView({
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-4">
           {children}
           {rows.length > 0 ? (
-            <WorkList {...context} {...mergeAllList(mergeAll, rows)} />
+            <WorkList
+              {...context}
+              {...workBatchList("merge", mergeAll, rows)}
+              remainingLabel="Checked work"
+            />
           ) : readFailed ? null : reading ? (
             <Loading label="Work" shape="lines" />
           ) : (
             <EmptyState size="line">Nothing checked yet</EmptyState>
           )}
         </div>
-        {bar === null ? null : (
-          <OfferedWorkBar
-            {...bar}
-            edge="top"
-            onPress={(intent) => {
-              if (intent.kind === "press") {
-                if (intent.action === "start") onMergeAll();
-                else onStop();
-              }
-            }}
-          />
-        )}
+        {bar === null ? null : <OfferedWorkBar {...bar} edge="top" onPress={onBatchPress} />}
       </div>
     </>
   );

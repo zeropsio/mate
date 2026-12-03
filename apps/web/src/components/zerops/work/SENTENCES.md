@@ -1,4 +1,4 @@
-next: WK64
+next: WK67
 
 - WK1 — Every Work phase counts its visible works for each reader, including Live
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
@@ -44,7 +44,7 @@ next: WK64
 - WK43 — Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time
 - WK44 — A conflict keeps HQ's reason, leads the remaining Checked rows and leaves the next merge free to land
 - WK45 — Merge all advances after an HQ refusal and ends with the specific status and reason for an unsent or unconfirmed merge
-- WK46 — Stop lets the merge already in flight settle and sends none of the rest
+- WK46 — Stop lets the Accept or Merge already in flight settle and sends none of the rest
 - WK47 — Closing the window while a merge is in flight abandons the other versions
 - WK48 — Review opens a merged change in its listed phase before HQ supplies its review standing
 - WK49 — A turn that hands over ready work opens it once in the conversation the reader is in
@@ -62,3 +62,6 @@ next: WK64
 - WK61 — At twelve active works, Not started folds with a count of its queued rows
 - WK62 — The tab and bubble both open a phase's only active work directly
 - WK63 — A Checked row and its opened bar show the same 24-hour acceptance time
+- WK64 — Working on heads its waiting and in-progress rows with separate counts and offers Accept all for the one ready Draft
+- WK65 — Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin
+- WK66 — A refused Accept keeps HQ's reason, leads the remaining works and lets the next Draft be accepted

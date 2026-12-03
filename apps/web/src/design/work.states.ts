@@ -3,6 +3,9 @@ export default {
   area: "Conversation",
   states: [
     { id: "harness-empty", label: "harness-empty" },
+    { id: "acceptall-done", label: "acceptall-done" },
+    { id: "acceptall-running", label: "acceptall-running" },
+    { id: "acceptall-stopping", label: "acceptall-stopping" },
     { id: "ask-acts", label: "ask-acts" },
     { id: "ask-chip", label: "ask-chip" },
     { id: "ask-sent", label: "ask-sent" },

@@ -84,10 +84,11 @@ const FLAT_WORK_LIMIT = 12;
 
 export interface WorkGroup {
   readonly key: string;
-  readonly label?: string;
+  readonly label: string;
   readonly fold?: "open" | "closed";
   readonly hideCount?: true;
   readonly rows: ReadonlyArray<WorkRow>;
+  readonly holders?: ReadonlyArray<WorkGroup>;
 }
 
 /** A linked task supplies the change's holder while they share the same Mate. */
@@ -120,13 +121,14 @@ export function workGroups(
   rows: ReadonlyArray<WorkRow>,
   notStarted: ReadonlyArray<WorkRow>,
   mateOf: BoardChangeMateOf,
-  leading: ReadonlyArray<WorkRow> = [],
+  remainingLabel: string,
+  leading?: WorkGroup,
 ): ReadonlyArray<WorkGroup> {
-  const size = rows.length + leading.length;
+  const size = rows.length + (leading?.rows.length ?? 0);
   const grouped = size > FLAT_WORK_LIMIT;
   const waiting = rows.filter(({ waits }) => waits);
   const remaining = rows.filter(({ waits }) => !waits);
-  const groups: WorkGroup[] = leading.length > 0 ? [{ key: "leading", rows: leading }] : [];
+  const groups: WorkGroup[] = leading === undefined ? [] : [leading];
   if (waiting.length > 0)
     groups.push({
       key: "waits",
@@ -135,27 +137,13 @@ export function workGroups(
       ...(grouped ? { fold: "open" } : {}),
     });
 
-  if (grouped) {
-    const yours: WorkRow[] = [];
-    type HolderGroup = Omit<WorkGroup, "rows"> & { rows: WorkRow[] };
-    const people = new Map<string, HolderGroup>();
-    const mates = new Map<string, HolderGroup>();
-    for (const row of remaining) {
-      if (row.mine) {
-        yours.push(row);
-        continue;
-      }
-      const { person, key, label } = groupOwner(row, mateOf);
-      const holders = person ? people : mates;
-      const group = holders.get(key);
-      if (group === undefined) holders.set(key, { key, label, fold: "closed", rows: [row] });
-      else group.rows.push(row);
-    }
-    if (yours.length > 0) groups.push({ key: "yours", label: "Yours", fold: "open", rows: yours });
-    groups.push(...people.values(), ...mates.values());
-  } else if (remaining.length > 0) {
-    groups.push({ key: "flat", rows: remaining });
-  }
+  if (remaining.length > 0)
+    groups.push({
+      key: "remaining",
+      label: remainingLabel,
+      rows: remaining,
+      ...(grouped ? { holders: workHolders(remaining, mateOf) } : {}),
+    });
 
   if (notStarted.length > 0)
     groups.push({
@@ -165,6 +153,30 @@ export function workGroups(
       rows: notStarted,
     });
   return groups;
+}
+
+function workHolders(
+  rows: ReadonlyArray<WorkRow>,
+  mateOf: BoardChangeMateOf,
+): ReadonlyArray<WorkGroup> {
+  const yours: WorkRow[] = [];
+  type HolderGroup = Omit<WorkGroup, "rows"> & { rows: WorkRow[] };
+  const people = new Map<string, HolderGroup>();
+  const mates = new Map<string, HolderGroup>();
+  for (const row of rows) {
+    if (row.mine) {
+      yours.push(row);
+      continue;
+    }
+    const { person, key, label } = groupOwner(row, mateOf);
+    const holders = person ? people : mates;
+    const group = holders.get(key);
+    if (group === undefined) holders.set(key, { key, label, fold: "closed", rows: [row] });
+    else group.rows.push(row);
+  }
+  const groups: WorkGroup[] = [];
+  if (yours.length > 0) groups.push({ key: "yours", label: "Yours", fold: "open", rows: yours });
+  return [...groups, ...people.values(), ...mates.values()];
 }
 
 /** The bubble and the tabs read one count and the same rows for the app. */

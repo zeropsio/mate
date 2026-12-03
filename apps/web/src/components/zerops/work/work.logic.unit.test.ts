@@ -351,7 +351,10 @@ function groupsForReader(reader: string, count: number, leadingCount = 0) {
     items.slice(leadingCount),
     notStarted,
     viewer.mateOf,
-    items.slice(0, leadingCount),
+    "In the making",
+    leadingCount === 0
+      ? undefined
+      : { key: "leading", label: "Could not accept", rows: items.slice(0, leadingCount) },
   );
 }
 
@@ -364,23 +367,21 @@ it("WK41: Twelve active works stay flat and the thirteenth groups the list by ho
       id,
     ).toEqual([
       ["waits", undefined],
-      ["flat", undefined],
+      ["remaining", undefined],
     ]);
     expect(flat[0]!.rows.length + flat[1]!.rows.length, id).toBe(12);
 
     const grouped = groupsForReader(id, 13);
-    expect(
-      grouped.find(({ key }) => key === "flat"),
-      id,
-    ).toBeUndefined();
-    expect(grouped.find(({ key }) => key === "mate:sol")?.fold, id).toBe("closed");
+    const groups = grouped.find(({ key }) => key === "remaining")?.holders;
+    expect(groups?.find(({ key }) => key === "mate:sol")?.fold, id).toBe("closed");
     expect(
       grouped.slice(0, -1).flatMap(({ rows }) => rows),
       id,
     ).toHaveLength(13);
 
     const withLeading = groupsForReader(id, 13, 1);
-    expect(withLeading.find(({ key }) => key === "mate:sol")?.fold, id).toBe("closed");
+    const holders = withLeading.find(({ key }) => key === "remaining")?.holders;
+    expect(holders?.find(({ key }) => key === "mate:sol")?.fold, id).toBe("closed");
   }
 });
 
@@ -416,7 +417,7 @@ it("WK42: A hundred works put waits and yours first and keep each holder and the
     },
   ];
   for (const { id, opening, handover } of roles) {
-    const groups = groupsForReader(id, 100);
+    const groups = groupsForReader(id, 100).flatMap((group) => group.holders ?? [group]);
     expect(
       groups.map(({ key, fold, rows }) => [key, fold, rows.length]),
       id,

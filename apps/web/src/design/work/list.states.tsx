@@ -8,15 +8,16 @@ import workStates from "../work.states";
 import { workFixture } from "./fixtures";
 
 const workingOn = workFixture(
-  { draft: 6, preview: 3, queued: 2 },
+  { draft: 3, preview: 3, queued: 2 },
   {
     arriveAfterPaint: true,
     arrange: ({ tasks, changes }) => ({
       tasks: tasks.map((task) => {
-        if (task.id === "task-21") return { ...task, state: "working", detail: null };
         if (task.id === "task-9") {
           return {
             ...task,
+            state: "taken",
+            detail: null,
             taker: { kind: "person", userId: "work-reader", mateProjectId: "anya" },
           };
         }
@@ -26,7 +27,12 @@ const workingOn = workFixture(
         return task;
       }),
       changes: changes.map((change) =>
-        change.number === 13 ? { ...change, ...standingLiterals.working } : change,
+        change.number === 1
+          ? {
+              ...change,
+              revision: { head: change.head, text: change.title, state: "ready" },
+            }
+          : change,
       ),
     }),
   },
