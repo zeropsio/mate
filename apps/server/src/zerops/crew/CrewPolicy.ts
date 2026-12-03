@@ -286,9 +286,32 @@ const GIT_READ_ONLY = new Set([
   "merge-base",
   "name-rev",
   "for-each-ref",
+  "show-ref",
+  "check-ignore",
   "version",
   "help",
 ]);
+/**
+ * Subcommands that read in their listing forms and write in the others. `branch` lists with no
+ * word but options, or with an option that makes it a listing; `remote` and `stash` read by their
+ * first word, and `remote` alone lists too.
+ */
+const GIT_LISTINGS: Readonly<
+  Record<
+    string,
+    | { readonly lists: RegExp; readonly writes: RegExp }
+    | { readonly first: RegExp; readonly bare: boolean }
+  >
+> = {
+  branch: {
+    lists:
+      /^(?:-l|--list|-a|--all|-r|--remotes|--contains|--no-contains|--merged|--no-merged|--points-at)(?:=|$)/u,
+    writes:
+      /^(?:-[dDmMcCfu]|--delete|--move|--copy|--force|--set-upstream-to|--unset-upstream|--edit-description|--track|--no-track)(?:=|$)/u,
+  },
+  remote: { first: /^(?:-v|--verbose|show|get-url)$/u, bare: true },
+  stash: { first: /^(?:list|show)$/u, bare: false },
+};
 /** Global options that change nothing about where or how git writes. */
 const GIT_HARMLESS_OPTIONS = new Set([
   "--no-pager",
@@ -297,8 +320,18 @@ const GIT_HARMLESS_OPTIONS = new Set([
   "--literal-pathspecs",
 ]);
 
+/** Whether `git <subcommand> <args>` only reads. */
+const gitReads = (subcommand: string, args: ReadonlyArray<string>): boolean => {
+  if (GIT_READ_ONLY.has(subcommand)) return true;
+  const forms = GIT_LISTINGS[subcommand];
+  if (forms === undefined) return false;
+  if ("first" in forms) return args.length === 0 ? forms.bare : forms.first.test(args[0]!);
+  if (args.some((arg) => forms.writes.test(arg))) return false;
+  return args.every((arg) => arg.startsWith("-")) || args.some((arg) => forms.lists.test(arg));
+};
+
 /** The first git invocation in a payload that is not read-only, if any. */
-const gitRefusal = (payload: string): string | undefined => {
+const gitRefusal = (payload: string, lane: CrewLane): string | undefined => {
   for (const match of payload.matchAll(/(?:^|[\s;&|(`'"])git(?=\s|$)/gu)) {
     const rest = payload.slice(match.index + match[0].length).split(/[;&|()\n]/u)[0] ?? "";
     const tokens = rest
@@ -307,11 +340,22 @@ const gitRefusal = (payload: string): string | undefined => {
       .filter((token) => token.length > 0)
       .map((token) => token.replace(/^['"]|['"]$/gu, ""));
     let index = 0;
-    while (GIT_HARMLESS_OPTIONS.has(tokens[index] ?? "")) index += 1;
+    while (GIT_HARMLESS_OPTIONS.has(tokens[index] ?? "") || tokens[index] === "-C") {
+      if (tokens[index] === "-C") {
+        const directory = tokens[index + 1] ?? "";
+        if (!isWithin(absolutePath(lane.remoteDir, directory), lane.remoteDir)) {
+          return `git -C runs only in your copy, ${lane.remoteDir}; your copy's git already holds the tree's branches (git log <branch>, git log --all).`;
+        }
+        index += 1;
+      }
+      index += 1;
+    }
     const subcommand = tokens[index];
     if (subcommand === undefined || subcommand === "--version" || subcommand === "--help") continue;
-    if (!GIT_READ_ONLY.has(subcommand)) {
-      return `git ${subcommand} is the engine's: it commits, merges and lands your work. Read history only.`;
+    if (subcommand.startsWith("-"))
+      return `git ${subcommand} changes how git runs, which is the engine's.`;
+    if (!gitReads(subcommand, tokens.slice(index + 1))) {
+      return `This git ${subcommand} writes, and git is the engine's: it commits your files at the end of every turn, so move and delete them with mv and rm. Read with status, log, diff, show, branch -a or remote -v.`;
     }
   }
   return undefined;
@@ -638,7 +682,7 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
     );
   }
   const commands = withoutHereDocuments(payload);
-  const refused = laneEscape(commands, lane) ?? gitRefusal(commands);
+  const refused = laneEscape(commands, lane) ?? gitRefusal(commands, lane);
   if (refused) return deny(refused);
   // Already its lane form: it runs as it is, so a driver that cannot rewrite a call runs it too.
   if (laneForm !== undefined) return allow;

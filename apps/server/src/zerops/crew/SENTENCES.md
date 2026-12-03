@@ -46,7 +46,7 @@ next: CM70
 - CM44 — A writer changes files only inside its own copy, never in the Mate's tree, another crewmate's copy or migrations, its copy's .git, or through a symlink or .. out of it, and a reader and the lead change no file
 - CM45 — A crewmate uses only zcp's read-only tools and the workflow's status: a deploy, a workflow start, a mutating zcp tool, a tool nobody listed and another MCP server's tool are refused
 - CM46 — A writer's command runs only through ssh into its own copy on its own service, rewritten to run there; a command on the zcp container, on another host, with ssh options, after a second command or through an unquoted expansion is refused, and a reader and the lead run no command
-- CM47 — Git in a writer's copy only reads: a commit, add, reset, checkout, merge, push, stash, branch, worktree, rebase, pull or fetch, Git -C into another tree and -c are refused
+- CM47 — Git in a writer's copy only reads: its listings of branches, refs, remotes, stashes and ignored files run, while a commit, add, rm, mv, reset, checkout, merge, push, a stash, a branch or remote change, worktree, rebase, pull or fetch, Git -C out of the copy and -c are refused
 - CM48 — Only a turn the crew shaped for a Show-on-dev claim moves the dev server, by its one command from the claimed copy, and the release turn gives the tree back; a dev server call or supervisor command in an ordinary turn is refused, as is one on another host, port or command
 - CM49 — A crewmate verifies its own host and opens the browser only while dev shows its work
 - CM50 — A person's thread in a Mate with a crew runs with no crew profile and no extension

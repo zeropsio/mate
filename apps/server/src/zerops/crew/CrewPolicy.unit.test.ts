@@ -220,8 +220,8 @@ it("CM+1: A writer's command reads anywhere but changes only its copy or /tmp: a
   ]).toEqual(["deny", "deny", "deny", "deny", "deny", "deny", "deny", "deny", "deny"]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (!GIT_READ_ONLY.has(subcommand)) { → if (!GIT_READ_ONLY.has(subcommand) && subcommand !== "fetch") {
-it("CM47: Git in a writer's copy only reads: a commit, add, reset, checkout, merge, push, stash, branch, worktree, rebase, pull or fetch, Git -C into another tree and -c are refused", () => {
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (GIT_READ_ONLY.has(subcommand)) return true; → if (GIT_READ_ONLY.has(subcommand) || subcommand === "fetch") return true;
+it("CM47: Git in a writer's copy only reads: its listings of branches, refs, remotes, stashes and ignored files run, while a commit, add, rm, mv, reset, checkout, merge, push, a stash, a branch or remote change, worktree, rebase, pull or fetch, Git -C out of the copy and -c are refused", () => {
   expect(
     decision(writer, "Bash", {
       command: 'ssh appdev "git status && git log -5 --oneline && git diff HEAD~1..HEAD"',
@@ -233,38 +233,46 @@ it("CM47: Git in a writer's copy only reads: a commit, add, reset, checkout, mer
         "ssh appdev 'cd /var/www/.crew/backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''git status && git log -5 --oneline && git diff HEAD~1..HEAD'\\'''",
     },
   });
-  expect(decision(writer, "Bash", { command: 'ssh appdev "git --no-pager show HEAD"' })).toEqual({
-    kind: "allow",
-    updatedInput: {
-      command:
-        "ssh appdev 'cd /var/www/.crew/backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''git --no-pager show HEAD'\\'''",
-    },
-  });
-  for (const subcommand of [
+  const git = (args: string) =>
+    decision(writer, "Bash", { command: `ssh appdev ${shellQuote(`git ${args}`)}` }).kind;
+  for (const reads of [
+    "--no-pager show HEAD",
+    "branch -a",
+    "branch",
+    "branch --contains HEAD~2",
+    "branch -vv --list crew/*",
+    "show-ref --heads",
+    "remote -v",
+    "remote get-url origin",
+    "stash list",
+    "check-ignore -v dist/app.js",
+    "-C apps/web log -3",
+  ]) {
+    expect([reads, git(reads)]).toEqual([reads, "allow"]);
+  }
+  for (const writes of [
     "commit -am x",
     "add -A",
+    "rm -r old",
+    "mv a.ts b.ts",
     "reset --hard",
     "checkout main",
     "merge crew/frontend",
     "push",
     "stash",
     "branch x",
+    "branch -D crew/frontend",
+    "remote add fork https://example.com/x.git",
     "worktree add ../x",
     "rebase main",
     "pull",
     "fetch",
+    "-C /var/www log",
+    "-C ../frontend status",
+    "-c core.hooksPath=x status",
   ]) {
-    expect(
-      decision(writer, "Bash", { command: `ssh appdev "git ${subcommand}"` }).kind,
-      subcommand,
-    ).toBe("deny");
+    expect([writes, git(writes)]).toEqual([writes, "deny"]);
   }
-  expect(decision(writer, "Bash", { command: 'ssh appdev "git -C /tmp status"' }).kind).toBe(
-    "deny",
-  );
-  expect(
-    decision(writer, "Bash", { command: 'ssh appdev "git -c core.hooksPath=x status"' }).kind,
-  ).toBe("deny");
 });
 
 const devServer = { name: "web", port: 3000, command: "npm run dev -- --host 0.0.0.0", cwd: "." };
