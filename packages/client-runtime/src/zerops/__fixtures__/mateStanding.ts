@@ -344,19 +344,10 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
   },
 };
 
-export const pillStandingStates: Readonly<Record<string, Scenario>> = {
-  "P-hidden": one("Only a working draft", colours(hq.working)),
-  "P-view": one("View one change", colours(hq.sendingPending)),
-  "P-review": one("Review one draft", draft),
-  "P-review-3": {
-    label: "Three items ask",
-    changes: [draft, footer, search, layout],
-  },
-  "P-colleague": {
-    label: "A colleague's drafts",
-    changes: [colleagueDraft, colleagueLayout],
-    viewerUserId: "sam",
-  },
+export const colleagueReviewScenario: Scenario = {
+  label: "A colleague's drafts",
+  changes: [colleagueDraft, colleagueLayout],
+  viewerUserId: "sam",
 };
 
 /** A Mate's open changes, numbered and titled, each with HQ's answer for it. */

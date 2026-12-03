@@ -2,8 +2,8 @@ import { knownCopies } from "@t3tools/client-runtime/zerops/__fixtures__/address
 /**
  * The Browser tab in the right panel as the app lays it out at the owner's size: 1786 wide, the
  * left menu at 435 (`?menu=` for another), the panel at its default 540 beside the conversation.
- * The Sites button and Browser list open the same tabs. Each Preview standing can be opened
- * directly with `?state=`; Arrival starts without the standing and supplies it on press.
+ * Each Preview standing can be opened directly with `?state=`. Arrival starts without the
+ * standing and supplies it on press.
  *
  * Served by the dev server at `/design-browser.html`.
  */
@@ -28,7 +28,6 @@ import { createRoot } from "react-dom/client";
 
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { ServiceBrowserPanels } from "~/components/ServiceBrowserPanel";
-import { MateSitesMenu } from "~/components/chat/ChatHeaderLinks";
 import { Button } from "~/components/ui/button";
 import { BrowserSites } from "~/components/zerops/ZeropsBrowserSurface";
 import { addressTime } from "~/components/zerops/browserSites.logic";
@@ -217,7 +216,6 @@ function Harness() {
               Read versions
             </Button>
           )}
-          <MateSitesMenu addresses={addresses} threadRef={THREAD_REF} />
         </div>
       </div>
       <RightPanelTabs

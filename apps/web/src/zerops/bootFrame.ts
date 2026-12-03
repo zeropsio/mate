@@ -126,25 +126,3 @@ export function rememberBootPageOnLeave(): void {
     }
   });
 }
-
-/**
- * How wide the header's Review door stood on this page when it was last left, in px; `undefined`
- * where none stood, the page is another, or the window or the theme changed since (the boot
- * script hands the page over only then). A reload's header holds that seat until the menu's fill
- * brings the door, so the door moves nothing as it comes.
- */
-export function doorSeatStood(): number | undefined {
-  // The boot script hands the page over only for the same window and appearance; the door's
-  // width depends on neither, so the memory itself answers where it did not.
-  let page = (window as { __bootPage?: { path?: unknown; door?: unknown } }).__bootPage;
-  if (page === undefined) {
-    try {
-      const kept: unknown = JSON.parse(accountLocalStorage.getItem(BOOT_PAGE_KEY) ?? "null");
-      if (typeof kept === "object" && kept !== null) page = kept;
-    } catch {
-      /* Unreadable: no seat. */
-    }
-  }
-  if (page === undefined || page.path !== window.location.pathname) return undefined;
-  return typeof page.door === "number" && page.door > 0 && page.door < 400 ? page.door : undefined;
-}

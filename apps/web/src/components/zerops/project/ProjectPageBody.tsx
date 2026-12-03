@@ -268,7 +268,7 @@ export function ProjectPageBody<T>({
         actions={
           // *Add a Mate* is the Mates grid's last card: one door on the page.
           <>
-            <BoardDoor count={setup.boardWaiting} groupId={group.groupId} place="page" />
+            <BoardDoor count={setup.boardWaiting} groupId={group.groupId} />
             {/* Every address of the project, by where it runs: an address is reached through a
                 Sites door, the project's own here. */}
             <ProjectSitesDoor groupId={group.groupId} name={group.name} />

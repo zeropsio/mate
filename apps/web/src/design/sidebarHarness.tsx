@@ -87,7 +87,7 @@ import type { MateThreadKind } from "@t3tools/shared/mateLink";
 import { EllipsisIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 
 import { COMMAND_PALETTE_ID, onOpenCommandPalette } from "~/commandPaletteBus";
-import { HeaderLinksView, SitesButtonView } from "~/components/chat/ChatHeaderLinks";
+import { HeaderLinksView } from "~/components/chat/ChatHeaderLinks";
 import { ConversationStripView } from "~/components/chat/ConversationStrip";
 import type { LineCrewmate } from "~/components/chat/ConversationStrip.logic";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
@@ -2578,7 +2578,6 @@ function ConversationPane({ open }: { readonly open: string }) {
                       projectName: HARNESS_PROJECTS.find((project) => project.id === groupId)?.name,
                     }
               }
-              sites={groupId === undefined ? null : <SitesButtonView />}
             />
             {groupId === undefined ? (
               <ZeropsProjectLink projectUrl={`https://app.zerops.io/project/${open}`} />

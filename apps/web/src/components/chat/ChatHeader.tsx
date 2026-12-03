@@ -17,13 +17,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  ChevronDownIcon,
-  EllipsisIcon,
-  LayoutDashboardIcon,
-  PanelBottomIcon,
-  SquareKanbanIcon,
-} from "lucide-react";
+import { ChevronDownIcon, EllipsisIcon, LayoutDashboardIcon, PanelBottomIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   memo,
@@ -58,21 +52,16 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useThreadDetail, useThreadShell } from "../../state/entities";
 import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
-import { mateProjectPage, type ZeropsMateAt } from "~/zerops/mateIdentities";
+import {
+  mateProjectPage,
+  type ZeropsMateAt,
+  type ZeropsMateIdentity,
+} from "~/zerops/mateIdentities";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ZeropsProjectLink } from "../zerops/ZeropsProjectLink";
 import { ConversationOpeningWaits } from "./ConversationOpeningStage";
-import {
-  useProjectPartsDrawn,
-  useProjectReviewOf,
-  useProjectSitesOfGroup,
-} from "~/components/zerops/projectPartsShown";
-import { useLoadFillComes } from "~/lib/loadFills";
-import { HeaderReviewDoor, HeaderReviewSeat } from "../zerops/SidebarProjectReview";
-import { doorSeatStood } from "~/zerops/bootFrame";
-import { mateHeaderReview } from "../zerops/SidebarProjectReview.logic";
 import { useMateWorkTrack } from "../zerops/workTrack/useMateWorkTrack";
-import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
+import { WorkBubble } from "../zerops/work/WorkBubble";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { MateFaceAsMark } from "../zerops/primitives";
@@ -124,6 +113,7 @@ interface ChatHeaderProps {
   keybindings: ResolvedKeybindingsConfig;
   availableEditors: ReadonlyArray<EditorId>;
   rightPanelOpen: boolean;
+  workOpen: boolean;
   watching?: boolean;
   /**
    * The terminal drawer's toggle, where there is a terminal to open: on a phone the header's menu
@@ -233,6 +223,7 @@ export const ChatHeader = memo(function ChatHeader({
   keybindings,
   availableEditors,
   rightPanelOpen,
+  workOpen,
   watching = false,
   terminalOpen = false,
   onToggleTerminal,
@@ -304,32 +295,6 @@ export const ChatHeader = memo(function ChatHeader({
   // Whether its project has a page, known from who the Mate is on the first frame: the header's
   // links never wait for the menu to say it, and never show one they would take back.
   const projectPage = mate === undefined || mate.chief === true ? undefined : mateProjectPage(mate);
-  const headerSites = useProjectSitesOfGroup(
-    projectPage?.kind === "page" ? projectPage.groupId : undefined,
-  );
-  const standing = useZeropsMateStanding(mate, "pill");
-  const { groupId: reviewGroupId, rows: standingRows, inventory } = standing;
-  const headerReview =
-    mate === undefined ? undefined : mateHeaderReview(standingRows, mate.name, inventory);
-  const projectReview = useProjectReviewOf(mate?.chief === true ? undefined : mate?.projectId);
-  const headerGroupId = reviewGroupId ?? projectReview?.groupId;
-  const workTrack = useMateWorkTrack(
-    headerGroupId === undefined || mate?.projectId === undefined
-      ? undefined
-      : { projectId: mate.projectId, groupId: headerGroupId, tint: mate.tint },
-    headerReview?.quiet === false,
-  );
-  // On first paint, the previous width keeps the subject in place while the doors arrive.
-  const menuFillComes = useLoadFillComes("menu");
-  const reviewComes =
-    !useProjectPartsDrawn(mate?.chief === true ? undefined : mate?.projectId) && menuFillComes;
-  // Read for the conversation on screen: the seat is this address's, never another's.
-  // Only while the door may still come: a switch between open conversations reads nothing.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- the address follows the conversation
-  const doorSeat = useMemo(
-    () => (reviewComes ? doorSeatStood() : undefined),
-    [activeThreadId, reviewComes],
-  );
   const lead = headerLead(whoLivesHere.kind, { chief: mate?.chief });
   const showOpenInPicker =
     !watching &&
@@ -704,26 +669,14 @@ export const ChatHeader = memo(function ChatHeader({
               }
               subject={crewOrigin === null && spoken ? headline : null}
               trailing={
-                // The Mate's drafts, changes and work, right after the Mate. A task's
-                // conversation is headed as any other: the task stands in it, on its card and,
-                // once that scrolls away, its bar (`MateTaskBar`).
-                headerGroupId === undefined ||
-                (headerReview === undefined &&
-                  workTrack.project === undefined &&
-                  projectReview?.release === undefined &&
-                  projectReview?.progress === undefined) ? (
-                  reviewComes && doorSeat !== undefined ? (
-                    <HeaderReviewSeat width={doorSeat} />
-                  ) : null
-                ) : (
-                  <HeaderReviewDoor
-                    groupId={headerGroupId}
-                    release={projectReview?.release}
-                    progress={projectReview?.progress}
-                    review={headerReview}
-                    track={workTrack}
+                !workOpen && mate !== undefined && projectPage?.kind === "page" ? (
+                  <ChatWorkBubble
+                    app={projectPage.projectName ?? mate.name}
+                    groupId={projectPage.groupId}
+                    mate={mate}
+                    threadRef={activeThreadRef}
                   />
-                )
+                ) : null
               }
             />
             {linkVoice.surface === "header" ? (
@@ -863,21 +816,6 @@ export const ChatHeader = memo(function ChatHeader({
                         : `Open ${projectPageInMenu.projectName}`}
                     </MenuItem>
                   )}
-                  {projectPageInMenu === undefined ? null : (
-                    // A phone's Board door, beside its project's.
-                    <MenuItem
-                      data-zerops-surface="header-board"
-                      onClick={() => {
-                        void navigate({
-                          to: "/group/$groupId/board",
-                          params: { groupId: projectPageInMenu.groupId },
-                        });
-                      }}
-                    >
-                      <SquareKanbanIcon />
-                      Open the Board
-                    </MenuItem>
-                  )}
                   {terminalInMenu ? (
                     <MenuItem data-header-terminal onClick={onToggleTerminal}>
                       <PanelBottomIcon />
@@ -888,19 +826,12 @@ export const ChatHeader = memo(function ChatHeader({
               ) : null}
             </MenuPopup>
           </Menu>
-          {/* Project and Sites hold their room while the conversation opens and arrive with it,
-              as the Zerops link beside them does: never a step ahead of the conversation. */}
+          {/* Project arrives with the conversation, as the Zerops link beside it does. */}
           <ConversationOpeningWaits
             aria-hidden={conversationLoading ? true : undefined}
             className={conversationLoading ? "invisible contents" : "contents"}
           >
-            <ChatHeaderLinks
-              environmentId={activeThreadEnvironmentId}
-              page={projectPage}
-              projectInMenu={phone}
-              sites={headerSites}
-              threadId={activeThreadId}
-            />
+            <ChatHeaderLinks page={projectPage} projectInMenu={phone} />
           </ConversationOpeningWaits>
           {mate === undefined ? null : (
             <ConversationOpeningWaits
@@ -911,7 +842,7 @@ export const ChatHeader = memo(function ChatHeader({
                 // A Chief's way out is its organization: the overview's cards beside it.
                 <ChiefOverviewButton threadRef={activeThreadRef} />
               ) : projectPage?.kind === "none" ? (
-                // Only a Mate in no project: a project's page and its Sites carry the way there.
+                // Only a Mate in no project: its project page otherwise carries the way there.
                 <ZeropsProjectLink projectUrl={mate.projectUrl} />
               ) : null}
             </ConversationOpeningWaits>
@@ -921,3 +852,25 @@ export const ChatHeader = memo(function ChatHeader({
     </MateFaceAsMark.Provider>
   );
 });
+
+function ChatWorkBubble({
+  app,
+  groupId,
+  mate,
+  threadRef,
+}: {
+  readonly app: string;
+  readonly groupId: string;
+  readonly mate: ZeropsMateIdentity;
+  readonly threadRef: ReturnType<typeof scopeThreadRef>;
+}) {
+  const track = useMateWorkTrack(mate, groupId);
+  return (
+    <WorkBubble
+      app={app}
+      groupId={groupId}
+      track={track}
+      onOpen={(tab) => useRightPanelStore.getState().openWork(threadRef, { groupId, tab })}
+    />
+  );
+}

@@ -40,8 +40,6 @@ import {
   ComposerPendingUserInputPanel,
   ComposerPendingUserInputReadOnlyPanel,
 } from "~/components/chat/ComposerPendingUserInputPanel";
-import { HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
-import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
 import { MateFace } from "~/components/zerops/primitives";
 import { VaultAsk } from "~/components/zerops/vault/VaultAsk";
 import { VAULT_FIXTURE, VAULT_FIXTURE_NOW } from "~/components/zerops/vault/vaultFixture";
@@ -362,13 +360,6 @@ function Harness() {
           className="flex min-h-screen flex-col items-center bg-background p-10 text-foreground"
           data-kit-state={`composer-top/${ONLY_STATE}`}
         >
-          {ONLY_STATE === "S-theo" || ONLY_STATE === "S-theo-after" || boxInView ? (
-            <div className="mb-4 flex h-9 w-full max-w-3xl items-center text-body">
-              <MateFace size={24} state="idle" tint="sky" />
-              <span className="ms-2 font-medium">{mateName}</span>
-              <HeaderReviewDoor groupId="app" review={mateHeaderReview(rows, mateName)} />
-            </div>
-          ) : null}
           <Composer
             name={scenario.label}
             readOnly={readOnly}

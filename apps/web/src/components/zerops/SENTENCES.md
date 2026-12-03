@@ -174,8 +174,7 @@ next: MN372
 - MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open the Draft's site opens a change HQ only answered as accepted.
 - MN185 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
 - MN186 — A turn that makes two drafts offers a separate review for each, once per draft. A newer turn takes over the review when its own result can show it.
-- MN188 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
-- MN189 — Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.
+- MN189 — All sites lists and counts Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.
 - MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title
 - MN191 — Sites distinguishes an unmerged, merged and dropped change on the Preview; breaks: a dropped change on the Preview reads as merged
 - MN192 — A Mate's first Preview build has its own place standing; breaks: a Mate's first Preview build reads as an unknown Preview
@@ -192,7 +191,7 @@ next: MN372
 - MN337 — Drafts lead the progress lane and accepted changes lead the review lane newest first
 - MN209 — HQ's rebuilding standing keeps the accepted change under Ready to merge and shows the queued Rebuild
 - MN210 — A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change
-- MN212 — A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
+- MN212 — A combination counts as one draft in the strip even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
 - MN215 — An open Draft takes the same Mate line for a colleague without asking them
 - MN217 — A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed
@@ -214,7 +213,6 @@ next: MN372
 - MN235 — A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, with the merge mark, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done
 - MN236 — A merged task says the same word in its conversation's chapter and on Usage as on the Board — Live or Merged — and its chapter says nothing of it until HQ answered where its change stands; breaks: a chapter says a task waits for a release that went live, or says Merged and then changes its mind
 - MN237 — Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, never under Live; it says Merged with the merge mark and shows the ones that merged this week until the earlier ones are asked for; breaks: a merge that nothing will release reads as live, or sits among the failed and stopped tasks in Done
-- MN238 — Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work
 - MN239 — A Mate's review wait names Drafts and accepted changes in Needs you, uses the Mate's text under its name for one, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
 - MN241 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have
@@ -251,8 +249,7 @@ next: MN372
 - MN273 — A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark
 - MN274 — A completed rollback appears in the conversation of work that it removes
 - MN275 — A release ask describes a previous success in the past tense and names a rollback as a rollback
-- MN276 — The conversation keeps a production status while HQ makes production, releases a version or rolls it back
-- MN277 — A sidebar mark for one readable Draft opens its review sheet while the Mate works
+- MN277 — A sidebar mark offers View for one readable Draft while the Mate works
 - MN278 — A later working turn leaves a Draft's result card in place until it can draw a replacement
 - MN279 — Sites shows a running address matched to an open Draft while the platform routes are still being read
 - MN280 — A linked Mate waits for a complete shell and its project before preparing a first conversation
@@ -272,14 +269,11 @@ next: MN372
 - MN295 — A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on
 - MN296 — Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty
 - MN297 — The track shows open work before past results, places Drafts running on the Preview there, and counts merged changes that still wait for production; breaks: a release takes the place of an open Draft
-- MN332 — The pill's Preview stop shows the address owner's version line and links only to an offered Preview.
-- MN298 — The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub
 - MN299 — The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge
 - MN303 — Production's Sites row keeps the active release's time and distinguishes an outside address
 - MN304 — Each ladder address names its place and the version that runs there
 - MN306 — The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.
 - MN307 — The result names your setting from matching detail and keeps navigation's press while it reads.
-- MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
 - MN312 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
@@ -293,16 +287,15 @@ next: MN372
 - MN321 — The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway
 - MN322 — The Board marks a failed Stage deploy on its own merged change with its reported reason
 - MN323 — The Board shows the Preview underway for both Accept and a rebuild without adding who builds it
-- MN328 — Stage progress keeps the pill available after the last open change merges
-- MN329 — Only a Stage failure for this Mate can turn its pill red and offer See why
-- MN330 — A review asked of this reader keeps the Review pill over a failed build
+- MN328 — The Work bubble can mark an active Stage build after the last open change merges
+- MN329 — The Work bubble marks Stage failure for its Mate’s changes
 - MN333 — Sites opens the same Draft and crew hosts offered by the shared address list
 - MN334 — Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link
 - MN335 — Sites shows every Draft before Preview, Stage and Production, with the reader's Mate first within each place
 - MN336 — The Sites globe has a direct shortcut only for a single offered Production address
 - MN338 — The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor
 - MN339 — A finished task's panel says what its Mate said it did, in the Mate's own closing words; breaks: a task an automated Mate finished leaves everyone on the Board with nothing about what was done
-- MN340 — The pill names a failed deploy of a merged change as Stage did not take it
+- MN340 — The Work bubble names a failed deploy of a merged change as Stage did not take it
 - MN341 — A merged change's line in its turn says where it runs now, on Stage or live in Production with the release it went out in, who merged it, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live, or who merged it takes a click.
 - MN342 — A task proposed in a conversation and taken into that conversation's Mate is headed there by its proposal's card alone; a task taken in from anywhere else, or proposed here but taken by another Mate, is not; breaks: a conversation draws a second element for a task its proposal card already stands for, or a proposal card whose task went elsewhere says where that task stands as if it worked here
 - MN343 — A Merged or Live lane that merged nothing this week still shows its latest five, its heading counting them all and the rest behind Show earlier; breaks: the Board draws a lane heading over nothing but a Show 8 earlier

@@ -2,6 +2,9 @@ import { RegistryContext } from "@effect/atom-react";
 import {
   accountReadsAtom,
   agentUsage,
+  changeMetadataScope,
+  changeReadId,
+  changeReadOwner,
   makeAccountStore,
   mateFeedReadsAtom,
   pictureId,
@@ -30,7 +33,11 @@ import {
   type ScopedThreadRef,
   type UsageReport,
 } from "@t3tools/contracts";
-import { attachmentPath, type AttachmentLink } from "@t3tools/shared/hqChanges";
+import {
+  attachmentPath,
+  type AttachmentLink,
+  type ChangeMetadataResponse,
+} from "@t3tools/shared/hqChanges";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -52,16 +59,21 @@ import {
 } from "~/components/ComposerPromptEditor";
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { PreviewPanelShell } from "~/components/RightPanelShell";
+import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { ComposerDraftAbout } from "~/components/chat/ChatMessageAbout";
+import { ConversationTitlebarControls } from "~/components/chat/ConversationTitlebarControls";
+import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
 import { UserTimelineRow } from "~/components/chat/TimelineMessageRows";
 import { TEXT_EDGE } from "~/components/chat/runTray";
 import { TimelineRowCtx, type TimelineRowSharedState } from "~/components/chat/timelineContext";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
+import { WorkPage } from "~/components/zerops/work/WorkPage";
 import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
 import { cn } from "~/lib/utils";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { resolveRightPanelAvailability } from "~/rightPanelKinds";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { deriveTimelineEntries } from "~/session-logic";
 import { environmentThreadStateAtom } from "~/state/threads";
 import type { ChatMessage } from "~/types";
@@ -77,8 +89,10 @@ import { askInComposer } from "~/zerops/askMateComposer";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { useNewMateDialog } from "~/zerops/newMate";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
+import { useOpenReview, type ReviewTarget } from "~/zerops/review";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
+import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { FixedNowContext } from "~/zerops/useNowMs";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
@@ -208,6 +222,137 @@ export function fixtureMateLink(
       },
     ],
   };
+}
+
+export function fixtureChangeMetadata(orgId: string, value: ChangeMetadataResponse): StoreCommit {
+  const { appId, repo, number } = value.change;
+  const owner = changeReadOwner({ link: { appId, repo, number } });
+  const id = changeReadId(orgId, owner);
+  return {
+    kind: "baseline-commit",
+    scope: changeMetadataScope(orgId, owner),
+    generation: 0,
+    via: "hq-stream",
+    members: [id],
+    rows: [
+      {
+        family: "hqChangeMetadata",
+        id,
+        revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+        value,
+      },
+    ],
+  };
+}
+
+const noPanelAction = () => {};
+const workConversationAvailability = resolveRightPanelAvailability({
+  projectOpen: true,
+  gitRepo: true,
+  serverThread: true,
+  zeropsPanel: "available",
+  workApp: true,
+  crewStatus: null,
+  matePersona: false,
+});
+
+export function FixtureWorkConversation({
+  threadRef,
+  groupId,
+  review,
+  children,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly groupId: string;
+  readonly review: ReviewTarget | undefined;
+  readonly children: (props: {
+    readonly panelOpen: boolean;
+    readonly workOpen: boolean;
+    readonly closedPanelControls: ReactElement | null;
+    readonly changes: ReturnType<typeof useHeldHqAppDetail>["changes"];
+  }) => ReactElement;
+}) {
+  const panel = useRightPanelStore((state) =>
+    selectThreadRightPanelState(state.byThreadKey, threadRef),
+  );
+  const surface = panel.isOpen
+    ? panel.surfaces.find(({ id }) => id === panel.activeSurfaceId)
+    : undefined;
+  const { changes } = useHeldHqAppDetail(groupId);
+  const ready = changes !== undefined;
+  const openReview = useOpenReview();
+  const openInitialReview = useEffectEvent(() => {
+    if (review !== undefined) openReview(review);
+  });
+  useLayoutEffect(() => {
+    const panels = useRightPanelStore.getState();
+    panels.closeAllSurfaces(threadRef);
+    panels.close(threadRef);
+  }, [threadRef]);
+  useEffect(() => {
+    if (ready) openInitialReview();
+  }, [ready]);
+
+  const controls = (
+    <ConversationTitlebarControls
+      rightPanelOpen={panel.isOpen}
+      shouldUseRightPanelSheet={false}
+      rightPanelMaximized={false}
+      toggleRightPanelMaximized={noPanelAction}
+      panelToggleControls={
+        <PanelLayoutControls
+          showTerminalControl={false}
+          terminalAvailable={false}
+          terminalOpen={false}
+          terminalShortcutLabel={null}
+          rightPanelAvailable
+          rightPanelOpen={panel.isOpen}
+          rightPanelShortcutLabel={null}
+          liveAgentCount={0}
+          onToggleTerminal={noPanelAction}
+          onToggleRightPanel={() => useRightPanelStore.getState().toggleVisibility(threadRef)}
+        />
+      }
+    />
+  );
+  return (
+    <main className="relative flex min-w-0 flex-1">
+      {children({
+        panelOpen: panel.isOpen,
+        workOpen: surface?.kind === "work",
+        closedPanelControls: panel.isOpen ? null : controls,
+        changes,
+      })}
+      {panel.isOpen ? (
+        <>
+          {controls}
+          <RightPanelTabs
+            activeSurfaceId={panel.activeSurfaceId}
+            availability={workConversationAvailability}
+            liveAgentCount={0}
+            mode="inline"
+            onActivate={({ id }) => useRightPanelStore.getState().activateSurface(threadRef, id)}
+            onAdd={(kind) => {
+              if (kind === "work")
+                useRightPanelStore.getState().openWork(threadRef, { groupId, tab: "draft" });
+            }}
+            onAddTerminal={noPanelAction}
+            onCloseAllSurfaces={() => useRightPanelStore.getState().closeAllSurfaces(threadRef)}
+            onCloseOtherSurfaces={noPanelAction}
+            onCloseSurface={({ id }) => useRightPanelStore.getState().closeSurface(threadRef, id)}
+            onCloseSurfacesToRight={noPanelAction}
+            onCopyFilePath={noPanelAction}
+            pendingSurfaceIds={new Set()}
+            surfaces={panel.surfaces}
+            terminalLabelsById={new Map()}
+            widthStorageKey="mate:design:work-mount-width"
+          >
+            {surface?.kind === "work" ? <WorkPage target={surface} threadRef={threadRef} /> : null}
+          </RightPanelTabs>
+        </>
+      ) : null}
+    </main>
+  );
 }
 
 /** A description's link and the account read that answers it. */

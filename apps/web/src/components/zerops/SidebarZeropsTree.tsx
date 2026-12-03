@@ -537,7 +537,6 @@ export interface SidebarProjectFlow {
   readonly releaseTag?: string | undefined;
   /** The release tag on its way to production (`releaseInFlight`), which the chip says. */
   readonly releaseInFlight?: string | undefined;
-  readonly releaseProgress?: string | undefined;
 }
 
 export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
@@ -747,8 +746,6 @@ interface ProjectRefs {
 
 /** What a project's rows were last handed, kept while it reads the same. */
 interface ProjectShared {
-  /** Its Mates' Zerops projects, which the conversation's header finds its parts by. */
-  readonly mateIds: ReadonlyArray<string>;
   readonly review: ProjectReviewData | undefined;
   readonly sitesRead:
     | {
@@ -991,8 +988,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const projectLatest = useRef(new Map<string, ProjectLatest>()).current;
   const projectRefs = useRef(new Map<string, ProjectRefs>()).current;
   const projectShared = useRef(new Map<string, ProjectShared>()).current;
-  // The header's Sites and Review open what a row's globe and Review tag open (`projectPartsShown`):
-  // handed over before paint, so the header gains them in the frame the menu draws them.
+  // The place pages use the same Sites model as the menu's globe.
   useLayoutEffect(() => {
     showProjectParts(projectShared.values());
   });
@@ -1930,7 +1926,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             groupId: id,
             projectName,
             items: reviewItems,
-            progress: flow?.releaseProgress,
             release:
               flow?.releaseOffered === true
                 ? {
@@ -2000,9 +1995,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               onOpenStop: refs.openStop,
               onOpenPage: refs.openPage,
             };
-    const mateIds = everyOrdered.map(({ item }) => item.project.id);
     projectShared.set(id, {
-      mateIds: shareEqual(held?.mateIds, mateIds) ?? mateIds,
       review,
       sitesRead,
       sites,

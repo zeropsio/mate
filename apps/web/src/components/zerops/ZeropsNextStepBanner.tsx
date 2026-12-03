@@ -76,68 +76,6 @@ function StandingRowWords({ row }: { readonly row: MateStandingLine }) {
   );
 }
 
-/**
- * The Review pill's track, a stop's changes: each change two lines, the row itself the press — its
- * mark in the ink of what it says (`waitingTone`), its title, its number and where it stands.
- */
-export function StandingRows({
-  rows,
-  onOpen,
-}: {
-  readonly rows: ReadonlyArray<MateStandingLine>;
-  readonly onOpen: OpenLine;
-}) {
-  return (
-    <ul className={ROWS}>
-      {rows.map((row) => {
-        return (
-          <li
-            className="col-span-full grid grid-cols-subgrid"
-            key={JSON.stringify([row.repository, row.number])}
-          >
-            <Row
-              aria-label={rowName(row)}
-              columns
-              onClick={(event: MouseEvent<HTMLElement>) => {
-                onOpen(row, event.currentTarget);
-              }}
-              onKeyDown={pressKeys}
-              pressable
-              render={<div />}
-              role="button"
-              tabIndex={0}
-            >
-              <span className="col-start-1 row-start-1 flex h-5 items-center justify-center self-start">
-                <ChangeGlyph className={MARK_INK[waitingTone(row)]} />
-              </span>
-              <span className="col-start-2 row-start-1 grid min-w-0">
-                <Text truncate variant="heading">
-                  {row.title}
-                </Text>
-                <Text className="flex min-w-0" render={<span />} variant="remark">
-                  <span className="max-w-full shrink-0 truncate">
-                    <StandingRowWords row={row} />
-                  </span>
-                </Text>
-              </span>
-              <span className="col-start-3 row-start-1 flex justify-center self-center">
-                {CHEVRON}
-              </span>
-            </Row>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/**
- * A stop's rows: the mark's column, the words, the chevron's, each edge column 8 px wider for the
- * row's own padding, so a row's ground stands 8 px past its mark and its chevron.
- */
-const ROWS =
-  "my-0 -mx-2 grid list-none grid-cols-[24px_minmax(0,1fr)_24px] gap-x-3 gap-y-0.5 p-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.5)]";
-
 function StandingPressButton({
   label,
   sentence,

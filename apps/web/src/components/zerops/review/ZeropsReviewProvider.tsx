@@ -3,8 +3,12 @@
  *
  * Mounted once, above the menu, the conversation, the composer and the pages, so every door
  * reaches the same review: a change, the next release, a roll back, a crew task. Two doors to
- * the same thing open the same review.
+ * the same thing open the same review. A conversation's own changes open in its Work page.
  */
+import { useAtomValue } from "@effect/atom-react";
+import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
+import { standingRow, taskChangeStanding } from "@t3tools/client-runtime/zerops/standingTable";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   lazy,
   Suspense,
@@ -24,6 +28,7 @@ import { LeaveForGitContext } from "../gitBrowser/GitBrowserLink";
 import { ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
+import { useRightPanelStore } from "~/rightPanelStore";
 import {
   ReviewContext,
   ReviewQueueContext,
@@ -40,6 +45,8 @@ import {
   type ReviewQueue,
 } from "~/zerops/reviewQueue.logic";
 import { appChunk } from "~/lib/appChunks";
+import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 
 /**
  * A review's code, fetched by the app's warmer once the page has settled (`appChunks.ts`), so the
@@ -88,7 +95,22 @@ interface ShownReview {
   readonly openFold?: "versions" | undefined;
 }
 
-export function ZeropsReviewProvider({ children }: { readonly children: ReactNode }) {
+export function ZeropsReviewProvider({
+  children,
+  conversation,
+}: {
+  readonly children: ReactNode;
+  readonly conversation?:
+    | { readonly threadRef: ScopedThreadRef; readonly groupId: string }
+    | undefined;
+}) {
+  const groupId = conversation?.groupId ?? null;
+  const threadRef = conversation?.threadRef;
+  const { changes } = useHeldHqAppDetail(groupId);
+  const navigationChanges = useAtomValue(shownHqAppChangesAtom, (apps) =>
+    groupId === null ? undefined : apps[groupId],
+  );
+  const releaseOf = useChangeReleaseStanding(groupId);
   const [shown, setShown] = useState<ShownReview | null>(null);
   const [open, setOpen] = useState(false);
   const isOpen = useRef(false);
@@ -96,35 +118,62 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
     isOpen.current = open;
   }, [open]);
 
-  const openReview = useCallback<OpenReview>((target, options) => {
-    setShown((current) => {
-      const from = options?.from ?? null;
-      const queue = options?.queue;
-      if (
-        target.kind === "change" &&
-        (options?.version !== undefined || options?.openFold !== undefined)
-      )
-        return { target, from, version: options.version, openFold: options.openFold };
-      if (queue !== undefined && queue.length > 0 && target.kind === "change") {
-        return { target, from, queue: reviewQueueWith(reviewQueueStart(queue), { at: target }) };
+  const openReview = useCallback<OpenReview>(
+    (target, options) => {
+      if (target.kind === "change" && target.groupId === groupId && threadRef !== undefined) {
+        const { repository, number } = target;
+        const matches = (change: { readonly repo: string; readonly number: number }) =>
+          change.repo === repository && change.number === number;
+        const change = changes?.find(matches) ?? navigationChanges?.find(matches);
+        const release = releaseOf(target);
+        const merged = standingRow(change)?.phraseKey?.startsWith("merged-") === true;
+        // The Work lanes keep drafts in Working on until accepted, and merged work until it is live.
+        const tab =
+          release === "live"
+            ? "production"
+            : merged
+              ? "stage"
+              : taskChangeStanding(change) === "accepted"
+                ? "preview"
+                : "draft";
+        useRightPanelStore.getState().openWork(threadRef, {
+          groupId,
+          tab,
+          work: { repository, number },
+        });
+        setOpen(false);
+        return;
       }
-      if (current === null || !isOpen.current) return { target, from };
-      if (reviewTargetKey(current.target) === reviewTargetKey(target)) return current;
-      // A door inside a queued review to another queued change ("Builds on #11") steps within it.
-      if (current.queue !== undefined && target.kind === "change") {
-        if (reviewQueueHolds(current.queue, target)) {
-          const arrived = reviewQueueSide(current.queue, target);
-          return {
-            ...current,
-            target,
-            queue: reviewQueueWith(current.queue, { at: target, arrived }),
-          };
+      setShown((current) => {
+        const from = options?.from ?? null;
+        const queue = options?.queue;
+        if (
+          target.kind === "change" &&
+          (options?.version !== undefined || options?.openFold !== undefined)
+        )
+          return { target, from, version: options.version, openFold: options.openFold };
+        if (queue !== undefined && queue.length > 0 && target.kind === "change") {
+          return { target, from, queue: reviewQueueWith(reviewQueueStart(queue), { at: target }) };
         }
-      }
-      return { target, from };
-    });
-    setOpen(true);
-  }, []);
+        if (current === null || !isOpen.current) return { target, from };
+        if (reviewTargetKey(current.target) === reviewTargetKey(target)) return current;
+        // A door inside a queued review to another queued change ("Builds on #11") steps within it.
+        if (current.queue !== undefined && target.kind === "change") {
+          if (reviewQueueHolds(current.queue, target)) {
+            const arrived = reviewQueueSide(current.queue, target);
+            return {
+              ...current,
+              target,
+              queue: reviewQueueWith(current.queue, { at: target, arrived }),
+            };
+          }
+        }
+        return { target, from };
+      });
+      setOpen(true);
+    },
+    [changes, groupId, navigationChanges, releaseOf, threadRef],
+  );
 
   const go = useCallback<ReviewQueueControl["go"]>((target) => {
     // Never under a sheet already closing: what it shows stays until it is gone.

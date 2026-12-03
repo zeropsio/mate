@@ -13,16 +13,16 @@ import type { CrewStatus } from "@t3tools/contracts";
 import type { RightPanelSurface } from "./rightPanelStore";
 
 /**
- * In the order a person reaches for them after a reply: where the app runs first, then the app
- * and what changed, before the developer's tools; the Mate's own setup, how it works and talks,
+ * In the order a person reaches for them after a reply: what the app's Mates are working on,
+ * where it runs and what changed, before the developer's tools; the Mate's own setup,
  * comes last. The launcher lists them so.
  */
 export const RIGHT_PANEL_KINDS = [
+  "work",
   "overview",
   "zerops",
   "browser",
   "mac",
-  "work",
   "git",
   "agents",
   "crew",
@@ -44,6 +44,8 @@ export interface RightPanelAvailabilityInput {
   readonly gitRepo: boolean | null;
   readonly serverThread: boolean;
   readonly zeropsPanel: "available" | "unavailable" | "unknown";
+  /** The conversation's Mate belongs to an application whose work can be opened. */
+  readonly workApp?: boolean;
   /**
    * The crew feed's latest status (`useCrew`); `null` before it answers. The
    * feed's capability alone would only say the method exists (seam 21).
@@ -185,10 +187,14 @@ export const RIGHT_PANEL_KIND_META = {
     availability: projectAvailability,
   },
   work: {
-    label: "Work",
-    launcher: null,
+    launcher: {
+      label: "Work",
+      description: "See what the app's Mates are working on.",
+      shortcut: "W",
+      unavailableHint: "Available in a Mate's conversation in a project.",
+    },
     page: null,
-    availability: () => "hidden",
+    availability: (input) => (input.workApp === true ? "available" : "hidden"),
   },
   // Where the Mate's work is and what changed: its project and changes, then the diff. One page
   // for both, so a change and its lines are never two tabs apart (the owner, 2026-11-09). The kind
@@ -324,6 +330,7 @@ export type RightPanelLauncherKind = {
 }[RightPanelKind];
 
 export type RightPanelSingletonKind = Exclude<RightPanelKind, "file" | "terminal" | "work">;
+export type RightPanelLauncherPageKind = Exclude<RightPanelLauncherKind, "terminal">;
 
 const rightPanelKindHasLauncher = (kind: RightPanelKind): kind is RightPanelLauncherKind =>
   RIGHT_PANEL_KIND_META[kind].launcher !== null;

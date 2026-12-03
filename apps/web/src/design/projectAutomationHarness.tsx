@@ -2080,7 +2080,6 @@ function BoardPageAt({
               workingOf={working(SOL)}
             />
           }
-          groupId={null}
           list={
             <ProjectAutomationView
               admin={admin}

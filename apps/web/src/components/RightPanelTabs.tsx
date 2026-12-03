@@ -46,7 +46,7 @@ import {
   type RightPanelAvailability,
   type RightPanelKind,
   type RightPanelLauncherKind,
-  type RightPanelSingletonKind,
+  type RightPanelLauncherPageKind,
 } from "~/rightPanelKinds";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
@@ -98,9 +98,9 @@ interface RightPanelTabsProps {
   availability: Record<RightPanelKind, RightPanelAvailability>;
   /** Whether a person may add a page here: the "+", its shortcut and its cards. */
   launcher?: boolean | undefined;
-  onAdd: (kind: RightPanelSingletonKind) => void;
+  onAdd: (kind: RightPanelLauncherPageKind) => void;
   /** A launcher letter's alias, a page's second part (Code's D: what changed); else `onAdd`. */
-  onAddAt?: (kind: RightPanelSingletonKind) => void;
+  onAddAt?: (kind: RightPanelLauncherPageKind) => void;
   onAddTerminal: () => void;
   /** Running + waiting subagents; badges the Agents card in the empty state. */
   liveAgentCount: number;
@@ -112,6 +112,7 @@ interface RightPanelTabsProps {
 }
 
 const SURFACE_DISABLED_REASONS = {
+  work: "Opens from a Mate's chat in a project",
   terminal: "Opens from a project's chat",
   files: "Opens while a project is open",
   agents: "Opens from a chat",
@@ -258,6 +259,8 @@ type SurfaceLauncherIcon = ComponentType<{ readonly className?: string }>;
 
 function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon {
   switch (kind) {
+    case "work":
+      return SquareKanbanIcon;
     case "terminal":
       return TerminalSquare;
     case "files":
@@ -292,8 +295,8 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
 /** The launcher's cards for what a conversation can open, each with its mark and its presses. */
 export function surfaceActions(input: {
   readonly availability: Record<RightPanelKind, RightPanelAvailability>;
-  readonly onAdd: (kind: RightPanelSingletonKind) => void;
-  readonly onAddAt?: ((kind: RightPanelSingletonKind) => void) | undefined;
+  readonly onAdd: (kind: RightPanelLauncherPageKind) => void;
+  readonly onAddAt?: ((kind: RightPanelLauncherPageKind) => void) | undefined;
   readonly onAddTerminal: () => void;
   readonly liveAgentCount: number;
 }): SurfaceAction[] {
@@ -543,7 +546,7 @@ function surfaceTitle(
     case "overview":
       return "Overview";
     case "work":
-      return RIGHT_PANEL_KIND_META.work.label;
+      return RIGHT_PANEL_KIND_META.work.launcher.label;
     case "change":
       return `${surface.repository} #${String(surface.number)}`;
     case "draft":

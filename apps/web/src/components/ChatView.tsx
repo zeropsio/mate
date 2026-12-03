@@ -198,7 +198,7 @@ import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
 import {
   isRightPanelSite,
   resolveRightPanelAvailability,
-  type RightPanelSingletonKind,
+  type RightPanelLauncherPageKind,
 } from "../rightPanelKinds";
 import {
   selectThreadRightPanelState,
@@ -3134,6 +3134,8 @@ function ConversationView(props: ChatViewProps) {
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
   const viewGroupId = chromeMate?.kind === "mate" ? chromeMate.mate.groupId : undefined;
+  const workApp =
+    chromeMate?.kind === "mate" && chromeMate.mate.chief !== true && viewGroupId !== undefined;
   const resolveDraftAddress = useDraftAddresses(
     activeThreadRef,
     viewGroupId,
@@ -7104,6 +7106,7 @@ function ConversationView(props: ChatViewProps) {
     gitRepo: isGitRepo,
     serverThread: isServerThread,
     zeropsPanel: zeropsChrome.panel,
+    workApp,
     crewStatus: crew.status,
     chief: chiefConversation,
     matePersona:
@@ -7112,8 +7115,15 @@ function ConversationView(props: ChatViewProps) {
         : attachmentEnvironmentConfig.environment.capabilities.matePersona === true,
     express: expressOn,
   });
-  const onAddRightPanelSurface = (kind: RightPanelSingletonKind): void => {
+  const onAddRightPanelSurface = (kind: RightPanelLauncherPageKind): void => {
     switch (kind) {
+      case "work":
+        if (activeThreadRef && viewGroupId !== undefined) {
+          useRightPanelStore
+            .getState()
+            .openWork(activeThreadRef, { groupId: viewGroupId, tab: "draft" });
+        }
+        return;
       case "files":
         addFilesSurface();
         return;
@@ -7454,6 +7464,7 @@ function ConversationView(props: ChatViewProps) {
             keybindings={keybindings}
             availableEditors={availableEditors}
             rightPanelOpen={rightPanelOpen && !rightPanelCoversHeader}
+            workOpen={activeRightPanelSurface?.kind === "work"}
             terminalOpen={terminalUiState.terminalOpen}
             onToggleTerminal={
               !watching && activeProject !== null ? toggleTerminalVisibility : undefined

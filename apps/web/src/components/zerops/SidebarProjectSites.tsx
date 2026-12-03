@@ -1583,22 +1583,25 @@ function SitesLinks({
 const NO_MATES: ReadonlyArray<SitesMate> = [];
 
 /**
- * Both application headers open the same list of addresses: its production, stages, and each
- * Mate's Preview and open Drafts. The trigger and surface identify where the person opened it.
+ * The application's list of addresses, from its Project page.
  */
 export function ApplicationSites({
   sites,
-  surface,
   trigger,
   children,
 }: {
   readonly sites: ProjectSitesInput;
-  readonly surface: "project-sites" | "chat-header-sites";
   readonly trigger: ReactElement;
   readonly children: ReactNode;
 }) {
   return (
-    <SitesPopover answering mates={sites.mates} sites={sites} surface={surface} trigger={trigger}>
+    <SitesPopover
+      answering
+      mates={sites.mates}
+      sites={sites}
+      surface="project-sites"
+      trigger={trigger}
+    >
       {children}
     </SitesPopover>
   );

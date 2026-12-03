@@ -46,14 +46,14 @@ import {
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
-import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
+import { menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
 import { ProjectReviewMarks } from "./SidebarProjectReview";
 import { mateSitesRows } from "./SidebarProjectSites.logic";
 import { releaseOfferView } from "./proposal/productionAsk.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | door={draft !== undefined} → door={false}
-it("MN277: A sidebar mark for one readable Draft opens its review sheet while the Mate works", () => {
+it("MN277: A sidebar mark offers View for one readable Draft while the Mate works", () => {
   const change = navigationStandingLiteral(3, "Add the contact page", L.working);
   const item = menuStandingItem({
     change,
@@ -377,7 +377,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const [overview] = overviewStandingRows([change], "mate", reader);
   const named = { ...reader, person: () => "Dana" };
   const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
-  const pill = mateHeaderReview(standing, reader.mateName);
   const strip = mateStandingStrip(standing, reader.mateName);
   const menu = menuItem(change, [change])!;
   const yourApp = { preview: undefined, changes: [change], history: [detail] };
@@ -405,7 +404,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     owner: "Dana",
     read: { sites, yourApp, routesRead: true, runs: undefined },
   }).find((service) => service.url === lease.devServers![0]!.url);
-  const doors = [pill?.rows[0], strip?.lead, overview, menu.standingLine];
+  const doors = [strip?.lead, overview, menu.standingLine];
   for (const door of doors) {
     expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });
   }

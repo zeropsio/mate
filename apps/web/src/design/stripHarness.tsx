@@ -44,7 +44,7 @@ import type { MateTintId } from "@t3tools/shared/brand";
 import { resolveThreadStatus } from "@t3tools/shared/threadStatus";
 import { EllipsisIcon } from "lucide-react";
 
-import { HeaderLinksView, SitesButtonView } from "~/components/chat/ChatHeaderLinks";
+import { HeaderLinksView } from "~/components/chat/ChatHeaderLinks";
 import { ConversationStripView } from "~/components/chat/ConversationStrip";
 import {
   lineChats,
@@ -58,10 +58,8 @@ import { threadAgentActivity } from "~/zerops/agentActivity";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { MateLinkMarker } from "~/components/zerops/MateLinkMarker";
 import { MateStatusMarker } from "~/components/zerops/MateStatusMarker";
-import { HeaderReviewSeat } from "~/components/zerops/SidebarProjectReview";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { ZeropsProjectLink } from "~/components/zerops/ZeropsProjectLink";
-import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import type { MateStatusAsk } from "~/zerops/mateStatus.logic";
 import { CrewmateMenuPopup } from "~/components/zerops/crew/CrewmateMenu";
 import { crewmateMenuModel } from "~/components/zerops/crew/CrewmateMenu.logic";
@@ -673,8 +671,6 @@ interface HeadState {
   readonly board?: CrewBoard;
   /** What the crew's run costs (`crewMetered`): its logins on a Claude plan by default. */
   readonly meter?: CrewMeter;
-  /** The Mate's review door after its name, held at this width (`HeaderReviewSeat`). */
-  readonly review?: number;
   /** The Mate waits on an answer: its status after the line. */
   readonly asks?: true;
   /** The viewer reads along in a colleague's Mate. */
@@ -780,13 +776,11 @@ const STATES: ReadonlyArray<HeadState> = [
   },
   {
     id: "run-asks",
-    title:
-      "With the Mate's review door after its name and its own question after the line: nothing clips",
+    title: "With the Mate's question after the line",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: RUN_REVIEW,
     on: "lead",
-    review: 76,
     asks: true,
   },
   {
@@ -1062,9 +1056,6 @@ function HeaderActions({ links }: { readonly links: HeadState["links"] }) {
           <EllipsisIcon className="size-4" />
         </Button>
         <HeaderLinksView
-          board={
-            links === "none" ? null : <BoardDoor count={undefined} groupId={null} place="header" />
-          }
           onOpenProject={() => {}}
           page={
             links === "none"
@@ -1073,7 +1064,6 @@ function HeaderActions({ links }: { readonly links: HeadState["links"] }) {
                 ? { kind: "unknown" }
                 : { kind: "page", groupId: "acme-docs", projectName: "Acme Docs" }
           }
-          sites={links === undefined ? <SitesButtonView /> : null}
         />
         {links === "none" ? (
           <ZeropsProjectLink projectUrl="https://app.zerops.io/project/fen" />
@@ -1292,9 +1282,6 @@ function Frame({
               crew={crew}
               renderCrewmateMenu={menu}
               standing={standing}
-              trailing={
-                state.review === undefined ? undefined : <HeaderReviewSeat width={state.review} />
-              }
               mate={lineMate({
                 mate: FEN,
                 face: {

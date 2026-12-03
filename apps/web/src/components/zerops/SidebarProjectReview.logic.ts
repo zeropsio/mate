@@ -9,11 +9,8 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   changeStandingLine,
   type FlowPullRequest,
-  type MateStandingLine,
   REVIEW_LABEL,
-  waitingHead,
   type ChangeStandingLine,
-  type MateWorkRows,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 
@@ -121,57 +118,6 @@ export function reviewItemByline(item: ProjectReviewItem): string {
   if (item.label.length > 0) parts.push(item.label);
   if (item.standingLine?.words !== undefined) parts.push(item.standingLine.words);
   return parts.join(" · ");
-}
-
-export interface HeaderInventory {
-  readonly rows: MateWorkRows["notDraftYet"];
-  readonly mateName: string;
-  readonly lastSeen: string | null;
-}
-
-export interface MateHeaderReview {
-  readonly rows: ReadonlyArray<MateStandingLine>;
-  readonly inventory: HeaderInventory | undefined;
-  readonly word: "Review" | "View";
-  readonly quiet: boolean;
-  readonly count: number | undefined;
-  readonly label: string;
-  readonly waiting:
-    | {
-        readonly words: string;
-        readonly queue: ReadonlyArray<MateStandingLine>;
-      }
-    | undefined;
-}
-
-/** The count follows HQ's asks or, when quiet, the standing rows. */
-export function mateHeaderReview(
-  rows: ReadonlyArray<MateStandingLine>,
-  mateName: string,
-  inventory?: HeaderInventory,
-): MateHeaderReview | undefined {
-  const [first] = rows;
-  if (inventory === undefined && !rows.some((row) => row.phraseKey !== "working")) return undefined;
-  const head = waitingHead(rows);
-  const quiet = !head.asks;
-  const word = quiet ? "View" : "Review";
-  const count = quiet ? countPast(head.count) : head.count;
-  const subject =
-    rows.length > 1 ? `${mateName}'s drafts and changes` : (first?.title ?? `${mateName}'s work`);
-  return {
-    rows,
-    inventory,
-    word,
-    quiet,
-    count,
-    label: `${word}${count === undefined ? "" : ` ${String(count)}`} ${subject}`,
-    waiting: quiet
-      ? undefined
-      : {
-          words: head.words,
-          queue: head.press === "review-all" ? rows.filter((row) => row.asks) : [],
-        },
-  };
 }
 
 /** What the Review tag says to somebody who cannot see it. */

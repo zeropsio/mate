@@ -32,7 +32,7 @@ next: WK48
 - WK30 — Opening a different Work target in a conversation retargets that application's page without adding a tab
 - WK31 — The Work page's tab and change and the application's Mine preference survive reloading the account
 - WK32 — A saved draft or change page remains open when its conversation adopts the Work page
-- WK33 — Work is hidden from the panel launcher before the sidebar mounts
+- WK33 — Work leads the launcher in a conversation that belongs to an app
 - WK34 — Merged starts with the latest five or two of the reader's, and expands in place
 - WK35 — An acknowledged Accept follows the described revision into Checked
 - WK36 — Checked shows the reader's waiting changes first and preserves their Board order

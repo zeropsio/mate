@@ -120,5 +120,5 @@ export function showHarnessPlaces(
     onAskToFix: undefined,
     onOpenStop: () => undefined,
   });
-  showProjectParts([...drawn.values()].map((sites) => ({ mateIds: [], sites, review: undefined })));
+  showProjectParts([...drawn.values()].map((sites) => ({ sites })));
 }

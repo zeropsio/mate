@@ -1,10 +1,9 @@
 /**
- * Where a Mate's work stands, as its top bar's pill and the pill's popover say it: the stops its
- * work passes, each with this Mate's open changes that stand there, and the furthest stop any of
- * its work has reached.
+ * The stops a Mate's work passes, its changes at each stop and the furthest stop it reaches.
+ * The Work bubble uses the current stop to mark its phase's build or failure.
  *
  * - An open change's place comes from its own status. Accepted changes away from Preview
- *   still have a row in the pill.
+ *   still have a row on the track.
  * - Stage and Production are places: what they run and their address are their own line
  *   (`placeLineView`). What is merged and not live yet is counted once, on the stage's line, or on
  *   production's where the project has no stage, with the release's one press where the reader may
@@ -33,7 +32,7 @@ import { mergedNotLive } from "../system/projectLine.logic";
 
 export type TrackStopId = keyof typeof PHASE_WORDS;
 
-/** A stop on the pill's mini track: went through, stands there now, or not there yet. */
+/** A stop on the track the work passed, stands at, or has yet to reach. */
 export type TrackDot = "passed" | "here" | "ahead";
 
 export type TrackChangeKey = Pick<FlowPullRequest, "repository" | "number">;
@@ -44,11 +43,11 @@ export type TrackChange = Pick<CardChange, "open" | "where"> & {
 };
 
 export interface WorkTrackInput {
-  /** This Mate's open changes, as its pill lists them. */
+  /** This Mate's open changes. */
   readonly rows: ReadonlyArray<MateStandingLine>;
   /** This Mate's Preview addresses, as the application address rule answers them. */
   readonly previewAddresses?: ReadonlyArray<AppAddress> | undefined;
-  /** It has work that is no draft yet (its pill's inventory): it stands before Draft. */
+  /** It has work that has yet to reach Draft. */
   readonly notDraftYet: boolean;
   /** The project as its line reads it; `undefined` while its places or changes are unread. */
   readonly project:
@@ -90,7 +89,7 @@ export interface TrackBuild {
 export interface TrackStop {
   readonly id: TrackStopId;
   readonly name: string;
-  /** This Mate's open changes standing here, in the pill's order. */
+  /** This Mate's open changes standing here, in standing order. */
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly builds: ReadonlyArray<TrackBuild>;
   /** A place's own line, Stage's and Production's: what it runs, its address. */
@@ -103,9 +102,9 @@ export interface TrackStop {
 }
 
 export type TrackFace =
-  /** This Mate has made nothing: no pill. */
+  /** This Mate has made nothing. */
   | { readonly kind: "none" }
-  /** The project's changes are unread: the pill holds its room, its word not said yet. */
+  /** The project's changes are unread. */
   | { readonly kind: "held" }
   | {
       readonly kind: "building";
@@ -117,7 +116,7 @@ export type TrackFace =
 
 export interface WorkTrack {
   readonly face: TrackFace;
-  /** One per stop, in order: the pill's mini track. */
+  /** One per stop, in order. */
   readonly dots: ReadonlyArray<{ readonly id: TrackStopId; readonly dot: TrackDot }>;
   readonly stops: ReadonlyArray<TrackStop>;
   readonly unplaced: ReadonlyArray<MateStandingLine>;

@@ -159,7 +159,7 @@ export function ProjectSitesDoor({
   return (
     <Door label={`All sites · ${name}`} look="page">
       {(button) => (
-        <ApplicationSites sites={drawn} surface="project-sites" trigger={button}>
+        <ApplicationSites sites={drawn} trigger={button}>
           <GlobeIcon aria-hidden="true" />
           <span>All sites</span>
           <ChevronDownIcon aria-hidden="true" className={MARK.page} />

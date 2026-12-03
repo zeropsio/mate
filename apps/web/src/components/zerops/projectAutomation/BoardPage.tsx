@@ -23,7 +23,6 @@ import { Card } from "../../ui/card";
 import { PageHeader } from "../../ui/page-header";
 import { Sheet, SheetPopup } from "../../ui/sheet";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
-import { VersionsButton } from "../previewWindow/VersionsButton";
 import { nextReleaseView, PageTrail, readyOfFlow, usePageTrail } from "../system";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
@@ -110,7 +109,6 @@ export function BoardPage({
             <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
           )
         }
-        groupId={groupId}
         list={
           <BoardAutomation
             board={view}
@@ -136,7 +134,6 @@ export function BoardPage({
 /** The page drawn: its head, the list, and the picked task's panel where the Board holds it. */
 export function BoardPageView({
   trail,
-  groupId,
   newTask,
   pool,
   list,
@@ -144,7 +141,6 @@ export function BoardPageView({
   onClose,
 }: {
   readonly trail: ReactNode;
-  readonly groupId: string | null;
   /** The New task action (`NewBoardTask`). */
   readonly newTask: ReactNode;
   /** The line under the title: the Board's pool (`PoolLine`). */
@@ -208,17 +204,7 @@ export function BoardPageView({
         className={cn("mx-auto flex w-full min-w-0 flex-col gap-6", split ? COLUMN_SPLIT : COLUMN)}
         ref={column}
       >
-        <PageHeader
-          actions={
-            <>
-              <VersionsButton groupId={groupId} place="page" />
-              {newTask}
-            </>
-          }
-          line={pool}
-          title="Board"
-          trail={trail}
-        />
+        <PageHeader actions={newTask} line={pool} title="Board" trail={trail} />
         <div
           className={cn(
             "grid min-w-0 items-start gap-4",

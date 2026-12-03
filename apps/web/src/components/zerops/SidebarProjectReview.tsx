@@ -6,7 +6,6 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { mateWorkLine } from "@t3tools/client-runtime/zerops";
 import { RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
@@ -28,9 +27,8 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
-import { Section, SectionHeader } from "../ui/section";
+import { SectionHeader } from "../ui/section";
 import { Spinner } from "../ui/spinner";
-import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { MateOwnerMark } from "./MateOwnerMark";
@@ -39,14 +37,6 @@ import { REVIEW_ALL_LABEL, type QueuedTarget } from "~/zerops/reviewQueue.logic"
 import { MateFace } from "./primitives";
 import { ownerMark } from "./SidebarMateRow.logic";
 import {
-  TrackDots,
-  TrackFaceWords,
-  WorkTrackBody,
-  type MateWorkTrack,
-} from "./workTrack/WorkTrack";
-import { workTrack, type WorkTrack } from "./workTrack/workTrack.logic";
-import {
-  changeRowKey,
   releaseCount,
   releaseTagTip,
   reviewItemByline,
@@ -56,8 +46,6 @@ import {
   reviewPopoverTitle,
   reviewTagOf,
   reviewTogether,
-  type HeaderInventory,
-  type MateHeaderReview,
   type ProjectReviewItem,
   type ReleaseWaiting,
   type ReviewTagRead,
@@ -91,7 +79,6 @@ const MAKER_CUT =
 
 /** The header's pill: Review and Release, one door per half (\`ProjectReviewTags\`). */
 const TAGS_FRAME = "inline-flex h-7 flex-none items-center overflow-hidden rounded-full";
-const QUIET_TAGS = `${TAGS_FRAME} bg-card text-muted-foreground inset-ring-1 inset-ring-border`;
 const TAGS = `${TAGS_FRAME} bg-primary text-primary-foreground has-[>[data-quiet]:only-child]:bg-card has-[>[data-quiet]:only-child]:text-muted-foreground has-[>[data-quiet]:only-child]:inset-ring-1 has-[>[data-quiet]:only-child]:inset-ring-border`;
 
 /**
@@ -233,292 +220,7 @@ export function ProjectReviewTags({
   );
 }
 
-/**
- * A Mate's door in its conversation's top bar, and its application's existing release door. The
- * Mate's half shows Review when it asks, the current build while one needs showing, and View on
- * other open work. Its popover is the track.
- */
-export function HeaderReviewDoor({
-  defaultOpen = false,
-  groupId,
-  review,
-  track,
-  release,
-  progress,
-}: {
-  readonly defaultOpen?: boolean;
-  readonly groupId: string;
-  readonly review: MateHeaderReview | undefined;
-  readonly track?: MateWorkTrack | undefined;
-  readonly release?: ReleaseWaiting | undefined;
-  readonly progress?: string | undefined;
-}): ReactNode {
-  const model = workTrack({
-    rows: review?.rows ?? [],
-    notDraftYet: review?.inventory !== undefined,
-    previewAddresses: track?.previewAddresses,
-    project: track?.project,
-  });
-  const asks = review !== undefined && !review.quiet;
-  const buildFace = model.face.kind === "building" || model.face.kind === "failed";
-  const mine = review !== undefined || buildFace;
-  if (!mine && release === undefined && progress === undefined) return null;
-  const quiet = !asks && (release === undefined || release.quiet === true);
-  return (
-    <span className="ms-3 me-3.5 inline-flex flex-none items-center" data-chat-header-review="">
-      <span
-        className={
-          quiet
-            ? QUIET_TAGS
-            : cn(
-                TAGS,
-                !asks &&
-                  buildFace &&
-                  "[&>button[data-quiet]]:bg-card [&>button[data-quiet]]:text-muted-foreground",
-              )
-        }
-        onClick={stopPress}
-        onKeyDown={stopKeys}
-        onPointerDown={stopPress}
-      >
-        {mine ? (
-          <MateWorkTag
-            asks={asks}
-            buildFace={buildFace}
-            defaultOpen={defaultOpen}
-            groupId={groupId}
-            model={model}
-            review={review}
-            track={track}
-          />
-        ) : null}
-        {progress !== undefined ? (
-          <span
-            className={TAG}
-            data-quiet=""
-            data-menu-tag=""
-            data-release-progress=""
-            role="status"
-          >
-            <RocketIcon aria-hidden="true" className="block size-3.5 flex-none" />
-            {progress}
-          </span>
-        ) : release === undefined ? null : (
-          <ReleaseTag groupId={groupId} phase="rest" release={release} />
-        )}
-      </span>
-    </span>
-  );
-}
-
-function InventoryList({ rows, mateName, lastSeen }: HeaderInventory) {
-  return (
-    <div data-mate-work-list="">
-      <Section
-        aria-label="Not a draft yet"
-        level={3}
-        line={lastSeen === null ? undefined : `last seen ${lastSeen} · ${mateName} is offline`}
-        size="panel"
-        title="Not a draft yet"
-      >
-        <ul className="grid gap-y-1">
-          {rows.map((row) => {
-            const { title, detail } = mateWorkLine(row, mateName);
-            return (
-              <Text
-                className="min-w-0 wrap-anywhere"
-                key={row.key}
-                render={<li />}
-                variant="remark"
-              >
-                <span className="text-foreground">{title}</span>
-                {" · "}
-                {detail}
-              </Text>
-            );
-          })}
-        </ul>
-      </Section>
-    </div>
-  );
-}
-
-function MateWorkTag({
-  asks,
-  buildFace,
-  defaultOpen,
-  groupId,
-  model,
-  review,
-  track,
-}: {
-  readonly asks: boolean;
-  readonly buildFace: boolean;
-  readonly defaultOpen: boolean;
-  readonly groupId: string;
-  readonly model: WorkTrack;
-  readonly review: MateHeaderReview | undefined;
-  readonly track: MateWorkTrack | undefined;
-}) {
-  const openReview = useOpenReview();
-  const [open, setOpen] = useState(defaultOpen);
-  const button = useRef<HTMLButtonElement>(null);
-  const popup = useRef<HTMLDivElement>(null);
-  const openingReview = useRef(false);
-  const target = (row: { readonly repository: string; readonly number: number }) => ({
-    kind: "change" as const,
-    groupId,
-    repository: row.repository,
-    number: row.number,
-  });
-  const rows = review?.rows ?? [];
-  const listed = review !== undefined && rows.length > 0 && (asks || !buildFace);
-  const waiting = review?.waiting;
-  const inventory = review?.inventory;
-  /** A press in the popover opens a review: it takes the focus, and the popover closes. */
-  const opening = (then: () => void) => {
-    openingReview.current = true;
-    setOpen(false);
-    then();
-  };
-  const progress = model.face.kind === "building" ? model.face.progress : undefined;
-  const label = listed
-    ? review.label
-    : "word" in model.face
-      ? `Where this Mate's work is: ${model.face.word}${progress === undefined ? "" : ` ${progress.number} of ${progress.total}`}`
-      : "Where this Mate's work is";
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (next) openingReview.current = false;
-        setOpen(next);
-      }}
-    >
-      <PopoverTrigger
-        render={
-          <Button
-            aria-label={label}
-            className={TAG_PRESS}
-            data-menu-tag=""
-            data-quiet={asks ? undefined : ""}
-            data-zerops-changes={rows.map(changeRowKey).join(" ")}
-            data-zerops-surface="sidebar-project-review"
-            ref={button}
-            variant="bare"
-          />
-        }
-      >
-        <span className={TAG}>
-          {listed ? (
-            // On a phone its words give way to the mini track and the count.
-            <>
-              <span className="contents max-sm:hidden">
-                <ReviewFace busy={false} count={review.count} word={review.word} />
-              </span>
-              <span className="contents sm:hidden">
-                <TrackDots dots={model.dots} ink="current" />
-                <TagCount count={review.count} />
-              </span>
-            </>
-          ) : (
-            <TrackFaceWords model={model} />
-          )}
-        </span>
-      </PopoverTrigger>
-      <PopoverPopup
-        align="start"
-        aria-label={label}
-        className="sm:w-136"
-        collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
-        data-zerops-surface="sidebar-project-changes"
-        finalFocus={() => !openingReview.current}
-        // A press opens it calm, nothing lit and no bead's name up; keys land on its first stop.
-        initialFocus={(openType) => (openType === "keyboard" ? true : (popup.current ?? true))}
-        padding="compact"
-        ref={popup}
-        width="xl"
-      >
-        <WorkTrackBody
-          head={
-            waiting === undefined ? undefined : (
-              // One row is its own press. Review all walks the rows HQ asks the reader to review.
-              <div className="flex min-w-0 items-center justify-between gap-3">
-                <Text render={<p />} truncate variant="heading">
-                  {waiting.words}
-                </Text>
-                {waiting.queue.length === 0 ? null : (
-                  <Button
-                    onClick={() => {
-                      const queue = waiting.queue.map(target);
-                      const [lead] = queue;
-                      if (lead === undefined) return;
-                      opening(() =>
-                        openReview(lead, {
-                          from: button.current,
-                          queue,
-                        }),
-                      );
-                    }}
-                    size="xs"
-                    variant="primary"
-                  >
-                    {REVIEW_ALL_LABEL}
-                  </Button>
-                )}
-              </div>
-            )
-          }
-          inventory={inventory === undefined ? undefined : <InventoryList {...inventory} />}
-          line={track?.line}
-          model={model}
-          onOpenChange={(pull, from) => {
-            opening(() => openReview(target(pull), { from: button.current ?? from }));
-          }}
-          onOpenRow={(row, from) => {
-            opening(() => openReview(target(row), { from: button.current ?? from }));
-          }}
-          onStop={track?.onStop}
-          onRelease={
-            track?.onRelease === undefined
-              ? undefined
-              : (from) => {
-                  const release = track.onRelease;
-                  opening(() => release?.(button.current ?? from));
-                }
-          }
-        />
-      </PopoverPopup>
-    </Popover>
-  );
-}
-
-/**
- * The door's seat while the menu that draws it is still being read: as wide as the door stood on
- * this page at the last visit (`doorSeatStood`), empty, so the door comes into it and what the
- * chat is about never moves over for it.
- */
-export function HeaderReviewSeat({ width }: { readonly width: number }): ReactNode {
-  return (
-    <span
-      aria-hidden="true"
-      className="ms-3 me-3.5 inline-flex flex-none items-center"
-      data-chat-header-review=""
-      data-seat=""
-      style={{ width }}
-    />
-  );
-}
-
-/**
- * The menu's word on what waits in a project (the owner, 2026-10-12: "in the left menu, just add
- * some clear indication without the ability to merge … after the name, one for merge one for
- * release … with small number when there are more"): a mark for the changes waiting on a review
- * and one for what waits for production, after the row's name. A mark naming one readable Draft
- * opens that Draft's sheet. Other marks lead to the conversation through its row. The release is
- * the project's (the owner, 2026-10-18: "it should be accessible from the left menu"): its mark
- * opens it, and the press goes no further than the mark.
- */
+/** Compact review and release marks for the left menu. */
 export function ProjectReviewMarks({
   groupId,
   projectName,

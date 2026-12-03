@@ -244,7 +244,7 @@ it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; break
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (kind !== "draft" && kind !== "crew" && kind !== "preview") return []; → if (kind !== "crew" && kind !== "preview") return [];
-it("MN189: Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.", () => {
+it("MN189: All sites lists and counts Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.", () => {
   const markup = renderToStaticMarkup(stateElement(sites, "all-sites-with-drafts"));
   const rows = [
     ...markup.matchAll(
