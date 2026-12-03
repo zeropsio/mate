@@ -23,13 +23,11 @@ import { Route as ZeropsNewRouteImport } from './routes/zerops_.new'
 import { Route as ViewGroupIdRouteImport } from './routes/view.$groupId'
 import { Route as SettingsZeropsRouteImport } from './routes/settings.zerops'
 import { Route as SettingsTeamRouteImport } from './routes/settings.team'
-import { Route as SettingsSourceControlRouteImport } from './routes/settings.source-control'
 import { Route as SettingsProvidersRouteImport } from './routes/settings.providers'
 import { Route as SettingsPersonasRouteImport } from './routes/settings.personas'
 import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybindings'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsDiagnosticsRouteImport } from './routes/settings.diagnostics'
-import { Route as SettingsConnectionsRouteImport } from './routes/settings.connections'
 import { Route as SettingsBillingRouteImport } from './routes/settings.billing'
 import { Route as SettingsAutomationRouteImport } from './routes/settings.automation'
 import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
@@ -120,11 +118,6 @@ const SettingsTeamRoute = SettingsTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => SettingsRoute,
 } as any)
-const SettingsSourceControlRoute = SettingsSourceControlRouteImport.update({
-  id: '/source-control',
-  path: '/source-control',
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsProvidersRoute = SettingsProvidersRouteImport.update({
   id: '/providers',
   path: '/providers',
@@ -148,11 +141,6 @@ const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
 const SettingsDiagnosticsRoute = SettingsDiagnosticsRouteImport.update({
   id: '/diagnostics',
   path: '/diagnostics',
-  getParentRoute: () => SettingsRoute,
-} as any)
-const SettingsConnectionsRoute = SettingsConnectionsRouteImport.update({
-  id: '/connections',
-  path: '/connections',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsBillingRoute = SettingsBillingRouteImport.update({
@@ -279,13 +267,11 @@ export interface FileRoutesByFullPath {
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
-  '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
   '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
-  '/settings/source-control': typeof SettingsSourceControlRoute
   '/settings/team': typeof SettingsTeamRoute
   '/settings/zerops': typeof SettingsZeropsRoute
   '/view/$groupId': typeof ViewGroupIdRoute
@@ -320,13 +306,11 @@ export interface FileRoutesByTo {
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
-  '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
   '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
-  '/settings/source-control': typeof SettingsSourceControlRoute
   '/settings/team': typeof SettingsTeamRoute
   '/settings/zerops': typeof SettingsZeropsRoute
   '/view/$groupId': typeof ViewGroupIdRoute
@@ -364,13 +348,11 @@ export interface FileRoutesById {
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
-  '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
   '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
-  '/settings/source-control': typeof SettingsSourceControlRoute
   '/settings/team': typeof SettingsTeamRoute
   '/settings/zerops': typeof SettingsZeropsRoute
   '/view/$groupId': typeof ViewGroupIdRoute
@@ -409,13 +391,11 @@ export interface FileRouteTypes {
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
-    | '/settings/connections'
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
     | '/settings/personas'
     | '/settings/providers'
-    | '/settings/source-control'
     | '/settings/team'
     | '/settings/zerops'
     | '/view/$groupId'
@@ -450,13 +430,11 @@ export interface FileRouteTypes {
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
-    | '/settings/connections'
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
     | '/settings/personas'
     | '/settings/providers'
-    | '/settings/source-control'
     | '/settings/team'
     | '/settings/zerops'
     | '/view/$groupId'
@@ -493,13 +471,11 @@ export interface FileRouteTypes {
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
-    | '/settings/connections'
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
     | '/settings/personas'
     | '/settings/providers'
-    | '/settings/source-control'
     | '/settings/team'
     | '/settings/zerops'
     | '/view/$groupId'
@@ -637,13 +613,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsTeamRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/settings/source-control': {
-      id: '/settings/source-control'
-      path: '/source-control'
-      fullPath: '/settings/source-control'
-      preLoaderRoute: typeof SettingsSourceControlRouteImport
-      parentRoute: typeof SettingsRoute
-    }
     '/settings/providers': {
       id: '/settings/providers'
       path: '/providers'
@@ -677,13 +646,6 @@ declare module '@tanstack/react-router' {
       path: '/diagnostics'
       fullPath: '/settings/diagnostics'
       preLoaderRoute: typeof SettingsDiagnosticsRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/connections': {
-      id: '/settings/connections'
-      path: '/connections'
-      fullPath: '/settings/connections'
-      preLoaderRoute: typeof SettingsConnectionsRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/billing': {
@@ -866,13 +828,11 @@ interface SettingsRouteChildren {
   SettingsArchivedRoute: typeof SettingsArchivedRoute
   SettingsAutomationRoute: typeof SettingsAutomationRoute
   SettingsBillingRoute: typeof SettingsBillingRoute
-  SettingsConnectionsRoute: typeof SettingsConnectionsRoute
   SettingsDiagnosticsRoute: typeof SettingsDiagnosticsRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsKeybindingsRoute: typeof SettingsKeybindingsRoute
   SettingsPersonasRoute: typeof SettingsPersonasRoute
   SettingsProvidersRoute: typeof SettingsProvidersRoute
-  SettingsSourceControlRoute: typeof SettingsSourceControlRoute
   SettingsTeamRoute: typeof SettingsTeamRoute
   SettingsZeropsRoute: typeof SettingsZeropsRoute
   SettingsTeamClientUserIdRoute: typeof SettingsTeamClientUserIdRoute
@@ -885,13 +845,11 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsArchivedRoute: SettingsArchivedRoute,
   SettingsAutomationRoute: SettingsAutomationRoute,
   SettingsBillingRoute: SettingsBillingRoute,
-  SettingsConnectionsRoute: SettingsConnectionsRoute,
   SettingsDiagnosticsRoute: SettingsDiagnosticsRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsKeybindingsRoute: SettingsKeybindingsRoute,
   SettingsPersonasRoute: SettingsPersonasRoute,
   SettingsProvidersRoute: SettingsProvidersRoute,
-  SettingsSourceControlRoute: SettingsSourceControlRoute,
   SettingsTeamRoute: SettingsTeamRoute,
   SettingsZeropsRoute: SettingsZeropsRoute,
   SettingsTeamClientUserIdRoute: SettingsTeamClientUserIdRoute,

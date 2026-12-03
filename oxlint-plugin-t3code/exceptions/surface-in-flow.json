@@ -104,14 +104,6 @@
     "expires": "surface:billing-settings"
   },
   {
-    "path": "apps/web/src/components/settings/ConnectionsSettings.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:connections-settings"
-  },
-  {
     "path": "apps/web/src/components/settings/CustomModelEditor.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -230,22 +222,6 @@
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:settings-breadcrumb"
-  },
-  {
-    "path": "apps/web/src/components/settings/SourceControlSettings.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:source-control-settings"
-  },
-  {
-    "path": "apps/web/src/components/settings/SourceControlWritingSettings.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:source-control-writing-settings"
   },
   {
     "path": "apps/web/src/components/settings/UsageProviderSettings.tsx",

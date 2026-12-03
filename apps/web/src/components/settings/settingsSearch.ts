@@ -5,8 +5,6 @@ export type SettingsPath =
   | "/settings/appearance"
   | "/settings/keybindings"
   | "/settings/providers"
-  | "/settings/source-control"
-  | "/settings/connections"
   | "/settings/zerops"
   | "/settings/automation"
   | "/settings/team"
@@ -36,20 +34,17 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/appearance": "Appearance",
   "/settings/keybindings": "Keybindings",
   "/settings/archived": "Archive",
+  "/settings/providers": "Providers",
   "/settings/zerops": "Zerops",
   "/settings/team": "Team",
   "/settings/billing": "Billing",
   "/settings/activity": "Activity",
   "/settings/automation": "Automation",
   "/settings/personas": "Personas",
-  "/settings/providers": "Providers",
-  "/settings/source-control": "Source Control",
-  "/settings/connections": "Environments",
 };
 
 /**
- * The sections grouped by whose settings they are: the person's own, their organization's, and
- * the Mates' agents and code. The nav draws a group's label over its sections, in this order.
+ * The sidebar draws the person's and the organization's settings in this order.
  */
 export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   readonly label: string;
@@ -62,6 +57,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
       "/settings/appearance",
       "/settings/keybindings",
       "/settings/archived",
+      "/settings/providers",
     ],
   },
   {
@@ -74,10 +70,6 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
       "/settings/automation",
       "/settings/personas",
     ],
-  },
-  {
-    label: "Mates and code",
-    sections: ["/settings/providers", "/settings/source-control", "/settings/connections"],
   },
 ];
 
@@ -294,17 +286,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
     ],
-  },
-  {
-    id: "source-control",
-    title: "Source control",
-    to: "/settings/source-control",
-    searchTerms: ["github gitlab forgejo gitea tea fj codeberg bitbucket azure devops"],
-  },
-  {
-    id: "remote-environments",
-    title: "Remote environments",
-    to: "/settings/connections",
   },
   {
     id: "zerops-account",

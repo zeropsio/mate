@@ -666,22 +666,6 @@
   {
     "path": "apps/web/src/components/Icons.tsx",
     "kind": "Literal",
-    "fingerprint": "\"#0e254f\"",
-    "owner": "karel",
-    "reason": "vendor icon path colour (JujutsuIcon)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/Icons.tsx",
-    "kind": "Literal",
-    "fingerprint": "\"#0e254f\"",
-    "owner": "karel",
-    "reason": "vendor icon path colour (JujutsuIcon)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/Icons.tsx",
-    "kind": "Literal",
     "fingerprint": "\"#14BB69\"",
     "owner": "karel",
     "reason": "vendor icon path colour (Gemini)",
@@ -738,22 +722,6 @@
   {
     "path": "apps/web/src/components/Icons.tsx",
     "kind": "Literal",
-    "fingerprint": "\"#2f9fdf\"",
-    "owner": "karel",
-    "reason": "vendor icon path colour (JujutsuIcon)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/Icons.tsx",
-    "kind": "Literal",
-    "fingerprint": "\"#309fdf\"",
-    "owner": "karel",
-    "reason": "vendor icon path colour (JujutsuIcon)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/Icons.tsx",
-    "kind": "Literal",
     "fingerprint": "\"#3186FF\"",
     "owner": "karel",
     "reason": "vendor icon path colour (Gemini)",
@@ -770,14 +738,6 @@
   {
     "path": "apps/web/src/components/Icons.tsx",
     "kind": "Literal",
-    "fingerprint": "\"#42acde\"",
-    "owner": "karel",
-    "reason": "vendor icon path colour (JujutsuIcon)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/Icons.tsx",
-    "kind": "Literal",
     "fingerprint": "\"#62A0EA\"",
     "owner": "karel",
     "reason": "vendor icon path colour (VSCodium)",
@@ -786,41 +746,9 @@
   {
     "path": "apps/web/src/components/Icons.tsx",
     "kind": "Literal",
-    "fingerprint": "\"#71beea\"",
-    "owner": "karel",
-    "reason": "vendor icon path colour (JujutsuIcon)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/Icons.tsx",
-    "kind": "Literal",
     "fingerprint": "\"#9046FF\"",
     "owner": "karel",
     "reason": "vendor icon path colour (KiroIcon)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/Icons.tsx",
-    "kind": "Literal",
-    "fingerprint": "\"#a7bcd9\"",
-    "owner": "karel",
-    "reason": "vendor icon path colour (JujutsuIcon)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/Icons.tsx",
-    "kind": "Literal",
-    "fingerprint": "\"#DE4C36\"",
-    "owner": "karel",
-    "reason": "vendor icon path colour (GitIcon)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/Icons.tsx",
-    "kind": "Literal",
-    "fingerprint": "\"#e9f2f1\"",
-    "owner": "karel",
-    "reason": "vendor icon path colour (JujutsuIcon)",
     "expires": "never"
   },
   {
