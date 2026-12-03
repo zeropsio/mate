@@ -11,14 +11,13 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useCallback, useContext, useEffect, useMemo } from "react";
+import { useContext, useEffect } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentPresentations } from "../state/presentation";
-import { connectedEnvironmentIds } from "../state/queries";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { useAccountStoreForAdapters } from "../zerops/ZeropsAccountData";
-import { onAccountLifetimeClose } from "../zerops/accountLifetime";
+import { useAccountStoreForAdapters } from "./accountData";
+import { onAccountLifetimeClose } from "./accountLifetime";
 
 interface ArchiveHost {
   readonly store: AccountStore;
@@ -42,26 +41,24 @@ export function refreshArchivedThreadsForEnvironment(environmentId: EnvironmentI
   appAtomRegistry.get(hostAtom)?.reads.again(environmentId);
 }
 
-/** Archives are retained in account memory. Only connected Mates receive read demand. */
-export function useArchivedThreadSnapshots(
-  requestedEnvironmentIds: ReadonlyArray<EnvironmentId>,
-): ArchiveReading & { readonly refresh: () => void } {
+/** Hold the open menu's archive read while its Mate is connected. */
+export function useMateArchive(environmentId: EnvironmentId) {
   const atoms = useContext(RegistryContext);
   const store = useAccountStoreForAdapters();
   const connection = Option.getOrUndefined(AsyncResult.value(useAtomValue(registryAtom)));
   const host = useAtomValue(hostAtom);
-  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
-  const environmentIds = useMemo(
-    () => connectedEnvironmentIds(requestedEnvironmentIds, presentations),
-    [presentations, requestedEnvironmentIds],
+  const presentation = useAtomValue(environmentPresentations.presentationAtom(environmentId));
+  const connected = presentation?.connection.phase === "connected";
+  const reading = useAtomValue(
+    store === null
+      ? unreadAtom
+      : store.data.project(mateArchive, {
+          environmentIds: [environmentId],
+          connectedIds: connected ? [environmentId] : [],
+        }),
   );
-  const key = useMemo(
-    () => ({ environmentIds: requestedEnvironmentIds, connectedIds: environmentIds }),
-    [requestedEnvironmentIds, environmentIds],
-  );
-  const result = useAtomValue(store === null ? unreadAtom : store.data.project(mateArchive, key));
 
-  // This host outlives the Settings view, so archive actions can invalidate a retained read while
+  // This host outlives the menu, so archive actions can invalidate a retained read while
   // the view is closed. Its transport owns no facts and ends with the account's store/registry.
   useEffect(() => {
     if (store === null || connection === undefined) return;
@@ -83,15 +80,14 @@ export function useArchivedThreadSnapshots(
     atoms.set(hostAtom, made);
   }, [atoms, connection, store]);
   useEffect(() => {
-    if (host === null || host.store !== store) return;
-    const releases = environmentIds.map(host.reads.demand);
-    return () => {
-      for (const release of releases) release();
-    };
-  }, [environmentIds, host, store]);
-  const refresh = useCallback(() => {
-    if (host?.store !== store) return;
-    for (const environmentId of environmentIds) host?.reads.again(environmentId);
-  }, [environmentIds, host, store]);
-  return { ...result, refresh };
+    if (!connected || host === null || host.store !== store) return;
+    // Opening the menu asks for the latest list, including changes made on another device.
+    host.reads.again(environmentId);
+    return host.reads.demand(environmentId);
+  }, [connected, environmentId, host, store]);
+  const retry =
+    connected && host !== null && host.store === store
+      ? () => host.reads.again(environmentId)
+      : undefined;
+  return { reading, connected, retry };
 }

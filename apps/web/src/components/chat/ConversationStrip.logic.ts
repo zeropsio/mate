@@ -15,6 +15,7 @@
  * (R5). A face carries its state, as the menu's faces do: no status word
  * stands on the line, only in a face's accessible name.
  */
+import type { ArchiveReading } from "@t3tools/client-runtime/data";
 import { resolvePrimaryConversation } from "@t3tools/client-runtime/zerops";
 import {
   crewJobSentence,
@@ -162,6 +163,34 @@ export function lineChats(
               activityByThread.get(closing.id)?.limit?.kind === "none",
           },
   };
+}
+
+export interface LineClosedChats {
+  readonly chats: ReadonlyArray<{ readonly id: ThreadId; readonly title: string }>;
+  readonly status:
+    | { readonly kind: "loading" | "empty" | "ready" }
+    | { readonly kind: "unavailable"; readonly message: string };
+}
+
+/** The archive's retained rows, newest closed first. Only an answered read can show empty. */
+export function lineClosedChats(reading: ArchiveReading, connected: boolean): LineClosedChats {
+  const snapshot = reading.snapshots[0]?.snapshot;
+  const chats =
+    snapshot?.threads.toSorted(
+      (left, right) =>
+        (right.archivedAt ?? right.createdAt).localeCompare(left.archivedAt ?? left.createdAt) ||
+        right.id.localeCompare(left.id),
+    ) ?? [];
+  const failure = reading.failures[0]?.message;
+  if (!connected || failure !== undefined) {
+    return {
+      chats,
+      status: { kind: "unavailable", message: failure ?? "This Mate is not connected." },
+    };
+  }
+  if (chats.length > 0) return { chats, status: { kind: "ready" } };
+  if (snapshot === undefined || reading.isLoading) return { chats, status: { kind: "loading" } };
+  return { chats, status: { kind: "empty" } };
 }
 
 /** One crewmate on the line: a face that opens its chat, or — its chat on screen — its pill. */

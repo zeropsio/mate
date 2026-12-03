@@ -197,7 +197,7 @@ export function ContextWindowMeter(props: {
                 Archive and start fresh
               </PopoverClose>
               <Text render={<p id={archiveDescriptionId} />} variant="description">
-                This conversation goes under Archived; a fresh one takes its place.
+                A fresh chat takes its place. Reopen this one from Closed chats in the header.
               </Text>
             </>
           ) : null}

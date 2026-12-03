@@ -30,7 +30,6 @@ import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsDiagnosticsRouteImport } from './routes/settings.diagnostics'
 import { Route as SettingsBillingRouteImport } from './routes/settings.billing'
 import { Route as SettingsAutomationRouteImport } from './routes/settings.automation'
-import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
 import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
 import { Route as SettingsActivityRouteImport } from './routes/settings.activity'
 import { Route as ProjectsProjectKeyRouteImport } from './routes/projects.$projectKey'
@@ -153,11 +152,6 @@ const SettingsAutomationRoute = SettingsAutomationRouteImport.update({
   path: '/automation',
   getParentRoute: () => SettingsRoute,
 } as any)
-const SettingsArchivedRoute = SettingsArchivedRouteImport.update({
-  id: '/archived',
-  path: '/archived',
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsAppearanceRoute = SettingsAppearanceRouteImport.update({
   id: '/appearance',
   path: '/appearance',
@@ -264,7 +258,6 @@ export interface FileRoutesByFullPath {
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/settings/activity': typeof SettingsActivityRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
-  '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
@@ -303,7 +296,6 @@ export interface FileRoutesByTo {
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/settings/activity': typeof SettingsActivityRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
-  '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
@@ -345,7 +337,6 @@ export interface FileRoutesById {
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/settings/activity': typeof SettingsActivityRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
-  '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
@@ -388,7 +379,6 @@ export interface FileRouteTypes {
     | '/projects/$projectKey'
     | '/settings/activity'
     | '/settings/appearance'
-    | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
     | '/settings/diagnostics'
@@ -427,7 +417,6 @@ export interface FileRouteTypes {
     | '/projects/$projectKey'
     | '/settings/activity'
     | '/settings/appearance'
-    | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
     | '/settings/diagnostics'
@@ -468,7 +457,6 @@ export interface FileRouteTypes {
     | '/projects/$projectKey'
     | '/settings/activity'
     | '/settings/appearance'
-    | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
     | '/settings/diagnostics'
@@ -662,13 +650,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAutomationRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/settings/archived': {
-      id: '/settings/archived'
-      path: '/archived'
-      fullPath: '/settings/archived'
-      preLoaderRoute: typeof SettingsArchivedRouteImport
-      parentRoute: typeof SettingsRoute
-    }
     '/settings/appearance': {
       id: '/settings/appearance'
       path: '/appearance'
@@ -825,7 +806,6 @@ const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
 interface SettingsRouteChildren {
   SettingsActivityRoute: typeof SettingsActivityRoute
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
-  SettingsArchivedRoute: typeof SettingsArchivedRoute
   SettingsAutomationRoute: typeof SettingsAutomationRoute
   SettingsBillingRoute: typeof SettingsBillingRoute
   SettingsDiagnosticsRoute: typeof SettingsDiagnosticsRoute
@@ -842,7 +822,6 @@ interface SettingsRouteChildren {
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsActivityRoute: SettingsActivityRoute,
   SettingsAppearanceRoute: SettingsAppearanceRoute,
-  SettingsArchivedRoute: SettingsArchivedRoute,
   SettingsAutomationRoute: SettingsAutomationRoute,
   SettingsBillingRoute: SettingsBillingRoute,
   SettingsDiagnosticsRoute: SettingsDiagnosticsRoute,

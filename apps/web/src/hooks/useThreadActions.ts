@@ -12,7 +12,7 @@ import { useCallback, useMemo, useRef } from "react";
 
 import { threadEnvironment } from "../state/threads";
 import { useNewThreadHandler } from "./useHandleNewThread";
-import { refreshArchivedThreadsForEnvironment } from "../lib/archivedThreadsState";
+import { refreshArchivedThreadsForEnvironment } from "../zerops/mateArchive";
 import { readThreadShell } from "../state/entities";
 import { useUiStateStore } from "../uiStateStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";

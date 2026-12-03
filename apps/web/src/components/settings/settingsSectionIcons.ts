@@ -1,6 +1,5 @@
 import type { ComponentType } from "react";
 import {
-  ArchiveIcon,
   BotIcon,
   CloudIcon,
   DramaIcon,
@@ -29,5 +28,4 @@ export const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/billing": WalletIcon,
   "/settings/activity": HistoryIcon,
   "/settings/personas": DramaIcon,
-  "/settings/archived": ArchiveIcon,
 };

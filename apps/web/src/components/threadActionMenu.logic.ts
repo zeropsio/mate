@@ -88,8 +88,7 @@ export function buildThreadActionMenuItems(
         { id: "copy-thread-id", label: "Thread ID", icon: "hash" },
       ],
     },
-    // Archive removes the thread from the sidebar while keeping its
-    // conversation under Settings > Archived threads, where Restore brings it back.
+    // Archive removes the thread from the active list while keeping its conversation.
     {
       id: "archive",
       label: "Archive thread",

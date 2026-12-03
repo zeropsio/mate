@@ -10,8 +10,7 @@ export type SettingsPath =
   | "/settings/team"
   | "/settings/billing"
   | "/settings/activity"
-  | "/settings/personas"
-  | "/settings/archived";
+  | "/settings/personas";
 
 export interface SettingsSearchItem {
   readonly id: string;
@@ -33,7 +32,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": "General",
   "/settings/appearance": "Appearance",
   "/settings/keybindings": "Keybindings",
-  "/settings/archived": "Archive",
   "/settings/providers": "Providers",
   "/settings/zerops": "Zerops",
   "/settings/team": "Team",
@@ -56,7 +54,6 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
       "/settings/general",
       "/settings/appearance",
       "/settings/keybindings",
-      "/settings/archived",
       "/settings/providers",
     ],
   },
@@ -354,11 +351,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: "Activity",
     to: "/settings/activity",
     searchTerms: ["audit log history who did what organization"],
-  },
-  {
-    id: "archive",
-    title: "Archived threads",
-    to: "/settings/archived",
   },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 

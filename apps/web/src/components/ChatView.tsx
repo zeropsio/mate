@@ -4496,8 +4496,7 @@ function ConversationView(props: ChatViewProps) {
           restore: () => {
             if (activeThreadRef === null) return;
             setRestoringThreadKey(activeThreadKey);
-            // The action leaves its failure to its caller (Settings and the Undo toast say it in
-            // their own words); this place says it here.
+            // Each caller supplies the failure wording for its own surface.
             void unarchiveThread(activeThreadRef)
               .then((result) => {
                 if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -6363,15 +6362,17 @@ function ConversationView(props: ChatViewProps) {
     queuedMessageActionsRef.current.remove(id);
   }, []);
 
-  // Starting over in one of a Mate's chats: the chat is archived — it leaves
-  // the strip and stays readable under Archived — and a fresh thread in the
+  // Starting over in one of a Mate's chats moves it to Closed chats, and a fresh thread in the
   // same project takes its place (archived threads never rank as primary);
   // in place of the main chat it takes the pin at its first send. Blocked
   // while a turn is running, the same as archiving from the sidebar.
   const startFreshConversation = async () => {
     if (!activeThreadRef) return;
     const result = await archiveThread(activeThreadRef, {
-      toast: { title: "Started fresh", description: "The last conversation is under Archived." },
+      toast: {
+        title: "Started fresh",
+        description: "Reopen the previous chat from Closed chats in the conversation header.",
+      },
     });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);

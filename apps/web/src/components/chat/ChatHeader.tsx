@@ -65,6 +65,7 @@ import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { MateFaceAsMark } from "../zerops/primitives";
 import { ChatHeaderLinks } from "./ChatHeaderLinks";
 import { ConversationStrip } from "./ConversationStrip";
+import { ClosedChatsMenu } from "./ClosedChatsMenu";
 import { registerThreadSyncSlot } from "./threadSyncSlot";
 import {
   WorkspaceBreadcrumb,
@@ -538,7 +539,10 @@ export const ChatHeader = memo(function ChatHeader({
     !watching && whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
   const projectActionsInMenu = actionsCollapsed && (showProjectScripts || showOpenInPicker);
   const projectPageInMenu = phone && projectPage?.kind === "page" ? projectPage : undefined;
-  const menuShown = projectActionsInMenu || terminalInMenu || projectPageInMenu !== undefined;
+  const otherActionsInMenu =
+    projectActionsInMenu || terminalInMenu || projectPageInMenu !== undefined;
+  const closedChatsInMenu = lead === "title" && !watching;
+  const menuShown = otherActionsInMenu || closedChatsInMenu;
   if (!menuShown && actionsOpen) setActionsOpen(false);
   // The chat's title as it is renamed: under a Mate — whose line says what the
   // chat is about only on hover — over the line from the Mate's name, on the
@@ -817,6 +821,12 @@ export const ChatHeader = memo(function ChatHeader({
                       {terminalOpen ? "Hide terminal" : "Terminal"}
                     </MenuItem>
                   ) : null}
+                </>
+              ) : null}
+              {closedChatsInMenu && actionsOpen ? (
+                <>
+                  {otherActionsInMenu ? <MenuSeparator /> : null}
+                  <ClosedChatsMenu environmentId={activeThreadEnvironmentId} />
                 </>
               ) : null}
             </MenuPopup>
