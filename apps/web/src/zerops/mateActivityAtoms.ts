@@ -9,7 +9,7 @@ import {
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
-import { ThreadId, type EnvironmentId } from "@t3tools/contracts";
+import { ThreadId, type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
@@ -260,41 +260,79 @@ export const environmentActivitiesAtom = Atom.family((environmentId: Environment
 const runs = (activity: ZeropsAgentActivity) =>
   activity.kind === "working" && activity.waitsOnHelpers !== true;
 
+export interface RunningMateChat {
+  readonly ref: ScopedThreadRef;
+  readonly title: string | undefined;
+  readonly at: string;
+}
+
 /**
  * A Mate's chats that work now, by conversation id, each by its own reading, and none while nothing
  * says the Mate's word is of now (its row rests then too). Each source speaks only while it is of
  * now itself: HQ's relayed rows while HQ hears the Mate's overview, and over them the shells while
  * this page's shell of the Mate is live. One kept through a lost socket is where the run was then.
  */
-export const mateChatsWorkingAtom = Atom.family((projectId: string) =>
-  Atom.make((get): ReadonlySet<string> => {
-    if (!get(mateAttentionAtom(projectId)).live) return new Set();
-    const readings = new Map<string, ZeropsAgentActivity>();
+export const mateRunningChatsAtom = Atom.family((projectId: string) =>
+  Atom.make((get): ReadonlyArray<RunningMateChat> => {
+    if (!get(mateAttentionAtom(projectId)).live) return [];
+    const readings = new Map<string, RunningMateChat>();
+    const read = (
+      environmentId: EnvironmentId,
+      activity: ZeropsAgentActivity,
+      title: string | undefined,
+    ) => {
+      if (runs(activity))
+        readings.set(activity.threadId, {
+          ref: { environmentId, threadId: activity.threadId },
+          title: activity.standUp === true ? undefined : title?.trim() || activity.task,
+          at: activity.at,
+        });
+      else readings.delete(activity.threadId);
+    };
     const overview = get(hqMateOverviewAtom(projectId));
     const relayed =
       overview?.presence.overview === "live" ? overview.identity?.environmentId : undefined;
     if (relayed !== undefined) {
       const main = overview?.main;
+      const titles = new Map(overview?.threads?.list.map(({ id, title }) => [id, title]));
       if (main != null) {
         const limit = get(
           mateLimitAtom(scopedThreadKey({ environmentId: relayed, threadId: main.id })),
         );
-        readings.set(
-          main.id,
+        read(
+          relayed,
           threadAgentActivity({ ...main, environmentId: relayed }, undefined, undefined, limit),
+          main.title,
         );
       }
-      for (const row of overview?.conversations ?? [])
-        readings.set(ThreadId.make(row.conversationId), rowAgentActivity(row, relayed, undefined));
+      for (const row of overview?.conversations ?? []) {
+        const id = ThreadId.make(row.conversationId);
+        read(
+          relayed,
+          rowAgentActivity(row, relayed, undefined),
+          (id === main?.id ? main.title : titles.get(id)) ?? row.subject ?? undefined,
+        );
+      }
     }
     const socket = get(environmentOfProjectAtom(projectId));
     if (
       socket?.standing === true &&
       get(environmentShell.stateValueAtom(socket.id)).status === "live"
     )
-      for (const [id, activity] of get(environmentActivitiesAtom(socket.id)))
-        readings.set(id, activity);
-    return new Set([...readings].flatMap(([id, activity]) => (runs(activity) ? [id] : [])));
+      for (const [id, activity] of get(environmentActivitiesAtom(socket.id))) {
+        const shell = get(
+          environmentThreadShells.threadShellAtom({ environmentId: socket.id, threadId: id }),
+        );
+        read(socket.id, activity, shell?.title);
+      }
+    return [...readings.values()];
+  }).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a)),
+);
+
+/** Whether the conversation named by a draft's copy is working, by the same live read. */
+export const mateChatsWorkingAtom = Atom.family((projectId: string) =>
+  Atom.make((get): ReadonlySet<string> => {
+    return new Set(get(mateRunningChatsAtom(projectId)).map(({ ref }) => ref.threadId));
   }).pipe(
     Atom.withEquality(
       (a: ReadonlySet<string>, b) => a.size === b.size && [...a].every((id) => b.has(id)),

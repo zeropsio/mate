@@ -74,6 +74,7 @@ export function WorkPageView({
   const {
     phases,
     notStarted,
+    running,
     board,
     detail,
     items,
@@ -198,6 +199,7 @@ export function WorkPageView({
           notStarted={notStarted}
           reading={reading}
           readFailed={readFailure !== undefined}
+          running={running}
           tabs={tabs}
         >
           {feedback}

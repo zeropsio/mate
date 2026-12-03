@@ -12,6 +12,7 @@ import {
   runVersionLiterals,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
@@ -20,7 +21,14 @@ import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 import { overviewSections } from "../projectAutomation/boardChanges.logic";
 import { boardItems, boardOf } from "../projectAutomation/taskBoard.logic";
 import { releaseOfferRows } from "../review/ZeropsReview.logic";
-import { workGroups, workOpenOffer, workPhases, type WorkPhaseTrack } from "./work.logic";
+import {
+  workGroups,
+  workOpenOffer,
+  workPhases,
+  workingChatsWithoutRows,
+  type RunningWorkChat,
+  type WorkPhaseTrack,
+} from "./work.logic";
 
 const NOW = Date.parse("2026-02-20T12:00:00Z");
 const MERGED_AT = "2026-01-20T12:00:00Z";
@@ -254,6 +262,58 @@ it("WK2: Work counts the newer Draft once in Working on for each reader and leav
       reader,
     ).toBe(joined.length - notStarted.length - 1);
   }
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | [projectId, line.repo, line.change ?? line.branch] → [projectId, line.repo, line.branch]
+it("WK+2: A running conversation counts once until its own draft takes its place", () => {
+  const { read, sections, viewer } = readBoard(
+    "dana",
+    [],
+    [change(8, { ...standingLiterals.newerWorkAuthorWorking, branch: "opening-hours" })],
+  );
+  const items = boardItems(read, sections, NOW);
+  const chat = {
+    projectId: "wren",
+    ref: { environmentId: EnvironmentId.make("wren"), threadId: ThreadId.make("hours") },
+    title: "Update the opening hours",
+    at: "2026-02-20T11:59:00Z",
+  } satisfies RunningWorkChat;
+  const lines = [
+    {
+      kind: "lease" as const,
+      repo: "web",
+      host: "web-1",
+      change: 8,
+      branch: "old-branch",
+      head: "",
+      unsaved: 0,
+      unpushed: 0,
+      at: chat.at,
+      holder: { conversationId: chat.ref.threadId },
+    },
+  ];
+  const reports = { wren: { work: { at: chat.at, lines } } };
+  const before = workPhases(
+    [],
+    undefined,
+    viewer,
+    false,
+    [],
+    workingChatsWithoutRows([chat], [], reports),
+  );
+  expect(before.running.map(({ title }) => title)).toEqual([chat.title]);
+  expect(before.phases.draft.count).toBe(1);
+  const after = workPhases(
+    items,
+    undefined,
+    viewer,
+    false,
+    [],
+    workingChatsWithoutRows([chat], items, reports),
+  );
+  expect(after.running).toHaveLength(0);
+  expect(after.phases.draft.count).toBe(1);
+  expect(keys(after.phases.draft.items)).toEqual(["web#8"]);
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | taskLife({ row: item.row, proposal: null, holder: null, mood: null }).yours → item.row.holder?.kind === "person"

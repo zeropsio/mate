@@ -66,3 +66,4 @@ next: WK67
 - WK65 — Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin
 - WK66 — A refused Accept keeps HQ's reason, leads the remaining works and lets the next Draft be accepted
 - WK+1 — An acknowledged merge follows into Merged only when the release offer holds that work
+- WK+2 — A running conversation counts once until its own draft takes its place

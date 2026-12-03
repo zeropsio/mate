@@ -9,8 +9,10 @@ import {
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
+import type { RunningMateChat } from "~/zerops/mateActivityAtoms";
 import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 
 import { taskLife } from "../board/taskLife.logic";
@@ -26,6 +28,10 @@ export interface WorkViewer {
 
 export type WorkRow = BoardItem & { readonly waits: boolean; readonly mine: boolean };
 export type WorkPhaseTrack = Pick<WorkTrack, "face" | "dots">;
+export type RunningWorkChat = RunningMateChat & {
+  readonly projectId: string;
+  readonly title: string;
+};
 
 export interface WorkPhase<Row = WorkRow> {
   readonly count: number;
@@ -184,6 +190,45 @@ function workHolders(
   return [...groups, ...people.values(), ...mates.values()];
 }
 
+/** A turn has its own row until the work it holds has a Board row. */
+export function workingChatsWithoutRows(
+  running: ReadonlyArray<RunningWorkChat>,
+  items: ReadonlyArray<BoardItem>,
+  reports: Readonly<Record<string, { readonly work: HqMateWork }>>,
+): ReadonlyArray<RunningWorkChat> {
+  if (running.length === 0) return running;
+  const taskRoutes = new Set<string>();
+  const changes = new Set<string>();
+  for (const item of items) {
+    if (item.kind === "task") {
+      if (item.row.lane !== "notStarted" && homeOf(item.row.lane) === "working" && item.row.route)
+        taskRoutes.add(item.row.route.split("?")[0]!);
+    } else {
+      const { phase } = item.change.status;
+      if (homeOf(phase) !== "working" && homeOf(phase) !== "checked") continue;
+      const { mateProjectId, repository, number, branch } = item.change.pull;
+      changes.add(JSON.stringify([mateProjectId, repository, number]));
+      if (branch !== undefined) changes.add(JSON.stringify([mateProjectId, repository, branch]));
+    }
+  }
+  const heldBy = new Set<string>();
+  for (const [projectId, { work }] of Object.entries(reports)) {
+    for (const line of work.lines) {
+      const conversationId = line.holder?.conversationId;
+      if (line.kind === "helper" || conversationId === undefined) continue;
+      if (changes.has(JSON.stringify([projectId, line.repo, line.change ?? line.branch])))
+        heldBy.add(JSON.stringify([projectId, conversationId]));
+    }
+  }
+  return running.filter(
+    ({ projectId, ref }) =>
+      !heldBy.has(JSON.stringify([projectId, ref.threadId])) &&
+      !taskRoutes.has(
+        `/${encodeURIComponent(ref.environmentId)}/${encodeURIComponent(ref.threadId)}`,
+      ),
+  );
+}
+
 /** The bubble and the tabs read one count and the same rows for the app. */
 export function workPhases(
   items: ReadonlyArray<BoardItem>,
@@ -191,6 +236,7 @@ export function workPhases(
   viewer: WorkViewer,
   mine: boolean,
   releaseRows: ReadonlyArray<ReleaseChangeRow> = [],
+  runningChats: ReadonlyArray<RunningWorkChat> = [],
 ) {
   const byTab = { draft: [] as WorkRow[], preview: [] as WorkRow[], production: [] as WorkRow[] };
   const queued: WorkRow[] = [];
@@ -203,7 +249,9 @@ export function workPhases(
     (state === "notStarted" ? queued : byTab[WORK_TAB_OF_HOME[home]]).push(row);
   }
   const { draft, preview, production } = byTab;
-  const hasOthers = othersWork(draft, preview, production, queued);
+  const myChat = ({ projectId }: RunningWorkChat) => viewer.mateOf(projectId)?.mine === true;
+  const hasOthers =
+    othersWork(draft, preview, production, queued) || runningChats.some((chat) => !myChat(chat));
   const showMine = mine && hasOthers;
   const visible = (items: ReadonlyArray<WorkRow>) =>
     showMine ? items.filter((item) => item.mine) : items;
@@ -211,6 +259,9 @@ export function workPhases(
   const active = track?.dots.find(({ dot }) => dot === "here")?.id;
   const face = track?.face;
   const notStarted = visible(queued);
+  const running = (showMine ? runningChats.filter(myChat) : runningChats).toSorted((a, b) =>
+    b.at.localeCompare(a.at),
+  );
   const phase = <Row extends WorkRow | ReleaseChangeRow>(
     id: TrackStopId,
     items: ReadonlyArray<Row>,
@@ -221,13 +272,14 @@ export function workPhases(
     ...(id === active && face?.kind === "failed" ? { failed: face.word } : {}),
     items,
   });
+  const working = phase("draft", workRowOrder(visible(draft)));
   const phases = {
-    draft: phase("draft", workRowOrder(visible(draft))),
+    draft: { ...working, count: working.count + running.length },
     preview: phase("preview", workRowOrder(visible(preview))),
     stage: phase("stage", releaseRows),
     production: phase("production", visible(production)),
   };
-  return { phases, notStarted, hasOthers, mine: showMine };
+  return { phases, notStarted, running, hasOthers, mine: showMine };
 }
 
 export type WorkOpenOffer =

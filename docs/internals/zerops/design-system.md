@@ -434,6 +434,8 @@ shows the change the moment it lands.
 - **An interactive preview has one bar.** Use the same panel frame for Work and conversation
   site links. Put cookie guidance on New tab. Use `conversation-link` in `/design-browser.html`
   to open a site from its link as the version arrives.
+- **See work before a draft opens.** In `list-working-turn`, the Mate's live conversation supplies
+  the title and the running row. Once the draft and its holder reach Work, the draft occupies that row's count.
 - **Check Not started and New task at the foot of Working on.** Open `list-working-on` and
   `scale-working-12` at 435 px. When the rows arrive, the queue is open under twelve active works
   and folded with its count at twelve. The section heads use the Work row inset. Open
