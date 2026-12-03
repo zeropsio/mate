@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { cn } from "~/lib/utils";
 import { ZeropsReadOnlyConversationFooter } from "../zerops/ZeropsReadOnlyConversationFooter";
 import { KeptTimelines } from "./KeptTimelines";
 import { ConversationWatchContext } from "./conversationWatch";
@@ -22,7 +23,15 @@ export function ConversationTranscript({
 }) {
   return (
     <>
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* A watcher's footer stands under the list, never over it, so the list's foot has no
+          composer to thin out beside (`conversation-scroll-fade`): without a floating composer to
+          measure, the fade would fall back to its default height over the last messages. */}
+      <div
+        className={cn(
+          "relative flex min-h-0 flex-1 flex-col",
+          watcher !== undefined && "[--composer-fade:0px] [--composer-foot:0px]",
+        )}
+      >
         <KeptTimelines {...timeline} />
         <ConversationWatchContext value={watcher !== undefined}>{overlay}</ConversationWatchContext>
       </div>
