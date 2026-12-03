@@ -525,7 +525,7 @@ const RUN_ENDED_BROKE: CrewBoard = {
         "delivery-failed",
         "lead",
         "run-report",
-        "The run's report didn't reach the conversation that started the run. Try again to send it.",
+        "The run's report didn't reach the conversation that started it.",
       ),
       id: "delivery:run-report",
       handle: null,

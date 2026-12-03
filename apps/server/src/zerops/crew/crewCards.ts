@@ -201,10 +201,10 @@ export const crewDeliveryFailed = (delivery: {
     case "Hold":
       return command.held
         ? "The conversation that set up the crew didn't wait while the crew started. Nothing waits on it."
-        : "The conversation that set up the crew wasn't told the crew is ready, so what you write there waits. Try again to tell it.";
+        : "The conversation that set up the crew wasn't told the crew is ready, so what you write there waits.";
     case "Send":
       if (delivery.handle === null) {
-        return "The run's report didn't reach the conversation that started the run. Try again to send it.";
+        return "The run's report didn't reach the conversation that started it.";
       }
       return command.principal.kind === "person"
         ? "Your message didn't reach it. Write it again in its chat."
