@@ -30,7 +30,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import type { MateRowActions } from "~/components/zerops/SidebarMateMenu";
 import type { SharedBirthRow } from "~/components/zerops/SidebarComingEnds";
 import { sidebarMateVerbs } from "~/components/zerops/SidebarMateRow.logic";
-import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
+import type { ZeropsMenuAction, ZeropsMenuEntry } from "~/components/zerops/ZeropsProjectMenu";
 import { toastManager } from "~/lib/toasts";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { hqMatesAtom } from "~/state/zerops";
@@ -228,10 +228,13 @@ function createCompletedAtReader(): (
 export function useSidebarMateMenus(input: {
   /** Every conversation's shell: what *Mark as unread* marks is its last finished turn. */
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  /** Settings puts the Mate's complete set of operations on its page. */
+  readonly settings?: boolean;
 }): {
   readonly getMateActions: (
     candidate: ZeropsCandidatePresentation,
     activity: ZeropsAgentActivity | undefined,
+    updates?: ReadonlyArray<ZeropsMenuEntry>,
   ) => MateRowActions | undefined;
   readonly dialogs: ReactNode;
   readonly getBirth: (birthId: string) => SharedBirthRow | undefined;
@@ -276,90 +279,96 @@ export function useSidebarMateMenus(input: {
   // A row's menu stands while its Mate and its activity do: a memoised row redraws only when its
   // own menu changes.
   const getMateActions = useMemo(
-    () => (candidate: ZeropsCandidatePresentation, activity: ZeropsAgentActivity | undefined) =>
-      readActions(
-        candidate,
-        [
-          activity,
-          told[candidate.project.id],
-          activity === undefined ? undefined : completedAt.get(activity.threadKey),
-          actionsFor,
-          changeFace,
-          copyToClipboard,
-          stopConversation,
-          markThreadUnread,
-          markThreadVisited,
-          muted,
-          renameInPlace,
-          router,
-          toggle,
-        ],
-        () => {
-          const menu = actionsFor(candidate, readZeropsMembership(candidate.project));
-          if (menu.setupOnly) return { setupOnly: true, muted: false, entries: menu.entries };
-          const { environmentId, finished, stop } = mateMenuTarget({
-            environmentId: candidate.environmentId,
-            told: told[candidate.project.id],
+    () =>
+      (
+        candidate: ZeropsCandidatePresentation,
+        activity: ZeropsAgentActivity | undefined,
+        updates?: ReadonlyArray<ZeropsMenuEntry>,
+      ) =>
+        readActions(
+          candidate,
+          [
             activity,
-            completedAt,
-          });
-          const name = projectNameInApp(candidate.project);
-          const threadRef =
-            environmentId === undefined || activity === undefined
-              ? undefined
-              : scopeThreadRef(environmentId, activity.threadId);
-          return {
-            muted: environmentId !== undefined && muted.includes(environmentId),
-            toggleMute:
-              environmentId === undefined
+            told[candidate.project.id],
+            activity === undefined ? undefined : completedAt.get(activity.threadKey),
+            actionsFor,
+            changeFace,
+            copyToClipboard,
+            stopConversation,
+            markThreadUnread,
+            markThreadVisited,
+            muted,
+            renameInPlace,
+            router,
+            toggle,
+            updates,
+          ],
+          () => {
+            const menu = actionsFor(candidate, readZeropsMembership(candidate.project), updates);
+            if (menu.setupOnly) return { setupOnly: true, muted: false, entries: menu.entries };
+            const { environmentId, finished, stop } = mateMenuTarget({
+              environmentId: candidate.environmentId,
+              told: told[candidate.project.id],
+              activity,
+              completedAt,
+            });
+            const name = projectNameInApp(candidate.project);
+            const threadRef =
+              environmentId === undefined || activity === undefined
                 ? undefined
-                : () => {
-                    toggle(environmentId);
-                  },
-            toggleUnread:
-              activity === undefined || finished === undefined
-                ? undefined
-                : () => {
-                    if (activity.unread)
-                      markThreadVisited(activity.threadKey, new Date().toISOString());
-                    else markThreadUnread(activity.threadKey, finished);
-                  },
-            copyLink:
-              threadRef === undefined
-                ? undefined
-                : () => {
-                    const { href } = router.buildLocation({
-                      to: "/$environmentId/$threadId",
-                      params: buildThreadRouteParams(threadRef),
-                    });
-                    copyToClipboard(new URL(href, window.location.origin).toString(), { name });
-                  },
-            rename: renameInPlace(candidate),
-            changeFace: changeFace(candidate),
-            // The one Stop every control sends: the turn and everything it started.
-            stop:
-              stop === undefined
-                ? undefined
-                : () => {
-                    void stopConversation({
-                      environmentId: stop.environmentId,
-                      threadId: stop.input.threadId,
-                      turnId: activity?.turnId ?? null,
-                    }).then((answer) => {
-                      if (answer.kind === "refused") {
-                        toastManager.add({
-                          type: "error",
-                          title: `Could not stop ${name}`,
-                          description: answer.reason,
-                        });
-                      }
-                    });
-                  },
-            entries: sidebarMateVerbs(menu.entries),
-            environmentId,
-          };
-        },
-      ),
+                : scopeThreadRef(environmentId, activity.threadId);
+            return {
+              muted: environmentId !== undefined && muted.includes(environmentId),
+              toggleMute:
+                environmentId === undefined
+                  ? undefined
+                  : () => {
+                      toggle(environmentId);
+                    },
+              toggleUnread:
+                activity === undefined || finished === undefined
+                  ? undefined
+                  : () => {
+                      if (activity.unread)
+                        markThreadVisited(activity.threadKey, new Date().toISOString());
+                      else markThreadUnread(activity.threadKey, finished);
+                    },
+              copyLink:
+                threadRef === undefined
+                  ? undefined
+                  : () => {
+                      const { href } = router.buildLocation({
+                        to: "/$environmentId/$threadId",
+                        params: buildThreadRouteParams(threadRef),
+                      });
+                      copyToClipboard(new URL(href, window.location.origin).toString(), { name });
+                    },
+              rename: renameInPlace(candidate),
+              changeFace: changeFace(candidate),
+              // The one Stop every control sends: the turn and everything it started.
+              stop:
+                stop === undefined
+                  ? undefined
+                  : () => {
+                      void stopConversation({
+                        environmentId: stop.environmentId,
+                        threadId: stop.input.threadId,
+                        turnId: activity?.turnId ?? null,
+                      }).then((answer) => {
+                        if (answer.kind === "refused") {
+                          toastManager.add({
+                            type: "error",
+                            title: `Could not stop ${name}`,
+                            description: answer.reason,
+                          });
+                        }
+                      });
+                    },
+              entries: input.settings === true ? menu.entries : sidebarMateVerbs(menu.entries),
+              environmentId,
+            };
+          },
+        ),
     [
       actionsFor,
       changeFace,
@@ -374,6 +383,7 @@ export function useSidebarMateMenus(input: {
       router,
       toggle,
       told,
+      input.settings,
     ],
   );
 

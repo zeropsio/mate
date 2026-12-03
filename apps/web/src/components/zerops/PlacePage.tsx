@@ -2,7 +2,8 @@ import { Failure } from "~/components/ui/failure";
 import { keyRenewPress } from "~/zerops/renewDeployKey.logic";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { useEnvironmentDeployHeld, useEnvironmentDeployOffer } from "../../zerops/useChangeOffers";
-import { GitStopDetailPage } from "./GitStopDetail";
+import { GitStopDetailPage, ProductionRemoval } from "./GitStopDetail";
+import { PlaceAddressesPanel } from "./addresses/AddressesSheetContainer";
 import { HqEnvironmentId, type ProjectId } from "@t3tools/contracts";
 import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
 import {
@@ -229,9 +230,11 @@ const decodeEnvironmentId = Schema.decodeUnknownOption(HqEnvironmentId);
 export function ZeropsStopDetailPage({
   groupId,
   environmentId,
+  inline,
 }: {
   readonly groupId: string;
   readonly environmentId: string;
+  readonly inline?: boolean | undefined;
 }) {
   const orgId = useAccountOrgId();
   const id = Option.getOrUndefined(decodeEnvironmentId(environmentId));
@@ -265,17 +268,32 @@ export function ZeropsStopDetailPage({
     );
     if (notice !== null) {
       return (
-        <DetailShell title={environmentTitle(environment.tier, environment.name)} trail={trail}>
+        <DetailShell
+          inline={inline}
+          title={environmentTitle(environment.tier, environment.name)}
+          trail={trail}
+        >
           <Note>{notice}</Note>
         </DetailShell>
       );
     }
     return (
-      <ZeropsProjectStopDetailPage
-        groupId={groupId}
-        key={environment.target.projectId}
-        projectId={environment.target.projectId}
-      />
+      <>
+        <ZeropsProjectStopDetailPage
+          groupId={groupId}
+          inline={inline}
+          key={environment.target.projectId}
+          projectId={environment.target.projectId}
+        />
+        {inline && environment.tier === "production" ? (
+          <div className="grid gap-3 has-[>div:empty]:hidden">
+            <SectionHeader title="Danger zone" />
+            <div className="grid justify-items-start">
+              <ProductionRemoval appId={groupId} environmentId={environment.id} />
+            </div>
+          </div>
+        ) : null}
+      </>
     );
   }
   const note = unreadEnvironmentsWords(read.unread) ?? unread;
@@ -293,6 +311,7 @@ export function ZeropsStopDetailPage({
     return (
       <ZeropsUnresolvedStopDetailPage
         groupId={groupId}
+        inline={inline}
         environmentId={environmentId}
         environmentsTold={read.environments !== undefined}
         groupName={navigation?.structure?.apps.find((app) => app.id === groupId)?.name}
@@ -302,6 +321,7 @@ export function ZeropsStopDetailPage({
   }
   return (
     <DetailShell
+      inline={inline}
       summary={
         gitPlaceLine === undefined ? undefined : <PlaceLine density="header" line={gitPlaceLine} />
       }
@@ -324,6 +344,7 @@ function ZeropsUnresolvedStopDetailPage({
   environmentsTold,
   groupName,
   note,
+  inline,
 }: {
   readonly groupId: string;
   readonly environmentId: string;
@@ -331,6 +352,7 @@ function ZeropsUnresolvedStopDetailPage({
   readonly environmentsTold: boolean;
   readonly groupName: string | undefined;
   readonly note: UnreadFlowWords | null;
+  readonly inline?: boolean | undefined;
 }) {
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const stops = runtimeStopsOf(groupId, inventory.projects, undefined).filter(
@@ -345,7 +367,7 @@ function ZeropsUnresolvedStopDetailPage({
   });
   const shown = note ?? (absent ? NO_PLACE : null);
   return (
-    <DetailShell title={stops[0]?.name} trail={trail}>
+    <DetailShell inline={inline} title={stops[0]?.name} trail={trail}>
       {shown !== null ? <UnreadNote words={shown} /> : <StopVerdictStandIn />}
       <ZeropsRuntimeStops stops={stops} deployments={deployments} />
     </DetailShell>
@@ -366,9 +388,11 @@ export function stopRepository(
 function ZeropsProjectStopDetailPage({
   groupId,
   projectId,
+  inline,
 }: {
   readonly groupId: string;
   readonly projectId: ProjectId;
+  readonly inline?: boolean | undefined;
 }) {
   const recipeFailure = useHqAppFailure(groupId);
   // Whether HQ has answered the application's detail (its recipe, its releases), or said why not.
@@ -538,7 +562,7 @@ function ZeropsProjectStopDetailPage({
 
   if (flow === undefined || stop === undefined) {
     return (
-      <DetailShell title={pageTitle} trail={trail}>
+      <DetailShell inline={inline} title={pageTitle} trail={trail}>
         <UnreadDetail groupId={groupId} standIn={<StopVerdictStandIn />} />
         <ZeropsRuntimeStops stops={runtimeStops} deployments={deployments} />
       </DetailShell>
@@ -546,7 +570,7 @@ function ZeropsProjectStopDetailPage({
   }
   if (withheld !== null) {
     return (
-      <DetailShell title={environmentTitle(stop.tier, stop.tier)} trail={trail}>
+      <DetailShell inline={inline} title={environmentTitle(stop.tier, stop.tier)} trail={trail}>
         <Note>{withheld}</Note>
       </DetailShell>
     );
@@ -615,16 +639,25 @@ function ZeropsProjectStopDetailPage({
       <StopPublicAccessStatus access={publicAccess} />
       <ZeropsStopPane
         access={access}
+        inline={inline}
+        addresses={
+          inline && orgId !== null ? (
+            <PlaceAddressesPanel
+              readOnly={!manageAddresses}
+              target={{ orgId, projectId, groupId }}
+            />
+          ) : undefined
+        }
         groupName={stopGroupName}
         platformServices={serviceMap.rows}
         usageRead={serviceMap.usageRead}
         vault={
-          orgId === null
+          inline || orgId === null
             ? undefined
             : { orgId, open: vaultOpen, onOpenChange: setVaultOpen, view: vaultView }
         }
         onManageAddresses={
-          orgId === null || !manageAddresses
+          inline || orgId === null || !manageAddresses
             ? undefined
             : () => {
                 useAddressesSheet.getState().open({ orgId, projectId, groupId });
@@ -969,6 +1002,8 @@ const RELEASES_SHOWN = 7;
  * and how the stop got here (a production's releases, a stage's deploys).
  */
 export function ZeropsStopPane({
+  inline,
+  addresses,
   readFailures,
   readAgain,
   carried,
@@ -1029,6 +1064,8 @@ export function ZeropsStopPane({
   platformServices,
   usageRead = false,
 }: {
+  readonly inline?: boolean | undefined;
+  readonly addresses?: React.ReactNode;
   /**
    * Every service the platform lists in the place, with its use and its last day (the service
    * map's rows); undefined while unread, when the table holds only the code services.
@@ -1332,14 +1369,17 @@ export function ZeropsStopPane({
         )}
       </>
     );
-  const nextShown = production
-    ? release.offered || release.releasing || nextRows !== undefined
-    : nextChanges.length > 0;
+  const nextShown =
+    !inline &&
+    (production
+      ? release.offered || release.releasing || nextRows !== undefined
+      : nextChanges.length > 0);
   const from = changesFrom(nextChanges.map((pull) => mateName?.(pull.mateProjectId)));
   // Where a code service answers to nobody, the Addresses card offers to open it.
   const offers = services.flatMap((row) => row.offers);
   return (
     <DetailShell
+      inline={inline}
       actions={
         <>
           {offerAddressSetup && routes.length === 0 && onManageAddresses !== undefined ? (
@@ -1348,16 +1388,28 @@ export function ZeropsStopPane({
             </Button>
           ) : null}
           {/* The place's two doors, as its line has them wherever it is named. */}
-          <PlaceDoors
-            look="page"
-            name={head.title}
-            sites={sites}
-            vault={
-              vault === undefined || projectId === undefined
-                ? undefined
-                : { onOpen: () => openVault(), open: vault.open }
-            }
-          />
+          {inline ? (
+            <Button
+              render={
+                <Link params={{ groupId }} search={{ setup: "vault" }} to="/group/$groupId/flow" />
+              }
+              size="sm"
+              variant="secondary"
+            >
+              {head.title} vault
+            </Button>
+          ) : (
+            <PlaceDoors
+              look="page"
+              name={head.title}
+              sites={sites}
+              vault={
+                vault === undefined || projectId === undefined
+                  ? undefined
+                  : { onOpen: () => openVault(), open: vault.open }
+              }
+            />
+          )}
           {projectId === undefined ? null : (
             <ZeropsStopMenu
               groupId={groupId}
@@ -1380,7 +1432,11 @@ export function ZeropsStopPane({
       }
       summary={
         // An address is reached through Sites: beside that door the line prints none.
-        <PlaceLine density="header" line={headerLine} sites={sites !== undefined && sitesDrawn} />
+        <PlaceLine
+          density="header"
+          line={headerLine}
+          sites={inline || (sites !== undefined && sitesDrawn)}
+        />
       }
       title={head.title}
       titleTag={head.tag === undefined ? undefined : <ZeropsRoleTag label={ROLE_TAG[stop.tier]} />}
@@ -1653,13 +1709,15 @@ export function ZeropsStopPane({
                     />
                   }
                 >
-                  <PlaceAddressCard
-                    enablingServiceId={enablingServiceId ?? null}
-                    offers={offers}
-                    onEnableRoute={onEnableRoute}
-                    projectId={projectId}
-                    routes={routes}
-                  />
+                  {addresses ?? (
+                    <PlaceAddressCard
+                      enablingServiceId={enablingServiceId ?? null}
+                      offers={offers}
+                      onEnableRoute={onEnableRoute}
+                      projectId={projectId}
+                      routes={routes}
+                    />
+                  )}
                   {routeTrouble === null || routeTrouble === undefined ? null : (
                     <Failure cause={routeTrouble} role="alert" size="line" />
                   )}
@@ -1690,7 +1748,7 @@ export function ZeropsStopPane({
               </PlaceSection>
             )}
 
-            {access === undefined || projectId === undefined ? null : (
+            {inline || access === undefined || projectId === undefined ? null : (
               <PlaceSection
                 label={
                   <SectionHeader

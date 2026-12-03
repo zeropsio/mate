@@ -7,12 +7,16 @@ import {
   sitesDraftLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
+import type { ProjectSettingsSection } from "~/components/zerops/project/projectSettings.logic";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./project-page.states";
 
 export interface ProjectPageProps {
   readonly groupId: string;
+  readonly section?: ProjectSettingsSection;
+  readonly place?: string;
+  readonly mate?: string;
 }
 
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
@@ -248,11 +252,27 @@ function fixture(
   groupId: string,
   facts: Parameters<typeof projectEvidence>[0],
 ): EvidenceFixture<ProjectPageProps> {
+  return openSettings(
+    {
+      kind: "evidence",
+      props: { groupId },
+      evidence: projectEvidence(facts),
+    },
+    "places",
+  );
+}
+
+function openSettings(
+  fixture: EvidenceFixture<ProjectPageProps>,
+  section: ProjectSettingsSection,
+  target: Pick<ProjectPageProps, "place" | "mate"> = {},
+): EvidenceFixture<ProjectPageProps> {
+  const { groupId } = fixture.props;
+  const search = new URLSearchParams({ setup: section, ...target });
   return {
-    kind: "evidence",
-    props: { groupId },
-    route: { path: "/group/$groupId/flow", entry: `/group/${groupId}/flow` },
-    evidence: projectEvidence(facts),
+    ...fixture,
+    props: { groupId, section, ...target },
+    route: { path: "/group/$groupId/flow", entry: `/group/${groupId}/flow?${search}` },
   };
 }
 
@@ -506,9 +526,12 @@ const mateLinesPage = () => {
       return { ...change, number, mateProjectId: mate.id };
     }),
   );
-  return withConnectedMates(
-    page("tea", "Tea", { mates: mates.map(({ name }) => name), facts: { changes } }),
-    mates.map((mate) => ({ ...mate, appId: "tea", appName: "Tea" })),
+  return openSettings(
+    withConnectedMates(
+      page("tea", "Tea", { mates: mates.map(({ name }) => name), facts: { changes } }),
+      mates.map((mate) => ({ ...mate, appId: "tea", appName: "Tea" })),
+    ),
+    "mates",
   );
 };
 
@@ -673,7 +696,7 @@ const mirroredRepo = {
   mirror: { syncedAt: createdAt, divergedSince: null },
 } as const satisfies Extract<Detail, { kind: "repos" }>["value"][number];
 const codePage = (repo: Extract<Detail, { kind: "repos" }>["value"][number]) =>
-  page("tea", "Tea", { detail: [{ kind: "repos", value: [repo] }] });
+  openSettings(page("tea", "Tea", { detail: [{ kind: "repos", value: [repo] }] }), "code");
 const publicAddresses = ["tea-stage", "tea-production", "tea-docs-stage"].map((projectId) => ({
   id: `${projectId}-route`,
   value: {
@@ -702,7 +725,13 @@ const stageMerge = {
 } satisfies DetailRecord;
 
 export const projectPageFixtures = {
-  default: teaPage,
+  default: openSettings(teaPage, "vault"),
+  "place-detail": openSettings(teaPage, "places", { place: "tea-production" }),
+  "mate-detail": openSettings(mateLinesPage(), "mates", { mate: "tea-wren" }),
+  automation: openSettings(teaPage, "automation"),
+  people: openSettings(teaPage, "people"),
+  merging: openSettings(teaPage, "merging"),
+  project: openSettings(teaPage, "project"),
   "page-acme": page("acme", "Acme", {
     stage: null,
     production: null,
@@ -771,30 +800,42 @@ export const projectPageFixtures = {
     ...mirroredRepo,
     remote: { ...mirroredRepo.remote, invalidSince: createdAt },
   }),
-  "mates-two": page("tea", "Tea", { mates: roster.slice(0, 2) }),
+  "mates-two": openSettings(page("tea", "Tea", { mates: roster.slice(0, 2) }), "mates"),
   "mate-lines": mateLinesPage(),
-  "mate-ready-and-rule-stopped": page("tea", "Tea", {
-    detail: [
-      {
-        kind: "changes",
-        value: overviewStandingLiterals.ruleStoppedWithReady.map((change) => ({
-          ...change,
-          appId: "tea",
-          mateProjectId: "tea-wren",
-        })),
-      },
-    ],
-  }),
-  "mates-three": page("tea", "Tea", { mates: roster.slice(0, 3) }),
-  "mates-seven": page("tea", "Tea", { mates: roster.slice(0, 7) }),
-  "mates-twelve": page("tea", "Tea", { mates: roster }),
-  "mates-none": page("tea", "Tea", { mates: [] }),
-  "mates-coming": page("tea", "Tea", {
-    mates: [],
-    births: [birth("tea-coming", "Tea - Finch", "dev")],
-  }),
-  "mates-automated-one": page("tea", "Tea", { mates: [], automated: ["Finch"] }),
-  "mates-automated-three": page("tea", "Tea", { mates: [], automated: ["Finch", "Lark", "Junco"] }),
+  "mate-ready-and-rule-stopped": openSettings(
+    page("tea", "Tea", {
+      detail: [
+        {
+          kind: "changes",
+          value: overviewStandingLiterals.ruleStoppedWithReady.map((change) => ({
+            ...change,
+            appId: "tea",
+            mateProjectId: "tea-wren",
+          })),
+        },
+      ],
+    }),
+    "mates",
+  ),
+  "mates-three": openSettings(page("tea", "Tea", { mates: roster.slice(0, 3) }), "mates"),
+  "mates-seven": openSettings(page("tea", "Tea", { mates: roster.slice(0, 7) }), "mates"),
+  "mates-twelve": openSettings(page("tea", "Tea", { mates: roster }), "mates"),
+  "mates-none": openSettings(page("tea", "Tea", { mates: [] }), "mates"),
+  "mates-coming": openSettings(
+    page("tea", "Tea", {
+      mates: [],
+      births: [birth("tea-coming", "Tea - Finch", "dev")],
+    }),
+    "mates",
+  ),
+  "mates-automated-one": openSettings(
+    page("tea", "Tea", { mates: [], automated: ["Finch"] }),
+    "automation",
+  ),
+  "mates-automated-three": openSettings(
+    page("tea", "Tea", { mates: [], automated: ["Finch", "Lark", "Junco"] }),
+    "automation",
+  ),
   "outside-before": outsidePage(undefined),
   "outside-set": outsidePage(address),
   "outside-bare": outsidePage(null),
@@ -811,7 +852,10 @@ export const projectPageFixtures = {
   "deploy-read-refused": page("tea", "Tea", { stage: refused }),
   "detail-refused": page("tea", "Tea", { commits: [readRefused] }),
   unread: fixture("tea", {}),
-  undrawn: fixture("tea", { apps: [projectApp("tea", "Tea")], projects: [] }),
+  undrawn: fixture("tea", {
+    apps: [projectApp("tea", "Tea", { hiddenEnvironments: [{ id: "tea-stage", tier: "stage" }] })],
+    projects: [],
+  }),
   "no-access": fixture("tea", {
     apps: [projectApp("tea", "Tea")],
     projects: [],

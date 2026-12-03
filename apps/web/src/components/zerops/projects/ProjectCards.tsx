@@ -568,7 +568,11 @@ function CardMates<T>({
           label={`${String(more)} more Mates in ${entry.group.name}`}
           link={
             moreLinked ? (
-              <Link params={{ groupId: entry.group.groupId }} to="/group/$groupId/flow" />
+              <Link
+                params={{ groupId: entry.group.groupId }}
+                search={{ setup: "mates" }}
+                to="/group/$groupId/flow"
+              />
             ) : undefined
           }
           more={more}

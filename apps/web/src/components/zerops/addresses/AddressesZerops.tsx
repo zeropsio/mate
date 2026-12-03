@@ -7,6 +7,7 @@ import type { AddressDomain, PlaceAddresses, ZeropsAddress } from "@t3tools/clie
 import { ArrowUpRightIcon } from "lucide-react";
 
 import { InlineButton } from "../../ui/button";
+import { CopyButton } from "../../ui/copy-button";
 import { Spinner } from "../../ui/spinner";
 import { Switch } from "../../ui/switch";
 import { keepsWorking } from "./addresses.logic";
@@ -72,7 +73,8 @@ function ZeropsRow({
   const busy = ctx.busy.has(key);
   const closing = ctx.busy.get(key) === "disable-subdomain-access";
   const opening = ctx.busy.get(key) === "enable-subdomain-access";
-  const asking = mode.kind === "close-zerops" && mode.serviceId === address.serviceId;
+  const asking =
+    ctx.canWrite && mode.kind === "close-zerops" && mode.serviceId === address.serviceId;
   const keeps = keepsWorking(domains, address.serviceId);
   const label = `${address.serviceName}'s Zerops address`;
   const first = address.hosts[0];
@@ -85,27 +87,30 @@ function ZeropsRow({
         more={
           <>
             {busy ? <Spinner aria-hidden="true" size="xs" tone="muted" /> : null}
-            <Switch
-              aria-label={label}
-              // Asked to close, being closed or being opened: the switch already says where it goes.
-              checked={opening || (address.on && !asking && !closing)}
-              disabled={busy || ctx.hold}
-              onCheckedChange={(on) => {
-                if (!on) setMode({ kind: "close-zerops", serviceId: address.serviceId });
-                else
-                  void ctx.onWrite({
-                    kind: "enable-subdomain-access",
-                    projectId: ctx.projectId,
-                    serviceId: address.serviceId,
-                  });
-              }}
-            />
+            {ctx.canWrite ? (
+              <Switch
+                aria-label={label}
+                // Asked to close, being closed or being opened: the switch already says where it goes.
+                checked={opening || (address.on && !asking && !closing)}
+                disabled={busy || ctx.hold}
+                onCheckedChange={(on) => {
+                  if (!on) setMode({ kind: "close-zerops", serviceId: address.serviceId });
+                  else
+                    void ctx.onWrite({
+                      kind: "enable-subdomain-access",
+                      projectId: ctx.projectId,
+                      serviceId: address.serviceId,
+                    });
+                }}
+              />
+            ) : null}
           </>
         }
         name={
           showHosts && first !== undefined ? (
-            <span className="font-normal">
+            <span className="inline-flex items-center gap-1 font-normal">
               <HostLink host={first} service={address.serviceName} />
+              <CopyButton label={first.host} value={first.url} />
             </span>
           ) : (
             <>
@@ -122,7 +127,10 @@ function ZeropsRow({
           showHosts && address.hosts.length > 1 ? (
             <span className="grid gap-1.5 pt-1.5 text-foreground">
               {address.hosts.slice(1).map((host) => (
-                <HostLink host={host} key={host.url} service={address.serviceName} />
+                <span className="inline-flex items-center gap-1" key={host.url}>
+                  <HostLink host={host} service={address.serviceName} />
+                  <CopyButton label={host.host} value={host.url} />
+                </span>
               ))}
             </span>
           ) : undefined

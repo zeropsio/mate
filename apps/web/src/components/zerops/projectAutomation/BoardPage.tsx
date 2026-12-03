@@ -1,7 +1,7 @@
 /**
  * An application's home, `/group/$groupId/board`: the title, Settings and New task,
  * with the pool under them where an automated Mate works it (`PoolLine`), then the whole
- * Board (`BoardAutomation`). The task picked in `?task=<id>` opens in its panel (`TaskPanel`), so
+ * Board (`ProjectAutomationView`). The task picked in `?task=<id>` opens in its panel (`TaskPanel`), so
  * a link or reload can restore it. The page stands in the project page's column,
  * centred at its width, so its trail and title stay where the project page's were; with room for
  * both (1280 px of content) the panel stands beside the list and the column widens to hold the two,
@@ -40,7 +40,7 @@ import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
-import { BoardAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
+import { ProjectAutomationView, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import { boardRows, TaskPanel } from "./TaskPanel";
 import { useAppChanges } from "./useAppChanges";
 
@@ -139,15 +139,7 @@ export function BoardPage({
             <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
           )
         }
-        list={
-          <BoardAutomation
-            board={view}
-            changes={changes}
-            groupId={groupId}
-            name={name}
-            repos={flow?.codeRepos ?? flow?.repos}
-          />
-        }
+        list={<ProjectAutomationView board={view} changes={changes} />}
         onClose={() => {
           onTask(null);
         }}
@@ -170,7 +162,7 @@ export function BoardPageView({
   readonly actions: ReactNode;
   /** The line under the title: the Board's pool (`PoolLine`). */
   readonly pool?: ReactNode;
-  /** The Board's list (`BoardAutomation`, or the harness's view of it). */
+  /** The Board's list (`ProjectAutomationView`, or the harness's view of it). */
   readonly list: ReactNode;
   readonly board: BoardView;
   readonly onClose: () => void;

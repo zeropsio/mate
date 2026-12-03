@@ -37,6 +37,7 @@ import { Route as SettingsAppearanceRouteImport } from './routes/settings.appear
 import { Route as SettingsActivityRouteImport } from './routes/settings.activity'
 import { Route as ProjectsProjectKeyRouteImport } from './routes/projects.$projectKey'
 import { Route as ChatChiefRouteImport } from './routes/_chat.chief'
+import { Route as ChatGroupIndexRouteImport } from './routes/_chat.group.index'
 import { Route as SettingsTeamInviteRouteImport } from './routes/settings.team_.invite'
 import { Route as SettingsTeamClientUserIdRouteImport } from './routes/settings.team_.$clientUserId'
 import { Route as ProjectsProjectKeyDeleteRouteImport } from './routes/projects.$projectKey_.delete'
@@ -189,6 +190,11 @@ const ChatChiefRoute = ChatChiefRouteImport.update({
   path: '/chief',
   getParentRoute: () => ChatRoute,
 } as any)
+const ChatGroupIndexRoute = ChatGroupIndexRouteImport.update({
+  id: '/group/',
+  path: '/group/',
+  getParentRoute: () => ChatRoute,
+} as any)
 const SettingsTeamInviteRoute = SettingsTeamInviteRouteImport.update({
   id: '/team_/invite',
   path: '/team/invite',
@@ -290,6 +296,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectKey/delete': typeof ProjectsProjectKeyDeleteRoute
   '/settings/team/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team/invite': typeof SettingsTeamInviteRoute
+  '/group/': typeof ChatGroupIndexRoute
   '/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/group/$groupId/flow': typeof ChatGroupGroupIdFlowRoute
@@ -331,6 +338,7 @@ export interface FileRoutesByTo {
   '/projects/$projectKey/delete': typeof ProjectsProjectKeyDeleteRoute
   '/settings/team/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team/invite': typeof SettingsTeamInviteRoute
+  '/group': typeof ChatGroupIndexRoute
   '/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/group/$groupId/flow': typeof ChatGroupGroupIdFlowRoute
@@ -374,6 +382,7 @@ export interface FileRoutesById {
   '/projects/$projectKey_/delete': typeof ProjectsProjectKeyDeleteRoute
   '/settings/team_/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team_/invite': typeof SettingsTeamInviteRoute
+  '/_chat/group/': typeof ChatGroupIndexRoute
   '/_chat/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/_chat/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/_chat/group/$groupId/flow': typeof ChatGroupGroupIdFlowRoute
@@ -417,6 +426,7 @@ export interface FileRouteTypes {
     | '/projects/$projectKey/delete'
     | '/settings/team/$clientUserId'
     | '/settings/team/invite'
+    | '/group/'
     | '/group/$groupId/$projectId'
     | '/group/$groupId/board'
     | '/group/$groupId/flow'
@@ -458,6 +468,7 @@ export interface FileRouteTypes {
     | '/projects/$projectKey/delete'
     | '/settings/team/$clientUserId'
     | '/settings/team/invite'
+    | '/group'
     | '/group/$groupId/$projectId'
     | '/group/$groupId/board'
     | '/group/$groupId/flow'
@@ -500,6 +511,7 @@ export interface FileRouteTypes {
     | '/projects/$projectKey_/delete'
     | '/settings/team_/$clientUserId'
     | '/settings/team_/invite'
+    | '/_chat/group/'
     | '/_chat/group/$groupId/$projectId'
     | '/_chat/group/$groupId/board'
     | '/_chat/group/$groupId/flow'
@@ -723,6 +735,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatChiefRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/group/': {
+      id: '/_chat/group/'
+      path: '/group'
+      fullPath: '/group/'
+      preLoaderRoute: typeof ChatGroupIndexRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/settings/team_/invite': {
       id: '/settings/team_/invite'
       path: '/team/invite'
@@ -816,6 +835,7 @@ interface ChatRouteChildren {
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
   ChatMateProjectIdRoute: typeof ChatMateProjectIdRoute
+  ChatGroupIndexRoute: typeof ChatGroupIndexRoute
   ChatGroupGroupIdProjectIdRoute: typeof ChatGroupGroupIdProjectIdRoute
   ChatGroupGroupIdBoardRoute: typeof ChatGroupGroupIdBoardRoute
   ChatGroupGroupIdFlowRoute: typeof ChatGroupGroupIdFlowRoute
@@ -829,6 +849,7 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
   ChatMateProjectIdRoute: ChatMateProjectIdRoute,
+  ChatGroupIndexRoute: ChatGroupIndexRoute,
   ChatGroupGroupIdProjectIdRoute: ChatGroupGroupIdProjectIdRoute,
   ChatGroupGroupIdBoardRoute: ChatGroupGroupIdBoardRoute,
   ChatGroupGroupIdFlowRoute: ChatGroupGroupIdFlowRoute,

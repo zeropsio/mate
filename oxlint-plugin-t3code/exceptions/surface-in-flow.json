@@ -280,14 +280,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/zerops/addresses/AddressesSheetContainer.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:addresses-sheet-container"
-  },
-  {
     "path": "apps/web/src/components/zerops/chief/ChiefSetupHost.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",

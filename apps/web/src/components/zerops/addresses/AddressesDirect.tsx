@@ -70,13 +70,15 @@ export function AddressesDirect({
   readonly setMode: (mode: DirectMode) => void;
 }) {
   const changing =
-    mode.kind === "change-port" ? place.ports.find((port) => port.id === mode.portId) : undefined;
-  const opening = mode.kind === "open-port";
+    ctx.canWrite && mode.kind === "change-port"
+      ? place.ports.find((port) => port.id === mode.portId)
+      : undefined;
+  const opening = ctx.canWrite && mode.kind === "open-port";
   const read = place.portsState === "ready";
   return (
     <SheetSection
       action={
-        !read || opening || place.portTargets.length === 0 ? null : (
+        !ctx.canWrite || !read || opening || place.portTargets.length === 0 ? null : (
           <Button
             disabled={ctx.hold}
             onClick={() => setMode({ kind: "open-port" })}
@@ -143,7 +145,9 @@ export function AddressesDirect({
             <EmptyState size="row">
               {place.portTargets.length === 0
                 ? `None of ${ctx.placeName}'s services can open a port directly.`
-                : "No open ports. Open one to connect a database tool from your computer."}
+                : ctx.canWrite
+                  ? "No open ports. Open one to connect a database tool from your computer."
+                  : "No open ports."}
             </EmptyState>
           )}
         </>
@@ -164,7 +168,7 @@ function PortRow({
   readonly setMode: (mode: DirectMode) => void;
 }) {
   const key = `port:${port.id}`;
-  const asking = mode.kind === "close-port" && mode.portId === port.id;
+  const asking = ctx.canWrite && mode.kind === "close-port" && mode.portId === port.id;
   const own = port.id.startsWith("own:");
   const face = portFaceWords(port.face);
   const udp = port.internalProtocol === "udp" ? " · UDP" : "";
@@ -201,7 +205,7 @@ function PortRow({
           )
         }
         more={
-          own || port.face === "removing" ? null : (
+          !ctx.canWrite || own || port.face === "removing" ? null : (
             <Menu>
               <MenuTrigger
                 render={

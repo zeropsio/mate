@@ -21,7 +21,6 @@ import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
 
-import type { MateFaceSize } from "../primitives";
 import type { ProductionChip } from "../SidebarProductionChip.logic";
 import type { PlaceVault } from "../vault/placeVault.logic";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
@@ -160,10 +159,14 @@ export interface ZeropsProjectsFlowProps<T> {
       readonly quiet?: boolean | undefined;
       /** On its project's page, what an automated Mate spent this month (`automatedMateSpent`). */
       readonly spent?: string | undefined;
+      /** In Settings the card opens its configuration and the detail holds its verbs. */
+      readonly settings?: { readonly onOpen?: () => void };
     },
   ) => ReactNode;
-  /** A Mate's face, beside its name in a row. */
-  readonly renderMateFace: (item: T, size: MateFaceSize) => ReactNode;
+  readonly renderMateSettings: (item: T) => ReactNode;
+  readonly workspaceVault: (item: T) => PlaceVault;
+  readonly renderProjectSettings: (entry: ProjectsFlowGroup<T>) => ReactNode;
+  readonly mateIsMine: (projectId: string) => boolean;
   /** A Mate's tint: the colour of its changes on the project's line. */
   readonly mateTint?: ((item: T) => MateTintId | undefined) | undefined;
   /** A pending shared birth's row, where HQ has one. */
@@ -188,11 +191,7 @@ export interface ZeropsProjectsFlowProps<T> {
    */
   readonly releaseOnViewer?: ((entry: ProjectsFlowGroup<T>) => boolean) | undefined;
   /** The row's ··· menu: the project's quiet verbs, and its Mates' previews (`flow.mates`). */
-  readonly renderGroupMenu: (
-    entry: ProjectsFlowGroup<T>,
-    /** On the project's own page: only what has no other place there (`page`). */
-    options?: { readonly page?: boolean },
-  ) => ReactNode;
+  readonly renderGroupMenu: (entry: ProjectsFlowGroup<T>) => ReactNode;
   /** Re-probes the containers not answering. */
   readonly onRetryContainers: (items: ReadonlyArray<T>) => void;
   /** The organization's HQ, the page's quiet end (`ZeropsHqCard`). */

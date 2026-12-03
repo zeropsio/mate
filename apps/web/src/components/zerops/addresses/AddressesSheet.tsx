@@ -71,7 +71,8 @@ interface AddressesSheetBodyProps {
   readonly zeropsUrl: string;
   /** `quiet`: asked by the sheet itself, so a refusal is not said under the control. */
   readonly onWrite: (write: AddressWrite, how?: { readonly quiet: boolean }) => Promise<boolean>;
-  readonly onClose: () => void;
+  readonly readOnly?: boolean;
+  readonly onClose?: (() => void) | undefined;
   readonly nowMs: number;
 }
 
@@ -122,11 +123,12 @@ export function AddressesSheet({
   );
 }
 
-function AddressesSheetBody(props: AddressesSheetBodyProps) {
+export function AddressesSheetBody(props: AddressesSheetBodyProps) {
   const [mode, setMode] = useState<Mode>(
     props.startAdding ? { kind: "add-domain" } : { kind: "list" },
   );
   const ctx: SheetContext = {
+    canWrite: props.readOnly !== true,
     projectId: props.projectId,
     placeName: props.placeName,
     projectName: props.projectName,
@@ -146,8 +148,14 @@ function AddressesSheetBody(props: AddressesSheetBodyProps) {
   const runsNothing = placeRunsNothing(props.place, kind);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-addresses-sheet={props.projectId}>
-      <SheetHeader {...props} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-1.5 pb-10">
+      {props.onClose === undefined ? null : <SheetHeader {...props} />}
+      <div
+        className={
+          props.onClose === undefined
+            ? "min-w-0"
+            : "min-h-0 flex-1 overflow-y-auto px-6 pt-1.5 pb-10"
+        }
+      >
         {props.place.state === "failed" ? (
           <Text className="py-6" render={<p />} variant="description">
             You can't see {props.placeName}'s addresses.
@@ -175,7 +183,9 @@ function AddressesSheetBody(props: AddressesSheetBodyProps) {
               inviting={kind === undefined || kind === "production"}
               mode={web}
               onOwnIpv4={
-                props.place.ips.ownV4 === undefined ? () => setMode({ kind: "ipv4" }) : undefined
+                ctx.canWrite && props.place.ips.ownV4 === undefined
+                  ? () => setMode({ kind: "ipv4" })
+                  : undefined
               }
               place={props.place}
               setMode={setMode}
@@ -186,6 +196,7 @@ function AddressesSheetBody(props: AddressesSheetBodyProps) {
               shown={
                 props.place.ports.length > 0 ||
                 props.place.ips.ownV4 !== undefined ||
+                !ctx.canWrite ||
                 isDirect(mode) ||
                 mode.kind === "ipv4" ||
                 props.busy.has("request-ipv4") ||
@@ -335,7 +346,7 @@ function IpSection({
   const price = ipv4.state === "known" ? priceWords(ipv4.price) : undefined;
   const every = price === undefined ? "" : ` · ${price} every 30 days`;
   const perPeriod = price === undefined ? "" : ` · ${price} / 30 days`;
-  const asking = mode.kind === "ipv4";
+  const asking = ctx.canWrite && mode.kind === "ipv4";
   // Billing has it on, or our purchase is under way: the address is on its way, never offered again.
   const assigning =
     ips.ownV4 === undefined &&
@@ -380,7 +391,7 @@ function IpSection({
             value={<Text variant="code">{ips.sharedV4}</Text>}
           />
         )}
-        {ips.ownV4 !== undefined ? null : (
+        {ips.ownV4 !== undefined || (!ctx.canWrite && !assigning) ? null : (
           <Tile
             action={
               assigning ? (

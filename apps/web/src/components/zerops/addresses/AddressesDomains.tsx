@@ -128,11 +128,11 @@ export function AddressesDomains({
   const serves = place.webTargets.length > 0;
   // Where a domain is what the place is for, one with none yet shows the field at once.
   const first = none && inviting;
-  const adding = serves && (asked || first);
+  const adding = ctx.canWrite && serves && (asked || first);
   return (
     <SheetSection
       action={
-        adding || !serves ? null : (
+        !ctx.canWrite || adding || !serves ? null : (
           <Button
             disabled={ctx.hold}
             onClick={() => setMode({ kind: "add-domain" })}
@@ -283,7 +283,7 @@ function DomainRow({
   const waitsFor = removeWaitsFor(domain, group);
   const face = domainFaceWords(domain.face);
   const key = `remove:${domain.domainName}`;
-  const asking = mode.kind === "remove" && mode.domainName === domain.domainName;
+  const asking = ctx.canWrite && mode.kind === "remove" && mode.domainName === domain.domainName;
   const own = isOwn(domain);
   const target = domain.targets[0];
   const trouble = ctx.trouble.get(key);
@@ -326,7 +326,7 @@ function DomainRow({
                   <MenuItem onClick={() => void writeTextToClipboard(domain.domainName)}>
                     Copy {domain.domainName}
                   </MenuItem>
-                  {waitsFor === null ? (
+                  {!ctx.canWrite ? null : waitsFor === null ? (
                     <MenuItem
                       disabled={ctx.hold}
                       onClick={() => setMode({ kind: "remove", domainName: domain.domainName })}
@@ -548,13 +548,13 @@ function RecordsStage({
   const asked = useRef(false);
   const at = first.checkedAt === undefined ? Number.NaN : Date.parse(first.checkedAt);
   const stale = !Number.isNaN(at) && ctx.nowMs - at > CHECK_FRESH_MS;
-  const { hold, onWrite, projectId } = ctx;
+  const { canWrite, hold, onWrite, projectId } = ctx;
   const routingId = first.routingId;
   useEffect(() => {
-    if (own || hold || !stale || asked.current) return;
+    if (!canWrite || own || hold || !stale || asked.current) return;
     asked.current = true;
     void onWrite({ kind: "check-domain-dns", projectId, routingId }, { quiet: true });
-  }, [hold, onWrite, own, projectId, routingId, stale]);
+  }, [canWrite, hold, onWrite, own, projectId, routingId, stale]);
 
   return (
     <Stage
@@ -660,7 +660,7 @@ function CheckNow({
   readonly held?: boolean;
 }) {
   const busy = ctx.busy.has(`check:${domain.routingId}`);
-  return (
+  return ctx.canWrite ? (
     <Button
       disabled={busy || held || ctx.hold}
       onClick={() =>
@@ -676,7 +676,7 @@ function CheckNow({
       {busy ? <Spinner aria-hidden="true" /> : null}
       {busy ? "Checking…" : label}
     </Button>
-  );
+  ) : null;
 }
 
 /** What putting a place on a domain takes, pictured before the first one is added. */

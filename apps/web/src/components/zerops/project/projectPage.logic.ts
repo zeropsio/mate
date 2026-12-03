@@ -2,50 +2,16 @@
  * What a project's page says, from the reads its overview card already takes: its recent changes,
  * what the live release brought and its code's copies elsewhere. Pure: no React.
  */
-import {
-  type EnvironmentSlotRow,
-  type FlowPullRequest,
-  type GroupFlow,
-} from "@t3tools/client-runtime/zerops";
+import { type EnvironmentSlotRow, type GroupFlow } from "@t3tools/client-runtime/zerops";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { costWords, listed } from "../projectAutomation/taskBoard.logic";
 import { applicationStage } from "../system/applicationPlaces.logic";
-import type { CardWait } from "../projects/ZeropsProjectsFlow";
-import {
-  broughtBy,
-  cardChanges,
-  mateChangesForReview,
-  type CardChange,
-  type PlaceLine,
-} from "../projects/projectCard.logic";
+import { cardChanges, type CardChange, type PlaceLine } from "../projects/projectCard.logic";
 
 /** How many recent changes the page holds for *All changes*. */
 export const CHANGES_HELD = 40;
-
-/** Main's pending work before a project has a production place. */
-export function firstReleaseWaiting({ main, production }: Pick<GroupFlow, "main" | "production">) {
-  if (production.kind !== "absent" || (main.changeCount ?? main.notLive) === 0) return undefined;
-  return { count: main.notLive, atLeast: main.notLiveAtLeast, changeCount: main.changeCount };
-}
-
-export type ProjectWaitGroup = CardWait & {
-  /** Each change to review, or one Mate row when the wait names no individual change. */
-  readonly rows: ReadonlyArray<FlowPullRequest | null>;
-};
-
-/** The project page expands each Mate's review into the changes that wait on this reader. */
-export function projectWaitGroups(
-  flow: Pick<GroupFlow, "pullRequests">,
-  waits: ReadonlyArray<CardWait>,
-): ReadonlyArray<ProjectWaitGroup> {
-  return waits.map((card) => {
-    const { wait } = card;
-    const changes = wait.kind === "review" ? mateChangesForReview(flow, wait.mate.projectId) : [];
-    return { ...card, rows: changes.length === 0 ? [null] : changes };
-  });
-}
 
 /**
  * The page's recent changes: the open ones first, then the merged ones newest first, each by where
@@ -69,15 +35,6 @@ export function pageChanges(input: {
     productionOutside: flow.production.kind === "outside",
     limit: CHANGES_HELD,
   });
-}
-
-/** How many of what the live release brought are named before "+ N". */
-export const BROUGHT_SHOWN = 3;
-
-/** What production's live release brought, by title; none while its releases are unread. */
-export function liveBrought(read: ZeropsProjectFlow | undefined): ReadonlyArray<FlowPullRequest> {
-  if (read === undefined || !read.releasesKnown) return [];
-  return broughtBy(read.merged, read.releases);
 }
 
 /** Production's slot, then every stage's — the order the project's card says them in. */

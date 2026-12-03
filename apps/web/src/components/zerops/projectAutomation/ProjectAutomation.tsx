@@ -1,17 +1,3 @@
-/**
- * An application's Board on its page (`BoardAutomation`): its box and every lane, read from HQ and
- * read again by the data layer as HQ's navigation says their tasks moved (`hqTaskBoardRefresh`),
- * and at its foot the sources its tasks come from — GitHub issues by label, a Slack or Discord
- * channel, webhooks, schedules — one row each, which opens its form, and *Add* to take tasks from
- * one more. Its head names its pool (`PoolLine`): the automated Mates, which are free, and the
- * organization's spend this month against its budget; the Mates themselves, and adding one, are
- * the project page's, with its other Mates. Configured where the project is: Settings
- * keeps only what is the organization's (its key, its GitHub apps, its Slack and Discord, its
- * limits and budget).
- *
- * An Owner or Admin sets it up on the Board's page; anyone else puts tasks and reads the Board
- * and the GitHub source.
- */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
@@ -148,25 +134,15 @@ export function useAppBoard(groupId: string): {
   };
 }
 
-/**
- * The Board's page's list: its box and every lane, and at its foot where the project takes tasks
- * from — which an Owner or Admin sets up here, each source's form a dialog over the page; anyone
- * else reads the GitHub source.
- */
-export function BoardAutomation({
+/** Task sources and their existing offers, shown under project Settings. */
+export function ProjectTaskSources({
   groupId,
   name,
   repos,
-  board,
-  changes,
 }: {
   readonly groupId: string;
-  /** The project's name; undefined while the listing has not named it. */
-  readonly name: string | undefined;
-  /** Its repositories, where GitHub issues come from once one mirrors there; undefined unread. */
+  readonly name: string;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
-  readonly board: BoardView;
-  readonly changes: BoardChangesView;
 }) {
   const { activeOrganization } = useZeropsSession();
   const admin = roleAtLeast(activeOrganization?.roleCode, "ADMIN");
@@ -183,22 +159,11 @@ export function BoardAutomation({
     });
     return (
       <ProjectAutomationView
-        board={board}
-        changes={changes}
         sources={{ rows, reading: intake.read.intake === undefined, withheld }}
       />
     );
   }
-  return (
-    <AdminAutomation
-      board={board}
-      changes={changes}
-      groupId={groupId}
-      intake={intake}
-      name={name ?? "This project"}
-      repos={repos}
-    />
-  );
+  return <AdminAutomation groupId={groupId} intake={intake} name={name} repos={repos} />;
 }
 
 /**
@@ -581,11 +546,7 @@ function AdminAutomation({
   name,
   repos,
   intake,
-  board,
-  changes,
 }: {
-  readonly board: BoardView;
-  readonly changes: BoardChangesView;
   readonly groupId: string;
   readonly name: string;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
@@ -638,7 +599,6 @@ function AdminAutomation({
   return (
     <>
       <ProjectAutomationView
-        changes={changes}
         admin={{
           sources: {
             onTakeFrom: setOpen,
@@ -654,7 +614,6 @@ function AdminAutomation({
             onOpenSettings: openSettings,
           },
         }}
-        board={board}
         sources={sources}
       />
       {open === null ? null : (

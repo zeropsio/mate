@@ -144,7 +144,7 @@ export function ProjectMerging({
 }: {
   readonly merging: AppMergers;
   readonly ladder?: ApplicationLadder | undefined;
-  readonly onClose: () => void;
+  readonly onClose?: () => void;
   /** The project's repositories whose `main` is open on GitHub (`openMains`). */
   readonly open?: ReadonlyArray<OpenMain> | undefined;
 }) {
@@ -170,7 +170,12 @@ export function ProjectMerging({
       onDraft={setEdited}
       open={open}
       onSave={() => {
-        if (save !== undefined) void saveMergingDraft(draft, save, onClose);
+        if (save !== undefined) {
+          void saveMergingDraft(draft, save, () => {
+            setEdited(null);
+            onClose?.();
+          });
+        }
       }}
       press={merging.press}
     >

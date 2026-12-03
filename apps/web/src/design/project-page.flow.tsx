@@ -1,3 +1,5 @@
+import type { EnvironmentSlotRow } from "@t3tools/client-runtime/zerops/groupEnvironments";
+import { AddressesSheetHost } from "~/components/zerops/addresses/AddressesSheetContainer";
 import { ZeropsGroupDetailPage } from "~/components/zerops/ProjectPage";
 
 import { defineFlow } from "./mount";
@@ -9,8 +11,12 @@ export default defineFlow<
   ProjectPageProps,
   EnvironmentSlotRow["kind"] | "undeclared" | "unread" | "undrawn" | "no-access"
 >(states, {
-  view: ZeropsGroupDetailPage,
+  view: (props) => (
+    <>
+      <ZeropsGroupDetailPage {...props} />
+      <AddressesSheetHost />
+    </>
+  ),
   frame: "page",
   states: projectPageFixtures,
 });
-import type { EnvironmentSlotRow } from "@t3tools/client-runtime/zerops/groupEnvironments";

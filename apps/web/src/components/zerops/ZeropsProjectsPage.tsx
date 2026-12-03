@@ -1,3 +1,8 @@
+import { useAddressesSheet } from "~/zerops/addressesSheet";
+import { useThreadShells } from "~/state/entities";
+import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
+import { RealName } from "../ui/real-name";
+import { SectionHeader } from "../ui/section";
 import { changeWaitsOnViewer } from "@t3tools/client-runtime/zerops";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
@@ -34,7 +39,7 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
 
 import { useAtomValue } from "@effect/atom-react";
 import * as DateTime from "effect/DateTime";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
 import type * as React from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -159,7 +164,8 @@ import {
   useMateRowActivity,
   useMatesLinkedInHq,
 } from "~/zerops/useMenuMateReadings";
-import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
+import { useMatesActivity, useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
+import { useSidebarMateMenus } from "./mateActions/useSidebarMateMenus";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
@@ -174,7 +180,7 @@ import {
 } from "./ZeropsProjectMenu";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ProjectAccessDraft, roleProjectKind, WithDraftPeople } from "./projects/ProjectPeople";
-import { ZeropsProjectRenameMenu } from "./ZeropsProjectRenameMenu";
+import { ZeropsRenameProjectDialog } from "./ZeropsRenameProjectDialog";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useMateActions } from "./mateActions/useMateActions";
 import { useMateStates } from "./mateActions/useMateStates";
@@ -1960,6 +1966,14 @@ export function ZeropsProjectsContent({
     );
   };
 
+  const workspaceVault = (candidate: ZeropsCandidatePresentation): PlaceVault => ({
+    projectId: candidate.project.id,
+    name: projectNameInApp(candidate.project),
+    ...(candidate.group === "connected" && candidate.environmentId !== undefined
+      ? { environmentId: candidate.environmentId }
+      : {}),
+  });
+
   const renderMate = (
     candidate: ZeropsCandidatePresentation,
     {
@@ -1967,12 +1981,14 @@ export function ZeropsProjectsContent({
       parts,
       review,
       quiet,
+      settings,
       spent,
     }: {
       readonly layout: MateLayout;
       readonly parts: ReadonlyArray<MatePart>;
       readonly review?: FlowPullRequest | undefined;
       readonly quiet?: boolean | undefined;
+      readonly settings?: { readonly onOpen?: () => void };
       readonly spent?: string | undefined;
     },
   ): React.ReactNode => {
@@ -2042,9 +2058,11 @@ export function ZeropsProjectsContent({
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry, an update under way.
           containerActions={
-            mateCardHoldsMenu(input.coming)
-              ? renderEnvironmentMenu(candidate, tags, true)
-              : (startAction ?? removeAction)
+            settings
+              ? undefined
+              : mateCardHoldsMenu(input.coming)
+                ? renderEnvironmentMenu(candidate, tags, true)
+                : (startAction ?? removeAction)
           }
           containerLine={
             updateStatus !== null ? (
@@ -2054,28 +2072,27 @@ export function ZeropsProjectsContent({
             ) : undefined
           }
           conversationsRead={conversationsRead(candidate)}
-          flow={tags.groupId === undefined ? undefined : projectFlow.flows.get(tags.groupId)}
+          flow={
+            settings !== undefined || tags.groupId === undefined
+              ? undefined
+              : projectFlow.flows.get(tags.groupId)
+          }
           groupId={tags.groupId}
           parts={parts}
           key={candidate.key}
           name={name}
-          onOpen={layout === "page-card" ? mateCardPress(action, select) : select}
+          onOpen={
+            settings?.onOpen ?? (layout === "page-card" ? mateCardPress(action, select) : select)
+          }
           // Its card's Vault door, on its project's page: the page's one drawer, on its own values,
           // told to the Mate where it is connected.
           onVault={
-            layout === "page-card" && placeVault.open !== undefined
-              ? () =>
-                  placeVault.open?.({
-                    projectId: candidate.project.id,
-                    name,
-                    ...(candidate.group === "connected" && candidate.environmentId !== undefined
-                      ? { environmentId: candidate.environmentId }
-                      : {}),
-                  })
+            layout === "page-card" && !settings && placeVault.open !== undefined
+              ? () => placeVault.open?.(workspaceVault(candidate))
               : undefined
           }
           outsideHq={input.outsideHq === true}
-          quiet={quiet === true}
+          quiet={settings !== undefined || quiet === true}
           shape={shape}
           spent={layout === "page-card" ? spent : undefined}
           tint={tint}
@@ -2146,10 +2163,57 @@ export function ZeropsProjectsContent({
    * role is still there to take (`creatableRoles`) and HQ offers it to this
    * person (`useEnvironmentOffers`).
    */
-  const renderGroupMenu = (
-    entry: ProjectsFlowGroup<ZeropsCandidatePresentation>,
-    options?: { readonly page?: boolean },
-  ) => {
+  const deleteProject = (groupId: string) => {
+    const group = groupTree.groups.find(({ group }) => group.groupId === groupId)?.group;
+    return group === undefined
+      ? []
+      : projectDeleteActions({
+          group,
+          offer: orgOffer("delete_app").kind,
+          openDeletion: () => {
+            void navigate({
+              to: "/projects/$projectKey/delete",
+              params: { projectKey: groupId },
+              search: {},
+            });
+          },
+        });
+  };
+
+  const renderProjectSettings = ({ group }: ProjectsFlowGroup<ZeropsCandidatePresentation>) => (
+    <ProjectIdentitySettings
+      deletion={deleteProject(group.groupId).find(
+        (action): action is ZeropsMenuAction => !("separator" in action),
+      )}
+      group={group}
+      rename={orgOffer("rename_app").kind}
+    />
+  );
+
+  const renderMateSettings = (candidate: ZeropsCandidatePresentation) => {
+    const vault = workspaceVault(candidate);
+    const openVault = placeVault.open;
+    const render = (updates: ReadonlyArray<ZeropsMenuEntry>) => {
+      return (
+        <MateOperationalSettings
+          candidate={candidate}
+          header={renderMate(candidate, { layout: "page-card", parts: [], settings: {} })}
+          key={candidate.key}
+          onVault={openVault === undefined ? undefined : () => openVault(vault)}
+          updates={updates}
+        />
+      );
+    };
+    return candidate.group === "connected" && candidate.environmentId !== undefined ? (
+      <ZeropsMateUpdateControl environmentId={candidate.environmentId} mateName={vault.name}>
+        {({ menuActions }) => render(menuActions)}
+      </ZeropsMateUpdateControl>
+    ) : (
+      render([])
+    );
+  };
+
+  const renderGroupMenu = (entry: ProjectsFlowGroup<ZeropsCandidatePresentation>) => {
     const { group, flow } = entry;
     // Each Mate's stages, one per service and named by it: links out, so the menu's, not the
     // row's. Its Mate is named where the project has more than one with a stage.
@@ -2160,9 +2224,6 @@ export function ZeropsProjectsContent({
     const openVault = placeVault.open;
     const vaults = openVault === undefined ? [] : placeVaults(flow);
     const mateWhy = addMateWhy(group.groupId);
-    const canonicalGroup = groupTree.groups.find(
-      (entry) => entry.group.groupId === group.groupId,
-    )?.group;
     const actions: ReadonlyArray<ZeropsMenuEntry> = [
       ...previews.map((preview) => ({
         id: `preview:${preview.mate}:${preview.service}`,
@@ -2259,31 +2320,8 @@ export function ZeropsProjectsContent({
           ]
         : []),
       // A project with no Mate goes, at whoever writes the structure's word.
-      ...(canonicalGroup === undefined
-        ? []
-        : projectDeleteActions({
-            group: canonicalGroup,
-            offer: orgOffer("delete_app").kind,
-            openDeletion: () => {
-              void navigate({
-                to: "/projects/$projectKey/delete",
-                params: { projectKey: group.groupId },
-                search: {},
-              });
-            },
-          })),
+      ...deleteProject(group.groupId),
     ];
-    // On the project's own page every other verb has its one place there: the stage it lacks,
-    // and the project's rename and deletion, stay here.
-    if (options?.page === true)
-      return (
-        <ZeropsProjectRenameMenu
-          actions={actions.filter(
-            (action) => action.id === "add-stage" || action.id === "delete-group",
-          )}
-          group={group}
-        />
-      );
     // On its card, production's rarer verbs too: the card no longer carries them (P2).
     return (
       <CardGroupMenu actions={actions} group={group} production={overview.productionVerbs(entry)} />
@@ -2388,6 +2426,9 @@ export function ZeropsProjectsContent({
         openPlaceVault={placeVault.open}
         renderGroupMenu={renderGroupMenu}
         renderMate={renderMate}
+        renderMateSettings={renderMateSettings}
+        renderProjectSettings={renderProjectSettings}
+        workspaceVault={workspaceVault}
         renderComingBirth={(projectId) => {
           const birth = sharedBirths.find(
             (entry) => entry.projectId === projectId || entry.id === projectId,
@@ -2414,17 +2455,7 @@ export function ZeropsProjectsContent({
         mateTint={(candidate: ZeropsCandidatePresentation) =>
           tints.get(candidate.project.id) ?? "slate"
         }
-        renderMateFace={(candidate: ZeropsCandidatePresentation, size) => {
-          const tint = tints.get(candidate.project.id) ?? "slate";
-          return (
-            <MateFace
-              shape={mateShapeOf(candidate.project, tint)}
-              size={size}
-              state={mateFace(candidate)}
-              tint={tint}
-            />
-          );
-        }}
+        mateIsMine={(projectId) => viewerOwnsMate([{ mine: personFacts[projectId]?.mine }])}
         cardPlaces={(entry) => {
           // HQ's Put it live, releasing: production's line says it once, counting from its step.
           const run = putLiveOf(applicationOperations.get(entry.group.groupId));
@@ -2749,7 +2780,7 @@ export function ZeropsProjectsContent({
   return (
     <>
       {/* Its head stands with the page's one wait (`overviewPaints`), never under it. */}
-      {/* A project's own page heads itself (`ProjectPageBody`). */}
+      {/* Settings heads itself. */}
       {painted && project === undefined ? (
         <ZeropsProjectsHeader
           newProject={newProjectDoor}
@@ -2763,10 +2794,173 @@ export function ZeropsProjectsContent({
   );
 }
 
-/**
- * What the page's vault drawer holds for a Mate's workspace: the Mate's own panel, which tells the
- * Mate each write. Nothing for a place: the drawer's own panel is its.
- */
+function MateOperationalSettings({
+  candidate,
+  header,
+  onVault,
+  updates,
+}: {
+  readonly candidate: ZeropsCandidatePresentation;
+  readonly header: React.ReactNode;
+  readonly onVault: (() => void) | undefined;
+  readonly updates: ReadonlyArray<ZeropsMenuEntry>;
+}) {
+  const threads = useThreadShells();
+  const activity = useProjectMateActivity(candidate.project.id);
+  const { getMateActions, dialogs } = useSidebarMateMenus({ threads, settings: true });
+  const orgId = useAccountOrgId();
+  const openAddresses = useAddressesSheet((state) => state.open);
+  const actions = getMateActions(candidate, activity, updates);
+  const entries =
+    actions?.entries.filter((entry): entry is ZeropsMenuAction => !("separator" in entry)) ?? [];
+  const version = entries.find(({ id }) => id === "server-version")?.label;
+  const verbs = entries.filter(
+    ({ id, variant }) => id !== "server-version" && variant !== "destructive",
+  );
+  const destructive = entries.filter(({ variant }) => variant === "destructive");
+  const environmentId = actions?.environmentId;
+  return (
+    <div className="grid min-w-0 gap-4">
+      <ul>{header}</ul>
+      <div className="flex flex-wrap gap-2">
+        {verbs.map((action) => (
+          <SettingsAction action={action} key={action.id} />
+        ))}
+        {actions?.stop === undefined ? null : (
+          <Button onClick={actions.stop} size="sm" variant="secondary">
+            Stop the run
+          </Button>
+        )}
+        {actions?.toggleMute === undefined ? null : (
+          <Button
+            aria-pressed={!actions.muted}
+            onClick={actions.toggleMute}
+            size="sm"
+            variant="secondary"
+          >
+            Notify me
+          </Button>
+        )}
+        {actions?.toggleUnread === undefined ? null : (
+          <Button onClick={actions.toggleUnread} size="sm" variant="secondary">
+            {activity?.unread ? "Mark as read" : "Mark as unread"}
+          </Button>
+        )}
+      </div>
+      {actions?.setupOnly ? null : (
+        <div className="grid gap-2">
+          <SectionHeader title="Workspace" />
+          {version === undefined ? null : (
+            <Text render={<p />} variant="description">
+              {version}
+            </Text>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              render={
+                <a href={zeropsProjectUrl(candidate.project.id)} rel="noreferrer" target="_blank" />
+              }
+              size="sm"
+              variant="secondary"
+            >
+              Open in Platform
+            </Button>
+            {orgId === null ? null : (
+              <Button
+                onClick={() => openAddresses({ orgId, projectId: candidate.project.id })}
+                size="sm"
+                variant="secondary"
+              >
+                Addresses
+              </Button>
+            )}
+            {onVault === undefined ? null : (
+              <Button onClick={onVault} size="sm" variant="secondary">
+                Vault
+              </Button>
+            )}
+            {environmentId === undefined ? null : (
+              <Button
+                render={<Link search={{ environmentId }} to="/settings/providers" />}
+                size="sm"
+                variant="secondary"
+              >
+                Sign-ins
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {destructive.length === 0 ? null : (
+        <div className="grid gap-2 border-t pt-3">
+          <SectionHeader title="Danger zone" />
+          <div className="flex flex-wrap gap-2">
+            {destructive.map((action) => (
+              <SettingsAction action={action} key={action.id} />
+            ))}
+          </div>
+        </div>
+      )}
+      {dialogs}
+    </div>
+  );
+}
+
+function SettingsAction({ action }: { readonly action: ZeropsMenuAction }) {
+  return (
+    <Button
+      disabled={action.disabled}
+      onClick={action.onSelect}
+      size="sm"
+      title={action.why}
+      variant={action.variant === "destructive" ? "destructive" : "secondary"}
+    >
+      {action.label}
+    </Button>
+  );
+}
+
+function ProjectIdentitySettings({
+  group,
+  rename,
+  deletion,
+}: {
+  readonly group: ProjectsFlowGroup<unknown>["group"];
+  readonly rename: ReturnType<ReturnType<typeof useOrgOffers>>["kind"];
+  readonly deletion: ZeropsMenuAction | undefined;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <RealName>{group.name}</RealName>
+        {rename === "refused" ? null : (
+          <Button
+            disabled={rename !== "allowed"}
+            onClick={() => setRenaming(true)}
+            size="sm"
+            variant="secondary"
+          >
+            Rename project
+          </Button>
+        )}
+      </div>
+      {renaming ? (
+        <ZeropsRenameProjectDialog group={group} onClose={() => setRenaming(false)} />
+      ) : null}
+      {deletion === undefined ? null : (
+        <div className="grid gap-2 border-t pt-3">
+          <SectionHeader title="Danger zone" />
+          <div>
+            <SettingsAction action={deletion} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Workspace writes are sent to the Mate that owns the vault. */
 function mateVaultBody(place: PlaceVault): React.ReactNode {
   return place.environmentId === undefined ? undefined : (
     <VaultPanelContainer environmentId={EnvironmentId.make(place.environmentId)} />

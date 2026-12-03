@@ -433,7 +433,13 @@ shows the change the moment it lands.
   the change in the same phase that lists it. Opening a work in its conversation brings the
   result box into view once.
 - **The project opens on its Board.** Press a project in the menu, on the Projects page, in the
-  Mate bar or in a breadcrumb. Use Settings in the Board header to open the project's configuration.
+  Mate bar or in a breadcrumb.
+- **Project configuration opens in Settings.** From the Board, open Settings and check that
+  Vault is first. Places holds addresses, deployment history and the actions for each environment.
+  Mates holds each Mate's operational controls and workspace. Automation holds the pool and task
+  sources. People and access, Merging and releasing, Code, and Project hold the project's shared
+  controls. A section is marked when an action there needs attention. At 820 px choose the section
+  from the select. Back to Board returns to work.
 - **An interactive preview has one bar.** Use the same panel frame for Work and conversation
   site links. Put cookie guidance on New tab. Use `conversation-link` in `/design-browser.html`
   to open a site from its link as the version arrives.

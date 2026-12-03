@@ -1,8 +1,18 @@
 export default {
-  title: "A project's page",
+  title: "Project Settings",
   area: "Projects",
   states: [
-    { id: "default", label: "A project with a Mate, Stage and Production", shows: "environment" },
+    {
+      id: "default",
+      label: "Vault first, with Production, Stage and a Mate",
+      shows: "environment",
+    },
+    { id: "place-detail", label: "A place's configuration and history", shows: "environment" },
+    { id: "mate-detail", label: "A Mate's actions and workspace", shows: "environment" },
+    { id: "automation", label: "Automation and task sources", shows: "environment" },
+    { id: "people", label: "People and access", shows: "environment" },
+    { id: "merging", label: "Merging and releasing", shows: "environment" },
+    { id: "project", label: "Project name, spend and deletion", shows: "environment" },
     { id: "page-acme", label: "An environment being created", shows: "creating" },
     { id: "page-playwisely", label: "The first deploy failed", shows: "environment" },
     { id: "page-tea", label: "Tea, at Stage and Production", shows: "environment" },

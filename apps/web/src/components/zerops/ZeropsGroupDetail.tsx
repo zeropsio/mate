@@ -539,6 +539,7 @@ export function StopVerdictStandIn() {
  * title, so the frame draws no bar of its own.
  */
 export function DetailShell({
+  inline,
   trail,
   title,
   titleTag,
@@ -546,6 +547,7 @@ export function DetailShell({
   actions,
   children,
 }: {
+  readonly inline?: boolean | undefined;
   /** Where this page sits, outermost first (`usePageTrail`). */
   readonly trail: ReadonlyArray<Crumb>;
   /** Undefined while the name is not read: its line is held, with no placeholder in it. */
@@ -558,6 +560,21 @@ export function DetailShell({
   readonly actions?: React.ReactNode;
   readonly children: React.ReactNode;
 }) {
+  if (inline) {
+    return (
+      <div className="grid min-w-0 gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {title === undefined ? null : <h3 className="text-title font-semibold">{title}</h3>}
+            {titleTag}
+            {summary}
+          </div>
+          {actions}
+        </div>
+        {children}
+      </div>
+    );
+  }
   return (
     // The project page's width: the trail and the title stay put going between them.
     <ZeropsHostedFrame bar={false} width="page">

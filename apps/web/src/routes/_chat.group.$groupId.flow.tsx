@@ -1,35 +1,74 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { ZeropsGroupDetailPage } from "../components/zerops/ProjectPage";
 import { parseMirrorSearch } from "../components/zerops/gitMirror.logic";
 import { rememberSeen } from "../components/zerops/github/githubConnect.logic";
+import { DRAFT_MODE_HASH } from "../components/zerops/projectMerging/projectMerging.logic";
+import {
+  projectSettingsSection,
+  type ProjectSettingsSection,
+} from "../components/zerops/project/projectSettings.logic";
 
 function GroupFlowPage() {
   const { groupId } = Route.useParams();
   const search = Route.useSearch();
-  const { mirror, repo } = search;
-  // Read once: the address drops it (replaced, not pushed), so a reload or Back opens no dialog.
+  const hash = useLocation({ select: (location) => location.hash });
+  const section =
+    search.setup ??
+    (search.mirror === groupId
+      ? "code"
+      : hash.startsWith("access-")
+        ? "people"
+        : hash === DRAFT_MODE_HASH
+          ? "merging"
+          : "vault");
+  return <SettingsRoute groupId={groupId} key={groupId} section={section} />;
+}
+
+function SettingsRoute({
+  groupId,
+  section,
+}: {
+  readonly groupId: string;
+  readonly section: ProjectSettingsSection;
+}) {
+  const search = Route.useSearch();
   const [connectReturned] = useState(() => {
-    if (mirror !== groupId) return null;
-    // What was there before the trip, so the picker tells what GitHub added.
+    if (search.mirror !== groupId) return null;
     rememberSeen(search["connect-seen"], search.github);
-    return { repo };
+    return { repo: search.repo };
   });
   const navigate = Route.useNavigate();
   useEffect(() => {
-    if (mirror !== undefined) void navigate({ search: {}, replace: true });
-  }, [mirror, navigate]);
-  return <ZeropsGroupDetailPage connectReturned={connectReturned} groupId={groupId} />;
+    if (search.mirror !== undefined) {
+      void navigate({ search: { setup: "code" }, replace: true });
+    }
+  }, [navigate, search.mirror]);
+  return (
+    <ZeropsGroupDetailPage
+      connectReturned={connectReturned}
+      groupId={groupId}
+      mate={search.mate}
+      place={search.place}
+      section={section}
+    />
+  );
 }
 
 /**
- * A project's configuration page. Three segments on purpose: a two-segment path is
- * indistinguishable from `/$environmentId/$threadId`, which is also two, and
- * a thread wins the match — the page rendered nothing at all.
+ * The project's Settings page, with Vault as the default section. The third path segment
+ * distinguishes it from a conversation's `/$environmentId/$threadId` route.
  */
 export const Route = createFileRoute("/_chat/group/$groupId/flow")({
-  // `?mirror=<groupId>&repo=<name>`: back from GitHub's install page, the connect dialog opens again.
-  validateSearch: (raw: Record<string, unknown>) => parseMirrorSearch(raw),
+  validateSearch: (raw: Record<string, unknown>) => {
+    const setup = projectSettingsSection(raw.setup);
+    return {
+      ...parseMirrorSearch(raw),
+      ...(setup === undefined ? {} : { setup }),
+      ...(setup === "places" && typeof raw.place === "string" ? { place: raw.place } : {}),
+      ...(setup === "mates" && typeof raw.mate === "string" ? { mate: raw.mate } : {}),
+    };
+  },
   component: GroupFlowPage,
 });
