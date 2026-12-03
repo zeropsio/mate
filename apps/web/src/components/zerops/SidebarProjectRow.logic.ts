@@ -179,7 +179,7 @@ export function viewerMates(
 }
 
 /**
- * A press on a group's row: a folded group opens — and where exactly one of its Mates is the
+ * A press on a group's rail tile: a folded group opens — and where exactly one of its Mates is the
  * viewer's, that Mate opens with it, unless the group was folded around the conversation open
  * now, which stays; an open group folds, and the conversation stays.
  */

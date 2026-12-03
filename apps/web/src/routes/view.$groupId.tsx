@@ -15,6 +15,7 @@ import { useApplicationAddresses } from "../components/zerops/system/useApplicat
 import { useApplicationPlaces } from "../components/zerops/system/useApplicationPlaces";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
 import { previewAddressSearch } from "../zerops/previewWindowLocation";
+import { projectBoardLocation } from "../zerops/projectBoardLocation";
 import { useZeropsMateDirectory } from "../zerops/useZeropsMates";
 import { resolveDoor } from "./-door";
 import { loadDoorEnvironmentCount } from "./-doorEnvironments";
@@ -72,8 +73,7 @@ function PreviewRoute() {
           kind: "project",
           go: () => {
             void router.navigate({
-              to: "/group/$groupId/flow",
-              params: { groupId },
+              ...projectBoardLocation(groupId),
               replace: true,
             });
           },

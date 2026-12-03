@@ -253,9 +253,8 @@ export function railTiles<M extends RailTileMate>(input: {
 }
 
 /**
- * A press on a tile does what the press on its menu row does: a Mate's opens its conversation; a
- * coming Mate's opens the view where it comes up; a group's folds or opens it, and opening it opens
- * the viewer's one Mate in it (`groupRowPress`).
+ * A Mate's tile opens its conversation. A coming Mate's opens the view where it comes up.
+ * A group's tile toggles its fold. Unfolding can open the viewer's one Mate (`groupRowPress`).
  */
 export function railTilePress<M extends RailTileMate>(
   tile: RailTile<M>,

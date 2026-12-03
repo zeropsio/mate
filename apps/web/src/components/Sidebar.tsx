@@ -122,6 +122,7 @@ import {
 import { newMateView, useAddAutomatedMates, useAddMate } from "../zerops/newMate";
 import { useNewProjectDoor } from "../zerops/addMateDoor";
 import { useOpenPutLive } from "../zerops/putLive";
+import { projectBoardLocation } from "../zerops/projectBoardLocation";
 import { applicationOperationsAtom } from "../zerops/useEnvironmentOperation";
 import { releaseOffered } from "~/zerops/waiting.logic";
 import { useSetUpEnvironment } from "../zerops/setUpEnvironment";
@@ -359,9 +360,10 @@ export default function Sidebar() {
   );
   const openGroup = useCallback(
     (groupId: string) => {
-      void router.navigate({ to: "/group/$groupId/flow", params: { groupId } });
+      void router.navigate(projectBoardLocation(groupId));
+      if (isMobile) setOpenMobile(false);
     },
-    [router],
+    [isMobile, router, setOpenMobile],
   );
   const openReview = useOpenReview();
   const zeropsSidebarFlowWithPages = useCallback(

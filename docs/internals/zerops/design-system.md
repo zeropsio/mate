@@ -431,7 +431,9 @@ shows the change the moment it lands.
   In `mount-open`, follow the draft link in the conversation to see the result and its ready
   draft side by side. Work is the only panel tab. In either state the result's Review opens Work on
   the change in the same phase that lists it. Opening a work in its conversation brings the
-  result box into view once. The Project page has the Board door.
+  result box into view once.
+- **The project opens on its Board.** Press a project in the menu, on the Projects page, in the
+  Mate bar or in a breadcrumb. Use Settings in the Board header to open the project's configuration.
 - **An interactive preview has one bar.** Use the same panel frame for Work and conversation
   site links. Put cookie guidance on New tab. Use `conversation-link` in `/design-browser.html`
   to open a site from its link as the version arrives.

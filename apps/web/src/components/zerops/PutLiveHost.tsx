@@ -21,6 +21,7 @@ import {
   type AccountOperations,
 } from "~/zerops/accountOperations";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
 import { usePutLive, type PutLiveAsk } from "~/zerops/putLive";
 import {
@@ -381,7 +382,7 @@ function PutLiveSheetContainer({
       onPutLive={() => {
         if (sheet.placed === true) {
           close();
-          void navigate({ to: "/group/$groupId/flow", params: { groupId: ask.groupId } });
+          void navigate(projectBoardLocation(ask.groupId));
           return;
         }
         void start().then((accepted) => {

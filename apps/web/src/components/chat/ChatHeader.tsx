@@ -19,6 +19,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { ChevronDownIcon, EllipsisIcon, LayoutDashboardIcon, PanelBottomIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import {
   memo,
   useCallback,
@@ -804,10 +805,7 @@ export const ChatHeader = memo(function ChatHeader({
                     <MenuItem
                       data-zerops-surface="header-project-page"
                       onClick={() => {
-                        void navigate({
-                          to: "/group/$groupId/flow",
-                          params: { groupId: projectPageInMenu.groupId },
-                        });
+                        void navigate(projectBoardLocation(projectPageInMenu.groupId));
                       }}
                     >
                       <LayoutDashboardIcon />

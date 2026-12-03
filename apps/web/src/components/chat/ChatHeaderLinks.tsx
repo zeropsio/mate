@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { LayoutDashboardIcon } from "lucide-react";
 
 import type { MateProjectPage } from "~/zerops/mateIdentities";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -19,7 +20,7 @@ export function ChatHeaderLinks({
       page={page}
       projectInMenu={projectInMenu}
       onOpenProject={(groupId) => {
-        void navigate({ to: "/group/$groupId/flow", params: { groupId } });
+        void navigate(projectBoardLocation(groupId));
       }}
     />
   );

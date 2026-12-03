@@ -24,7 +24,7 @@ function GroupFlowPage() {
 }
 
 /**
- * A project's own page. Three segments on purpose: a two-segment path is
+ * A project's configuration page. Three segments on purpose: a two-segment path is
  * indistinguishable from `/$environmentId/$threadId`, which is also two, and
  * a thread wins the match — the page rendered nothing at all.
  */

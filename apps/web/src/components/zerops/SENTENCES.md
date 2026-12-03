@@ -1,4 +1,4 @@
-next: MN395
+next: MN396
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A piece of work's line is the Board's own lanes, lit at the lane it stands in — Not started while queued or waiting for other tasks, Working on while a Mate has it or makes its Draft, Merged and Live as its change moves — and work that ended without code reaching main draws the shorter line Not started, Working on, Done, lit to its end; breaks: a lane holds a row lit at another stop, or a finished task reads as stopped halfway
@@ -328,3 +328,4 @@ next: MN395
 - MN392 — A crew run started anywhere but on a card — the Crew tab's Start, its setup's first run, the lead's plan — comes from the Mate's main conversation, which hears how it ended, and from none while the Mate has no conversation; breaks: a run started from the Crew tab ends and its report is dropped
 - MN393 — A crew's setup names each builder drafted with no check, a blank one included, and none that has one, nor a lead or a reviewer, who build nothing; breaks: a crew whose builders break the build lands its work unchecked with nothing said before Start
 - MN394 — Saving who can merge closes the dialog once HQ takes the draft and keeps it open while waiting or after a refusal
+- MN395 — Opening a project from any of its entry points leads to that project's Board

@@ -282,7 +282,6 @@ import {
   groupHoldsCurrent,
   groupLead,
   groupMateOrder,
-  groupRowPress,
   heldOrder,
   projectMateOffers,
   projectRowKey,
@@ -648,7 +647,7 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
   readonly hold?: boolean;
   /** The notice's one affordance, pressed. */
   readonly onNoticeAct?: ((affordance: KnownAffordance) => void) | undefined;
-  /** Opens the group's own page, in place of the thread. */
+  /** Opens the project's Board, in place of the thread. */
   readonly onOpenGroup?: ((groupId: string) => void) | undefined;
   /** How clock times read — the paused Mate's "picks up at" — per the viewer's setting. */
   readonly timestampFormat?: TimestampFormat;
@@ -1915,9 +1914,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       production,
       stages: stagesMenu,
       openStop,
-      openPage: () => {
-        (onOpenGroup === undefined ? onBrowseProjects : () => onOpenGroup(id))();
-      },
+      openPage: onOpenGroup === undefined ? onBrowseProjects : () => onOpenGroup(id),
     });
     const held = projectShared.get(id);
     const review: ProjectReviewData | undefined =
@@ -2156,7 +2153,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                     params: { projectKey: id },
                     search: {},
                   });
-                else (onOpenGroup === undefined ? onBrowseProjects : () => onOpenGroup(id))();
+                else refs.openPage();
               }}
               review={review}
               sites={sites}
@@ -2289,19 +2286,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             )
             ?.focus();
         }}
-        onPress={() => {
-          const press = groupRowPress({
-            open,
-            mine: viewerMates(ordered, personFacts, coming),
-            current,
-          });
-          toggle(press.open);
-          if (press.select === undefined) return;
-          const chosen = ordered.find((entry) => entry.projectId === press.select);
-          if (chosen === undefined) return;
-          slideSelectedBandTo(chosen.projectId);
-          onSelect(chosen.item);
-        }}
+        onPress={refs.openPage}
         onToggle={() => {
           toggle(!open);
         }}
@@ -2455,9 +2440,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           : () => {
               onOpenGroup(group.groupId);
             },
-      onBoard: () => {
-        void navigate({ to: "/group/$groupId/board", params: { groupId: group.groupId } });
-      },
       onAddresses:
         place === undefined || accountOrgId === null
           ? undefined
@@ -3200,7 +3182,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
   readonly sites: ProjectSitesInput | undefined;
   readonly menu: ReadonlyArray<HeadingMenuEntry>;
   readonly keys: MateRowKeys;
-  /** A press: opens it — and the viewer's one Mate in it — or folds it (`groupRowPress`). */
+  /** A press opens the project's Board. */
   readonly onPress: () => void;
   /** → and ←: open or fold it alone; a key walking the list never opens a conversation. */
   readonly onToggle: () => void;

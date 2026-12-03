@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { formatStorageBytes } from "@t3tools/client-runtime/zerops/gitBrowse/home";
 import { hqKeptGitQuestions, type KeptGitQuestionView } from "@t3tools/client-runtime/data";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 import { FolderGit2Icon, SearchIcon } from "lucide-react";
@@ -39,6 +39,7 @@ import { useInventoryRead, useAccountTrouble } from "~/zerops/inventoryContext";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useAccountDataOptional } from "~/zerops/ZeropsAccountData";
 import { appBasePath } from "~/basePath";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useAddMate } from "~/zerops/newMate";
 import { useCodeStandings, type CodeStandingView } from "~/zerops/useCodeStandings";
 import { ZeropsRepositoryBrowser } from "./ZeropsRepositoryBrowser";
@@ -347,7 +348,6 @@ function ProjectCode({
   question,
   answer,
   onAgain,
-  onOpenProject,
   onAddMate,
   onDelete,
   onReview,
@@ -362,7 +362,6 @@ function ProjectCode({
   readonly question?: KeptGitQuestionView | undefined;
   readonly answer?: ((choice: "keep" | "delete") => Promise<void>) | undefined;
   readonly onAgain?: (() => void) | undefined;
-  readonly onOpenProject?: (() => void) | undefined;
   readonly onAddMate?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
   readonly onReview?: (() => void) | undefined;
@@ -427,20 +426,7 @@ function ProjectCode({
               <Button
                 variant="secondary"
                 size="sm"
-                render={<a href={`${appBasePath()}/group/${encodeURIComponent(appId)}/flow`} />}
-                onClick={(event) => {
-                  if (
-                    onOpenProject === undefined ||
-                    event.button !== 0 ||
-                    event.ctrlKey ||
-                    event.metaKey ||
-                    event.altKey ||
-                    event.shiftKey
-                  )
-                    return;
-                  event.preventDefault();
-                  onOpenProject();
-                }}
+                render={<Link {...projectBoardLocation(appId)} />}
               >
                 Open {name}
               </Button>
@@ -673,9 +659,6 @@ export function ZeropsGitPage() {
                 to: "/git",
                 search: { appId, repo, ...(view === undefined ? {} : { view }) },
               });
-            }}
-            onOpenProject={() => {
-              void navigate({ to: "/group/$groupId/flow", params: { groupId: search.appId! } });
             }}
             onAddMate={() => addMate(search.appId!)}
             onDelete={() => deleteGroup(search.appId!)}

@@ -1,5 +1,5 @@
 /**
- * An application's Board on its own page, `/group/$groupId/board`: the title and New task,
+ * An application's home, `/group/$groupId/board`: the title, Settings and New task,
  * with the pool under them where an automated Mate works it (`PoolLine`), then the whole
  * Board (`BoardAutomation`). The task picked in `?task=<id>` opens in its panel (`TaskPanel`), so
  * a link or reload can restore it. The page stands in the project page's column,
@@ -8,6 +8,7 @@
  * still centred, easing aside as it does; with less, a sheet over it; on a phone, from the foot.
  * Esc closes it and gives the keyboard back to its row.
  */
+import { Link } from "@tanstack/react-router";
 import {
   useCallback,
   useEffect,
@@ -29,6 +30,7 @@ import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { cn } from "~/lib/utils";
 
+import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { PageHeader } from "../../ui/page-header";
 import { Sheet, SheetPopup } from "../../ui/sheet";
@@ -68,7 +70,7 @@ export function BoardPage({
   readonly onTask: (task: string | null) => void;
 }) {
   const name = useGroupName(groupId);
-  const trail = usePageTrail({ project: { groupId, name }, here: "Board" });
+  const trail = usePageTrail({ project: { groupId, name } });
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
@@ -112,6 +114,19 @@ export function BoardPage({
   return (
     <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
+        actions={
+          <>
+            <Button
+              render={<Link params={{ groupId }} to="/group/$groupId/flow" />}
+              size="sm"
+              variant="ghost"
+            >
+              Settings
+            </Button>
+            {/* No task draft follows the person to another application. */}
+            <NewBoardTask appId={groupId} key={groupId} />
+          </>
+        }
         board={view}
         pool={
           // Its room is held until the pool and the lanes are read: which Mates are free is said
@@ -133,10 +148,6 @@ export function BoardPage({
             repos={flow?.codeRepos ?? flow?.repos}
           />
         }
-        newTask={
-          // Keyed by the application: no draft follows the person to another one.
-          <NewBoardTask appId={groupId} key={groupId} />
-        }
         onClose={() => {
           onTask(null);
         }}
@@ -149,15 +160,14 @@ export function BoardPage({
 /** The page drawn: its head, the list, and the picked task's panel where the Board holds it. */
 export function BoardPageView({
   trail,
-  newTask,
+  actions,
   pool,
   list,
   board,
   onClose,
 }: {
   readonly trail: ReactNode;
-  /** The New task action (`NewBoardTask`). */
-  readonly newTask: ReactNode;
+  readonly actions: ReactNode;
   /** The line under the title: the Board's pool (`PoolLine`). */
   readonly pool?: ReactNode;
   /** The Board's list (`BoardAutomation`, or the harness's view of it). */
@@ -219,7 +229,7 @@ export function BoardPageView({
         className={cn("mx-auto flex w-full min-w-0 flex-col gap-6", split ? COLUMN_SPLIT : COLUMN)}
         ref={column}
       >
-        <PageHeader actions={newTask} line={pool} title="Board" trail={trail} />
+        <PageHeader actions={actions} line={pool} title="Board" trail={trail} />
         <div
           className={cn(
             "grid min-w-0 items-start gap-4",

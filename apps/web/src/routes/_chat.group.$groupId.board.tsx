@@ -24,9 +24,8 @@ function BoardRoute() {
 }
 
 /**
- * An application's Board on its own page: the address a link to its tasks opens (the project
- * page's Board and its rows, the menu's, a task waiting for its putter's answer), with the task
- * picked in `?task=`, so a reload, Back or Forward lands on it again.
+ * An application's home opens its Board. A task link carries `?task=` so a reload, Back or
+ * Forward restores the selected task.
  */
 export const Route = createFileRoute("/_chat/group/$groupId/board")({
   validateSearch: boardSearch,

@@ -38,6 +38,7 @@ import { useThreadSearch } from "~/state/queries";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { askNewProject } from "~/zerops/newProjectAsk";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useSidebarJump } from "./sidebarJump";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { useMateWrite } from "~/zerops/useMateWrite";
@@ -176,7 +177,7 @@ function useJumpPages(): JumpPages {
         openMateOf({ projectId: mate.projectId });
       },
       openProject: (groupId) => {
-        void router.navigate({ to: "/group/$groupId/flow", params: { groupId } });
+        void router.navigate(projectBoardLocation(groupId));
       },
       openStop: (stop) => {
         void router.navigate({

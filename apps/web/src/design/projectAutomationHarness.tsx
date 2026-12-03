@@ -2374,6 +2374,12 @@ function BoardPageAt({
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
       <Page width="full">
         <BoardPageView
+          actions={
+            <Button size="sm" variant="secondary">
+              <PlusIcon aria-hidden="true" />
+              New task
+            </Button>
+          }
           board={board}
           pool={
             <PoolLine
@@ -2390,12 +2396,6 @@ function BoardPageAt({
               changes={changes}
               sources={sources}
             />
-          }
-          newTask={
-            <Button size="sm" variant="secondary">
-              <PlusIcon aria-hidden="true" />
-              New task
-            </Button>
           }
           onClose={() => {
             setSelected(null);

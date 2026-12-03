@@ -9,6 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useApplicationPlaces } from "./system";
@@ -37,7 +38,7 @@ export function useMatePanelProject(
             next,
             groupFlow,
             onOpenProject: () => {
-              void navigate({ to: "/group/$groupId/flow", params: { groupId } });
+              void navigate(projectBoardLocation(groupId));
             },
           },
     [groupFlow, groupId, name, navigate, next, places],

@@ -24,10 +24,12 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactElement,
   type ReactNode,
 } from "react";
 
 import { Link } from "@tanstack/react-router";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useHqAppDetailHold, useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
@@ -563,9 +565,12 @@ function CardMates<T>({
       )}
       {more > 0 ? (
         <MoreLink
-          groupId={entry.group.groupId}
           label={`${String(more)} more Mates in ${entry.group.name}`}
-          linked={moreLinked}
+          link={
+            moreLinked ? (
+              <Link params={{ groupId: entry.group.groupId }} to="/group/$groupId/flow" />
+            ) : undefined
+          }
           more={more}
         />
       ) : null}
@@ -611,40 +616,33 @@ function CardMates<T>({
 }
 
 /**
- * "+ N more": the rest of a card's list, on the project's page, named for a screen reader by what
- * and where ("2 more waiting in Tea Shop"). A card holds one such link: where another already
- * opens the page, the count stands as words.
+ * "+ N more", named for a screen reader by what and where ("2 more waiting in Tea Shop").
+ * A card holds one such link. Its other count stands as words.
  */
 function MoreLink({
-  groupId,
   more,
   label,
-  linked = true,
+  link,
 }: {
-  readonly groupId: string;
   readonly more: number;
   readonly label: string;
-  readonly linked?: boolean;
+  readonly link?: ReactElement | undefined;
 }) {
   // Its room stands around the words, as the rows' own over and beside it.
   return (
     <Text className="justify-self-start px-1.5 py-0.5" variant="description">
-      {linked ? (
-        <InlineButton
-          aria-label={label}
-          render={<Link params={{ groupId }} to="/group/$groupId/flow" />}
-          tone="muted"
-        >
+      {link === undefined ? (
+        <>+ {more} more</>
+      ) : (
+        <InlineButton aria-label={label} render={link} tone="muted">
           + {more} more
         </InlineButton>
-      ) : (
-        <>+ {more} more</>
       )}
     </Text>
   );
 }
 
-/** At most this many waits stand on a card; the rest are on the project's page. */
+/** At most this many waits stand on a card. The Board holds the rest. */
 const CARD_WAITS = 2;
 
 const WAITING_ON_YOU = "Waiting on you";
@@ -653,7 +651,7 @@ const READY_FOR_PRODUCTION = "Ready for production";
 
 /**
  * What waits on the viewer in a project, lifted: its Mates' asks, its release, its changes to
- * review — at most two, each in a sentence with its one verb, and "+ N more" to the project's page.
+ * review — at most two, each in a sentence with its one verb, and "+ N more" to the Board.
  */
 function CardWaits({
   groupId,
@@ -712,8 +710,8 @@ function CardWaits({
           ))}
           {more > 0 ? (
             <MoreLink
-              groupId={groupId}
               label={`${String(more)} more waiting in ${project}`}
+              link={<Link {...projectBoardLocation(groupId)} />}
               more={more}
             />
           ) : null}
@@ -880,15 +878,12 @@ function ProjectCard<T>({
           <header className="px-1.5">
             <div className="flex h-7 min-w-0 items-center gap-2">
               <h2 className="min-w-0 text-title leading-7 font-semibold tracking-tight">
-                {/* The name opens the project's page; ··· and every other control keep their own. */}
-                {/* Its page's code is fetched as the pointer nears the name, so the first visit
-                cross-fades like every later one. */}
+                {/* Preload the Board on intent so the first visit cross-fades like later ones. */}
                 <Link
                   // A quiet underline on hover, the ring on focus.
                   className="inline-flex max-w-full rounded-control underline decoration-transparent decoration-1 underline-offset-4 outline-none transition-[text-decoration-color] duration-150 ease-out-strong hover:decoration-current/45 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-                  params={{ groupId: group.groupId }}
+                  {...projectBoardLocation(group.groupId)}
                   preload="intent"
-                  to="/group/$groupId/flow"
                 >
                   <GroupName entry={entry} />
                 </Link>
