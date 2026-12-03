@@ -1,4 +1,4 @@
-next: WK41
+next: WK43
 
 - WK1 — The counted phases include all their Board rows for each reader and Live supplies rows without a count
 - WK2 — A waiting task with a change occupies one row in the Work tabs
@@ -40,5 +40,5 @@ next: WK41
 - WK38 — Not started is folded below active work and opens to its queued rows
 - WK39 — The Work filter is absent when the application only lists the reader's work
 - WK40 — Choosing Mine scopes all four Work tabs and the bubble to the same application preference
-- WK+1 — Twelve active works stay flat and the thirteenth groups the list by holder
-- WK+2 — A hundred works put waits and yours first and keep each holder and the queue separate
+- WK41 — Twelve active works stay flat and the thirteenth groups the list by holder
+- WK42 — A hundred works put waits and yours first and keep each holder and the queue separate

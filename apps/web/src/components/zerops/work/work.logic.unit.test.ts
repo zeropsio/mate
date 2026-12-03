@@ -275,7 +275,7 @@ function groupsForReader(reader: string, count: number) {
 }
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | rows.length > FLAT_WORK_LIMIT → rows.length >= FLAT_WORK_LIMIT
-it("WK+1: Twelve active works stay flat and the thirteenth groups the list by holder", () => {
+it("WK41: Twelve active works stay flat and the thirteenth groups the list by holder", () => {
   for (const { id } of readers) {
     const flat = groupsForReader(id, 12);
     expect(
@@ -302,7 +302,7 @@ it("WK+1: Twelve active works stay flat and the thirteenth groups the list by ho
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | holder?.kind === "person") → holder?.kind === "person" && row.kind === "task")
-it("WK+2: A hundred works put waits and yours first and keep each holder and the queue separate", () => {
+it("WK42: A hundred works put waits and yours first and keep each holder and the queue separate", () => {
   const roles = [
     {
       id: "dana",

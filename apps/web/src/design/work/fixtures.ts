@@ -70,9 +70,10 @@ interface MergedFixture {
 
 const releaseTag = "v0.1.3";
 const releaseHead = "2".padStart(40, "0");
+const productionHead = "1".repeat(40);
 const importYaml = "services:\n  - hostname: web\n    type: nodejs@22\n";
 
-function deployment(activatedAt: string, tag?: string) {
+function deployment(activatedAt: string, sha: string, tag?: string) {
   return {
     state: "known",
     asOf: { ordinal: 1, atMs: Date.parse(activatedAt) },
@@ -84,10 +85,10 @@ function deployment(activatedAt: string, tag?: string) {
       version: {
         name: tag,
         branch: "main",
-        commit: releaseHead.slice(0, 7),
-        sha: releaseHead,
+        commit: sha.slice(0, 7),
+        sha,
         taggedBy: undefined,
-        label: tag ?? releaseHead.slice(0, 7),
+        label: tag ?? sha.slice(0, 7),
       },
     },
   } as const;
@@ -120,9 +121,9 @@ function mergedPlaceEvidence(picture: URL, production: boolean) {
       },
     ],
     stopServices: {
-      [stageId]: stopServices(stageId, deployment(at)),
+      [stageId]: stopServices(stageId, deployment(at, releaseHead)),
       ...(production
-        ? { [productionId]: stopServices(productionId, deployment(at, releaseTag)) }
+        ? { [productionId]: stopServices(productionId, deployment(at, productionHead, releaseTag)) }
         : {}),
     },
   } satisfies Pick<Parameters<typeof projectEvidence>[0], "services" | "routings" | "stopServices">;
@@ -370,8 +371,8 @@ export function workFixture(
     shared && production && released.length > 0
       ? {
           tag: productionTag,
-          sha: releaseHead,
-          entries: [{ service: "web", sha: releaseHead }],
+          sha: productionHead,
+          entries: [{ service: "web", sha: productionHead }],
           by: viewerId,
           at: releasedAt,
           state: "approved",
@@ -413,9 +414,29 @@ export function workFixture(
     ...(release === undefined
       ? {}
       : {
+          // The release projection reads the active service to confirm that rollout landed.
+          services: [
+            ...(places?.services ?? []),
+            {
+              id: `${productionId}-web`,
+              projectId: productionId,
+              name: "web",
+              status: "ACTIVE",
+              base: "nodejs@22",
+              activeAppVersion: {
+                id: `${productionId}-version`,
+                name: `${release.tag} ${release.sha.slice(0, 7)}`,
+                source: "CLI",
+                status: "ACTIVE",
+              },
+            },
+          ],
           stopServices: {
             ...places?.stopServices,
-            [productionId]: stopServices(productionId, deployment(releasedAt, productionTag)),
+            [productionId]: stopServices(
+              productionId,
+              deployment(releasedAt, release.sha, release.tag),
+            ),
           },
         }),
   });
