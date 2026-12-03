@@ -935,9 +935,41 @@ it("CD80: A reader's verdict lands nothing: it waits on the reader's own task fo
   expect([...after, lands(w, "backend")]).toEqual([
     "review",
     false,
-    { verdict: "accept", note: "Checked." },
+    { verdict: "accept", note: "Checked.", attempt: 1 },
     true,
   ]);
+});
+
+/** The words of the lead's turns, oldest first. */
+const leadTurnWords = (w: CrewWorld) =>
+  w.delivered.flatMap((entry) =>
+    entry.handle === "lead" && entry.command._tag === "Send" ? [entry.command.text] : [],
+  );
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | reader.verdict?.attempt === on.counters.attempt ? reader.verdict : undefined; → reader.verdict;
+it("CD+2: A reader's verdict reaches the lead only with the attempt of the task it judged: the lead's review of that task's next attempt carries none; breaks: the lead reads a reject of a superseded diff as the verdict on the new one", () => {
+  const w = underReview();
+  w.tool("reviewer", {
+    tool: "review",
+    input: { task: 1, verdict: "reject", note: "Old diff misses the title." },
+  });
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Rejected." } });
+  w.end("reviewer");
+  w.run("lead");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "reject", note: "Fix it." } });
+  w.end("lead");
+  w.run("backend");
+  finish(w, "backend");
+  for (const wake of w.armed("lead-wake")) {
+    w.advance(wake.dueAt - w.now);
+    w.fire("lead-wake", wake.key);
+  }
+  const words = leadTurnWords(w);
+  expect([
+    w.task(1).counters.attempt,
+    words.length,
+    words.at(-1)?.includes("Old diff misses the title."),
+  ]).toEqual([2, 2, false]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (given.id !== task.id) { → if (given.id === task.id) {
@@ -2234,7 +2266,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 11; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 12; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2273,7 +2305,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 11; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 12; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2719,7 +2751,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 11; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 12; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>

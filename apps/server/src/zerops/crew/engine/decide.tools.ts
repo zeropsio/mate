@@ -156,7 +156,7 @@ const readerVerdict = (
   b.emit({
     _tag: "TaskUpdated",
     taskId: own.id,
-    set: { verdict: { verdict: input.verdict, note: input.note } },
+    set: { verdict: { verdict: input.verdict, note: input.note, attempt: task.counters.attempt } },
   });
   replyText(
     b,

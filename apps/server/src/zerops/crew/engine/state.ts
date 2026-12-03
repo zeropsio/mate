@@ -206,8 +206,15 @@ export interface TaskRecord {
   readonly review: CrewReview | null;
   /** The task this reader's task reviews: the lead's plan names it. */
   readonly reviews?: string;
-  /** This reader's verdict on the task it reviews: it decides nothing, the lead acts on it. */
-  readonly verdict?: { readonly verdict: CrewReview["verdict"]; readonly note: string };
+  /**
+   * This reader's verdict on the task it reviews, and the attempt of that task it judged: it
+   * decides nothing, the lead acts on it, and only while that attempt is the one in review.
+   */
+  readonly verdict?: {
+    readonly verdict: CrewReview["verdict"];
+    readonly note: string;
+    readonly attempt: number;
+  };
   readonly check: (CrewCheck & { readonly tip: string | null }) | null;
   readonly landedCommit: string | null;
   /**
@@ -493,9 +500,10 @@ export interface AppliedCrew {
  * (`run.draft.handed`); 7 what the last error is about (`lastError.about`); 8 the lead's
  * message to a crewmate as a card (`message`); 9 the member's pool container (`container`); 10 the
  * Mate's copies standing at the Draft's head (`run.draft.copies`); 11 the delivery a failed
- * delivery's row sends again (`attention[].redeliver`).
+ * delivery's row sends again (`attention[].redeliver`); 12 the attempt a reader's verdict judged
+ * (`task.verdict.attempt`).
  */
-export const CREW_STATE_VERSION = 11;
+export const CREW_STATE_VERSION = 12;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a
@@ -647,6 +655,10 @@ export const reviewedWorkOf = (
   const owner = reviewed === undefined ? undefined : state.members[reviewed.owner];
   return reviewed === undefined || owner === undefined ? undefined : { task: reviewed, owner };
 };
+
+/** A reader's verdict on `on` as it stands now: none once `on` moved past the attempt it judged. */
+export const verdictOn = (reader: TaskRecord, on: TaskRecord): TaskRecord["verdict"] =>
+  reader.verdict?.attempt === on.counters.attempt ? reader.verdict : undefined;
 
 /** A reader still reviews `task`: the lead's verdict waits for theirs. */
 export const reviewUnderWay = (state: CrewState, task: TaskRecord): boolean =>

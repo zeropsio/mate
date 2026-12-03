@@ -8,7 +8,7 @@ import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import type { CrewCard, CrewTaskSource } from "@t3tools/contracts";
 
 import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "../crewShowOnDev.ts";
-import { opensApp, reviewsOf, type CrewState, type TaskRecord } from "./state.ts";
+import { opensApp, reviewsOf, verdictOn, type CrewState, type TaskRecord } from "./state.ts";
 
 export interface SentCard {
   readonly text: string;
@@ -149,11 +149,14 @@ export const nudgeCard = (task: TaskRecord): SentCard => ({
   card: taskCardOf(task, "nudge", ""),
 });
 
-const verdictLine = (reader: TaskRecord, on: TaskRecord): string =>
-  reader.verdict === undefined
+/** A reader's verdict on `on`, only one that judged the attempt now in review. */
+const verdictLine = (reader: TaskRecord, on: TaskRecord): string => {
+  const given = verdictOn(reader, on);
+  return given === undefined
     ? `@${reader.owner} gave no verdict on #${on.number}.`
-    : `@${reader.owner}'s verdict on #${on.number}: ${reader.verdict.verdict}` +
-      (reader.verdict.note.trim() === "" ? "." : ` — ${reader.verdict.note.trim()}`);
+    : `@${reader.owner}'s verdict on #${on.number}: ${given.verdict}` +
+        (given.note.trim() === "" ? "." : ` — ${given.note.trim()}`);
+};
 
 /**
  * The lead's wake for a task in review, with what the readers said of it. A reader's own task
@@ -163,7 +166,7 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
   const report = task.report?.summary ?? null;
   const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
   const verdicts = reviewsOf(state, task).flatMap((reader) =>
-    reader.verdict === undefined ? [] : [verdictLine(reader, task)],
+    verdictOn(reader, task) === undefined ? [] : [verdictLine(reader, task)],
   );
   const owner = state.members[task.owner];
   const read =
