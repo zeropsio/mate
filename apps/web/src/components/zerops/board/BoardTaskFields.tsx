@@ -119,7 +119,7 @@ export function BoardTaskFields({
   onBrief,
   onSubmit,
 }: {
-  readonly room: "dialog" | "card";
+  readonly room: "dialog" | "card" | "panel";
   readonly title: string;
   readonly brief: string;
   /** Neither may be written: its put is under way, or was sent and its answer lost. */
@@ -141,7 +141,7 @@ export function BoardTaskFields({
     <div
       className={cn(
         "grid min-w-0 flex-1 grid-cols-1",
-        room === "dialog" ? "gap-3" : "gap-1 py-1 pe-1.75",
+        room === "card" ? "gap-1 py-1 pe-1.75" : "gap-3",
       )}
       {...(pictures === undefined || disabled
         ? {}
@@ -225,7 +225,7 @@ export function BoardTaskFields({
       {composer?.view}
     </div>
   );
-  return room === "dialog" ? (
+  return room !== "card" ? (
     fields
   ) : (
     <ComposerFrame locked={disabled} size="card">

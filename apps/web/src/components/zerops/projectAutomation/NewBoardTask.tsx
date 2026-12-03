@@ -239,7 +239,7 @@ export function NewBoardTaskView({
       onSubmit={submit}
       onTitle={onTitle}
       pictures={briefPictures}
-      room="dialog"
+      room={inline ? "panel" : "dialog"}
       title={title}
     />
   );
