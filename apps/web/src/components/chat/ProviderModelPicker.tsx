@@ -322,15 +322,14 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 : shownLabel === null
                   ? triggerTitle
                   : shownLabel.model}
+              {shownLabel !== null && shownLabel.traits.length > 0 ? " ·" : null}
             </TooltipTrigger>
             <TooltipPopup side="top">
               {control.kind === "unknown" ? "Reading models…" : triggerTooltipContent}
             </TooltipPopup>
           </Tooltip>
           {shownLabel === null || shownLabel.traits.length === 0 ? null : (
-            <span className="shrink-0 whitespace-nowrap">
-              {`· ${shownLabel.traits.join(" · ")}`}
-            </span>
+            <span className="shrink-0 whitespace-nowrap">{shownLabel.traits.join(" · ")}</span>
           )}
           {shownLabel?.fast ? (
             <ZapIcon aria-label="Fast mode on" className="size-3.5 shrink-0 fill-current" />
