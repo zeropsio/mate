@@ -167,7 +167,7 @@ it("CM45: A crewmate uses only zcp's read-only tools and the workflow's status: 
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (words[1] !== lane.host) return deny(form); → if (words[1]?.startsWith("-")) return deny(form);
-it("CM46: A writer's command runs only through ssh into its own copy on its own service, rewritten to run there; a command on the zcp container, on another host, with ssh options, after a second command or through an unquoted expansion is refused, as is one reaching the Mate's tree, another copy, a sibling or Git's internals, and a reader and the lead run no command", () => {
+it("CM46: A writer's command runs only through ssh into its own copy on its own service, rewritten to run there; a command on the zcp container, on another host, with ssh options, after a second command or through an unquoted expansion is refused, and a reader and the lead run no command", () => {
   expect(
     decideCrewTool(writer, {
       toolName: "Bash",
@@ -190,22 +190,34 @@ it("CM46: A writer's command runs only through ssh into its own copy on its own 
   ).toBe("deny");
   expect(decision(writer, "Bash", { command: "ssh appdev $(cat x)" }).kind).toBe("deny");
   expect(decision(writer, "Bash", { command: "ssh appdev" }).kind).toBe("deny");
-  expect(decision(writer, "Bash", { command: 'ssh appdev "cat /var/www/src/app.ts"' }).kind).toBe(
-    "deny",
-  );
-  expect(
-    decision(writer, "Bash", { command: 'ssh appdev "ls /var/www/.crew/frontend"' }).kind,
-  ).toBe("deny");
-  expect(
-    decision(writer, "Bash", { command: 'ssh appdev "npm test && cd /var/www && ls"' }).kind,
-  ).toBe("deny");
-  expect(decision(writer, "Bash", { command: 'ssh appdev "cd .. && ls"' }).kind).toBe("deny");
-  expect(decision(writer, "Bash", { command: 'ssh appdev "cat ../frontend/a.ts"' }).kind).toBe(
-    "deny",
-  );
-  expect(decision(writer, "Bash", { command: 'ssh appdev "cat .git/config"' }).kind).toBe("deny");
   expect(decision(reader, "Bash", { command: 'ssh appdev "ls"' }).kind).toBe("deny");
   expect(decision(lead, "Bash", { command: 'ssh appdev "ls"' }).kind).toBe("deny");
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (writes || word.redirect === ">") { → if (word.redirect === ">") {
+it("CM+1: A writer's command reads anywhere but changes only its copy or /tmp: a path in the service's tree outside the copy, absolute or climbing with .., is refused unless a reading program only reads it, a cd goes only within the copy or /tmp, a here-document's content is not taken for paths unless a shell reads it, and Git's internals stay refused", () => {
+  const run = (payload: string) =>
+    decision(writer, "Bash", { command: `ssh appdev ${shellQuote(payload)}` }).kind;
+  expect([
+    run("cat /var/www/src/app.ts"),
+    run("ls /var/www/.crew/frontend ../../node_modules"),
+    run("grep -rn useBox ../../node_modules/@scope/box | head -5"),
+    run("cd apps/web/src && ls ../../../libs && cat ../main.ts > /tmp/main.ts"),
+    run("python3 - <<'EOF'\nopen('../../generated/usage.json').read()\nEOF"),
+    run('cat > apps/web/a.css <<EOF\n@source "../../../../libs/ui";\nEOF'),
+    run("cd /tmp/walk && node walk.mjs"),
+  ]).toEqual(["allow", "allow", "allow", "allow", "allow", "allow", "allow"]);
+  expect([
+    run("rm -rf ../../src"),
+    run("echo x > /var/www/src/app.ts"),
+    run("sed -i s/a/b/ ../frontend/a.ts"),
+    run("find /var/www/src -name '*.ts' -delete"),
+    run("npm test && cd /var/www && ls"),
+    run("cd .. && ls"),
+    run("cd apps && cd ../.. && ls"),
+    run("sh <<'EOF'\nrm -rf /var/www/src\nEOF"),
+    run("cat .git/config"),
+  ]).toEqual(["deny", "deny", "deny", "deny", "deny", "deny", "deny", "deny", "deny"]);
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (!GIT_READ_ONLY.has(subcommand)) { → if (!GIT_READ_ONLY.has(subcommand) && subcommand !== "fetch") {

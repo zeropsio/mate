@@ -19,8 +19,9 @@
  *   own copy by realpath, never on another crewmate's `migrations:` paths.
  *   `Bash` only as `ssh <host> <payload>` to their own host: a leading
  *   `cd <remoteRoot> &&` (or `;`) is dropped — the form the reloaded project
- *   guidance teaches — a payload that reaches outside the copy is refused,
- *   git runs only read-only subcommands, and the payload is rewritten to run
+ *   guidance teaches — a payload changes only its copy or `/tmp` and names the
+ *   rest of the service's tree only to read it (`laneEscape`), git runs only
+ *   read-only subcommands, and the payload is rewritten to run
  *   in the copy with `CREW_PORT`, the crewmate's `env:` and a timeout. A
  *   command already in exactly that form runs as it is, so a driver that
  *   cannot rewrite a call (Codex) runs it too. A claim or release turn also
@@ -201,11 +202,14 @@ const decideWrite = (ctx: LiveGateContext, raw: unknown): GateDecision => {
   }
   const paths = resolvePaths(ctx, raw);
   if (!paths) return deny("Give the file's absolute path.");
+  // These tools write on the zcp container: a scratch file for the host is a command's to write.
+  if (!isWithin(paths.lexical, lane.mountDir) || !isWithin(paths.real, lane.mountDir)) {
+    return deny(
+      `Change files only in your copy of the code, ${lane.mountDir}/. A scratch file goes in /tmp on ${lane.host}, written by a command there.`,
+    );
+  }
   const refused = refusal(ctx, paths.lexical) ?? refusal(ctx, paths.real);
   if (refused) return deny(refused);
-  if (!isWithin(paths.lexical, lane.mountDir) || !isWithin(paths.real, lane.mountDir)) {
-    return deny(`Change files only in your copy of the code, ${lane.mountDir}/.`);
-  }
   const relative = paths.real.slice(lane.mountDir.length + 1);
   const owned = ctx.foreignMigrations.find((glob) => matchesGlob(relative, glob));
   return owned ? deny(`${relative} is under ${owned}, which another crewmate owns.`) : allow;
@@ -313,36 +317,226 @@ const gitRefusal = (payload: string): string | undefined => {
   return undefined;
 };
 
-/** Why a payload reaches outside the crewmate's copy, if it does. */
-const laneEscape = (payload: string, lane: CrewLane): string | undefined => {
-  const outside = `Stay in your copy, ${lane.remoteDir}.`;
-  const rootPaths = new RegExp(
-    `${escapeRegExp(lane.remoteRoot)}(?=[/${PATH_END}]|$)[^${PATH_END}]*`,
-    "gu",
-  );
-  for (const match of payload.matchAll(rootPaths)) {
-    if (!isWithin(absolutePath("/", match[0]), lane.remoteDir)) return outside;
+/** Shells: a here-document fed to one is commands, not a file's content. */
+const SHELLS = new Set(["sh", "bash", "dash", "zsh", "ksh", "ash"]);
+
+/** Words that run the command after them: the program is the word they lead to. */
+const WRAPPERS = new Set(["sudo", "nohup", "time", "env", "nice", "command", "exec"]);
+
+/**
+ * Programs that only read the paths they are given: a path in the service's tree outside the copy
+ * is theirs to name. Git is here for its paths; `gitRefusal` holds its subcommands.
+ */
+const READ_PROGRAMS = new Set([
+  "ls",
+  "cat",
+  "head",
+  "tail",
+  "less",
+  "grep",
+  "egrep",
+  "fgrep",
+  "rg",
+  "find",
+  "wc",
+  "stat",
+  "file",
+  "du",
+  "tree",
+  "diff",
+  "cmp",
+  "sort",
+  "uniq",
+  "cut",
+  "tr",
+  "jq",
+  "sed",
+  "awk",
+  "realpath",
+  "readlink",
+  "basename",
+  "dirname",
+  "test",
+  "[",
+  "echo",
+  "printf",
+  "md5sum",
+  "sha256sum",
+  "nl",
+  "git",
+]);
+
+/** The options that turn a reading program into a writing one. */
+const WRITING_OPTIONS: Readonly<Record<string, RegExp>> = {
+  sed: /^(?:-[a-zA-Z]*i|--in-place)/u,
+  find: /^-(?:delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/u,
+  sort: /^(?:-o|--output)/u,
+};
+
+/** One word of a command, its quotes taken off; `redirect` when it is a `>` or `<` target. */
+interface CommandWord {
+  readonly text: string;
+  readonly redirect?: ">" | "<";
+}
+
+/**
+ * A payload's here-document bodies taken out, unless a shell reads them: a body is a file's content
+ * (a script, a stylesheet, an import line), so a `..` or a path in it is not one the shell follows.
+ */
+const withoutHereDocuments = (payload: string): string => {
+  const lines = payload.split("\n");
+  const kept: Array<string> = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    kept.push(line);
+    for (const match of line.matchAll(/(?<!<)<<(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/gu)) {
+      const before =
+        line
+          .slice(0, match.index)
+          .split(/[;&|()]/u)
+          .at(-1) ?? "";
+      const program = programOf(before.trim().split(/\s+/u));
+      const strip = match[1] === "-";
+      let end = index + 1;
+      while (end < lines.length) {
+        const body = strip ? lines[end]!.replace(/^\t+/u, "") : lines[end]!;
+        if (body === match[3]) break;
+        end += 1;
+      }
+      if (SHELLS.has(program)) continue;
+      index = end;
+      if (end < lines.length) kept.push(lines[end]!);
+    }
   }
-  if (new RegExp(`(?:^|[${PATH_END}=:])\\.\\.(?=/|$|[${PATH_END}])`, "u").test(payload))
-    return outside;
+  return kept.join("\n");
+};
+
+/** The program a command's words run: past `NAME=value` assignments and wrappers. */
+const programOf = (words: ReadonlyArray<string>): string => {
+  let index = 0;
+  while (index < words.length) {
+    const word = words[index]!;
+    if (/^[A-Za-z_]\w*=/u.test(word) || WRAPPERS.has(word)) index += 1;
+    else if (word === "timeout") {
+      index += 1;
+      while (words[index]?.startsWith("-")) index += 1;
+      index += 1;
+    } else break;
+  }
+  return (words[index] ?? "").split("/").at(-1) ?? "";
+};
+
+/**
+ * A payload as the shell would run it: its commands in order, each as its words. Unquoted
+ * `;`, `&`, `|`, a newline, a parenthesis, a backtick and `$(` end a command; `>` and `<` mark the
+ * next word as their target (a file descriptor before them is dropped, `>&1` names none).
+ */
+const payloadCommands = (payload: string): ReadonlyArray<ReadonlyArray<CommandWord>> => {
+  const commands: Array<Array<CommandWord>> = [];
+  let words: Array<CommandWord> = [];
+  let current = "";
+  let inWord = false;
+  let redirect: CommandWord["redirect"];
+  const endWord = () => {
+    if (inWord) {
+      if (redirect === undefined && /^\d+$/u.test(current) && /^[<>]/u.test(rest())) {
+        // A file descriptor (`2>`): not a word of its own.
+      } else if (!(redirect !== undefined && current.startsWith("&"))) {
+        words.push(redirect === undefined ? { text: current } : { text: current, redirect });
+        redirect = undefined;
+      }
+    }
+    current = "";
+    inWord = false;
+  };
+  const endCommand = () => {
+    endWord();
+    if (words.length > 0) commands.push(words);
+    words = [];
+    redirect = undefined;
+  };
+  let index = 0;
+  const rest = () => payload.slice(index);
+  for (; index < payload.length; index += 1) {
+    const char = payload[index]!;
+    if (char === "'") {
+      const end = payload.indexOf("'", index + 1);
+      current += payload.slice(index + 1, end < 0 ? undefined : end);
+      index = end < 0 ? payload.length : end;
+      inWord = true;
+    } else if (char === '"') {
+      index += 1;
+      while (index < payload.length && payload[index] !== '"') {
+        if (payload[index] === "\\" && '$`"\\\n'.includes(payload[index + 1] ?? "")) index += 1;
+        current += payload[index] ?? "";
+        index += 1;
+      }
+      inWord = true;
+    } else if (char === "\\") {
+      index += 1;
+      current += payload[index] ?? "";
+      inWord = true;
+    } else if (char === "$" && payload[index + 1] === "(") {
+      endCommand();
+      index += 1;
+    } else if (";&|()`\n".includes(char)) {
+      endCommand();
+    } else if (char === ">" || char === "<") {
+      endWord();
+      while (payload[index + 1] === char) index += 1;
+      redirect = char;
+    } else if (/\s/u.test(char)) {
+      endWord();
+    } else {
+      current += char;
+      inWord = true;
+    }
+  }
+  endCommand();
+  return commands;
+};
+
+/** The paths a word names: absolute ones, and relative ones that climb with `..`. */
+const namedPaths = (word: string): ReadonlyArray<string> =>
+  word
+    .split(/[=:,()<>"'`{}[\];]/u)
+    .filter((piece) => piece.startsWith("/") || /(?:^|\/)\.\.(?:\/|$)/u.test(piece));
+
+/**
+ * Why a payload reaches outside the crewmate's copy, if it does. A command starts in the copy and a
+ * `cd` moves it, within the copy or `/tmp` only. A path that resolves into the service's tree outside
+ * the copy is named only to read it: by a reading program, never as a `>` target; elsewhere (`/tmp`,
+ * the system) a path is the host's own.
+ */
+const laneEscape = (payload: string, lane: CrewLane): string | undefined => {
+  const inCopyOrTmp = (path: string) => isWithin(path, lane.remoteDir) || isWithin(path, "/tmp");
+  let cwd = lane.remoteDir;
+  for (const words of payloadCommands(payload)) {
+    const plain = words.filter((word) => word.redirect === undefined).map((word) => word.text);
+    const program = programOf(plain);
+    if (program === "cd" || program === "pushd") {
+      const target = plain.slice(plain.indexOf(program) + 1).find((word) => word !== "--") ?? "";
+      if (target === "" || /^[~$-]/u.test(target) || !inCopyOrTmp(absolutePath(cwd, target))) {
+        return `cd only within your copy, ${lane.remoteDir}, or /tmp: your commands already start in your copy.`;
+      }
+      cwd = absolutePath(cwd, target);
+      continue;
+    }
+    const writes =
+      !READ_PROGRAMS.has(program) ||
+      plain.some((word) => WRITING_OPTIONS[program]?.test(word) === true);
+    for (const word of words) {
+      for (const named of namedPaths(word.text)) {
+        const path = absolutePath(cwd, named);
+        if (isWithin(path, lane.remoteDir) || !isWithin(path, lane.remoteRoot)) continue;
+        if (writes || word.redirect === ">") {
+          return `${path} is outside your copy, ${lane.remoteDir}: there you only read (ls, cat, grep, find, git log); change files only in your copy or /tmp.`;
+        }
+      }
+    }
+  }
   if (new RegExp(`(?:^|[${PATH_END}=:/])\\.git(?=/|$|[${PATH_END}])`, "u").test(payload)) {
     return "git's internals are the engine's.";
-  }
-  for (const match of payload.matchAll(
-    /(?:^|[\s;&|(])(?:cd|pushd)(?=[\s;&|)]|$)\s*([^\s;&|)]*)/gu,
-  )) {
-    const target = (match[1] ?? "").replace(/^['"]|['"]$/gu, "");
-    if (
-      target === "" ||
-      target.startsWith("~") ||
-      target.startsWith("$") ||
-      target.startsWith("-")
-    ) {
-      return outside;
-    }
-    if (target.startsWith("/") && !isWithin(absolutePath("/", target), lane.remoteDir)) {
-      return outside;
-    }
   }
   return undefined;
 };
@@ -443,7 +637,8 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
         : `Run exactly: ${claimCommand}`,
     );
   }
-  const refused = laneEscape(payload, lane) ?? gitRefusal(payload);
+  const commands = withoutHereDocuments(payload);
+  const refused = laneEscape(commands, lane) ?? gitRefusal(commands);
   if (refused) return deny(refused);
   // Already its lane form: it runs as it is, so a driver that cannot rewrite a call runs it too.
   if (laneForm !== undefined) return allow;
