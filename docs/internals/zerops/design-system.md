@@ -428,8 +428,6 @@ shows the change the moment it lands.
   sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
   the press or retries the original request, and keeps its receipt in the model until the owning
   read has caught up.
-- **Merged keeps the Work bar in the foot.** Stage and the merged rows share the scrolling area.
-  Mine changes the list and its count. The bar still uses the application's full release offer.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.

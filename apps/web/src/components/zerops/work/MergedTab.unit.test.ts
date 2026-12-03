@@ -7,7 +7,7 @@ import { mergedList } from "./mergedTab.logic";
 import type { WorkRow } from "./work.logic";
 
 // witness: apps/web/src/components/zerops/work/mergedTab.logic.ts | phase.items.slice(0, limit) → phase.items.slice(0, phase.count)
-it("WK+1: Merged starts with the latest five or two of the reader's, and expands in place", () => {
+it("WK34: Merged starts with the latest five or two of the reader's, and expands in place", () => {
   const { merged } = overviewSections({
     changes: Array.from({ length: 100 }, (_, index) =>
       flowChange(
