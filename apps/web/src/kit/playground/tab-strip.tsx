@@ -43,12 +43,14 @@ function Strip({
   count,
   width,
   action,
+  fit,
   underline,
 }: {
   readonly size: (typeof SIZES)[number];
   readonly count: (typeof COUNTS)[number];
   readonly width: keyof typeof WIDTHS;
   readonly action: boolean;
+  readonly fit: boolean;
   readonly underline: boolean;
 }) {
   const pages = PAGES.slice(0, Number(count));
@@ -64,6 +66,7 @@ function Strip({
           ) : undefined
         }
         activeId={active}
+        fit={fit}
         items={pages.map(({ id, icon }) => ({ id, label: id, icon }))}
         onSelect={setActive}
       >
@@ -95,24 +98,27 @@ export default definePlayground({
     count: { kind: "enum", options: COUNTS, note: "how many tabs are open" },
     width: { kind: "enum", options: WIDTH_IDS, note: "the strip's room, in rem" },
     action: { kind: "boolean", note: "a press after the tabs that never scrolls away" },
+    fit: { kind: "boolean", note: "try page size, then panel size, then fold inactive names" },
     underline: { kind: "boolean", note: "a colored line below the name of the selected tab" },
   },
-  initial: { size: "sm", count: "8", width: "30", action: true, underline: false },
-  render: ({ size, count, width, action, underline }) => (
+  initial: { size: "sm", count: "8", width: "30", action: true, fit: false, underline: false },
+  render: ({ size, count, width, action, fit, underline }) => (
     <Strip
       action={action}
       count={count}
+      fit={fit}
       key={count}
       size={size}
       underline={underline}
       width={width}
     />
   ),
-  jsx: ({ size, action, underline }) =>
+  jsx: ({ size, action, fit, underline }) =>
     jsxElement(
       "TabStrip",
       {
         activeId: "Vault",
+        fit: fit || undefined,
         items: jsxCode("pages"),
         onSelect: jsxCode("setActive"),
         action: action
@@ -124,7 +130,7 @@ export default definePlayground({
         {
           active: jsxCode("page.id === active"),
           tabId: jsxCode("page.id"),
-          size,
+          size: fit ? undefined : size,
           underline: underline ? "var(--color-status-busy)" : undefined,
         },
         "<TabPress>\n  {page.icon}\n  <TabLabel>{page.label}</TabLabel>\n</TabPress>",
