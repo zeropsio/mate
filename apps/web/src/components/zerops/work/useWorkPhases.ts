@@ -7,6 +7,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardItems } from "../projectAutomation/taskBoard.logic";
 import { useAppChanges } from "../projectAutomation/useAppChanges";
+import { releaseOfferRows } from "../review/ZeropsReview.logic";
 import { workPhases, type WorkPhaseTrack } from "./work.logic";
 import { formatWorkTime } from "./workTime";
 
@@ -21,9 +22,13 @@ export function useWorkPhases(groupId: string, track?: WorkPhaseTrack) {
     () => boardItems(board.read, sections, nowMs, stages),
     [board.read, nowMs, sections, stages],
   );
-  const work = useMemo(
-    () => workPhases(items, track, { mateOf }, mine),
-    [items, track, mateOf, mine],
+  const release = useMemo(
+    () => releaseOfferRows({ carried: detail.releaseChanges, known: detail.changes }),
+    [detail.releaseChanges, detail.changes],
   );
-  return { ...work, board, detail, items, stages, mateOf };
+  const work = useMemo(
+    () => workPhases(items, track, { mateOf }, mine, release),
+    [items, track, mateOf, mine, release],
+  );
+  return { ...work, board, detail, items, stages, mateOf, readingRelease: release === undefined };
 }

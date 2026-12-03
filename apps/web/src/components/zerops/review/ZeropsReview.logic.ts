@@ -9,6 +9,7 @@
  * Pure: no DOM, no clock.
  */
 import {
+  carriedByRecords,
   deployedVersion,
   displayChangeTitle,
   type Moved,
@@ -348,6 +349,14 @@ export interface ReleaseChangeRow {
   readonly stage: ReleaseStageMark;
 }
 
+/** Rows for HQ's current offer, before the release has a recorded history. */
+export function releaseOfferRows(input: Parameters<typeof carriedByRecords>[0]) {
+  const contents = carriedByRecords(input);
+  return contents.state === "known"
+    ? releaseChangeRows({ moved: contents.moved, marks: new Map() })
+    : undefined;
+}
+
 /** A squash commit's subject ends with the number of the change it landed: `Title (#54)`. */
 const LANDED_AS = /\s*\(#(\d+)\)\s*$/u;
 
@@ -362,16 +371,14 @@ export function releaseChangeRows(input: {
   readonly marks: ReadonlyMap<string, ReleaseStageMark>;
 }): ReadonlyArray<ReleaseChangeRow> {
   const rows = new Map<string, ReleaseChangeRow>();
-  const seen = new Set<string>();
   for (const { repository, commits } of input.moved) {
     for (const commit of commits) {
       const key = commit.sha.toLowerCase();
       const { change } = commit;
       const entry = change === null ? key : `${repository}#${String(change.number)}`;
-      if (seen.has(key) || rows.has(entry)) continue;
-      seen.add(key);
+      if (rows.has(entry)) continue;
       rows.set(entry, {
-        key,
+        key: entry,
         title:
           change === null
             ? commit.subject

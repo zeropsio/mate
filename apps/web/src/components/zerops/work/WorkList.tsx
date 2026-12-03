@@ -114,12 +114,10 @@ export function WorkChangeRow({
   mateOf,
   onOpen,
   note,
-  merged = false,
 }: Pick<WorkListContext, "mateOf"> & {
   readonly onOpen: (change: Change["change"]["pull"]) => void;
   readonly row: Change;
   readonly note?: WorkBatchRowNote | undefined;
-  readonly merged?: boolean;
 }) {
   const { pull, numberLabel, status, who } = row.change;
   const mate = mateOf(pull.mateProjectId);
@@ -128,13 +126,11 @@ export function WorkChangeRow({
     ? null
     : (whose({ holder: workTaskHolder(row) }, name) ??
       (mate?.automated || who === name ? name : mateHolderName(name, who === "You" ? "you" : who)));
-  const parts = merged
-    ? [holder, row.age]
-    : [
-        holder,
-        note?.words ?? lowerFirst(status.accepted ?? status.short),
-        note === undefined && status.accepted === undefined ? row.age : null,
-      ];
+  const parts = [
+    holder,
+    note?.words ?? lowerFirst(status.accepted ?? status.short),
+    note === undefined && status.accepted === undefined ? row.age : null,
+  ];
   return (
     <WorkListRow
       failure={note?.kind === "failed"}
@@ -145,11 +141,10 @@ export function WorkChangeRow({
       }
       number={numberLabel}
       onOpen={() => onOpen(pull)}
-      title={(merged ? row.task?.title : undefined) ?? displayChangeTitle(pull)}
+      title={displayChangeTitle(pull)}
       words={parts.filter(Boolean).join(" · ")}
       working={
-        !merged &&
-        (note?.kind === "running" || (!pull.mateGone && pull.standing?.draft?.kind === "working"))
+        note?.kind === "running" || (!pull.mateGone && pull.standing?.draft?.kind === "working")
       }
     />
   );

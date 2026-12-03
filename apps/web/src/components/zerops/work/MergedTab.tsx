@@ -18,6 +18,7 @@ import { lookTarget } from "../preview/preview.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PlaceDot } from "../projects/ProjectCards";
+import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { MergedStep } from "./MergedStep";
@@ -26,14 +27,13 @@ import { PlaceLook, STAGE_SUMMARY } from "./PlaceLook";
 import { useMergedDelivery } from "./useMergedDelivery";
 import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
-import { WorkChangeRow, WorkListHead, WorkListRow } from "./WorkList";
+import { WorkListHead, WorkListRow } from "./WorkList";
 import { WorkTabs } from "./WorkTabs";
+import { shortAge } from "./workTime";
 
 interface MergedRowsProps {
-  readonly phase: WorkPhase;
+  readonly phase: WorkPhase<ReleaseChangeRow>;
   readonly mateOf: BoardChangeMateOf;
-  readonly mine: boolean;
-  readonly others: number;
   readonly reading?: boolean;
   readonly readFailed?: boolean;
   readonly onOpenChange: (change: WorkReference) => void;
@@ -166,7 +166,7 @@ function MergedTabView({
             read={placesRead}
             stage={stage}
           />
-          <MergedRows key={String(rows.mine)} {...rows} liveTag={delivery.liveTag} />
+          <MergedRows {...rows} liveTag={delivery.liveTag} />
         </div>
       ) : (
         <PlaceLook
@@ -257,16 +257,14 @@ function StagePicture({
 function MergedRows({
   phase,
   mateOf,
-  mine,
-  others,
   reading,
   readFailed,
   liveTag,
   onOpenChange,
 }: MergedRowsProps & { readonly liveTag: string | undefined }) {
   const [expanded, setExpanded] = useState(false);
-  const { rows, more } = mergedList(phase, mine, expanded);
-  if (phase.count === 0 && others === 0) {
+  const { rows, more } = mergedList(phase, expanded);
+  if (phase.count === 0) {
     if (readFailed) return null;
     return reading ? (
       <Loading label="Merged work" shape="lines" />
@@ -279,20 +277,24 @@ function MergedRows({
     <div className="space-y-1">
       <WorkListHead count={phase.count} level={3} title={heading} />
       <ul aria-label={heading} className="m-0 list-none p-0" data-slot="merged-rows">
-        {rows.map((row) => (
-          <li key={row.key}>
-            {row.kind === "task" ? (
+        {rows.map(({ key, change, title, mateProjectId, mergedAt }) => {
+          const mate = mateProjectId ? mateOf(mateProjectId) : undefined;
+          return (
+            <li key={key}>
               <WorkListRow
-                mate={undefined}
-                number={row.change?.numberLabel}
-                title={row.row.title}
-                words={row.row.age}
+                mate={
+                  mate === undefined ? undefined : { shape: mate.shape, tint: mate.tint ?? "slate" }
+                }
+                number={change === undefined ? undefined : `#${change.number}`}
+                onOpen={change === undefined ? undefined : () => onOpenChange(change)}
+                title={title}
+                words={[mate?.name, mergedAt ? shortAge(mergedAt) : undefined]
+                  .filter(Boolean)
+                  .join(" · ")}
               />
-            ) : (
-              <WorkChangeRow mateOf={mateOf} merged onOpen={onOpenChange} row={row} />
-            )}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
       {more === 0 ? null : (
         <Button
@@ -301,13 +303,8 @@ function MergedRows({
           size="sm"
           variant="link"
         >
-          {expanded ? "Show less" : mine ? `Show ${more} more of yours` : `Show all ${phase.count}`}
+          {expanded ? "Show less" : `Show all ${phase.count}`}
         </Button>
-      )}
-      {others === 0 ? null : (
-        <Text className="block" variant="meta">
-          and {others} of others
-        </Text>
       )}
     </div>
   );

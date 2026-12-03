@@ -67,6 +67,7 @@ interface MergedFixture {
   readonly picture: URL;
   readonly mineCount?: number;
   readonly building?: boolean;
+  readonly offerCount?: number;
 }
 
 const releaseTag = "v0.1.3";
@@ -183,6 +184,7 @@ export function workFixture(
   const changes: HqChange[] = [];
   const positions: ReleaseAnswer["positions"][number][] = [];
   const released: Array<NonNullable<Release["history"]>["changes"][number]> = [];
+  const offered: typeof released = [];
   const productionTag = merge === undefined ? "v1.2.0" : releaseTag;
   const releasedAt = minutesAgo(350);
   const environments = boardStageEvidence.environments
@@ -283,6 +285,8 @@ export function workFixture(
       if (change !== null) changes.push(change);
       if (landed) {
         if (phase === "production") released.push({ repo: template.repo, number, title });
+        else if (index < (merge?.offerCount ?? count))
+          offered.push({ repo: template.repo, number, title });
         positions.push({
           repo: template.repo,
           number,
@@ -357,9 +361,9 @@ export function workFixture(
                   suggestion: "v0.2.0",
                   summary: {
                     subjects: topics,
-                    changeCount: counts.stage ?? 0,
-                    total: counts.stage ?? 0,
-                    more: Math.max(0, (counts.stage ?? 0) - topics.length),
+                    changeCount: offered.length,
+                    total: offered.length,
+                    more: Math.max(0, offered.length - topics.length),
                     atLeast: false,
                   },
                   gate: { allow: true },
@@ -422,6 +426,7 @@ export function workFixture(
       memberNames,
       projectDetail(appId, [
         { kind: "changes", value: rows.changes },
+        { kind: "releaseChanges", value: { state: "known", changes: offered } },
         ...(merge === undefined
           ? []
           : (["stage", "production"] as const).map((tier) => ({
@@ -467,6 +472,7 @@ export function workFixture(
     app,
     mates: members,
     ...rows,
+    offered,
     releasePositions,
     evidence:
       arriveAfterPaint && account !== undefined

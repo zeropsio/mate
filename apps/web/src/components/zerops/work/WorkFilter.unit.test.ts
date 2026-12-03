@@ -57,7 +57,7 @@ it("WK39: The Work filter is absent when the application only lists the reader's
 });
 
 // witness: apps/web/src/components/zerops/work/WorkFilter.tsx | choice === "mine" → choice === "everyone"
-it("WK40: Choosing Mine scopes all four Work tabs and the bubble to the same application preference", () => {
+it("WK40: Choosing Mine scopes personal Work counts and keeps the full HQ offer in the tab and bubble", () => {
   const { app, evidence } = mineWorkFixture;
   const groupId = app.id;
   const threadRef = {
@@ -81,14 +81,14 @@ it("WK40: Choosing Mine scopes all four Work tabs and the bubble to the same app
   expect(bubbleCounts()).toEqual([8, 6, 6]);
 
   press(mine);
-  expect(bubbleCounts()).toEqual([4, 2, 2]);
+  expect(bubbleCounts()).toEqual([4, 2, 6]);
   const tabs: ReadonlyArray<WorkTab> = ["draft", "preview", "stage", "production"];
   const visible = tabs.map((tab) => {
     press(`[data-tab-id="${tab}"] button`);
     expect(host.querySelector(mine)?.getAttribute("aria-pressed")).toBe("true");
     return rows();
   });
-  expect(visible).toEqual([4, 2, 2, 2]);
+  expect(visible).toEqual([4, 2, 6, 2]);
 
   const colleague = mineWorkFixture.changes.find(({ number }) => number === 13)!;
   const work = { repository: colleague.repo, number: colleague.number };

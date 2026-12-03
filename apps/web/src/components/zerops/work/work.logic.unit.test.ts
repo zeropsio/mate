@@ -18,7 +18,8 @@ import { expect, it } from "vite-plus/test";
 
 import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 import { overviewSections } from "../projectAutomation/boardChanges.logic";
-import { boardItems, boardOf, type BoardItem } from "../projectAutomation/taskBoard.logic";
+import { boardItems, boardOf } from "../projectAutomation/taskBoard.logic";
+import { releaseOfferRows } from "../review/ZeropsReview.logic";
 import { workGroups, workOpenOffer, workPhases, type WorkPhaseTrack } from "./work.logic";
 
 const NOW = Date.parse("2026-02-20T12:00:00Z");
@@ -95,7 +96,7 @@ function readBoard(
   return { read, sections, viewer: { mateOf } };
 }
 
-const keys = (rows: ReadonlyArray<BoardItem>) => rows.map(({ key }) => key);
+const keys = (rows: ReadonlyArray<{ readonly key: string }>) => rows.map(({ key }) => key);
 
 const readers = [
   {
@@ -109,20 +110,20 @@ const readers = [
     id: "sam",
     draft: readyDraftReader,
     checked: standingLiterals.mergeableMergerAsked,
-    mine: [0, 1, 0, 0],
+    mine: [0, 1, 1, 0],
     waits: [0, 1, 0, 0],
   },
   {
     id: "lee",
     draft: readyDraftReader,
     checked: standingLiterals.mergeableReader,
-    mine: [0, 0, 0, 0],
+    mine: [0, 0, 1, 0],
     waits: [0, 0, 0, 0],
   },
 ];
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | count: items.length, → count: id === "production" ? 0 : items.length,
-it("WK1: Every Work phase counts its visible works for each reader, including Live", () => {
+it("WK1: Work counts the rows each reader sees and counts the whole HQ offer in Merged", () => {
   for (const role of readers) {
     for (const size of [0, 1, 3, 12, 100]) {
       const numbers = Array.from({ length: size }, (_, index) => index + 1);
@@ -137,8 +138,17 @@ it("WK1: Every Work phase counts its visible works for each reader, including Li
       ]);
       const { read, sections, viewer } = readBoard(role.id, tasks, changes);
       const items = boardItems(read, sections, NOW);
-      const everyone = Object.values(workPhases(items, undefined, viewer, false).phases);
-      const mineOnly = workPhases(items, undefined, viewer, true);
+      const offered = numbers.map((number) => ({
+        repo: "web",
+        number: number + 200,
+        title: "Work",
+      }));
+      const release = releaseOfferRows({
+        carried: { state: "known", changes: offered },
+        known: changes,
+      });
+      const everyone = Object.values(workPhases(items, undefined, viewer, false, release).phases);
+      const mineOnly = workPhases(items, undefined, viewer, true, release);
       const mine = Object.values(mineOnly.phases);
       const scenario = `${role.id}, ${size} works per phase`;
       expect(
@@ -165,7 +175,9 @@ it("WK1: Every Work phase counts its visible works for each reader, including Li
         mine.map(({ count }) => count),
         scenario,
       ).toEqual(role.mine.map((n) => n * size));
-      expect(mineOnly.mergedOthers, scenario).toBe(size - mineOnly.phases.stage.count);
+      expect(keys(mineOnly.phases.stage.items), scenario).toEqual(
+        offered.map(({ repo, number }) => `${repo}#${number}`),
+      );
     }
   }
 });
@@ -190,7 +202,11 @@ it("WK48: Review opens a merged change in its listed phase before HQ supplies it
       reader: { userId: "dana", person: () => undefined, clock: (at) => at },
       releaseOf: () => release,
     });
-    const { phases } = workPhases(boardItems(read, sections, NOW), undefined, viewer, false);
+    const offer = releaseOfferRows({
+      carried: { state: "known", changes: release === "waiting" ? [merged] : [] },
+      known: [merged],
+    });
+    const { phases } = workPhases(boardItems(read, sections, NOW), undefined, viewer, false, offer);
     expect(
       WORK_TAB_OF_HOME[homeOf(workState({ kind: "change", change: merged, task: null }, release))],
     ).toBe(tab);

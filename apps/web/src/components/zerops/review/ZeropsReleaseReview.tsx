@@ -462,7 +462,7 @@ function ReleaseData({
   // change list: nothing is read from a repository to open the review.
   const carried = useMemo(
     () =>
-      legacy || detail.releaseChanges === undefined || detail.changes === undefined
+      legacy
         ? undefined
         : carriedByRecords({
             carried: detail.releaseChanges,

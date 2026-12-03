@@ -102,20 +102,21 @@ export function outsideMoved(input: {
 export function carriedByRecords(input: {
   readonly carried:
     | { readonly state: "pending" }
-    | { readonly state: "known"; readonly changes: ReadonlyArray<CarriedChange> };
-  readonly known: ReadonlyArray<ChangeFacts>;
-  readonly repositories: ReadonlyMap<string, string> | undefined;
+    | { readonly state: "known"; readonly changes: ReadonlyArray<CarriedChange> }
+    | undefined;
+  readonly known: ReadonlyArray<ChangeFacts> | undefined;
+  readonly repositories?: ReadonlyMap<string, string> | undefined;
 }): MovedCommits {
-  return input.carried.state === "pending"
-    ? { state: "reading" }
-    : {
+  return input.carried?.state === "known"
+    ? {
         state: "known",
         moved: carriedMoved({
           changes: input.carried.changes,
-          known: input.known,
+          known: input.known ?? [],
           repositories: input.repositories,
         }),
-      };
+      }
+    : { state: "reading" };
 }
 
 /** One side of a roll back as HQ's release histories say it. */

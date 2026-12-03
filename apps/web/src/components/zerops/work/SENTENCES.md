@@ -1,6 +1,6 @@
 next: WK67
 
-- WK1 — Every Work phase counts its visible works for each reader, including Live
+- WK1 — Work counts the rows each reader sees and counts the whole HQ offer in Merged
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
 - WK3 — A reader's Mine list keeps a colleague's work that needs the reader's answer
 - WK4 — Working on sorts waits, the reader's and others' work newest first within each group
@@ -33,12 +33,12 @@ next: WK67
 - WK31 — The Work page's tab and change and the application's Mine preference survive reloading the account
 - WK32 — A saved draft or change page remains open when its conversation adopts the Work page
 - WK33 — Work leads the launcher in a conversation that belongs to an app
-- WK34 — Merged folds to the latest five or two of the reader's when it hides at least three rows
+- WK34 — Merged folds to the first five offered works when it hides at least three rows
 - WK35 — An acknowledged Accept follows the described revision into Checked
 - WK36 — Checked shows the reader's waiting changes first and preserves their Board order
 - WK37 — The waiting heading counts only the rows that wait for the reader
 - WK39 — The Work filter is absent when the application only lists the reader's work
-- WK40 — Choosing Mine scopes all four Work tabs and the bubble to the same application preference
+- WK40 — Choosing Mine scopes personal Work counts and keeps the full HQ offer in the tab and bubble
 - WK41 — Twelve active works stay flat and the thirteenth groups the list by holder
 - WK42 — A hundred works put waits and yours first and keep each holder and the queue separate
 - WK43 — Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time

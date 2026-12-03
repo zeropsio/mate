@@ -15,6 +15,7 @@ import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 import { taskLife } from "../board/taskLife.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { BoardItem } from "../projectAutomation/taskBoard.logic";
+import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import type { TrackStopId, WorkTrack } from "../workTrack/workTrack.logic";
 import type { ChangeWrite } from "./workBar.logic";
 
@@ -25,20 +26,23 @@ export interface WorkViewer {
 export type WorkRow = BoardItem & { readonly waits: boolean; readonly mine: boolean };
 export type WorkPhaseTrack = Pick<WorkTrack, "face" | "dots">;
 
-export interface WorkPhase {
+export interface WorkPhase<Row = WorkRow> {
   readonly count: number;
   readonly waits: number;
   readonly runs?: string;
   readonly failed?: string;
-  readonly items: ReadonlyArray<WorkRow>;
+  readonly items: ReadonlyArray<Row>;
 }
 
 /** Working on and Checked can open their only work directly. */
-export function workForTabPress(tab: WorkTab, phase: WorkPhase): WorkSelection | undefined {
+export function workForTabPress(
+  tab: WorkTab,
+  phase: WorkPhase<WorkRow | ReleaseChangeRow>,
+): WorkSelection | undefined {
   if ((tab !== "draft" && tab !== "preview") || phase.count !== 1) return undefined;
   const only = phase.items[0];
-  if (only?.kind === "task") return { taskId: only.row.id };
-  if (only === undefined) return undefined;
+  if (only === undefined || !("kind" in only)) return undefined;
+  if (only.kind === "task") return { taskId: only.row.id };
   const { repository, number } = only.change.pull;
   return { repository, number };
 }
@@ -185,19 +189,20 @@ export function workPhases(
   track: WorkPhaseTrack | undefined,
   viewer: WorkViewer,
   mine: boolean,
+  releaseRows: ReadonlyArray<ReleaseChangeRow> = [],
 ) {
-  const byTab: Record<WorkTab, WorkRow[]> = { draft: [], preview: [], stage: [], production: [] };
+  const byTab = { draft: [] as WorkRow[], preview: [] as WorkRow[], production: [] as WorkRow[] };
   const queued: WorkRow[] = [];
   for (const item of items) {
     const state = item.kind === "task" ? item.row.lane : item.change.status.phase;
     const home = homeOf(state);
-    if (home === "ended") continue;
+    if (home === "ended" || home === "merged") continue;
     const waits = (home === "working" || home === "checked") && waitsOnViewer(item);
     const row: WorkRow = { ...item, waits, mine: isMine(item, viewer, waits) };
     (state === "notStarted" ? queued : byTab[WORK_TAB_OF_HOME[home]]).push(row);
   }
-  const { draft, preview, stage, production } = byTab;
-  const hasOthers = othersWork(draft, preview, stage, production, queued);
+  const { draft, preview, production } = byTab;
+  const hasOthers = othersWork(draft, preview, production, queued);
   const showMine = mine && hasOthers;
   const visible = (items: ReadonlyArray<WorkRow>) =>
     showMine ? items.filter((item) => item.mine) : items;
@@ -205,9 +210,12 @@ export function workPhases(
   const active = track?.dots.find(({ dot }) => dot === "here")?.id;
   const face = track?.face;
   const notStarted = visible(queued);
-  const phase = (id: TrackStopId, items: ReadonlyArray<WorkRow>): WorkPhase => ({
+  const phase = <Row extends WorkRow | ReleaseChangeRow>(
+    id: TrackStopId,
+    items: ReadonlyArray<Row>,
+  ): WorkPhase<Row> => ({
     count: items.length,
-    waits: items.filter((item) => item.waits).length,
+    waits: items.filter((item) => "waits" in item && item.waits).length,
     ...(id === active && face?.kind === "building" ? { runs: face.word } : {}),
     ...(id === active && face?.kind === "failed" ? { failed: face.word } : {}),
     items,
@@ -215,16 +223,10 @@ export function workPhases(
   const phases = {
     draft: phase("draft", workRowOrder(visible(draft))),
     preview: phase("preview", workRowOrder(visible(preview))),
-    stage: phase("stage", visible(stage)),
+    stage: phase("stage", releaseRows),
     production: phase("production", visible(production)),
   };
-  return {
-    phases,
-    notStarted,
-    hasOthers,
-    mine: showMine,
-    mergedOthers: stage.length - phases.stage.count,
-  };
+  return { phases, notStarted, hasOthers, mine: showMine };
 }
 
 export type WorkOpenOffer =

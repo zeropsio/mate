@@ -7,16 +7,16 @@ import {
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { RECENT_SHOWN } from "../projectAutomation/taskBoard.logic";
+import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import type { WorkPhase } from "./work.logic";
 import type { WorkBarInput, WorkBarPress } from "./workBar.logic";
 
 export type MergedAction = "put-live" | "release" | "add-stage";
 
-/** Fold at two in Mine and five in Everyone when at least three rows would be hidden. */
-export function mergedList(phase: WorkPhase, mine: boolean, expanded: boolean) {
-  const visible = mine ? 2 : RECENT_SHOWN;
-  const limit = phase.count - visible > 2 ? visible : phase.count;
+/** Fold the release's contents when at least three rows would be hidden. */
+export function mergedList(phase: WorkPhase<ReleaseChangeRow>, expanded: boolean) {
+  const limit = phase.count - RECENT_SHOWN > 2 ? RECENT_SHOWN : phase.count;
   return {
     rows: expanded ? phase.items : phase.items.slice(0, limit),
     more: Math.max(0, phase.count - limit),

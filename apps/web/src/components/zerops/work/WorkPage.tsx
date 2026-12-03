@@ -71,7 +71,7 @@ export function WorkPageView({
   readonly show: (target: Omit<WorkPageTarget, "groupId">) => void;
   readonly defaultNewTaskOpen?: boolean;
 }) {
-  const { phases, notStarted, board, detail, items, mateOf, hasOthers, mine, mergedOthers } =
+  const { phases, notStarted, board, detail, items, mateOf, hasOthers, mine, readingRelease } =
     useWorkPhases(groupId);
   const application = useApplicationPlaces(groupId);
   const { places, groupRead, flow } = application;
@@ -89,7 +89,6 @@ export function WorkPageView({
               : row.change.pull.repository === work.repository &&
                 row.change.pull.number === work.number),
         );
-  const phase = phases[tab];
   const readFailure = board.read.state === "failed" ? board.read.words : detail.failure?.message;
   const reading = board.read.state === "reading" || detail.changes === undefined;
 
@@ -99,7 +98,6 @@ export function WorkPageView({
   }
 
   const list = {
-    rows: phase.items,
     faceOf: board.faceOf,
     mateOf,
     onOpen: (work: WorkSelection) => show({ tab, work }),
@@ -167,6 +165,7 @@ export function WorkPageView({
       {tab === "preview" ? (
         <CheckedTab
           {...list}
+          rows={phases.preview.items}
           changes={detail.changes}
           detail={workDetail}
           key={groupId}
@@ -179,6 +178,7 @@ export function WorkPageView({
       ) : tab === "draft" ? (
         <WorkingOnTab
           {...list}
+          rows={phases.draft.items}
           changes={detail.changes}
           detail={workDetail}
           key={groupId}
@@ -198,16 +198,14 @@ export function WorkPageView({
           lookHost={look?.host}
           mateOf={mateOf}
           mergedStep={mergedStep}
-          mine={mine}
           onLeaveLook={() => show({ tab })}
           onLive={() => show({ tab: "production" })}
           onLook={(look) => show({ tab, look })}
           onMergedStep={(step) => show({ tab: "stage", mergedStep: step })}
           onOpenChange={(pull) => show({ tab, work: pull })}
-          others={mergedOthers}
-          phase={phase}
-          reading={reading}
-          readFailed={readFailure !== undefined}
+          phase={phases.stage}
+          reading={readingRelease}
+          readFailed={detail.failure !== null}
           tabs={tabs}
         >
           {feedback}
@@ -233,7 +231,7 @@ export function WorkPageView({
                 <LiveTab
                   groupId={groupId}
                   groupRead={groupRead}
-                  items={phase.items}
+                  items={phases.production.items}
                   mateOf={mateOf}
                   merged={flow?.merged}
                   mine={mine}

@@ -194,6 +194,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 
 - HQ navigation owns an application's release offer. An application row that omits its offer keeps
   HQ's last answer. An explicit `null` withdraws it. Place reads supply context for that offer.
+  The offer's recorded changes supply membership and count to Merged, first go-live and Release.
+  The app's other change records fill in names and standing.
 
 HQ supplies a change's standing, available presses (`may`), next move (`next`) and whether the
 move waits on each reader (`asks`). HQ names the actor and any change holding the Preview stage.
