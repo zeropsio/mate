@@ -50,7 +50,7 @@ const decision = (ctx: LiveGateContext, toolName: string, input: Record<string, 
   decideCrewTool(ctx, { toolName, input });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (hasGitSegment(path)) return → if (path.endsWith("/.git")) return
-it("CM43: A crewmate reads and searches only inside the services' trees and the crewmates' copies, and Claude Code's saved output of a call: the crew home, zcp's state, the rest of the agents' homes, /proc and Git's internals are refused, through a symlink or .. too, and a search with no path is refused", () => {
+it("CM43: A crewmate reads and searches only inside the services' trees and the crewmates' copies: the crew home, zcp's state, the rest of the agents' homes, /proc and Git's internals are refused, through a symlink or .. too, and a search with no path is refused", () => {
   expect(decision(reader, "Read", { file_path: "/var/www/appdev/src/app.ts" }).kind).toBe("allow");
   expect(
     decision(reader, "Read", { file_path: "/var/www/appdev/.crew/backend/src/app.ts" }).kind,
@@ -76,8 +76,6 @@ it("CM43: A crewmate reads and searches only inside the services' trees and the 
     "deny",
   );
   expect(decision(reader, "Read", { file_path: "/proc/1/environ" }).kind).toBe("deny");
-  const saved = "/home/zerops/.claude/projects/-var-www/5f1c/tool-results/b80he10z.txt";
-  expect(decision(writer, "Read", { file_path: saved }).kind).toBe("allow");
   expect(
     decision(reader, "Read", { file_path: "/home/zerops/.claude/projects/-var-www/5f1c.jsonl" })
       .kind,
@@ -307,6 +305,24 @@ it("CM71: A writer's command never kills by pattern: pkill, killall and a kill f
     run("kill 4242; timeout 300 sh -c 'while kill -0 4242 2>/dev/null; do sleep 5; done'"),
     run("pgrep -fa 'nx serve'"),
   ]).toEqual(["deny", "deny", "deny", "deny", "deny", "deny", "allow", "allow", "allow"]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | SAVED_OUTPUT.exec(path)?.[1] === sessionId → SAVED_OUTPUT.test(path)
+it("CM+1: A crewmate reads Claude Code's saved output of a call only in its own session: another session's saved output, or any when the call names no session, is refused; breaks: a crewmate reads what another crewmate's or the person's commands printed", () => {
+  const saved = (session: string) =>
+    `/home/zerops/.claude/projects/-var-www/${session}/tool-results/b80he10z.txt`;
+  const read = (ctx: LiveGateContext, path: string, sessionId?: string) =>
+    decideCrewTool(ctx, {
+      toolName: "Read",
+      input: { file_path: path },
+      ...(sessionId === undefined ? {} : { sessionId }),
+    }).kind;
+  expect([
+    read(writer, saved("5f1c"), "5f1c"),
+    read(reader, saved("5f1c"), "5f1c"),
+    read(writer, saved("9e07"), "5f1c"),
+    read(writer, saved("5f1c")),
+  ]).toEqual(["allow", "allow", "deny", "deny"]);
 });
 
 const devServer = { name: "web", port: 3000, command: "npm run dev -- --host 0.0.0.0", cwd: "." };

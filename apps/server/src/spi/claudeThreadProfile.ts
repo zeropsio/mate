@@ -372,6 +372,7 @@ export function claudeQueryOptionsPatch(
               toolName: input.tool_name,
               input: input.tool_input,
               toolUseId: input.tool_use_id,
+              sessionId: input.session_id,
             })
             .pipe(
               Effect.catchCause(() => Effect.succeed(deny("The tool gate failed."))),

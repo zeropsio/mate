@@ -36,7 +36,7 @@
  *   services' trees and the crewmates' copies there: never the tree's dot
  *   entries (the crew home, zcp's state), anything outside it (the agents'
  *   homes and logs, `/proc`, `/tmp`), or a `.git` internal. The one exception
- *   is Claude Code's saved output of a call (`SAVED_OUTPUT`).
+ *   is Claude Code's saved output of a call in the caller's own session (`SAVED_OUTPUT`).
  * - **Deny-all:** a crew thread without a live stint gets nothing.
  *
  * `zerops_deploy` is refused: previews by `sha=` are phase D.
@@ -60,6 +60,8 @@ export type GateDecision =
 export interface GateToolCall {
   readonly toolName: string;
   readonly input: unknown;
+  /** The provider's session the call runs in; unknown for a driver whose gate is not told it. */
+  readonly sessionId?: string;
 }
 
 /** Which shaped turn this is; `work` is every ordinary turn. */
@@ -182,23 +184,36 @@ const refusal = (ctx: LiveGateContext, path: string): string | undefined => {
 /**
  * Claude Code keeps a call's output too long for the conversation in its session's
  * `tool-results/` and tells the model to read it there: the one file of an agent's home a
- * crewmate reads.
+ * crewmate reads, and only its own session's, as another's holds what someone else's calls printed.
  */
-const SAVED_OUTPUT = /\/\.claude\/projects\/[^/]+\/[^/]+\/tool-results\/[^/]+$/u;
+const SAVED_OUTPUT = /\/\.claude\/projects\/[^/]+\/([^/]+)\/tool-results\/[^/]+$/u;
 
-const decideRead = (ctx: LiveGateContext, raw: unknown): GateDecision => {
+const ownSavedOutput = (path: string, sessionId: string | undefined): boolean =>
+  sessionId !== undefined && SAVED_OUTPUT.exec(path)?.[1] === sessionId;
+
+const decideRead = (
+  ctx: LiveGateContext,
+  raw: unknown,
+  sessionId: string | undefined,
+): GateDecision => {
   const paths = resolvePaths(ctx, raw);
   if (!paths) return deny("Give the file's absolute path.");
-  if (SAVED_OUTPUT.test(paths.lexical) && SAVED_OUTPUT.test(paths.real)) return allow;
+  if (ownSavedOutput(paths.lexical, sessionId) && ownSavedOutput(paths.real, sessionId)) {
+    return allow;
+  }
   const refused = refusal(ctx, paths.lexical) ?? refusal(ctx, paths.real);
   return refused ? deny(refused) : allow;
 };
 
 /** A search root must be given, inside a service's directory. */
-const decideSearch = (ctx: LiveGateContext, raw: unknown): GateDecision =>
+const decideSearch = (
+  ctx: LiveGateContext,
+  raw: unknown,
+  sessionId: string | undefined,
+): GateDecision =>
   resolvePaths(ctx, raw) === undefined
     ? deny("Give a path to search in, inside a service's directory.")
-    : decideRead(ctx, raw);
+    : decideRead(ctx, raw, sessionId);
 
 const globPattern = (glob: string): RegExp => {
   let source = "";
@@ -892,10 +907,10 @@ export const decideCrewTool = (ctx: GateContext, call: GateToolCall): GateDecisi
   }
   switch (toolName) {
     case "Read":
-      return decideRead(ctx, args.file_path);
+      return decideRead(ctx, args.file_path, call.sessionId);
     case "Glob":
     case "Grep":
-      return decideSearch(ctx, args.path);
+      return decideSearch(ctx, args.path, call.sessionId);
     case "Write":
     case "Edit":
     case "MultiEdit":

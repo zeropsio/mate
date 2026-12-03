@@ -75,6 +75,8 @@ export interface ThreadToolProfile {
     readonly toolName: string;
     readonly input: unknown;
     readonly toolUseId: string;
+    /** The provider's session the call runs in, where the driver's hook names it (Claude's). */
+    readonly sessionId?: string;
   }) => Effect.Effect<ToolDecision>;
   readonly tools: ReadonlyArray<ThreadTool>;
 }
