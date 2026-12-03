@@ -13,9 +13,9 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
+  type ReactElement,
   type ReactNode,
 } from "react";
 
@@ -25,19 +25,22 @@ import { useIsMobile } from "~/hooks/useMediaQuery";
 import { useClientSettings } from "~/hooks/useSettings";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { formatShortTimestamp } from "~/timestampFormat";
-import { useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { cn } from "~/lib/utils";
 
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { PageHeader } from "../../ui/page-header";
 import { Sheet, SheetPopup } from "../../ui/sheet";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
+import { projectSettingsSections } from "../project/projectSettings.logic";
+import { useProjectSettings } from "../project/useProjectSettings";
 import { nextReleaseView, PageTrail, readyOfFlow, usePageTrail } from "../system";
+import { useApplicationPlaceRead } from "../system/useApplicationPlaces";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
+import { boardProductionTrouble } from "./boardPage.logic";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { ProjectAutomationView, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import { boardRows, TaskPanel } from "./TaskPanel";
@@ -70,13 +73,16 @@ export function BoardPage({
 }) {
   const name = useGroupName(groupId);
   const trail = usePageTrail({ project: { groupId, name } });
-  const appIds = useMemo(() => [groupId], [groupId]);
-  const { flows } = useProjectFlows(appIds);
-  const flow = flows.get(groupId);
+  const { flow, facts } = useApplicationPlaceRead(groupId);
   const { board, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
   // The box offers the next release through the one door every page has (`NextRelease`'s words),
   // while one waits or is on its way.
   const release = useReleaseOffer(groupId);
+  const { attention } = useProjectSettings(groupId, flow, release.offered);
+  const settingsCount = projectSettingsSections(attention).filter(
+    (section) => section.attention,
+  ).length;
+  const trouble = boardProductionTrouble(facts);
   const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
   const view: BoardView = {
     ...board,
@@ -113,16 +119,8 @@ export function BoardPage({
   return (
     <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
-        actions={
-          <Button
-            render={<Link params={{ groupId }} to="/group/$groupId/flow" />}
-            size="sm"
-            variant="ghost"
-          >
-            Settings
-          </Button>
-        }
         board={view}
+        name={name}
         pool={
           // Its room is held until the pool and the lanes are read: which Mates are free is said
           // once, never taken back. Where no automated Mate works the Board, nothing stands there,
@@ -138,7 +136,28 @@ export function BoardPage({
         onClose={() => {
           onTask(null);
         }}
+        settings={{
+          count: settingsCount,
+          link: <Link params={{ groupId }} to="/group/$groupId/flow" />,
+        }}
         trail={<PageTrail trail={trail} />}
+        trouble={
+          trouble === undefined
+            ? undefined
+            : {
+                text: trouble.text,
+                link: (
+                  <Link
+                    params={{ groupId }}
+                    search={{
+                      setup: "places",
+                      ...(trouble.place === undefined ? {} : { place: trouble.place }),
+                    }}
+                    to="/group/$groupId/flow"
+                  />
+                ),
+              }
+        }
       />
     </ZeropsHostedFrame>
   );
@@ -146,17 +165,21 @@ export function BoardPage({
 
 /** The page drawn: its head, the list, and the picked task's panel where the Board holds it. */
 export function BoardPageView({
+  name,
   trail,
-  actions,
+  settings,
   pool,
+  trouble,
   list,
   board,
   onClose,
 }: {
+  readonly name: string | undefined;
   readonly trail: ReactNode;
-  readonly actions: ReactNode;
+  readonly settings: { readonly count: number; readonly link: ReactElement };
   /** The line under the title: the Board's pool (`PoolLine`). */
   readonly pool?: ReactNode;
+  readonly trouble?: { readonly text: string; readonly link: ReactElement } | undefined;
   /** The Board's list (`ProjectAutomationView`, or the harness's view of it). */
   readonly list: ReactNode;
   readonly board: BoardView;
@@ -216,7 +239,28 @@ export function BoardPageView({
         className={cn("mx-auto flex w-full min-w-0 flex-col gap-6", split ? COLUMN_SPLIT : COLUMN)}
         ref={column}
       >
-        <PageHeader actions={actions} line={pool} title="Board" trail={trail} />
+        <PageHeader
+          actions={
+            <Button render={settings.link} size="sm" variant="ghost">
+              {settings.count === 0 ? "Settings" : `Settings · ${settings.count}`}
+            </Button>
+          }
+          line={
+            trouble === undefined ? (
+              pool
+            ) : (
+              <>
+                {pool}
+                <span className="block" data-zerops-surface="board-production-trouble">
+                  {`Production · ${trouble.text} · `}
+                  <InlineButton render={trouble.link}>Places</InlineButton>
+                </span>
+              </>
+            )
+          }
+          title={name}
+          trail={trail}
+        />
         <div
           className={cn(
             "grid min-w-0 items-start gap-4",

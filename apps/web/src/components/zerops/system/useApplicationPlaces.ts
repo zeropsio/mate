@@ -43,8 +43,8 @@ interface ApplicationPlaces {
   readonly groupFlow: GroupFlow | undefined;
 }
 
-/** `useApplicationPlaces(groupId)` → `{ groupName, places, next, flow, groupFlow }`; see `ApplicationPlaces`. */
-export function useApplicationPlaces(groupId: string): ApplicationPlaces {
+/** The application's place verdicts before addresses and release actions are added to their lines. */
+export function useApplicationPlaceRead(groupId: string) {
   const { listing } = useZeropsCandidates();
   const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
   const inventory = useProjectsInventory(candidates, useProjectOrderOptions());
@@ -57,12 +57,26 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const rows = useProjectsPageRows({ groups, flows, deployments, lines: NO_LINES });
   const entry = rows[0];
   const read = flows.flows.get(groupId);
-  const release = useReleaseOffer(groupId);
   const facts = useMemo(
     () => (entry === undefined ? undefined : applicationPlaceFacts({ entry, read, deployments })),
     [entry, read, deployments],
   );
-  const lines = usePlaceLines(entry?.flow, facts);
+  const groupKnown = flows.knownGroups.has(groupId);
+  const groupRead: ApplicationPlaces["groupRead"] = groupKnown
+    ? entry !== undefined || inventory.undrawn.includes(groupId)
+      ? "known"
+      : "reading"
+    : flows.groupsRead || flows.readFailure !== undefined
+      ? "unavailable"
+      : "reading";
+  return { groupName: entry?.group.name, flow: read, groupFlow: entry?.flow, groupRead, facts };
+}
+
+/** `useApplicationPlaces(groupId)` → `{ groupName, places, next, flow, groupFlow }`; see `ApplicationPlaces`. */
+export function useApplicationPlaces(groupId: string): ApplicationPlaces {
+  const { facts, flow, groupFlow, groupName, groupRead } = useApplicationPlaceRead(groupId);
+  const release = useReleaseOffer(groupId);
+  const lines = usePlaceLines(groupFlow, facts);
   const places = useMemo(
     () => [
       ...lines.filter((line) => line.kind === "production"),
@@ -70,26 +84,19 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     ],
     [lines],
   );
-  const ready = entry === undefined ? undefined : cardReady(entry.flow);
-  const onStage = applicationStage(read)?.runsRelease;
+  const ready = groupFlow === undefined ? undefined : cardReady(groupFlow);
+  const onStage = applicationStage(flow)?.runsRelease;
   const next: NextReleaseInput | null =
     nextReleaseView({ release, ready, onStage }).kind === "none"
       ? null
       : { release, ready, onStage };
-  const groupKnown = flows.knownGroups.has(groupId);
   return {
-    groupName: entry?.group.name,
+    groupName,
     places,
     productionSince: facts?.productionSince,
-    groupRead: groupKnown
-      ? entry !== undefined || inventory.undrawn.includes(groupId)
-        ? "known"
-        : "reading"
-      : flows.groupsRead || flows.readFailure !== undefined
-        ? "unavailable"
-        : "reading",
+    groupRead,
     next,
-    flow: read,
-    groupFlow: entry?.flow,
+    flow,
+    groupFlow,
   };
 }

@@ -19,6 +19,7 @@ import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runt
 import {
   WORK_STATE_WORDS,
   STRANDED_TAKE_WORDS,
+  workActivityWords,
   type ChangeStatus,
 } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
@@ -26,6 +27,7 @@ import {
   createMemoryHistory,
   createRootRoute,
   createRouter,
+  Link,
   RouterProvider,
 } from "@tanstack/react-router";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
@@ -1806,6 +1808,19 @@ const PAGE_STATES: ReadonlyArray<{
     ),
   })),
   {
+    id: "page-production-trouble",
+    title: "The Board's header with Settings marks and a failed release",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={null}
+        productionTrouble={workActivityWords("release", true, "v0.4.2")}
+        settingsCount={2}
+        view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
+      />
+    ),
+  },
+  {
     id: "page-grammar",
     title:
       "The Board's page in one grammar: a task and its Draft one row in every lane, Drafts with no task, Done and Not started, one webhook",
@@ -2278,11 +2293,15 @@ function BoardPageAt({
   open,
   admin,
   changes,
+  productionTrouble,
+  settingsCount = 0,
   sources = SOURCES(2),
 }: {
   readonly view: BoardView;
   readonly open: string | null;
   readonly admin?: AutomationControls | undefined;
+  readonly productionTrouble?: string;
+  readonly settingsCount?: number;
   /** Where its tasks come from; the shop's two by default. */
   readonly sources?: ReturnType<typeof SOURCES>;
   /** The open changes HQ answered, for the box's changes. */
@@ -2295,12 +2314,8 @@ function BoardPageAt({
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
       <Page width="full">
         <BoardPageView
-          actions={
-            <Button render={<a href="/group/tea/flow" />} size="sm" variant="ghost">
-              Settings
-            </Button>
-          }
           board={board}
+          name="Plant shop"
           pool={
             <PoolLine
               board={board}
@@ -2320,14 +2335,26 @@ function BoardPageAt({
           onClose={() => {
             setSelected(null);
           }}
+          settings={{
+            count: settingsCount,
+            link: <Link params={{ groupId: "tea" }} to="/group/$groupId/flow" />,
+          }}
           trail={
-            <Crumbs
-              trail={[
-                { label: "Overview", onClick: nothing },
-                { label: "Plant shop", onClick: nothing },
-                { label: "Board" },
-              ]}
-            />
+            <Crumbs trail={[{ label: "Overview", onClick: nothing }, { label: "Plant shop" }]} />
+          }
+          trouble={
+            productionTrouble === undefined
+              ? undefined
+              : {
+                  text: productionTrouble,
+                  link: (
+                    <Link
+                      params={{ groupId: "tea" }}
+                      search={{ setup: "places", place: "production" }}
+                      to="/group/$groupId/flow"
+                    />
+                  ),
+                }
           }
         />
       </Page>

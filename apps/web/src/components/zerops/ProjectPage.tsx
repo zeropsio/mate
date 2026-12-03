@@ -1,12 +1,5 @@
 import { appEnvironments, hqNavigation } from "@t3tools/client-runtime/data";
-import { Atom } from "effect/reactivity";
-import {
-  environmentSlots,
-  productionRunsOf,
-  releaseContentsSummary,
-} from "@t3tools/client-runtime/zerops";
 import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -14,22 +7,14 @@ import { useMemo, useState } from "react";
 import { useProjection } from "~/zerops/accountData";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
-import {
-  useFlowNavigation,
-  useProjectFlows,
-  useStopDeploymentsShown,
-  type ZeropsProjectFlow,
-} from "~/zerops/projectFlows";
+import { useFlowNavigation, useProjectFlows, type ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useOpenPutLive } from "~/zerops/putLive";
-import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
+import { useAddEnvironment } from "~/zerops/useAddEnvironment";
 import { useAppMergers } from "~/zerops/useAppMergers";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
-import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
-import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import { useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
-import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { Button } from "../ui/button";
@@ -50,7 +35,7 @@ import {
 import { ProjectSettingsFrame } from "./project/ProjectSettingsFrame";
 import { automatedMateSpent } from "./project/projectPage.logic";
 import type { ProjectSettingsSection } from "./project/projectSettings.logic";
-import { projectSettingsReads, type SettingsReads } from "./project/projectSettingsReads";
+import { useProjectSettings, useProjectSettingsReads } from "./project/useProjectSettings";
 import { ProjectCreditLine } from "./projects/ProjectCreditLine";
 import { ProjectPeople } from "./projects/ProjectPeople";
 import { ProjectSpendRow, useAutomatedSpend } from "./projects/ProjectSpend";
@@ -135,7 +120,6 @@ export function ZeropsGroupDetailPage({
 
 const NO_SEARCH = {};
 const NO_ASKS: ReadonlyArray<HqHiddenEnvironment> = [];
-const UNREAD_SETTINGS = Atom.make<SettingsReads>({ places: [] });
 
 function ProjectSettings<T>({
   groupId,
@@ -161,17 +145,32 @@ function ProjectSettings<T>({
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   const asks = useHiddenEnvironments(groupId) ?? NO_ASKS;
-  const settings = useSettingsReads(groupId);
-  const mayGrant = roleAtLeast(useZeropsSession().activeOrganization?.roleCode, "ADMIN");
-  const { read: access } = useReadAccessRequests(mayGrant);
-  const accessRequest =
-    mayGrant &&
-    access.state === "known" &&
-    access.requests.some(({ projectId }) =>
-      settings.places.some((place) => place.projectId === projectId),
-    );
-  const facts = {
-    ...useProjectPageFacts(groupId, flow, recipeFailure),
+  const release = useReleaseOffer(groupId);
+  const settings = useProjectSettings(groupId, flow, release.offered);
+  const { withheldNotice } = useWithheldStops(settings.environments);
+  const firstDeployOf = useStageFirstDeploys(flow);
+  const addEnvironment = useAddEnvironment();
+  const openPutLive = useOpenPutLive();
+  const facts: ProjectPageFacts = {
+    repos: flow?.repos,
+    environments: settings.environments,
+    slots: settings.slots,
+    onAdd: (tier) => {
+      if (tier === "production") openPutLive(groupId);
+      else addEnvironment(groupId, tier);
+    },
+    onFinish: (projectId) => {
+      const entry = settings.halfMadeHere.find((candidate) => candidate.projectId === projectId);
+      if (entry !== undefined) settings.finishing.finish(entry);
+    },
+    finishing: settings.finishing.finishing.has(groupId),
+    withheldNotice,
+    firstDeployOf,
+    declared: flow?.declarationsRead === true,
+    readFailures:
+      flow === undefined ? null : (
+        <ProjectReadFailures recipe={recipeFailure} comparison={undefined} />
+      ),
     outside: useAppOutsideProduction(groupId),
     accessAsks: asks.length === 0 ? undefined : <HiddenEnvironmentAsks hidden={asks} />,
   };
@@ -181,18 +180,13 @@ function ProjectSettings<T>({
     <ProjectPageBody
       addMateHidden={addMateDoor(groupId).kind === "none"}
       addMateWhy={addMateWhy}
-      attention={{
-        ...settings,
-        accessRequest,
-        codeKey: repos?.some(({ remote }) => remote?.invalidSince != null) === true,
-        finishSetup: facts.slots.some((slot) => slot.kind === "half-made" && slot.finish),
-      }}
+      attention={settings.attention}
       entry={entry}
       facts={facts}
       mate={mate}
       onAddMate={onAddMate}
       place={place}
-      placeReads={settings.places}
+      placeReads={settings.placeReads}
       props={props}
       section={section}
       setup={{
@@ -314,93 +308,6 @@ function useProjectAutomated(
   };
 }
 
-function useProjectPageFacts(
-  groupId: string,
-  flow: ZeropsProjectFlow | undefined,
-  recipeFailure: ReturnType<typeof useHqAppFailure>,
-): ProjectPageFacts {
-  const deployments = useStopDeploymentsShown();
-  const environments = flow?.environments ?? NO_ENVIRONMENTS;
-  const release = useReleaseOffer(groupId);
-  const { withheldNotice } = useWithheldStops(environments);
-  const firstDeployOf = useStageFirstDeploys(flow);
-  const environmentFacts = useApplicationEnvironmentFacts();
-  const addEnvironment = useAddEnvironment();
-  const openPutLive = useOpenPutLive();
-  const { listing } = useZeropsCandidates();
-  const { halfMade, finishing } = useEnvironmentSetup(
-    useMemo(() => heldCandidates(listing).rows.map(({ project }) => project.id), [listing]),
-  );
-  const halfMadeHere = halfMade.filter((entry) => entry.groupId === groupId);
-  const production = environments.find((entry) => entry.tier === "production");
-  const slots =
-    flow === undefined || !flow.declarationsRead
-      ? []
-      : environmentSlots({
-          ...environmentFacts(groupId, flow),
-          halfMade: halfMadeHere.map((entry) => ({
-            id: entry.projectId,
-            tier: entry.tier,
-            finish: entry.finish,
-          })),
-          productionRuns:
-            production?.target.kind !== "zerops"
-              ? "unknown"
-              : productionRunsOf(deployments.get(production.target.projectId)),
-          waiting: (() => {
-            const waiting =
-              flow.release.summary ?? releaseContentsSummary(flow.release.contents, 20);
-            return {
-              count: waiting.total,
-              atLeast: waiting.atLeast,
-              changeCount: waiting.changeCount,
-            };
-          })(),
-          // Entries are what `main` would put in a release: none says it holds no code, once the
-          // repositories and the recipe that names their services are both read.
-          mainHasCode:
-            flow.release.entries.length > 0
-              ? true
-              : flow.repos === undefined || !flow.recipeRead
-                ? undefined
-                : false,
-          releaseAvailable: release.offered,
-          releasing: flow.release.inFlight,
-        });
-  return {
-    repos: flow?.repos,
-    environments,
-    slots,
-    onAdd: (tier) => {
-      if (tier === "production") openPutLive(groupId);
-      else addEnvironment(groupId, tier);
-    },
-    onFinish: (projectId) => {
-      const entry = halfMadeHere.find((candidate) => candidate.projectId === projectId);
-      if (entry !== undefined) finishing.finish(entry);
-    },
-    finishing: finishing.finishing.has(groupId),
-    withheldNotice,
-    firstDeployOf,
-    declared: flow?.declarationsRead === true,
-    readFailures:
-      flow === undefined ? null : (
-        <ProjectReadFailures recipe={recipeFailure} comparison={undefined} />
-      ),
-  };
-}
-
-const NO_ENVIRONMENTS: ProjectPageFacts["environments"] = [];
-
-function useSettingsReads(groupId: string) {
-  const orgId = useAccountOrgId();
-  return useProjection(
-    projectSettingsReads,
-    orgId === null ? null : { orgId, appId: groupId },
-    UNREAD_SETTINGS,
-  );
-}
-
 function UnreadSettings({
   groupId,
   section,
@@ -412,7 +319,7 @@ function UnreadSettings({
 }) {
   const groupName = useGroupName(groupId);
   const hidden = useHiddenEnvironments(groupId) ?? NO_ASKS;
-  const settings = useSettingsReads(groupId);
+  const settings = useProjectSettingsReads(groupId);
   const repos = useHqAppDetail(groupId).repos;
   const noPlace = undrawn && hidden.length > 0;
   return (

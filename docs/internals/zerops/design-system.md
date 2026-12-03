@@ -434,7 +434,9 @@ shows the change the moment it lands.
   Use the Turn Report `merged-live` state to see a live change keep its View press. Opening a
   work in its conversation brings the result box into view once.
 - **The project opens on its Board.** Press a project in the menu, on the Projects page, in the
-  Mate bar or in a breadcrumb. The conversation's Board press shows an outward arrow.
+  Mate bar or in a breadcrumb. The conversation's Board press shows an outward arrow. Use
+  `page-production-trouble` in `/design-project-automation.html` to check the project title,
+  Settings count and Places link under the pool line.
 - **Project configuration opens in Settings.** From the Board, open Settings and check that
   Vault is first. Places opens a titled environment with its verdict and actions inline.
   The address groups put each service's domains, Zerops addresses and direct access together.
