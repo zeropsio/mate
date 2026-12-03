@@ -138,6 +138,8 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
                   Effect.map((value) => Option.isNone(value) || value.value.enabled),
                 )
               : Effect.succeed(true),
+            hold: engineDrain.hold,
+            release: engineDrain.release,
             begin: (rpcAdmission?.begin ?? Effect.void).pipe(
               Effect.andThen(engineDrain.begin),
               Effect.andThen(terminalDrain.begin),
@@ -172,11 +174,15 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
     }).pipe(Effect.provideContext(owners));
 });
 
-/** Opens admission an update drain closed (the engine's, the terminals' and the clients'). */
+/**
+ * Opens admission an update drain closed (the engine's, the terminals' and the clients') and lets
+ * the crew's turns it held go.
+ */
 export const reopenMateUpdateAdmission = Effect.flatMap(
   Effect.all([MateEngine, TerminalManager, Effect.serviceOption(RpcUpdateAdmission)]),
   ([engine, terminals, rpcAdmission]) =>
     (engine.updateDrain?.cancel ?? Effect.void).pipe(
+      Effect.andThen(engine.updateDrain?.release ?? Effect.void),
       Effect.andThen(terminals.updateDrain?.cancel ?? Effect.void),
       Effect.andThen(Option.isSome(rpcAdmission) ? rpcAdmission.value.cancel : Effect.void),
     ),

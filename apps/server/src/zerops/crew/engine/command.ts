@@ -256,6 +256,14 @@ export type DeliverCommand =
    */
   | { readonly _tag: "Seam"; readonly seam: RecordedCrewSeam; readonly words?: string };
 
+/**
+ * A new turn the crew sends on its own (no person's message, no steer into a running turn) waits
+ * out an update that drains: the crew goes on between turns, and the update comes in the gap. A
+ * person's message goes, and its turn holds the update as any person's work does.
+ */
+export const waitsOutUpdate = (command: DeliverCommand): boolean =>
+  command._tag === "Send" && command.steer === undefined && command.principal.kind !== "person";
+
 /** What a crewmate's copy runs its setup, check and app with: its crew port and `env:`. */
 export interface LaneEnvironment {
   readonly crewPort: number | null;

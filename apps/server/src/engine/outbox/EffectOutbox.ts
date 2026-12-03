@@ -79,11 +79,15 @@ export interface RetryPolicy {
 }
 
 export interface EffectOutboxShape {
+  /** Claims the oldest due lane head of the pool, never one of `held` (an update holds them). */
   readonly claim: (
     boot: BootId,
     now: number,
     pool?: EffectPool,
+    held?: ReadonlyArray<EffectId>,
   ) => Effect.Effect<Option.Option<EffectRow>, EngineStoreError>;
+  /** A claimed row an update holds goes back to pending as if never tried. */
+  readonly putBack: (row: EffectRow) => Effect.Effect<void, EngineStoreError>;
   /** A retryable failure: pending again after `delayMs` (by default `backoffMs(attempt)`). */
   readonly retry: (
     row: EffectRow,
@@ -113,6 +117,7 @@ export interface EffectOutboxShape {
    */
   readonly nextAvailableAt: (
     pool?: EffectPool,
+    held?: ReadonlyArray<EffectId>,
   ) => Effect.Effect<Option.Option<number>, EngineStoreError>;
   readonly row: (effect: EffectId) => Effect.Effect<Option.Option<EffectRow>, EngineStoreError>;
   /** Boot: requeues replay-safe rows another boot was running; returns how many. */
@@ -226,7 +231,7 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
   const failed = (operation: string) => (cause: unknown) =>
     new EngineStoreError({ operation: `outbox.${operation}`, cause });
 
-  const claim: EffectOutboxShape["claim"] = (boot, now, pool) =>
+  const claim: EffectOutboxShape["claim"] = (boot, now, pool, held = []) =>
     sql<Row>`
       UPDATE engine_effect
       SET state = 'running', claimed_boot = ${boot}, claimed_at = ${now}, attempt = attempt + 1
@@ -234,6 +239,7 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
         SELECT e.effect_id FROM engine_effect e
         WHERE e.state = 'pending' AND e.available_at <= ${now} AND ${sql.literal(LANE_HEAD)}
           AND ${sql.literal(poolFilter(pool, "e"))}
+          AND e.effect_id NOT IN (SELECT value FROM json_each(${JSON.stringify(held)}))
         ORDER BY e.rowid LIMIT 1
       )
       RETURNING ${sql.literal(COLUMNS)}
@@ -255,6 +261,12 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
   return EffectOutbox.of({
     claim,
     row,
+    putBack: (effect) =>
+      sql`
+        UPDATE engine_effect
+        SET state = 'pending', attempt = attempt - 1, claimed_boot = NULL, claimed_at = NULL
+        WHERE effect_id = ${effect.effectId} AND state = 'running'
+      `.pipe(Effect.asVoid, Effect.mapError(failed("putBack"))),
     retry: (effect, now, reason, delayMs = backoffMs(effect.attempt)) =>
       sql`
         UPDATE engine_effect
@@ -290,12 +302,13 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
         ),
         Effect.mapError(failed("nextSettling")),
       ),
-    nextAvailableAt: (pool) =>
+    nextAvailableAt: (pool, held = []) =>
       sql<{ readonly at: number | null }>`
         SELECT min(at) AS at FROM (
           SELECT min(e.available_at) AS at FROM engine_effect e
           WHERE e.state = 'pending' AND ${sql.literal(LANE_HEAD)}
             AND ${sql.literal(poolFilter(pool, "e"))}
+            AND e.effect_id NOT IN (SELECT value FROM json_each(${JSON.stringify(held)}))
           UNION ALL
           SELECT min(available_at) AS at FROM engine_effect WHERE state = 'settling'
         )

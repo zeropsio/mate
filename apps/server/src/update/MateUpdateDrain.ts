@@ -19,6 +19,10 @@ export interface EngineIdleFacts extends UpdateIdleFacts {
 
 /** The engine owns admission and proves its own state; the updater joins external process facts. */
 export interface MateUpdateDrain {
+  /** From the drain's start: a turn the crew sends on its own waits for the update to pass. */
+  readonly hold: Effect.Effect<void>;
+  /** The update is called off: the turns it held go. */
+  readonly release: Effect.Effect<void>;
   readonly begin: Effect.Effect<void>;
   readonly cancel: Effect.Effect<void>;
   readonly facts: Effect.Effect<EngineIdleFacts>;

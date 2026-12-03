@@ -1,4 +1,6 @@
 import * as Effect from "effect/Effect";
+import * as PubSub from "effect/PubSub";
+import type { EffectId } from "@t3tools/contracts";
 import { makeAdmissionFence } from "../update/AdmissionFence.ts";
 
 import type { CommandTag } from "./domain/command.ts";
@@ -53,3 +55,38 @@ export const updateRefusal = (tag: CommandTag): string =>
   allowedDuringUpdate(tag) ? UPDATE_SEALED_MESSAGE : UPDATE_DRAIN_MESSAGE;
 
 export type UpdateAdmission = Effect.Success<typeof makeUpdateAdmission>;
+
+/**
+ * What an update holds back while it drains besides the commands its fence refuses: an effect
+ * whose handler waits out an update (a crew's turn not yet told its crewmate) is put back untried
+ * and left, so a moment with no turn running comes while a crew works on. A held row stays a
+ * pending row: it starts once the update is called off, or after the restart, which ends the hold
+ * with the process.
+ */
+export const makeUpdateHold = Effect.gen(function* () {
+  let holding = false;
+  const parked = new Set<EffectId>();
+  /** A row was held back: the drain's proof, which counted it pending, may hold now. */
+  const changed = yield* PubSub.sliding<void>(1);
+  return {
+    changed,
+    hold: Effect.sync(() => {
+      holding = true;
+    }),
+    /** The update is called off: what it held may start (the caller rings the worker). */
+    release: Effect.sync(() => {
+      holding = false;
+      parked.clear();
+    }),
+    /** Holds the effect while an update drains; false when none does, and it runs. */
+    park: (effect: EffectId) =>
+      Effect.sync(() => {
+        if (holding) parked.add(effect);
+        return holding;
+      }).pipe(Effect.tap((held) => (held ? PubSub.publish(changed, void 0) : Effect.void))),
+    /** The effects held back: none of them is in flight, and none holds the update. */
+    parked: Effect.sync((): ReadonlyArray<EffectId> => [...parked]),
+  };
+});
+
+export type UpdateHold = Effect.Success<typeof makeUpdateHold>;

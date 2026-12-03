@@ -32,6 +32,12 @@ function quietWaitMs(input: {
 
 export interface DrainPorts {
   readonly allowed: Effect.Effect<boolean>;
+  /**
+   * From the drain's start until it is called off: a turn the crew sends on its own waits, so a
+   * Mate whose crew works finds a moment with no turn running. A turn running is never cut.
+   */
+  readonly hold: Effect.Effect<void>;
+  readonly release: Effect.Effect<void>;
   readonly begin: Effect.Effect<void>;
   readonly cancel: Effect.Effect<void>;
   readonly facts: Effect.Effect<UpdateIdleFacts>;
@@ -89,6 +95,7 @@ export function drainMateUpdate(
       }
     });
   return Effect.gen(function* () {
+    yield* ports.hold;
     const wait = Effect.gen(function* () {
       while (true) {
         if (ports.quiet !== undefined && !(yield* awaitQuiet(ports.quiet))) return false;
@@ -117,7 +124,13 @@ export function drainMateUpdate(
     if (Option.isNone(result))
       yield* Effect.logInfo(`mate update: not idle before the drain deadline: ${waitingOn}`);
     return drained;
-  }).pipe(Effect.ensuring(Effect.suspend(() => (drained ? Effect.void : ports.cancel))));
+  }).pipe(
+    Effect.ensuring(
+      Effect.suspend(() =>
+        drained ? Effect.void : ports.cancel.pipe(Effect.andThen(ports.release)),
+      ),
+    ),
+  );
 }
 
 /**

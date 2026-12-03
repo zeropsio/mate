@@ -27,7 +27,8 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
   const signals = yield* EngineSignals;
   const sql = yield* SqlClient.SqlClient;
   const admission = conversations.updateAdmission;
-  if (admission === undefined) return undefined;
+  const hold = conversations.updateHold;
+  if (admission === undefined || hold === undefined) return undefined;
 
   const facts = Effect.gen(function* () {
     const leftToRestartThreads = new Set<string>();
@@ -67,10 +68,14 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
       });
       if (reason !== undefined) blockers.push(`${row.conversation_id}: ${reason}`);
     }
+    // A row the update holds back is not in flight: it starts after the restart. One row past
+    // the held ones is enough to find any other.
+    const held = new Set<string>(yield* hold.parked);
     const pending = yield* sql<{
       readonly effect_id: string;
-    }>`SELECT effect_id FROM engine_effect WHERE state IN ('pending', 'running', 'settling') LIMIT 1`;
-    if (pending.length > 0) blockers.push("unsettled worker receipt");
+    }>`SELECT effect_id FROM engine_effect WHERE state IN ('pending', 'running', 'settling')
+      LIMIT ${held.size + 1}`;
+    if (pending.some((row) => !held.has(row.effect_id))) blockers.push("unsettled worker receipt");
     blockers.push(
       ...(yield* pump.updateBlockers ?? Effect.succeed(["provider pump state unknown"])),
     );
@@ -144,6 +149,9 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
   );
 
   return {
+    hold: hold.hold,
+    // What it held may start: the worker looks again.
+    release: hold.release.pipe(Effect.andThen(signals.effects.ring)),
     begin: admission.begin,
     lastTurnEndedAt,
     cancel: admission.cancel.pipe(Effect.andThen(signals.wakes.ring)),
@@ -153,12 +161,14 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
     unseal: admission.unseal,
     subscribeChanges: mergeUpdateSubscriptions([
       admission.subscribeChanges,
+      subscribeUpdateChanges(hold.changed),
       subscribeUpdateChanges(signals.commits),
       ...(pump.subscribeUpdateChanges === undefined ? [] : [pump.subscribeUpdateChanges]),
     ]),
     changes: Stream.mergeAll(
       [
         admission.changes,
+        Stream.fromPubSub(hold.changed),
         Stream.fromPubSub(signals.commits).pipe(Stream.map(() => void 0)),
         pump.updateChanges ?? Stream.empty,
       ],

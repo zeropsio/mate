@@ -14,6 +14,9 @@
  * The conversations' effects and every other owner's run on fibers of their own: a crew check or
  * setup may hold its fiber for minutes, and never holds a conversation's send.
  *
+ * While an update drains, a row whose handler waits out an update is put back untried and held
+ * (`UpdateHold`): it starts once the update is called off, or after the restart.
+ *
  * Boot reconcile runs before the worker starts: replay-safe rows are requeued, and every
  * conversation with process-bound work left behind, a live run or an open session is told
  * `Recovered`, as is every owner of another kind (the crew reconciles its hosts at each boot).
@@ -60,6 +63,11 @@ export interface EffectHandler {
   /** Evidence the effect already happened; when found, the worker settles with it and never acts. */
   readonly adopt?: (row: EffectRow) => Effect.Effect<Option.Option<EffectOutcome>>;
   readonly run: (row: EffectRow) => Effect.Effect<HandlerResult>;
+  /**
+   * It starts a turn that may as well wait for an update to pass: while one drains it is held back
+   * untried, so the update finds a moment with no turn running.
+   */
+  readonly waitsOutUpdate?: (row: EffectRow) => boolean;
 }
 
 /** The handlers by effect kind. Provider handlers register here later; tests register their own. */
@@ -87,6 +95,8 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
   const conversations = yield* Conversations;
   const handlers = yield* EffectHandlers;
   const signals = yield* EngineSignals;
+  const hold = conversations.updateHold;
+  const held = hold?.parked ?? Effect.succeed([]);
   /** A write that changes what the pools may claim or when: the pools look again. */
   const rung = <A, E>(write: Effect.Effect<A, E>) => Effect.tap(write, () => signals.effects.ring);
 
@@ -179,9 +189,18 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       if (yield* sweepOnce(now)) return true;
-      const claimed = yield* outbox.claim(boot, now, pool);
+      const claimed = yield* outbox.claim(boot, now, pool, yield* held);
       if (Option.isNone(claimed)) return false;
       const row = claimed.value;
+      if (
+        hold !== undefined &&
+        handlers.get(row.kind)?.waitsOutUpdate?.(row) === true &&
+        (yield* hold.park(row.effectId))
+      ) {
+        // Rung: an update called off while it was claimed finds it pending again.
+        yield* rung(outbox.putBack(row));
+        return true;
+      }
       const result = yield* Effect.uninterruptible(attempt(row));
       if (result._tag === "Retry") {
         const policy = result.patient === true ? OWNER_RETRY : retryPolicyOf(row);
@@ -215,7 +234,7 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
   const idle = (pool: EffectPool) =>
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
-      const next = yield* outbox.nextAvailableAt(pool);
+      const next = yield* outbox.nextAvailableAt(pool, yield* held);
       const due = Option.match(next, {
         onNone: () => Effect.never,
         onSome: (at) => Effect.sleep(Math.max(0, at - now)),

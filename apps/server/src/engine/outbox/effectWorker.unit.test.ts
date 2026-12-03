@@ -171,6 +171,46 @@ it.effect(
   },
 );
 
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | const claimed = yield* outbox.claim(boot, now, pool, yield* held); → const claimed = yield* outbox.claim(boot, now, pool);
+it.effect(
+  "EO+1: While an update drains, an effect whose handler waits out an update is put back untried while every other lane goes on, and it runs once the update is called off; breaks: a crew's next turn starts while the update waits for one moment with no turn running, and a Mate whose crew works never updates",
+  () => {
+    const acts: Array<string> = [];
+    const act = (kind: string, waits: boolean): EffectHandler => ({
+      kind,
+      run: (row) => Effect.sync(() => (acts.push(row.effectId), done())),
+      waitsOutUpdate: () => waits,
+    });
+    return Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const hold = (yield* Conversations).updateHold!;
+      const worker = yield* makeEffectWorker(newBoot());
+      const c = ConversationId.make("held");
+      yield* hold.hold;
+      yield* enqueue(c, [
+        { id: "turn", kind: "test.turn", lane: "turn" },
+        { id: "check", kind: "test.check", lane: "workspace" },
+      ]);
+      for (let i = 0; i < 3; i++) yield* worker.runOnce;
+      const [held] = yield* sql<{ readonly state: string; readonly attempt: number }>`
+        SELECT state, attempt FROM engine_effect WHERE effect_id = 'turn'
+      `;
+      const whileHeld = [...acts];
+      yield* hold.release;
+      yield* worker.runOnce;
+      expect({ whileHeld, held, after: acts }).toEqual({
+        whileHeld: ["check"],
+        held: { state: "pending", attempt: 0 },
+        after: ["check", "turn"],
+      });
+    }).pipe(
+      Effect.provide(
+        engineLayer(":memory:", handlersOf(act("test.turn", true), act("test.check", false))),
+      ),
+    );
+  },
+);
+
 // witness: apps/server/src/engine/outbox/EffectWorker.ts | onSome: (outcome) => Effect.succeed<HandlerResult>({ _tag: "Done", outcome }), → onSome: () => act,
 it.effect(
   "EO4: A handler that finds evidence of its act adopts it instead of acting again; breaks: a restart repeats an act that already happened",

@@ -41,7 +41,13 @@ import {
 import type { Envelope } from "./domain/command.ts";
 import { conversationDomain } from "./conversationDomain.ts";
 import type { ConversationState } from "./domain/state.ts";
-import { makeUpdateAdmission, updateRefusal, type UpdateAdmission } from "./updateAdmission.ts";
+import {
+  makeUpdateAdmission,
+  makeUpdateHold,
+  updateRefusal,
+  type UpdateAdmission,
+  type UpdateHold,
+} from "./updateAdmission.ts";
 import { EngineSignals } from "./EngineSignals.ts";
 import { watchCommit } from "./watch.ts";
 import {
@@ -72,6 +78,7 @@ export interface OwnerHandle<S, C, E> {
 
 export interface ConversationsShape {
   readonly updateAdmission?: UpdateAdmission;
+  readonly updateHold?: UpdateHold;
   readonly inventoryChanges: Stream.Stream<"writers" | "settled">;
   /** People and the wire: the accepted result, or why it was refused. */
   readonly ask: (
@@ -149,6 +156,7 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
     domain === conversationDomain ? conversationStore : store.owner(domain);
 
   const updateAdmission = yield* makeUpdateAdmission;
+  const updateHold = yield* makeUpdateHold;
   const inventoryChanges = yield* PubSub.unbounded<"writers" | "settled">();
   const watchConversation = (owner: ConversationId, events: ReadonlyArray<KnownEngineEvent>) =>
     Effect.gen(function* () {
@@ -284,6 +292,7 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
 
   return Conversations.of({
     updateAdmission,
+    updateHold,
     inventoryChanges: Stream.fromPubSub(inventoryChanges),
     ask: (envelope) =>
       updateAdmission.run(envelope.command._tag, conversations.ask(envelope)).pipe(

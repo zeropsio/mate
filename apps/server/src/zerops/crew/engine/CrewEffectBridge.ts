@@ -43,12 +43,13 @@ import {
   type LaneParkReason,
 } from "../CrewWorkspace.ts";
 import { CrewDeliveryContext } from "./CrewDeliveryContext.ts";
-import type {
-  CrewEffectKind,
-  CrewEffectPayload,
-  CrewEffectValues,
-  LaneEnvironment,
-  LaneStatsValue,
+import {
+  waitsOutUpdate,
+  type CrewEffectKind,
+  type CrewEffectPayload,
+  type CrewEffectValues,
+  type LaneEnvironment,
+  type LaneStatsValue,
 } from "./command.ts";
 import {
   CREW_EFFECT_KINDS as HANDLER_KINDS,
@@ -133,6 +134,8 @@ interface Translation<K extends CrewEffectKind, P, V> {
     outcome: Extract<EffectOutcome, { readonly kind: "failed" }>,
     asked: Asked<K>,
   ) => EffectOutcome | undefined;
+  /** It may wait for an update to pass (`EffectHandler.waitsOutUpdate`). */
+  readonly waitsOutUpdate?: (asked: Asked<K>) => boolean;
 }
 
 /** A failure's first line, the words a row or a refusal gives. */
@@ -161,8 +164,12 @@ const bridged = <K extends CrewEffectKind, P, V>(
     payload,
   });
   const adopt = handler.adopt;
+  const waitsOutUpdate = translation.waitsOutUpdate;
   return {
     kind,
+    ...(waitsOutUpdate === undefined
+      ? {}
+      : { waitsOutUpdate: (row: EffectRow) => waitsOutUpdate(row.payload as Asked<K>) }),
     ...(adopt === undefined
       ? {}
       : {
@@ -764,6 +771,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
         asked.command._tag === "Stop" && STOP_DONE.has(outcome.reason)
           ? { kind: "ok", value: {} }
           : undefined,
+      waitsOutUpdate: (asked) => waitsOutUpdate(asked.command),
     },
   );
 

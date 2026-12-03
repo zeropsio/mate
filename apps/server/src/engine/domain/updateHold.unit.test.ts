@@ -345,3 +345,37 @@ it.effect(
       }).pipe(Effect.provide(runtime));
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
+
+// witness: apps/server/src/engine/updateDrain.ts | if (pending.some((row) => !held.has(row.effect_id))) → if (pending.length > 0)
+it.effect(
+  "ED+3: An effect an update holds back holds none of that update's idle proof, while a pending effect it does not hold still does; breaks: the crew's next turn, held for the update, holds the update itself, and a Mate whose crew works never updates",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const queued = (id: string) => sql`
+        INSERT INTO engine_effect (effect_id, conversation_id, owner_kind, lane, kind, class, payload_json, state, available_at, cause_id, created_seq)
+        VALUES (${id}, 'crew/main', 'crew', 'deliver/rhea', 'crew.deliver', 'replay-safe', '{}', 'pending', ${T0}, 'cause', 1)
+      `;
+      const provider = yield* makeScriptedProvider({ driver: "codex" });
+      const runtime = TurnPump.layer.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(Conversations.layer(), LiveBus.layer, scriptedProviderLayer(provider)),
+        ),
+        Layer.provideMerge(Layer.mergeAll(EngineStore.layer, EngineSignals.layer)),
+      );
+      yield* Effect.gen(function* () {
+        const drain = yield* makeEngineUpdateDrain;
+        assert.isDefined(drain);
+        const hold = (yield* Conversations.Conversations).updateHold!;
+        yield* queued("turn");
+        yield* drain.hold;
+        expect(yield* hold.park(EffectId.make("turn"))).toBe(true);
+        expect(yield* drain.facts).toMatchObject({ idle: true, blockers: [] });
+        yield* queued("land");
+        expect(yield* drain.facts).toMatchObject({
+          idle: false,
+          blockers: ["unsettled worker receipt"],
+        });
+      }).pipe(Effect.provide(runtime));
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
