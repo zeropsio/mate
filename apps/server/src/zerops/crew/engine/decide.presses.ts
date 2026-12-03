@@ -97,11 +97,11 @@ export const pressed = (
       if (lead === undefined) {
         throw new Rejected("invalid-definition", "starting the saved goal needs a lead");
       }
+      // A first run with no card may still name the conversation it reports to; only a card's
+      // run works in a Draft.
       if (
         home.ask !== start.ask ||
-        (start.ask === undefined
-          ? start.from !== undefined || start.draft !== undefined
-          : start.from === undefined)
+        (start.ask === undefined ? start.draft !== undefined : start.from === undefined)
       ) {
         throw new Rejected(
           "invalid-definition",

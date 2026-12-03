@@ -82,6 +82,7 @@ import type { CrewTabProposal } from "../../../zerops/crew/crewTab";
 import type { CrewFailureCause, UseCrewCommand } from "../../../zerops/crew/useCrewCommand";
 import { useCrewHome } from "../../../zerops/crew/useCrewHome";
 import { useCrewProposal } from "../../../zerops/crew/useCrewProposal";
+import { useMateMainConversation } from "../../../zerops/useBoardTasks";
 import { crewDraftLine } from "../../ask/crewAsk.logic";
 import { CREW_CARD_WORDS } from "../../ask/crewCard.logic";
 import { Button } from "../../ui/button";
@@ -95,6 +96,7 @@ import { crewPlanOf } from "~/zerops/crew/useCrewMeter";
 import { CrewStartFields, useCrewStartOptions } from "./CrewRunDialog";
 import {
   crewRunDraft,
+  crewRunFromMain,
   crewSpendBlocker,
   crewStartBlocker,
   crewStartCommand,
@@ -121,7 +123,10 @@ interface CrewSetupProps {
   readonly devHosts: ReadonlyArray<CrewDevHost>;
   readonly pools: ReadonlyArray<string> | undefined;
   readonly capabilities?:
-    | Pick<ExecutionEnvironmentCapabilities, "crewCardAsk" | "crewSetupRun" | "crewFirstRun">
+    | Pick<
+        ExecutionEnvironmentCapabilities,
+        "crewCardAsk" | "crewSetupRun" | "crewFirstRun" | "crewSetupFrom"
+      >
     | undefined;
   readonly providers?: ReadonlyArray<ServerProvider> | undefined;
   readonly mate: {
@@ -150,6 +155,7 @@ export function CrewSetup(props: CrewSetupProps) {
   const definition = home.definition;
   const draft = useCrewSetupDraft(props.environmentId);
   const proposal = useCrewProposal(props.environmentId);
+  const main = useMateMainConversation(props.environmentId);
   // The Mate proposed the rows, and nobody drafted others here since.
   const [asked, setAsked] = useState(false);
   // Why the last *Start the crew* was refused: kept until it is pressed again, the goal is
@@ -303,7 +309,11 @@ export function CrewSetup(props: CrewSetupProps) {
     let apply: Extract<CrewCommand, { readonly _tag: "apply" }> = { _tag: "apply" };
     if (runOnApply) {
       if (firstRun === null) return;
-      apply = crewSetupApply(source, firstRun);
+      apply = crewSetupApply(
+        source,
+        firstRun,
+        capabilities?.crewSetupFrom === true ? crewRunFromMain(main) : undefined,
+      );
     }
     // The card's conversation waits while the crew starts, so the Mate sees the crew as it stands.
     if (origin !== undefined) apply = { ...apply, from: origin.from };

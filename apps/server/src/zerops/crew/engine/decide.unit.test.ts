@@ -1277,6 +1277,29 @@ it("CD109: Starting Crew setup with a goal sends that goal to the lead once unde
   expect(w.task(1).state).toBe("queued");
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | (start.ask === undefined ? start.draft !== undefined : start.from === undefined) → (start.ask === undefined ? start.draft !== undefined || start.from !== undefined : start.from === undefined)
+it("CD+1: A crew set up by hand starts its first run from the conversation its Start names, which the run reports to once it is stopped; a Draft is still the card's alone; breaks: a run started from the Crew tab ends and nobody hears which of its pieces landed", () => {
+  const w = new CrewWorld();
+  const definition = home(lead(), writer("backend"));
+  const from = { conversationId: "mate-thread" };
+  const options = { ...OPTIONS, budgetUsd: 5, timeLimitHours: 8 } as const;
+  const inDraft = { _tag: "apply", start: { options, draft: { number: 3 } } } as const;
+  expect(w.press(inDraft, OTHER, definition)._tag).toBe("Reject");
+  expect(w.press({ _tag: "apply", start: { options, from } }, OTHER, definition)._tag).toBe(
+    "Accept",
+  );
+  expect(w.state.run).toMatchObject({ state: "running", from });
+  w.press({ _tag: "stop", runId: w.state.run!.id }, PERSON);
+  expect(
+    w.effects.filter(
+      (effect) =>
+        effect.payload.kind === "crew.deliver" &&
+        effect.payload.conversationId === "mate-thread" &&
+        effect.payload.command._tag === "Send",
+    ).length,
+  ).toBe(1);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const principal = crewAs(run.startedBy); → const principal = b.envelope.principal;
 it("CD95: A run a crew run card started tells the card's conversation once, when it is stopped or finished, which of its tasks landed and which did not, as the person who started it; a pause tells it nothing; breaks: the Mate never hears its crew is done, or hears it in the name of whoever pressed Stop", () => {
   const w = new CrewWorld();

@@ -58,6 +58,7 @@ import { Toggle } from "~/components/ui/toggle";
 import { useServerConfigs } from "~/state/entities";
 import { type UseCrewCommand, useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
+import { useMateMainConversation } from "~/zerops/useBoardTasks";
 
 import { crewPressFailedWords } from "../../ask/crewCard.logic";
 import { CrewPress } from "./CrewParts";
@@ -71,6 +72,7 @@ import {
   crewSpendBlocker,
   crewStartBlocker,
   crewStartCommand,
+  crewRunFromMain,
   crewStartFromCard,
   type CrewLimitKind,
   type CrewResumeDraft,
@@ -117,6 +119,8 @@ export function CrewRunDialog({
   readonly onDone: (after: CrewCommand | null) => void;
 }) {
   const commands = useCrewCommand(environmentId);
+  const from = crewRunFromMain(useMateMainConversation(environmentId));
+  const fromMain = from === undefined ? {} : { from };
   const providers = useServerConfigs().get(environmentId)?.providers;
   const spendBlocker = crewSpendBlocker(
     (snapshot?.crewmates ?? []).map((crewmate) => crewmate.login.id),
@@ -132,9 +136,11 @@ export function CrewRunDialog({
   const submit = (command: CrewCommand, onMain = false) => {
     const card = command._tag === "start" ? ask?.card : undefined;
     const sent: CrewCommand =
-      command._tag === "start" && card !== undefined
-        ? crewStartFromCard(command, card, onMain)
-        : command;
+      command._tag !== "start"
+        ? command
+        : card !== undefined
+          ? crewStartFromCard(command, card, onMain)
+          : { ...command, ...fromMain };
     setDropped(null);
     void (async () => {
       if (card !== undefined && !(await card.before(commands))) return setDropped(failedWords());

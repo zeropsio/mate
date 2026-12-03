@@ -1,7 +1,13 @@
 import type { CrewRun } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { crewDraftShown, crewRunDraft, crewStartBlocker } from "./crew/CrewRunDialog.logic";
+import {
+  crewDraftShown,
+  crewRunDraft,
+  crewRunFromMain,
+  crewStartBlocker,
+} from "./crew/CrewRunDialog.logic";
+import { crewSetupApply } from "./crew/CrewSetup.logic";
 
 const lastRun = (budgetUsd: number | "unlimited") =>
   ({
@@ -39,5 +45,31 @@ it("MN141: The crew's run dialog starts a crew that can't keep a budget on No li
     "Type how much it may spend, or choose No limit.",
     "Type how many hours it may work, or choose No limit.",
     "Reading the crew…",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewSetup.logic.ts |         : { from: main } →         : {}
+it("MN+1: A crew run started anywhere but on a card — the Crew tab's Start, its setup's first run, the lead's plan — comes from the Mate's main conversation, which hears how it ended, and from none while the Mate has no conversation; breaks: a run started from the Crew tab ends and its report is dropped", () => {
+  const start = {
+    _tag: "start",
+    budgetUsd: "unlimited",
+    timeLimitHours: 8,
+    stopAtUsagePercent: 80,
+    landing: "person",
+    devGrant: false,
+    leadMayStart: true,
+  } as const;
+  const { _tag, ...options } = start;
+  const from = crewRunFromMain("main-chat");
+  expect([
+    from,
+    crewRunFromMain(undefined),
+    crewSetupApply(undefined, start, from),
+    crewSetupApply(undefined, start, undefined),
+  ]).toEqual([
+    { conversationId: "main-chat" },
+    undefined,
+    { _tag: "apply", start: { from: { conversationId: "main-chat" }, options } },
+    { _tag: "apply", start: { options } },
   ]);
 });

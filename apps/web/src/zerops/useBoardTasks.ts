@@ -338,6 +338,14 @@ const takeMainAtom = Atom.family((environmentId: EnvironmentId) =>
 );
 
 /**
+ * The Mate's main conversation, as a Take finds it (`takeMainAtom`); none while its conversations
+ * are not listed whole here, or while it has none.
+ */
+export function useMateMainConversation(environmentId: EnvironmentId): ThreadId | undefined {
+  return useAtomValue(takeMainAtom(environmentId), (found) => found?.main?.id);
+}
+
+/**
  * Sends taken task `task`'s brief into its Mate's main conversation once `reach` has the Mate
  * (where this page is linked to it, at once; else through its door), carrying the task
  * (`takenBriefTurn`), and shows that conversation at the task's card. The press sends it to the

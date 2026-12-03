@@ -15,6 +15,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   type CrewCommand,
+  type CrewRunFrom,
   CrewProposalError,
   EnvironmentAuthorizationError,
   type ModelSelection,
@@ -98,16 +99,21 @@ export function crewStartState(input: {
 }
 
 /**
- * *Start the crew* with its first run, following the card and its Draft when they supplied the goal.
+ * *Start the crew* with its first run, following the card and its Draft when they supplied the goal;
+ * with no card, from `main`, the Mate's main conversation, which the run reports to as it ends
+ * (`crewRunFromMain`), where the server takes it.
  */
 export function crewSetupApply(
   source: CrewRunSource | undefined,
   start: Extract<CrewCommand, { readonly _tag: "start" }>,
+  main?: CrewRunFrom | undefined,
 ): Extract<CrewCommand, { readonly _tag: "apply" }> {
   const { _tag, ...options } = start;
   const card =
     source === undefined
-      ? {}
+      ? main === undefined
+        ? {}
+        : { from: main }
       : {
           ask: source.key,
           from: source.from,

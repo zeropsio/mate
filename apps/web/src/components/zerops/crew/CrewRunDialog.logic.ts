@@ -200,6 +200,14 @@ export interface CrewRunSource {
   readonly orMain?: string | undefined;
 }
 
+/**
+ * Where a run started anywhere but on a card comes from — the Crew tab, the lead's plan, a Finish
+ * for a run no card named: the Mate's main conversation, which the run reports to as it ends;
+ * none while it has none, and the run's report then goes nowhere.
+ */
+export const crewRunFromMain = (main: string | undefined): CrewRunFrom | undefined =>
+  main === undefined ? undefined : { conversationId: main };
+
 /** A card's press: the run names its card and works in the card's Draft, or on main if picked. */
 export const crewStartFromCard = <C extends Extract<CrewCommand, { readonly _tag: "start" }>>(
   start: C,

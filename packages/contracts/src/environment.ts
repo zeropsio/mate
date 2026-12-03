@@ -131,6 +131,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   crewSetupRun: Schema.optionalKey(Schema.Boolean),
   /** Setup can start the saved goal even when no card supplied it. */
   crewFirstRun: Schema.optionalKey(Schema.Boolean),
+  /** That first run, started with no card, may name the conversation it reports to
+      (`apply.start.from`). Absent on older servers, which refuse it: a client names none there. */
+  crewSetupFrom: Schema.optionalKey(Schema.Boolean),
   /** Server names on each conversation's row the Board tasks taken into it
       (`ConversationRow.takenTasks`), a Take landing in a conversation under way.
       Absent on older servers, whose rows name none: a client reads no taken
