@@ -422,6 +422,7 @@ shows the change the moment it lands.
   and board review. If the planned addresses change, regenerate `design-work.html` and its `kit-states`
   with `node scripts/generate-work-harness.mjs`. A state becomes a link and counts as built when its
   card supplies its element in a default-exported map at `apps/web/src/design/work/<part>.states.tsx`.
+  Open an unbuilt state's address directly to check the full list and its built count.
   Use the existing flow mount for the account and router your element reads.
 - **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press
   sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends

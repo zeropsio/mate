@@ -23,13 +23,14 @@ export function renderState({ state, links }: HarnessSelection): ReactElement {
     href: elements.has(id) ? href : undefined,
   }));
   const builtCount = listed.filter(({ href }) => href !== undefined).length;
+  const requestedStateListed = listed.some(({ id }) => id === state);
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-8" data-kit-state={state}>
       <PageHeader
         title="Work states"
         count={listed.length > 0 ? `${builtCount} of ${listed.length} built` : undefined}
-        line={`not built yet: ${state}`}
+        line={requestedStateListed ? undefined : `${state} is not built yet`}
       />
       {listed.length > 0 && (
         <ul
