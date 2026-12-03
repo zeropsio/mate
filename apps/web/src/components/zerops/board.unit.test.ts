@@ -708,7 +708,7 @@ const proposed = (
 });
 
 // witness: apps/web/src/components/zerops/board/boardAsk.logic.ts |   return (activities ?? []).flatMap((activity) => →   return (activities ?? []).slice(-1).flatMap((activity) =>
-it("MN+1: Every Board proposal still waiting on the person counts in the one row above the composer, in the order asked, however far back; one put on the Board, put off or closed counts none; breaks: a second open proposal shows nowhere above the composer while the newest one stands there", () => {
+it("MN381: Every Board proposal still waiting on the person counts in the one row above the composer, in the order asked, however far back; one put on the Board, put off or closed counts none; breaks: a second open proposal shows nowhere above the composer while the newest one stands there", () => {
   expect([
     boardAsksOpen([
       proposed("r/12", "r/12", "open"),

@@ -60,6 +60,8 @@ const ONLY = params.get("n");
 const ONLY_ASK = params.get("ask");
 const ONLY_STATE = params.get("state");
 const ONLY_CREW = params.get("crew");
+/** The conversation's column this narrow (`&width=340`: a window with the Work panel open). */
+const WIDTH = params.get("width");
 /** The run's card stands in no conversation here: started from the Crew tab. */
 const NO_CARD = params.get("card") === "none";
 
@@ -257,7 +259,11 @@ function Composer({
   readonly top: ReactNode;
 }) {
   return (
-    <section className="flex w-full max-w-3xl flex-col gap-2" data-composer-top-harness={state}>
+    <section
+      className="flex w-full max-w-3xl flex-col gap-2"
+      data-composer-top-harness={state}
+      style={WIDTH === null ? undefined : { maxWidth: `${WIDTH}px` }}
+    >
       <span className="text-caption font-medium text-muted-foreground">{name}</span>
       <div
         className="w-full max-w-3xl overflow-hidden rounded-sheet border border-border bg-card"

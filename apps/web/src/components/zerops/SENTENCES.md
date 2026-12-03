@@ -1,4 +1,4 @@
-next: MN381
+next: MN382
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A Board task's line stands at the stop it reached: before the Board while proposed, On the Board while queued or waiting for other tasks, Taken while a Mate has it and no Draft is linked yet, Draft once one is, Merged once merged and Live once its change runs in production; breaks: a Mate's linked Draft reads as still only taken, or a merged task as still in review
@@ -317,4 +317,4 @@ next: MN381
 - MN376 — When my own Mate asks me in its conversation, one press takes me to that question
 - MN377 — Nothing that waits for me is without a press or a field that ends the wait
 - MN378 — A colleague's Mate asking my colleague is not shown as waiting for me
-- MN+1 — Every Board proposal still waiting on the person counts in the one row above the composer, in the order asked, however far back; one put on the Board, put off or closed counts none; breaks: a second open proposal shows nowhere above the composer while the newest one stands there
+- MN381 — Every Board proposal still waiting on the person counts in the one row above the composer, in the order asked, however far back; one put on the Board, put off or closed counts none; breaks: a second open proposal shows nowhere above the composer while the newest one stands there

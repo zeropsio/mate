@@ -1,4 +1,4 @@
-next: CP48
+next: CP50
 
 - CP12 — /compact is offered only where the command is all the draft says: words before or after it withhold it
 - CP13 — /compact is not offered while the draft carries a picture, a file, a kept attachment, a terminal context or a review comment
@@ -35,5 +35,5 @@ next: CP48
 - CP45 — A draft saved again reads each of its files once, and a new file anew
 - CP46 — A file that could not be read is read again the next time its draft is saved
 - CP47 — Send names what is away: the environment before a missing project, a missing project before an agent still loading, an agent still loading before an unavailable one
-- CP+1 — Everything that waits stands at the composer's top at once, top to bottom: the ask the Mate's turn stopped on, the other open asks, the crew's run, the Board proposals, and the changes nearest the editor; breaks: an ask or a proposal takes the changes' place, or the order follows what arrived last
-- CP+2 — An item whose card is in view in the conversation keeps its place at the composer's top, only lit, and an item leaves only once what it stands for no longer waits; breaks: scrolling a card into view takes its item away, so the stack changes as the person reads
+- CP48 — Everything that waits stands at the composer's top at once, top to bottom: the ask the Mate's turn stopped on, the other open asks, the crew's run, the Board proposals, and the changes nearest the editor; breaks: an ask or a proposal takes the changes' place, or the order follows what arrived last
+- CP49 — An item whose card is in view in the conversation keeps its place at the composer's top, only lit, and an item leaves only once what it stands for no longer waits; breaks: scrolling a card into view takes its item away, so the stack changes as the person reads

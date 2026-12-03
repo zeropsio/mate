@@ -24,7 +24,7 @@ it("CP16: Under an approval the editor holds nothing and under a question it hol
 });
 
 // witness: packages/client-runtime/src/zerops/composer/pending.ts |         COMPOSER_TOP_PLACES.indexOf(left.place) - COMPOSER_TOP_PLACES.indexOf(right.place), →         0,
-it("CP+1: Everything that waits stands at the composer's top at once, top to bottom: the ask the Mate's turn stopped on, the other open asks, the crew's run, the Board proposals, and the changes nearest the editor; breaks: an ask or a proposal takes the changes' place, or the order follows what arrived last", () => {
+it("CP48: Everything that waits stands at the composer's top at once, top to bottom: the ask the Mate's turn stopped on, the other open asks, the crew's run, the Board proposals, and the changes nearest the editor; breaks: an ask or a proposal takes the changes' place, or the order follows what arrived last", () => {
   const item = (key: string, place: ComposerTopPlace) => ({
     key,
     place,
@@ -44,7 +44,7 @@ it("CP+1: Everything that waits stands at the composer's top at once, top to bot
 });
 
 // witness: packages/client-runtime/src/zerops/composer/pending.ts |     .filter((item) => item.waits) →     .filter((item) => item.waits && !item.cardInView)
-it("CP+2: An item whose card is in view in the conversation keeps its place at the composer's top, only lit, and an item leaves only once what it stands for no longer waits; breaks: scrolling a card into view takes its item away, so the stack changes as the person reads", () => {
+it("CP49: An item whose card is in view in the conversation keeps its place at the composer's top, only lit, and an item leaves only once what it stands for no longer waits; breaks: scrolling a card into view takes its item away, so the stack changes as the person reads", () => {
   expect(
     composerTop([
       { key: "changes", place: "changes", waits: true, cardInView: true },

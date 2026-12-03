@@ -58,19 +58,27 @@ import { ChangeStatusLine } from "./system/ChangeStatusLine";
 
 type OpenLine = (line: MateStandingLine, from: HTMLElement) => void;
 type AskMate = (row: MateStandingLine) => Promise<void>;
+/**
+ * A line's trailing words: its number and where it stands, then the reader's move. In a strip
+ * narrower than 32rem (a column beside an open panel) the number and the state drop first, so the
+ * title keeps its room and the move stays.
+ */
 function StandingRowWords({ row }: { readonly row: MateStandingLine }) {
   return (
     <>
-      <span className="tabular-nums">#{row.number}</span>
-      {row.state === undefined ? null : (
-        <>
-          {" · "}
-          <span className={row.tone === "attention" ? "text-status-attention-text" : undefined}>
-            {row.state}
-          </span>
-        </>
-      )}
-      {row.move === undefined ? null : <> · {row.move}</>}
+      <span className="@max-lg:hidden">
+        <span className="tabular-nums">#{row.number}</span>
+        {row.state === undefined ? null : (
+          <>
+            {" · "}
+            <span className={row.tone === "attention" ? "text-status-attention-text" : undefined}>
+              {row.state}
+            </span>
+          </>
+        )}
+        {row.move === undefined ? null : " · "}
+      </span>
+      {row.move}
     </>
   );
 }
@@ -448,7 +456,8 @@ function StandingLines({
               <ChangeGlyph className={MARK_INK[waitingTone(row)]} />
             </span>
             <span className="col-start-2 col-end-4 row-start-1 flex min-w-0 items-center gap-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-0">
-              <Text className="min-w-0 flex-1" truncate variant="heading">
+              {/* Never cut below about twelve characters: the trailing words give way first. */}
+              <Text className="min-w-24 flex-1" truncate variant="heading">
                 {row.title}
               </Text>
               <Text className="shrink-0" variant="meta">
@@ -483,9 +492,12 @@ const SHEET_LINES =
  */
 const STRIP =
   "grid grid-cols-[28px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 border-rule border-b pt-3 pe-2.5 pb-2.5 ps-4 transition-colors duration-200 ease-out-strong data-in-view:bg-item-picked motion-reduce:transition-none";
-/** Several changes: the head's line and the changes' lines in one grid, the close's column last. */
+/**
+ * Several changes: the head's line and the changes' lines in one grid, the close's column last; its
+ * own width decides what a line's trailing words keep (`StandingRowWords`).
+ */
 const STRIP_LINES =
-  "grid grid-cols-[28px_minmax(0,1fr)_auto_24px] items-center gap-x-3 border-rule border-b pt-3 pe-2.5 pb-2 ps-4 max-sm:pb-2.5";
+  "@container grid grid-cols-[28px_minmax(0,1fr)_auto_24px] items-center gap-x-3 border-rule border-b pt-3 pe-2.5 pb-2 ps-4 max-sm:pb-2.5";
 
 /**
  * The changes waiting for review, nearest the editor in the composer's top (`composerTop`): there
