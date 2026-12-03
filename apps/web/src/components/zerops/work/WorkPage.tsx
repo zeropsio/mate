@@ -165,7 +165,10 @@ export function WorkPageView({
   }
 
   return (
-    <section aria-label="Work" className="flex h-full min-h-0 min-w-0 flex-col">
+    <section
+      aria-label="Work"
+      className="mx-auto flex h-full w-full max-w-180 min-h-0 min-w-0 flex-col"
+    >
       {tab === "preview" ? (
         <CheckedTab
           {...list}
