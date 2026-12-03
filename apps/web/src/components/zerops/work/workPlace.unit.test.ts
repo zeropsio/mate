@@ -4,7 +4,7 @@ import { expect, it } from "vite-plus/test";
 import { workPlace } from "./workPlace.logic";
 
 // witness: apps/web/src/components/zerops/work/workPlace.logic.ts | (stage === "ahead" || stage === "building") → (stage === "ahead" || stage === "same")
-it("WK+1: Only a different Stage or a Stage being built leads with a picture", () => {
+it("WK79: Only a different Stage or a Stage being built leads with a picture", () => {
   const address: AppAddress = {
     key: "stage",
     host: "stage.example.com",

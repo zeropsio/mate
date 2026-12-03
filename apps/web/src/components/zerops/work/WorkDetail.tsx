@@ -510,6 +510,8 @@ export function WorkDetailView({
           liveTag: null,
         });
   const title = row?.title ?? look.title;
+  const { reason, request, reread } = operation;
+  const showNotice = reread !== undefined || (reason !== undefined && request === undefined);
   return (
     <WorkDetailFrame
       line={
@@ -562,32 +564,33 @@ export function WorkDetailView({
       tab={tab}
       title={title}
       bar={
-        <ChangeWorkBar
-          blocked={operation.blocked}
-          change={change}
-          onPress={press}
-          placement={placement}
-          reader={reader}
-          row={row}
-          activity={line.activity}
-          request={operation.request}
-        />
+        <>
+          {showNotice ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2">
+              {reason === undefined ? null : (
+                <Text className="min-w-0 wrap-anywhere" role="status" variant="error">
+                  {reason}
+                </Text>
+              )}
+              {reread === undefined ? null : (
+                <InlineButton onClick={reread}>Read again</InlineButton>
+              )}
+            </div>
+          ) : null}
+          <ChangeWorkBar
+            blocked={operation.blocked}
+            change={change}
+            onPress={press}
+            placement={placement}
+            reader={reader}
+            row={row}
+            activity={line.activity}
+            request={request}
+          />
+        </>
       }
     >
       {sections}
-      {operation.reread === undefined &&
-      (operation.reason === undefined || operation.request !== undefined) ? null : (
-        <div className="px-4 pb-2">
-          {operation.reason === undefined ? null : (
-            <Text role="status" variant="error">
-              {operation.reason}
-            </Text>
-          )}
-          {operation.reread === undefined ? null : (
-            <InlineButton onClick={operation.reread}>Read again</InlineButton>
-          )}
-        </div>
-      )}
     </WorkDetailFrame>
   );
 }

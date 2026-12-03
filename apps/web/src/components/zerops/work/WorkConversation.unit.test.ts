@@ -8,7 +8,7 @@ import { WorkRows } from "./WorkList";
 import { conversationWork } from "./work.logic";
 
 // witness: apps/web/src/components/zerops/work/WorkList.tsx | current={currentWorkKey === row.key} → current={currentWorkKey !== undefined}
-it("WK+6: The conversation names its bound work and only that row is marked in the work list", () => {
+it("WK84: The conversation names its bound work and only that row is marked in the work list", () => {
   const rows: AppWorkRow[] = [6, 7, 8].map((number) => ({
     key: changeWorkKey("web", number),
     title: `Change ${number}`,

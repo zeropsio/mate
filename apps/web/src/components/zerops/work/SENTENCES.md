@@ -1,4 +1,4 @@
-next: WK79
+next: WK85
 
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
 - WK6 — A reported build or failure marks the phase containing its work
@@ -65,9 +65,9 @@ next: WK79
 - WK76 — A batch press needs two offered rows
 - WK77 — A Work activity uses only reported progress and a failure supersedes it
 - WK78 — Merged lists and counts the release carries, with no release bar for an empty list
-- WK+1 — Only a different Stage or a Stage being built leads with a picture
-- WK+2 — The release detail carries the same row evidence as Merged
-- WK+3 — The first release plan counts equal kinds together
-- WK+4 — The release bar holds its state and presses through the receipt, then shows activity or the way out
-- WK+5 — One mark per phase takes its highest standing and a closed narrow tab can fold just its word
-- WK+6 — The conversation names its bound work and only that row is marked in the work list
+- WK79 — Only a different Stage or a Stage being built leads with a picture
+- WK80 — The release detail carries the same row evidence as Merged
+- WK81 — The first release plan counts equal kinds together
+- WK82 — The release bar holds its state and presses through the receipt, then shows activity or the way out
+- WK83 — One mark per phase takes its highest standing and a closed narrow tab can fold just its word
+- WK84 — The conversation names its bound work and only that row is marked in the work list

@@ -469,6 +469,7 @@ shows the change the moment it lands.
   address belongs to the displayed Draft, accepted version, or the active production release
   that contains this work. Accept and Merge follow the pressing reader's open work once HQ
   acknowledges the press and the application's read confirms the version named by the press.
+  Open `detail-reread` in a short window to see the reason and Read again below the scrolling body.
 - **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
   the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
   and `task-own-mate-asks` for the press to the reader's own Mate's question.

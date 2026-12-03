@@ -164,6 +164,23 @@ const readyScenario = scenario(ready, "Amos", {
 
   links: { ask: noAction },
 });
+const rereadScenario = scenario(
+  {
+    ...ready,
+    body: [
+      ready.body,
+      "Each day now shows a morning, afternoon and evening forecast. The rain chance and wind speed stay together so readers can compare them without opening the hourly view.",
+      "On phones, the current conditions still appear above the forecast. The warning shares that space and stays visible when the forecast wraps to a second line.",
+      "The hourly view still shows the observation time and location. When the station has no recent observation, it shows the last available reading with its time.",
+    ].join("\n\n"),
+  },
+  "Amos",
+  {
+    tab: readyScenario.props.tab,
+    line: readyScenario.props.line,
+    links: readyScenario.props.links,
+  },
+);
 const colleagueScenario = scenario(colleague, "Vira", {
   tab: "preview",
   line: { owner: "Theo’s Vira" },
@@ -198,6 +215,7 @@ const flow = defineFlow(
     area: workStates.area,
     states: [
       { id: "detail-ready", label: "detail-ready" },
+      { id: "detail-reread", label: "detail-reread" },
       { id: "detail-making", label: "detail-making" },
       { id: "detail-colleague", label: "detail-colleague" },
       { id: "detail-failed", label: "detail-failed" },
@@ -212,6 +230,18 @@ const flow = defineFlow(
     panel: { kind: "work", mate: undefined },
     states: {
       "detail-ready": readyScenario,
+      "detail-reread": {
+        ...rereadScenario,
+        props: {
+          ...rereadScenario.props,
+          operation: {
+            ...rereadScenario.props.operation,
+            blocked: true,
+            reason: "HQ is not answering right now.",
+            reread: noAction,
+          },
+        },
+      },
       "detail-making": scenario(making, "Anya", {
         tab: "draft",
         line: { owner: "your Anya" },
@@ -273,6 +303,7 @@ const flow = defineFlow(
 
 export default {
   "detail-ready": stateElement(flow, "detail-ready"),
+  "detail-reread": stateElement(flow, "detail-reread"),
   "detail-making": stateElement(flow, "detail-making"),
   "detail-colleague": stateElement(flow, "detail-colleague"),
   "detail-failed": stateElement(flow, "detail-failed"),

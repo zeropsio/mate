@@ -51,6 +51,7 @@ export default {
     { id: "detail-look-starting", label: "detail-look-starting" },
     { id: "detail-making", label: "detail-making" },
     { id: "detail-ready", label: "detail-ready" },
+    { id: "detail-reread", label: "detail-reread" },
     { id: "detail-start-and-open", label: "detail-start-and-open" },
     { id: "fullpage-desktop-scaled", label: "fullpage-desktop-scaled" },
     { id: "fullpage-did-not-start", label: "fullpage-did-not-start" },

@@ -112,7 +112,7 @@ it("WK78: Merged lists and counts the release carries, with no release bar for a
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | work: row, → work: undefined,
-it("WK+2: The release detail carries the same row evidence as Merged", () => {
+it("WK80: The release detail carries the same row evidence as Merged", () => {
   const read = work([
     row("older", { state: "merged", updatedAt: "2026-02-19" }),
     row("newer", { state: "merged", updatedAt: "2026-02-20" }),
@@ -184,7 +184,7 @@ it("WK6: A reported build or failure marks the phase containing its work", () =>
 });
 
 // witness: apps/web/src/components/zerops/work/phaseLook.ts | foldWord: !active, → foldWord: false,
-it("WK+5: One mark per phase takes its highest standing and a closed narrow tab can fold just its word", () => {
+it("WK83: One mark per phase takes its highest standing and a closed narrow tab can fold just its word", () => {
   const read = work(
     [
       row("waiting", { ask }),

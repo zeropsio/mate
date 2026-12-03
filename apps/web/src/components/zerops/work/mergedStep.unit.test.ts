@@ -21,7 +21,7 @@ it("WK58: The release bar uses the review's own submit and keeps it disabled unt
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | counts.set(kind, (counts.get(kind) ?? 0) + 1) → counts.set(kind, 1)
-it("WK+3: The first release plan counts equal kinds together", () => {
+it("WK81: The first release plan counts equal kinds together", () => {
   expect(
     putLiveCreatesLine([
       { hostname: "web", kind: "Static site 1.0" },
@@ -32,7 +32,7 @@ it("WK+3: The first release plan counts equal kinds together", () => {
 });
 
 // witness: apps/web/src/components/zerops/work/mergedStep.logic.ts | button("fix", ask, pending === null) → button("fix", ask)
-it("WK+4: The release bar holds its state and presses through the receipt, then shows activity or the way out", () => {
+it("WK82: The release bar holds its state and presses through the receipt, then shows activity or the way out", () => {
   const onPress = () => {};
   const primary = { label: "Release v2", enabled: true, safe: false, onPress };
   const ask = { label: "Ask Anya to fix it", onPress };
