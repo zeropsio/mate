@@ -91,12 +91,12 @@ const FEN: ZeropsMateIdentity = {
   name: "Fen",
   tint: "amber",
   shape: MATE_SHAPE_OF_TINT.amber,
-  project: "Letopis",
+  project: "Mossgate",
   projectUrl: "https://app.zerops.io/project/harness",
   connected: true,
 };
 
-/* ------------------------------------------------------------ Fen's crew on Letopis */
+/* ------------------------------------------------------------ Fen's crew on Mossgate */
 
 interface Seat {
   readonly handle: string;
@@ -112,7 +112,7 @@ const LEAD: Seat = {
   displayName: "Lead",
   tint: "violet",
   kind: "lead",
-  job: "You lead the Letopis crew: Server and world, Game systems, Clients and creation.\n\nPlan each goal into tasks, one owner each, and check every piece before it goes into Fen's code.",
+  job: "You lead the Mossgate crew: Server and world, Game systems, Clients and creation.\n\nPlan each goal into tasks, one owner each, and check every piece before it goes into Fen's code.",
 };
 const SERVER: Seat = {
   handle: "server-and-world",
@@ -126,7 +126,7 @@ const SYSTEMS: Seat = {
   displayName: "Game systems",
   tint: "olive",
   kind: "writer",
-  job: "You own Game systems: how life in the Letopis world works — seasons, weather, growth, the creatures and what they need, and the balance between all of them. Its code is src/systems, with its tests, and nothing goes in without them passing on a saved world.\n\nAsk the lead before changing a rule another part reads.",
+  job: "You own Game systems: how life in the Mossgate world works — seasons, weather, growth, the creatures and what they need, and the balance between all of them. Its code is src/systems, with its tests, and nothing goes in without them passing on a saved world.\n\nAsk the lead before changing a rule another part reads.",
 };
 const CLIENTS: Seat = {
   handle: "clients-and-creation",
@@ -256,8 +256,8 @@ function crewmateOf(seat: Seat): Crewmate {
 }
 
 const GOAL = {
-  title: "Letopis — shared persistent world",
-  body: "Letopis is a persistent, gradually expanding 3D world built by players and their agents: an authoritative server, a web game client, an editor, and a public API.",
+  title: "Mossgate — shared persistent world",
+  body: "Mossgate is a persistent, gradually expanding 3D world built by players and their agents: an authoritative server, a web game client, an editor, and a public API.",
   rules: "The server is the only source of truth: clients never decide what happens.",
   doneWhen: "A player walks from one season into the next without a reload.",
 };

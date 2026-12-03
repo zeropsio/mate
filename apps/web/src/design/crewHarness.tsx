@@ -5,7 +5,7 @@
  * maximized over it with `?max=1`.
  *
  * One `?state=` per artboard of the "Mate Crew Tab" board, so each can be put
- * side by side with it (`prototype-is-the-floor`) — Fen's crew on Letopis:
+ * side by side with it (`prototype-is-the-floor`) — Fen's crew on Mossgate:
  * `none` (no crew yet), `setup-start` (*Let Fen suggest a crew* there brings
  * Fen's draft with the setup's next read), `setup-draft`, `idle` (the default),
  * `plan`, `working`, `needs`, `stuck`, `own` (the plan, its run dialog opened
@@ -169,7 +169,7 @@ const FEN = { name: "Fen", tint: "amber" as MateTintId };
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const YESTERDAY = minutesAgo(26 * 60);
 
-/* ------------------------------------------------------------ Fen's crew on Letopis */
+/* ------------------------------------------------------------ Fen's crew on Mossgate */
 
 interface Seat {
   readonly handle: string;
@@ -198,7 +198,7 @@ const SYSTEMS: Seat = {
   displayName: "Game systems",
   tint: "amber",
   kind: "writer",
-  job: "How life in the Letopis world works.",
+  job: "How life in the Mossgate world works.",
 };
 const CLIENTS: Seat = {
   handle: "clients-and-creation",
@@ -214,7 +214,7 @@ const SEATS: ReadonlyArray<Seat> =
     ? [
         {
           ...LEAD,
-          job: "You lead the Letopis crew: plans the work and splits it between the three.",
+          job: "You lead the Mossgate crew: plans the work and splits it between the three.",
         },
         {
           ...SERVER,
@@ -226,8 +226,8 @@ const SEATS: ReadonlyArray<Seat> =
     : [LEAD, SERVER, SYSTEMS, CLIENTS];
 
 const GOAL = {
-  title: "Letopis — shared persistent world",
-  body: "Letopis is a persistent, gradually expanding 3D world built by players and their agents: an authoritative server, a web game client, an editor, and a public API.\n\nSeasons come next: the world should look and behave differently in winter than in summer.",
+  title: "Mossgate — shared persistent world",
+  body: "Mossgate is a persistent, gradually expanding 3D world built by players and their agents: an authoritative server, a web game client, an editor, and a public API.\n\nSeasons come next: the world should look and behave differently in winter than in summer.",
   rules:
     "The server is the only source of truth: clients never decide what happens.\nNothing in the world resets. Every change is saved.",
   doneWhen: "A player walks from one season into the next without a reload.",
@@ -317,7 +317,7 @@ const run = (fields: Partial<CrewRun>): CrewRun => ({
   ...(FROM_CARD
     ? {
         from: { conversationId: "crew-harness-chat", task: "task-seasons" },
-        draft: { repo: "letopis", number: 11, branch: "draft/seasons" },
+        draft: { repo: "mossgate", number: 11, branch: "draft/seasons" },
       }
     : {}),
   id: "run-harness",
@@ -903,7 +903,7 @@ const DEFINITION: CrewDefinition = (() => {
       migrations: [],
       job:
         seat.handle === SYSTEMS.handle
-          ? "How life in the Letopis world works: seasons, weather, growth, and the creatures and what they need. Its code is src/systems, with its tests.\n"
+          ? "How life in the Mossgate world works: seasons, weather, growth, and the creatures and what they need. Its code is src/systems, with its tests.\n"
           : `${seat.job}\n`,
     })),
   };
@@ -915,7 +915,7 @@ const DEFINITION: CrewDefinition = (() => {
  */
 const DRAFT: CrewDefinition = {
   ...DEFINITION,
-  brief: parseBrief("Letopis — shared persistent world", `${GOAL.body.split("\n")[0]}\n`),
+  brief: parseBrief("Mossgate — shared persistent world", `${GOAL.body.split("\n")[0]}\n`),
   members: SEVERAL
     ? DEFINITION.members.map(({ host: _host, ...member }) =>
         member.kind !== "writer"
@@ -1169,7 +1169,7 @@ const ACTIVITIES = new Map(
 const ACTIVITIES_ATOM = environmentActivitiesAtom(ENVIRONMENT);
 /** Fen's project in its application, so a run's Board task has a Board to open at. */
 const PLACEMENTS = new Map<string, HqPlacement>([
-  [PROJECT, { appId: "app-letopis", appName: "Letopis", kind: "mate", mate: null }],
+  [PROJECT, { appId: "app-mossgate", appName: "Mossgate", kind: "mate", mate: null }],
 ]);
 const TAB_REGISTRY = emptyInventoryRegistry(
   AtomRegistry.make({
@@ -1185,7 +1185,7 @@ const TAB_REGISTRY = emptyInventoryRegistry(
               ...FEN,
               projectId: PROJECT,
               shape: MATE_SHAPE_OF_TINT[FEN.tint],
-              project: "Letopis",
+              project: "Mossgate",
               projectUrl: "https://app.zerops.io/project/harness",
               connected: true,
             },

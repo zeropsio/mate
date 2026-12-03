@@ -13,7 +13,7 @@ const key = (projectId: string) => ({ orgId: "org", projectId });
 it("PJ11: A Chief refusal that gives its owner's Zerops user id names that person from the organization's member list, and somebody the list does not hold as another person", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
-  seedHqNavigation(store, "org", { mates: {}, people: { "u-karlos": { name: "Karlos" } } });
+  seedHqNavigation(store, "org", { mates: {}, people: { "u-odile": { name: "Odile" } } });
   const refuse = (projectId: string, reason: string) =>
     store.dispatch({
       kind: "stream",
@@ -25,11 +25,11 @@ it("PJ11: A Chief refusal that gives its owner's Zerops user id names that perso
         fault: { outcome: "definitive-refusal", code: "chief_owner_required", message: reason },
       },
     });
-  refuse("karlos-chief", "u-karlos");
+  refuse("odile-chief", "u-odile");
   refuse("stranger-chief", "u-stranger");
-  expect(registry.get(store.data.project(hqMateRefusal, key("karlos-chief")))).toEqual({
+  expect(registry.get(store.data.project(hqMateRefusal, key("odile-chief")))).toEqual({
     kind: "refused-role",
-    chiefOwnerName: "Karlos",
+    chiefOwnerName: "Odile",
   });
   expect(registry.get(store.data.project(hqMateRefusal, key("stranger-chief")))).toEqual({
     kind: "refused-role",
@@ -58,7 +58,7 @@ it("PJ41: A generic refusal or a transient error from HQ does not claim who owns
         fault: {
           outcome: fault.outcome,
           ...(fault.code === undefined ? {} : { code: fault.code }),
-          message: "Karlos",
+          message: "Odile",
         },
       },
     });

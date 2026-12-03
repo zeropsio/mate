@@ -649,7 +649,7 @@ export interface PlaceChoice {
   readonly kind: "production" | "stage" | "mate";
   /**
    * In the switch: "Production", a stage by its title ("Client demo"), a Mate by its name — a
-   * colleague's with its owner beside it ("Filip · Lukas's"), never "Filip's own project".
+   * colleague's with its owner beside it ("Bram · Oren's"), never "Bram's own project".
    */
   readonly label: string;
   /** In sentences: "Production", a stage's title, "Fen". */

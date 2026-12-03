@@ -274,7 +274,7 @@ export function TaskColumn() {
             <div className="pt-5" data-col-row="board-request">
               <div className="min-w-0 py-0.5">
                 <BoardPlanCardView
-                  appName="Nebius Demo"
+                  appName="Tea Garden"
                   editable
                   mateName="Mira"
                   onBrief={nothing}

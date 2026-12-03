@@ -1628,7 +1628,7 @@ const SECOND_PERSON_OPENINGS: ReadonlyArray<readonly [string, string]> = [
  * A job's words to its crewmate, as the person's line: "You own Game Rules:
  * turns and scoring" or "You own Game Rules — turns and scoring" is "Turns and
  * scoring"; "You own the rules engine: …" is "The rules engine: …"; "You lead
- * the Letopis crew: …" is "Leads the Letopis crew: …", and so "You build" and
+ * the Mossgate crew: …" is "Leads the Mossgate crew: …", and so "You build" and
  * "You review"; anything else, as it is. Its name is matched as written,
  * never as a pattern, and in any case; a line that would be left empty stays
  * whole.

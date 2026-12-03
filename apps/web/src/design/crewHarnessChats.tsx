@@ -122,7 +122,7 @@ function mateChat(fence: string): TimelineEntry[] {
     message(
       "fen-ask",
       "user",
-      "Seasons come next for Letopis. Can a crew build them while I keep the server running?",
+      "Seasons come next for Mossgate. Can a crew build them while I keep the server running?",
       asked,
     ),
     message(
@@ -246,7 +246,7 @@ export function CrewChat({
                     name: mate.name,
                     tint: mate.tint,
                     shape: MATE_SHAPE_OF_TINT[mate.tint],
-                    project: "Letopis",
+                    project: "Mossgate",
                     projectUrl: "https://app.zerops.io/project/harness",
                     connected: true,
                   },

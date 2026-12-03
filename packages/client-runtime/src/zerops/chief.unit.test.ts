@@ -28,8 +28,8 @@ it("ZV87: A new Chief's application is named after the person's first name, else
     name: "Chief · Jan",
     botName: "Chief",
   });
-  expect(chiefNames({ email: "karlos@zerops.io" })).toEqual({
-    name: "Chief · karlos",
+  expect(chiefNames({ email: "odile@example.com" })).toEqual({
+    name: "Chief · odile",
     botName: "Chief",
   });
   expect(chiefNames(null)).toEqual({ name: "Chief", botName: "Chief" });
