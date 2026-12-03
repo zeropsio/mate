@@ -22,7 +22,7 @@ import { useWorkPhases } from "./useWorkPhases";
 import { WorkDetail } from "./WorkDetail";
 import { WorkFilter } from "./WorkFilter";
 import { WorkingOnTab } from "./WorkingOnTab";
-import { WORK_TAB_OF_HOME } from "./work.logic";
+import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 import { WorkTabs } from "./WorkTabs";
 import { WorkTaskDetail } from "./WorkTaskDetail";
 

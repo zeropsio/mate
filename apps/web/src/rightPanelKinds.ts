@@ -321,7 +321,13 @@ export function isRightPanelSite(
   return surface.kind === "browser" && "url" in surface;
 }
 
-export const DROPPED_RIGHT_PANEL_KINDS = ["plan", "pull-request", "preview"] as const;
+export const DROPPED_RIGHT_PANEL_KINDS = [
+  "plan",
+  "pull-request",
+  "preview",
+  "draft",
+  "change",
+] as const;
 
 export type RightPanelLauncherKind = {
   [Kind in RightPanelKind]: (typeof RIGHT_PANEL_KIND_META)[Kind]["launcher"] extends null

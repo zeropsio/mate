@@ -181,7 +181,8 @@ export interface JumpPages {
   readonly openMate: (mate: JumpMate) => void;
   readonly openProject: (groupId: string) => void;
   readonly openStop: (stop: JumpStop) => void;
-  readonly openChange: (change: JumpChange) => void;
+  readonly openWork?: ((change: JumpChange) => void) | undefined;
+  readonly openChangePage: (change: JumpChange) => void;
   /** The app's own page: the overview, a settings section, or one setting scrolled to. */
   readonly openPage: (page: JumpPage) => void;
   /** Starts a new project, where projects are made. */
@@ -191,8 +192,8 @@ export interface JumpPages {
 /**
  * What choosing a row does. `@`'s Mate with a conversation becomes the one
  * written to; any other Mate, or words in its conversation, open it. A place
- * opens its own page. A project or a change is shown in the menu, which comes
- * out to show it (`showable`), and opens its own page where the menu cannot.
+ * opens its own page. A change found from a conversation opens Work. Other
+ * changes and projects are shown in the menu (`showable`) or on their own page.
  * The app's own pages open.
  */
 export function chooseJumpItem(
@@ -228,14 +229,15 @@ export function chooseJumpItem(
       pages.openPage(item.page);
       return;
     case "change":
-      if (showable) {
+      if (pages.openWork !== undefined) pages.openWork(item.change);
+      else if (showable) {
         reveal({
           kind: "change",
           groupId: item.change.groupId,
           key: item.change.key,
           mateProjectId: item.change.mateProjectId,
         });
-      } else pages.openChange(item.change);
+      } else pages.openChangePage(item.change);
       return;
     case "new-project":
       pages.newProject();

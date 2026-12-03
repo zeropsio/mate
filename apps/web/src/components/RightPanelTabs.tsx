@@ -1,7 +1,6 @@
-import { useDraftChange } from "./zerops/review/reviewReads";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
-import { addressAtUrl, displayChangeTitle, type AppAddress } from "@t3tools/client-runtime/zerops";
+import { addressAtUrl, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
@@ -9,7 +8,6 @@ import {
   Drama as PersonaIcon,
   Files,
   GitBranch,
-  GitPullRequestArrow,
   Globe,
   Laptop,
   LayersIcon,
@@ -547,10 +545,6 @@ function surfaceTitle(
       return "Overview";
     case "work":
       return RIGHT_PANEL_KIND_META.work.launcher.label;
-    case "change":
-      return `${surface.repository} #${String(surface.number)}`;
-    case "draft":
-      return "Draft";
     case "task":
       return "Task";
   }
@@ -597,27 +591,9 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <LayersIcon className="size-3 shrink-0" />;
     case "work":
       return <SquareKanbanIcon className="size-3 shrink-0" />;
-    case "change":
-      return <GitPullRequestArrow className="size-3 shrink-0" />;
-    case "draft":
-      return <Globe className="size-3 shrink-0" />;
     case "task":
       return <SquareKanbanIcon className="size-3 shrink-0" />;
   }
-}
-
-function DraftTabFace(props: {
-  readonly surface: Extract<RightPanelSurface, { kind: "draft" }>;
-  readonly active: boolean;
-  readonly icon: ReactNode;
-  readonly pending: boolean;
-  readonly onActivate: () => void;
-  readonly onClose: () => void;
-}) {
-  const { pull } = useDraftChange(props.surface);
-  return (
-    <SurfaceTabFace {...props} title={pull === undefined ? "Draft" : displayChangeTitle(pull)} />
-  );
 }
 
 /** A Board task's tab, named by the task's title once the Board's read holds it. */
@@ -927,16 +903,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 onMouseDown={handleTabMouseDown}
                 tabId={surface.id}
               >
-                {surface.kind === "draft" ? (
-                  <DraftTabFace
-                    surface={surface}
-                    active={active}
-                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
-                    onActivate={() => props.onActivate(surface)}
-                    onClose={() => props.onCloseSurface(surface)}
-                    pending={pending}
-                  />
-                ) : surface.kind === "task" ? (
+                {surface.kind === "task" ? (
                   <TaskTabFace
                     surface={surface}
                     active={active}

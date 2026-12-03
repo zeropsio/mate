@@ -58,3 +58,4 @@ next: WK59
 - WK56 — Questions answered in a conversation link to the asking Mate's task card
 - WK57 — The reader can answer a Board task's pool Mate without a conversation link
 - WK58 — The release bar uses the review's own submit and keeps it disabled until the reviewed plan allows release
+- WK+1 — Migrating a closed draft page keeps that work closed when its ready result arrives again

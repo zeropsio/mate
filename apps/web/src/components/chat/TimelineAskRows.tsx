@@ -12,7 +12,7 @@ import { ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
 import { ProposalCardContainer } from "../zerops/proposal/ProposalCardContainer";
 import { MirrorAskCardContainer } from "../zerops/mirror/MirrorAskCardContainer";
 import { BoardAskCardContainer } from "../zerops/board/BoardAskCardContainer";
-import { openTaskChangeIn } from "./TimelineLineRows";
+import { useOpenTaskChange } from "./TimelineLineRows";
 import { OriginAskCardContainer } from "../zerops/origin/OriginAskCardContainer";
 import { VaultRequestCardContainer } from "../zerops/vault/VaultAskContainer";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
@@ -92,6 +92,7 @@ export const AskTimelineRow = memo(function AskTimelineRow({ row }: { row: AskRo
  */
 function AskOfRow({ row }: { row: AskRow }) {
   const ctx = use(TimelineRowCtx);
+  const openTaskChange = useOpenTaskChange(ctx.threadRef);
   switch (row.kind) {
     case "vault-request":
       return (
@@ -129,7 +130,7 @@ function AskOfRow({ row }: { row: AskRow }) {
           : {
               conversationId: threadRef.threadId,
               environmentId: threadRef.environmentId,
-              onOpenChange: openTaskChangeIn(threadRef),
+              onOpenChange: openTaskChange,
               task: row.task.source,
               taskId: row.task.taskId,
             };

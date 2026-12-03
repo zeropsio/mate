@@ -2,6 +2,7 @@ import { navigationOfOverviewLiteral } from "@t3tools/client-runtime/zerops/__fi
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { CSSProperties } from "react";
 
+import ChatMarkdown from "~/components/ChatMarkdown";
 import { ChatHeader } from "~/components/chat/ChatHeader";
 import type { OutcomeModel } from "~/components/chat/conversation.logic";
 import { TurnReport } from "~/components/chat/TurnReport";
@@ -10,8 +11,8 @@ import { Text } from "~/components/ui/text";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
-import type { ReviewTarget } from "~/zerops/review";
 
+import { contactDraftAddress, draftAddressUrl } from "../change-rows.fixtures";
 import {
   defineFlow,
   fixtureChangeMetadata,
@@ -48,12 +49,13 @@ const threadRef = {
   environmentId: EnvironmentId.make("fixture-work-mount"),
   threadId: ThreadId.make("fixture-work-mount"),
 };
-const target = {
-  kind: "change",
-  groupId: app.id,
-  repository: draft.repo,
-  number: draft.number,
-} satisfies ReviewTarget;
+const draftAddresses = [
+  {
+    ...contactDraftAddress,
+    answers: "serves",
+    change: { repo: draft.repo, number: draft.number },
+  },
+] as const;
 const detail = projectDetail(app.id, [{ kind: "changes", value: changes }]);
 const account = accountEvidence.account!;
 const evidence: FlowEvidence = {
@@ -105,7 +107,7 @@ const noScript = async () => {
 };
 const conversation = { threadRef, groupId: app.id };
 
-function MountState({ startOpen }: { readonly startOpen: boolean }) {
+function MountState({ draftLink }: { readonly draftLink: boolean }) {
   return (
     <SidebarProvider className="h-dvh" style={{ "--sidebar-width": "435px" } as CSSProperties}>
       <Sidebar collapsible="none">
@@ -122,11 +124,7 @@ function MountState({ startOpen }: { readonly startOpen: boolean }) {
         </SidebarContent>
       </Sidebar>
       <ZeropsReviewProvider conversation={conversation}>
-        <FixtureWorkConversation
-          groupId={app.id}
-          review={startOpen ? target : undefined}
-          threadRef={threadRef}
-        >
+        <FixtureWorkConversation addresses={draftAddresses} groupId={app.id} threadRef={threadRef}>
           {({ changes: read, closedPanelControls, panelOpen, workOpen }) => (
             <div className="flex min-w-0 flex-1 flex-col">
               <WorkspacePageHeader
@@ -165,6 +163,13 @@ function MountState({ startOpen }: { readonly startOpen: boolean }) {
                 <Text render={<p />} variant="voice">
                   Undo now restores an item to its original list.
                 </Text>
+                {draftLink && read !== undefined ? (
+                  <ChatMarkdown
+                    cwd={undefined}
+                    text={`Try the [draft](${draftAddressUrl}) to see it in action.`}
+                    variant="answer"
+                  />
+                ) : null}
                 {read === undefined ? null : (
                   <TurnReport
                     facts={{
@@ -198,15 +203,15 @@ const flow = defineFlow(
     area: workStates.area,
     states: [
       { id: "mount-closed", label: "Work sidebar closed" },
-      { id: "mount-open", label: "Work sidebar open" },
+      { id: "mount-open", label: "Draft link opens Work" },
     ],
   },
   {
     view: MountState,
     frame: "page",
     states: {
-      "mount-closed": { kind: "evidence", props: { startOpen: false }, evidence },
-      "mount-open": { kind: "evidence", props: { startOpen: true }, evidence },
+      "mount-closed": { kind: "evidence", props: { draftLink: false }, evidence },
+      "mount-open": { kind: "evidence", props: { draftLink: true }, evidence },
     },
   },
 );

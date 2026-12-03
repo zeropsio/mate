@@ -1,5 +1,5 @@
 /**
- * A change's address at HQ, opened on the change's own page here.
+ * A change's address at HQ, opened in Work or on the standalone change page.
  *
  * A Mate writes its change's address into its conversation — the address HQ redirects into this
  * app — so a link to the organization's *official* HQ is read back as the change it names and
@@ -9,24 +9,50 @@
  * for every other address, so a caller falls through to its normal external open without having
  * to know why. Outside a Zerops session, or until the official HQ is known, it takes nothing.
  */
+import { RegistryContext } from "@effect/atom-react";
+import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
+import { homeOf, workState } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback } from "react";
+import { use, useCallback } from "react";
 
-import { useRightPanelStore } from "../rightPanelStore";
+import { useRightPanelStore, type WorkReference } from "../rightPanelStore";
 import { useHqAddress } from "./projectFlows";
+import { WORK_TAB_OF_HOME } from "./workPhase";
 
-/**
- * `threadRef` is what decides where the change is drawn. Inside a conversation
- * it opens as a tab beside it, so the reader keeps the message that named it;
- * with no conversation to sit beside — the projects page, a link followed cold
- * — it takes the page instead.
- */
+/** A change opens beside the current conversation, or on its own page. */
+export function useOpenChangePage(threadRef?: ScopedThreadRef | null) {
+  const navigate = useNavigate();
+  const registry = use(RegistryContext);
+  return useCallback(
+    ({ groupId, repository, number }: WorkReference & { readonly groupId: string }) => {
+      if (threadRef) {
+        const changes = registry.get(shownHqAppChangesAtom)[groupId];
+        const change = changes?.find(
+          (entry) => entry.repo === repository && entry.number === number,
+        );
+        const home = homeOf(workState({ kind: "change", change: change ?? {}, task: null }));
+        useRightPanelStore.getState().openWork(threadRef, {
+          groupId,
+          tab: WORK_TAB_OF_HOME[home] ?? WORK_TAB_OF_HOME.working,
+          work: { repository, number },
+        });
+        return;
+      }
+      void navigate({
+        to: "/change/$groupId/$repository/$number",
+        params: { groupId, repository, number: String(number) },
+      });
+    },
+    [navigate, registry, threadRef],
+  );
+}
+
 export function useOpenZeropsChange(
   threadRef?: ScopedThreadRef | null,
 ): (href: string) => (() => void) | null {
-  const navigate = useNavigate();
+  const openChangePage = useOpenChangePage(threadRef);
   const hqAddress = useHqAddress();
   return useCallback(
     (href) => {
@@ -34,20 +60,9 @@ export function useOpenZeropsChange(
       // The address names the change's application, which is its group.
       const link = parseChangeUrl(href, hqAddress);
       if (link === null) return null;
-      const change = { groupId: link.appId, repository: link.repo, number: link.number };
-      if (threadRef) {
-        const ref = threadRef;
-        return () => {
-          useRightPanelStore.getState().openChange(ref, change);
-        };
-      }
-      return () => {
-        void navigate({
-          to: "/change/$groupId/$repository/$number",
-          params: { ...change, number: String(change.number) },
-        });
-      };
+      return () =>
+        openChangePage({ groupId: link.appId, repository: link.repo, number: link.number });
     },
-    [hqAddress, navigate, threadRef],
+    [hqAddress, openChangePage],
   );
 }

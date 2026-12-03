@@ -119,7 +119,6 @@ next: MN375
 - MN113 — A task's row carries its change's handoff to a person even without a pull request; breaks: work that needs a person looks ready for review
 - MN114 — Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.
 - MN115 — A Mate's row whose latest ask is another Mate's message leads it with that Mate's name alone, never with the person as its asker, while the person's own ask is still led by them; breaks: the row reads "You: <Mate>: …" as if the person had written another Mate's words
-- MN123 — Opening a draft holds one request per act and shows only zcp's answer; an ended draft returns to availability instead of keeping its frame; breaks: a late answer shows an old copy or two openings overlap.
 - MN116 — A delivered check notice names which checks failed, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure
 - MN118 — A Mate's bare change number links to the one change carrying it in its application, while unknown or repository-ambiguous numbers stay text; breaks: a person opens the wrong review or a number that names no held change.
 - MN119 — A crewmate's question on the viewer's own Mate stands as its own item beside the Mate's own question, and a colleague's Mate's crew asks nothing of the viewer; breaks: the person never hears their crew is blocked, or is asked to answer for a colleague's crew
@@ -136,7 +135,6 @@ next: MN375
 - MN130 — A failed Put it live keeps the project HQ says it could not place, and names none when HQ omits it; breaks: its production row cannot identify the project involved.
 - MN131 — The crew's work in the Mate's code is marked not shipped only where the Mate read it as not shipped: the pieces it did not deliver, and none while they are not what it read or some is still unread; breaks: the Crew tab says work that went out hasn't shipped
 - MN133 — A place's address that names no place of its project says so once HQ told the project's environments and the inventory is read, and waits until both are; breaks: a removed place's link, or an address this version has no page for, stands in with a skeleton forever
-- MN134 — An accepted Draft pane hands over to an offered Preview of its accepted version.
 - MN135 — Sites lists a Mate's paired build as Preview on its own address; breaks: the Draft and Preview addresses trade roles
 - MN137 — A gone project's deletion page returns to the Overview and its button says Overview, and a page that refuses the deletion goes Back where there is a page to go back to and to the Overview otherwise; breaks: the gone project's button opens the gone project's own page before it, or names a place it does not open.
 - MN138 — A project deletion HQ stopped names the person it waits for by what HQ calls them, the live page and the design flow alike, and says the person who started it while HQ has not said; breaks: a stopped deletion waits for an unnamed person whom HQ has named, or the design flow shows a name the live page never would.
@@ -185,7 +183,6 @@ next: MN375
 - MN196 — Sites keeps the Preview when a Draft's pool lease is released
 - MN197 — Unsaved files or unpushed commits keep the running Draft in Sites; breaks: a Draft holding only unpushed commits leaves Sites
 - MN198 — Accepting a new version moves the Preview and leaves the Running version row; breaks: the Running version row leaves Sites once a new version is accepted
-- MN199 — A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends; breaks: an accepted Draft's pane keeps its old frame and offers no Accepted version
 - MN201 — Each open change has one Board work row and only HQ's asks also appear in the box
 - MN202 — While HQ's standing of any open change is unread, the Board lists none of them; breaks: the box says nothing asks the reader while the change that does is still loading
 - MN205 — The Board's box keeps questions before change asks and each joined work has one state lane
@@ -234,7 +231,7 @@ next: MN375
 - MN256 — A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused
 - MN257 — HQ's Create refusals have plain words and distinguish an edit, a retry, and returning to an idle form
 - MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
-- MN259 — A watcher's panel draws a draft's address, a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.
+- MN259 — A watcher's panel draws Work and public sites while withholding surfaces that read the Mate's container.
 - MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.
 - MN261 — The Board offers Review for the author's ready Draft in its box; an open row offers no press and names who moves next when its status has not said it; breaks: an open row invites the reader to a move that is someone else's, or leaves unsaid whose move it is
 - MN262 — A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started

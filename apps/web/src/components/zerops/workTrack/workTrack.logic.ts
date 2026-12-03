@@ -1,9 +1,8 @@
 /**
- * The stops a Mate's work passes, its changes at each stop and the furthest stop it reaches.
+ * The stops a Mate's work passes and the furthest stop it reaches.
  * The Work bubble uses the current stop to mark its phase's build or failure.
  *
- * - An open change's place comes from its own status. Accepted changes away from Preview
- *   still have a row on the track.
+ * - An open change's place comes from its own status.
  * - Stage and Production are places: what they run and their address are their own line
  *   (`placeLineView`). What is merged and not live yet is counted once, on the stage's line, or on
  *   production's where the project has no stage, with the release's one press where the reader may
@@ -16,9 +15,7 @@
  */
 import {
   changeStatus,
-  offered,
   PHASE_WORDS,
-  type AppAddress,
   type BuildState,
   type ChangePlacement,
   type ChangeStatus,
@@ -45,8 +42,6 @@ export type TrackChange = Pick<CardChange, "open" | "where"> & {
 export interface WorkTrackInput {
   /** This Mate's open changes. */
   readonly rows: ReadonlyArray<MateStandingLine>;
-  /** This Mate's Preview addresses, as the application address rule answers them. */
-  readonly previewAddresses?: ReadonlyArray<AppAddress> | undefined;
   /** It has work that has yet to reach Draft. */
   readonly notDraftYet: boolean;
   /** The project as its line reads it; `undefined` while its places or changes are unread. */
@@ -89,16 +84,11 @@ export interface TrackBuild {
 export interface TrackStop {
   readonly id: TrackStopId;
   readonly name: string;
-  /** This Mate's open changes standing here, in standing order. */
-  readonly rows: ReadonlyArray<MateStandingLine>;
   readonly builds: ReadonlyArray<TrackBuild>;
   /** A place's own line, Stage's and Production's: what it runs, its address. */
   readonly place?: PlaceLine | undefined;
-  readonly previews?: ReadonlyArray<PreviewLine> | undefined;
   /** What production does not run yet, or the release on its way, and its one press. */
   readonly release?: { readonly words: string; readonly verb: string | undefined } | undefined;
-  /** Said where nothing of this Mate's stands here and the stop says nothing else. */
-  readonly quiet: string | undefined;
 }
 
 export type TrackFace =
@@ -119,34 +109,10 @@ export interface WorkTrack {
   /** One per stop, in order. */
   readonly dots: ReadonlyArray<{ readonly id: TrackStopId; readonly dot: TrackDot }>;
   readonly stops: ReadonlyArray<TrackStop>;
-  readonly unplaced: ReadonlyArray<MateStandingLine>;
-  /** Stage and Production are not known yet: their room is held under the stops. */
-  readonly held: boolean;
 }
-
-const QUIET: Readonly<Partial<Record<TrackStopId, string>>> = {
-  draft: "No drafts",
-  stage: "Nothing on stage yet",
-  production: "Nothing live yet",
-};
 
 /** The furthest any of this Mate's work went: where it stands, and how far along the stops. */
 type Reached = { readonly word: string; readonly at: number; readonly here: boolean };
-
-interface PreviewLine {
-  readonly key: string;
-  readonly words: string | undefined;
-  readonly address: { readonly host: string; readonly url: string } | undefined;
-}
-
-function previewLine(preview: AppAddress): PreviewLine {
-  const { key, line, host, url } = preview;
-  return {
-    key,
-    words: line.length < 2 ? undefined : line.slice(1).join(" · "),
-    address: offered(preview) ? { host, url } : undefined,
-  };
-}
 
 function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<TrackBuild> {
   if (project?.stage?.deploys === undefined) return [];
@@ -175,21 +141,16 @@ function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<Tra
 
 export function workTrack(input: WorkTrackInput): WorkTrack {
   const { rows, project } = input;
-  const drafts: MateStandingLine[] = [];
-  const previews: MateStandingLine[] = [];
-  const unplaced: MateStandingLine[] = [];
   const previewBuilds: TrackBuild[] = [];
-  let hasPreviewDraft = false;
+  let hasDraft = false;
+  let hasPreview = false;
   for (const row of rows) {
     const { status } = row;
     if (status.place === "preview") {
-      hasPreviewDraft ||= row.kind === "draft";
       if (status.build !== undefined) previewBuilds.push({ change: row, title: row.title, status });
-      else previews.push(row);
+      else hasPreview = true;
     } else if (status.place === "draft") {
-      drafts.push(row);
-    } else {
-      unplaced.push(row);
+      hasDraft = true;
     }
   }
   const stageBuilds = stageTrackBuilds(project);
@@ -219,7 +180,6 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
       : undefined;
 
   const stops = ids.map((id): TrackStop => {
-    const here = id === "draft" ? drafts : id === "preview" ? previews : [];
     const builds = id === "preview" ? previewBuilds : id === "stage" ? stageBuilds : [];
     const place =
       id === "stage"
@@ -228,20 +188,12 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
           ? project?.production
           : undefined;
     const said = id === releaseOn ? release : undefined;
-    const empty =
-      builds.length === 0 &&
-      (place === undefined
-        ? here.length === 0 && (id !== "draft" || !hasPreviewDraft)
-        : said === undefined && place.nothingDeployed === true);
     return {
       id,
       name: PHASE_WORDS[id],
-      rows: here,
       builds,
       ...(place === undefined ? {} : { place }),
-      ...(id === "preview" ? { previews: input.previewAddresses?.map(previewLine) } : {}),
       ...(said === undefined ? {} : { release: said }),
-      quiet: empty ? QUIET[id] : undefined,
     };
   });
 
@@ -262,7 +214,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
             : undefined;
   const reached =
     active === undefined
-      ? furthest(input, { preview: previews.length > 0, draft: drafts.length > 0 })
+      ? furthest(input, { preview: hasPreview, draft: hasDraft })
       : { word: PHASE_WORDS[active], at: ids.indexOf(active), here: true };
   const previewBuild = previewBuilds.find(({ status }) => status.kind === "building")?.status.build;
   const face: TrackFace =
@@ -295,7 +247,7 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
             ? ("ahead" as const)
             : ("passed" as const),
   }));
-  return { face, dots, stops, unplaced, held: project === undefined };
+  return { face, dots, stops };
 }
 
 /**

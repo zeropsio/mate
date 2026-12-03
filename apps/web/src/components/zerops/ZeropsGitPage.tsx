@@ -44,6 +44,7 @@ import { useCodeStandings, type CodeStandingView } from "~/zerops/useCodeStandin
 import { ZeropsRepositoryBrowser } from "./ZeropsRepositoryBrowser";
 import { useMateNames, useProjectFlows } from "~/zerops/projectFlows";
 import { useChangeOffers } from "~/zerops/useChangeOffers";
+import { useOpenChangePage } from "~/zerops/useOpenZeropsChange";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import type { GitSearch } from "~/routes/git";
@@ -565,6 +566,7 @@ export function ZeropsGitPage() {
   }, [inventory?.projects, identities]);
   const accountTrouble = useAccountTrouble();
   const navigate = useNavigate();
+  const openChangePage = useOpenChangePage();
   const search = useSearch({ from: "/git" });
   // Each application's repositories and changes are its detail: held while the page draws it.
   useHqAppDetailHold(registry.registry.groups.map(({ groupId }) => groupId));
@@ -635,12 +637,6 @@ export function ZeropsGitPage() {
   const readAgain = () => {
     retryAccount?.();
     if (inventory?.error || accountTrouble?.trouble) accountTrouble?.retry();
-  };
-  const openChange = (appId: string, repository: string, number: number) => {
-    void navigate({
-      to: "/change/$groupId/$repository/$number",
-      params: { groupId: appId, repository, number: String(number) },
-    });
   };
   const deleteGroup = (appId: string) => {
     void navigate({
@@ -719,7 +715,9 @@ export function ZeropsGitPage() {
             projectState.kind === "refused" ? undefined : (projectState.failure ?? undefined)
           }
           onReadChanges={readAgain}
-          onOpenChange={(number) => openChange(search.appId!, search.repo!, number)}
+          onOpenChange={(number) =>
+            openChangePage({ groupId: search.appId!, repository: search.repo!, number })
+          }
           repo={search.repo}
           query={search}
           onBack={() => {

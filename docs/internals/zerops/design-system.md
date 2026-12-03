@@ -426,9 +426,9 @@ shows the change the moment it lands.
   Use the existing flow mount for the account and router your element reads. An arrival fixture
   supplies the initial props and the props the view receives after its first paint.
 - **The conversation opens Work.** Use `mount-closed` to see the phase bubble after the Mate's
-  name. Use `mount-open` to see the result and its ready draft side by side. In either state the
-  result's Review opens Work on the change in the same phase that lists it. The Project page still
-  has the Board door.
+  name. In `mount-open`, follow the draft link in the conversation to see the result and its ready
+  draft side by side. Work is the only panel tab. In either state the result's Review opens Work on
+  the change in the same phase that lists it. The Project page has the Board door.
 - **Check New task at the foot of Working on.** Open `newtask-bar` and `newtask-form` at 435 px.
   Let the Board rows arrive, then check that the bar or form stays below Not started.
 - **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press

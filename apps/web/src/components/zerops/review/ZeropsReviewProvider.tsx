@@ -25,7 +25,7 @@ import {
 import { XIcon } from "lucide-react";
 
 import { LeaveForGitContext } from "../gitBrowser/GitBrowserLink";
-import { WORK_TAB_OF_HOME } from "../work/work.logic";
+import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 import { homeOf, workState } from "@t3tools/client-runtime/zerops";
 import { ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";

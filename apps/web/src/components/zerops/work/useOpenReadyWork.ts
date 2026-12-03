@@ -18,7 +18,7 @@ import type { TimelineEntry } from "~/session-logic";
 import { changesLeftByTurnEntries, timelineEntryTurnId } from "../../chat/conversation.logic";
 import type { ChatComposerHandle } from "../../chat/ChatComposer";
 import { composerSendableWords } from "../../ChatView.logic";
-import { WORK_TAB_OF_HOME } from "./work.logic";
+import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 
 type WorkStanding = Pick<
   HqNavigationChange,

@@ -114,7 +114,7 @@ function HarnessJump({ text }: { readonly text: string }) {
                 openMate: (mate) => log(mate.name),
                 openProject: log,
                 openStop: (stop) => log(stop.projectId),
-                openChange: (change) => log(change.key),
+                openChangePage: (change) => log(change.key),
                 openPage: (page) => log(`${page.to}#${page.hash ?? ""}`),
                 newProject: () => log("new project"),
               },

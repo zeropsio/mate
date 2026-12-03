@@ -20,7 +20,8 @@ import type { WorkTab } from "~/rightPanelStore";
 import type { PreviewRunRequest } from "~/zerops/previewWindowLocation";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { reviewRunTarget } from "../review/ZeropsChangeReview.logic";
-import { WORK_TAB_OF_HOME, workOpenOffer } from "../work/work.logic";
+import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
+import { workOpenOffer } from "../work/work.logic";
 
 export type PreviewWindowView =
   | { readonly kind: "target"; readonly target: AppAddress }

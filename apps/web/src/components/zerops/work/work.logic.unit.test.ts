@@ -16,15 +16,10 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
+import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 import { overviewSections } from "../projectAutomation/boardChanges.logic";
 import { boardItems, boardOf, type BoardItem } from "../projectAutomation/taskBoard.logic";
-import {
-  workGroups,
-  workOpenOffer,
-  workPhases,
-  WORK_TAB_OF_HOME,
-  type WorkPhaseTrack,
-} from "./work.logic";
+import { workGroups, workOpenOffer, workPhases, type WorkPhaseTrack } from "./work.logic";
 
 const NOW = Date.parse("2026-02-20T12:00:00Z");
 const MERGED_AT = "2026-01-20T12:00:00Z";
@@ -162,7 +157,7 @@ it("WK1: Every Work phase counts its visible works for each reader, including Li
   }
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | merged: "stage", → merged: "draft",
+// witness: apps/web/src/zerops/workPhase.ts | merged: "stage", → merged: "draft",
 it("WK48: Review opens a merged change in its listed phase before HQ supplies its review standing", () => {
   const merged = change(8, {
     state: "merged",

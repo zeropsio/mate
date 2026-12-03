@@ -60,6 +60,7 @@ import {
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { PreviewPanelShell } from "~/components/RightPanelShell";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { ServiceBrowserScope } from "~/components/ServiceBrowserLink";
 import { ComposerDraftAbout } from "~/components/chat/ChatMessageAbout";
 import { ConversationTitlebarControls } from "~/components/chat/ConversationTitlebarControls";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
@@ -89,7 +90,7 @@ import { askInComposer } from "~/zerops/askMateComposer";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { useNewMateDialog } from "~/zerops/newMate";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
-import { useOpenReview, type ReviewTarget } from "~/zerops/review";
+import { useDraftAddresses } from "~/zerops/useDraftAddresses";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
@@ -259,12 +260,12 @@ const workConversationAvailability = resolveRightPanelAvailability({
 export function FixtureWorkConversation({
   threadRef,
   groupId,
-  review,
+  addresses,
   children,
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly groupId: string;
-  readonly review: ReviewTarget | undefined;
+  readonly addresses: Parameters<typeof useDraftAddresses>[2];
   readonly children: (props: {
     readonly panelOpen: boolean;
     readonly workOpen: boolean;
@@ -279,19 +280,12 @@ export function FixtureWorkConversation({
     ? panel.surfaces.find(({ id }) => id === panel.activeSurfaceId)
     : undefined;
   const { changes } = useHeldHqAppDetail(groupId);
-  const ready = changes !== undefined;
-  const openReview = useOpenReview();
-  const openInitialReview = useEffectEvent(() => {
-    if (review !== undefined) openReview(review);
-  });
+  const resolveDraftAddress = useDraftAddresses(threadRef, groupId, addresses, changes, []);
   useLayoutEffect(() => {
     const panels = useRightPanelStore.getState();
     panels.closeAllSurfaces(threadRef);
     panels.close(threadRef);
   }, [threadRef]);
-  useEffect(() => {
-    if (ready) openInitialReview();
-  }, [ready]);
 
   const controls = (
     <ConversationTitlebarControls
@@ -317,12 +311,19 @@ export function FixtureWorkConversation({
   );
   return (
     <main className="relative flex min-w-0 flex-1">
-      {children({
-        panelOpen: panel.isOpen,
-        workOpen: surface?.kind === "work",
-        closedPanelControls: panel.isOpen ? null : controls,
-        changes,
-      })}
+      <ServiceBrowserScope
+        addresses={addresses}
+        className="flex min-w-0 flex-1"
+        resolveDraftAddress={resolveDraftAddress}
+        threadRef={threadRef}
+      >
+        {children({
+          panelOpen: panel.isOpen,
+          workOpen: surface?.kind === "work",
+          closedPanelControls: panel.isOpen ? null : controls,
+          changes,
+        })}
+      </ServiceBrowserScope>
       {panel.isOpen ? (
         <>
           {controls}

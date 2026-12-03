@@ -99,8 +99,6 @@ import {
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, RunVersionOpen } from "../RunVersionDialog";
 import { mirrorDivergedSince } from "../gitMirror.logic";
-import { draftOpening } from "~/zerops/draftOpening";
-import { panelDraws } from "../watcherPanel.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
 import { ProcessSteps } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
@@ -312,7 +310,7 @@ function AdmittedChangeReview({
     onOpenPanel: props.onClose,
   });
   const previews = useMatePreview(change.appId, change.mateProjectId);
-  const openDraft = useOpenDraft(change.appId, change.mateProjectId);
+  const openDraftSite = useOpenDraft(change.appId, change.mateProjectId);
   const openAddress = useOpenAddressForMates();
   const application = useApplicationPlaces(change.appId);
   const { addresses } = useApplicationAddresses(change.appId, application);
@@ -493,11 +491,8 @@ function AdmittedChangeReview({
         });
       }}
       onOpenDraft={(site) => {
-        const draftSite = { service: site.tab, url: site.url };
-        const opening = draftOpening((surface) => panelDraws(surface, watching), target, draftSite);
-        if (opening === undefined) return;
         props.onClose();
-        openDraft(opening, draftSite);
+        openDraftSite(target, { service: site.tab, url: site.url });
       }}
       onOpenPreview={(address) => {
         props.onClose();
@@ -1214,9 +1209,11 @@ export function ChangeReviewView({
     writeRefused: refused !== undefined,
   });
   const { basePresses, draftSite, firstAccept, writes } = copy;
-  const openDraft = reviewFrameParts(frame).openDraft ? props.onOpenDraft : undefined;
+  const openDraftSite = reviewFrameParts(frame).openDraft ? props.onOpenDraft : undefined;
   const draftPress =
-    draftSite === undefined || openDraft === undefined ? undefined : () => openDraft(draftSite);
+    draftSite === undefined || openDraftSite === undefined
+      ? undefined
+      : () => openDraftSite(draftSite);
   const openPreview = props.onOpenPreview;
   const previewLinks = openPreview === undefined ? [] : copy.previewLinks;
   const checkParts = copy.previewProgress === undefined ? parts : [];

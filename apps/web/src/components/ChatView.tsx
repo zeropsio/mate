@@ -210,7 +210,6 @@ import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { RightPanelTabs } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { ServiceBrowserPanels } from "./ServiceBrowserPanel";
-import { DraftPanels } from "./zerops/DraftPanel";
 import { MateTaskBar } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
@@ -584,7 +583,6 @@ import {
   CodeChanges,
   ZeropsGitSurface,
   ZeropsDataPanel,
-  ZeropsChangeDetailPage,
   TaskBeside,
   CrewPanel,
   ZeropsProjectsPage,
@@ -3150,7 +3148,6 @@ function ConversationView(props: ChatViewProps) {
   const resolveDraftAddress = useDraftAddresses(
     activeThreadRef,
     viewGroupId,
-    drawnRightPanel.draws,
     appAddresses,
     addressChanges,
     zeropsThreadModel.calls,
@@ -7179,10 +7176,7 @@ function ConversationView(props: ChatViewProps) {
   };
   // A site's tab is the site alone, drawn by `ServiceBrowserPanels`: no page and no head over it.
   const rightPanelPageBody =
-    activeThreadRef &&
-    activeRightPanelSurface &&
-    activeRightPanelSurface.kind !== "draft" &&
-    !isRightPanelSite(activeRightPanelSurface) ? (
+    activeThreadRef && activeRightPanelSurface && !isRightPanelSite(activeRightPanelSurface) ? (
       <Suspense fallback={<Loading label="The panel" shape="room" />}>
         {(() => {
           switch (activeRightPanelSurface.kind) {
@@ -7353,14 +7347,6 @@ function ConversationView(props: ChatViewProps) {
                   threadRef={activeThreadRef}
                 />
               );
-            case "change":
-              return (
-                <ZeropsChangeDetailPage
-                  groupId={activeRightPanelSurface.groupId}
-                  number={activeRightPanelSurface.number}
-                  repository={activeRightPanelSurface.repository}
-                />
-              );
             case "task":
               return (
                 <TaskBeside
@@ -7405,9 +7391,7 @@ function ConversationView(props: ChatViewProps) {
     ) : null;
   // Every page opens the same way, its head painted before the page itself has read anything.
   const rightPanelContent =
-    rightPanelPageBody === null ||
-    activeRightPanelSurface === null ||
-    activeRightPanelSurface.kind === "draft" ? null : (
+    rightPanelPageBody === null || activeRightPanelSurface === null ? null : (
       <RightPanelPage kind={activeRightPanelSurface.kind} mate={pageMateName}>
         {rightPanelPageBody}
       </RightPanelPage>
@@ -8092,12 +8076,6 @@ function ConversationView(props: ChatViewProps) {
           getShortcutContext={getShortcutContext}
         >
           {rightPanelContent}
-          <DraftPanels
-            addresses={appAddresses}
-            surfaces={rightPanelState.surfaces}
-            activeSurfaceId={activeRightPanelSurface?.id ?? null}
-            threadRef={activeThreadRef}
-          />
           <ServiceBrowserPanels
             key={activeThreadKey}
             surfaces={rightPanelState.surfaces}
@@ -8156,12 +8134,6 @@ function ConversationView(props: ChatViewProps) {
             getShortcutContext={getShortcutContext}
           >
             {rightPanelContent}
-            <DraftPanels
-              addresses={appAddresses}
-              surfaces={rightPanelState.surfaces}
-              activeSurfaceId={activeRightPanelSurface?.id ?? null}
-              threadRef={activeThreadRef}
-            />
             <ServiceBrowserPanels
               key={activeThreadKey}
               surfaces={rightPanelState.surfaces}

@@ -2,7 +2,6 @@ import {
   changeWaitsOnViewer,
   homeOf,
   WORK_STATE_WORDS,
-  type WorkHome,
   reviewAddresses,
   type AppAddress,
   type RunVersionOffer,
@@ -11,6 +10,7 @@ import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { WorkTab } from "~/rightPanelStore";
+import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 
 import { taskLife } from "../board/taskLife.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
@@ -154,14 +154,6 @@ export function workGroups(
     });
   return groups;
 }
-
-export const WORK_TAB_OF_HOME = {
-  working: "draft",
-  checked: "preview",
-  merged: "stage",
-  live: "production",
-  ended: undefined,
-} as const satisfies Record<WorkHome, WorkTab | undefined>;
 
 /** The bubble and the tabs read one count and the same rows for the app. */
 export function workPhases(

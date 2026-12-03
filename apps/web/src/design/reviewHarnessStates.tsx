@@ -32,7 +32,6 @@ import {
   type AppAddress,
   type ChangeReadout,
   type FlowPullRequest,
-  draftAddressLine,
   type FlowReleaseRow,
   type ReleaseFailureReads,
   type ReviewPress,
@@ -58,10 +57,7 @@ import {
 } from "~/components/zerops/review/ZeropsChangeReview";
 import { Button, InlineButton } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { DraftPaneView } from "~/components/zerops/DraftPanel";
-import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPanel.logic";
 import { RunVersionDialog } from "~/components/zerops/RunVersionDialog";
-import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 import {
   ReleaseReadingView,
@@ -111,55 +107,6 @@ function ChangeReviewView(props: ChangeReviewViewProps) {
 }
 
 const noop = () => {};
-
-/** The review and the pane in every Draft state, together at the reference viewport. */
-export function DraftLookStage() {
-  const copy = { kind: "service", hostname: "appdev", branch: "feature" } as const;
-  const lease = {
-    kind: "lease",
-    alias: "draft-8",
-    branch: copy.branch,
-    acquiredAt: "2026-11-28T08:15:00Z",
-  } as const;
-  const look = { kind: "openable", copy } as const;
-  const title = "Colours";
-  const mate = "Wren";
-  const frame = new URL("/draft-frame-fixture.html", window.location.href).href;
-  const panes: ReadonlyArray<readonly [DraftLook, DraftPaneState]> = [
-    [
-      { kind: "openable", copy: lease, state: "starting" },
-      { kind: "opening", copy: lease },
-    ],
-    [{ kind: "unavailable", why: "unreported" }, { kind: "idle" }],
-    [{ kind: "unavailable", why: "none" }, { kind: "idle" }],
-    [look, { kind: "ended", copy }],
-    [look, { kind: "showing", copy, url: frame }],
-    [look, { kind: "failed", copy, reason: "The draft's container is stopped." }],
-    [{ kind: "unavailable", why: "mate-gone" }, { kind: "idle" }],
-    [{ kind: "accepted" }, { kind: "showing", copy, url: frame }],
-    [{ kind: "dropped" }, { kind: "showing", copy, url: frame }],
-  ];
-  return (
-    <div className="grid min-h-dvh gap-3 bg-muted p-3 sm:grid-cols-2 lg:grid-cols-5 lg:grid-rows-3">
-      <div className="min-w-0 sm:col-span-2 lg:row-span-3">
-        <ChangeKitState state={DRAFT_WITH_PREVIEW} />
-      </div>
-      {panes.map(([draft, state]) => (
-        <div className="min-h-36 overflow-hidden border" key={JSON.stringify([draft, state])}>
-          <DraftPaneView
-            addressLine={draftAddressLine(
-              { title, number: KIT_LINK.number },
-              draft.kind === "openable" && draft.copy.kind === "lease",
-            )}
-            face={draftPaneFace(draft, state, mate)}
-            onReload={noop}
-            onRetry={noop}
-          />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 const DIFF = [
   "diff --git a/src/server/routes/status.ts b/src/server/routes/status.ts",

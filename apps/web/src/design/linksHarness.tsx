@@ -81,7 +81,6 @@ const versions = [
 }));
 const acceptedChanges = [{ ...contactChange, versions }];
 const noAddresses: ReadonlyArray<AppAddress> = [];
-const drawsPublicSite = ({ kind }: { kind: string }) => kind === "browser";
 
 const serverOperation: ZeropsOperation = {
   key: "op:dev-server",
@@ -137,7 +136,6 @@ function AddressAnswer({ state }: { state: string }) {
   const resolveDraftAddress = useDraftAddresses(
     threadRef,
     "group-1",
-    drawsPublicSite,
     addresses,
     freed ? acceptedChanges : undefined,
     live || freed ? handover : [],
@@ -169,6 +167,11 @@ function AddressAnswer({ state }: { state: string }) {
           <InlineButton onClick={() => setLoaded(true)}>Load address</InlineButton>
         ) : null}
         {site === undefined ? null : <p data-opened-site={site}>Opened {site}</p>}
+        {active?.kind === "work" && active.work !== undefined && "number" in active.work ? (
+          <p>
+            Opened Work on {active.work.repository} #{active.work.number}
+          </p>
+        ) : null}
       </div>
     </ServiceBrowserScope>
   );

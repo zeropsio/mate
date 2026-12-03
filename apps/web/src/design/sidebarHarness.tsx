@@ -2296,7 +2296,7 @@ function HarnessJumpBox({
     openStop: (stop: { readonly projectId: string }) => {
       jumpActions.push(`page ${stop.projectId}`);
     },
-    openChange: (change: { readonly key: string }) => {
+    openChangePage: (change: { readonly key: string }) => {
       jumpActions.push(`page ${change.key}`);
     },
     openPage: (page: { readonly key: string }) => {

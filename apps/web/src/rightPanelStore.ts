@@ -48,6 +48,27 @@ export interface WorkPageTarget {
   readonly followed?: boolean;
 }
 
+type WorkSurface = WorkPageTarget & { id: `work:${string}`; kind: "work" };
+
+function workSurface({ groupId, tab, work, mergedStep, followed }: WorkPageTarget): WorkSurface {
+  return {
+    id: `work:${groupId}`,
+    kind: "work",
+    groupId,
+    tab,
+    ...(mergedStep === undefined ? {} : { mergedStep }),
+    ...(followed === undefined ? {} : { followed }),
+    ...(work === undefined
+      ? {}
+      : {
+          work:
+            "taskId" in work
+              ? { taskId: work.taskId }
+              : { repository: work.repository, number: work.number },
+        }),
+  };
+}
+
 export function workPageWorkKey(groupId: string, work: WorkReference): string {
   return JSON.stringify([groupId, work.repository, work.number]);
 }
@@ -90,25 +111,7 @@ export type RightPanelSurface =
   /** The organization's project cards, in a Chief's conversation. */
   | { id: "overview"; kind: "overview" }
   /** One application page, with the reader's tab and in-place detail. */
-  | (WorkPageTarget & { id: `work:${string}`; kind: "work" })
-  /**
-   * One change, drawn where the reader already is.
-   *
-   * A Mate writes a pull request's address into its conversation, and the app
-   * draws that change in full. Following the link out to a forge the reader
-   * has to sign into is the long way round to a worse copy, and so is leaving
-   * the conversation for a page of our own (the owner, 2026-09-19: "it linking
-   * to a gitea, when we are supposed to already have a panel tab for pull
-   * requests").
-   */
-  | {
-      id: `change:${string}`;
-      kind: "change";
-      groupId: string;
-      repository: string;
-      number: number;
-    }
-  | { id: `draft:${string}`; kind: "draft"; groupId: string; repository: string; number: number }
+  | WorkSurface
   /**
    * One Board task, beside the conversation that names it: its card there opens it here, so the
    * reader keeps the conversation and the task side by side (the owner, 2026-12-02).
@@ -133,7 +136,8 @@ const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 // v22 folds the "diff" surface into Code (`git`): an open Diff tab opens Code.
 // v23 drops tabs saved with a draft id and a change kind.
 // v24 adds the Work page and the application-scoped Work filter.
-const RIGHT_PANEL_STORAGE_VERSION = 24;
+// v25 folds saved Draft and Change pages into Work.
+const RIGHT_PANEL_STORAGE_VERSION = 25;
 const FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND = 21;
 
 /** Legacy shared review-workspace panel keys are discarded during migration. */
@@ -155,16 +159,6 @@ interface RightPanelStoreState {
   openService: (ref: ScopedThreadRef, service: string, url: string) => void;
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
-  /** One draft tab per change, focused when it is already open. */
-  openDraft: (
-    ref: ScopedThreadRef,
-    change: { readonly groupId: string; readonly repository: string; readonly number: number },
-  ) => void;
-  /** One change's own tab, focused when it is already open. */
-  openChange: (
-    ref: ScopedThreadRef,
-    change: { readonly groupId: string; readonly repository: string; readonly number: number },
-  ) => void;
   /** One Board task's own tab, focused when it is already open. */
   openTask: (
     ref: ScopedThreadRef,
@@ -317,37 +311,81 @@ function normalizeRevealLine(line: number | undefined): number | null {
   return Math.max(1, Math.trunc(line));
 }
 
+type PersistedChangeSurface = WorkReference &
+  (
+    | { readonly id: `draft:${string}`; readonly kind: "draft" }
+    | { readonly id: `change:${string}` | `draft:${string}`; readonly kind: "change" }
+  ) & { readonly groupId: string };
+
 export function migratePersistedRightPanelState(
   persistedState: unknown,
   /** The version the state was stored at; `undefined` reads it as the current one. */
   version?: number,
-): Pick<RightPanelStoreState, "byThreadKey" | "workByGroupId"> {
+): Pick<RightPanelStoreState, "byThreadKey" | "workByGroupId" | "openedWorkByThreadKey"> {
   const dropsAddressTabs =
     version !== undefined && version < FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND;
   if (!persistedState || typeof persistedState !== "object") {
-    return { byThreadKey: {}, workByGroupId: {} };
+    return { byThreadKey: {}, workByGroupId: {}, openedWorkByThreadKey: {} };
   }
+  const openedWorkByThreadKey =
+    "openedWorkByThreadKey" in persistedState &&
+    persistedState.openedWorkByThreadKey &&
+    typeof persistedState.openedWorkByThreadKey === "object"
+      ? Object.fromEntries(
+          Object.entries(persistedState.openedWorkByThreadKey).flatMap(([key, value]) =>
+            Array.isArray(value)
+              ? [
+                  [
+                    key,
+                    value.filter((entry): entry is string => typeof entry === "string"),
+                  ] as const,
+                ]
+              : [],
+          ),
+        )
+      : {};
   const byThreadKey =
     "byThreadKey" in persistedState &&
     persistedState.byThreadKey &&
     typeof persistedState.byThreadKey === "object"
       ? Object.fromEntries(
-          Object.entries(persistedState.byThreadKey as Record<string, ThreadRightPanelState>)
+          Object.entries(
+            persistedState.byThreadKey as Record<
+              string,
+              Omit<ThreadRightPanelState, "surfaces"> & {
+                surfaces: Array<RightPanelSurface | PersistedChangeSurface>;
+              }
+            >,
+          )
             .filter(([threadKey]) => !isPullRequestsPanelKey(threadKey))
             .map(([threadKey, threadState]) => {
               const validThreadState =
                 threadState && typeof threadState === "object" ? threadState : null;
+              const storedActiveSurfaceId = validThreadState?.activeSurfaceId;
+              const openedWork = new Set(openedWorkByThreadKey[threadKey]);
+              const workBySavedId = new Map<string, WorkSurface>();
               const migratedSurfaces = Array.isArray(validThreadState?.surfaces)
                 ? validThreadState.surfaces.flatMap<RightPanelSurface>((surface) => {
                     const kind = (surface as { kind?: string }).kind;
                     if (kind === "diff") return [{ id: "git", kind: "git" }];
-                    if (
-                      surface.kind === "change" &&
-                      typeof surface.id === "string" &&
-                      surface.id.startsWith("draft:")
-                    ) {
-                      return [];
+                    if (surface.kind === "draft" || surface.kind === "change") {
+                      const { groupId, repository, number } = surface;
+                      if (
+                        typeof groupId !== "string" ||
+                        groupId === "" ||
+                        typeof repository !== "string" ||
+                        repository === "" ||
+                        !Number.isSafeInteger(number) ||
+                        number < 1
+                      )
+                        return [];
+                      const work = { repository, number };
+                      const page = workSurface({ groupId, tab: "draft", work });
+                      workBySavedId.set(surface.id, page);
+                      openedWork.add(workPageWorkKey(groupId, work));
+                      return [page];
                     }
+                    if (surface.kind === "work") workBySavedId.set(surface.id, surface);
                     if (
                       kind !== undefined &&
                       DROPPED_RIGHT_PANEL_KINDS.includes(
@@ -425,14 +463,25 @@ export function migratePersistedRightPanelState(
                     ];
                   })
                 : [];
-              // Diff and Git both open fold into one Code tab.
-              const surfaces = migratedSurfaces.filter(
-                (surface, index) =>
-                  migratedSurfaces.findIndex((entry) => entry.id === surface.id) === index,
-              );
-              const storedActiveSurfaceId = validThreadState?.activeSurfaceId;
+              if (openedWork.size > 0) openedWorkByThreadKey[threadKey] = [...openedWork];
+              const activeWork =
+                storedActiveSurfaceId == null
+                  ? undefined
+                  : workBySavedId.get(storedActiveSurfaceId);
+              // Keep the active work, or the existing Work selection if a legacy tab was in the background.
+              const surfaces = migratedSurfaces
+                .filter(
+                  (surface, index) =>
+                    migratedSurfaces.findIndex((entry) => entry.id === surface.id) === index,
+                )
+                .map((surface) =>
+                  activeWork?.id === surface.id
+                    ? activeWork
+                    : (workBySavedId.get(surface.id) ?? surface),
+                );
               const rawActiveSurfaceId =
-                storedActiveSurfaceId === "diff" ? "git" : storedActiveSurfaceId;
+                activeWork?.id ??
+                (storedActiveSurfaceId === "diff" ? "git" : storedActiveSurfaceId);
               const persistedActiveSurfaceId = surfaces.some(
                 (surface) => surface.id === rawActiveSurfaceId,
               )
@@ -470,7 +519,7 @@ export function migratePersistedRightPanelState(
           ),
         )
       : {};
-  return { byThreadKey, workByGroupId };
+  return { byThreadKey, workByGroupId, openedWorkByThreadKey };
 }
 
 export const useRightPanelStore = create<RightPanelStoreState>()(
@@ -487,26 +536,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             upsertSurface(current, singletonSurface(kind)),
           ),
         })),
-      openWork: (ref, { groupId, tab, work, mergedStep, followed }) =>
+      openWork: (ref, target) =>
         set((state) => {
+          const { groupId, work } = target;
           const threadKey = scopedThreadKey(ref);
           const byThreadKey = updateThread(state.byThreadKey, threadKey, (current) => {
-            const surface: RightPanelSurface = {
-              id: `work:${groupId}`,
-              kind: "work",
-              groupId,
-              tab,
-              ...(mergedStep === undefined ? {} : { mergedStep }),
-              ...(followed === undefined ? {} : { followed }),
-              ...(work === undefined
-                ? {}
-                : {
-                    work:
-                      "taskId" in work
-                        ? { taskId: work.taskId }
-                        : { repository: work.repository, number: work.number },
-                  }),
-            };
+            const surface = workSurface(target);
             return upsertSurface(current, surface, { replace: true });
           });
           if (work === undefined || "taskId" in work) return { byThreadKey };
@@ -559,41 +594,6 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           }),
         }));
       },
-      openDraft: (ref, change) =>
-        set((state) => ({
-          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
-            upsertSurface(current, {
-              id: `draft:${change.groupId}:${change.repository}:${String(change.number)}`,
-              kind: "draft",
-              groupId: change.groupId,
-              repository: change.repository,
-              number: change.number,
-            }),
-          ),
-        })),
-      openChange: (ref, change) =>
-        set((state) => ({
-          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
-            const surface: RightPanelSurface = {
-              id: `change:${change.groupId}:${change.repository}:${String(change.number)}`,
-              kind: "change",
-              groupId: change.groupId,
-              repository: change.repository,
-              number: change.number,
-            };
-            // A change already open is focused rather than opened twice; the
-            // Git tab is left alone, because the list and one change are two
-            // different things to be looking at.
-            if (current.surfaces.some((entry) => entry.id === surface.id)) {
-              return { ...current, isOpen: true, activeSurfaceId: surface.id };
-            }
-            return {
-              isOpen: true,
-              activeSurfaceId: surface.id,
-              surfaces: [...current.surfaces, surface],
-            };
-          }),
-        })),
       openTask: (ref, task) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>

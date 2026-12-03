@@ -81,10 +81,10 @@ it("MN297: The track shows open work before past results, places Drafts running 
       expected: {
         face: { kind: "reached", word: "Working on" },
         stops: [
-          ["draft", [3, 2, 1], undefined],
-          ["preview", [], undefined],
-          ["stage", [], undefined],
-          ["production", [], undefined],
+          ["draft", undefined],
+          ["preview", undefined],
+          ["stage", undefined],
+          ["production", undefined],
         ],
       },
     },
@@ -97,10 +97,10 @@ it("MN297: The track shows open work before past results, places Drafts running 
       expected: {
         face: { kind: "reached", word: "Checked" },
         stops: [
-          ["draft", [9], undefined],
-          ["preview", [8], undefined],
-          ["stage", [], undefined],
-          ["production", [], undefined],
+          ["draft", undefined],
+          ["preview", undefined],
+          ["stage", undefined],
+          ["production", undefined],
         ],
       },
     },
@@ -112,12 +112,11 @@ it("MN297: The track shows open work before past results, places Drafts running 
       },
       expected: {
         face: { kind: "reached", word: "Checked" },
-        unplaced: [10],
         stops: [
-          ["draft", [9], undefined],
-          ["preview", [8], undefined],
-          ["stage", [], { words: "2 merged since v0.4.1", verb: "Review release" }],
-          ["production", [], undefined],
+          ["draft", undefined],
+          ["preview", undefined],
+          ["stage", { words: "2 merged since v0.4.1", verb: "Review release" }],
+          ["production", undefined],
         ],
       },
     },
@@ -133,10 +132,10 @@ it("MN297: The track shows open work before past results, places Drafts running 
       expected: {
         face: { kind: "reached", word: "Checked" },
         stops: [
-          ["draft", [], undefined],
-          ["preview", [8], undefined],
-          ["stage", [], { words: "1 merged since v0.4.1", verb: "Review release" }],
-          ["production", [], undefined],
+          ["draft", undefined],
+          ["preview", undefined],
+          ["stage", { words: "1 merged since v0.4.1", verb: "Review release" }],
+          ["production", undefined],
         ],
       },
     },
@@ -149,10 +148,10 @@ it("MN297: The track shows open work before past results, places Drafts running 
       expected: {
         face: { kind: "reached", word: "Working on" },
         stops: [
-          ["draft", [10], undefined],
-          ["preview", [], undefined],
-          ["stage", [], undefined],
-          ["production", [], undefined],
+          ["draft", undefined],
+          ["preview", undefined],
+          ["stage", undefined],
+          ["production", undefined],
         ],
       },
     },
@@ -165,9 +164,9 @@ it("MN297: The track shows open work before past results, places Drafts running 
       expected: {
         face: { kind: "reached", word: "Merged" },
         stops: [
-          ["draft", [], undefined],
-          ["preview", [], undefined],
-          ["production", [], { words: "1 merged since v0.4.1", verb: "Review release" }],
+          ["draft", undefined],
+          ["preview", undefined],
+          ["production", { words: "1 merged since v0.4.1", verb: "Review release" }],
         ],
       },
     },
@@ -180,10 +179,10 @@ it("MN297: The track shows open work before past results, places Drafts running 
       expected: {
         face: { kind: "none" },
         stops: [
-          ["draft", [], undefined],
-          ["preview", [], undefined],
-          ["stage", [], { words: "1 merged since v0.4.1", verb: "Review release" }],
-          ["production", [], undefined],
+          ["draft", undefined],
+          ["preview", undefined],
+          ["stage", { words: "1 merged since v0.4.1", verb: "Review release" }],
+          ["production", undefined],
         ],
       },
     },
@@ -192,20 +191,18 @@ it("MN297: The track shows open work before past results, places Drafts running 
       expected: {
         face: { kind: "held" },
         stops: [
-          ["draft", [], undefined],
-          ["preview", [8], undefined],
+          ["draft", undefined],
+          ["preview", undefined],
         ],
       },
     },
   ];
   for (const { input, expected } of cases) {
     const track = workTrack(input);
-    const { unplaced = [], ...expectedAtStops } = expected;
-    expect(track.unplaced.map(({ number }) => number)).toEqual(unplaced);
     expect({
       face: track.face,
-      stops: track.stops.map((stop) => [stop.id, stop.rows.map((row) => row.number), stop.release]),
-    }).toEqual(expectedAtStops);
+      stops: track.stops.map((stop) => [stop.id, stop.release]),
+    }).toEqual(expected);
   }
 });
 

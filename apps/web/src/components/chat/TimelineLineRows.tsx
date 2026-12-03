@@ -18,13 +18,14 @@ import { TimelineEarlierSeam } from "./TimelineEarlierSeam";
 import { CrewReport } from "../ask/CrewReport";
 import { CrewTaskCard } from "../zerops/crew/CrewTaskCard";
 import { TaskChapter } from "../zerops/MateTaskCard";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { useOpenChangePage } from "~/zerops/useOpenZeropsChange";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 
 /** Opens a task's change in the conversation's right panel, from the task's head. */
-export function openTaskChangeIn(threadRef: ScopedThreadRef) {
+export function useOpenTaskChange(threadRef: ScopedThreadRef | null) {
+  const openChangePage = useOpenChangePage(threadRef);
   return (change: { readonly appId: string; readonly repo: string; readonly number: number }) =>
-    useRightPanelStore.getState().openChange(threadRef, {
+    openChangePage({
       groupId: change.appId,
       repository: change.repo,
       number: change.number,
@@ -44,12 +45,13 @@ export function TaskCardTimelineRow({
   images: ReadonlyArray<ChatImageAttachment>;
 }) {
   const { threadRef } = use(TimelineRowCtx);
+  const openTaskChange = useOpenTaskChange(threadRef);
   if (threadRef === null) return null;
   return (
     <TaskChapter
       conversationId={threadRef.threadId}
       environmentId={threadRef.environmentId}
-      onOpenChange={openTaskChangeIn(threadRef)}
+      onOpenChange={openTaskChange}
       images={images}
       task={source}
       taskId={taskId}
