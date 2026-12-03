@@ -1,4 +1,4 @@
-next: EO21
+next: EO23
 
 - EO1 — Effects are claimed first-in first-out per conversation and lane, and a row in backoff holds the rows behind it while other lanes and conversations go on; breaks: a message overtakes the one before it
 - EO2 — A Stop or an answer is claimed while the send before it is still in flight; breaks: a Stop waits behind a hanging send
@@ -20,4 +20,5 @@ next: EO21
 - EO18 — A crew effect rides out a minute's outage that fails a conversation's ordinary effect for good; breaks: the crew gives up on a container restart, or a person waits minutes on a dead effect
 - EO19 — A session open resumes whenever its thread's binding holds a saved conversation, its own instance's as well as one another instance hands over, and a binding with none resumes nothing; breaks: a crewmate whose agent lost its own saved conversation fails every turn as its session opens and never moves to a new one
 - EO20 — A conversation a restart left with a message still in its queue is recovered at boot, so the queue moves; breaks: after an update a person's message waits forever
-- EO+1 — While an update drains, an effect whose handler waits out an update is put back untried while every other lane goes on, and it runs once the update is called off; breaks: a crew's next turn starts while the update waits for one moment with no turn running, and a Mate whose crew works never updates
+- EO21 — While an update drains, an effect whose handler waits out an update is put back untried while every other lane goes on, and it runs once the update is called off; breaks: a crew's next turn starts while the update waits for one moment with no turn running, and a Mate whose crew works never updates
+- EO22 — An effect whose handler says it waits on its owner's other work is put back untried and not claimed again until an outcome is recorded, then runs; breaks: a crewmate's turn starts while the boot still sweeps its copy, or the waiting turn is claimed over and over and the work it waits on never runs

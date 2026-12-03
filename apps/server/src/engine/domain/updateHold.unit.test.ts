@@ -348,7 +348,7 @@ it.effect(
 
 // witness: apps/server/src/engine/updateDrain.ts | if (pending.some((row) => !held.has(row.effect_id))) → if (pending.length > 0)
 it.effect(
-  "ED+3: An effect an update holds back holds none of that update's idle proof, while a pending effect it does not hold still does; breaks: the crew's next turn, held for the update, holds the update itself, and a Mate whose crew works never updates",
+  "ED183: An effect an update holds back holds none of that update's idle proof, while a pending effect it does not hold still does; breaks: the crew's next turn, held for the update, holds the update itself, and a Mate whose crew works never updates",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

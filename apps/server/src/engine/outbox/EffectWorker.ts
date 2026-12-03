@@ -15,7 +15,9 @@
  * setup may hold its fiber for minutes, and never holds a conversation's send.
  *
  * While an update drains, a row whose handler waits out an update is put back untried and held
- * (`UpdateHold`): it starts once the update is called off, or after the restart.
+ * (`UpdateHold`): it starts once the update is called off, or after the restart. A row whose
+ * handler says it waits on its owner's other work is put back untried too, and claimed again
+ * only once an owner recorded an outcome (the receipt it waits on), never on a timer.
  *
  * Boot reconcile runs before the worker starts: replay-safe rows are requeued, and every
  * conversation with process-bound work left behind, a live run or an open session is told
@@ -29,7 +31,14 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
-import type { MateRestart, BootId, ConversationId, EffectOutcome, RunId } from "@t3tools/contracts";
+import type {
+  MateRestart,
+  BootId,
+  ConversationId,
+  EffectId,
+  EffectOutcome,
+  RunId,
+} from "@t3tools/contracts";
 
 import type { StepFailure } from "../ConversationActor.ts";
 import { Conversations } from "../Conversations.ts";
@@ -68,6 +77,12 @@ export interface EffectHandler {
    * untried, so the update finds a moment with no turn running.
    */
   readonly waitsOutUpdate?: (row: EffectRow) => boolean;
+  /**
+   * It may not start yet: other work of its owner must settle first (a crewmate's turn waits for
+   * the boot's sweep of its copy). It is put back untried and looked at again once an outcome is
+   * recorded. A wait that cannot be read fails the attempt, as the handler's own failure would.
+   */
+  readonly waitsOn?: (row: EffectRow) => Effect.Effect<boolean, EngineStoreError>;
 }
 
 /** The handlers by effect kind. Provider handlers register here later; tests register their own. */
@@ -96,7 +111,14 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
   const handlers = yield* EffectHandlers;
   const signals = yield* EngineSignals;
   const hold = conversations.updateHold;
-  const held = hold?.parked ?? Effect.succeed([]);
+  /** Rows put back until the next outcome an owner records (`waitsOn`). */
+  const waiting = new Set<EffectId>();
+  /** Outcomes recorded so far: a row whose wait read an older count looks again. */
+  let recorded = 0;
+  const held = Effect.map(
+    hold?.parked ?? Effect.succeed<ReadonlyArray<EffectId>>([]),
+    (parked): ReadonlyArray<EffectId> => (waiting.size === 0 ? parked : [...parked, ...waiting]),
+  );
   /** A write that changes what the pools may claim or when: the pools look again. */
   const rung = <A, E>(write: Effect.Effect<A, E>) => Effect.tap(write, () => signals.effects.ring);
 
@@ -150,6 +172,14 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
         { times: 3 },
       ),
     );
+    if (told._tag === "Success") {
+      // The receipt rows put back wait on: each is looked at again.
+      recorded += 1;
+      if (waiting.size > 0) {
+        waiting.clear();
+        yield* signals.effects.ring;
+      }
+    }
     if (told._tag === "Failure") {
       yield* Effect.logWarning("engine effect outcome not recorded yet", told.cause);
       yield* rung(outbox.settleLater(row, yield* Clock.currentTimeMillis));
@@ -201,7 +231,19 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
         yield* rung(outbox.putBack(row));
         return true;
       }
-      const result = yield* Effect.uninterruptible(attempt(row));
+      const waitsOn = handlers.get(row.kind)?.waitsOn;
+      const before = recorded;
+      const waits = waitsOn === undefined ? undefined : yield* Effect.exit(waitsOn(row));
+      if (waits?._tag === "Success" && waits.value) {
+        // An outcome recorded while it looked is the receipt: rung, it looks again at once.
+        if (recorded === before) waiting.add(row.effectId);
+        yield* rung(outbox.putBack(row));
+        return true;
+      }
+      const result: HandlerResult =
+        waits?._tag === "Failure"
+          ? { _tag: "Retry", reason: `its wait could not be read: ${Cause.pretty(waits.cause)}` }
+          : yield* Effect.uninterruptible(attempt(row));
       if (result._tag === "Retry") {
         const policy = result.patient === true ? OWNER_RETRY : retryPolicyOf(row);
         if (row.attempt >= policy.maxAttempts) {

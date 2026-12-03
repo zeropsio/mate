@@ -80,7 +80,7 @@ it("ED46: A restart does not continue a run when a newer person message waits, a
 });
 
 // witness: apps/server/src/engine/domain/decide.restart.ts | const crewRun = run !== undefined && crewCarriesOn(b.state); → const crewRun = run !== undefined && (crewCarriesOn(b.state) || run.principal.kind === "crew");
-it("ED+1: A restart arms the continuation of a crew's report the Mate's conversation was answering, as the crew's, while a run in a crewmate's own conversation is left to its crew; breaks: a crew's end report a restart cut is never answered and its Draft never described", () => {
+it("ED181: A restart arms the continuation of a crew's report the Mate's conversation was answering, as the crew's, while a run in a crewmate's own conversation is left to its crew; breaks: a crew's end report a restart cut is never answered and its Draft never described", () => {
   const crew = { kind: "crew", startedBy: "ana" } as const;
   const report = [{ command: send("Run 4 ended: 3 landed."), by: crew }, prepared(1), opened(1)];
   const answered = play([...report, settled(r(1), "provider.send", { kind: "ok" }), recovered()]);
@@ -112,7 +112,7 @@ it("ED+1: A restart arms the continuation of a crew's report the Mate's conversa
 });
 
 // witness: apps/server/src/engine/domain/decide.restart.ts | if (cutsInARow(state, run) >= CUTS_IN_A_ROW) return `cut by ${CUTS_IN_A_ROW} restarts in a row`; → if (cutsInARow(state, run) > CUTS_IN_A_ROW) return `cut by ${CUTS_IN_A_ROW} restarts in a row`;
-it("ED+2: A run whose work two restarts in a row cut is continued again, and one a third cut in a row is not; breaks: work that brings its server down is started again after every restart, for good", () => {
+it("ED182: A run whose work two restarts in a row cut is continued again, and one a third cut in a row is not; breaks: work that brings its server down is started again after every restart, for good", () => {
   const goesOn = (n: number) => [
     fired("restart-continuation", r(n - 1), T0),
     prepared(n),

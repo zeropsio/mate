@@ -173,7 +173,7 @@ it.effect(
 
 // witness: apps/server/src/engine/outbox/EffectWorker.ts | const claimed = yield* outbox.claim(boot, now, pool, yield* held); → const claimed = yield* outbox.claim(boot, now, pool);
 it.effect(
-  "EO+1: While an update drains, an effect whose handler waits out an update is put back untried while every other lane goes on, and it runs once the update is called off; breaks: a crew's next turn starts while the update waits for one moment with no turn running, and a Mate whose crew works never updates",
+  "EO21: While an update drains, an effect whose handler waits out an update is put back untried while every other lane goes on, and it runs once the update is called off; breaks: a crew's next turn starts while the update waits for one moment with no turn running, and a Mate whose crew works never updates",
   () => {
     const acts: Array<string> = [];
     const act = (kind: string, waits: boolean): EffectHandler => ({
@@ -208,6 +208,42 @@ it.effect(
         engineLayer(":memory:", handlersOf(act("test.turn", true), act("test.check", false))),
       ),
     );
+  },
+);
+
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | (parked): ReadonlyArray<EffectId> => (waiting.size === 0 ? parked : [...parked, ...waiting]), → (parked): ReadonlyArray<EffectId> => parked,
+it.effect(
+  "EO22: An effect whose handler says it waits on its owner's other work is put back untried and not claimed again until an outcome is recorded, then runs; breaks: a crewmate's turn starts while the boot still sweeps its copy, or the waiting turn is claimed over and over and the work it waits on never runs",
+  () => {
+    const acts: Array<string> = [];
+    let sweeping = true;
+    const turn: EffectHandler = {
+      kind: "test.turn",
+      run: (row) => Effect.sync(() => (acts.push(row.effectId), done())),
+      waitsOn: () => Effect.sync(() => sweeping),
+    };
+    const sweep: EffectHandler = {
+      kind: "test.sweep",
+      run: (row) => Effect.sync(() => ((sweeping = false), acts.push(row.effectId), done())),
+    };
+    return Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const worker = yield* makeEffectWorker(newBoot());
+      const c = ConversationId.make("swept");
+      yield* enqueue(c, [
+        { id: "turn", kind: "test.turn", lane: "turn" },
+        { id: "sweep", kind: "test.sweep", lane: "workspace" },
+      ]);
+      yield* worker.runOnce;
+      const [waited] = yield* sql<{ readonly state: string; readonly attempt: number }>`
+        SELECT state, attempt FROM engine_effect WHERE effect_id = 'turn'
+      `;
+      for (let i = 0; i < 2; i++) yield* worker.runOnce;
+      expect({ waited, acts }).toEqual({
+        waited: { state: "pending", attempt: 0 },
+        acts: ["sweep", "turn"],
+      });
+    }).pipe(Effect.provide(engineLayer(":memory:", handlersOf(turn, sweep))));
   },
 );
 

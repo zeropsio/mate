@@ -32,7 +32,7 @@ import {
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 
 import type { TaskCounters } from "../crewMachines.ts";
-import type { CrewPieceHead } from "./command.ts";
+import type { CrewPieceHead, DeliverCommand } from "./command.ts";
 import type { DevServerShape } from "../crewShowOnDev.ts";
 import type { PromptVersions } from "../crewVersions.ts";
 import type { RotationReason } from "../rotationDecision.ts";
@@ -707,6 +707,22 @@ export const COPY_EFFECTS: ReadonlySet<string> = new Set([
   "crew.land",
   "crew.sweep",
 ]);
+
+/**
+ * A turn into a crewmate's conversation waits while the boot's sweep of its copy has not settled:
+ * told now, it would start on a copy the sweep is still reading and committing. Its delivery is
+ * told once the sweep's outcome is recorded. Nothing else a delivery carries starts a turn.
+ */
+export const deliveryWaitsOnSweep = (
+  state: CrewState,
+  handle: string | null,
+  command: DeliverCommand,
+): boolean =>
+  handle !== null &&
+  command._tag === "Send" &&
+  Object.values(state.effects).some(
+    (effect) => effect.handle === handle && effect.kind === "crew.sweep",
+  );
 
 /** A git effect holds the crewmate's copy: a press to it is refused as busy. */
 export const copyBusy = (state: CrewState, handle: string): boolean =>

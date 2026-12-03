@@ -1,4 +1,4 @@
-next: ED181
+next: ED184
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
@@ -165,6 +165,6 @@ next: ED181
 - ED178 — An old release receipt leaves a new holding under the same alias bound; breaks: another Draft loses its binding when the pool reuses its alias
 - ED179 — A failed release effect records the requested holding even after its binding ended; breaks: a second Draft gets another Draft's release failure
 - ED180 — A newly acquired holding that arrives after archive gets a release request, and the archive adopts no replacement for a holding that ended
-- ED+1 — A restart arms the continuation of a crew's report the Mate's conversation was answering, as the crew's, while a run in a crewmate's own conversation is left to its crew; breaks: a crew's end report a restart cut is never answered and its Draft never described
-- ED+2 — A run whose work two restarts in a row cut is continued again, and one a third cut in a row is not; breaks: work that brings its server down is started again after every restart, for good
-- ED+3 — An effect an update holds back holds none of that update's idle proof, while a pending effect it does not hold still does; breaks: the crew's next turn, held for the update, holds the update itself, and a Mate whose crew works never updates
+- ED181 — A restart arms the continuation of a crew's report the Mate's conversation was answering, as the crew's, while a run in a crewmate's own conversation is left to its crew; breaks: a crew's end report a restart cut is never answered and its Draft never described
+- ED182 — A run whose work two restarts in a row cut is continued again, and one a third cut in a row is not; breaks: work that brings its server down is started again after every restart, for good
+- ED183 — An effect an update holds back holds none of that update's idle proof, while a pending effect it does not hold still does; breaks: the crew's next turn, held for the update, holds the update itself, and a Mate whose crew works never updates

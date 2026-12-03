@@ -24,6 +24,7 @@ import type {
   Principal,
 } from "@t3tools/contracts";
 
+import { Conversations } from "../../../engine/Conversations.ts";
 import type { Command } from "../../../engine/domain/command.ts";
 import type { EffectRow } from "../../../engine/outbox/EffectOutbox.ts";
 import type { EffectHandler, HandlerResult } from "../../../engine/outbox/EffectWorker.ts";
@@ -43,6 +44,8 @@ import {
   type LaneParkReason,
 } from "../CrewWorkspace.ts";
 import { CrewDeliveryContext } from "./CrewDeliveryContext.ts";
+import { crewDomain } from "./CrewOwner.ts";
+import { deliveryWaitsOnSweep } from "./state.ts";
 import {
   waitsOutUpdate,
   type CrewEffectKind,
@@ -136,6 +139,11 @@ interface Translation<K extends CrewEffectKind, P, V> {
   ) => EffectOutcome | undefined;
   /** It may wait for an update to pass (`EffectHandler.waitsOutUpdate`). */
   readonly waitsOutUpdate?: (asked: Asked<K>) => boolean;
+  /** It waits on the crew's other work (`EffectHandler.waitsOn`). */
+  readonly waitsOn?: (
+    asked: Asked<K>,
+    row: EffectRow,
+  ) => ReturnType<NonNullable<EffectHandler["waitsOn"]>>;
 }
 
 /** A failure's first line, the words a row or a refusal gives. */
@@ -165,11 +173,15 @@ const bridged = <K extends CrewEffectKind, P, V>(
   });
   const adopt = handler.adopt;
   const waitsOutUpdate = translation.waitsOutUpdate;
+  const waitsOn = translation.waitsOn;
   return {
     kind,
     ...(waitsOutUpdate === undefined
       ? {}
       : { waitsOutUpdate: (row: EffectRow) => waitsOutUpdate(row.payload as Asked<K>) }),
+    ...(waitsOn === undefined
+      ? {}
+      : { waitsOn: (row: EffectRow) => waitsOn(row.payload as Asked<K>, row) }),
     ...(adopt === undefined
       ? {}
       : {
@@ -223,6 +235,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
   };
   const workspace = yield* CrewWorkspace;
   const store = yield* CrewStore;
+  const crewRecord = (yield* Conversations).owner(crewDomain);
   const reads = yield* CrewReads;
   const shell = yield* CrewShell;
   const context = yield* CrewDeliveryContext;
@@ -772,6 +785,10 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           ? { kind: "ok", value: {} }
           : undefined,
       waitsOutUpdate: (asked) => waitsOutUpdate(asked.command),
+      waitsOn: (asked, row) =>
+        Effect.map(crewRecord.state(row.conversationId), (crew) =>
+          deliveryWaitsOnSweep(crew, asked.handle, asked.command),
+        ),
     },
   );
 
