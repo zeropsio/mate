@@ -212,6 +212,9 @@ import { getTraitsSectionVisibility } from "./TraitsPicker";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterPrimaryActions";
 import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
 import { ComposerPutOnBoardButton } from "./ComposerPutOnBoardButton";
+import { composerMode, type ComposerMode } from "./composerMode.logic";
+import { ComposerModeView, ComposerTask } from "./ComposerModeView";
+import type { BoardTaskInputHandle } from "../zerops/projectAutomation/NewBoardTask";
 import { ComposerVaultAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
 import { ComposerFullScreenToggle } from "./ComposerFullScreenToggle";
 import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
@@ -425,6 +428,8 @@ interface ChatComposerProps {
    * on board, and `/board` does the same (`boardCommandWords`).
    */
   boardOffered?: boolean | undefined;
+  /** The conversation's application, as HQ places its Mate. */
+  taskApplicationId: string | null;
   /** The composer's environment is not connected: nothing can be sent. */
   environmentUnavailable: boolean;
 
@@ -577,6 +582,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     zeropsSendBlockReason,
     onSendableChange,
     isPreparingWorktree,
+    taskApplicationId,
     environmentUnavailable,
     activePendingApproval,
     pendingApprovals,
@@ -636,6 +642,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     scheduleComposerFocus,
     setThreadError,
   } = props;
+  const taskScope =
+    taskApplicationId === null
+      ? null
+      : JSON.stringify([taskApplicationId, scopedThreadKey(routeThreadRef)]);
+  const [taskDraft, setTaskDraft] = useState<{ scope: string; mode: ComposerMode } | null>(null);
+  const scopedTaskDraft = taskDraft?.scope === taskScope ? taskDraft : null;
+  if (taskDraft !== null && scopedTaskDraft === null) setTaskDraft(null);
+  const mode = composerMode(taskApplicationId, scopedTaskDraft?.mode ?? "chat");
+  const taskActive = mode.kind === "task";
+  const taskInputRef = useRef<BoardTaskInputHandle>(null);
+  const onTaskSent = useCallback(() => setTaskDraft(null), []);
   // ------------------------------------------------------------------
   // Store subscriptions (prompt / images / terminal contexts)
   // ------------------------------------------------------------------
@@ -3026,23 +3043,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerRef,
     () => ({
       focusAtEnd: () => {
-        composerEditorRef.current?.focusAtEnd();
+        if (taskActive) taskInputRef.current?.focus();
+        else composerEditorRef.current?.focusAtEnd();
       },
       focusAt: (cursor: number) => {
-        composerEditorRef.current?.focusAt(cursor);
+        if (taskActive) taskInputRef.current?.focus(cursor);
+        else composerEditorRef.current?.focusAt(cursor);
       },
       // No focus here: what lands takes the caret on the next frame, once the
       // editor has caught up. Focused now, the editor writes its text from
       // before the drop back over the files that just landed.
-      addDroppedFiles: addComposerAttachments,
-      insertTextAtEnd: insertComposerTextAtEnd,
+      addDroppedFiles: (files, options) =>
+        taskActive
+          ? (taskInputRef.current?.addFiles(files) ?? Promise.resolve())
+          : addComposerAttachments(files, options),
+      insertTextAtEnd: (text, options) => !taskActive && insertComposerTextAtEnd(text, options),
       openModelPicker: () => {
-        setIsComposerModelPickerOpen(true);
+        if (!taskActive) setIsComposerModelPickerOpen(true);
       },
       toggleModelPicker: () => {
-        setIsComposerModelPickerOpen((open) => !open);
+        if (!taskActive) setIsComposerModelPickerOpen((open) => !open);
       },
       openControl: (command) => {
+        if (taskActive) return;
         if (composerBlurFrameRef.current !== null) {
           window.cancelAnimationFrame(composerBlurFrameRef.current);
           composerBlurFrameRef.current = null;
@@ -3064,7 +3087,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         trigger.click();
       },
       compactContext: compactThreadContext,
-      isModelPickerOpen: () => isComposerModelPickerOpen,
+      isModelPickerOpen: () => !taskActive && isComposerModelPickerOpen,
       readSnapshot: () => {
         return readComposerSnapshot();
       },
@@ -3083,7 +3106,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             : null,
         );
       },
-      addTerminalContext: attachContextAtCursor,
+      addTerminalContext: (selection) => {
+        if (!taskActive) attachContextAtCursor(selection);
+      },
       getSendContext: () => ({
         prompt: promptRef.current,
         images: composerImagesRef.current,
@@ -3141,6 +3166,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       interactionMode,
       planModeUiEnabled,
       compactThreadContext,
+      taskActive,
     ],
   );
 
@@ -3249,7 +3275,28 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Render
   // ------------------------------------------------------------------
   return (
-    <>
+    <ComposerModeView
+      mode={mode}
+      onMode={(next) => {
+        if (taskScope === null || next === mode.kind) return;
+        if (next === "task") {
+          if (fullComposer === "on") leaveFullComposer();
+          setIsComposerModelPickerOpen(false);
+        }
+        setTaskDraft({ scope: taskScope, mode: next });
+      }}
+      task={
+        scopedTaskDraft === null || taskApplicationId === null ? null : (
+          <ComposerTask
+            active={taskActive}
+            appId={taskApplicationId}
+            inputRef={taskInputRef}
+            key={scopedTaskDraft.scope}
+            onSent={onTaskSent}
+          />
+        )
+      }
+    >
       <form
         ref={composerFormRef}
         onSubmit={submitComposer}
@@ -3722,6 +3769,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         </div>
       </form>
       {zeropsSignInDialog.dialog}
-    </>
+    </ComposerModeView>
   );
 });

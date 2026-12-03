@@ -1,31 +1,23 @@
 /**
- * **New task** on the Board and in Working on: the task's title and brief (`BoardTaskFields`)
- * and *Put on board*, which puts it on the application's Board (source `board`, no conversation
- * behind it). Offered to everyone who sees the application (`BoardOffers.put`).
+ * A direct put from the conversation composer or Working on. HQ queues the title and brief on
+ * the application's Board. Each draft has its own id, so another press after a lost answer
+ * refers to the same put. The caller follows the receipt until the Board holds the task.
  *
- * The draft lives while the application's surface is mounted. Each draft has its own id, the card
- * its put is recorded and sent under (`boardPutRequestId`), so a second press or a Try again after
- * a lost answer is the same put and HQ makes one task. Its pictures wait in the composer's draft
- * store under that id (`useBriefPictures`), kept first at the put, each named in the brief where
- * it stands. Esc or a press beside the dialog closes it and keeps the draft, pictures too, for the
- * next New task. Cancel drops it. The form closes after the Board read following HQ's answer
- * holds the task (`appTaskPut` done). The form shows HQ's refusal and keeps the draft for retry.
- * If HQ's answer was lost, the draft stays as sent because its task may exist.
+ * Pictures wait under the draft's id in the composer store and go with the brief. If HQ's answer
+ * is lost, the draft stays as sent because its task may exist.
  */
 import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
-import { PlusIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowUpIcon } from "lucide-react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 
 import { DraftId, useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
-import { picturesBlockReason } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
-import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";
+import { BRIEF_PICTURE_CHARACTERS, taskPutOfDraft } from "~/zerops/boardBrief";
 import { useBoardOffers } from "~/zerops/useBoardTasks";
 import { useAppTaskPut, useBoardTaskWrites } from "~/zerops/useTaskSourceSettings";
 
 import { Button } from "../../ui/button";
-import { Dialog, DialogFooter, DialogPanel, DialogPopup } from "../../ui/dialog";
 import { Failure } from "../../ui/failure";
 import { Text } from "../../ui/text";
 import { workingWords } from "../../settings/taskSourcesSettings.logic";
@@ -43,7 +35,7 @@ interface Draft {
 const freshDraft = (): Draft => ({ id: randomUUID(), title: "", brief: "" });
 
 /** Where a draft's pictures wait in the composer's draft store: under the draft's own id. */
-export const draftPictures = (id: string): DraftId => DraftId.make(`board-task:${id}`);
+const draftPictures = (id: string): DraftId => DraftId.make(`board-task:${id}`);
 
 /** A draft's pictures let go. */
 const dropPictures = (id: string) =>
@@ -52,19 +44,40 @@ const dropPictures = (id: string) =>
 /** Said to a screen reader once the Board holds the task a put made. */
 const PUT_SAID = "Put on the Board.";
 
-/** Owns the draft and put for both forms. Its caller keys the surface by application. */
+/** Owns a direct put until the form's application-scoped caller clears the draft. */
+export function useBoardTaskDraft(appId: string) {
+  const writes = useBoardTaskWrites(appId);
+  const [draft, setDraft] = useState<Draft>(() => freshDraft());
+  const put = useAppTaskPut(appId, draft.id);
+  useEffect(() => () => dropPictures(draft.id), [draft.id]);
+  return {
+    reset: () => setDraft(freshDraft()),
+    form: {
+      title: draft.title,
+      brief: draft.brief,
+      pictures: draftPictures(draft.id),
+      put,
+      onTitle: (title: string) => setDraft((now) => ({ ...now, title })),
+      onBrief: (brief: string) => setDraft((now) => ({ ...now, brief })),
+      onPut:
+        writes === null
+          ? undefined
+          : (request: { readonly title: string; readonly brief: string }, pictures: Blob[]) => {
+              void writes.put(draft.id, request, pictures);
+            },
+    },
+  };
+}
+
+/** Working on owns whether its form is open. */
 export function useNewBoardTask(appId: string, defaultOpen = false) {
   const offers = useBoardOffers(appId);
-  const writes = useBoardTaskWrites(appId);
   const [open, setOpen] = useState(defaultOpen);
-  const [draft, setDraft] = useState<Draft>(() => freshDraft());
   const [said, setSaid] = useState("");
-  const put = useAppTaskPut(appId, draft.id);
-  // A draft's pictures go with it, including when the person leaves the surface.
-  useEffect(() => () => dropPictures(draft.id), [draft.id]);
-  // The Board read holds the put. Close the form and start the next draft with a fresh identity.
+  const { form, reset } = useBoardTaskDraft(appId);
+  const { put } = form;
   if (put.kind === "done") {
-    setDraft(freshDraft());
+    reset();
     setOpen(false);
     setSaid(PUT_SAID);
   }
@@ -77,60 +90,15 @@ export function useNewBoardTask(appId: string, defaultOpen = false) {
       setSaid("");
       setOpen(true);
     },
-    dismiss: () => {
-      if (!putting) setOpen(false);
-    },
     form: {
-      title: draft.title,
-      brief: draft.brief,
-      pictures: draftPictures(draft.id),
-      put,
-      onTitle: (title: string) => setDraft((now) => ({ ...now, title })),
-      onBrief: (brief: string) => setDraft((now) => ({ ...now, brief })),
+      ...form,
       onCancel: () => {
         if (putting) return;
-        setDraft(freshDraft());
+        reset();
         setOpen(false);
       },
-      onPut:
-        writes === null
-          ? undefined
-          : () => {
-              const images =
-                useComposerDraftStore.getState().getComposerDraft(draftPictures(draft.id))
-                  ?.images ?? [];
-              void writes.put(
-                draft.id,
-                { title: draft.title.trim(), brief: briefOfDraft(draft.brief, images) },
-                images.map((image) => image.file),
-              );
-            },
     },
   };
-}
-
-export function NewBoardTask({ appId }: { readonly appId: string }) {
-  const task = useNewBoardTask(appId);
-  if (!task.offered) return null;
-  return (
-    <>
-      <Button onClick={task.show} size="sm" variant="secondary">
-        <PlusIcon aria-hidden="true" />
-        New task
-      </Button>
-      <span aria-live="polite" className="sr-only">
-        {task.said}
-      </span>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) task.dismiss();
-        }}
-        open={task.open}
-      >
-        <NewBoardTaskView {...task.form} />
-      </Dialog>
-    </>
-  );
 }
 
 /**
@@ -144,7 +112,7 @@ function StatusLine({
   pictures,
   refused,
   preparing,
-  hint,
+  inline,
 }: {
   readonly put: TaskWriteAction;
   readonly over: number;
@@ -154,7 +122,7 @@ function StatusLine({
   readonly refused: string | null;
   /** Why it cannot be put while its pictures are fitted; `null`: they are ready. */
   readonly preparing: string | null;
-  readonly hint: string;
+  readonly inline: boolean;
 }) {
   switch (put.kind) {
     case "working":
@@ -162,7 +130,15 @@ function StatusLine({
     case "failed":
       return <Failure cause={put.words} role="alert" size="line" />;
     case "unresolved":
-      return <Failure cause="HQ may have it. Try again or cancel." role="alert" size="line" />;
+      return (
+        <Failure
+          cause={
+            inline ? "HQ may have it. Try again or cancel." : "HQ may have it. Send again to check."
+          }
+          role="alert"
+          size="line"
+        />
+      );
     case "idle":
     case "done":
       if (refused !== null) return <Failure cause={refused} role="alert" size="line" />;
@@ -172,13 +148,16 @@ function StatusLine({
             {`${over.toLocaleString("en")} characters past the ${BOARD_BRIEF_MAX.toLocaleString("en")} a brief holds${pictures === 0 ? "." : `, each picture counted as ${String(BRIEF_PICTURE_CHARACTERS)}.`}`}
           </Text>
         );
-      return preparing ?? hint;
+      return preparing ?? (inline ? "It waits under Not started until someone takes it." : null);
   }
 }
 
-/**
- * The same composer and submission rules in the Board's dialog and Working on's foot.
- */
+export interface BoardTaskInputHandle {
+  readonly focus: (cursor?: number) => void;
+  readonly addFiles: (files: ReadonlyArray<File>) => Promise<void>;
+}
+
+/** Task fields and Send, shared with the inline form in Working on. */
 export function NewBoardTaskView({
   title,
   brief,
@@ -189,6 +168,8 @@ export function NewBoardTaskView({
   onPut,
   pictures,
   inline = false,
+  inputRef,
+  autoFocus = true,
 }: {
   readonly title: string;
   readonly brief: string;
@@ -197,16 +178,21 @@ export function NewBoardTaskView({
   /** Where its put stands (`appTaskPut`). */
   readonly put: TaskWriteAction;
   /** Drops the draft and closes. */
-  readonly onCancel: () => void;
+  readonly onCancel?: () => void;
   readonly onTitle: (title: string) => void;
   readonly onBrief: (brief: string) => void;
   /** Puts it; absent while no HQ or application is known. */
-  readonly onPut: (() => void) | undefined;
+  readonly onPut:
+    | ((request: { readonly title: string; readonly brief: string }, pictures: Blob[]) => void)
+    | undefined;
   readonly inline?: boolean;
+  readonly inputRef?: Ref<BoardTaskInputHandle>;
+  readonly autoFocus?: boolean;
 }) {
   const putting = put.kind === "working";
   // HQ's answer was lost: its task may exist under this draft's id, so the draft is what was sent.
   const sent = put.kind === "unresolved";
+  const locked = putting || sent;
   const [refused, setRefused] = useState<string | null>(null);
   const briefPictures = useBriefPictures({
     draft: pictures,
@@ -218,55 +204,35 @@ export function NewBoardTaskView({
     onError: setRefused,
   });
   const { images } = useComposerThreadDraft(pictures);
-  const preparing = picturesBlockReason(images);
-  const over = briefOverBy(brief, images);
-  const ready =
-    onPut !== undefined &&
-    title.trim() !== "" &&
-    briefOfDraft(brief, images) !== "" &&
-    over === 0 &&
-    preparing === null;
+  const { request, over, preparing } = taskPutOfDraft(title, brief, images);
+  const ready = onPut !== undefined && request !== null && !putting;
   const submit = () => {
-    if (ready && !putting) onPut?.();
+    if (!ready) return;
+    const current = useComposerDraftStore.getState().getComposerDraft(pictures)?.images ?? [];
+    const { request } = taskPutOfDraft(title, brief, current);
+    if (request !== null)
+      onPut?.(
+        request,
+        current.map((image) => image.file),
+      );
   };
   const pickerRef = useRef<HTMLInputElement>(null);
-  const fields = (
-    <BoardTaskFields
-      autoFocus
-      brief={brief}
-      disabled={putting || sent}
-      onBrief={onBrief}
-      onSubmit={submit}
-      onTitle={onTitle}
-      pictures={briefPictures}
-      room={inline ? "panel" : "dialog"}
-      title={title}
-    />
-  );
-  const attach = (
-    <ComposerAttachFilesButton
-      disabled={putting || sent}
-      pictures
-      onFiles={(files) => {
-        setRefused(null);
-        briefPictures.add(files);
-      }}
-      pickerRef={pickerRef}
-    />
-  );
+  const addFiles = async (files: ReadonlyArray<File>) => {
+    if (locked) return;
+    setRefused(null);
+    await briefPictures.add(files);
+  };
+  useImperativeHandle(inputRef, () => ({
+    addFiles,
+    focus: (cursor) => {
+      if (cursor === undefined) briefPictures.editorRef.current?.focusAtEnd();
+      else briefPictures.editorRef.current?.focusAt(cursor);
+    },
+  }));
   const status = (
-    <Text
-      className="min-h-5 min-w-0 flex-1"
-      render={<p />}
-      truncate={!inline}
-      variant="description"
-    >
+    <Text className="min-w-0 flex-1" render={<p />} variant="description">
       <StatusLine
-        hint={
-          inline
-            ? "It waits under Not started until someone takes it."
-            : "It waits in Queued until someone takes it."
-        }
+        inline={inline}
         over={over}
         pictures={images.length}
         preparing={preparing}
@@ -275,59 +241,59 @@ export function NewBoardTaskView({
       />
     </Text>
   );
-  const actions = (
-    <>
-      <Button disabled={putting} onClick={onCancel} size="sm" type="button" variant="ghost">
-        Cancel
-      </Button>
-      <Button disabled={!ready || putting} size="sm" type="submit" variant="primary">
-        {PUT_ON_BOARD}
-      </Button>
-    </>
-  );
-  const form = (
+  return (
     <form
-      aria-label={inline ? "New task" : undefined}
-      className={inline ? "space-y-2 px-4 py-3" : "contents"}
+      aria-label={inline ? "New task" : "Task"}
+      className="space-y-2 px-4 py-3"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
-      {inline ? (
-        <>
-          {fields}
-          {status}
-          <div className="flex items-center gap-2">
-            {attach}
-            <div className="ms-auto flex items-center gap-2">{actions}</div>
-          </div>
-        </>
-      ) : (
-        <>
-          <DialogPanel>{fields}</DialogPanel>
-          <DialogFooter>
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:order-last">
-              {attach}
-              {status}
-            </div>
-            {actions}
-          </DialogFooter>
-        </>
-      )}
+      <BoardTaskFields
+        autoFocus={autoFocus}
+        brief={brief}
+        disabled={locked}
+        onBrief={onBrief}
+        onSubmit={submit}
+        onTitle={onTitle}
+        pictures={briefPictures}
+        room="panel"
+        title={title}
+      />
+      {inline ? status : null}
+      <div className="flex items-center gap-2">
+        <ComposerAttachFilesButton
+          disabled={locked}
+          pictures
+          onFiles={(files) => void addFiles(files)}
+          pickerRef={pickerRef}
+        />
+        {inline ? null : status}
+        <div className="ms-auto flex items-center gap-2">
+          {inline ? (
+            <>
+              <Button disabled={putting} onClick={onCancel} size="sm" type="button" variant="ghost">
+                Cancel
+              </Button>
+              <Button disabled={!ready} size="sm" type="submit" variant="primary">
+                {PUT_ON_BOARD}
+              </Button>
+            </>
+          ) : (
+            <Button
+              aria-label="Send task"
+              disabled={!ready}
+              shape="round"
+              size="icon-md"
+              type="submit"
+              variant="send"
+            >
+              <ArrowUpIcon aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      </div>
     </form>
-  );
-  return inline ? (
-    form
-  ) : (
-    <DialogPopup
-      aria-label="New task"
-      className="max-w-170"
-      data-zerops-surface="board-new-task"
-      placement="center"
-      showCloseButton={false}
-    >
-      {form}
-    </DialogPopup>
   );
 }

@@ -41,9 +41,7 @@ import {
   type AutomationControls,
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
-import { PlusIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
-import { Dialog } from "~/components/ui/dialog";
 import { PageHeader } from "~/components/ui/page-header";
 import type { BoardChangeRow } from "~/components/zerops/projectAutomation/boardChanges.logic";
 import type {
@@ -67,8 +65,6 @@ import { boardOf, type BoardContext } from "~/components/zerops/projectAutomatio
 import { askAct } from "~/zerops/waiting.logic";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
-import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
-import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import {
   makeAccountStore,
   pictureId,
@@ -78,8 +74,6 @@ import {
 import { taskPictureMarkdown, taskPicturePath } from "@t3tools/shared/taskPictures";
 import { AtomRegistry } from "effect/reactivity";
 import { RegistryContext } from "@effect/atom-react";
-import { INLINE_PICTURE_PLACEHOLDER } from "~/lib/composerPictures";
-import { randomUUID } from "~/lib/utils";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { boardTaskOffer, type BoardTaskOffer } from "@t3tools/client-runtime/data";
 import { boardTaskOf, type HqAppTask, type HqTaskProgressState } from "@t3tools/shared/hqIntake";
@@ -568,7 +562,7 @@ const WISHLIST = task({
   startedAt: ago(DAY),
   changes: [{ repo: "shop", number: 47 }],
 });
-/** Tasks people put on the Board itself (New task): who put them, and no conversation behind. */
+/** Tasks people put directly: who put them, with no conversation behind. */
 const putOnBoard = (putBy: string, title: string) => ({
   label: "the Board",
   url: null,
@@ -849,7 +843,7 @@ const working = (...mates: ReadonlyArray<PoolMate>) => {
 };
 
 // ---------------------------------------------------------------------------
-// A task brief's pictures as the harness's HQ hands them over, and a New task's pictures as a
+// A task brief's pictures as the harness's HQ hands them over, and task pictures as a
 // person pastes them: drawn here, never fetched. A brief's picture is read after a moment; one
 // whose id names no drawing fails as a picture HQ no longer has does.
 // ---------------------------------------------------------------------------
@@ -990,67 +984,6 @@ function BriefPicturesAccount({
   );
 }
 
-/** A drawing as a file a person pastes. */
-const pasted = async (drawing: string, name: string, width: number, height: number) => {
-  const image = new Image(width, height);
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`;
-  await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext("2d")?.drawImage(image, 0, 0, width, height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  return new File([blob ?? new Blob()], name, { type: "image/png" });
-};
-
-/**
- * A New task's draft `draft` holding the cart and the slip where `brief`'s two picture places
- * stand, as two pastes leave it; the dialog fits them as the composer does.
- */
-function usePastedPictures(draft: DraftId, brief: string, enabled: boolean) {
-  useEffect(() => {
-    if (!enabled) return;
-    let current = true;
-    void (async () => {
-      const files = [
-        await pasted(cart(), "cart.png", 1280, 800),
-        await pasted(slip(), "packing-slip.png", 600, 840),
-      ];
-      if (!current) return;
-      const store = useComposerDraftStore.getState();
-      store.clearComposerContent(draft);
-      files.forEach((file, index) => {
-        store.insertImage(
-          draft,
-          brief,
-          {
-            type: "image",
-            id: randomUUID(),
-            name: file.name,
-            mimeType: file.type,
-            sizeBytes: file.size,
-            previewUrl: URL.createObjectURL(file),
-            file,
-          },
-          index,
-        );
-      });
-    })();
-    return () => {
-      current = false;
-    };
-  }, [brief, draft, enabled]);
-}
-
-/** A brief's words with two picture places, as the composer holds them once two are pasted. */
-const PASTED_BRIEF = [
-  "Let a shopper add gift wrapping to any plant at checkout, for a flat fee of $4. The cart should read like this:",
-  INLINE_PICTURE_PLACEHOLDER,
-  "and the packing slip marks each wrapped plant:",
-  INLINE_PICTURE_PLACEHOLDER,
-  "It's done when the fee is in the order total.",
-].join("\n");
-
 /**
  * The section's states, by the name `?state=` draws one alone under: the six the design board
  * draws first, then what a read, a press and a refusal make of it.
@@ -1061,39 +994,12 @@ const STATES: ReadonlyArray<{
   readonly view: ReactNode;
 }> = [
   {
-    id: "new-task",
-    title: "An empty Board: New task in its head, no automated Mate, then where tasks come from",
+    id: "board-empty",
+    title: "An empty Board with Settings and no automated Mate",
     view: (
       <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
     ),
   },
-  ...(
-    [
-      "open",
-      "writing",
-      "too-long",
-      "putting",
-      "refused",
-      "pictures",
-      "pictures-too-long",
-      "picture-refused",
-    ] as const
-  ).map((state) => ({
-    id: `new-task-${state}`,
-    title: {
-      open: "New task pressed: a composer for the task, its title over its brief, over the Board",
-      writing:
-        "New task written: a long brief in markdown, the editor grown and scrolling in itself",
-      "too-long": "New task too long: the brief past what HQ keeps, said in the footer, Put held",
-      putting: "New task put: HQ asked, the dialog held until the Board holds the task",
-      refused: "New task refused: said in place, the draft kept",
-      pictures: "New task with two pictures pasted where its words point at them",
-      "pictures-too-long":
-        "New task too long with its pictures: what each picture takes of the brief is said",
-      "picture-refused": "New task whose second picture was not kept: said in place, nothing put",
-    }[state],
-    view: <NewTask state={state} />,
-  })),
   {
     id: "board",
     title: "The Board: put from conversations, taken by people, every lane (Mara, an Owner, reads)",
@@ -2319,7 +2225,7 @@ function DialogFor({ kind }: { readonly kind: SourceKind }) {
 }
 
 /**
- * The Board's head as its page draws it: its title, New task, and its crew under it — with none,
+ * The Board's head as its page draws it: its title, Settings, and its crew under it — with none,
  * nothing under them — its room held while the lanes read.
  */
 function BoardHead({
@@ -2334,9 +2240,8 @@ function BoardHead({
   return (
     <PageHeader
       actions={
-        <Button size="sm" variant="secondary">
-          <PlusIcon aria-hidden="true" />
-          New task
+        <Button render={<a href="/group/tea/flow" />} size="sm" variant="ghost">
+          Settings
         </Button>
       }
       line={
@@ -2391,9 +2296,8 @@ function BoardPageAt({
       <Page width="full">
         <BoardPageView
           actions={
-            <Button size="sm" variant="secondary">
-              <PlusIcon aria-hidden="true" />
-              New task
+            <Button render={<a href="/group/tea/flow" />} size="sm" variant="ghost">
+              Settings
             </Button>
           }
           board={board}
@@ -2514,94 +2418,6 @@ function BesideAt({ task, open }: { readonly task: string; readonly open: string
         </div>
       )}
     </div>
-  );
-}
-
-/** A brief long enough to grow the editor to its tallest, written in markdown. */
-const LONG_BRIEF = [
-  "Let a shopper choose **pick-up at the greenhouse** at checkout, with no delivery fee.",
-  "",
-  "## How",
-  "",
-  "- Add a `pickup` delivery option beside the courier ones, priced at zero.",
-  "- Show the greenhouse's address and opening hours under it once it is chosen.",
-  "- Skip the address step for a pick-up order; keep the phone number, we call when it is ready.",
-  "- Mark pick-up orders in the order export with a `PICKUP` column, so the packing list sorts them.",
-  "",
-  "## Done when",
-  "",
-  "1. The choice shows under the delivery options on desktop and on a phone.",
-  "2. The order confirmation names the greenhouse's address and opening hours.",
-  "3. The order export marks pick-up orders, and an existing courier order exports as before.",
-  "4. A test covers the zero fee and the skipped address step.",
-  "",
-  "> Opening hours live in the shop settings; read them from there, never hard-code them.",
-  "",
-  "Ask in the task if the greenhouse needs a second address for weekends.",
-].join("\n");
-
-const PICKUP_TITLE = "Let people pick their order up at the greenhouse";
-
-/** New task pressed, in each state it is looked at in: its dialog over an empty Board, writable. */
-type NewTaskState =
-  | "open"
-  | "writing"
-  | "too-long"
-  | "putting"
-  | "refused"
-  | "pictures"
-  | "pictures-too-long"
-  | "picture-refused";
-const WITH_PICTURES: ReadonlySet<NewTaskState> = new Set([
-  "pictures",
-  "pictures-too-long",
-  "picture-refused",
-]);
-function NewTask({ state }: { readonly state: NewTaskState }) {
-  const pictures = WITH_PICTURES.has(state);
-  const [title, setTitle] = useState(
-    state === "open" ? "" : pictures ? "Offer gift wrapping at checkout" : PICKUP_TITLE,
-  );
-  const [brief, setBrief] = useState(
-    state === "open"
-      ? ""
-      : state === "writing"
-        ? LONG_BRIEF
-        : state === "too-long"
-          ? `${LONG_BRIEF}\n\n${"Keep the old checkout working while the new option ships. ".repeat(140)}`
-          : state === "pictures-too-long"
-            ? `${PASTED_BRIEF}\n\n${"Keep the old checkout working while the new option ships. ".repeat(132)}`
-            : pictures
-              ? PASTED_BRIEF
-              : "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders.",
-  );
-  const [draft] = useState(() => DraftId.make(`harness-new-task:${state}`));
-  const [seed] = useState(brief);
-  usePastedPictures(draft, seed, pictures);
-  return (
-    <>
-      <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
-      <Dialog onOpenChange={nothing} open>
-        <NewBoardTaskView
-          brief={brief}
-          onBrief={setBrief}
-          onCancel={nothing}
-          onPut={nothing}
-          onTitle={setTitle}
-          pictures={draft}
-          put={
-            state === "putting"
-              ? { kind: "working", verb: "task-put" }
-              : state === "refused"
-                ? { kind: "failed", words: "HQ is not answering right now." }
-                : state === "picture-refused"
-                  ? { kind: "failed", words: "Picture 2 is too large to keep: 20 MB at most." }
-                  : { kind: "idle" }
-          }
-          title={title}
-        />
-      </Dialog>
-    </>
   );
 }
 

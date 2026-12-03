@@ -3,8 +3,8 @@
  * the changes that ask them, and the next release. Under it the lanes, plain, each led by its
  * heading. Every piece of work is one row in one grammar, a task and the Draft it made alike: who
  * holds it now — a Mate's face, a person's avatar, nobody's empty seat (`rowLead`,
- * `ChangeHolder`) — its title, its line of the Board's lanes lit at the lane it stands in, at most
- * one word, and a press only where the move is the reader's (`rowLook`). In the box a task's row is
+ * `ChangeHolder`) — its title, an exceptional status, and a press only where the move is the
+ * reader's (`rowLook`). In the box a task's row is
  * the press, ended by a chevron, and the box's head holds the one press that reviews its changes
  * (`waitingHead`). The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel, a
  * change's review, the release's review.
@@ -40,8 +40,6 @@ import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { askAct } from "~/zerops/waiting.logic";
 import { TaskGlyph } from "../board/TaskGlyph";
 import { HolderMark, TaskLeadMark, useHolderMood, useTaskLife } from "../board/TaskLine";
-import { TASK_STOP_NAMES } from "../board/taskLife.logic";
-import { Stops } from "../../ui/stops";
 import { boardReleaseRow } from "../system/NextRelease.logic";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
@@ -61,7 +59,7 @@ import {
   type Lane,
   type LinePart,
   type RowLead,
-  type RowLook,
+  type RowWord,
   type TaskVerb,
   TAKEN_TASK_PRESSES,
 } from "./taskBoard.logic";
@@ -140,34 +138,18 @@ export function crewPress(
   };
 }
 
-/**
- * A piece of work's line (`RowLook`): the Board's lanes as its stops, lit at the lane it stands in,
- * all it could say on hover, and at most one word beside it in its ink.
- */
-function WorkLine({ look }: { readonly look: RowLook }) {
-  const { word } = look;
+/** A status that needs the reader's attention, or the result of a press. */
+function RowStatus({ word }: { readonly word: RowWord }) {
   return (
-    <span className="flex min-w-0 items-center gap-2.5">
-      <Stops
-        at={look.at}
-        className="shrink-0"
-        pulse={look.pulse}
-        said={look.said}
-        stops={look.stops.map((stop) => TASK_STOP_NAMES[stop])}
-        tone={look.tone}
-      />
-      {word === null ? null : (
-        <span
-          className={cn(
-            META,
-            word.tone === "attention" && "font-medium text-status-attention-text",
-            word.tone === "failed" && "text-status-failed-text",
-          )}
-          role={word.tone === "failed" ? "alert" : undefined}
-        >
-          {word.text}
-        </span>
+    <span
+      className={cn(
+        META,
+        word.tone === "attention" && "font-medium text-status-attention-text",
+        word.tone === "failed" && "text-status-failed-text",
       )}
+      role={word.tone === "failed" ? "alert" : undefined}
+    >
+      {word.text}
     </span>
   );
 }
@@ -408,6 +390,7 @@ function BoardItemRow({
   rowKey,
   lead,
   title,
+  description,
   line,
   end,
   children,
@@ -421,6 +404,7 @@ function BoardItemRow({
   readonly rowKey: string;
   readonly lead: ReactNode;
   readonly title: string;
+  readonly description?: string | undefined;
   readonly line: ReactNode;
   readonly end: ReactNode;
   readonly children?: ReactNode;
@@ -440,6 +424,7 @@ function BoardItemRow({
       role="none"
     >
       <Row
+        aria-description={description}
         aria-selected={picked}
         className={PRESS}
         columns
@@ -458,11 +443,12 @@ function BoardItemRow({
         render={<div />}
         role="option"
         tabIndex={option.tabIndex}
+        title={description}
       >
         <span className={LEAD}>{lead}</span>
         <span className={ONE_LINE}>
           <span className={TITLE}>{title}</span>
-          <span className={LINE_SLOT}>{line}</span>
+          {line === null ? null : <span className={LINE_SLOT}>{line}</span>}
         </span>
       </Row>
       {end === null ? null : <span className={SEAT}>{end}</span>}
@@ -478,7 +464,7 @@ const LANE_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "done"]);
 
 /**
  * One task of the Board, in the box (its press always shown) or in its lane, in the grammar of
- * every row: who holds it (`rowLead`), its title, its line (`WorkLine`) with at most one word, and
+ * every row: who holds it (`rowLead`), its title, its status when needed, and
  * the reader's press where the move is theirs. A task the Board holds with its change merged or
  * ended stands here for both, in the lane of its change.
  */
@@ -536,6 +522,7 @@ function TaskItem({
   });
   return (
     <BoardItemRow
+      description={look.said}
       end={end}
       lead={
         <TaskLeadMark
@@ -547,7 +534,7 @@ function TaskItem({
           state={state}
         />
       }
-      line={<WorkLine look={look} />}
+      line={look.word === null ? null : <RowStatus word={look.word} />}
       onOpen={
         pick === undefined
           ? undefined
@@ -576,9 +563,8 @@ function TaskItem({
 
 /**
  * A change on the Board in the grammar of every row, one row with the task it became where the
- * Board holds it, titled by the task: who holds it now (`ChangeHolder`), its line, at most one
- * word, and its press where the move is the reader's, in the box and in its lane alike. Its number
- * and where it stands in words wait on the line's hover. Pressing the row opens its review.
+ * Board holds it, titled by the task: who holds it, its status when needed, and its press where
+ * the move is the reader's. Pressing the row opens its review.
  */
 function ChangeItem({
   item,
@@ -620,6 +606,7 @@ function ChangeItem({
           : { kind: "nobody", words: holder.words };
   return (
     <BoardItemRow
+      description={look.said}
       end={change.act === undefined ? null : <AskAct act={change.act} onPress={open} />}
       lead={
         <HolderMark
@@ -636,7 +623,7 @@ function ChangeItem({
           }
         />
       }
-      line={<WorkLine look={look} />}
+      line={look.word === null ? null : <RowStatus word={look.word} />}
       onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}

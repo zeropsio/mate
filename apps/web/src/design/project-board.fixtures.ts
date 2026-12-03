@@ -248,6 +248,55 @@ function boardWorkRead(id: string, changes: ReadonlyArray<HqChange>, viewerId: s
     ],
   };
 }
+
+const tasksInEveryPhase: ReadonlyArray<HqAppTask> = [
+  {
+    ...stageTask,
+    id: "postcard-index",
+    title: "Index the postcards",
+    state: "queued",
+    change: null,
+    endedAt: null,
+    work: { key: "t:postcard-index", state: "notStarted", stands: null },
+  },
+  {
+    ...stageTask,
+    id: "postcard-replies",
+    title: "Group postcard replies",
+    state: "working",
+    change: null,
+    endedAt: null,
+    work: { key: "t:postcard-replies", state: "making", stands: null },
+  },
+  {
+    ...stageTask,
+    work: {
+      key: changeWorkKey(stageTask.change.repo, stageTask.change.number),
+      state: "merged",
+      stands: { stage: true, release: "pending", reason: null, liveIn: null },
+    },
+  },
+  {
+    ...stageTask,
+    id: "postcard-export",
+    title: "Export the postcards",
+    change: { repo: mergedChange.repo, number: 31 },
+    work: {
+      key: changeWorkKey(mergedChange.repo, 31),
+      state: "live",
+      stands: { stage: true, release: null, reason: null, liveIn: "v1.2.0" },
+    },
+  },
+  {
+    ...stageTask,
+    id: "postcard-report",
+    title: "Write the delivery report",
+    state: "done",
+    change: null,
+    work: { key: "t:postcard-report", state: "ended", stands: null },
+  },
+];
+
 export function boardTaskReads(
   appId: string,
   tasks: ReadonlyArray<HqAppTask>,
@@ -321,6 +370,10 @@ export const projectBoardFixtures = {
   "O-stuck": board("lee", stuck),
   "O-empty": board("lee", empty),
   "O-legend": board("dana", legend),
+  "all-phases": board("dana", author, {
+    commits: boardTaskReads(appId, tasksInEveryPhase),
+    environments: stageEnvironments,
+  }),
   "O-stage": board("dana", stageChanges, {
     commits: boardTaskReads(appId, [stageTask]),
     environments: stageEnvironments,

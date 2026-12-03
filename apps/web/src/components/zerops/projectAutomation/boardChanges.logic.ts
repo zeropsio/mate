@@ -34,7 +34,7 @@ export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
   /** Who holds it now (`changeHolder`). */
   readonly holder: ChangeHolder;
-  /** Merged, and nothing says it goes live: its line ends at Merged (`workLine`). */
+  /** Merged with no further release pending. */
   readonly endsMerged: boolean;
   readonly who: string;
   /** Its number as every lane says it: "#8". */

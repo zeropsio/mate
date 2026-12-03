@@ -781,7 +781,7 @@ const stopOf = (life: ReturnType<typeof taskLife>) =>
   life.at === -1 ? "none" : (life.stops[life.at] ?? "none");
 
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts | ? NO_CODE_LINE → ? CODE_LINE
-it("MN363: A piece of work's line is the Board's own lanes, lit at the lane it stands in — Not started while queued or waiting for other tasks, Working on while a Mate has it or makes its Draft, Merged and Live as its change moves — and work that ended without code reaching main draws the shorter line Not started, Working on, Done, lit to its end; breaks: a lane holds a row lit at another stop, or a finished task reads as stopped halfway", () => {
+it("MN363: A task's progress line in its card or detail shows the phases it can reach and lights its current phase. Work that ends without code reaching main follows the shorter line to Done.", () => {
   const rows = lifeRows([
     task({ id: "q", state: "queued", position: 1, source: put }),
     task({ id: "h", state: "held", needs: [{ taskId: "q", state: "waiting" }] }),
@@ -1008,7 +1008,7 @@ it("MN385: A task and the Draft it made stand as one row, titled by the task, in
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         : life.yours && !input.pressed →         : life.yours
-it("MN386: A row says at most one word beside its line, and only where something is wrong or waits on the reader with no press of theirs on the row — a failure in the failure's ink, a wait on the reader in the attention's ink — while what it could say besides stands on its line's hover; breaks: rows read as chains of words, or a word repeats what the row's press already says", () => {
+it("MN386: A Board row shows an exceptional status when work fails or waits for the reader, and leaves the action to say what is needed when the row offers that action. The row describes its work on hover.", () => {
   const life = (patch: Partial<ReturnType<typeof taskLife>>) => ({
     stops: ["notStarted", "making", "checked", "merged", "live"] as const,
     at: 1,

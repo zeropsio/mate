@@ -761,7 +761,6 @@ export function PoolLine({
   readonly workingOf?: ((projectId: string) => boolean) | undefined;
 }) {
   const held = board.read.state === "known" ? board.read.board.blocked : [];
-  // No automated Mate works the Board: its head is its title and New task alone.
   if (pool.length === 0) return null;
   return (
     <span className={POOL_LINE} data-zerops-surface="board-pool">

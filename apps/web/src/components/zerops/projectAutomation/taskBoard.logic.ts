@@ -54,14 +54,7 @@ import {
 } from "~/zerops/taskStatus";
 
 import { lineChangeKey } from "../system/projectLine.logic";
-import {
-  TASK_STOP_NAMES,
-  taskWaitsOnReader,
-  workLine,
-  type TaskLife,
-  type TaskLifeTone,
-  type TaskStop,
-} from "../board/taskLife.logic";
+import { TASK_STOP_NAMES, taskWaitsOnReader, type TaskLife } from "../board/taskLife.logic";
 import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
@@ -108,10 +101,10 @@ export type BoardHolder =
 
 /** Where a task came from, as its row says it, and the way there where there is one. */
 export interface BoardOrigin {
-  /** What sent it to the Board: a person's put (a conversation's or the Board's own), else its source. */
+  /** What sent it to the Board: a person's put or its task source. */
   readonly kind: MateTaskSource["kind"] | null;
   readonly words: string;
-  /** Who put it, for a person's Put on board or New task: "you", their name; `null` otherwise. */
+  /** Who put it, for a person's Put on board or direct put: "you", their name; `null` otherwise. */
   readonly putBy: string | null;
   /** Their Zerops user id, for their face; `null` where no person put it. */
   readonly putter: string | null;
@@ -402,7 +395,7 @@ function personWords(userId: string, context: BoardContext): string {
  * Where a task came from, in the reader's words: an issue, a channel, a schedule as its source
  * names it, linked out where it has an address; a person's Put on board by who put it, linked back
  * to the chat it came from (whose, said in full) only where the reader's list holds that Mate, and
- * a New task put on the Board itself by who put it, with no way back: it came from nowhere else.
+ * a direct put by who put it.
  */
 export function originOf(task: HqAppTask, context: BoardContext): BoardOrigin {
   const source = task.source;
@@ -1044,51 +1037,22 @@ export function taskStageWords(
     : { words: BUILD_SUMMARY_WORDS.stage[stage], failed: stage === "failed" };
 }
 
-/** A row's one word beside its line, in its ink: wrong, waiting on the reader, or a press under way. */
+/** A row's visible status: wrong, waiting on the reader, or a press under way. */
 export interface RowWord {
   readonly text: string;
   readonly tone: "attention" | "failed" | "quiet";
 }
 
 /**
- * A piece of work's look on the Board, its lead aside: its line (`workLine`) lit at the lane it
- * stands in, in its state's ink, breathing while work runs there; at most one word beside it; and
- * all it could say besides — whose, its number, where it stands in words, what comes next, how
- * long — said on the line's hover (`said`).
+ * The row's visible status and its description: whose, its number, where it stands, what comes
+ * next and how long.
  */
 export interface RowLook {
-  readonly stops: ReadonlyArray<TaskStop>;
-  readonly at: number;
-  readonly tone: TaskLifeTone;
-  readonly pulse: boolean;
   readonly word: RowWord | null;
   readonly said: string;
 }
 
 const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
-
-/**
- * A change's ink on its lit stop: failed red; a conflict, or a move that waits on the reader,
- * amber; a build under way blue and breathing; merged and live green, checked green; a Draft
- * being made blue; ended grey.
- */
-function changeTone(change: BoardChangeRow, status: ChangeStatus): Pick<RowLook, "tone" | "pulse"> {
-  if (status.kind === "failed") return { tone: "danger", pulse: false };
-  if (change.stuck || change.asks) return { tone: "warning", pulse: false };
-  if (status.kind === "building" || status.kind === "waiting") return { tone: "info", pulse: true };
-  switch (change.lane) {
-    case "checked":
-    case "merged":
-    case "live":
-      return { tone: "success", pulse: false };
-    case "making":
-      return { tone: "info", pulse: false };
-    case "notStarted":
-    case "ended":
-    case "unknown":
-      return { tone: "neutral", pulse: false };
-  }
-}
 
 /**
  * A row's look (`RowLook`): a task's from its life (`taskLife`), a change's — a Draft with no task,
@@ -1121,12 +1085,9 @@ export function rowLook(input: {
         : null;
   if (item.kind === "change") {
     const { change, status } = item;
-    const line = workLine(change.lane, change.endsMerged);
     const stop = TASK_STOP_NAMES[change.lane];
     const ongoing = status.kind === "building" || status.kind === "waiting";
     return {
-      ...line,
-      ...changeTone(change, status),
       word:
         pressWord ??
         (status.kind === "failed"
@@ -1152,10 +1113,6 @@ export function rowLook(input: {
           ? { text: life.words, tone: "attention" }
           : null);
   return {
-    stops: life.stops,
-    at: life.at,
-    tone: life.tone,
-    pulse: life.pulse,
     word,
     // Its fact names its change's number where it made one.
     said: said([change?.who, life.words, life.fact, input.age], stop),
@@ -1467,7 +1424,7 @@ export function taskRowPress(input: {
 /** A Board with no task yet: what a task is for, how one gets here and how it gets done. */
 export const NO_TASKS_WORDS = {
   name: "Tasks",
-  none: "None yet. Keep work here for later: add a task with New task, or ask a Mate to put one on the Board. Take a task into your Mate when you want it done.",
+  none: "None yet. Switch a Mate conversation to Task to add work here. Take a task into your Mate when you want it done.",
 } as const;
 
 /**

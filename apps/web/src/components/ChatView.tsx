@@ -2135,20 +2135,21 @@ function ConversationView(props: ChatViewProps) {
   // The person's other Mates, named with `@`: the Mate hears which Mate is meant and how to ask it.
   // A crewmate's chat is written to the crewmate, and names none.
   const ownMate = useZeropsMate(environmentId);
+  const mateProjectId = ownMate.kind === "mate" ? ownMate.mate.projectId : undefined;
+  const boardApp = useApplicationOfProject(mateProjectId);
   // Put on board, from Send's menu or `/board`: a person's own Mate's chat (never a crewmate's, nor
   // an automated Mate's), in an application whose Board the rule lets them put on.
   const boardMateProjectId =
     ownMate.kind === "mate" &&
     ownMate.mate.automated !== true &&
     (activeThreadShell?.crew ?? null) === null
-      ? ownMate.mate.projectId
+      ? mateProjectId
       : undefined;
-  const boardApp = useApplicationOfProject(boardMateProjectId);
   const boardPutFrom = useBoardOffers(boardApp?.id ?? null)?.putFrom;
   const boardOffered =
     boardMateProjectId !== undefined && boardPutFrom?.includes(boardMateProjectId) === true;
   const mentionableMates = useMentionableMates(
-    ownMate.kind === "mate" ? ownMate.mate.projectId : undefined,
+    mateProjectId,
     (activeThreadShell?.crew ?? null) === null,
   );
   // Fitted to the bound a send takes: the Mates the words name first, then a vault change a line,
@@ -7870,6 +7871,7 @@ function ConversationView(props: ChatViewProps) {
                               }
                               onMcpCommand={addMcpSurface}
                               boardOffered={boardOffered}
+                              taskApplicationId={boardApp?.id ?? null}
                               externalDrawerAttached={externalComposerDrawerAttached}
                               environmentUnavailable={activeEnvironmentUnavailable}
                               activePendingApproval={activePendingApproval}

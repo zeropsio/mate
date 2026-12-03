@@ -2,10 +2,10 @@
  * A Board task as it is written: its title on a line of its own, wrapping where it is long, its
  * brief under it in the composer's own editor — the conversation composer's type and its markdown.
  * A brief is a text of several lines, so Enter in it is a new line whatever the person's send key,
- * and ⌘ or Ctrl with Enter puts the task. New task's dialog draws it as its whole body; a proposal's
- * Edit draws it in a composer's frame inside its card.
+ * and ⌘ or Ctrl with Enter puts the task. The conversation and Work use it as their task form.
+ * A proposal's Edit draws it in a composer's frame inside its card.
  *
- * New task's brief takes pictures as the composer does (`useBriefPictures`): pasted, dropped or
+ * A task brief takes pictures as the composer does (`useBriefPictures`): pasted, dropped or
  * attached, each lands at the caret on a line of its own, fitted, opens to crop or mark, and goes
  * with the put, which names it in the brief (`briefOfDraft`). A proposal's Edit carries words only.
  */
@@ -37,7 +37,7 @@ const NO_MATE = EnvironmentId.make("board-task");
 /** A title is one sentence: a pasted line break is a space. */
 const oneLine = (title: string): string => title.replace(/\s*[\r\n]+\s*/g, " ");
 
-/** A New task brief's pictures, held by the dialog so they outlive its closing (`useBriefPictures`). */
+/** A task brief's editor and pictures (`useBriefPictures`). */
 export interface BriefPictures {
   readonly editorRef: RefObject<ComposerPromptEditorHandle | null>;
   readonly cursor: number;
@@ -46,7 +46,7 @@ export interface BriefPictures {
   readonly write: (brief: string) => void;
   readonly composer: ComposerPictures;
   /** Files pasted, dropped or picked: the pictures among them go in, the rest are refused. */
-  readonly add: (files: ReadonlyArray<File>) => void;
+  readonly add: (files: ReadonlyArray<File>) => Promise<void>;
 }
 
 /**
@@ -92,10 +92,10 @@ export function useBriefPictures(input: {
     setCursor,
     write,
     composer,
-    add: (files) => {
+    add: async (files) => {
       const pictures = files.filter((file) => composerAttachmentRoute(file).kind === "picture");
       if (pictures.length < files.length) input.onError("Only pictures go with a task.");
-      if (pictures.length > 0) void composer.add(pictures);
+      if (pictures.length > 0) await composer.add(pictures);
     },
   };
 }
@@ -103,10 +103,7 @@ export function useBriefPictures(input: {
 const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
 
 /**
- * The title line and the brief's editor. `room`: `dialog`, the dialog's whole body, the title at
- * the title step and the editor 200 px tall at least, growing with its words to about half the
- * window and then scrolling inside itself; `card`, in a composer's frame inside a card, the title at
- * the headline step and the editor the composer's own height. `pictures`: the brief takes pictures.
+ * The title line and the brief's editor. `card` draws its own composer frame inside a proposal.
  */
 export function BoardTaskFields({
   room,
@@ -119,7 +116,7 @@ export function BoardTaskFields({
   onBrief,
   onSubmit,
 }: {
-  readonly room: "dialog" | "card" | "panel";
+  readonly room: "card" | "panel";
   readonly title: string;
   readonly brief: string;
   /** Neither may be written: its put is under way, or was sent and its answer lost. */
@@ -152,11 +149,11 @@ export function BoardTaskFields({
             onDrop: (event: DragEvent) => {
               if (!carriesFiles(event)) return;
               event.preventDefault();
-              pictures.add(Array.from(event.dataTransfer.files));
+              void pictures.add(Array.from(event.dataTransfer.files));
             },
           })}
     >
-      <Text render={<div />} variant={room === "dialog" ? "title" : "headline"}>
+      <Text render={<div />} variant="headline">
         <Textarea
           aria-label="Title"
           autoComplete="off"
@@ -180,7 +177,6 @@ export function BoardTaskFields({
       </Text>
       <ComposerPromptEditor
         ariaLabel="Brief"
-        {...(room === "dialog" ? { className: "max-h-[55vh] min-h-50" } : {})}
         cursor={cursor}
         disabled={disabled}
         editorRef={editorRef}
@@ -204,7 +200,7 @@ export function BoardTaskFields({
                 const files = Array.from(event.clipboardData.files);
                 if (files.length === 0) return;
                 event.preventDefault();
-                pictures.add(files);
+                void pictures.add(files);
               }
         }
         onRemoveTerminalContext={nothing}

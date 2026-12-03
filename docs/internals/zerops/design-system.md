@@ -442,6 +442,8 @@ shows the change the moment it lands.
   access, Merging and releasing, Code, and Project hold the project's shared
   controls. A section is marked when an action there needs attention. At 820 px choose the section
   from the select. Back to Board returns to work.
+- **Compose a task in the conversation.** Open `/design-composer-mode.html` in Chat or Task.
+  Task mode keeps pictures in the Brief and returns to Chat when HQ's Board read holds the task.
 - **An interactive preview has one bar.** Use the same panel frame for Work and conversation
   site links. Put cookie guidance on New tab. Use `conversation-link` in `/design-browser.html`
   to open a site from its link as the version arrives.
@@ -474,8 +476,8 @@ shows the change the moment it lands.
   Task answers read the recipient’s Navigation Work asks and the task names in `asksYou`.
   All surfaces share the in-memory draft for that
   question. A refusal keeps the draft with the receipt's words. HQ's next recipient list ends the
-  ask and clears its draft. Steer lives in the reader's own conversation composer. Put lives in
-  New task.
+  ask and clears its draft. Steer lives in the reader's own conversation composer. A direct put
+  starts in the composer's Task mode.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.

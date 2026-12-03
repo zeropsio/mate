@@ -1,5 +1,5 @@
 /**
- * An application's home, `/group/$groupId/board`: the title, Settings and New task,
+ * An application's home, `/group/$groupId/board`: the title and Settings,
  * with the pool under them where an automated Mate works it (`PoolLine`), then the whole
  * Board (`ProjectAutomationView`). The task picked in `?task=<id>` opens in its panel (`TaskPanel`), so
  * a link or reload can restore it. The page stands in the project page's column,
@@ -39,7 +39,6 @@ import { nextReleaseView, PageTrail, readyOfFlow, usePageTrail } from "../system
 import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
-import { NewBoardTask } from "./NewBoardTask";
 import { ProjectAutomationView, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import { boardRows, TaskPanel } from "./TaskPanel";
 import { useBoardChangeRows } from "./useBoardChangeRows";
@@ -115,17 +114,13 @@ export function BoardPage({
     <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
         actions={
-          <>
-            <Button
-              render={<Link params={{ groupId }} to="/group/$groupId/flow" />}
-              size="sm"
-              variant="ghost"
-            >
-              Settings
-            </Button>
-            {/* No task draft follows the person to another application. */}
-            <NewBoardTask appId={groupId} key={groupId} />
-          </>
+          <Button
+            render={<Link params={{ groupId }} to="/group/$groupId/flow" />}
+            size="sm"
+            variant="ghost"
+          >
+            Settings
+          </Button>
         }
         board={view}
         pool={
