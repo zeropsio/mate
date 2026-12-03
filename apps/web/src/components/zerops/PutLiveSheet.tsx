@@ -25,7 +25,7 @@ import { PutLiveRow, type PutLiveRunActions } from "./ProductionRun";
 import { Failure } from "../ui/failure";
 
 import { Button } from "../ui/button";
-import { RadioCard, RadioGroup } from "../ui/radio-group";
+import { RadioGroup, RadioRow } from "../ui/radio-group";
 import { Skeleton } from "../ui/skeleton";
 import { StepNumber } from "../ui/step-number";
 import {
@@ -49,7 +49,7 @@ const STOP =
   "relative grid grid-cols-[24px_minmax(0,1fr)] gap-x-4 px-4 py-3.5 not-last:after:absolute not-last:after:top-10.25 not-last:after:-bottom-1.75 not-last:after:left-6.75 not-last:after:w-0.5 not-last:after:rounded-full not-last:after:bg-foreground/12";
 const STOP_TITLE = "text-body font-medium text-foreground text-pretty";
 const STOP_LINE = "text-body leading-4.5 text-muted-foreground text-pretty";
-/** Who production is for, asked in its stop: its question over the kit's RadioCards. */
+/** Who production is for, asked in its stop: its question over the kit's RadioRows. */
 const ASK = "mt-2.5 grid gap-2.5";
 const ASK_TITLE = "text-body font-medium leading-4.5 text-foreground";
 
@@ -267,6 +267,7 @@ export function PutLiveBody({
           <RadioGroup
             aria-labelledby={asked}
             disabled={model.busy === true}
+            layout="list"
             onValueChange={(value) => {
               const chosen = where.shapes?.find((choice) => choice.shape === value);
               if (chosen !== undefined) onShape(chosen.shape);
@@ -274,10 +275,18 @@ export function PutLiveBody({
             value={where.shape ?? null}
           >
             {where.shapes.map((choice) => (
-              <RadioCard key={choice.shape} title={choice.title} value={choice.shape}>
-                <span>{choice.line}</span>
-                <span className="mt-0.5 tabular-nums">{choice.meta}</span>
-              </RadioCard>
+              <RadioRow
+                key={choice.shape}
+                line={
+                  <span className="flex flex-col">
+                    <span>{choice.line}</span>
+                    <span className="tabular-nums">{choice.meta}</span>
+                  </span>
+                }
+                lineWraps
+                title={choice.title}
+                value={choice.shape}
+              />
             ))}
           </RadioGroup>
         </div>
