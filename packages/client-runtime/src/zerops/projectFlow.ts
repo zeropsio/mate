@@ -166,9 +166,14 @@ export function displayChangeTitle(
 /** Every change in HQ is onto `main`. */
 const FALLBACK_BASE = "main";
 
+/** HQ's merged lifecycle applies even when it supplies no more specific review standing. */
+export function isMergedChange(change: Pick<FlowPullRequest, "state"> | undefined): boolean {
+  return change?.state === "merged";
+}
+
 /** One of a Mate's changes in HQ as a row, at the official HQ's address. */
 export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest {
-  const merged = change.state === "merged";
+  const merged = isMergedChange(change);
   return {
     ...changeStandingRecord(change),
     ...(change.authorUserId === undefined ? {} : { authorUserId: change.authorUserId }),
@@ -255,7 +260,7 @@ export function flowChanges(input: {
       .map(row),
     // Filtered into a fresh array, so the sort touches nothing else.
     merged: input.changes
-      .filter((change) => change.state === "merged")
+      .filter(isMergedChange)
       .sort((left, right) => (right.mergedAt ?? "").localeCompare(left.mergedAt ?? ""))
       .map(row),
   };

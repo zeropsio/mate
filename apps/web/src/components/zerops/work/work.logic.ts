@@ -2,9 +2,13 @@ import {
   changeWaitsOnViewer,
   reviewAddresses,
   type AppAddress,
+  type FlowPullRequest,
+  type ReleaseStanding,
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { isMergedChange } from "@t3tools/client-runtime/zerops/projectFlow";
+import { taskChangeStanding } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { WorkTab } from "~/rightPanelStore";
@@ -147,6 +151,16 @@ export function workGroups(
   return groups;
 }
 
+/** A change belongs to the same Work phase from its list or from Review. */
+export function workTabForChange(
+  change: Pick<FlowPullRequest, "state" | "standing" | "acceptedVersion"> | undefined,
+  release: ReleaseStanding | undefined,
+): WorkTab {
+  if (release === "live") return "production";
+  if (isMergedChange(change)) return "stage";
+  return taskChangeStanding(change) === "accepted" ? "preview" : "draft";
+}
+
 /** The bubble and the tabs read one count and the same rows for the app. */
 export function workPhases(
   board: ReturnType<typeof boardLanes>,
@@ -156,16 +170,26 @@ export function workPhases(
 ) {
   const lanes = new Map(board.lanes.map(({ id, items }) => [id, items]));
   const lane = (id: Lane) => lanes.get(id) ?? [];
-  const rows = (items: ReadonlyArray<BoardItem>, canWait: boolean): ReadonlyArray<WorkRow> =>
-    items.map((item) => {
-      const waits = canWait && waitsOnViewer(item);
-      return { ...item, waits, mine: isMine(item, viewer, waits) };
-    });
-  const draft = rows([...board.box.items, ...lane("progress")], true);
-  const preview = rows(lane("review"), true);
-  const stage = rows(lane("merged"), false);
-  const production = rows(lane("live"), false);
-  const queued = rows(lane("queued"), false);
+  const row = (item: BoardItem, waits: boolean): WorkRow => ({
+    ...item,
+    waits,
+    mine: isMine(item, viewer, waits),
+  });
+  const byTab: Record<WorkTab, WorkRow[]> = { draft: [], preview: [], stage: [], production: [] };
+  const add = (items: ReadonlyArray<BoardItem>, taskTab: WorkTab) => {
+    for (const item of items) {
+      const tab =
+        item.kind === "change" ? workTabForChange(item.change.pull, item.change.release) : taskTab;
+      byTab[tab].push(row(item, (tab === "draft" || tab === "preview") && waitsOnViewer(item)));
+    }
+  };
+  add(lane("review"), "preview");
+  add(board.box.items, "draft");
+  add(lane("progress"), "draft");
+  add(lane("merged"), "stage");
+  add(lane("live"), "production");
+  const { draft, preview, stage, production } = byTab;
+  const queued = lane("queued").map((item) => row(item, false));
   const hasOthers = othersWork(draft, preview, stage, production, queued);
   const showMine = mine && hasOthers;
   const visible = (items: ReadonlyArray<WorkRow>) =>

@@ -427,7 +427,8 @@ shows the change the moment it lands.
   supplies the initial props and the props the view receives after its first paint.
 - **The conversation opens Work.** Use `mount-closed` to see the phase bubble after the Mate's
   name. Use `mount-open` to see the result and its ready draft side by side. In either state the
-  result's Review opens Work on the change. The Project page still has the Board door.
+  result's Review opens Work on the change in the same phase that lists it. The Project page still
+  has the Board door.
 - **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press
   sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
   the press or retries the original request, and keeps its receipt in the model until the owning

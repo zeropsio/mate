@@ -11,7 +11,13 @@ import { expect, it } from "vite-plus/test";
 
 import { overviewSections } from "../projectAutomation/boardChanges.logic";
 import { boardLanes, boardOf, type BoardItem } from "../projectAutomation/taskBoard.logic";
-import { workGroups, workOpenOffer, workPhases, type WorkPhaseTrack } from "./work.logic";
+import {
+  workGroups,
+  workOpenOffer,
+  workPhases,
+  workTabForChange,
+  type WorkPhaseTrack,
+} from "./work.logic";
 
 const NOW = Date.parse("2026-02-20T12:00:00Z");
 const MERGED_AT = "2026-01-20T12:00:00Z";
@@ -100,7 +106,7 @@ const readers = [
   },
 ];
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const lane = work && taskChangeStanding(change.pull) === "accepted" ? review : asks; → const lane = !work && taskChangeStanding(change.pull) === "accepted" ? review : asks;
+// witness: apps/web/src/components/zerops/work/work.logic.ts | item.kind === "change" ? workTabForChange(item.change.pull, item.change.release) : taskTab; → item.kind === "change" && taskTab !== "draft" ? workTabForChange(item.change.pull, item.change.release) : taskTab;
 it("WK1: The counted phases include all their Board rows for each reader and Live supplies rows without a count", () => {
   for (const role of readers) {
     for (const size of [0, 1, 3, 12, 100]) {
@@ -151,6 +157,37 @@ it("WK1: The counted phases include all their Board rows for each reader and Liv
       );
       expect(mineOnly.mergedOthers, scenario).toBe(size - mineOnly.phases.stage.count);
     }
+  }
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | if (isMergedChange(change)) return "stage"; → if (isMergedChange(change) && change?.standing?.change?.kind === "merged") return "stage";
+it("WK48: Review opens a merged change in its listed phase before HQ supplies its review standing", () => {
+  const merged = change(8, {
+    state: "merged",
+    mergedAt: MERGED_AT,
+    standing: { draft: null, change: null },
+    may: [],
+    asks: false,
+  });
+  const { read, viewer } = readBoard("dana", []);
+  const pull = flowChange(merged, "https://hq.example");
+  for (const [release, tab] of [
+    ["waiting", "stage"],
+    ["live", "production"],
+  ] as const) {
+    const sections = overviewSections({
+      changes: [pull],
+      reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+      releaseOf: () => release,
+    });
+    const { phases } = workPhases(
+      boardLanes(read, sections, "work", NOW),
+      undefined,
+      viewer,
+      false,
+    );
+    expect(workTabForChange(merged, release)).toBe(tab);
+    expect(keys(phases[tab].items)).toEqual(["web#8"]);
   }
 });
 

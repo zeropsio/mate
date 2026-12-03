@@ -27,7 +27,6 @@ import { SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
 import {
   changeNumberLabel,
   TASK_CHANGE_WORDS,
-  taskChangeStanding,
   type TaskChangeStanding,
 } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
@@ -779,8 +778,7 @@ function taskOfChange(change: BoardChangeRow, open: ReadonlyArray<BoardRow>): Bo
  * few, and count the week's while they hold earlier ones too. While the Board reads, the box
  * and each lane hold the rows navigation says will land, and the merged lane is unnamed: whether
  * its tasks stand under Merged or Live is HQ's positions answer.
- * The Work tabs keep accepted changes in Review even when they ask the reader, and take one row
- * for a change and its task even when the task was in the box.
+ * The Work projection takes one row for a change and its task even when the task was in the box.
  */
 export function boardLanes(
   read: BoardView["read"],
@@ -806,13 +804,9 @@ export function boardLanes(
       ...(work ? { age: shortAge(change.pull.updatedAt ?? null, nowMs) } : {}),
     };
   };
-  const asks: BoardChangeItem[] = [];
+  const asks = (sections?.waiting ?? []).map(changeItem);
   const progress = (sections?.inProgress ?? []).map(changeItem);
   const review = (sections?.inReview ?? []).map(changeItem);
-  for (const change of sections?.waiting ?? []) {
-    const lane = work && taskChangeStanding(change.pull) === "accepted" ? review : asks;
-    lane.push(changeItem(change));
-  }
   const taskIds = new Set<string>();
   const linkedChanges = new Set<string>();
   if (lanes !== undefined) {

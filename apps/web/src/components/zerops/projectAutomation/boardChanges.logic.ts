@@ -20,6 +20,8 @@ export interface BoardChangeRow {
   readonly who: string;
   /** Its number as every lane says it: "#8". */
   readonly numberLabel: string;
+  /** HQ's production position for a merged change. */
+  readonly release?: ReleaseStanding;
   readonly status: ChangeStatus;
   /** The next move HQ names, where the status has not already said it. */
   readonly next: string | undefined;

@@ -1,4 +1,4 @@
-next: WK48
+next: WK49
 
 - WK1 — The counted phases include all their Board rows for each reader and Live supplies rows without a count
 - WK2 — A waiting task with a change occupies one row in the Work tabs
@@ -47,3 +47,4 @@ next: WK48
 - WK45 — Merge all advances after an HQ refusal and ends with the specific status and reason for an unsent or unconfirmed merge
 - WK46 — Stop lets the merge already in flight settle and sends none of the rest
 - WK47 — Closing the window while a merge is in flight abandons the other versions
+- WK48 — Review opens a merged change in its listed phase before HQ supplies its review standing
