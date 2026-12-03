@@ -3687,14 +3687,14 @@ function MateRowView<T extends RosterCandidate>({
         className={ROW_WORDS}
         size="lg"
         lead={
-          <MatePagePress face label={`Open ${name} Settings`} onPress={matePage}>
-            <span className="relative flex size-9 items-center justify-center">
+          <MatePagePress face name={name} onPress={matePage}>
+            <span className="relative flex size-9 items-center justify-center rounded-full ring-muted-foreground/50 group-has-[[data-mate-settings-press]:focus-visible]/mate:ring-1 [@media(hover:hover)]:group-has-[[data-mate-settings-press]:hover]/mate:ring-1">
               {/* The Mate wears the card's face, and a colleague's Mate its
                 owner's picture on the face's corner, cut out of it, over a paler
                 face (the owner, 2026-09-30: a face before the name read as the
                 name's; "the not yours should have the avatar bigger"). Your own
-                carry nothing; nobody's shows the empty seat there. Nothing
-                rings it — the step it is on is its row's line. Under its
+                carry nothing; nobody's shows the empty seat there. Its row's
+                line says which step it is on. Under its
                 project's row it stands a size smaller. */}
               <span
                 className={cn(
@@ -3735,7 +3735,7 @@ function MateRowView<T extends RosterCandidate>({
                 </span>
               </>
             ) : null}
-            <MatePagePress label={`Open ${name} Settings`} onPress={matePage}>
+            <MatePagePress name={name} onPress={matePage}>
               <span data-zerops-surface="sidebar-mate-name">{name}</span>
             </MatePagePress>
           </span>
@@ -3908,27 +3908,45 @@ function SidebarBoardPress({
 function MatePagePress({
   children,
   face = false,
-  label,
+  name,
   onPress,
 }: {
   readonly children: ReactNode;
   readonly face?: boolean;
-  readonly label: string;
+  readonly name: string;
   readonly onPress: (() => void) | undefined;
 }) {
+  const tooltipDelay = 400;
   return onPress === undefined ? (
     <span className="min-w-0 truncate">{children}</span>
   ) : (
-    <Button
-      variant={face ? "face" : "bare"}
-      aria-label={label}
-      className="pointer-events-auto min-w-0"
-      data-row-control=""
-      onClick={onPress}
-      size="icon-2xs"
-    >
-      {face ? children : <span className="block truncate">{children}</span>}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        delay={tooltipDelay}
+        render={
+          <Button
+            aria-label={`Open ${name} Settings`}
+            className="pointer-events-auto min-w-0"
+            data-mate-settings-press=""
+            data-row-control=""
+            onClick={onPress}
+            shape={face ? "round" : "rectangle"}
+            variant="bare"
+          />
+        }
+      >
+        {face ? (
+          children
+        ) : (
+          <span className="block truncate decoration-sidebar-muted-foreground underline-offset-3 group-has-[[data-mate-settings-press]:focus-visible]/mate:underline [@media(hover:hover)]:group-has-[[data-mate-settings-press]:hover]/mate:underline">
+            {children}
+          </span>
+        )}
+      </TooltipTrigger>
+      <TooltipPopup instantDelay={tooltipDelay} side="bottom">
+        {`${name} settings`}
+      </TooltipPopup>
+    </Tooltip>
   );
 }
 
