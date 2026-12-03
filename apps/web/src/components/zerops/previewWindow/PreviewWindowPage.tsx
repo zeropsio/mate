@@ -222,6 +222,10 @@ export function PreviewWindowFrame({
   const address = view.kind === "target" || view.kind === "running" ? view.target : undefined;
   const [revision, setRevision] = useState(0);
   const frame = address === undefined ? undefined : previewFrameNavigation(address, revision);
+  const addressState =
+    address?.place === "stage"
+      ? [address.line[1], address.line[2]?.replace(/^merged /u, "")].filter(Boolean).join(" · ")
+      : (address?.line.join(" · ") ?? "");
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "link" });
   const leading = (
     <div className="flex min-w-0 items-center gap-2">
@@ -310,7 +314,7 @@ export function PreviewWindowFrame({
           tools={tools}
           onPress={() => {}}
           presses={[]}
-          state={address?.line.join(" · ") ?? ""}
+          state={addressState}
           tone="quiet"
         />
       ) : (
