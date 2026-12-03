@@ -209,7 +209,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   box and the menu also read the available release offer.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. The client’s `appWork` projection joins those records with names, Mate observations
-  and Zerops’ release permission. Work rows use the Mate display name from its placement. The Live
+  and Zerops’ release permission. Navigation's current Work arrives independently of the
+  application Work baseline. A pending baseline is distinct from an unavailable read.
+  Work rows use the Mate display name from its placement. The Live
   bar takes its time from HQ’s application Work release only when the work names that release.
   It retains the last complete Work answer and the last read
   roster during rereads. Each Work row decodes independently. A row whose details cannot be read

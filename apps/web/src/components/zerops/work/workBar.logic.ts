@@ -145,7 +145,7 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
   const inlineAsk = writes.some(({ press }) => press === "take-back")
     ? undefined
     : writes.find(({ press }) => press === "ask");
-  const standing = workChangeStanding(change, reader, row, activity);
+  const standing = workChangeStanding(change, reader, { row, activity });
   const bar = workBar({
     state: standing.words,
     tone: standing.activity?.tone ?? "quiet",

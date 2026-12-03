@@ -116,6 +116,7 @@ export interface ResultFacts {
         readonly reader: StandingReader;
         readonly placement?: ChangePlacement | undefined;
         readonly workRows?: ReadonlyMap<string, AppWorkRow>;
+        readonly workReading?: boolean;
         readonly releasesEnded?: ReadonlyArray<ReleaseEndedEvent> | undefined;
       }
     | undefined;
@@ -548,7 +549,7 @@ export function chatStandingRow(
   groupId: string,
   reader: StandingReader,
   placement?: ChangePlacement,
-  workRow?: AppWorkRow,
+  workRead?: Parameters<typeof workChangeStanding>[2],
 ): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
   if (change.repo === RECIPE_REPO) return null;
   const { live, ...facts } = change;
@@ -557,7 +558,7 @@ export function chatStandingRow(
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
   const { work } = change;
   const { status } = line;
-  const standing = workChangeStanding(change, reader, workRow);
+  const standing = workChangeStanding(change, reader, workRead);
   const review =
     !standingEnded(line) &&
     standing.activity?.tone !== "busy" &&
@@ -630,7 +631,7 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
             changes.groupId,
             changes.reader,
             changes.placement,
-            workRow,
+            { row: workRow, reading: changes.workReading },
           );
     return row === null ? [] : [row];
   });

@@ -17,7 +17,7 @@ import { CheckedTab } from "./CheckedTab";
 import { LiveTab } from "./LiveTab";
 import { MergedTab } from "./MergedTab";
 import { PlaceLook } from "./PlaceLook";
-import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
+import { appWorkIsReading, changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
@@ -186,6 +186,7 @@ export function WorkPageView({
   return (
     <section
       aria-label="Work"
+      aria-busy={appWorkIsReading(appWork)}
       className="mx-auto flex h-full w-full max-w-180 min-h-0 min-w-0 flex-col"
     >
       {workDetail !== undefined ? (

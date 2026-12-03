@@ -76,6 +76,7 @@ export {
   appWorkRows,
   appWorkActiveRows,
   appWorkBatchOffer,
+  appWorkIsReading,
   changeWorkKey,
   EMPTY_APP_WORK,
   workReference,

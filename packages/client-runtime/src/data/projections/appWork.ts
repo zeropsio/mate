@@ -103,6 +103,10 @@ export const EMPTY_APP_WORK: AppWorkRead = {
   reconnecting: false,
 };
 
+export function appWorkIsReading(work: AppWorkRead): boolean {
+  return work.answer === undefined && !work.unavailable;
+}
+
 export function appWorkRows(
   work: AppWorkRead,
   keys: ReadonlyArray<string> | null | undefined,

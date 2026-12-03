@@ -14,6 +14,7 @@ import {
   type ZeropsService,
 } from "@t3tools/client-runtime/zerops";
 import {
+  appWorkIsReading,
   NOT_READ_VAULT,
   VAULT_ASK_ACTIVITY_KIND,
   vaultAtom,
@@ -158,7 +159,9 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const ended = detail?.changes;
   const releasesEnded = row?.releasesEnded;
   const placement = useChangePlacement(groupId, projectId);
-  const workRows = useAppWork(outcome?.changes.length ? (groupId ?? null) : null).rows;
+  const work = useAppWork(outcome?.changes.length ? (groupId ?? null) : null);
+  const workRows = work.rows;
+  const workReading = appWorkIsReading(work);
   const session = useZeropsSessionOptional();
   const userId = session?.user?.id;
   const person = useHqPersonNames(session?.activeOrganization?.id);
@@ -173,6 +176,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
             rows,
             placement,
             workRows,
+            workReading,
             releasesEnded,
             ...(ended === undefined ? {} : { ended }),
             reader: {
@@ -189,6 +193,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
       person,
       placement,
       workRows,
+      workReading,
       releasesEnded,
       rows,
       timestampFormat,

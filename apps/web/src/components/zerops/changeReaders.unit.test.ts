@@ -192,15 +192,17 @@ it("MN341: The result box uses the Work row’s failure and names its Stage or l
     target: { kind: "change", groupId, repository: change.repo, number: change.number },
   });
   const stage = chatStandingRow({ ...change, work: mergedWork }, groupId, named, undefined, {
-    ...mergedWork,
-    task: null,
-    change: { repo: change.repo, number: change.number },
-    title: change.title,
-    holder: null,
-    ask: null,
-    busy: [],
-    failed: ["stage"],
-    mine: false,
+    row: {
+      ...mergedWork,
+      task: null,
+      change: { repo: change.repo, number: change.number },
+      title: change.title,
+      holder: null,
+      ask: null,
+      busy: [],
+      failed: ["stage"],
+      mine: false,
+    },
   });
   expect(stage?.change?.activity).toMatchObject({
     tone: "failed",

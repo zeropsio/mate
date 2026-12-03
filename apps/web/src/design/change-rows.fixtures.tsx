@@ -218,6 +218,17 @@ export const mergedLiveReport = {
   },
 } satisfies ComponentProps<typeof TurnReport>;
 
+export const readingWorkReport = {
+  ...mergedLiveReport,
+  facts: {
+    changes: {
+      ...mergedLiveReport.facts.changes,
+      ended: mergedLiveReport.facts.changes.ended.map(({ work: _work, ...change }) => change),
+      workReading: true,
+    },
+  },
+} satisfies ComponentProps<typeof TurnReport>;
+
 /** A change a colleague merged after you accepted it twice: its card's line names them. */
 const { byRule: _byRule, ...personVersion } = automaticChangeRecords.merged.acceptedVersion;
 const kanbanTitle = "Build a simple Bun Kanban board";

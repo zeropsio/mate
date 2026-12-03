@@ -18,12 +18,17 @@ type NamedChange = (HqChange | HqNavigationChange) & {
 };
 type WorkStanding = { readonly words: string; readonly activity?: WorkActivity | undefined };
 
+interface WorkStandingEvidence {
+  readonly row?: AppWorkRow | undefined;
+  readonly reading?: boolean | undefined;
+  readonly activity?: WorkActivity | undefined;
+}
+
 /** A named read supplies the quieter standing for a bar or result box. */
 export function workChangeStanding(
   change: NamedChange,
   reader: Pick<StandingReader, "mateName" | "userId" | "person">,
-  read?: AppWorkRow,
-  observed?: WorkActivity,
+  { row: read, reading, activity: observed }: WorkStandingEvidence = {},
 ): WorkStanding {
   const state = read?.state ?? change.work?.state;
   const standing = change.standing;
@@ -86,5 +91,7 @@ export function workChangeStanding(
       }).bar,
     };
   }
-  return { words: workWords({ state: state ?? (draft == null ? undefined : "making"), ask }).bar };
+  const phase = state ?? (draft == null ? undefined : "making");
+  if (phase === undefined && reading) return { words: "Reading work status…" };
+  return { words: workWords({ state: phase, ask }).bar };
 }
