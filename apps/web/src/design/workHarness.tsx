@@ -20,7 +20,7 @@ export function renderState({ state, links }: HarnessSelection): ReactElement {
 
   const listed = links.map(({ id, href }) => ({
     id,
-    href: elements.has(id) ? href : undefined,
+    href: id === "harness-empty" || elements.has(id) ? href : undefined,
   }));
   const builtCount = listed.filter(({ href }) => href !== undefined).length;
   const requestedStateListed = listed.some(({ id }) => id === state);

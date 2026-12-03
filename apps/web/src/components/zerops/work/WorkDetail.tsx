@@ -25,6 +25,7 @@ import { PageHeader } from "~/components/ui/page-header";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -567,9 +568,12 @@ function WorkPicture({
     return (
       <PictureFrame className="grid aspect-video place-items-center">
         {open.kind === "start-and-open" ? (
-          <Button onClick={onStart} size="sm" variant="secondary">
-            Start and open
-          </Button>
+          <Tooltip>
+            <TooltipTrigger render={<Button onClick={onStart} size="sm" variant="secondary" />}>
+              Start and open
+            </TooltipTrigger>
+            <TooltipPopup>It runs against today's data and vault values.</TooltipPopup>
+          </Tooltip>
         ) : (
           <Text variant="meta">No picture yet</Text>
         )}

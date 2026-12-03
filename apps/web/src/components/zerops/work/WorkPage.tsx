@@ -19,6 +19,7 @@ import { CheckedTab } from "./CheckedTab";
 import { LiveTab } from "./LiveTab";
 import { MergedTab } from "./MergedTab";
 import { useWorkPhases } from "./useWorkPhases";
+import { workForTabPress } from "./work.logic";
 import { WorkDetail } from "./WorkDetail";
 import { WorkFilter } from "./WorkFilter";
 import { WorkingOnTab } from "./WorkingOnTab";
@@ -105,12 +106,7 @@ export function WorkPageView({
   const reading = board.read.state === "reading" || detail.changes === undefined;
 
   function selectTab(nextTab: WorkTab) {
-    const nextPhase = phases[nextTab];
-    const only =
-      (nextTab === "draft" || nextTab === "preview") && nextPhase.items.length === 1
-        ? nextPhase.items[0]
-        : undefined;
-    show(nextTab, only?.kind === "task" ? { taskId: only.row.id } : only?.change.pull);
+    show(nextTab, workForTabPress(nextTab, phases[nextTab]));
   }
 
   const list = {

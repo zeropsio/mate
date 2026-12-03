@@ -1,10 +1,10 @@
-next: WK60
+next: WK63
 
 - WK1 — Every Work phase counts its visible works for each reader, including Live
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
 - WK3 — A reader's Mine list keeps a colleague's work that needs the reader's answer
 - WK4 — Working on sorts waits, the reader's and others' work newest first within each group
-- WK5 — A colleague's queued task counts in Working on and offers Mine
+- WK5 — A colleague's queued task offers Mine without counting as work in progress
 - WK6 — Only the phase where the track says a build runs or failed receives its mark
 - WK7 — Open uses the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
@@ -36,8 +36,7 @@ next: WK60
 - WK34 — Merged starts with the latest five or two of the reader's, and expands in place
 - WK35 — An acknowledged Accept follows the described revision into Checked
 - WK36 — Checked shows the reader's waiting changes first and preserves their Board order
-- WK37 — The Working on heading counts only the rows that wait for the reader
-- WK38 — Not started is folded below active work and opens to its queued rows
+- WK37 — The waiting heading counts only the rows that wait for the reader
 - WK39 — The Work filter is absent when the application only lists the reader's work
 - WK40 — Choosing Mine scopes all four Work tabs and the bubble to the same application preference
 - WK41 — Twelve active works stay flat and the thirteenth groups the list by holder
@@ -59,3 +58,6 @@ next: WK60
 - WK57 — Board and Work draw an answer only while HQ names the reader to answer a task
 - WK58 — The release bar uses the review's own submit and keeps it disabled until the reviewed plan allows release
 - WK59 — Migrating a closed draft page keeps that work closed when its ready result arrives again
+- WK60 — Below twelve active works, Not started shows its queued rows without a count
+- WK61 — At twelve active works, Not started folds with a count of its queued rows
+- WK62 — The tab and bubble both open a phase's only active work directly

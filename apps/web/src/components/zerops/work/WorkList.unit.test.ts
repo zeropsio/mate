@@ -39,27 +39,12 @@ it("WK36: Checked shows the reader's waiting changes first and preserves their B
   expect(groups).toEqual([["#2", "#6"], ["#10"]]);
 });
 
-// witness: apps/web/src/components/zerops/work/WorkList.tsx | {group.label} · {group.rows.length} → {group.label} · {group.rows.length + 1}
-it("WK37: The Working on heading counts only the rows that wait for the reader", async () => {
-  const page = await show("list-working-on");
+// witness: apps/web/src/components/zerops/work/WorkList.tsx | {group.hideCount ? null : ` · ${group.rows.length}`} → {group.hideCount ? null : ` · ${group.rows.length + 1}`}
+it("WK37: The waiting heading counts only the rows that wait for the reader", async () => {
+  const page = await show("list-checked");
   const waiting = page.querySelector("ul");
   const heading = waiting?.previousElementSibling;
   expect(heading?.tagName).toBe("H2");
   expect(heading?.textContent?.match(/\d+$/u)?.[0]).toBe("2");
   expect(waiting?.children).toHaveLength(2);
-});
-
-// witness: apps/web/src/components/zerops/work/work.logic.ts |       fold: "closed", →       fold: "open",
-it("WK38: Not started is folded below active work and opens to its queued rows", async () => {
-  const page = await show("list-working-on");
-  const queue = page.querySelector("section section");
-  const trigger = queue?.querySelector<HTMLButtonElement>("h2 button");
-  expect(trigger?.getAttribute("aria-expanded")).toBe("false");
-  expect(trigger?.textContent?.match(/\d+$/u)?.[0]).toBe("2");
-
-  await act(() => trigger?.click());
-  const rows = queue?.querySelectorAll<HTMLButtonElement>("li button");
-  expect(rows).toHaveLength(2);
-  await act(() => rows?.[0]?.click());
-  expect(page.querySelector("h2")?.textContent).toBe("Restore from a saved list 1");
 });

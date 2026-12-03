@@ -9,7 +9,7 @@
  */
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import {
   selectThreadRightPanelState,
@@ -17,6 +17,7 @@ import {
   type WorkReference,
 } from "~/rightPanelStore";
 
+import { changeCardId } from "../ask/askReveal";
 import { headedTask, type MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 /** HQ's ids are short; anything else names no task. */
@@ -48,13 +49,14 @@ export function useTaskCardReveal(
   }, [navigate, placed, rows, scrollTo, taskId]);
 }
 
-/** When the reader opens a work from this conversation, reveal the turn that left it. */
+/** Reveal the work's box once while its detail is open in this conversation. */
 export function useWorkCardReveal(
   rows: ReadonlyArray<MessagesTimelineRow>,
   placed: boolean,
   thread: ScopedThreadRef | null,
   appId: string | null,
-  scrollTo: (index: number) => void,
+  viewport: HTMLElement | null,
+  scrollTo: (index: number, animated: boolean) => Promise<void> | undefined,
 ): void {
   const work = useRightPanelStore((state) => {
     if (thread === null || appId === null) return undefined;
@@ -70,23 +72,50 @@ export function useWorkCardReveal(
       ? target
       : undefined;
   });
-  const revealed = useRef<WorkReference | undefined>(undefined);
-  useEffect(() => {
-    if (work === undefined) {
-      revealed.current = undefined;
-      return;
-    }
+  const revealed = useRef<string | undefined>(undefined);
+  const cardId =
+    work === undefined || appId === null ? undefined : changeCardId({ groupId: appId, ...work });
+  const index = useMemo(() => {
+    if (work === undefined) return -1;
     const matches = (entry: WorkReference | undefined) =>
       entry?.repository === work.repository && entry.number === work.number;
-    if (!placed || matches(revealed.current)) return;
-    const index = rows.findLastIndex((row) => {
-      if (row.kind === "message") {
-        return row.report?.changes.some(matches) === true || matches(row.change);
-      }
-      return row.kind === "outcome" && row.outcome.changes.some(matches);
+    return rows.findLastIndex((row) =>
+      row.kind === "message"
+        ? row.report?.changes.some(matches) === true
+        : row.kind === "outcome" && row.outcome.changes.some(matches),
+    );
+  }, [rows, work]);
+  const rowId = rows[index]?.id;
+  useEffect(() => {
+    if (cardId !== revealed.current) revealed.current = undefined;
+    if (cardId === undefined || rowId === undefined || viewport === null || !placed) return;
+    if (revealed.current === cardId) return;
+
+    const rowSelector = `[data-timeline-row-id="${CSS.escape(rowId)}"]`;
+    const cardSelector = `[data-change-card="${CSS.escape(cardId)}"]`;
+    let active = true;
+    let observer: MutationObserver | undefined;
+    const place = () => {
+      const box = viewport.querySelector(`${rowSelector} ${cardSelector}`);
+      if (box === null) return false;
+      observer?.disconnect();
+      revealed.current = cardId;
+      box.scrollIntoView({ block: "nearest" });
+      return true;
+    };
+    // A report may stand below a long answer in the same virtual row.
+    void scrollTo(index, false)?.then(() => {
+      if (!active || place()) return;
+      // The report's app facts can reach the card after its timeline row is mounted.
+      observer = new MutationObserver(place);
+      observer.observe(viewport.querySelector(rowSelector) ?? viewport, {
+        childList: true,
+        subtree: true,
+      });
     });
-    if (index === -1) return;
-    revealed.current = work;
-    scrollTo(index);
-  }, [placed, rows, scrollTo, work]);
+    return () => {
+      active = false;
+      observer?.disconnect();
+    };
+  }, [cardId, index, placed, rowId, scrollTo, viewport]);
 }

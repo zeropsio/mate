@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { legacyStateElement } from "~/design/mount";
-import { mineWorkFixture } from "~/design/work/fixtures";
+import { mineWorkFixture, workFixture } from "~/design/work/fixtures";
 import pageStates from "~/design/work/page.states";
 import { useRightPanelStore, type WorkTab } from "~/rightPanelStore";
 
@@ -78,10 +78,10 @@ it("WK40: Choosing Mine scopes all four Work tabs and the bubble to the same app
   );
   expect(host.querySelector(everyone)?.getAttribute("aria-pressed")).toBe("true");
   expect(rows()).toBe(8);
-  expect(bubbleCounts()).toEqual([8, 6, 6, 6]);
+  expect(bubbleCounts()).toEqual([8, 6, 6]);
 
   press(mine);
-  expect(bubbleCounts()).toEqual([4, 2, 2, 2]);
+  expect(bubbleCounts()).toEqual([4, 2, 2]);
   const tabs: ReadonlyArray<WorkTab> = ["draft", "preview", "stage", "production"];
   const visible = tabs.map((tab) => {
     press(`[data-tab-id="${tab}"] button`);
@@ -99,6 +99,47 @@ it("WK40: Choosing Mine scopes all four Work tabs and the bubble to the same app
 
   press(everyone);
   expect(rows()).toBe(8);
-  expect(bubbleCounts()).toEqual([8, 6, 6, 6]);
+  expect(bubbleCounts()).toEqual([8, 6, 6]);
   expect(store.getState().workByGroupId["another-app"]?.mine).toBe(true);
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | phase.count !== 1 → phase.count <= 1
+it("WK62: The tab and bubble both open a phase's only active work directly", () => {
+  const { app, changes, evidence } = workFixture({ draft: 1, queued: 1 });
+  const groupId = app.id;
+  const threadRef = {
+    environmentId: EnvironmentId.make("work-design"),
+    threadId: ThreadId.make("work-press"),
+  };
+  const list = { groupId, tab: "draft" } as const;
+  render(
+    legacyStateElement(
+      createElement(
+        Fragment,
+        null,
+        createElement(WorkPage, { target: list, threadRef }),
+        createElement(WorkBubble, {
+          app: app.name,
+          groupId,
+          onOpen: (tab, work) =>
+            store
+              .getState()
+              .openWork(threadRef, { groupId, tab, ...(work === undefined ? {} : { work }) }),
+        }),
+      ),
+      evidence,
+    ),
+  );
+
+  for (const selector of [
+    '[data-tab-id="draft"] button',
+    '[data-work-bubble] button[aria-label^="Working on 1"]',
+  ]) {
+    expect(rows()).toBe(2);
+    press(selector);
+    expect(host.querySelector('section[aria-label="Work"] h2')?.textContent).toContain(
+      changes[0]!.title,
+    );
+    act(() => store.getState().openWork(threadRef, list));
+  }
 });

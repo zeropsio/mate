@@ -121,7 +121,7 @@ const readers = [
   },
 ];
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | count: items.length + extra.length, → count: id === "production" ? 0 : items.length + extra.length,
+// witness: apps/web/src/components/zerops/work/work.logic.ts | count: items.length, → count: id === "production" ? 0 : items.length,
 it("WK1: Every Work phase counts its visible works for each reader, including Live", () => {
   for (const role of readers) {
     for (const size of [0, 1, 3, 12, 100]) {
@@ -236,7 +236,7 @@ it("WK2: Work counts the newer Draft once in Working on for each reader and leav
     expect(
       Object.values(phases).reduce((sum, { count }) => sum + count, 0),
       reader,
-    ).toBe(joined.length - 1);
+    ).toBe(joined.length - notStarted.length - 1);
   }
 });
 
@@ -355,17 +355,16 @@ function groupsForReader(reader: string, count: number, leadingCount = 0) {
   );
 }
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | rows.length + leading.length > FLAT_WORK_LIMIT → rows.length + leading.length >= FLAT_WORK_LIMIT
+// witness: apps/web/src/components/zerops/work/work.logic.ts | const grouped = size > FLAT_WORK_LIMIT; → const grouped = size >= FLAT_WORK_LIMIT;
 it("WK41: Twelve active works stay flat and the thirteenth groups the list by holder", () => {
   for (const { id } of readers) {
     const flat = groupsForReader(id, 12);
     expect(
-      flat.map(({ key, fold }) => [key, fold]),
+      flat.slice(0, -1).map(({ key, fold }) => [key, fold]),
       id,
     ).toEqual([
       ["waits", undefined],
       ["flat", undefined],
-      ["queued", "closed"],
     ]);
     expect(flat[0]!.rows.length + flat[1]!.rows.length, id).toBe(12);
 
@@ -432,8 +431,8 @@ it("WK42: A hundred works put waits and yours first and keep each holder and the
   }
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | othersWork(draft, preview, stage, production, queued) → othersWork(draft, preview, stage, production)
-it("WK5: A colleague's queued task counts in Working on and offers Mine", () => {
+// witness: apps/web/src/components/zerops/work/work.logic.ts | count: items.length, → count: items.length + (id === "draft" ? notStarted.length : 0),
+it("WK5: A colleague's queued task offers Mine without counting as work in progress", () => {
   const tasks = [
     task("third", "queued", { position: 3, source: boardSource("dana") }),
     task("first", "queued", { position: 1, source: boardSource("sam") }),
@@ -449,13 +448,35 @@ it("WK5: A colleague's queued task counts in Working on and offers Mine", () => 
   expect(everyone.hasOthers).toBe(true);
   expect(keys(everyone.notStarted)).toEqual(["first", "second", "third"]);
   expect(keys(mine.notStarted)).toEqual(["second", "third"]);
-  expect(mine.phases.draft.count).toBe(2);
+  expect(mine.phases.draft.count).toBe(0);
   expect(
     readAsDana(
       tasks.filter(({ id }) => id !== "first"),
       true,
     ).hasOthers,
   ).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | size >= FLAT_WORK_LIMIT ? → size >= FLAT_WORK_LIMIT - 1 ?
+it("WK60: Below twelve active works, Not started shows its queued rows without a count", () => {
+  const queue = groupsForReader("dana", 11).at(-1)!;
+  expect([queue.key, queue.fold, queue.hideCount, keys(queue.rows)]).toEqual([
+    "queued",
+    undefined,
+    true,
+    ["queue-1", "queue-2"],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | size >= FLAT_WORK_LIMIT ? → size > FLAT_WORK_LIMIT ?
+it("WK61: At twelve active works, Not started folds with a count of its queued rows", () => {
+  const queue = groupsForReader("dana", 12).at(-1)!;
+  expect([queue.key, queue.fold, queue.hideCount, queue.rows.length]).toEqual([
+    "queued",
+    "closed",
+    undefined,
+    2,
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | ({ dot }) => dot === "here" → ({ dot }) => dot === "passed"

@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import bubbleStates from "~/design/work/bubble.states";
 
-// witness: apps/web/src/components/zerops/work/WorkBubble.tsx | {count > 0 ? <Badge count>{count}</Badge> : null} → {count > 0 ? <Badge count>{waits}</Badge> : null}
+// witness: apps/web/src/components/zerops/work/WorkBubble.tsx | {showCount ? <Badge count>{count}</Badge> : null} → {showCount ? <Badge count>{waits}</Badge> : null}
 it("WK9: The bubble's phase counts include work that does not wait for the reader", () => {
   const markup = renderToStaticMarkup(bubbleStates["bubble-several"]);
   const counts = Array.from(markup.matchAll(/<button\b[^>]*>.*?<\/button>/gu), ([button]) => {

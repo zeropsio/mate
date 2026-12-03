@@ -231,6 +231,14 @@ function ResultBox({
   const { action, tryIt, change } = row;
   const target = action?.kind === "review" ? action.target : undefined;
   const changeTarget = target?.kind === "change" ? target : undefined;
+  const cardId =
+    change === undefined
+      ? undefined
+      : changeCardId({
+          groupId: change.link.appId,
+          repository: change.link.repo,
+          number: change.link.number,
+        });
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const timestampFormat = timeline?.timestampFormat ?? "locale";
   // Its history unfolds from the change's own record, read while the reader reaches for its line
@@ -262,7 +270,13 @@ function ResultBox({
         ? "text-status-busy-text"
         : "text-muted-foreground";
   return (
-    <Collapsible data-result-box={row.mark} onOpenChange={setOpen} open={open} ref={inView}>
+    <Collapsible
+      data-change-card={cardId}
+      data-result-box={row.mark}
+      onOpenChange={setOpen}
+      open={open}
+      ref={inView}
+    >
       <div
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-3 py-3",

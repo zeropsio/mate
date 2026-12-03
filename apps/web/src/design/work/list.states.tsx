@@ -10,6 +10,7 @@ import { workFixture } from "./fixtures";
 const workingOn = workFixture(
   { draft: 6, preview: 3, queued: 2 },
   {
+    arriveAfterPaint: true,
     arrange: ({ tasks, changes }) => ({
       tasks: tasks.map((task) => {
         if (task.id === "task-21") return { ...task, state: "working", detail: null };
@@ -65,6 +66,8 @@ const checked = workFixture(
 );
 
 const environmentId = EnvironmentId.make("work-design");
+const empty = workFixture({}, { arriveAfterPaint: true });
+const checkedEmpty = workFixture({ draft: 3, stage: 2 }, { arriveAfterPaint: true });
 const flow = defineFlow(
   {
     title: workStates.title,
@@ -72,11 +75,14 @@ const flow = defineFlow(
     states: [
       { id: "list-working-on", label: "list-working-on" },
       { id: "list-checked", label: "list-checked" },
+      { id: "list-empty", label: "list-empty" },
+      { id: "list-checked-empty", label: "list-checked-empty" },
     ],
   },
   {
     view: WorkPage,
     frame: "panel",
+    sheetWidth: 435,
     panel: { kind: "work", mate: undefined },
     states: {
       "list-working-on": {
@@ -95,6 +101,22 @@ const flow = defineFlow(
         },
         evidence: checked.evidence,
       },
+      "list-empty": {
+        kind: "evidence",
+        props: {
+          target: { groupId: empty.app.id, tab: "draft" },
+          threadRef: { environmentId, threadId: ThreadId.make("list-empty") },
+        },
+        evidence: empty.evidence,
+      },
+      "list-checked-empty": {
+        kind: "evidence",
+        props: {
+          target: { groupId: checkedEmpty.app.id, tab: "preview" },
+          threadRef: { environmentId, threadId: ThreadId.make("list-checked-empty") },
+        },
+        evidence: checkedEmpty.evidence,
+      },
     },
   },
 );
@@ -102,4 +124,6 @@ const flow = defineFlow(
 export default {
   "list-working-on": stateElement(flow, "list-working-on"),
   "list-checked": stateElement(flow, "list-checked"),
+  "list-empty": stateElement(flow, "list-empty"),
+  "list-checked-empty": stateElement(flow, "list-checked-empty"),
 };

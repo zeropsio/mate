@@ -9,15 +9,17 @@ import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 
-import { PLACE_COLOR } from "./phaseLook";
+import { PLACE_COLOR, showsWorkPhaseCount } from "./phaseLook";
 import { useWorkPhases } from "./useWorkPhases";
-import type { WorkPhase, WorkPhaseTrack, workPhases } from "./work.logic";
-
-type WorkTab = keyof typeof PHASE_WORDS;
-type BubblePhase = Omit<WorkPhase, "items"> & {
-  readonly items: Pick<WorkPhase["items"], "length">;
-};
+import {
+  workForTabPress,
+  type WorkPhase,
+  type WorkPhaseTrack,
+  type workPhases,
+} from "./work.logic";
+type BubblePhase = Omit<WorkPhase, "items">;
 type BubbleWork = Pick<ReturnType<typeof workPhases>, "mine"> & {
   readonly phases: Readonly<Record<WorkTab, BubblePhase>>;
 };
@@ -30,18 +32,25 @@ interface WorkBubbleViewProps {
   readonly onOpen: (tab: WorkTab) => void;
 }
 
-/** The app's work phases and the doors to their lists in the Work sidebar. */
+/** The app's work phases and their doors into the Work sidebar. */
 export function WorkBubble({
   app,
   groupId,
   track,
   onOpen,
-}: Omit<WorkBubbleViewProps, "work"> & {
+}: Pick<WorkBubbleViewProps, "app"> & {
   readonly groupId: string;
   readonly track?: WorkPhaseTrack;
+  readonly onOpen: (tab: WorkTab, work?: WorkSelection) => void;
 }) {
   const work = useWorkPhases(groupId, track);
-  return <WorkBubbleView app={app} onOpen={onOpen} work={work} />;
+  return (
+    <WorkBubbleView
+      app={app}
+      onOpen={(tab) => onOpen(tab, workForTabPress(tab, work.phases[tab]))}
+      work={work}
+    />
+  );
 }
 
 export function WorkBubbleView({ app, work, onOpen }: WorkBubbleViewProps) {
@@ -103,6 +112,7 @@ function BubbleStrip({
       {tabs.map((tab, index) => {
         const { count, waits, runs, failed } = work.phases[tab];
         const phase = PHASE_WORDS[tab];
+        const showCount = showsWorkPhaseCount(tab) && count > 0;
         const empty = count === 0 && runs === undefined && failed === undefined;
         const waitLine =
           waits === 0
@@ -111,7 +121,7 @@ function BubbleStrip({
               ? "waits for you"
               : `${waits} ${waits === 1 ? "waits" : "wait"} for you`;
         const status = runs ?? failed;
-        const summary = [count > 0 ? `${phase} ${count}` : phase, waitLine, status]
+        const summary = [showCount ? `${phase} ${count}` : phase, waitLine, status]
           .filter(Boolean)
           .join(" · ");
         const press = (
@@ -132,7 +142,7 @@ function BubbleStrip({
               <Dot style={{ color: PLACE_COLOR[tab] }} tone="current" />
             )}
             {!compact && (empty ? <Text variant="remark">{phase}</Text> : phase)}
-            {count > 0 ? <Badge count>{count}</Badge> : null}
+            {showCount ? <Badge count>{count}</Badge> : null}
             {waitLine !== undefined &&
               (compact ? (
                 <svg aria-hidden="true" className="text-info-foreground" viewBox="0 0 16 16">

@@ -6,14 +6,12 @@ import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui
 import type { WorkTab } from "~/rightPanelStore";
 
 import { ChangeGlyph } from "../board/ChangeGlyph";
-import { PLACE_COLOR } from "./phaseLook";
+import { PLACE_COLOR, showsWorkPhaseCount } from "./phaseLook";
 import type { WorkPhase } from "./work.logic";
 
 const TABS: readonly WorkTab[] = ["draft", "preview", "stage", "production"];
 
-type WorkTabPhase = Pick<WorkPhase, "count" | "waits"> & {
-  readonly items: Pick<WorkPhase["items"], "length">;
-};
+type WorkTabPhase = Pick<WorkPhase, "count" | "waits">;
 
 function WorkTabMarks({ phase }: { readonly phase: WorkTabPhase }) {
   const folded = useTabFolded();
@@ -52,7 +50,7 @@ export function WorkTabs({
       label,
       suffix,
       icon: <Dot hollow={phase.count === 0} style={{ color }} tone="current" />,
-      phase,
+      marks: showsWorkPhaseCount(id) ? <WorkTabMarks phase={phase} /> : null,
     };
   });
   return (
@@ -64,14 +62,14 @@ export function WorkTabs({
       <TabStrip
         activeId={active}
         fit
-        items={tabs.map(({ id, icon, label, phase, suffix }) => ({
+        items={tabs.map(({ id, icon, label, marks, suffix }) => ({
           id,
           icon,
           label: (
             <>
               {label}
               {suffix === undefined ? null : ` ${suffix}`}
-              <WorkTabMarks phase={phase} />
+              {marks}
             </>
           ),
         }))}
@@ -80,13 +78,13 @@ export function WorkTabs({
           if (tab !== undefined) onSelect(tab);
         }}
       >
-        {tabs.map(({ id, color, label, icon, phase, suffix }) => (
+        {tabs.map(({ id, color, label, icon, marks, suffix }) => (
           <Tab key={id} active={id === active} tabId={id} underline={color}>
             <TabPress aria-pressed={id === active} onClick={() => onSelect(id)} title={label}>
               {icon}
               <TabLabel>{label}</TabLabel>
               {suffix === undefined ? null : <TabLabel>{suffix}</TabLabel>}
-              <WorkTabMarks phase={phase} />
+              {marks}
             </TabPress>
           </Tab>
         ))}

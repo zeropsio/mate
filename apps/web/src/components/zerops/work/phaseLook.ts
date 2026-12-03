@@ -1,3 +1,7 @@
+import type { WorkTab } from "~/rightPanelStore";
+
+export const showsWorkPhaseCount = (tab: WorkTab) => tab !== "production";
+
 export const PLACE_COLOR = {
   production: "var(--color-status-ok)",
   stage: "var(--color-status-busy)",

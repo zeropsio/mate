@@ -13,6 +13,14 @@ const tag = "v0.2.0";
 const at = new Date(2026, 11, 1, 14, 2).toISOString();
 const { app, changes, mates } = workFixture({ production: 30 });
 const empty = workFixture({ draft: 1, stage: 2 }, { production: false });
+const mine = workFixture(
+  { draft: 6, preview: 3, production: 30 },
+  {
+    shared: true,
+    arriveAfterPaint: true,
+    merge: { picture: new URL("./live-preview.htm?no-inline", import.meta.url) },
+  },
+);
 const address: AppAddress = {
   key: "deleteme.app",
   host: "deleteme.app",
@@ -97,11 +105,14 @@ const live = defineFlow(
     },
   },
 );
-const notYet = defineFlow(
+const page = defineFlow(
   {
     title: workStates.title,
     area: workStates.area,
-    states: [{ id: "live-not-yet", label: "live-not-yet" }],
+    states: [
+      { id: "live-not-yet", label: "live-not-yet" },
+      { id: "live-mine", label: "live-mine" },
+    ],
   },
   {
     view: WorkPage,
@@ -119,11 +130,23 @@ const notYet = defineFlow(
         },
         evidence: empty.evidence,
       },
+      "live-mine": {
+        kind: "evidence",
+        props: {
+          target: { groupId: mine.app.id, tab: "production" },
+          threadRef: {
+            environmentId: EnvironmentId.make("work-design"),
+            threadId: ThreadId.make("live-mine"),
+          },
+        },
+        evidence: { ...mine.evidence, workMine: { groupId: mine.app.id, mine: true } },
+      },
     },
   },
 );
 
 export default {
   live: stateElement(live, "live"),
-  "live-not-yet": stateElement(notYet, "live-not-yet"),
+  "live-not-yet": stateElement(page, "live-not-yet"),
+  "live-mine": stateElement(page, "live-mine"),
 };

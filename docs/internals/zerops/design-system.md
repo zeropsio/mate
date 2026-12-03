@@ -420,17 +420,20 @@ shows the change the moment it lands.
   What a press records is evidence. A place a person returns to belongs in the route's search.
 - **The Work sidebar shares one harness.** `work.states.ts` reserves the Look addresses for the kit
   and board review. If the planned addresses change, regenerate `design-work.html` and its `kit-states`
-  with `node scripts/generate-work-harness.mjs`. A state becomes a link and counts as built when its
-  card supplies its element in a default-exported map at `apps/web/src/design/work/<part>.states.tsx`.
-  Open an unbuilt state's address directly to check the full list and its built count.
+  with `node scripts/generate-work-harness.mjs`. Open `harness-empty` for the index and its built
+  count, which includes the index. The other addresses link to elements from default-exported maps
+  at `apps/web/src/design/work/<part>.states.tsx` as they are built.
   Use the existing flow mount for the account and router your element reads. An arrival fixture
   supplies the initial props and the props the view receives after its first paint.
 - **The conversation opens Work.** Use `mount-closed` to see the phase bubble after the Mate's
-  name. In `mount-open`, follow the draft link in the conversation to see the result and its ready
+  name. Press Checked to see its single work and use its back button to reach the list.
+  In `mount-open`, follow the draft link in the conversation to see the result and its ready
   draft side by side. Work is the only panel tab. In either state the result's Review opens Work on
-  the change in the same phase that lists it. The Project page has the Board door.
-- **Check New task at the foot of Working on.** Open `newtask-bar` and `newtask-form` at 435 px.
-  Let the Board rows arrive, then check that the bar or form stays below Not started.
+  the change in the same phase that lists it. Opening a work in its conversation brings the
+  result box into view once. The Project page has the Board door.
+- **Check Not started and New task at the foot of Working on.** Open `list-working-on` and
+  `scale-working-12` at 435 px. When the rows arrive, the queue is open under twelve active works
+  and folded with its count at twelve. Open `newtask-form` to check the form stays below the queue.
 - **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press
   sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
   the press or retries the original request, and keeps its receipt in the model until the owning

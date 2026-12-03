@@ -23,6 +23,7 @@ const working = workFixture(
   { draft: holders.length, preview: 100, stage: 100, production: 100, queued: 40 },
   {
     shared: true,
+    arriveAfterPaint: true,
     merge: { picture: new URL("./stage-preview.htm?no-inline", import.meta.url) },
     arrange: ({ changes, tasks }) => {
       const byChange = new Map<number, (typeof holders)[number]>();
@@ -68,49 +69,111 @@ const working = workFixture(
   },
 );
 
+const twelve = workFixture(
+  { draft: 12, preview: 12, stage: 12, queued: 4 },
+  { shared: true, arriveAfterPaint: true },
+);
+const checked = workFixture(
+  { preview: 100 },
+  {
+    shared: true,
+    arriveAfterPaint: true,
+    arrange: ({ changes }) => ({
+      tasks: [],
+      changes: changes.map((change, index) => {
+        const [owner, projectId]: readonly [string, string] =
+          index < 45 ? ["work-reader", "anya"] : index < 75 ? ["theo", "vira"] : ["rhea", "moss"];
+        return {
+          ...change,
+          ...(index < 40 ? standingLiterals.mergeableAuthor : standingLiterals.mergeableReader),
+          authorUserId: owner,
+          mateProjectId: projectId,
+          acceptedVersion: { ...change.acceptedVersion!, acceptedBy: owner },
+        };
+      }),
+    }),
+  },
+);
+
 const panel = { kind: "work", mate: undefined } as const;
-const { account, ...workingEvidence } = working.evidence;
+const environmentId = EnvironmentId.make("work-design");
 const workingFlow = defineFlow(
   {
     title: workStates.title,
     area: workStates.area,
-    states: [{ id: "scale-working-100", label: "scale-working-100" }],
+    states: [
+      { id: "scale-working-12", label: "scale-working-12" },
+      { id: "scale-working-100", label: "scale-working-100" },
+      { id: "scale-checked-100", label: "scale-checked-100" },
+    ],
   },
   {
     view: WorkPage,
     frame: "panel",
+    sheetWidth: 435,
     panel,
     states: {
+      "scale-working-12": {
+        kind: "evidence",
+        props: {
+          target: { groupId: twelve.app.id, tab: "draft" },
+          threadRef: { environmentId, threadId: ThreadId.make("scale-working-12") },
+        },
+        evidence: { ...twelve.evidence, workMine: { groupId: twelve.app.id, mine: false } },
+      },
       "scale-working-100": {
         kind: "evidence",
         props: {
           target: { groupId: working.app.id, tab: "draft" },
           threadRef: {
-            environmentId: EnvironmentId.make("work-design"),
+            environmentId,
             threadId: ThreadId.make("scale-working-100"),
           },
         },
         evidence: {
-          ...workingEvidence,
+          ...working.evidence,
           workMine: { groupId: working.app.id, mine: false },
-          ...(account === undefined
-            ? {}
-            : { account: { ...account, commits: [], arriving: account.commits } }),
         },
+      },
+      "scale-checked-100": {
+        kind: "evidence",
+        props: {
+          target: { groupId: checked.app.id, tab: "preview" },
+          threadRef: { environmentId, threadId: ThreadId.make("scale-checked-100") },
+        },
+        evidence: { ...checked.evidence, workMine: { groupId: checked.app.id, mine: false } },
       },
     },
   },
 );
 
 type TabProps = ComponentProps<typeof WorkTabs>;
-const empty = { count: 0, waits: 0, items: { length: 0 } };
-const hundred = { count: 100, waits: 0, items: { length: 100 } };
+const empty = { count: 0, waits: 0 };
+const hundred = { count: 100, waits: 0 };
 const strip: TabProps = {
   active: "draft",
   phases: { draft: empty, preview: empty, stage: empty, production: empty },
   notLiveYet: false,
   onSelect: () => {},
 };
+const stripArrival = {
+  kind: "arrival",
+  initial: strip,
+  props: {
+    ...strip,
+    phases: {
+      draft: { ...hundred, waits: 12 },
+      preview: { ...hundred, waits: 40 },
+      stage: hundred,
+      production: hundred,
+    },
+  },
+} as const;
+
+const stripFlow = defineFlow(
+  { ...workStates, states: [{ id: "scale-strip-100", label: "scale-strip-100" }] },
+  { view: WorkTabs, frame: "panel", panel, states: { "scale-strip-100": stripArrival } },
+);
 
 const narrowFlow = defineFlow(
   {
@@ -123,25 +186,14 @@ const narrowFlow = defineFlow(
     frame: "panel",
     panel,
     sheetWidth: 378,
-    states: {
-      "scale-strip-narrow": {
-        kind: "arrival",
-        initial: strip,
-        props: {
-          ...strip,
-          phases: {
-            draft: { ...hundred, waits: 12 },
-            preview: { ...hundred, waits: 40 },
-            stage: hundred,
-            production: hundred,
-          },
-        },
-      },
-    },
+    states: { "scale-strip-narrow": stripArrival },
   },
 );
 
 export default {
+  "scale-working-12": stateElement(workingFlow, "scale-working-12"),
   "scale-working-100": stateElement(workingFlow, "scale-working-100"),
+  "scale-checked-100": stateElement(workingFlow, "scale-checked-100"),
+  "scale-strip-100": stateElement(stripFlow, "scale-strip-100"),
   "scale-strip-narrow": stateElement(narrowFlow, "scale-strip-narrow"),
 };

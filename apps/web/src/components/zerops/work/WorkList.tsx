@@ -173,7 +173,8 @@ function WorkGroupTitle({ group }: { readonly group: WorkGroup }) {
     <>
       {group.key === "waits" ? <ChangeGlyph className="size-3 text-primary" /> : null}
       <span className={group.key === "waits" ? "text-primary" : undefined}>
-        {group.label} · {group.rows.length}
+        {group.label}
+        {group.hideCount ? null : ` · ${group.rows.length}`}
       </span>
     </>
   );
@@ -226,11 +227,7 @@ export function WorkList({
     group.fold === undefined ? (
       <Fragment key={group.key}>
         {group.label === undefined ? null : (
-          <Text
-            className="flex items-center gap-1.5 px-2.5 py-1 text-primary"
-            render={<h2 />}
-            variant="label"
-          >
+          <Text className="flex items-center gap-1.5 px-2.5 py-1" render={<h2 />} variant="label">
             <WorkGroupTitle group={group} />
           </Text>
         )}

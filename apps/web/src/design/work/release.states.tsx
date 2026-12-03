@@ -17,10 +17,10 @@ const tabs: ComponentProps<typeof MergedReleaseStepView>["tabs"] = {
   active: "stage",
   notLiveYet: false,
   phases: {
-    draft: { count: 6, waits: 1, items: { length: 6 } },
-    preview: { count: 3, waits: 1, items: { length: 3 } },
-    stage: { count: changes.length, waits: 0, items: { length: changes.length } },
-    production: { count: 0, waits: 0, items: { length: 1 } },
+    draft: { count: 6, waits: 1 },
+    preview: { count: 3, waits: 1 },
+    stage: { count: changes.length, waits: 0 },
+    production: { count: 1, waits: 0 },
   },
   onSelect: noAction,
 };

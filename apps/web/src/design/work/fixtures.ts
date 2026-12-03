@@ -159,6 +159,7 @@ export function workFixture(
     production = true,
     stage = true,
     shared = false,
+    arriveAfterPaint = false,
     merge,
     arrange,
     asksYou,
@@ -167,6 +168,7 @@ export function workFixture(
     readonly production?: boolean;
     readonly stage?: boolean;
     readonly shared?: boolean;
+    readonly arriveAfterPaint?: boolean;
     readonly merge?: MergedFixture;
     readonly arrange?: (rows: WorkFixtureRows) => WorkFixtureRows;
     readonly asksYou?: NonNullable<Parameters<typeof projectApp>[2]>["asksYou"];
@@ -448,7 +450,17 @@ export function workFixture(
           },
         }),
   });
-  return { app, mates: members, ...rows, releasePositions, evidence };
+  const { account } = evidence;
+  return {
+    app,
+    mates: members,
+    ...rows,
+    releasePositions,
+    evidence:
+      arriveAfterPaint && account !== undefined
+        ? { ...evidence, account: { ...account, commits: [], arriving: account.commits } }
+        : evidence,
+  };
 }
 
 export const mineWorkFixture = workFixture(

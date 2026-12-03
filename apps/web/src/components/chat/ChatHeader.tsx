@@ -870,7 +870,13 @@ function ChatWorkBubble({
       app={app}
       groupId={groupId}
       track={track}
-      onOpen={(tab) => useRightPanelStore.getState().openWork(threadRef, { groupId, tab })}
+      onOpen={(tab, work) =>
+        useRightPanelStore.getState().openWork(threadRef, {
+          groupId,
+          tab,
+          ...(work === undefined ? {} : { work }),
+        })
+      }
     />
   );
 }

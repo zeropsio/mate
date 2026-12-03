@@ -134,7 +134,7 @@ const steps = defineFlow(
 
 const released = workFixture(
   { draft: counts.draft, preview: counts.preview, production: counts.stage },
-  { shared: true, merge: { picture: production } },
+  { shared: true, arriveAfterPaint: true, merge: { picture: production } },
 );
 const live = defineFlow(
   {

@@ -12,11 +12,11 @@ function phase(
   waits = 0,
   activity: Pick<Phases["draft"], "runs" | "failed"> = {},
 ): Phases["draft"] {
-  return { count, waits, items: { length: count }, ...activity };
+  return { count, waits, ...activity };
 }
 
 const absent = phase(0);
-const live = { ...absent, items: { length: 1 } };
+const live = phase(1);
 const empty = { draft: absent, preview: absent, stage: absent, production: absent };
 const several = { draft: phase(3, 1), preview: phase(2, 2), stage: phase(1), production: live };
 const hundred = {

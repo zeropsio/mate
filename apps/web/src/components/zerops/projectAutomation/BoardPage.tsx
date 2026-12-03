@@ -1,6 +1,6 @@
 /**
- * An application's Board on its own page, `/group/$groupId/board`: the title, Versions and New
- * task, with the pool under them where an automated Mate works it (`PoolLine`), then the whole
+ * An application's Board on its own page, `/group/$groupId/board`: the title and New task,
+ * with the pool under them where an automated Mate works it (`PoolLine`), then the whole
  * Board (`BoardAutomation`). The task picked in `?task=<id>` opens in its panel (`TaskPanel`), so
  * a link or reload can restore it. The page stands in the project page's column,
  * centred at its width, so its trail and title stay where the project page's were; with room for

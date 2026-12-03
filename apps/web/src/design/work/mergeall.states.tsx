@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 
 import { CheckedTabView } from "~/components/zerops/work/CheckedTab";
 import type { MergeAllState } from "~/components/zerops/work/mergeAll.logic";
-import type { WorkPhase, WorkRow } from "~/components/zerops/work/work.logic";
+import type { WorkRow } from "~/components/zerops/work/work.logic";
 import { WorkFilter } from "~/components/zerops/work/WorkFilter";
 
 import { defineFlow, stateElement } from "../mount";
@@ -62,7 +62,7 @@ const mates = {
   lark: { name: "Lark", tint: "olive" },
   vira: { name: "Vira", tint: "violet" },
 } as const;
-const empty: WorkPhase = { count: 0, waits: 0, items: [] };
+const empty = { count: 0, waits: 0 };
 
 function shown(
   mergeAll: MergeAllState,
@@ -80,8 +80,8 @@ function shown(
       active: "preview",
       phases: {
         draft: empty,
-        preview: { count: rows.length, waits, items: rows },
-        stage: { count: merged.length, waits: 0, items: merged },
+        preview: { count: rows.length, waits },
+        stage: { count: merged.length, waits: 0 },
         production: empty,
       },
       notLiveYet: true,

@@ -5,6 +5,7 @@ import {
   homeOf,
   isVersionRun,
   offered,
+  PHASE_WORDS,
   runVersionOffer,
   workState,
   type AppAddress,
@@ -170,7 +171,7 @@ export function workPreviewWindow(
         : addresses.find((address) => address.place === phase && offered(address));
     return {
       phase,
-      title: phase === "stage" ? "Stage" : (liveVersion ?? "Production"),
+      title: phase === "stage" ? "Stage" : (liveVersion ?? PHASE_WORDS.production),
       view:
         target === undefined
           ? { kind: read === "ready" ? "empty" : read }

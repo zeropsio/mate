@@ -667,13 +667,13 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // A Take, or the Board's Open its conversation, lands at the task's card (`?task=`); "Show in
   // conversation", or a waiting Mate's status, at an ask's card, read back to where it stands.
   const revealRow = useCallback(
-    (index: number) => {
+    (index: number, animated = true) => {
       onManualNavigation();
       notePersonSession({ type: "input", at: performance.now() });
       letEarlierAnchorGo();
       return listRef.current?.scrollToIndex({
         index,
-        animated: !prefersReducedMotion(),
+        animated: animated && !prefersReducedMotion(),
         viewOffset: 24,
       });
     },
@@ -681,7 +681,14 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
   useTaskCardReveal(rows, listPlaced, revealRow);
   const appId = useMateAppId(activeThreadEnvironmentId);
-  useWorkCardReveal(rows, listPlaced && (kept?.shown ?? true), timelineThread, appId, revealRow);
+  useWorkCardReveal(
+    rows,
+    listPlaced && (kept?.shown ?? true),
+    timelineThread,
+    appId,
+    timelineViewportElement,
+    revealRow,
+  );
   const earlierRead = useMemo(
     () =>
       loadEarlier === null || loadEarlier === undefined

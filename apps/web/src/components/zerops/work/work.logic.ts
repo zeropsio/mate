@@ -9,7 +9,7 @@ import {
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
-import type { WorkTab } from "~/rightPanelStore";
+import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 
 import { taskLife } from "../board/taskLife.logic";
@@ -31,6 +31,16 @@ export interface WorkPhase {
   readonly runs?: string;
   readonly failed?: string;
   readonly items: ReadonlyArray<WorkRow>;
+}
+
+/** Working on and Checked can open their only work directly. */
+export function workForTabPress(tab: WorkTab, phase: WorkPhase): WorkSelection | undefined {
+  if ((tab !== "draft" && tab !== "preview") || phase.count !== 1) return undefined;
+  const only = phase.items[0];
+  if (only?.kind === "task") return { taskId: only.row.id };
+  if (only === undefined) return undefined;
+  const { repository, number } = only.change.pull;
+  return { repository, number };
 }
 
 /** The reader's Mate, their put or take, and any work that asks them. */
@@ -76,6 +86,7 @@ export interface WorkGroup {
   readonly key: string;
   readonly label?: string;
   readonly fold?: "open" | "closed";
+  readonly hideCount?: true;
   readonly rows: ReadonlyArray<WorkRow>;
 }
 
@@ -104,14 +115,15 @@ function groupOwner(row: WorkRow, mateOf: BoardChangeMateOf) {
     : { person: false, key: `mate:${pull.mateProjectId}`, label: mate?.name ?? who };
 }
 
-/** Shape the ordered phase read for the list. The queue stays folded below the active work. */
+/** Shape the ordered phase read for the list. The queue sits below the active work. */
 export function workGroups(
   rows: ReadonlyArray<WorkRow>,
   notStarted: ReadonlyArray<WorkRow>,
   mateOf: BoardChangeMateOf,
   leading: ReadonlyArray<WorkRow> = [],
 ): ReadonlyArray<WorkGroup> {
-  const grouped = rows.length + leading.length > FLAT_WORK_LIMIT;
+  const size = rows.length + leading.length;
+  const grouped = size > FLAT_WORK_LIMIT;
   const waiting = rows.filter(({ waits }) => waits);
   const remaining = rows.filter(({ waits }) => !waits);
   const groups: WorkGroup[] = leading.length > 0 ? [{ key: "leading", rows: leading }] : [];
@@ -149,7 +161,7 @@ export function workGroups(
     groups.push({
       key: "queued",
       label: WORK_STATE_WORDS.notStarted,
-      fold: "closed",
+      ...(size >= FLAT_WORK_LIMIT ? { fold: "closed" } : { hideCount: true }),
       rows: notStarted,
     });
   return groups;
@@ -181,19 +193,15 @@ export function workPhases(
   const active = track?.dots.find(({ dot }) => dot === "here")?.id;
   const face = track?.face;
   const notStarted = visible(queued);
-  const phase = (
-    id: TrackStopId,
-    items: ReadonlyArray<WorkRow>,
-    extra: ReadonlyArray<WorkRow> = [],
-  ): WorkPhase => ({
-    count: items.length + extra.length,
-    waits: items.filter((item) => item.waits).length + extra.filter((item) => item.waits).length,
+  const phase = (id: TrackStopId, items: ReadonlyArray<WorkRow>): WorkPhase => ({
+    count: items.length,
+    waits: items.filter((item) => item.waits).length,
     ...(id === active && face?.kind === "building" ? { runs: face.word } : {}),
     ...(id === active && face?.kind === "failed" ? { failed: face.word } : {}),
     items,
   });
   const phases = {
-    draft: phase("draft", workRowOrder(visible(draft)), notStarted),
+    draft: phase("draft", workRowOrder(visible(draft))),
     preview: phase("preview", workRowOrder(visible(preview))),
     stage: phase("stage", visible(stage)),
     production: phase("production", visible(production)),

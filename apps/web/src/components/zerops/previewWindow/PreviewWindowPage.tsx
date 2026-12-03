@@ -68,7 +68,7 @@ export function PreviewWindowPage({
     address?.place === "stage"
       ? "Stage"
       : address?.place === "production"
-        ? (liveVersion ?? "Production")
+        ? (liveVersion ?? PHASE_WORDS.production)
         : address?.tab;
   return (
     <PreviewWindowFrame
@@ -358,9 +358,11 @@ function PreviewWindowStatus({
           <div className="flex w-full max-w-sm flex-col gap-3">
             <Text variant="heading">Starting this version</Text>
             <ProcessSteps aria-label="Version start steps" steps={runVersionStartSteps(phase)} />
-            <Text role="status" variant="meta">
-              {notice ?? "It runs against today's data and vault values."}
-            </Text>
+            {notice === undefined ? null : (
+              <Text role="status" variant="meta">
+                {notice}
+              </Text>
+            )}
             <Button
               className="self-end"
               disabled={stop === undefined || stopping}

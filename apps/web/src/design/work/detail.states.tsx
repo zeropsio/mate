@@ -146,6 +146,13 @@ const colleagueScenario = scenario(colleague, "Vira", {
   task: null,
   links: { conversation: noAction },
 });
+const failed = scenario({ ...changeBarFixtures["bar-did-not-pass"].change, ...common }, "Amos", {
+  tab: "draft",
+  owner: "your Amos",
+  working: false,
+  task: null,
+  links: { ask: noAction },
+});
 
 const flow = defineFlow(
   {
@@ -155,6 +162,7 @@ const flow = defineFlow(
       { id: "detail-ready", label: "detail-ready" },
       { id: "detail-making", label: "detail-making" },
       { id: "detail-colleague", label: "detail-colleague" },
+      { id: "detail-failed", label: "detail-failed" },
       { id: "detail-start-and-open", label: "detail-start-and-open" },
     ],
   },
@@ -178,6 +186,7 @@ const flow = defineFlow(
         links: { ask: noAction },
       }),
       "detail-colleague": colleagueScenario,
+      "detail-failed": { ...failed, props: { ...failed.props, addresses: [] } },
       "detail-start-and-open": {
         kind: "arrival",
         initial: colleagueScenario.initial,
@@ -202,5 +211,6 @@ export default {
   "detail-ready": stateElement(flow, "detail-ready"),
   "detail-making": stateElement(flow, "detail-making"),
   "detail-colleague": stateElement(flow, "detail-colleague"),
+  "detail-failed": stateElement(flow, "detail-failed"),
   "detail-start-and-open": stateElement(flow, "detail-start-and-open"),
 } satisfies WorkStates;
