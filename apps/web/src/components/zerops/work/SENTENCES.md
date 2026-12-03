@@ -1,4 +1,4 @@
-next: WK39
+next: WK41
 
 - WK1 — The counted phases include all their Board rows for each reader and Live supplies rows without a count
 - WK2 — A waiting task with a change occupies one row in the Work tabs
@@ -38,3 +38,5 @@ next: WK39
 - WK36 — Checked shows the reader's waiting changes first and preserves their Board order
 - WK37 — The Working on heading counts only the rows that wait for the reader
 - WK38 — The Not started rows have no waiting heading when none waits for the reader
+- WK39 — The Work filter is absent when the application only lists the reader's work
+- WK40 — Choosing Mine scopes all four Work tabs and the bubble to the same application preference

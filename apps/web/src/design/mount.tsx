@@ -43,7 +43,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
 import {
@@ -61,6 +61,7 @@ import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
 import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
 import { cn } from "~/lib/utils";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { deriveTimelineEntries } from "~/session-logic";
 import { environmentThreadStateAtom } from "~/state/threads";
 import type { ChatMessage } from "~/types";
@@ -158,6 +159,7 @@ export interface FlowEvidence {
   }>;
   /** The application the person pressed Add a Mate on. */
   readonly addMateTo?: string;
+  readonly workMine?: { readonly groupId: string; readonly mine: boolean };
 }
 
 /** Use the conversation's projections for a transcript fixture supplied as thread evidence. */
@@ -375,6 +377,23 @@ function FixtureStopServices({
   return children;
 }
 
+function FixtureWorkPreference({
+  preference,
+  children,
+}: {
+  readonly preference: NonNullable<FlowEvidence["workMine"]>;
+  readonly children: ReactElement;
+}) {
+  useLayoutEffect(() => {
+    const { workByGroupId, setWorkMine } = useRightPanelStore.getState();
+    setWorkMine(preference.groupId, preference.mine);
+    return () => {
+      useRightPanelStore.setState({ workByGroupId });
+    };
+  }, [preference]);
+  return children;
+}
+
 const decodeUsageQuery = Schema.decodeUnknownSync(Schema.fromJsonString(UsageReportQuery));
 const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
@@ -407,7 +426,7 @@ export const kitExecutors: AccountOperationExecutors = {
 };
 
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
-  const { addMateTo, atomSeeds, viewer, running } = evidence;
+  const { addMateTo, atomSeeds, viewer, running, workMine } = evidence;
   if (addMateTo !== undefined) useNewMateDialog.getState().ask(addMateTo);
   const seeds = [
     ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
@@ -511,7 +530,13 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
           <AccountOperationsContext value={operations}>
             <OpenInMatePanelContext value={ignore}>
               <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
-                <FixtureStopServices seeds={atomSeeds?.stopServices}>{view}</FixtureStopServices>
+                <FixtureStopServices seeds={atomSeeds?.stopServices}>
+                  {workMine === undefined ? (
+                    view
+                  ) : (
+                    <FixtureWorkPreference preference={workMine}>{view}</FixtureWorkPreference>
+                  )}
+                </FixtureStopServices>
               </RunningNowFixture>
             </OpenInMatePanelContext>
           </AccountOperationsContext>

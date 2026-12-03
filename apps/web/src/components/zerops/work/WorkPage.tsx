@@ -35,7 +35,6 @@ export function WorkPage({
     ),
   );
   const { tab, work } = surface?.kind === "work" ? surface : target;
-  const filterMine = useRightPanelStore((state) => state.workByGroupId[groupId]?.mine ?? false);
 
   function show(nextTab: WorkTab, nextWork?: WorkReference) {
     useRightPanelStore.getState().openWork(threadRef, {
@@ -47,7 +46,6 @@ export function WorkPage({
 
   return (
     <WorkPageView
-      filterMine={filterMine}
       groupId={groupId}
       selection={work === undefined ? undefined : { threadRef, work }}
       show={show}
@@ -60,7 +58,6 @@ export function WorkPageView({
   groupId,
   tab,
   selection,
-  filterMine,
   show,
 }: {
   readonly groupId: string;
@@ -68,14 +65,10 @@ export function WorkPageView({
   readonly selection?:
     | { readonly threadRef: ScopedThreadRef; readonly work: WorkReference }
     | undefined;
-  readonly filterMine: boolean;
   readonly show: (tab: WorkTab, work?: WorkReference) => void;
 }) {
-  const { phases, notStarted, board, detail, lanes, mateOf, mine, mergedOthers } = useWorkPhases(
-    groupId,
-    undefined,
-    filterMine,
-  );
+  const { phases, notStarted, board, detail, lanes, mateOf, hasOthers, mine, mergedOthers } =
+    useWorkPhases(groupId);
   const application = useApplicationPlaces(groupId);
   const { places, groupRead, flow } = application;
   const production = places.find(({ kind }) => kind === "production");
@@ -130,7 +123,7 @@ export function WorkPageView({
           );
   const feedback = (
     <>
-      <WorkFilter />
+      <WorkFilter groupId={groupId} hasOthers={hasOthers} mine={mine} />
       {readFailure === undefined ? null : <Failure cause={readFailure} role="alert" size="line" />}
     </>
   );

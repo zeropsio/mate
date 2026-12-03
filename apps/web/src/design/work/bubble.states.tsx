@@ -1,11 +1,11 @@
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
-import { WorkBubble } from "~/components/zerops/work/WorkBubble";
+import { WorkBubbleView } from "~/components/zerops/work/WorkBubble";
 
 import type { WorkStates } from "../workHarness";
 
-type Phases = Parameters<typeof WorkBubble>[0]["work"]["phases"];
+type Phases = Parameters<typeof WorkBubbleView>[0]["work"]["phases"];
 
 function phase(
   count: number,
@@ -34,7 +34,7 @@ function bubble(phases: Phases, { mine = false, narrow = false } = {}) {
         <Text className="shrink-0" variant="heading">
           Anya
         </Text>
-        <WorkBubble app="Delete me" onOpen={() => {}} work={{ phases, mine }} />
+        <WorkBubbleView app="Delete me" onOpen={() => {}} work={{ phases, mine }} />
       </PanelBar>
     </main>
   );
@@ -68,7 +68,7 @@ export default {
   }),
   "bubble-hundred": bubble(hundred),
   "bubble-mine": bubble(
-    { draft: phase(21, 8), preview: phase(45, 26), stage: phase(9), production: live },
+    { draft: phase(21, 12), preview: phase(45, 26), stage: phase(9), production: live },
     { mine: true },
   ),
   "bubble-short": bubble(hundred, { narrow: true }),

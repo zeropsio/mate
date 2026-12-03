@@ -11,7 +11,8 @@ import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { PLACE_COLOR } from "./phaseLook";
-import type { WorkPhase, workPhases } from "./work.logic";
+import { useWorkPhases } from "./useWorkPhases";
+import type { WorkPhase, WorkPhaseTrack, workPhases } from "./work.logic";
 
 type WorkTab = keyof typeof PHASE_WORDS;
 type BubblePhase = Omit<WorkPhase, "items"> & {
@@ -23,14 +24,27 @@ type BubbleWork = Pick<ReturnType<typeof workPhases>, "mine"> & {
 
 const tabs = Object.keys(PHASE_WORDS) as WorkTab[];
 
-interface WorkBubbleProps {
+interface WorkBubbleViewProps {
   readonly app: string;
   readonly work: BubbleWork;
   readonly onOpen: (tab: WorkTab) => void;
 }
 
 /** The app's work phases and the doors to their lists in the Work sidebar. */
-export function WorkBubble({ app, work, onOpen }: WorkBubbleProps) {
+export function WorkBubble({
+  app,
+  groupId,
+  track,
+  onOpen,
+}: Omit<WorkBubbleViewProps, "work"> & {
+  readonly groupId: string;
+  readonly track?: WorkPhaseTrack;
+}) {
+  const work = useWorkPhases(groupId, track);
+  return <WorkBubbleView app={app} onOpen={onOpen} work={work} />;
+}
+
+export function WorkBubbleView({ app, work, onOpen }: WorkBubbleViewProps) {
   const room = useRef<HTMLDivElement>(null);
   const full = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
@@ -71,7 +85,7 @@ function BubbleStrip({
   work,
 }: {
   readonly compact: boolean;
-  readonly onOpen?: WorkBubbleProps["onOpen"];
+  readonly onOpen?: WorkBubbleViewProps["onOpen"];
   readonly title: string;
   readonly work: BubbleWork;
 }) {

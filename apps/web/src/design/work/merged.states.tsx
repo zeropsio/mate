@@ -49,12 +49,14 @@ const flow = defineFlow(
           {
             kind: "evidence",
             props: {
-              filterMine: merge.mineCount !== undefined,
               groupId: app.id,
               show: () => {},
               tab: "stage",
             },
-            evidence,
+            evidence: {
+              ...evidence,
+              workMine: { groupId: app.id, mine: merge.mineCount !== undefined },
+            },
           } as const,
         ];
       }),

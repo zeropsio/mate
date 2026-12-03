@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { Release } from "@t3tools/shared/hqRelease";
 
 import type { FlowEvidence } from "../mount";
 import { boardStageEvidence, boardTaskReads } from "../project-board.fixtures";
@@ -71,29 +72,29 @@ const releaseTag = "v0.1.3";
 const releaseHead = "2".padStart(40, "0");
 const importYaml = "services:\n  - hostname: web\n    type: nodejs@22\n";
 
-function mergedPlaceEvidence(picture: URL, production: boolean) {
-  const atMs = Date.parse(minutesAgo(180));
-  const asOf = { ordinal: 1, atMs };
-  const version = (tag?: string) => ({
-    name: tag,
-    branch: "main",
-    commit: releaseHead.slice(0, 7),
-    sha: releaseHead,
-    taggedBy: undefined,
-    label: tag ?? releaseHead.slice(0, 7),
-  });
-  const deployment = (tag?: string) =>
-    ({
-      state: "known",
-      asOf,
-      coverage: "complete",
-      freshness: { kind: "live" },
-      value: {
-        kind: "running",
-        activatedAt: new Date(atMs).toISOString(),
-        version: version(tag),
+function deployment(activatedAt: string, tag?: string) {
+  return {
+    state: "known",
+    asOf: { ordinal: 1, atMs: Date.parse(activatedAt) },
+    coverage: "complete",
+    freshness: { kind: "live" },
+    value: {
+      kind: "running",
+      activatedAt,
+      version: {
+        name: tag,
+        branch: "main",
+        commit: releaseHead.slice(0, 7),
+        sha: releaseHead,
+        taggedBy: undefined,
+        label: tag ?? releaseHead.slice(0, 7),
       },
-    }) as const;
+    },
+  } as const;
+}
+
+function mergedPlaceEvidence(picture: URL, production: boolean) {
+  const at = minutesAgo(180);
   const service = `${stageId}-web`;
   return {
     services: [
@@ -119,8 +120,10 @@ function mergedPlaceEvidence(picture: URL, production: boolean) {
       },
     ],
     stopServices: {
-      [stageId]: stopServices(stageId, deployment()),
-      ...(production ? { [productionId]: stopServices(productionId, deployment(releaseTag)) } : {}),
+      [stageId]: stopServices(stageId, deployment(at)),
+      ...(production
+        ? { [productionId]: stopServices(productionId, deployment(at, releaseTag)) }
+        : {}),
     },
   } satisfies Pick<Parameters<typeof projectEvidence>[0], "services" | "routings" | "stopServices">;
 }
@@ -162,11 +165,13 @@ export function workFixture(
   {
     production = true,
     stage = true,
+    shared = false,
     merge,
     arrange,
   }: {
     readonly production?: boolean;
     readonly stage?: boolean;
+    readonly shared?: boolean;
     readonly merge?: MergedFixture;
     readonly arrange?: (rows: WorkFixtureRows) => WorkFixtureRows;
   } = {},
@@ -174,6 +179,9 @@ export function workFixture(
   const tasks: HqAppTask[] = [];
   const changes: HqChange[] = [];
   const positions: ReleaseAnswer["positions"][number][] = [];
+  const released: Array<NonNullable<Release["history"]>["changes"][number]> = [];
+  const productionTag = merge === undefined ? "v1.2.0" : releaseTag;
+  const releasedAt = minutesAgo(350);
   const environments = boardStageEvidence.environments
     .filter(({ tier }) => (tier === "stage" ? stage : production))
     .map(({ tier, jobs, ...environment }) => {
@@ -201,11 +209,11 @@ export function workFixture(
           tier === "production" && (counts.production ?? 0) > 0
             ? {
                 id: "delete-me-release",
-                tag: merge === undefined ? "v1.2.0" : releaseTag,
+                tag: productionTag,
                 planned: true,
                 ended: true,
                 landed: true,
-                endedAt: minutesAgo(350),
+                endedAt: releasedAt,
                 leftOut: [],
               }
             : null,
@@ -234,7 +242,8 @@ export function workFixture(
             ? topic
             : `${topic} ${index + 1}`;
       const at = minutesAgo(phaseIndex * 120 + index);
-      const source = { kind: "board", putBy: viewerId, title } satisfies TaskSource;
+      const putBy = shared ? (mate.owner ?? "theo") : viewerId;
+      const source = { kind: "board", putBy, title } satisfies TaskSource;
       const inDraft = phase === "draft";
       const landed = phase === "stage" || phase === "production";
       const taskOnly = inDraft && index % 3 === 2;
@@ -243,6 +252,9 @@ export function workFixture(
         ? null
         : {
             ...template,
+            ...(inDraft && putBy !== viewerId
+              ? { may: [], asks: false, next: { who: [putBy], move: "accept" } }
+              : {}),
             ...(inDraft && index % 3 !== 0 ? standingLiterals.working : {}),
             appId,
             number,
@@ -257,7 +269,7 @@ export function workFixture(
               : { task: { id, title, source } }),
             ...(phase === "preview"
               ? {
-                  ...(index % 3 === 0
+                  ...(index % 3 === 0 && putBy === viewerId
                     ? standingLiterals.mergeableAuthor
                     : standingLiterals.mergeableReader),
                   next: null,
@@ -267,12 +279,13 @@ export function workFixture(
           };
       if (change !== null) changes.push(change);
       if (landed) {
+        if (phase === "production") released.push({ repo: template.repo, number, title });
         positions.push({
           repo: template.repo,
           number,
           stage: true,
           production: production
-            ? [{ projectId: `${appId}-production`, state: phase === "production" ? "live" : "not" }]
+            ? [{ projectId: productionId, state: phase === "production" ? "live" : "not" }]
             : [],
         });
       } else {
@@ -353,12 +366,35 @@ export function workFixture(
         }),
   });
   const rows = arrange?.({ tasks, changes }) ?? { tasks, changes };
+  const release: Release | undefined =
+    shared && production && released.length > 0
+      ? {
+          tag: productionTag,
+          sha: releaseHead,
+          entries: [{ service: "web", sha: releaseHead }],
+          by: viewerId,
+          at: releasedAt,
+          state: "approved",
+          reason: null,
+          rollbackOf: null,
+          history: {
+            ranges: [],
+            changes: released,
+            commitCount: released.length,
+            outsideCommitCount: 0,
+          },
+        }
+      : undefined;
+  const places =
+    merge === undefined || !stage
+      ? undefined
+      : mergedPlaceEvidence(merge.picture, production && release === undefined);
   const evidence = projectEvidence({
     apps: [app],
     placements,
     projects,
     viewerId,
-    ...(merge === undefined || !stage ? {} : mergedPlaceEvidence(merge.picture, production)),
+    ...places,
     commits: [
       memberNames,
       projectDetail(appId, [
@@ -370,9 +406,23 @@ export function workFixture(
               tier,
               value: { state: "present" as const, mainHead: releaseHead, importYaml },
             }))),
+        ...(release === undefined ? [] : [{ kind: "releases" as const, value: [release] }]),
       ]),
       ...boardTaskReads(appId, rows.tasks, releasePositions),
     ],
+    ...(release === undefined
+      ? {}
+      : {
+          stopServices: {
+            ...places?.stopServices,
+            [productionId]: stopServices(productionId, deployment(releasedAt, productionTag)),
+          },
+        }),
   });
   return { app, mates, ...rows, releasePositions, evidence };
 }
+
+export const mineWorkFixture = workFixture(
+  { draft: 8, preview: 6, stage: 6, production: 6 },
+  { shared: true },
+);

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import { useRightPanelStore } from "~/rightPanelStore";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 
@@ -8,8 +9,9 @@ import { boardLanes } from "../projectAutomation/taskBoard.logic";
 import { useAppChanges } from "../projectAutomation/useAppChanges";
 import { workPhases, type WorkPhaseTrack } from "./work.logic";
 
-/** Read one app for both the bubble and the sidebar. The caller supplies its kept Mine value. */
-export function useWorkPhases(groupId: string, track: WorkPhaseTrack | undefined, mine: boolean) {
+/** The bubble and sidebar share the app's Board and its kept Work preference. */
+export function useWorkPhases(groupId: string, track?: WorkPhaseTrack) {
+  const mine = useRightPanelStore((state) => state.workByGroupId[groupId]?.mine ?? false);
   const { board } = useAppBoard(groupId);
   const detail = useHqAppDetail(groupId);
   const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf);

@@ -140,6 +140,7 @@ export interface ThreadRightPanelState {
 interface RightPanelStoreState {
   byThreadKey: Record<string, ThreadRightPanelState>;
   workByGroupId: Record<string, { readonly mine: boolean }>;
+  setWorkMine: (groupId: string, mine: boolean) => void;
   open: (ref: ScopedThreadRef, kind: RightPanelSingletonKind) => void;
   openWork: (ref: ScopedThreadRef, target: WorkPageTarget) => void;
   openService: (ref: ScopedThreadRef, service: string, url: string) => void;
@@ -468,6 +469,8 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
     (set, get) => ({
       byThreadKey: {},
       workByGroupId: {},
+      setWorkMine: (groupId, mine) =>
+        set((state) => ({ workByGroupId: { ...state.workByGroupId, [groupId]: { mine } } })),
       open: (ref, kind) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
