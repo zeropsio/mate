@@ -24,6 +24,7 @@
 import {
   changeLineTone,
   changeLiveRelease,
+  changeMerger,
   changeStandingLine,
   type ChangeHistoryInput,
   type ChangeLiveRelease,
@@ -550,6 +551,7 @@ const CHANGE_RESULT_TONES = {
 /** The change row as HQ reads it for this conversation's reader. */
 export function chatStandingRow(
   change: (HqNavigationChange | HqChange) & {
+    readonly mergedAt?: HqChange["mergedAt"] | undefined;
     readonly release?: ReleaseStanding | undefined;
     readonly live?: ChangeLiveRelease | undefined;
   },
@@ -569,6 +571,23 @@ export function chatStandingRow(
   const { status } = line;
   const checking =
     status.place === "preview" && (status.kind === "building" || status.kind === "waiting");
+  let summary: NonNullable<ResultRow["change"]>["summary"];
+  if (checking) {
+    summary = { phase: "Checking" };
+  } else if (status.phase === "live") {
+    summary = { phase: "Live", detail: live?.tag };
+  } else if (status.phase === "merged" && status.kind === "arrived") {
+    const merge = change.standing.change;
+    const merger = changeMerger(change, reader);
+    const who =
+      merge?.kind === "merged" && merge.note === "by rule"
+        ? "automatically"
+        : merger === undefined
+          ? undefined
+          : `by ${merger}`;
+    const when = change.mergedAt == null ? undefined : reader.clock(change.mergedAt);
+    summary = { phase: "Merged", detail: [who, when].filter(Boolean).join(" ") || undefined };
+  }
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
@@ -588,7 +607,7 @@ export function chatStandingRow(
       numberLabel: `#${number}`,
       title,
       status,
-      ...(checking ? { summary: { phase: "Checking" } } : {}),
+      ...(summary === undefined ? {} : { summary }),
       link: { appId: groupId, repo: repository, number },
       history: { change, reader, placement, release: change.release, live },
     },
@@ -624,6 +643,7 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
       navigation !== undefined
         ? {
             ...navigation,
+            mergedAt: detail?.mergedAt,
             authorUserId:
               detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
           }
