@@ -5,7 +5,8 @@
  *
  * The decision is `needsYou` (`waiting.logic.ts`), over what the data layer answers for each Mate:
  * its row's activity (the one resolver's word, R5), HQ's word of whom it waits on, its changes for
- * the viewer's review, its agent's sign-in, its crew's digest, its task and its attention; the
+ * the viewer's review, its agent's sign-in, its crew's digest, its task, the tasks its person took
+ * into it and its attention; the
  * Board tasks HQ says wait on the viewer (`boardWaits`), whichever Mate holds them; and
  * every project whose release is offered (`releaseOffered`) and theirs to make
  * (`useReleaseOnViewer`: being allowed to release a colleague's project is not being asked to).
@@ -128,6 +129,7 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
                 mateName: name,
               });
         const task = candidate.project.hq?.mate?.task;
+        const taken = candidate.project.hq?.mate?.taken;
         return [
           {
             projectId,
@@ -152,6 +154,8 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
                   },
                 }),
             ...(task == null ? {} : { task }),
+            ...(groupId === undefined ? {} : { appId: groupId }),
+            ...(taken === undefined ? {} : { taken }),
             ...(read?.attention == null
               ? {}
               : {

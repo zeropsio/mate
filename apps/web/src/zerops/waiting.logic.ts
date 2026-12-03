@@ -3,7 +3,7 @@
  * approve, a question to answer, a Mate of theirs stopped on an error, a Mate's changes to review,
  * its agent's sign-in only the viewer can make, a crewmate's question or finished work, an
  * automated Mate's task waiting for an answer from the Mate's owner or the person who put it on the
- * Board, a task of theirs whose need broke — in the menu's order, then every project whose release
+ * Board, a task of theirs whose need broke, a task they took that their Mate answered — in the menu's order, then every project whose release
  * is offered, less what the viewer set aside until it changes (`snoozeOf`). One decision makes it (`needsYou`); every surface that
  * counts or says what
  * waits reads this list and these words: the menu's badge, its Needs you list and the rail, the
@@ -35,14 +35,16 @@ import {
   type MateTintId,
 } from "@t3tools/shared/brand";
 import type { BoardWait } from "@t3tools/client-runtime/data";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { nextOnItsMate } from "@t3tools/shared/hqIntake";
+import type { HqNavigationChange, HqNavigationTakenTask } from "@t3tools/shared/hqStream";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
-import { mateFaceOf, type ZeropsAgentActivity } from "~/zerops/agentActivity";
+import { mateFaceOf, menuFaceOf, type ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { crewFaces } from "~/zerops/crew/crewDigest";
 import { putLiveHoldsRelease } from "~/zerops/putLive.logic";
 import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
+import { answeredByItsMate, MARK_DONE_WORDS, taskInHand } from "~/zerops/taskStatus";
 
 export type WaitingKind = "plan" | "question" | "failed" | "change" | "sign-in";
 
@@ -163,6 +165,21 @@ export interface WaitingTask {
   readonly turnId?: string | undefined;
 }
 
+/**
+ * A task the viewer took into their own Mate that it answered without a change
+ * (`answeredByItsMate`): it waits on their Mark done, on the Board's box and in Work as here.
+ */
+export interface WaitingAnswered {
+  readonly projectId: string;
+  readonly name: string;
+  readonly tint: MateTintId;
+  readonly shape: MateShapeId;
+  /** The application whose Board holds it: its Mark done writes there. */
+  readonly appId: string;
+  readonly taskId: string;
+  readonly title: string;
+}
+
 type WaitingEntry =
   | {
       [Kind in WaitingKind]: {
@@ -183,6 +200,7 @@ type WaitingEntry =
    * or stop it, on the Board.
    */
   | { readonly kind: "held"; readonly key: string; readonly board: BoardWait }
+  | { readonly kind: "answered"; readonly key: string; readonly task: WaitingAnswered }
   | { readonly kind: "release"; readonly key: string; readonly release: WaitingRelease };
 
 export interface AskConversation {
@@ -220,6 +238,7 @@ type AskEvidence =
       readonly task: AskConversation & { readonly answer?: BoardWait | undefined };
     }
   | { readonly kind: "asked" | "held"; readonly board: BoardWait }
+  | { readonly kind: "answered" }
   | { readonly kind: "crew"; readonly crew: Pick<WaitingCrew, "need"> };
 
 /** The one way out of an ask, from the evidence that names its recipient. */
@@ -239,6 +258,8 @@ export function askAct(ask: AskEvidence): AskAction {
       return { kind: "answer", label: "Send", wait: ask.board };
     case "held":
       return { kind: "press", label: "Stop the task", held: ask.board };
+    case "answered":
+      return { kind: "press", label: MARK_DONE_WORDS };
     case "change":
       return {
         kind: "press",
@@ -296,6 +317,7 @@ export function waitingProjectId(item: WaitingItem): string | undefined {
     case "crew":
       return item.crew.projectId;
     case "task":
+    case "answered":
       return item.task.projectId;
     default:
       return item.mate.projectId;
@@ -393,6 +415,12 @@ export interface NeedsYouMate {
         /** Whether a ready task's review is the viewer's to open (`crewTaskReviewable`). */
         readonly reviewable: (taskId: string) => boolean;
       }
+    | undefined;
+  /** The application it works in (its group): where the tasks taken into it are on the Board. */
+  readonly appId?: string | undefined;
+  /** The tasks its person took into it, as HQ's navigation says them (`taken`); none: it holds none. */
+  readonly taken?:
+    | ReadonlyArray<Pick<HqNavigationTakenTask, "id" | "title" | "startedAt" | "changes">>
     | undefined;
   /** The task an automated Mate is on (HQ's `task`); none for another Mate or a free one. */
   readonly task?:
@@ -617,6 +645,53 @@ function crewWaits(mate: NeedsYouMate): ReadonlyArray<WaitingItem> {
 }
 
 /**
+ * The tasks the viewer took into their own Mate that it answered, by the one answer
+ * (`answeredByItsMate`) over HQ's navigation: its brief reached the Mate (`startedAt`), no change
+ * is linked to it, and its Mate is not at work on it — its face working on its task in hand
+ * (`taskInHand`), or its crew at it, which could be on any. A start HQ does not say reads as not
+ * started: an HQ that does not say starts answers none.
+ */
+function answeredTakes(mate: NeedsYouMate): ReadonlyArray<WaitingItem> {
+  const { appId, taken } = mate;
+  if (!mate.mine || appId === undefined || taken === undefined) return [];
+  const taker = { kind: "person", mateProjectId: mate.projectId } as const;
+  const inHand = taskInHand(
+    taken.map((task) => ({ id: task.id, startedAt: task.startedAt, taker })),
+    mate.projectId,
+  );
+  const working = menuFaceOf(mate.activity) === "working";
+  const crewAtIt =
+    mate.crew?.current === true &&
+    crewFaces(mate.crew.digest, true).some(
+      (face) => face.state === "working" || face.state === "needs",
+    );
+  return taken
+    .filter((task) =>
+      answeredByItsMate({
+        status: "taken",
+        change: task.changes?.[0] ?? null,
+        briefQueued: nextOnItsMate({ state: "taken", startedAt: task.startedAt ?? null }),
+        workingOnIt: crewAtIt || (working && inHand === task.id),
+      }),
+    )
+    .map((task) =>
+      waitingItem({
+        kind: "answered",
+        key: `d:${mate.projectId}:${task.id}`,
+        task: {
+          projectId: mate.projectId,
+          name: mate.name,
+          tint: mate.tint,
+          shape: mate.shape,
+          appId,
+          taskId: task.id,
+          title: task.title,
+        },
+      }),
+    );
+}
+
+/**
  * What the viewer set aside until it changes (HQ's `HqSnooze`), as the decision reads it: an item's
  * key (`snoozeOf`) and its revision when it was set aside.
  */
@@ -642,6 +717,8 @@ export function snoozeOf(item: WaitingItem): NeedsYouSnooze | null {
       return { item: `task:${item.board.taskId}`, revision: item.board.at };
     case "held":
       return { item: `held:${item.board.taskId}`, revision: item.board.at };
+    case "answered":
+      return null;
     case "release":
       return item.release.ahead === undefined
         ? null
@@ -683,7 +760,8 @@ export function snoozeOf(item: WaitingItem): NeedsYouSnooze | null {
  * What needs the viewer, the one decision every surface reads: for each of their Mates in the
  * menu's order (one the menu does not hold, last), what waits in its conversation, then what its
  * crew needs, then its task waiting for an answer — said only where its conversation says nothing
- * of its own, since that is where the task asks; then every release offered to them. Another's
+ * of its own, since that is where the task asks — then the tasks they took into it that it answered
+ * (`answeredTakes`); then every release offered to them. Another's
  * Mate waits on its owner, not here — but a task it holds that the viewer put on the Board waits
  * on them as HQ's `asksYou` says. After every Mate, the tasks HQ says the viewer put
  * whose Mate asks them (`asked`) that no Mate row carries — one a row carries is that row's, said
@@ -749,6 +827,7 @@ export function needsYou(input: {
           },
         }),
       );
+    items.push(...answeredTakes(mate));
     if (!mate.mine) continue;
     const attention = mate.attention;
     if (attention?.live === true) running += attention.working;
@@ -782,6 +861,7 @@ export function waitingPhrase(item: WaitingItem): string {
   if (item.kind === "task") return `Answer ${item.task.name}`;
   if (item.kind === "asked") return `Answer ${crewPossessive(item.board.appName)} task`;
   if (item.kind === "held") return `Unblock ${crewPossessive(item.board.appName)} task`;
+  if (item.kind === "answered") return `${MARK_DONE_WORDS}: ${item.task.title}`;
   if (item.kind === "crew") {
     const { crewmate, need } = item.crew;
     if (need.kind === "ready") return `Review ${crewPossessive(crewmate.name)} work`;
@@ -872,6 +952,8 @@ export function waitingTitle(item: WaitingItem): string {
       return item.crew.crewmate.name;
     case "task":
       return item.task.name;
+    case "answered":
+      return item.task.title;
     case "asked":
     case "held":
       return item.board.appName;

@@ -7,7 +7,7 @@ import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { fadeFillIn } from "~/lib/loadFills";
 import { useOpenReview } from "~/zerops/review";
-import { useTaskRecord } from "~/zerops/useTaskSourceSettings";
+import { useBoardTaskWrites, useTaskRecord } from "~/zerops/useTaskSourceSettings";
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import { Kbd } from "../ui/kbd";
@@ -19,6 +19,7 @@ import { SectionHeader } from "../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { AskAct } from "./AskAct";
 import { BoardTaskQuestion } from "./board/BoardTaskRow";
+import { ANSWERED_WORDS } from "./board/taskLife.logic";
 import { RailTip } from "./SidebarRailTip";
 import { MateFace } from "./primitives";
 import {
@@ -346,6 +347,15 @@ function WaitingEntry({
       below = act.kind === "answer" ? <WaitingTaskAnswer act={act} /> : <AskAct act={act} />;
       break;
     }
+    case "answered": {
+      // Its Mate answered it and rests: the task by its title, whose it is beside, and Mark done.
+      const { task, act } = item;
+      lead = <MateFace shape={task.shape} size={32} state="idle" tint={task.tint} />;
+      line = ANSWERED_WORDS;
+      meta = task.name;
+      control = <MarkDone act={act} appId={task.appId} taskId={task.taskId} />;
+      break;
+    }
     case "task": {
       const { task, act } = item;
       lead = <MateFace shape={task.shape} size={32} state="needs" tint={task.tint} />;
@@ -386,6 +396,41 @@ function WaitingEntry({
         {below}
       </EntryRow>
     </div>
+  );
+}
+
+/**
+ * Mark done on a task its Mate answered, written to its application's Board. Pressed, it waits for
+ * HQ's answer; once HQ ended the task, navigation drops it and the row goes with it.
+ */
+function MarkDone({
+  act,
+  appId,
+  taskId,
+}: {
+  readonly act: AskAction;
+  readonly appId: string;
+  readonly taskId: string;
+}) {
+  const writes = useBoardTaskWrites(appId);
+  const [pressed, setPressed] = useState(false);
+  if (act.kind !== "press") return null;
+  return (
+    <Button
+      disabled={writes === null || pressed}
+      onClick={() => {
+        if (writes === null) return;
+        setPressed(true);
+        // A refusal leaves the task as it was: the press is offered again.
+        void writes.done(taskId).then((task) => {
+          if (task === null) setPressed(false);
+        });
+      }}
+      size="sm"
+      variant="secondary"
+    >
+      {act.label}
+    </Button>
   );
 }
 

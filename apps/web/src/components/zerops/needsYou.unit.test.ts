@@ -366,6 +366,11 @@ it("MN377: Nothing that waits for me is without a press or a field that ends the
     { kind: "task", act: "conversation", mates: [mate({ task: POOL_TASK })] },
     { kind: "asked", act: "answer", asked: [ASKED("task-1", at)] },
     { kind: "held", act: "press", broken: [ASKED("task-2", at)] },
+    {
+      kind: "answered",
+      act: "press",
+      mates: [mate({ appId: "shop", taken: [{ id: "task-3", title: "Explain", startedAt: at }] })],
+    },
     { kind: "release", act: "press", releases: [{ groupId: "shop", name: "Shop", ahead: 2 }] },
   ] as const satisfies ReadonlyArray<
     Partial<Parameters<typeof needsYou>[0]> & {
@@ -434,4 +439,49 @@ it("MN390: A Mate's changes waiting for the viewer are said in Needs you and on 
   })?.change;
   expect(conflict?.press?.split(" ").length).toBeLessThanOrEqual(2);
   expect(conflict?.pressWords).toContain("Dove");
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts | workingOnIt: crewAtIt || (working && inHand === task.id), → workingOnIt: crewAtIt || working,
+it("MN391: Needs you holds each task the viewer took into their own Mate that it answered, as the Board and Work file it: its brief reached the Mate, no change is linked to it, and the Mate is neither at work on it as its task in hand nor has its crew at it; the row names the task by its title with Mark done, and an HQ that does not say a taken task's start adds none; breaks: the menu says nothing waits while the Board and Work ask the person for Mark done", () => {
+  const answered = {
+    id: "rules",
+    title: "Explain the refund rule",
+    startedAt: "2026-11-27T08:00:00.000Z",
+  };
+  const inHand = { id: "copy", title: "Reword the footer", startedAt: "2026-11-27T09:00:00.000Z" };
+  const queued = { id: "next", title: "List the open orders", startedAt: null };
+  const linked = {
+    id: "fix",
+    title: "Fix the cart total",
+    startedAt: "2026-11-27T07:00:00.000Z",
+    changes: [{ repo: "web", number: 4 }],
+  };
+  const working: NeedsYouActivity = {
+    ...asking,
+    kind: "working",
+    face: "working",
+    question: undefined,
+  };
+  const fen = (over: Partial<NeedsYouMate>) =>
+    mate({ appId: "shop", taken: [answered, inHand, queued, linked], ...over });
+  const at = (mates: ReadonlyArray<NeedsYouMate>) =>
+    needsYou({ mates, order: [], releases: [], dayStart: DAY }).items.filter(
+      (item) => item.kind === "answered",
+    );
+  // Fen at rest: both started tasks with no change wait on their taker's Mark done.
+  const rest = at([fen({})]);
+  expect(rest.map((item) => item.key)).toEqual(["d:fen:rules", "d:fen:copy"]);
+  expect(rest[0]).toMatchObject({
+    task: { appId: "shop", taskId: "rules", title: "Explain the refund rule" },
+    act: { kind: "press", label: "Mark done" },
+  });
+  // Fen at work: on its task in hand, the newest start, and on no other it holds.
+  expect(at([fen({ activity: working })]).map((item) => item.key)).toEqual(["d:fen:rules"]);
+  // Its crew at it, on whichever task: nothing answered yet.
+  const crewAtIt = { digest: crew({}), current: true, reviewable: () => false };
+  expect(at([fen({ crew: crewAtIt })])).toEqual([]);
+  // An HQ that does not say starts, and another person's Mate: none.
+  const unsaid = [answered, inHand].map(({ id, title }) => ({ id, title }));
+  expect(at([fen({ taken: unsaid })])).toEqual([]);
+  expect(at([fen({ mine: false })])).toEqual([]);
 });
