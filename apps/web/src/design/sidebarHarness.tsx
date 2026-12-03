@@ -2004,7 +2004,6 @@ function SidebarFrame({
               getMateActions={(item, live) => ({
                 muted: item.project.id === "notes-iris",
                 toggleMute: () => {},
-                toggleUnread: () => {},
                 ...(live?.face === "working" ? { stop: () => {} } : {}),
                 entries: [
                   { id: "restart", label: "Restart", onSelect: () => {} },

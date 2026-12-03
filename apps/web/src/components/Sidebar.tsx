@@ -775,7 +775,7 @@ export default function Sidebar() {
   // thing in both places.
   const zeropsAgentActivity = useMatesActivity(true);
   // Each Mate's own menu: the projects screen's verbs, and this viewer's own.
-  const zeropsMateMenus = useSidebarMateMenus({ threads });
+  const zeropsMateMenus = useSidebarMateMenus();
   // What a Mate's row says (`useMateRowActivity`): its attention, at rest
   // while that word is not of now.
   const zeropsRowActivity = useMateRowActivity(zeropsAgentActivity);

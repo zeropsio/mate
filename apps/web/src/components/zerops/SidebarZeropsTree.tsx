@@ -118,8 +118,8 @@ import {
   BellOffIcon,
   BoxIcon,
   ChevronDownIcon,
-  MailIcon,
   CloudOffIcon,
+  LayoutDashboardIcon,
   PauseIcon,
   PlusIcon,
   SquareIcon,
@@ -1865,7 +1865,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             crewFacts={crewRows.get(item.project.id)}
             groupId={group?.groupId}
             onOpenMatePage={onOpenMatePage}
-            onOpenBoard={at === "solo" ? refs.openPage : undefined}
+            onOpenBoard={group === undefined ? undefined : refs.openPage}
             keys={mateKeys}
             kid={at === "kid"}
             number={number !== undefined && number <= 9 ? number : undefined}
@@ -1874,7 +1874,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             onOut={at === "kid" ? refs.out : undefined}
             onSelect={onSelect}
             owner={keyedReadings ? undefined : getOwner?.(item)}
-            project={at === "solo" ? projectName : undefined}
+            project={group === undefined ? undefined : projectName}
             reviewWaits={reviewWaits(item)}
             inReview={inReview(item)}
             placeTrouble={at === "solo" ? placeTrouble : undefined}
@@ -1902,9 +1902,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             kid={at === "kid"}
             name={member.name}
             onOpen={onOpenComing}
-            onOpenBoard={at === "solo" ? refs.openPage : undefined}
+            onOpenBoard={group === undefined ? undefined : refs.openPage}
             placeTrouble={at === "solo" ? placeTrouble : undefined}
-            project={at === "solo" ? projectName : undefined}
+            project={group === undefined ? undefined : projectName}
           />
         </MateUnit>
       );
@@ -2928,7 +2928,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
   return (
     <MateUnit active={current} projectId={`group:${groupId}`}>
       <div
-        className="relative pe-8"
+        className="relative pe-16"
         data-zerops-project-row={groupId}
         data-zerops-surface="sidebar-project-row"
         {...drag.handlers}
@@ -2993,7 +2993,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
         <Button
           aria-expanded={open}
           aria-label={open ? `Fold ${name} Mates` : `Unfold ${name} Mates`}
-          className="absolute end-2 top-2"
+          className="absolute end-9 top-2"
           data-row-control=""
           data-zerops-surface="sidebar-project-fold-toggle"
           onClick={onToggle}
@@ -3002,6 +3002,9 @@ function ProjectGroupRow<T extends RosterCandidate>({
         >
           <ChevronDownIcon aria-hidden="true" className={cn("size-3.5", !open && "-rotate-90")} />
         </Button>
+        <span className={ROW_VERBS}>
+          <SidebarBoardPress name={name} onPress={onPress} />
+        </span>
       </div>
     </MateUnit>
   );
@@ -3039,7 +3042,7 @@ function ProjectBareRow({
   return (
     <MateUnit active={false} projectId={`group:${groupId}`}>
       <div
-        className="relative"
+        className="relative pe-8"
         data-zerops-project-row={groupId}
         data-zerops-surface="sidebar-project-row"
         {...drag.handlers}
@@ -3100,6 +3103,9 @@ function ProjectBareRow({
           size="lg"
           title={<span data-zerops-surface="sidebar-project-name">{name}</span>}
         />
+        <span className={ROW_VERBS}>
+          <SidebarBoardPress name={name} onPress={onOpen} />
+        </span>
       </div>
     </MateUnit>
   );
@@ -3503,8 +3509,7 @@ function MateRowView<T extends RosterCandidate>({
   readonly landed?: FlowPullRequest | undefined;
   readonly changePerson?: string | undefined;
   /**
-   * The project it is the one Mate of: its row is the project's, "Project · Mate" (the owner,
-   * 2026-10-12: "one mate = project would look like a mate named with project and name").
+   * Its project, if it belongs to one. The project's name prefixes a solo Mate's name.
    */
   readonly project?: string | undefined;
   /** It stands under its project's row, the group open: indented, its face smaller. */
@@ -3554,10 +3559,11 @@ function MateRowView<T extends RosterCandidate>({
   const unread = activity?.unread === true;
   const standingLine =
     second.kind === "change" ? mateLineWords(second.standing, changePerson) : undefined;
-  const hasActions = actions?.stop !== undefined || actions?.toggleUnread !== undefined;
+  const canStop = actions?.stop !== undefined;
+  const hasActions = canStop || onOpenBoard !== undefined;
   const matePage =
     onOpenMatePage === undefined ? undefined : () => onOpenMatePage(candidate.project.id, groupId);
-  const distinctProject = project !== undefined && !sameName(project, name);
+  const distinctProject = !kid && project !== undefined && !sameName(project, name);
   // Stopping from the row is two presses (`stopArmStep`): the ■ or x arms it, a second press
   // within 3 s stops; leaving, Esc, blur, the time or the run ending by itself let it go.
   const [stopArm, setStopArm] = useState<StopArm>(null);
@@ -3664,17 +3670,11 @@ function MateRowView<T extends RosterCandidate>({
             onOut();
             return;
           }
-          // x arms a working Mate's stop and x again stops it, e marks it read or unread.
+          // x arms a working Mate's stop and x again stops it.
           const action = sidebarMateKey({ key: event.key, modified });
-          if (action === "stop" && actions?.stop !== undefined) {
+          if (action === "stop" && canStop) {
             event.preventDefault();
             stepStop({ kind: "press", at: Date.now() });
-            return;
-          }
-          if (action === "unread" && actions?.toggleUnread !== undefined) {
-            event.preventDefault();
-            actions.toggleUnread();
-            return;
           }
         }}
         onFocus={(event) => {
@@ -3738,16 +3738,11 @@ function MateRowView<T extends RosterCandidate>({
             <MatePagePress label={`Open ${name} Settings`} onPress={matePage}>
               <span data-zerops-surface="sidebar-mate-name">{name}</span>
             </MatePagePress>
-            {onOpenBoard === undefined ? null : (
-              <MatePagePress icon label={`Open ${project ?? name} Board`} onPress={onOpenBoard}>
-                <BoxIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-              </MatePagePress>
-            )}
           </span>
         }
         badges={
           <>
-            {project === undefined ? null : <ProjectNameMarks />}
+            {kid || project === undefined ? null : <ProjectNameMarks />}
             {candidate.project.hq?.mate?.automated === true ? <MateAutomatedMark /> : null}
             <MateNameMarks mateProjectId={candidate.project.id} />
             {crewFacts === undefined ? null : <SidebarCrewMinis facts={crewFacts} />}
@@ -3765,7 +3760,7 @@ function MateRowView<T extends RosterCandidate>({
           <span
             className={cn(
               "relative flex h-5.5 items-center justify-end",
-              hasActions && (actions?.stop === undefined ? "min-w-8" : "min-w-16"),
+              hasActions && (canStop && onOpenBoard !== undefined ? "min-w-16" : "min-w-8"),
             )}
           >
             <span
@@ -3842,7 +3837,7 @@ function MateRowView<T extends RosterCandidate>({
           data-row-control=""
           data-zerops-surface="sidebar-mate-actions"
         >
-          {actions?.stop === undefined ? null : (
+          {canStop ? (
             // While it works, the time's slot is also its stop: armed by a first press, a red
             // "Stop?" stands where the ■ stood, and only it stops (`stopArmStep`).
             <Tooltip>
@@ -3872,24 +3867,9 @@ function MateRowView<T extends RosterCandidate>({
                 {armed ? "Press again to stop" : "Stop the run"}
               </TooltipPopup>
             </Tooltip>
-          )}
-          {actions?.toggleUnread === undefined ? null : (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    aria-label={unread ? "Mark as read" : "Mark as unread"}
-                    data-zerops-surface="sidebar-mate-toggle-read"
-                    onClick={actions.toggleUnread}
-                    size="icon-sm"
-                    variant="sidebar"
-                  />
-                }
-              >
-                <MailIcon aria-hidden="true" className="size-3.5" />
-              </TooltipTrigger>
-              <TooltipPopup side="right">{unread ? "Mark as read" : "Mark as unread"}</TooltipPopup>
-            </Tooltip>
+          ) : null}
+          {onOpenBoard === undefined ? null : (
+            <SidebarBoardPress name={project ?? name} onPress={onOpenBoard} />
           )}
         </span>
       )}
@@ -3897,16 +3877,42 @@ function MateRowView<T extends RosterCandidate>({
   );
 }
 
+function SidebarBoardPress({
+  name,
+  onPress,
+}: {
+  readonly name: string;
+  readonly onPress: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label={`Open ${name} Board`}
+            data-row-control=""
+            data-zerops-surface="sidebar-project-page"
+            onClick={onPress}
+            size="icon-sm"
+            variant="sidebar"
+          />
+        }
+      >
+        <LayoutDashboardIcon aria-hidden="true" className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">Project page</TooltipPopup>
+    </Tooltip>
+  );
+}
+
 function MatePagePress({
   children,
   face = false,
-  icon = false,
   label,
   onPress,
 }: {
   readonly children: ReactNode;
   readonly face?: boolean;
-  readonly icon?: boolean;
   readonly label: string;
   readonly onPress: (() => void) | undefined;
 }) {
@@ -3914,14 +3920,14 @@ function MatePagePress({
     <span className="min-w-0 truncate">{children}</span>
   ) : (
     <Button
-      variant={icon ? "sidebar" : face ? "face" : "bare"}
+      variant={face ? "face" : "bare"}
       aria-label={label}
-      className={cn("pointer-events-auto min-w-0", icon && "shrink-0")}
+      className="pointer-events-auto min-w-0"
       data-row-control=""
       onClick={onPress}
       size="icon-2xs"
     >
-      {face || icon ? children : <span className="block truncate">{children}</span>}
+      {face ? children : <span className="block truncate">{children}</span>}
     </Button>
   );
 }
@@ -4379,7 +4385,7 @@ function ComingMateRow({
   readonly onOpen: ((projectId: string) => void) | undefined;
   readonly onOpenBoard?: (() => void) | undefined;
   readonly placeTrouble?: string | undefined;
-  /** The project it is the one Mate of: its row is the project's, "Project · Mate". */
+  /** Its project, if it belongs to one. The project's name prefixes a solo Mate's name. */
   readonly project?: string | undefined;
   /** It stands under its project's row, the group open. */
   readonly kid?: boolean;
@@ -4387,7 +4393,10 @@ function ComingMateRow({
 }) {
   const tint = coming.face?.tint ?? "slate";
   return (
-    <div className="relative" data-zerops-mate-row={coming.projectId}>
+    <div
+      className={cn("relative", onOpenBoard !== undefined && "pe-8")}
+      data-zerops-mate-row={coming.projectId}
+    >
       <Button
         variant="bare"
         aria-current={active ? "true" : undefined}
@@ -4430,18 +4439,14 @@ function ComingMateRow({
         }
         size="lg"
         title={
-          <span className="flex min-w-0 items-center gap-1">
-            <span className="min-w-0 truncate">
-              {project === undefined || sameName(project, name) ? name : `${project} · ${name}`}
-            </span>
-            {onOpenBoard === undefined ? null : (
-              <MatePagePress icon label={`Open ${project ?? name} Board`} onPress={onOpenBoard}>
-                <BoxIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-              </MatePagePress>
-            )}
-          </span>
+          kid || project === undefined || sameName(project, name) ? name : `${project} · ${name}`
         }
       />
+      {onOpenBoard === undefined ? null : (
+        <span className={ROW_VERBS}>
+          <SidebarBoardPress name={project ?? name} onPress={onOpenBoard} />
+        </span>
+      )}
     </div>
   );
 }

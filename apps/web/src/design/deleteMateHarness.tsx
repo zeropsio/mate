@@ -499,7 +499,6 @@ function actionsOf(candidate: Candidate, live: ZeropsAgentActivity | undefined):
   return {
     muted: false,
     toggleMute: () => {},
-    toggleUnread: () => {},
     ...(live?.face === "working" ? { stop: () => {} } : {}),
     entries: [
       { id: "restart", label: "Restart", onSelect: () => {} },

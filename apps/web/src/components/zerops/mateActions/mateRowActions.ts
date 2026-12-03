@@ -16,8 +16,6 @@ export interface MateRowActions {
   readonly muted: boolean;
   /** Absent where there is nothing to mute — a Mate with no conversation yet. */
   readonly toggleMute?: (() => void) | undefined;
-  /** Absent where it has finished nothing to mark. */
-  readonly toggleUnread?: (() => void) | undefined;
   /** Stops the run it is on; absent while it rests. */
   readonly stop?: (() => void) | undefined;
   /**

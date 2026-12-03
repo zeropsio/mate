@@ -8,7 +8,7 @@ import { mateSettingsActions, projectSettingsSections } from "./project/projectS
 import { projectSettingsReads } from "./project/projectSettingsReads";
 
 // witness: apps/web/src/components/zerops/project/projectSettings.logic.ts | return { lifecycle, rows, check, deletion, version, notifications }; → return { lifecycle: actions?.stop === undefined ? lifecycle : [...lifecycle, { id: "stop-run", label: "Stop the run", onSelect: actions.stop }], rows, check, deletion, version, notifications };
-it("MN397: Mate Settings offers configuration for a running Mate with an active run and unread messages", () => {
+it("MN397: Mate Settings offers configuration for a running Mate with an active run", () => {
   const press = () => {};
   const reason = "Finish the current operation first.";
   const { lifecycle, rows, check, deletion, notifications } = mateSettingsActions({
@@ -28,7 +28,6 @@ it("MN397: Mate Settings offers configuration for a running Mate with an active 
     muted: false,
     toggleMute: press,
     stop: press,
-    toggleUnread: press,
   });
   expect(lifecycle.map(({ id }) => id)).toEqual([
     "restart",

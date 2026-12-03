@@ -1,8 +1,7 @@
 /** Conversation presses in the sidebar and configuration actions in Mate Settings. */
 import { useAtomValue } from "@effect/atom-react";
 import { projectNameInApp, readZeropsMembership } from "@t3tools/client-runtime/zerops";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { createSharer, shareEqual } from "@t3tools/shared/structuralSharing";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -11,7 +10,6 @@ import type { MateRowActions, SharedBirthRow } from "./mateRowActions";
 import type { ZeropsMenuEntry } from "~/components/zerops/ZeropsProjectMenu";
 import { toastManager } from "~/lib/toasts";
 import { hqMatesAtom } from "~/state/zerops";
-import { useUiStateStore } from "~/uiStateStore";
 
 import { useStopConversation } from "~/zerops/conversationStop";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
@@ -21,85 +19,15 @@ import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 
-/** What a Mate's menu reads of HQ's word of it (`MateLiveView`): its environment, its main chat. */
-interface MenuTold {
-  readonly identity?: { readonly environmentId: EnvironmentId } | undefined;
-  readonly main?:
-    | {
-        readonly id: ThreadId;
-        readonly latestTurn: { readonly completedAt: string | null } | null;
-      }
-    | null
-    | undefined;
-}
-
-/**
- * HQ's word of each Mate as its menu reads it (`MenuTold`), by project: plain data, so a reading
- * shares with the last (`createSharer`) and the menus stand while no Mate's word of it changed —
- * HQ relays far more of each Mate than a menu reads.
- */
-function menuToldOf(
+/** HQ's environment for each Mate, used when this page has no socket for it. */
+function menuEnvironmentsOf(
   mates: ReadonlyMap<string, MateLiveView> | undefined,
-): Readonly<Record<string, MenuTold>> {
-  const told: Record<string, MenuTold> = {};
+): Readonly<Record<string, EnvironmentId | undefined>> {
+  const environments: Record<string, EnvironmentId> = {};
   for (const [projectId, mate] of mates ?? []) {
-    told[projectId] = {
-      ...(mate.identity === undefined
-        ? {}
-        : { identity: { environmentId: mate.identity.environmentId } }),
-      ...(mate.main
-        ? {
-            main: {
-              id: mate.main.id,
-              latestTurn:
-                mate.main.latestTurn === null
-                  ? null
-                  : { completedAt: mate.main.latestTurn.completedAt },
-            },
-          }
-        : {}),
-    };
+    if (mate.identity !== undefined) environments[projectId] = mate.identity.environmentId;
   }
-  return told;
-}
-
-/**
- * Where a Mate's menu acts: its environment — its socket's, else the one HQ names — when the
- * chat its row reads last finished, for *Mark as unread*: this page's shell of it, else HQ's word,
- * and the run *Stop* interrupts while that chat works.
- */
-export function mateMenuTarget(input: {
-  /** Its socket's environment, where this page holds one. */
-  readonly environmentId: EnvironmentId | undefined;
-  /** HQ's word of it, where HQ holds one. */
-  readonly told: MenuTold | undefined;
-  readonly activity: ZeropsAgentActivity | undefined;
-  /** Each chat's last finished turn as this page's shells hold it, by thread key. */
-  readonly completedAt: ReadonlyMap<string, string>;
-}): {
-  readonly environmentId: EnvironmentId | undefined;
-  readonly finished: string | undefined;
-  readonly stop:
-    | { readonly environmentId: EnvironmentId; readonly input: { readonly threadId: ThreadId } }
-    | undefined;
-} {
-  const { activity, told } = input;
-  const environmentId = input.environmentId ?? told?.identity?.environmentId;
-  const toldFinished =
-    activity !== undefined && told?.main?.id === activity.threadId
-      ? (told.main.latestTurn?.completedAt ?? undefined)
-      : undefined;
-  return {
-    environmentId,
-    finished:
-      activity === undefined
-        ? undefined
-        : (input.completedAt.get(activity.threadKey) ?? toldFinished),
-    stop:
-      environmentId === undefined || activity === undefined || activity.face !== "working"
-        ? undefined
-        : { environmentId, input: { threadId: activity.threadId } },
-  };
+  return environments;
 }
 
 /** A function of a built menu, in what the menu says (`saidOf`). */
@@ -183,33 +111,7 @@ export function createMateMenuReader<A>() {
   };
 }
 
-/** Each chat's last finished turn by thread key, the last map kept while it reads the same. */
-function createCompletedAtReader(): (
-  threads: ReadonlyArray<EnvironmentThreadShell>,
-) => ReadonlyMap<string, string> {
-  let last: ReadonlyMap<string, string> = new Map();
-  return (threads) => {
-    const byThread = new Map<string, string>();
-    for (const thread of threads) {
-      const at = thread.latestTurn?.completedAt;
-      if (at !== null && at !== undefined) byThread.set(`${thread.environmentId}:${thread.id}`, at);
-    }
-    const same =
-      byThread.size === last.size && [...byThread].every(([key, at]) => last.get(key) === at);
-    if (!same) last = byThread;
-    return last;
-  };
-}
-
-export function useSidebarMateMenus(
-  input:
-    | {
-        /** Every conversation's shell: what *Mark as unread* marks is its last finished turn. */
-        readonly threads: ReadonlyArray<EnvironmentThreadShell>;
-        readonly settings?: false;
-      }
-    | { readonly settings: true; readonly threads?: never },
-): {
+export function useSidebarMateMenus(input: { readonly settings?: boolean } = {}): {
   readonly getMateActions: (
     candidate: ZeropsCandidatePresentation,
     activity: ZeropsAgentActivity | undefined,
@@ -221,26 +123,19 @@ export function useSidebarMateMenus(
   const { serverVersions, levels } = useZeropsContainers();
   const mateActions = useMateActions({ serverVersions, levels });
   const { muted, toggle } = useMutedMates();
-  const markThreadUnread = useUiStateStore((store) => store.markThreadUnread);
-  const markThreadVisited = useUiStateStore((store) => store.markThreadVisited);
   const stopConversation = useStopConversation();
   const hq = useAtomValue(hqMatesAtom);
-  const [shareTold] = useState(() => createSharer<Readonly<Record<string, MenuTold>>>());
-  const told = useMemo(() => shareTold(menuToldOf(hq?.mates)), [hq, shareTold]);
+  const [shareEnvironments] = useState(() => createSharer<ReturnType<typeof menuEnvironmentsOf>>());
+  const environments = useMemo(
+    () => shareEnvironments(menuEnvironmentsOf(hq?.mates)),
+    [hq, shareEnvironments],
+  );
   // A refused write says so once, where it happened is the row's own business.
   useEffect(() => {
     if (mateActions.trouble !== null) {
       toastManager.add({ type: "error", title: mateActions.trouble });
     }
   }, [mateActions.trouble]);
-
-  // Each chat's last finished turn: the same map while no turn finishes, however often a
-  // streaming chat's shell changes — every row's menu is built off it.
-  const [completedAtOf] = useState(createCompletedAtReader);
-  const completedAt = useMemo(
-    () => completedAtOf(input.threads ?? []),
-    [completedAtOf, input.threads],
-  );
 
   const { actionsFor } = mateActions;
   const [readActions] = useState(() => createMateMenuReader<MateRowActions>());
@@ -252,30 +147,14 @@ export function useSidebarMateMenus(
         candidate: ZeropsCandidatePresentation,
         activity: ZeropsAgentActivity | undefined,
         updates?: ReadonlyArray<ZeropsMenuEntry>,
-      ) =>
-        readActions(
+      ) => {
+        const environmentId = candidate.environmentId ?? environments[candidate.project.id];
+        return readActions(
           candidate,
-          [
-            activity,
-            told[candidate.project.id],
-            activity === undefined ? undefined : completedAt.get(activity.threadKey),
-            actionsFor,
-            stopConversation,
-            markThreadUnread,
-            markThreadVisited,
-            muted,
-            toggle,
-            updates,
-          ],
+          [activity, environmentId, actionsFor, stopConversation, muted, toggle, updates],
           () => {
             const menu = actionsFor(candidate, readZeropsMembership(candidate.project), updates);
             if (menu.setupOnly) return { setupOnly: true, muted: false, entries: menu.entries };
-            const { environmentId, finished, stop } = mateMenuTarget({
-              environmentId: candidate.environmentId,
-              told: told[candidate.project.id],
-              activity,
-              completedAt,
-            });
             const name = projectNameInApp(candidate.project);
             return {
               muted: environmentId !== undefined && muted.includes(environmentId),
@@ -285,23 +164,15 @@ export function useSidebarMateMenus(
                   : () => {
                       toggle(environmentId);
                     },
-              toggleUnread:
-                activity === undefined || finished === undefined
-                  ? undefined
-                  : () => {
-                      if (activity.unread)
-                        markThreadVisited(activity.threadKey, new Date().toISOString());
-                      else markThreadUnread(activity.threadKey, finished);
-                    },
               // The one Stop every control sends: the turn and everything it started.
               stop:
-                stop === undefined
+                environmentId === undefined || activity?.face !== "working"
                   ? undefined
                   : () => {
                       void stopConversation({
-                        environmentId: stop.environmentId,
-                        threadId: stop.input.threadId,
-                        turnId: activity?.turnId ?? null,
+                        environmentId,
+                        threadId: activity.threadId,
+                        turnId: activity.turnId ?? null,
                       }).then((answer) => {
                         if (answer.kind === "refused") {
                           toastManager.add({
@@ -316,19 +187,9 @@ export function useSidebarMateMenus(
               environmentId,
             };
           },
-        ),
-    [
-      actionsFor,
-      completedAt,
-      stopConversation,
-      markThreadUnread,
-      markThreadVisited,
-      muted,
-      readActions,
-      toggle,
-      told,
-      input.settings,
-    ],
+        );
+      },
+    [actionsFor, environments, input.settings, muted, readActions, stopConversation, toggle],
   );
 
   const { birthFor } = mateActions;

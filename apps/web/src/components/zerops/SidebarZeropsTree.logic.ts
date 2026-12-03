@@ -8,8 +8,8 @@ import type { mateEnvironmentsEmptyReason } from "@t3tools/client-runtime/zerops
 import type { AddMateDoor } from "../../zerops/addMateDoor";
 import { placeStateWord, type ProductionChip } from "./SidebarProductionChip.logic";
 
-/** What a key does on a Mate's row: j and k move, x stops it, e marks it read or unread. */
-type SidebarMateKeyAction = "next" | "previous" | "stop" | "unread";
+/** What a key does on a Mate's row: j and k move, x stops it. */
+type SidebarMateKeyAction = "next" | "previous" | "stop";
 
 export function sidebarMateKey(input: {
   readonly key: string;
@@ -24,9 +24,6 @@ export function sidebarMateKey(input: {
     case "x":
     case "X":
       return "stop";
-    case "e":
-    case "E":
-      return "unread";
     default:
       return undefined;
   }

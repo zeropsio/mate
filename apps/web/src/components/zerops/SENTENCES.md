@@ -230,7 +230,7 @@ next: MN410
 - MN264 — A hand-over picker offers the current owner only when the Mate's key was refused
 - MN265 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
 - MN396 — Project Settings puts Vault first and marks Places for a reader who needs access to a place
-- MN397 — Mate Settings offers configuration for a running Mate with an active run and unread messages
+- MN397 — Mate Settings offers configuration for a running Mate with an active run
 - MN267 — A setup failure offers a repair only while its conversation is at rest
 - MN268 — A turn report labels its address as Draft or Preview only when the link goes there
 - MN270 — Version start marks the dev-pool reservation running only after the Mate reports that phase
