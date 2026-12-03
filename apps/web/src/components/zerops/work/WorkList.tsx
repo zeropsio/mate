@@ -1,11 +1,11 @@
 import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
-import { ChevronRightIcon } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Dot } from "~/components/ui/dot";
 import { Row } from "~/components/ui/row";
+import { SectionHeader } from "~/components/ui/section";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
@@ -174,32 +174,43 @@ function WorkRows({
   );
 }
 
-function WorkGroupTitle({ group }: { readonly group: WorkGroup }) {
+/** Use the row's 10 px inset, 32 px face column and 12 px gap. A fold keeps its own 22 px lead. */
+export function WorkListHead(
+  props: Omit<ComponentProps<typeof SectionHeader>, "className" | "size">,
+) {
   return (
-    <>
-      {group.key === "waits" ? <ChangeGlyph className="size-3 text-primary" /> : null}
-      <span className={group.key === "waits" ? "text-primary" : undefined}>
-        {group.label}
-        {group.hideCount ? null : ` · ${group.rows.length}`}
-      </span>
-    </>
+    <div className={props.folds ? "relative ps-8 pe-2.5" : "relative ps-13.5 pe-2.5"}>
+      <SectionHeader {...props} size="panel" />
+    </div>
   );
 }
 
-function WorkGroupHead({
-  title,
+function WorkListHeading({
+  group,
   action,
+  nested = false,
 }: {
-  readonly title: ReactElement;
-  readonly action: ReactNode;
+  readonly group: WorkGroup;
+  readonly action?: ReactNode;
+  readonly nested?: boolean;
 }) {
-  return action == null ? (
-    title
-  ) : (
-    <div className="flex items-center">
-      {title}
-      <div className="min-w-0 flex-1">{action}</div>
-    </div>
+  return (
+    <WorkListHead
+      action={action}
+      count={group.hideCount ? undefined : group.rows.length}
+      folds={group.fold !== undefined}
+      level={nested ? 3 : 2}
+      title={
+        group.key === "waits" ? (
+          <span>
+            <ChangeGlyph className="absolute start-5 top-1/2 size-3 -translate-y-1/2 text-primary" />
+            {group.label}
+          </span>
+        ) : (
+          group.label
+        )
+      }
+    />
   );
 }
 
@@ -218,19 +229,7 @@ function FoldedWorkGroup({
   return (
     <section className="mt-1">
       <Collapsible defaultOpen={group.fold === "open"}>
-        <WorkGroupHead
-          action={action}
-          title={
-            <Text render={nested ? <h3 /> : <h2 />} variant="label">
-              <CollapsibleTrigger
-                render={<Button className="group w-full justify-start" size="sm" variant="ghost" />}
-              >
-                <ChevronRightIcon aria-hidden="true" className="group-aria-expanded:rotate-90" />
-                <WorkGroupTitle group={group} />
-              </CollapsibleTrigger>
-            </Text>
-          }
-        />
+        <WorkListHeading action={action} group={group} nested={nested} />
         <CollapsiblePanel>
           <WorkRows {...context} rows={expanded ? group.rows : group.rows.slice(0, RECENT_SHOWN)} />
           {more > 0 ? (
@@ -275,18 +274,7 @@ export function WorkList({
               <FoldedWorkGroup {...context} action={action} group={group} />
             ) : (
               <>
-                <WorkGroupHead
-                  action={action}
-                  title={
-                    <Text
-                      className="flex items-center gap-1.5 px-2.5 py-1"
-                      render={<h2 />}
-                      variant="label"
-                    >
-                      <WorkGroupTitle group={group} />
-                    </Text>
-                  }
-                />
+                <WorkListHeading action={action} group={group} />
                 {group.holders === undefined ? (
                   <WorkRows {...context} rows={group.rows} />
                 ) : (

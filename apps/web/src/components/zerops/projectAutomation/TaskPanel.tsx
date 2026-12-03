@@ -15,18 +15,19 @@
  * in HQ's words over them.
  */
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
-import { ArrowUpRightIcon, ChevronRightIcon, EllipsisIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, EllipsisIcon, XIcon } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
+import { Collapsible, CollapsiblePanel } from "../../ui/collapsible";
 import { Fact, Facts } from "../../ui/facts";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { ScrollArea } from "../../ui/scroll-area";
+import { SectionHeader } from "../../ui/section";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
@@ -360,19 +361,14 @@ export function TaskPanelBody({
         </Facts>
       )}
       {briefEditor !== undefined || row.brief !== null ? (
-        <Part title="Brief">
+        <Part panel={foldHistory} title="Brief">
           {briefEditor ??
             (row.brief === null ? null : <TaskBrief surface={false} text={row.brief} />)}
         </Part>
       ) : null}
       {history === null ? null : foldHistory ? (
         <Collapsible>
-          <CollapsibleTrigger
-            render={<Button className="group -ms-1.5" size="sm" variant="ghost" />}
-          >
-            <ChevronRightIcon aria-hidden="true" className="group-aria-expanded:rotate-90" />
-            History
-          </CollapsibleTrigger>
+          <SectionHeader folds level={3} size="panel" title="History" />
           <CollapsiblePanel>{history}</CollapsiblePanel>
         </Collapsible>
       ) : (
@@ -444,12 +440,24 @@ function useWordsDraft(row: BoardRow, open: boolean) {
 }
 
 /** A labelled part of the panel: its label 8 px over what it holds. */
-function Part({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+function Part({
+  title,
+  children,
+  panel = false,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly panel?: boolean;
+}) {
   return (
     <section className="grid min-w-0 gap-2">
-      <Text render={<h3 />} variant="label">
-        {title}
-      </Text>
+      {panel ? (
+        <SectionHeader level={3} size="panel" title={title} />
+      ) : (
+        <Text render={<h3 />} variant="label">
+          {title}
+        </Text>
+      )}
       {children}
     </section>
   );

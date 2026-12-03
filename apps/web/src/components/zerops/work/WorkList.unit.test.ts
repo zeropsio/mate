@@ -50,11 +50,11 @@ it("WK36: Checked shows the reader's waiting changes first and preserves their B
   expect(groups).toEqual([["#2", "#6"], ["#10"]]);
 });
 
-// witness: apps/web/src/components/zerops/work/WorkList.tsx | {group.hideCount ? null : ` · ${group.rows.length}`} → {group.hideCount ? null : ` · ${group.rows.length + 1}`}
+// witness: apps/web/src/components/zerops/work/WorkList.tsx | count={group.hideCount ? undefined : group.rows.length} → count={group.hideCount ? undefined : group.rows.length + 1}
 it("WK37: The waiting heading counts only the rows that wait for the reader", async () => {
   const page = await show("list-checked");
   const waiting = page.querySelector("ul");
-  const heading = waiting?.previousElementSibling;
+  const heading = waiting?.previousElementSibling?.querySelector("h2");
   expect(heading?.tagName).toBe("H2");
   expect(heading?.textContent?.match(/\d+$/u)?.[0]).toBe("2");
   expect(waiting?.children).toHaveLength(2);
@@ -76,7 +76,7 @@ it("WK63: A Checked row and its opened bar show the same 24-hour acceptance time
   expect(rowTime).toBe(barTime);
 });
 
-// witness: apps/web/src/components/zerops/work/WorkList.tsx | render={<h2 />} → render={group.key === "remaining" ? <div /> : <h2 />}
+// witness: apps/web/src/components/zerops/work/WorkList.tsx | level={nested ? 3 : 2} → level={nested || group.key === "remaining" ? 3 : 2}
 it("WK64: Working on heads its waiting and in-progress rows with separate counts and offers Accept all for the one ready Draft", async () => {
   const page = await show("list-working-on");
   const counts = Array.from(

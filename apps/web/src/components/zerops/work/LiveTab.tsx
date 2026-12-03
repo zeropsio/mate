@@ -29,7 +29,7 @@ import {
 } from "../projects/projectHistory.logic";
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { WorkRow } from "./work.logic";
-import { WorkListRow } from "./WorkList";
+import { WorkListHead, WorkListRow } from "./WorkList";
 import { shortAge } from "./workTime";
 
 const PREVIEW_ROWS = 5;
@@ -94,9 +94,7 @@ function LiveChanges({
     : recorded;
   return (
     <div className="space-y-1">
-      <Text render={<h2 />} variant="heading">
-        In {tag} <Text variant="meta">· {visible.length}</Text>
-      </Text>
+      <WorkListHead count={visible.length} title={`In ${tag}`} />
       {visible.length > 0 ? (
         <ul aria-label={`Changes in ${tag}`} className="m-0 list-none p-0">
           {(all ? visible : visible.slice(0, PREVIEW_ROWS)).map((change) => {

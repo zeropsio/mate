@@ -26,7 +26,7 @@ import { MergedStep } from "./MergedStep";
 import { mergedBar, mergedList, mergedStageBuild, type MergedAction } from "./mergedTab.logic";
 import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
-import { WorkChangeRow, WorkListRow } from "./WorkList";
+import { WorkChangeRow, WorkListHead, WorkListRow } from "./WorkList";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedRowsProps {
@@ -286,12 +286,10 @@ function MergedRows({
       <EmptyState size="line">Nothing waits to go live</EmptyState>
     );
   }
-  const heading = `${liveTag === undefined ? "Merged so far" : `Merged since ${liveTag}`} · ${phase.count}`;
+  const heading = liveTag === undefined ? "Merged so far" : `Merged since ${liveTag}`;
   return (
     <div className="space-y-1">
-      <Text render={<h3 />} variant="heading">
-        {heading}
-      </Text>
+      <WorkListHead count={phase.count} level={3} title={heading} />
       <ul aria-label={heading} className="m-0 list-none p-0" data-slot="merged-rows">
         {rows.map((row) => (
           <li key={row.key}>
