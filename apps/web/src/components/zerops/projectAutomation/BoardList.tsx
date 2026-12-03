@@ -740,22 +740,18 @@ export function BoardWaitingBox({
 /** Rows held while the Board reads: as many as navigation says will land, at a row's height. */
 function Placeholders({ count }: { readonly count: number }) {
   return (
-    <ul aria-hidden="true" className={ROWS}>
+    <ul aria-hidden="true" className={WORK_ROWS}>
       {Array.from({ length: count }, (_, at) => (
-        <li className={ROW} key={at}>
-          <Row className={PRESS} columns>
-            <span className={LEAD}>
-              <Skeleton className="size-5" surface="card" />
-            </span>
-            <span className={ONE_LINE}>
-              <span className={TITLE}>
-                <Skeleton className="h-3.5 w-1/2" surface="card" />
+        <li key={at}>
+          <Row
+            lead={<Skeleton className="size-6" shape="pill" surface="card" />}
+            line={
+              <span className="flex h-5 items-center">
+                <Skeleton className="h-3 w-28 max-w-full" surface="card" />
               </span>
-              <span className={LINE_SLOT}>
-                <Skeleton className="h-3 w-2/3" surface="card" />
-              </span>
-            </span>
-          </Row>
+            }
+            title={<Skeleton className="h-3.5 w-36 max-w-full" surface="card" />}
+          />
         </li>
       ))}
     </ul>
@@ -1104,16 +1100,10 @@ function NoTasks({ project }: { readonly project: BoardView["emptyProject"] }) {
   );
 }
 
-/**
- * A lane's rows: one grid whose columns run down it — the lead, the words, the press — every row
- * 2 px from the next, no rule between them: the lane's heading parts the groups. The press's
- * column is as wide in every lane, room for the widest press a row offers ("Ask Quill to merge
- * main"; a press wider still widens its own), so every row's line starts on one edge down the
- * page, the box's and every lane's alike; on a phone, where the line stands under the title, it
- * is as wide as its press.
- */
+/** The box and lane lists space the Work rows and their placeholders 2 px apart. */
 const WORK_ROWS = "m-0 grid min-w-0 list-none gap-y-0.5 p-0";
 
+/** The sources list shares its lead, text and control columns across source rows. */
 const ROWS =
   "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_minmax(13rem,auto)] gap-y-0.5 max-sm:grid-cols-[auto_minmax(0,1fr)_auto] p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]";
 
@@ -1123,9 +1113,8 @@ const ROWS =
  */
 const ROW =
   "group/task relative col-span-full grid min-w-0 grid-cols-subgrid [&:hover>[data-press]:not([data-picked])]:bg-item-hover";
-const PRESS = "row-start-1 items-center";
 
-/** Who has it, or its mark: one 24 px slot, so every title starts on one edge. */
+/** The source's mark, in one 24 px slot. */
 const LEAD = "col-start-1 row-start-1 me-3 grid size-6 place-items-center";
 
 /** The title, and its one line under it: a source's row. */
@@ -1133,15 +1122,8 @@ const TEXT = "col-start-2 row-start-1 grid min-w-0";
 const TITLE =
   "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
-/**
- * A piece of work's row: its title and, when there is a status, a line beside it. On a phone the
- * status sits under the title.
- */
-const ONE_LINE =
-  "col-start-2 row-start-1 flex min-w-0 items-center gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
-const LINE_SLOT = "flex h-5 w-60 min-w-0 shrink-0 items-center max-sm:w-auto";
 
-/** The row's end, inside its ground: the reader's press, or its age. */
+/** The source's control at the end of the row. */
 const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";
 
 /**
@@ -1154,7 +1136,7 @@ const LANE = "grid min-w-0 px-1.75";
 /** A lane's heading on the rows' edge, hugging its first row. */
 const LANE_HEADING = "px-3 pb-1";
 const GROUP_NOTE = "px-3 py-1";
-/** The box's head, inside the box, on the rows' edges: its words, and its one press at the end. */
+/** The box's title sits above its groups. */
 const BOX_HEADING = "px-3 pt-1.5";
 
 /** An ended lane past its latest few, and its stand-in while read. */
@@ -1170,7 +1152,7 @@ const PRESSED = "button, a[href], summary, [role=button], [role=menuitem], [role
 /** What stands over the page, open: its keys are its own. */
 const OVER = "[role=dialog][data-open], [role=alertdialog][data-open], [role=menu][data-open]";
 
-/** The rows' anatomy, for the Board's other lists (its sources) to stand on the same edges. */
+/** The sources list's shared row layout. */
 export const BOARD_ROW = {
   rows: ROWS,
   row: ROW,
