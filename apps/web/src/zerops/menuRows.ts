@@ -14,7 +14,6 @@ import {
   menuComing,
   menuPlacedProjectIds,
   menuTree,
-  shownHqListedMateIdentitiesAtom,
   shownHqListNavigationAtom,
   shownHqMateDirectoryAtom,
   isListedMateProject,
@@ -131,7 +130,6 @@ export function menuRowsAtom<Row extends CandidateRow>(
       const project = get(listedProjectAtom(id));
       return project === null ? [] : [project];
     });
-    const identities = get(shownHqListedMateIdentitiesAtom);
     const placed = placedMenuRows({
       organizationId,
       placements,
@@ -140,13 +138,6 @@ export function menuRowsAtom<Row extends CandidateRow>(
       candidates,
       gone,
     });
-    return draw(
-      placed.map((row) => {
-        const identity = identities[row.project.id];
-        return identity === undefined
-          ? row
-          : { ...row, project: { ...row.project, name: identity.fullName } };
-      }),
-    );
+    return draw(placed);
   });
 }

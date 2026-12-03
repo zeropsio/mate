@@ -19,6 +19,7 @@ const processRow = (
   actionName: string,
   status: string,
   version: number,
+  finished?: string,
 ) =>
   store.dispatch({
     kind: "rows",
@@ -36,6 +37,7 @@ const processRow = (
           status,
           actionName,
           serviceStackIds: [serviceId],
+          ...(finished === undefined ? {} : { finished }),
         }),
         revision: zeropsVersion(version),
       },
@@ -122,7 +124,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/enableSubdomainAccess.ts | service.value.subdomainAccess === true → service.value.subdomainAccess === false
+// witness: packages/client-runtime/src/data/operations/addressWrites.ts | service.value.subdomainAccess === enabled → service.value.subdomainAccess !== enabled
 it.effect(
   "OP70: After a lost answer opening a subdomain is adopted only when that service is open",
   () =>
@@ -155,6 +157,52 @@ it.effect(
       expect(progressOf(store)).toEqual({ stage: "uncertain", next: "ask-owner-again" });
       serviceRow(store, "s1", true, 2);
       yield* operations.retry("r1");
+      expect(progressOf(store)).toMatchObject({ stage: "done", outcome: "succeeded" });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/serviceWrites.ts | { family: "service", id: intent.serviceId }, opening) → { family: "service", id: intent.serviceId }, undefined)
+it.effect(
+  "OP+1: An accepted Zerops address switch stays in flight while the service read predates the write",
+  () =>
+    Effect.gen(function* () {
+      const store = accountOf(
+        liveZerops({
+          running: [],
+          services: [
+            {
+              id: "s1",
+              projectId: "p1",
+              subdomainAccess: false,
+              lastUpdate: "2026-10-05T18:49:08Z",
+            },
+          ],
+        }),
+      );
+      const operations = zeropsOperations(
+        store,
+        enableSubdomainAccessExecutor({
+          enableSubdomainAccess: async () => ({ processId: "turn-on" }),
+        }),
+      );
+      yield* operations.submit({
+        kind: "enable-subdomain-access",
+        orgId: ORG,
+        projectId: "p1",
+        serviceId: "s1",
+      });
+      expect(progressOf(store)).toEqual({ stage: "accepted", operationId: "turn-on" });
+      processRow(
+        store,
+        "turn-on",
+        "s1",
+        "stack.enableSubdomainAccess",
+        "FINISHED",
+        2,
+        "2026-10-05T18:49:10Z",
+      );
+      expect(progressOf(store)).toEqual({ stage: "accepted", operationId: "turn-on" });
+      serviceRow(store, "s1", true, 2);
       expect(progressOf(store)).toMatchObject({ stage: "done", outcome: "succeeded" });
     }),
 );

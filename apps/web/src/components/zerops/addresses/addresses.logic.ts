@@ -491,7 +491,6 @@ export function withOwnWrites(
   if (own.length === 0) return place;
   let domains = [...place.domains];
   let ports = [...place.ports];
-  let zerops = [...place.zerops];
   const serviceName = (serviceId: string) =>
     [...place.webTargets, ...place.portTargets].find((each) => each.serviceId === serviceId)
       ?.serviceName ?? serviceId;
@@ -546,11 +545,6 @@ export function withOwnWrites(
           face: "opening",
         });
         break;
-      case "disable-subdomain-access":
-        zerops = zerops.map((address) =>
-          address.serviceId === write.serviceId ? { ...address, on: false, hosts: [] } : address,
-        );
-        break;
       case "change-port":
       case "close-port":
         ports = ports.map((port) =>
@@ -566,7 +560,6 @@ export function withOwnWrites(
   return {
     ...place,
     domains: domains.toSorted(byName),
-    zerops,
     ports: ports.toSorted((left, right) => left.publicPort - right.publicPort),
   };
 }

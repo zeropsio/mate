@@ -1,14 +1,15 @@
 /**
  * A place's addresses written at Zerops, as the addresses sheet asks: a domain added or removed,
- * its DNS looked up again, a service's zerops.app address turned off, a port opened, changed or
+ * its DNS looked up again, a service's zerops.app address switched, a port opened, changed or
  * closed, and the project's own IPv4 asked for.
  *
  * A domain or port write is in place once Zerops answers it: nothing publishes it after (Zerops
  * dropped publishing public routings; its own app sends none since). It is done once the routings
  * show it, the project's routings held until then. A write a process follows (a zerops.app address
- * turned off, an IPv4 asked for) ends with that process, its project's process history held until
- * then. What the facts show of a write is its handle (`address:`), as the vault's are: how a lost
- * answer is found again, never by asking again. Nothing is said from a listing not read in full.
+ * switched, an IPv4 asked for) follows that process and its facts, holding the project's process
+ * history until then. What the facts show of a write is its handle (`address:`), as the vault's are:
+ * how a lost answer is found again, never by asking again. Nothing is said from a listing not read
+ * in full.
  *
  * @module data/operations/addressWrites
  */
@@ -56,6 +57,7 @@ declare module "../model.ts" {
       readonly sslEnabled: boolean;
     };
     readonly "check-domain-dns": InProject & { readonly routingId: string };
+    readonly "enable-subdomain-access": InProject & { readonly serviceId: string };
     readonly "disable-subdomain-access": InProject & { readonly serviceId: string };
     readonly "open-port": InProject & PortRoutingWrite;
     readonly "change-port": InProject & PortRoutingWrite & { readonly portRoutingId: string };
@@ -67,6 +69,7 @@ declare module "../model.ts" {
 type AddressKind =
   | "add-domain"
   | "remove-domain"
+  | "enable-subdomain-access"
   | "disable-subdomain-access"
   | "open-port"
   | "change-port"
@@ -185,14 +188,8 @@ const SHOWS: {
       stamps: [fact.value.lastUpdate],
     };
   },
-  "disable-subdomain-access": (read, intent) => {
-    const service = read.fact("service", intent.serviceId);
-    if (service.kind !== "known") return null;
-    return {
-      shown: service.value.subdomainAccess === false ? [`address:closed:${intent.serviceId}`] : [],
-      stamps: [service.value.lastUpdate],
-    };
-  },
+  "enable-subdomain-access": (read, intent) => subdomainEvidence(read, intent.serviceId, true),
+  "disable-subdomain-access": (read, intent) => subdomainEvidence(read, intent.serviceId, false),
   "open-port": (read, intent) => {
     const ports = portsIn(read, intent.orgId, intent.projectId);
     if (ports === null) return null;
@@ -242,6 +239,23 @@ const SHOWS: {
   },
 };
 
+/** The service's own read confirms the requested state. */
+function subdomainEvidence(
+  read: ProjectionReads,
+  serviceId: string,
+  enabled: boolean,
+): Evidence | null {
+  const service = read.fact("service", serviceId);
+  if (service.kind !== "known") return null;
+  return {
+    shown:
+      service.value.subdomainAccess === enabled
+        ? [`address:${enabled ? "opened" : "closed"}:${serviceId}`]
+        : [],
+    stamps: [service.value.lastUpdate],
+  };
+}
+
 /** Whether a process follows the write: its receipt is that process's. */
 const followsProcess = (receipt: OperationReceipt) =>
   receipt.affected.some(({ family }) => family === "process");
@@ -267,6 +281,7 @@ function changedSinceEnd(
 const FAILED: { readonly [K in AddressKind]: string } = {
   "add-domain": "Zerops couldn't put the domain in place.",
   "remove-domain": "Zerops couldn't remove the domain.",
+  "enable-subdomain-access": "Zerops couldn't open the address.",
   "disable-subdomain-access": "Zerops couldn't close the address.",
   "open-port": "Zerops couldn't open the port.",
   "change-port": "Zerops couldn't change the port.",
@@ -324,6 +339,7 @@ export const ADDRESS_WRITE_KINDS = [
   addDomain,
   removeDomain,
   checkDomainDns,
+  addressKind("enable-subdomain-access"),
   disableSubdomainAccess,
   openPort,
   changePort,

@@ -4,7 +4,7 @@
  * it from HQ's stream and joins it onto the projects it reads from Zerops (`ZeropsProject.hq`),
  * where they enter the screen. A Mate HQ holds in no application is placed by its record alone; a
  * project HQ does not place at all is in no application, and no Mate's face is known for it. A
- * Mate's name is its project's in Zerops (D3), never HQ's.
+ * Mate's recorded name comes with its HQ placement.
  *
  * Pure: no network (rule R1).
  *
@@ -26,7 +26,10 @@ type MatePlacementStructure = Pick<HqStructure, "ungrouped" | "placeable"> & {
   readonly apps: ReadonlyArray<Omit<HqStructure["apps"][number], "environments">>;
 };
 
-export type HqPlacement =
+export type HqPlacement = {
+  /** The Mate's name as HQ records it, including its application prefix where it has one. */
+  readonly mateName?: string | undefined;
+} & (
   | {
       readonly appId: string;
       readonly appName: string;
@@ -46,7 +49,8 @@ export type HqPlacement =
       readonly mate: HqMate;
       readonly operation?: HqOperation;
       readonly setUpOffered?: true;
-    };
+    }
+);
 
 /** HQ facts joined by project id: where HQ places each project. */
 export type HqPlacements = ReadonlyMap<string, HqPlacement>;
@@ -104,6 +108,7 @@ export function placementsOf(
         appName: app.name,
         kind,
         mate: project.mate == null ? project.mate : withLogins(project.projectId, project.mate),
+        ...(isMateKind(kind) && project.name !== undefined ? { mateName: project.name } : {}),
         ...(project.operation === undefined ? {} : { operation: project.operation }),
         ...(project.offers?.includes(HQ_OFFER_SET_UP_MATE) === true
           ? { setUpOffered: true as const }
@@ -111,12 +116,13 @@ export function placementsOf(
       });
     }
   }
-  for (const { projectId, mate, operation, offers } of structure.ungrouped) {
+  for (const { projectId, mate, name, operation, offers } of structure.ungrouped) {
     placements.set(projectId, {
       appId: null,
       appName: null,
       kind: "mate",
       mate: withLogins(projectId, mate),
+      ...(name === undefined ? {} : { mateName: name }),
       ...(operation === undefined ? {} : { operation }),
       ...(offers?.includes(HQ_OFFER_SET_UP_MATE) === true ? { setUpOffered: true as const } : {}),
     });

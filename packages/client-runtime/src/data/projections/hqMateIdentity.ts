@@ -38,9 +38,6 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
     for (const projectId of read.members(placementsScope(orgId)).ids) {
       const fact = read.fact("placement", projectId);
       if (fact.kind !== "known") continue;
-      // Zerops' own name where it is read: HQ keeps the name the project had when it was placed,
-      // so after the application is renamed ("SPN - Rune" → "Tea - Rune" in Zerops) HQ's copy keeps
-      // the old prefix and the Mate's name would show whole. HQ holds no name for some projects.
       const zerops = read.fact("project", projectId);
       const name =
         (zerops.kind === "known" && zerops.value.name?.trim()) || fact.value.name?.trim();
@@ -59,7 +56,7 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
       let hq: HqPlacement;
       if (placement.appId === null) {
         if (mate == null) continue;
-        hq = { appId: null, appName: null, kind: "mate", mate };
+        hq = { appId: null, appName: null, kind: "mate", mate, mateName: placement.name };
       } else {
         if (placement.appId === undefined) continue;
         const app = read.fact("hqApp", placement.appId);
@@ -74,6 +71,7 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
           appName: app.value.name,
           kind: placement.kind,
           mate,
+          mateName: placement.name,
         };
       }
       rows.push({

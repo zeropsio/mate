@@ -215,8 +215,16 @@ export const mergingNow = (
   people.filter((person) => person.always || named.includes(person.userId));
 
 /** What saving the draft sends: the people picked, or `null` to lift the limit. */
-export const draftSends = (draft: MergingDraft): MergersPeople =>
-  draft.limited ? draft.people : null;
+const draftSends = (draft: MergingDraft): MergersPeople => (draft.limited ? draft.people : null);
+
+/** Close the editor once HQ took the draft; until then the editor holds the person's work. */
+export async function saveMergingDraft(
+  draft: MergingDraft,
+  save: (people: MergersPeople) => Promise<boolean>,
+  onClose: () => void,
+): Promise<void> {
+  if (await save(draftSends(draft))) onClose();
+}
 
 /**
  * Whether Save has anything to send: the draft differs from what stands, and names no more people

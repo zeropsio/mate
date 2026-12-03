@@ -1,4 +1,5 @@
 import type { ZeropsDoor } from "../api.ts";
+import { ZeropsApiError } from "../errors.ts";
 
 /** The Zerops REST API's address resource, one of `../api.ts`'s client: a public port routing
  * as a write sends it, and the calls that add, change and remove domains, public ports, the
@@ -216,7 +217,7 @@ export async function disableSubdomainAccess(
 
 /**
  * `PUT /service-stack/{id}/enable-subdomain-access` — publish a service on
- * its `*.zerops.app` subdomain.
+ * its `*.zerops.app` subdomain. Zerops answers with the process that opens it.
  *
  * A separate call rather than an import field because the import field does
  * not apply to a service created without code: a production environment
@@ -227,8 +228,8 @@ export async function enableSubdomainAccess(
   door: ZeropsDoor,
   serviceId: string,
   beforeWrite?: () => Promise<void>,
-): Promise<void> {
-  await door(
+): Promise<{ readonly processId: string }> {
+  const process = await door<{ readonly id?: unknown }>(
     `/service-stack/${serviceId}/enable-subdomain-access`,
     { method: "PUT" },
     {
@@ -236,4 +237,7 @@ export async function enableSubdomainAccess(
       ...(beforeWrite === undefined ? {} : { beforeProjectWrite: beforeWrite }),
     },
   );
+  if (typeof process?.id !== "string" || process.id === "")
+    throw new ZeropsApiError("Zerops did not name the address change's process.", "uncertain");
+  return { processId: process.id };
 }

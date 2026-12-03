@@ -113,6 +113,9 @@ times; nothing of the tab's own state (a press, its clock) adds, keys or orders 
 paints at HQ's first answer, never waiting on the roster or a timer; with HQ unreachable on a cold
 load it shows no project rows and says so.
 
+- The Mate's display name and its application's prefix come from the same HQ placement. The
+  Zerops roster owns the Platform project's name and fills a Mate's display name where HQ holds none.
+
 - The application address projection (`packages/client-runtime/src/zerops/appAddresses.ts`) owns
   matching Mates' routes to open HQ Drafts and to Preview placements. Sites and the full-page
   preview read that list through `useApplicationAddresses`, which also supplies the conversation's

@@ -226,7 +226,7 @@ export interface ProjectPageSetup {
    */
   readonly boardWaiting: number | undefined;
   /** Who can merge: opened from the Merging row. */
-  readonly merging: ReactNode;
+  readonly merging: (onClose: () => void) => ReactNode;
 }
 
 interface ProjectPageBodyProps<T> {
@@ -262,6 +262,10 @@ export function ProjectPageBody<T>({
   const [open, setOpen] = useState(() => ({ access: hash.startsWith("access-"), merging: false }));
   const modeLinked = hash === DRAFT_MODE_HASH;
   const navigate = useNavigate();
+  const closeMerging = () => {
+    setOpen((now) => ({ ...now, merging: false }));
+    if (modeLinked) void navigate({ hash: "", replace: true, hashScrollIntoView: false });
+  };
   return (
     <div className={PAGE} data-zerops-surface="project-page">
       <PageHeader
@@ -330,13 +334,10 @@ export function ProjectPageBody<T>({
       <SetupDialog
         focusAt={modeLinked ? DRAFT_MODE_HASH : undefined}
         label={MERGING_TITLE}
-        onClose={() => {
-          setOpen((now) => ({ ...now, merging: false }));
-          if (modeLinked) void navigate({ hash: "", replace: true, hashScrollIntoView: false });
-        }}
+        onClose={closeMerging}
         open={open.merging || modeLinked}
       >
-        {setup.merging}
+        {setup.merging(closeMerging)}
       </SetupDialog>
     </div>
   );

@@ -77,7 +77,7 @@ function ZeropsRow({
   const label = `${address.serviceName}'s Zerops address`;
   const first = address.hosts[0];
   const trouble = ctx.trouble.get(key);
-  const on = address.on && first !== undefined;
+  const showHosts = address.on && !busy;
   return (
     <SheetGroup data={`zerops:${address.serviceName}`}>
       <SheetRow
@@ -103,7 +103,7 @@ function ZeropsRow({
           </>
         }
         name={
-          on && first !== undefined ? (
+          showHosts && first !== undefined ? (
             <span className="font-normal">
               <HostLink host={first} service={address.serviceName} />
             </span>
@@ -111,7 +111,7 @@ function ZeropsRow({
             <>
               <RealName>{address.serviceName}</RealName>
               <span className="font-normal text-muted-foreground">
-                {closing ? "Turning off" : opening ? "Turning on" : "Off"}
+                {closing ? "Turning off" : opening ? "Turning on" : address.on ? "On" : "Off"}
               </span>
             </>
           )
@@ -119,7 +119,7 @@ function ZeropsRow({
         // A service that serves the web on several ports has an address for each: the others
         // stand under the first, in the row's own line.
         sub={
-          on && address.hosts.length > 1 ? (
+          showHosts && address.hosts.length > 1 ? (
             <span className="grid gap-1.5 pt-1.5 text-foreground">
               {address.hosts.slice(1).map((host) => (
                 <HostLink host={host} key={host.url} service={address.serviceName} />

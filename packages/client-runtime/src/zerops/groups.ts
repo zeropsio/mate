@@ -154,12 +154,15 @@ export function nameUnderApp(projectName: string, appName: string | undefined): 
   return rest === "" ? whole : rest;
 }
 
-/** `nameUnderApp` for a project, the application being the one HQ places it in. */
+/** A Mate's name and its application prefix come from the same HQ placement. */
 export function projectNameInApp(
   project: { readonly name: string; readonly hq?: HqPlacement | undefined } | undefined,
 ): string {
   if (project === undefined) return "";
-  return nameUnderApp(project.name, readZeropsMembership(project).label);
+  return nameUnderApp(
+    project.hq?.mateName?.trim() || project.name,
+    readZeropsMembership(project).label,
+  );
 }
 
 /** The full Zerops name of a project of an application: `nameUnderApp`'s inverse. */

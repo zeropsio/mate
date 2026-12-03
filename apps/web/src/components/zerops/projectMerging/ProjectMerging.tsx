@@ -31,7 +31,6 @@ import { SetupRow } from "../project/SetupCard";
 import { ProjectDraftModes } from "./ProjectDraftModes";
 import {
   draftPicked,
-  draftSends,
   MERGING_TITLE,
   mergingDraft,
   everyoneLine,
@@ -39,6 +38,7 @@ import {
   mergingNow,
   mergingPeople,
   mergingSave,
+  saveMergingDraft,
   OPEN_MAIN_LINE,
   type MergingDraft,
   type MergingPerson,
@@ -140,9 +140,11 @@ export function ProjectMerging({
   merging,
   open = NONE_OPEN,
   ladder,
+  onClose,
 }: {
   readonly merging: AppMergers;
   readonly ladder?: ApplicationLadder | undefined;
+  readonly onClose: () => void;
   /** The project's repositories whose `main` is open on GitHub (`openMains`). */
   readonly open?: ReadonlyArray<OpenMain> | undefined;
 }) {
@@ -168,9 +170,7 @@ export function ProjectMerging({
       onDraft={setEdited}
       open={open}
       onSave={() => {
-        save?.(draftSends(draft), () => {
-          setEdited(null);
-        });
+        if (save !== undefined) void saveMergingDraft(draft, save, onClose);
       }}
       press={merging.press}
     >

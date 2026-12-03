@@ -1,5 +1,5 @@
 /**
- * Zerops writes to one service, each answered as its end (`answeredReceipt`).
+ * Zerops writes to one service, following the process its answer names.
  *
  * @module data/operations/executors/serviceWrites
  */
@@ -11,12 +11,13 @@ import { answeredReceipt } from "./answered.ts";
 import { verb } from "./write.ts";
 
 export function enableSubdomainAccessExecutor(platform: {
-  readonly enableSubdomainAccess: (serviceId: string) => Promise<void>;
+  readonly enableSubdomainAccess: (serviceId: string) => Promise<{ readonly processId: string }>;
 }) {
   return (requestId: string, intent: IntentOf<"enable-subdomain-access">) =>
-    Effect.as(
+    Effect.map(
       verb(() => platform.enableSubdomainAccess(intent.serviceId)),
-      answeredReceipt(requestId, { family: "service", id: intent.serviceId }),
+      ({ processId: opening }) =>
+        processReceipt(requestId, { family: "service", id: intent.serviceId }, opening),
     );
 }
 

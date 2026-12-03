@@ -187,10 +187,7 @@ export interface HqEndpoint {
   readonly address: string;
 }
 
-/**
- * A Mate's record in HQ: its face in the grammar `readMateFace` reads. Its name is its project's in
- * Zerops (D3), never HQ's.
- */
+/** A Mate's record in HQ: its face in the grammar `readMateFace` reads. */
 export interface HqMateRecord {
   readonly face: string;
 }
@@ -257,7 +254,7 @@ export interface HqStructure {
    * are read. The client derives it; HQ sends none. Absent until both are read.
    */
   readonly placeable?: Readonly<Record<string, HqOffers>>;
-  /** The Mates HQ holds in no application: their name as the client resolves it, and their record. */
+  /** The Mates HQ holds in no application, their recorded names and their records. */
   readonly ungrouped: ReadonlyArray<
     {
       readonly projectId: string;
