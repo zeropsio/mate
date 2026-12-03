@@ -851,7 +851,6 @@ export function ConversationStrip({
           models,
           watching,
           acts: run.acts,
-          mateName: mate.name,
         });
 
   const open = (threadId: ThreadId) => {
@@ -923,7 +922,7 @@ export function ConversationStrip({
                 press,
                 card: run.card,
                 onPress: run.onPress,
-                onMark: run.onMark,
+                onPiece: run.onPiece,
                 onOpenTab: run.onOpen,
               }
         }

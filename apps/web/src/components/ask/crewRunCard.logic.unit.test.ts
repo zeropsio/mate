@@ -116,7 +116,7 @@ it("AK23: A crew run card, once its run's end report arrived in the conversation
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |         Date.parse(task.createdAt) >= startedAt || →         Date.parse(task.createdAt) >= 0 ||
-it("AK25: A crew run card draws each piece of its own run once, on the lane it stands in — to come, with its builder, waiting for its review, in the Mate's code — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
+it("AK+1: A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
   const later = { createdAt: "2026-09-27T09:30:00.000Z" };
   const card = crewRunCard(
     input(
@@ -142,21 +142,13 @@ it("AK25: A crew run card draws each piece of its own run once, on the lane it s
       }),
     ),
   );
+  // On the plan: two to come, a stuck piece, a question, one being built, one to review, one in
+  // the code; the earlier run's piece, the empty one and the dropped one count nowhere.
   expect({
-    lanes: card?.lanes?.map((lane) => [
-      lane.id,
-      lane.marks.map((mark) => `${mark.id} ${mark.kind}`),
-    ]),
-    total: card?.total,
-  }).toEqual({
-    lanes: [
-      ["plan", ["task-15 next", "task-16 next"]],
-      ["build", ["task-17 broke", "task-14 asks", "task-12 builds"]],
-      ["review", ["task-13 ready"]],
-      ["code", ["task-11 added"]],
-    ],
-    total: 7,
-  });
+    inCode: card?.progress?.inCode,
+    building: card?.progress?.building,
+    total: card?.progress?.total,
+  }).toEqual({ inCode: 1, building: 1, total: 7 });
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     !runs || →     false ||

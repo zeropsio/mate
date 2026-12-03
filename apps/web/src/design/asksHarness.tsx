@@ -1401,7 +1401,7 @@ function CrewSetUp({ density }: { readonly density: AskDensity }) {
 const CREW_RUN_ACTIONS: CrewRunCardActions = {
   onPress: NOTHING,
   onMenu: NOTHING,
-  onMark: NOTHING,
+  onPiece: NOTHING,
   onOpen: NOTHING,
   faces: [],
 };
@@ -1423,7 +1423,7 @@ function CrewRun({ density }: { readonly density: AskDensity }) {
       density={density}
       name="Run the crew"
     >
-      {/* One card through every state, as a conversation keeps it: its marks travel. */}
+      {/* One card through every state, as a conversation keeps it. */}
       <CrewRunSpecimen
         input={shown.input}
         line={

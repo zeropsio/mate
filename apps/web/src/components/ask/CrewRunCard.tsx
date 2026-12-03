@@ -2,28 +2,21 @@
  * A crew run as its one card in the conversation, a member of the conversation's own card
  * (`ConversationCard`): the lead's face in the mark's place, the run's title and the rest of the
  * crew beside it, ··· with the quiet ways on, and the reader's one press at its end. Under the
- * title, before a plan, its one sentence; from the lead's planning on, four lanes whose marks are
- * the run's pieces, travelling from lane to lane as they move, then the sentence where the picture
- * cannot say it, and a fold with every piece by name and what the run used of its limits. It draws
- * `crewRunCard`'s answer and decides nothing; `useCrewRunCard` reads it for a card in a
- * conversation and wires its presses, and `useCrewRunNow` the same for the crew's current run,
- * whose lanes, sentence, usage and press the conversation's header draws with this file's parts.
+ * title, compact and literal: one row of what waits on the reader — the face of whom it is about
+ * and its words — else the one sentence the count cannot say; one line of how far the run is, a
+ * meter with its figures and the run's state in a word; then a fold with every piece as a row
+ * (its builder's face, its name, where it stands in a word) beside what the run used of its
+ * limits while it runs. It draws `crewRunCard`'s answer and decides nothing; `useCrewRunCard`
+ * reads it for a card in a conversation and wires its presses, and `useCrewRunNow` the same for
+ * the crew's current run, whose rows, usage and press the conversation's header draws with this
+ * file's parts.
  */
 import { CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { MateTintId } from "@t3tools/shared/brand";
 import { ChevronDownIcon, ClockIcon, EllipsisIcon, GaugeIcon, UsersRoundIcon } from "lucide-react";
-import {
-  type ReactNode,
-  type Ref,
-  type RefObject,
-  use,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, type Ref, use, useMemo, useState } from "react";
 
-import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
@@ -39,11 +32,12 @@ import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwn
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
+import { crewRunNotice, crewRunProgressLine } from "../zerops/crew/CrewStrip.logic";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { Button, InlineButton } from "../ui/button";
-import { Dot, type DotTone } from "../ui/dot";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Meter } from "../ui/meter";
+import { Row } from "../ui/row";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
@@ -54,269 +48,30 @@ import { useReportAskOnScreen } from "./askReveal";
 import { crewRunCardId } from "./crewRunDock.logic";
 import { CrewFold, type CrewReportFace, CrewReportGroups, useCrewReportFaces } from "./CrewReport";
 import {
-  type CrewMarkKind,
   type CrewRunCard,
   type CrewRunFace,
-  type CrewRunGroup,
-  type CrewRunLane,
-  type CrewRunMark,
   type CrewRunMenuItem,
+  type CrewRunPiece,
   type CrewRunPress,
   type CrewRunPressAction,
-  type CrewRunTone,
   type CrewRunNowInput,
+  type CrewRunTone,
   type CrewRunViewer,
   crewRunCard,
   crewRunNow,
 } from "./crewRunCard.logic";
 
-/** A lane's bar: grey while nothing on it matters to anyone, then the tone of what stands there. */
-const LANE_BAR: Readonly<Record<CrewRunTone, string>> = {
-  quiet: "bg-foreground/10",
-  busy: "bg-status-busy",
-  waiting: "bg-status-attention",
-  failed: "bg-status-failed",
-  ok: "bg-status-ok",
-  held: "bg-foreground/45",
-};
-
-/** A lane's name, in its tone where it asks for the reader or broke. */
-const LANE_INK: Readonly<Record<CrewRunTone, string>> = {
-  quiet: "text-muted-foreground",
-  busy: "font-medium text-foreground",
-  waiting: "font-medium text-status-attention-text",
-  failed: "font-medium text-status-failed-text",
-  ok: "font-medium text-foreground",
-  held: "font-medium text-foreground",
-};
-
-/** The sentence's dot, by its tone. */
-const SAY_DOT: Readonly<Record<CrewRunTone, DotTone>> = {
-  quiet: "neutral",
-  busy: "info",
-  waiting: "warning",
-  failed: "danger",
-  ok: "success",
-  held: "neutral",
-};
-
-/** A piece's dot, 10 px, by where it stands: a ring to come, filled once someone is on it. */
-const DOT_OF: Readonly<Record<CrewMarkKind, string>> = {
-  next: "ring-[1.5px] ring-foreground/25 ring-inset",
-  waits: "ring-[1.5px] ring-status-busy/70 ring-inset",
-  builds: "bg-status-busy",
-  asks: "bg-status-attention",
-  broke: "bg-status-failed",
-  ready: "bg-status-attention",
-  theirs: "bg-foreground/45",
-  checking: "bg-status-busy",
-  added: "bg-status-ok",
-};
-
-function PieceDot({ kind }: { readonly kind: CrewMarkKind }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "inline-flex size-2.5 shrink-0 rounded-full transition-[background-color,box-shadow] duration-200 ease-out-strong motion-reduce:transition-none",
-        DOT_OF[kind],
-      )}
-    />
-  );
-}
-
-/**
- * Marks keep their identity across lanes: after a render, one that stands somewhere else than
- * before travels there from where it was (first, last, invert, play), 260 ms, eased out. Places
- * are measured against the lanes' own box, so scrolling moves nothing.
- */
-function useTravel(root: RefObject<HTMLElement | null>): void {
-  const before = useRef(new Map<string, { readonly x: number; readonly y: number }>());
-  useLayoutEffect(() => {
-    const box = root.current;
-    if (box === null) return;
-    const origin = box.getBoundingClientRect();
-    const still = prefersReducedMotion();
-    const now = new Map<string, { readonly x: number; readonly y: number }>();
-    for (const node of box.querySelectorAll<HTMLElement>("[data-piece]")) {
-      const id = node.dataset.piece ?? "";
-      const rect = node.getBoundingClientRect();
-      const at = { x: rect.left - origin.left, y: rect.top - origin.top };
-      now.set(id, at);
-      const was = before.current.get(id);
-      if (still || was === undefined) continue;
-      if (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1) continue;
-      node.animate(
-        [
-          { transform: `translate(${was.x - at.x}px, ${was.y - at.y}px)` },
-          { transform: "translate(0, 0)" },
-        ],
-        { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
-      );
-    }
-    before.current = now;
-  });
-}
-
-/** One piece: a dot in its state's colour, named on hover and focus; it opens what it waits on. */
-function PieceMark({
-  mark,
-  onMark,
-}: {
-  readonly mark: CrewRunMark;
-  readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
-}) {
-  return (
-    <span className="flex h-4 w-3.5 shrink-0 items-center" data-piece={mark.id}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            mark.opens === null ? (
-              // Nothing to open here: named on hover and focus, never offered as a press.
-              <span
-                aria-label={mark.words}
-                className="flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                role="img"
-                tabIndex={0}
-              />
-            ) : (
-              <Button
-                aria-label={mark.words}
-                onClick={(event) => onMark(mark, event.currentTarget)}
-                shape="round"
-                variant="bare"
-              />
-            )
-          }
-        >
-          <span
-            className={cn(
-              "flex",
-              mark.opens !== null &&
-                "transition-transform duration-150 ease-out-strong hover:scale-125 motion-reduce:transition-none",
-            )}
-          >
-            <PieceDot kind={mark.kind} />
-          </span>
-        </TooltipTrigger>
-        <TooltipPopup className="max-w-xs">{mark.words}</TooltipPopup>
-      </Tooltip>
-    </span>
-  );
-}
-
-/** The most marks a lane draws before it says how many more: three rows at the card's width. */
-const LANE_HOLDS = 36;
-/** The dots that fit a lane's row at the card's width. */
-const LANE_ROW = 11;
-
-/** One lane: a bar in its tone, its name, how many stand on it and how long they waited, its pieces. */
-function Lane({
-  lane,
-  rows,
-  roster,
-  onMark,
-}: {
-  readonly lane: CrewRunLane;
-  /**
-   * The rows the fullest lane of this run ever needs: every lane keeps that height. `0` holds
-   * none: an empty lane is its name and its bar alone.
-   */
-  readonly rows: number;
-  readonly roster: ReadonlyArray<CrewRunFace>;
-  readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
-}) {
-  const worker = roster.find((face) => face.handle === lane.face);
-  const drawn = lane.marks.length > LANE_HOLDS ? lane.marks.slice(0, LANE_HOLDS - 1) : lane.marks;
-  return (
-    <div className="grid min-w-0 content-start gap-2" role="listitem">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "h-0.5 rounded-full transition-colors duration-200 ease-out-strong motion-reduce:transition-none",
-          LANE_BAR[lane.tone],
-        )}
-      />
-      <span className="flex h-4 min-w-0 items-center gap-1.5 text-caption">
-        <span className={cn("truncate", LANE_INK[lane.tone])}>{lane.title}</span>
-        {lane.marks.length === 0 ? null : (
-          <span className="text-muted-foreground tabular-nums">{lane.marks.length}</span>
-        )}
-        {lane.waited === null ? null : (
-          <span
-            className={cn(
-              "flex shrink-0 items-center gap-0.5 tabular-nums [&_svg]:size-3",
-              lane.tone === "waiting" ? "text-status-attention-text" : "text-muted-foreground",
-            )}
-          >
-            <ClockIcon aria-hidden="true" />
-            {lane.waited}
-          </span>
-        )}
-      </span>
-      {rows === 0 && worker === undefined && drawn.length === 0 ? null : (
-        <div
-          className="flex min-w-0 flex-wrap content-start items-center gap-y-1"
-          style={rows === 0 ? undefined : { minHeight: `${rows + (rows - 1) * 0.25}rem` }}
-        >
-          {worker === undefined ? null : (
-            <span className="me-1 flex">
-              <MateFace size={16} state="working" tint={worker.tint} />
-            </span>
-          )}
-          {drawn.map((mark) => (
-            <PieceMark key={mark.id} mark={mark} onMark={onMark} />
-          ))}
-          {drawn.length === lane.marks.length ? null : (
-            <span className="ps-0.5">
-              <Text variant="meta">{`+${lane.marks.length - drawn.length}`}</Text>
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * The four lanes side by side; two by two where the card is narrow. They hold the height the whole
- * run needs, as the card does. `track`: the header's popover, one row of four that holds nothing —
- * an empty lane is its name and its bar — two by two only on a phone-width screen.
- */
-export function Lanes({
-  card,
-  onMark,
-  track = false,
-}: {
-  readonly card: CrewRunCard;
-  readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
-  readonly track?: boolean;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  useTravel(box);
-  if (card.lanes === null) return null;
-  // Every piece starts on the first lane, eleven to a row: the lanes hold that height for the
-  // whole run, so a row of marks emptying never moves what stands under the card.
-  const rows = track ? 0 : Math.max(1, Math.ceil(Math.min(card.total, LANE_HOLDS) / LANE_ROW));
-  return (
-    <div
-      className={cn(
-        "grid min-w-0 grid-cols-4 gap-x-2 gap-y-4",
-        track ? "max-sm:grid-cols-2" : "@max-lg:grid-cols-2",
-      )}
-      ref={box}
-      role="list"
-    >
-      {card.lanes.map((lane) => (
-        <Lane key={lane.id} lane={lane} onMark={onMark} roster={card.roster} rows={rows} />
-      ))}
-    </div>
-  );
-}
+/** A face's mood from how it stands in the run: at work, needing someone, or at rest. */
+const moodOf = (face: CrewRunFace): "working" | "needs" | "idle" =>
+  face.state === "working"
+    ? "working"
+    : face.state === "asks" || face.state === "broke" || face.state === "late"
+      ? "needs"
+      : "idle";
 
 /** One crewmate's face in the mood of what it is at; a corner mark where it needs someone. */
 function RosterFace({ face }: { readonly face: CrewRunFace }) {
-  const needs = face.state === "asks" || face.state === "broke" || face.state === "late";
+  const mood = moodOf(face);
   return (
     <Tooltip>
       <TooltipTrigger
@@ -324,12 +79,8 @@ function RosterFace({ face }: { readonly face: CrewRunFace }) {
           <span className={cn("relative flex shrink-0", face.state === "coming" && "opacity-45")} />
         }
       >
-        <MateFace
-          size={20}
-          state={face.state === "working" ? "working" : needs ? "needs" : "idle"}
-          tint={face.tint}
-        />
-        {needs ? (
+        <MateFace size={20} state={mood} tint={face.tint} />
+        {mood === "needs" ? (
           <MateDot
             ground="row"
             place="corner"
@@ -411,20 +162,203 @@ function More({
   );
 }
 
-/** What the picture cannot say, in one line behind its tone's dot. */
-export function Say({ card }: { readonly card: CrewRunCard }) {
-  if (card.say === null) return null;
+/** A sentence's ink by its tone: what waits on the reader in full ink, a failure red. */
+const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
+  quiet: "text-muted-foreground",
+  busy: "text-muted-foreground",
+  waiting: "text-foreground",
+  failed: "text-status-failed-text",
+  ok: "text-muted-foreground",
+  held: "text-muted-foreground",
+};
+
+/**
+ * One row: the face of whom it is about, its words, and how long it has waited; `end` holds a press
+ * at the row's end where the row's surface has no other seat for it.
+ */
+export function NoticeRow({
+  face,
+  words,
+  tone,
+  waited = null,
+  end,
+}: {
+  readonly face: { readonly tint: MateTintId; readonly mood: "working" | "needs" | "idle" } | null;
+  readonly words: ReactNode;
+  readonly tone: CrewRunTone;
+  readonly waited?: string | null;
+  readonly end?: ReactNode;
+}) {
   return (
-    <Text className="line-clamp-2" render={<p />} variant="remark">
-      {card.terms !== null ? null : (
-        <span className="me-1.5 inline-flex -translate-y-px align-middle">
-          <Dot pulse={card.say.tone === "busy"} tone={SAY_DOT[card.say.tone]} />
+    <div className="flex min-w-0 items-center gap-2.5">
+      {face === null ? null : <MateFace size={20} state={face.mood} tint={face.tint} />}
+      <Text className="line-clamp-2 min-w-0 flex-1" render={<p />} variant="remark">
+        <span className={NOTICE_INK[tone]}>{words}</span>
+        {waited === null ? null : <span className="tabular-nums">{` · ${waited}`}</span>}
+      </Text>
+      {end === undefined ? null : <span className="flex shrink-0">{end}</span>}
+    </div>
+  );
+}
+
+/** What waits on the reader, else what the count cannot say: one row, or nothing. */
+export function Notice({ card, end }: { readonly card: CrewRunCard; readonly end?: ReactNode }) {
+  const notice = crewRunNotice(card);
+  if (notice === null) return null;
+  const face = card.roster.find((each) => each.handle === notice.face);
+  return (
+    <NoticeRow
+      end={end}
+      face={
+        face === undefined
+          ? null
+          : { tint: face.tint, mood: card.waits === null ? moodOf(face) : "needs" }
+      }
+      tone={notice.tone}
+      waited={card.waits?.waited ?? null}
+      words={notice.words}
+    />
+  );
+}
+
+/**
+ * How far the run is, on one line: one meter, its figures and where they are, then the run's state
+ * in a word in a seat that stays at the line's end, so nothing moves as the run goes on.
+ */
+export function ProgressLine({ card }: { readonly card: CrewRunCard }) {
+  const line = crewRunProgressLine(card);
+  if (line === null) return null;
+  const { meter } = line;
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      {meter === null ? null : (
+        <span className="flex w-24 shrink-0">
+          <Meter
+            label={`${meter.inCode} of ${meter.total} ${line.place}`}
+            size="md"
+            tone={
+              meter.inCode === meter.total
+                ? "success"
+                : card.phase === "stopped"
+                  ? "neutral"
+                  : "primary"
+            }
+            value={meter.inCode / meter.total}
+          />
         </span>
       )}
-      <span className={card.say.tone === "waiting" ? "text-foreground" : undefined}>
-        {card.say.words}
-      </span>
-    </Text>
+      <Text className="min-w-0 flex-1" render={<p />} truncate variant="remark">
+        {meter === null ? null : (
+          <>
+            <span className="text-foreground tabular-nums">{`${meter.inCode}/${meter.total}`}</span>
+            {` ${line.place}`}
+          </>
+        )}
+        {line.state === null ? null : (
+          <span className="tabular-nums">{meter === null ? line.state : ` · ${line.state}`}</span>
+        )}
+      </Text>
+    </div>
+  );
+}
+
+/** A piece's place word, by its tone: waits on the reader amber, broke red, at work in full ink. */
+const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
+  attention: "text-status-attention-text",
+  failed: "text-status-failed-text",
+  busy: "text-foreground",
+  off: "text-muted-foreground",
+};
+
+/**
+ * One piece as a row: its builder's face, at work while it builds, its name, and where it stands
+ * in a word. Its whole title and what it waits for on hover; a press where it opens something.
+ */
+export function PieceLine({
+  piece,
+  builder,
+  onPiece,
+}: {
+  readonly piece: CrewRunPiece;
+  readonly builder: CrewRunFace | undefined;
+  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
+}) {
+  const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
+  const row = {
+    "aria-label": named,
+    lead:
+      builder === undefined ? undefined : (
+        <MateFace size={16} state={piece.busy ? "working" : "idle"} tint={builder.tint} />
+      ),
+    meta: (
+      <span className={piece.tone === null ? undefined : PLACE_INK[piece.tone]}>{piece.place}</span>
+    ),
+    role: "listitem",
+    size: "xs",
+    title:
+      piece.tone === "off" ? (
+        <span className="text-muted-foreground">{piece.name}</span>
+      ) : (
+        piece.name
+      ),
+  } as const;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          piece.opens === null ? (
+            <Row {...row} />
+          ) : (
+            <Row
+              {...row}
+              pressable
+              render={
+                <button onClick={(event) => onPiece(piece, event.currentTarget)} type="button" />
+              }
+            />
+          )
+        }
+      />
+      <TooltipPopup className="max-w-sm" side="top">
+        {piece.words === null ? piece.title : `${piece.title} · ${piece.words}`}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/** The rows the list shows before "N more", which shows them all. */
+const PIECES_SHOWN = 6;
+
+/** Every piece of the run as a row, what waits on the reader first; the first few, then the rest. */
+export function PieceList({
+  card,
+  onPiece,
+}: {
+  readonly card: CrewRunCard;
+  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
+}) {
+  const [whole, setWhole] = useState(false);
+  const all = whole || card.pieces.length <= PIECES_SHOWN + 1;
+  const rows = all ? card.pieces : card.pieces.slice(0, PIECES_SHOWN);
+  return (
+    // As wide as a name and its place want, never across a wide card: the place stays by its name.
+    <div className="-mx-1.5 grid min-w-0 max-w-md" role="list">
+      {rows.map((piece) => (
+        <PieceLine
+          builder={card.roster.find((face) => face.handle === piece.who)}
+          key={piece.id}
+          onPiece={onPiece}
+          piece={piece}
+        />
+      ))}
+      {all ? null : (
+        <Text className="ps-6 pt-1" render={<p />} variant="note">
+          <InlineButton onClick={() => setWhole(true)} tone="muted">
+            {`${card.pieces.length - PIECES_SHOWN} more`}
+          </InlineButton>
+        </Text>
+      )}
+    </div>
   );
 }
 
@@ -449,98 +383,6 @@ function Terms({ card }: { readonly card: CrewRunCard }) {
       </TooltipTrigger>
       <TooltipPopup className="max-w-xs">{card.terms.rule}</TooltipPopup>
     </Tooltip>
-  );
-}
-
-/** A group of the fold is headed by the mark its pieces wear on the lanes: the fold is the legend. */
-function Pieces({ card, shown = 4 }: { readonly card: CrewRunCard; readonly shown?: number }) {
-  const [whole, setWhole] = useState<ReadonlySet<CrewRunGroup["id"]>>(new Set());
-  return (
-    <div className="grid min-w-0 gap-4">
-      {card.groups.map((group) => {
-        const all = whole.has(group.id) || group.pieces.length <= shown + 1;
-        const rows = all ? group.pieces : group.pieces.slice(0, shown);
-        return (
-          <section className="grid min-w-0" key={group.id}>
-            <Text className="flex items-center gap-1.5 pb-0.5" render={<h4 />} variant="label">
-              {group.mark === null ? null : (
-                <span className="flex w-4 justify-center">
-                  <PieceDot kind={group.mark} />
-                </span>
-              )}
-              {group.label}
-              <span className="font-normal tabular-nums">{group.pieces.length}</span>
-            </Text>
-            {rows.map((piece) => {
-              const face = card.roster.find((each) => each.handle === piece.who);
-              return (
-                <div
-                  className="grid min-w-0 grid-cols-[1rem_auto_minmax(0,1fr)] items-center gap-x-2.5 py-1 @max-lg:grid-cols-[1rem_minmax(0,1fr)]"
-                  key={piece.id}
-                >
-                  {face === undefined ? (
-                    <span />
-                  ) : (
-                    <Tooltip>
-                      <TooltipTrigger render={<span className="flex" />}>
-                        <MateFace size={16} state="idle" tint={face.tint} />
-                      </TooltipTrigger>
-                      <TooltipPopup>{face.name}</TooltipPopup>
-                    </Tooltip>
-                  )}
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span
-                          className={cn(
-                            "min-w-0 truncate text-line",
-                            group.mark === null ? "text-muted-foreground" : "text-foreground",
-                          )}
-                        />
-                      }
-                    >
-                      {piece.name}
-                    </TooltipTrigger>
-                    <TooltipPopup className="max-w-sm" side="top">
-                      {piece.title}
-                    </TooltipPopup>
-                  </Tooltip>
-                  {piece.words === null ? (
-                    <span className="@max-lg:hidden" />
-                  ) : (
-                    <Text
-                      className="min-w-0 @max-lg:col-start-2 @max-lg:row-start-2"
-                      truncate
-                      variant="note"
-                    >
-                      <span
-                        className={
-                          piece.tone === "failed"
-                            ? "text-status-failed-text"
-                            : piece.tone === "attention"
-                              ? "text-status-attention-text"
-                              : undefined
-                        }
-                      >
-                        {piece.words}
-                      </span>
-                    </Text>
-                  )}
-                </div>
-              );
-            })}
-            {all ? null : (
-              <Text className="ps-6.5" render={<p />} variant="note">
-                <InlineButton
-                  onClick={() => setWhole(new Set([...whole, group.id]))}
-                  tone="muted"
-                >{`${group.pieces.length - shown} more`}</InlineButton>
-              </Text>
-            )}
-          </section>
-        );
-      })}
-    </div>
   );
 }
 
@@ -579,76 +421,98 @@ function CrewList({ card }: { readonly card: CrewRunCard }) {
   );
 }
 
-/** What the run has used of its limits: a meter each, the plan's with a mark where it stops. */
+/**
+ * What the run has used of its limits while it runs, on one quiet line: each limit's figure with a
+ * small meter, the plan's with a mark where it stops.
+ */
 export function Usage({ card }: { readonly card: CrewRunCard }) {
   if (card.usage.length === 0) return null;
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5">
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 align-middle">
       {card.usage.map((part) => (
-        <span className="flex items-center gap-2" key={part.kind}>
+        <span className="inline-flex items-center gap-1.5 tabular-nums" key={part.kind}>
           {part.used === null ? null : (
-            <span className="flex w-20">
+            <span className="flex w-10">
               <Meter
                 label={part.words}
                 marker={part.stop}
                 size="sm"
-                tone={part.reached ? "warning" : part.kind === "time" ? "neutral" : "primary"}
+                tone={part.reached ? "warning" : "neutral"}
                 value={Math.min(1, part.used)}
               />
             </span>
           )}
-          <Text variant="meta">{part.words}</Text>
+          {part.words}
         </span>
       ))}
-    </div>
+    </span>
   );
 }
 
-/** The fold: the crew before a plan, every piece by name after, or how its report left them. */
+/** The disclosure's words: the crew before any piece, else the pieces. */
+export function foldWords(card: CrewRunCard): string {
+  return card.fold === "crew" ? `The crew of ${card.crew.length}` : "Pieces";
+}
+
+/** The disclosure's chevron, turned while open. */
+export function FoldChevron({ open }: { readonly open: boolean }) {
+  return (
+    <ChevronDownIcon
+      aria-hidden="true"
+      className={cn(
+        "transition-transform duration-150 ease-out-strong motion-reduce:transition-none",
+        open && "rotate-180",
+      )}
+    />
+  );
+}
+
+/**
+ * The fold's row — its disclosure, a proposal's limits or what the run used of them — and what it
+ * opens: the crew before a plan, every piece after, or how its report left them.
+ */
 function Fold({
   card,
   line,
   faces,
   onOpenChat,
+  onPiece,
   unfolded,
 }: {
   readonly card: CrewRunCard;
   readonly line: ReactNode;
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
+  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   readonly unfolded: boolean;
 }) {
   const [open, setOpen] = useState(unfolded);
-  if (card.fold === null && card.terms === null) return null;
+  if (card.fold === null && card.terms === null && card.usage.length === 0) return null;
   return (
     <div className="grid min-w-0">
-      <Text className="flex flex-wrap items-center gap-x-3 gap-y-1" render={<div />} variant="note">
+      <Text className="flex flex-wrap items-center gap-x-4 gap-y-1" render={<div />} variant="note">
         {card.fold === null ? null : (
           <InlineButton aria-expanded={open} onClick={() => setOpen(!open)} tone="muted">
-            {card.fold === "crew" ? `The crew of ${card.crew.length}` : "Pieces"}
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={cn(
-                "transition-transform duration-150 ease-out-strong motion-reduce:transition-none",
-                open && "rotate-180",
-              )}
-            />
+            {card.fold === "report" ? "Pieces" : foldWords(card)}
+            <FoldChevron open={open} />
           </InlineButton>
         )}
         <Terms card={card} />
         {card.terms === null ? null : line}
+        <Usage card={card} />
       </Text>
       {card.fold === null ? null : (
         <CrewFold open={open}>
-          <div className="grid min-w-0 gap-4 pt-3">
+          <div className="grid min-w-0 pt-2">
             {card.fold === "report" && card.end !== null ? (
               <CrewReportGroups branches end={card.end} faces={faces} onOpenChat={onOpenChat} />
             ) : card.fold === "pieces" ? (
-              <Pieces card={card} />
+              <PieceList card={card} onPiece={onPiece} />
             ) : (
-              <CrewList card={card} />
+              <div className="pt-1">
+                <CrewList card={card} />
+              </div>
             )}
-            <Usage card={card} />
           </div>
         </CrewFold>
       )}
@@ -659,7 +523,8 @@ function Fold({
 export interface CrewRunCardActions {
   readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
   readonly onMenu: (item: CrewRunMenuItem) => void;
-  readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
+  /** A piece's row: its review where it waits for this reader's, else the Crew tab. */
+  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   /** The title's press: the Crew tab; absent where it cannot open here. */
   readonly onOpen: (() => void) | undefined;
   /** Each crewmate's face and chat, for a run only its report tells. */
@@ -679,7 +544,7 @@ export function CrewRunCardView({
   unfolded = false,
   onPress,
   onMenu,
-  onMark,
+  onPiece,
   onOpen,
   faces,
   onOpenChat,
@@ -729,14 +594,21 @@ export function CrewRunCardView({
       more={card.menu.length === 0 ? undefined : <More menu={card.menu} onMenu={onMenu} />}
       told={false}
     >
-      <Lanes card={card} onMark={onMark} />
-      <Say card={card} />
+      <Notice card={card} />
+      <ProgressLine card={card} />
       {card.watch === null ? null : (
         <Text render={<p />} variant="note">
           {card.watch}
         </Text>
       )}
-      <Fold card={card} faces={faces} line={line} onOpenChat={onOpenChat} unfolded={unfolded} />
+      <Fold
+        card={card}
+        faces={faces}
+        line={line}
+        onOpenChat={onOpenChat}
+        onPiece={onPiece}
+        unfolded={unfolded}
+      />
     </ConversationCard>
   );
 }
@@ -761,7 +633,7 @@ interface CrewRunSurface {
   readonly card: CrewRunCard | null;
   readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
   readonly onMenu: (item: CrewRunMenuItem) => void;
-  readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
+  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   /** The Crew tab; absent where it cannot open here. */
   readonly onOpen: (() => void) | undefined;
   /** This reader may run the crew: a press on it is theirs. */
@@ -908,10 +780,10 @@ function useCrewRunSurface({
     onOpen: opensTab && threadRef !== null ? openTab : undefined,
     onPress: act,
     onMenu: (item) => act(item.action, null),
-    onMark: (mark, from) => {
-      if (mark.opens?.kind === "review")
-        openReview({ kind: "crew-task", environmentId, taskId: mark.opens.taskId }, { from });
-      else if (mark.opens?.kind === "tab") openTab();
+    onPiece: (piece, from) => {
+      if (piece.opens?.kind === "review")
+        openReview({ kind: "crew-task", environmentId, taskId: piece.opens.taskId }, { from });
+      else if (piece.opens?.kind === "tab") openTab();
     },
     dialog: (
       <CrewRunDialog

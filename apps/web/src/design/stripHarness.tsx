@@ -513,6 +513,39 @@ const RUN_ENDED_ASKS: CrewBoard = {
   attention: [need("question", "filters", "task-40", "Should the sale badges come back in May?")],
 };
 
+/**
+ * The run finished, and its report never reached the conversation that started it: a row naming
+ * no crewmate, standing on the lead's seat, that can go again.
+ */
+const RUN_ENDED_BROKE: CrewBoard = {
+  ...RUN_ENDED_ONE,
+  attention: [
+    {
+      ...need(
+        "delivery-failed",
+        "lead",
+        "run-report",
+        "The run's report didn't reach the conversation that started the run. Try again to send it.",
+      ),
+      id: "delivery:run-report",
+      handle: null,
+      taskId: null,
+      retry: true,
+    },
+  ],
+};
+
+/** Eleven pieces, ten in Fen's code, the last one being built. */
+const RUN_ELEVEN: CrewBoard = {
+  tasks: CATALOGUE.tasks
+    .slice(0, 11)
+    .map((task) =>
+      piece(task.number, task.title, task.owner, task.number === 11 ? "working" : "landed"),
+    ),
+  attention: [],
+  run: CATALOGUE_RUN,
+};
+
 /** Thirty-nine pieces, nine in Fen's code, the crew at work on the next ones. */
 const RUN_LONG: CrewBoard = {
   tasks: Array.from({ length: 39 }, (_, index) => {
@@ -819,7 +852,7 @@ const STATES: ReadonlyArray<HeadState> = [
   },
   {
     id: "run-ended-one",
-    title: "Ended, its one piece in Fen's code: a small popover with no meters",
+    title: "Ended, its one piece in Fen's code: Finished on the meter's line, no limits",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: RUN_ENDED_ONE,
@@ -835,8 +868,25 @@ const STATES: ReadonlyArray<HeadState> = [
     on: "lead",
   },
   {
+    id: "run-ended-broke",
+    title:
+      "Ended, its one piece in Fen's code, and its report never arrived: amber, the lead's face, Try again",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_ENDED_BROKE,
+    on: "lead",
+  },
+  {
+    id: "run-eleven",
+    title: "Eleven pieces, ten in Fen's code, one being built: the meter and 10/11",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: CATALOGUE_CREW,
+    board: RUN_ELEVEN,
+    on: "lead",
+  },
+  {
     id: "run-long",
-    title: "Thirty-nine pieces at work: the lanes stay one row, the marks wrap in theirs",
+    title: "Thirty-nine pieces at work: the meter and 9/39, the pieces six rows and the rest",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: RUN_LONG,
@@ -853,7 +903,7 @@ const STATES: ReadonlyArray<HeadState> = [
   },
   {
     id: "run-narrow",
-    title: "Beside the Crew tab: the faces fold, the amber press keeps only its count",
+    title: "Beside the Crew tab: the faces fold, the amber press keeps only the face",
     width: 811,
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
@@ -1222,9 +1272,7 @@ function Frame({
           opensChanges: true,
         });
   const press =
-    models === null
-      ? null
-      : crewStripPress({ card, models, watching, acts: !watching, mateName: FEN.name });
+    models === null ? null : crewStripPress({ card, models, watching, acts: !watching });
   const standing =
     press === null
       ? null
@@ -1232,7 +1280,7 @@ function Frame({
           press,
           card,
           onPress: () => {},
-          onMark: () => {},
+          onPiece: () => {},
           onOpenTab: opensTab ? () => {} : undefined,
         };
   const menu = (crewmate: LineCrewmate): ReactNode => {

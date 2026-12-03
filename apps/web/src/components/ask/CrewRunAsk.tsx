@@ -56,7 +56,6 @@ export function CrewRunAskFence({
   if (ask === null || threadRef === undefined) return children;
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
-    // The answer's full width: its four lanes stand side by side.
     <div className="chat-markdown-island my-4">
       <CrewRunAskCard ask={ask} chapter={chapter} threadRef={threadRef} />
     </div>

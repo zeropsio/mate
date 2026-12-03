@@ -7,7 +7,9 @@
  *
  * The press reads the run's card (`crewRunNow`): its count is the card's — the run's pieces in the
  * Mate's code against the run's pieces — and what it says waits on the reader is what the card's
- * one press is about, so the header and the card never disagree.
+ * one press is about, so the header and the card never disagree. The card and the press's popover
+ * say both the same way too: one line of how far the run is (`crewRunProgressLine`) and one row of
+ * what waits on the reader, else what the count cannot say (`crewRunNotice`).
  *
  * Pure: the threads' facts and the run's card are handed in.
  */
@@ -15,15 +17,16 @@ import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import {
   CREW_MINI_NEEDS_WORD,
   CREW_WRAPPING_UP,
-  crewPossessive,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewSnapshot } from "@t3tools/contracts";
+import type { MateTintId } from "@t3tools/shared/brand";
 
 import { CREW_CARD_WORDS } from "../../ask/crewCard.logic";
 import type {
   CrewRunCard,
   CrewRunPhase,
   CrewRunPress,
+  CrewRunSay,
   CrewRunWait,
 } from "../../ask/crewRunCard.logic";
 import {
@@ -58,9 +61,10 @@ export function crewStripModels(input: {
 }
 
 /**
- * The line's one press after the faces. `waits`: amber, with what waits on the reader in words,
- * or only how many where the header is narrow. `quiet`: how far the run is — a meter and its two
- * figures once it has pieces, a word before. `label`: what it says, whole, on hover.
+ * The line's one press after the faces. `waits`: amber, with the face of whom it is about and what
+ * waits on the reader in words — the face alone where the header is narrow. `quiet`: how far the
+ * run is — a meter and its two figures once it has pieces, a word before. `label`: what it says,
+ * whole, on hover.
  */
 export type CrewStripPress =
   | {
@@ -73,7 +77,8 @@ export type CrewStripPress =
       /** Who outside the run needs the reader, and for what; `null` where the run waits. */
       readonly asked: CrewStripAsked | null;
       readonly words: string;
-      readonly count: number;
+      /** The crewmate it is about; `null` with none, where the words stand at every width. */
+      readonly face: CrewStripFace | null;
       readonly label: string;
     }
   | {
@@ -81,10 +86,15 @@ export type CrewStripPress =
       /** The run's pieces in the Mate's code against the run's pieces; `null` before any. */
       readonly meter: { readonly inCode: number; readonly total: number } | null;
       readonly words: string;
-      /** The words' dot pulses: the crew is at it, before any piece. */
-      readonly busy: boolean;
       readonly label: string;
     };
+
+/** A crewmate's face on the press, red-marked where something of it broke. */
+export interface CrewStripFace {
+  readonly handle: string;
+  readonly tint: MateTintId;
+  readonly broke: boolean;
+}
 
 /**
  * What crewmates outside the run need of the reader, for the popover: the first two, each by name
@@ -94,6 +104,7 @@ export interface CrewStripAsked {
   readonly lines: ReadonlyArray<{
     readonly handle: string;
     readonly name: string;
+    readonly tint: MateTintId;
     readonly words: string;
     /** Its seat's mark: amber waits on the reader, red is broken. */
     readonly mark: CrewMark;
@@ -188,6 +199,42 @@ const PHASE_WORD: Readonly<Partial<Record<CrewRunPhase, string>>> = {
 };
 
 /**
+ * How far a run is, on one line: its pieces in the Mate's code against its pieces ("10/11", "in
+ * Jago's code"), then the run's state in a word — "Finished", "Paused" — or, while it works, how
+ * many pieces are being built. Before any piece, the state alone; `null` for a card with no run.
+ */
+export interface CrewRunProgressLine {
+  readonly meter: { readonly inCode: number; readonly total: number } | null;
+  /** Where the pieces counted are: "in Jago's code". */
+  readonly place: string;
+  readonly state: string | null;
+}
+
+export function crewRunProgressLine(card: CrewRunCard): CrewRunProgressLine | null {
+  const progress = card.progress;
+  if (progress === null) return null;
+  const state =
+    card.standing ??
+    PHASE_WORD[card.phase] ??
+    (progress.building === 0 ? null : `${progress.building} building`);
+  return {
+    meter: progress.total === 0 ? null : { inCode: progress.inCode, total: progress.total },
+    place: progress.place,
+    state,
+  };
+}
+
+/**
+ * The one row under a run's head: what waits on the reader, by whom it is about, in its own words
+ * where they say more than what it is ("Pax asks: …"), else the card's sentence; `null` for none.
+ */
+export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
+  const waits = card.waits;
+  if (waits === null) return card.say;
+  return { tone: "waiting", words: waits.words ?? crewRunWaitWords(waits), face: waits.face };
+}
+
+/**
  * The press, or `null` while the crew has no run and nothing of it needs the reader. It turns amber
  * exactly while a seat wears a mark that needs this reader, or the run's card waits on them, so the
  * header never says two things: the run's words where the run waits, else "Needs you" and who. A
@@ -201,19 +248,22 @@ export function crewStripPress(input: {
   readonly watching: boolean;
   /** The reader may run the crew: its rows' presses are theirs to press. */
   readonly acts: boolean;
-  readonly mateName: string;
 }): CrewStripPress | null {
   const { card, watching } = input;
   // The seats that wear a mark, in the crew's order: what of the crew needs this reader.
   const marked = watching ? [] : [...input.models.values()].filter((model) => model.mark !== null);
   if (card?.waits != null && !watching) {
     const words = crewRunWaitWords(card.waits);
+    const face = card.roster.find((each) => each.handle === card.waits?.face);
     return {
       look: "waits",
       from: "run",
       asked: null,
       words,
-      count: card.waits.count,
+      face:
+        face === undefined
+          ? null
+          : { handle: face.handle, tint: face.tint, broke: face.state === "broke" },
       label: words,
     };
   }
@@ -223,33 +273,44 @@ export function crewStripPress(input: {
       .flatMap(({ model, words }) =>
         words === null || model.mark === null
           ? []
-          : [{ handle: model.handle, name: model.name, words, mark: model.mark }],
+          : [
+              {
+                handle: model.handle,
+                name: model.name,
+                tint: model.tint,
+                words,
+                mark: model.mark,
+              },
+            ],
       )
       .slice(0, ASKED_SHOWN);
-    const first = said.find(({ words }) => words !== null);
+    const first = said.find(({ words }) => words !== null) ?? said[0]!;
     return {
       look: "waits",
       from: "crew",
-      asked: { lines, more: marked.length - lines.length, press: first?.press ?? null },
+      asked: { lines, more: marked.length - lines.length, press: first.press },
       words: CREW_MINI_NEEDS_WORD,
-      count: marked.length,
-      label: CREW_MINI_NEEDS_WORD,
+      face: {
+        handle: first.model.handle,
+        tint: first.model.tint,
+        broke: first.model.mark === "failed",
+      },
+      label: `${first.model.name} · ${CREW_MINI_NEEDS_WORD}`,
     };
   }
   if (card === null) return null;
+  const line = crewRunProgressLine(card);
   const word = card.standing ?? PHASE_WORD[card.phase];
-  if (card.total > 0) {
-    const inCode = card.lanes?.find((lane) => lane.id === "code")?.marks.length ?? 0;
-    const figures = `${inCode} of ${card.total} ${card.total === 1 ? "piece is" : "pieces are"} in ${crewPossessive(input.mateName)} code`;
+  if (line?.meter != null) {
+    const { inCode, total } = line.meter;
+    const figures = `${inCode} of ${total} ${total === 1 ? "piece is" : "pieces are"} ${line.place}`;
     return {
       look: "quiet",
-      meter: { inCode, total: card.total },
-      words: `${inCode}/${card.total}`,
-      busy: false,
-      label: word === undefined ? figures : `${figures} · ${word}`,
+      meter: line.meter,
+      words: `${inCode}/${total}`,
+      label: line.state === null ? figures : `${figures} · ${line.state}`,
     };
   }
   if (word === undefined) return null;
-  const busy = card.phase === "starting" || card.phase === "planning";
-  return { look: "quiet", meter: null, words: word, busy, label: word };
+  return { look: "quiet", meter: null, words: word, label: word };
 }
