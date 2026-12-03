@@ -84,7 +84,7 @@ export const cellKey = (row: Pick<AccessRow, "key">, projectId: string): string 
   `${row.key}:${projectId}`;
 
 /** The id a column's header carries: a place's page links to it (`#access-<projectId>`). */
-const columnAnchor = (projectId: string): string => `access-${projectId}`;
+export const columnAnchor = (projectId: string): string => `access-${projectId}`;
 
 interface ProjectAccessTableProps {
   readonly view: AccessTableView;

@@ -99,6 +99,7 @@ import {
 import {
   AccessUnread,
   cellKey,
+  columnAnchor,
   PlaceAccessSummary,
   ProjectAccessTable,
 } from "./ProjectAccessTable";
@@ -693,7 +694,7 @@ export function PlaceAccess({
           <InlineButton
             render={
               <Link
-                hash={`access-${projectId}`}
+                hash={columnAnchor(projectId)}
                 onClick={onLeave}
                 params={{ groupId }}
                 to="/group/$groupId/flow"

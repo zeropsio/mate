@@ -79,6 +79,7 @@ import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { type ZeropsHistoryState } from "~/zerops/useRepositoryHistory";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
+import { List } from "~/components/ui/list";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { Link } from "@tanstack/react-router";
@@ -114,6 +115,12 @@ import {
 } from "./place/PlaceServices";
 import { usePlaceServiceMap } from "./place/usePlaceServiceMap";
 import { placeServiceTable, environmentTitle, rollBackTarget } from "./place/place.logic";
+import { PlaceSummaryDisclosure, PlaceSummaryRow } from "./place/PlaceSummary";
+import { columnAnchor } from "./projects/ProjectAccessTable";
+import { usePlaceAccessPeople } from "./projects/ProjectPeople";
+import type { PlaceVault } from "./vault/placeVault.logic";
+import { vaultGroups } from "./vault/vaultGroups.logic";
+import { useProjectVault } from "./vault/VaultPanelContainer";
 
 import type { PlaceLine as PlaceLineData } from "./projects/projectCard.logic";
 import { NO_PLACE, placeAbsent, placeFixProblem, placeHeaderLine } from "./place/placePage.logic";
@@ -164,9 +171,11 @@ const decodeEnvironmentId = Schema.decodeUnknownOption(HqEnvironmentId);
 export function ZeropsStopDetailPage({
   groupId,
   environmentId,
+  openVault,
 }: {
   readonly groupId: string;
   readonly environmentId: string;
+  readonly openVault: ((place: PlaceVault) => void) | undefined;
 }) {
   const orgId = useAccountOrgId();
   const id = Option.getOrUndefined(decodeEnvironmentId(environmentId));
@@ -204,6 +213,7 @@ export function ZeropsStopDetailPage({
         <ZeropsProjectStopDetailPage
           groupId={groupId}
           key={environment.target.projectId}
+          openVault={openVault}
           projectId={environment.target.projectId}
           title={environmentTitle(environment.tier, environment.name)}
         />
@@ -301,10 +311,12 @@ export function stopRepository(
 
 function ZeropsProjectStopDetailPage({
   groupId,
+  openVault,
   projectId,
   title,
 }: {
   readonly groupId: string;
+  readonly openVault: ((place: PlaceVault) => void) | undefined;
   readonly projectId: ProjectId;
   readonly title: string;
 }) {
@@ -344,6 +356,8 @@ function ZeropsProjectStopDetailPage({
   const production = stop?.tier === "production";
   // Stage also draws its recorded repository history.
   const history: ZeropsHistoryState = { kind: "read", commits: [], total: 0 };
+  const [releasesOpen, setReleasesOpen] = useState(false);
+  const [servicesOpen, setServicesOpen] = useState(false);
   const [expandedReleases, setExpandedReleases] = useState<ReadonlySet<string>>(() => new Set());
   const onReleaseExpanded = (tag: string, open: boolean) =>
     setExpandedReleases((current) => {
@@ -364,7 +378,7 @@ function ZeropsProjectStopDetailPage({
     groupId,
     flow?.releases,
     production && withheld === null ? declared?.services : undefined,
-    expandedReleases,
+    releasesOpen ? expandedReleases : NO_EXPANDED_RELEASES,
   );
   const release = useReleaseOffer(groupId);
   const openReview = useOpenReview();
@@ -388,7 +402,7 @@ function ZeropsProjectStopDetailPage({
     withheld === null && inventory !== null ? findInventoryProjectRef(inventory, projectId) : null,
   );
   // Every service the place runs, with its use and its last day, for the services table.
-  const serviceMap = usePlaceServiceMap(withheld === null ? projectId : undefined);
+  const serviceMap = usePlaceServiceMap(withheld === null ? projectId : undefined, servicesOpen);
   const runningNow = useRunningNow(withheld === null ? projectId : undefined);
   // Only a countdown reads the clock, and nothing here counts down: the time
   // the page was first drawn is enough, as it is for the left menu's rows.
@@ -513,6 +527,7 @@ function ZeropsProjectStopDetailPage({
     <>
       <StopPublicAccessStatus access={publicAccess} />
       <ZeropsStopPane
+        access={<PlaceAccessRow groupId={groupId} kind={stop.tier} projectId={projectId} />}
         addresses={
           orgId === null ? undefined : (
             <PlaceAddressesPanel
@@ -529,6 +544,8 @@ function ZeropsProjectStopDetailPage({
           <ProjectReadFailures recipe={recipeFailure} comparison={flow.release.comparisonFailure} />
         }
         carried={carried}
+        releaseDisclosure={{ open: releasesOpen, onOpenChange: setReleasesOpen }}
+        serviceDisclosure={{ open: servicesOpen, onOpenChange: setServicesOpen }}
         onReleaseExpanded={onReleaseExpanded}
         recordedHistory={
           stage && repo !== undefined
@@ -639,10 +656,85 @@ function ZeropsProjectStopDetailPage({
         title={title}
         renewKey={renewKey}
         trouble={verbs.trouble}
+        vault={
+          openVault === undefined ? undefined : (
+            <PlaceVaultRow open={openVault} projectId={projectId} title={title} />
+          )
+        }
         verdict={verdict}
         view={view}
       />
     </>
+  );
+}
+
+function PlaceVaultRow({
+  open,
+  projectId,
+  title,
+}: {
+  readonly open: (place: PlaceVault) => void;
+  readonly projectId: string;
+  readonly title: string;
+}) {
+  const view = useProjectVault(projectId);
+  const count = view.complete
+    ? vaultGroups(view, { kind: "everything" }, "").reduce(
+        (total, group) => total + group.entries.length,
+        0,
+      )
+    : undefined;
+  return (
+    <PlaceSummaryRow
+      render={
+        <Button onClick={() => open({ name: title, projectId })} type="button" variant="bare" />
+      }
+      summary={
+        count === undefined
+          ? view.status === "unread"
+            ? "Reading…"
+            : "Count unavailable"
+          : `${count} ${count === 1 ? "value" : "values"}`
+      }
+      title="Vault"
+    />
+  );
+}
+
+function PlaceAccessRow({
+  groupId,
+  kind,
+  projectId,
+}: {
+  readonly groupId: string;
+  readonly kind: EnvironmentRow["tier"];
+  readonly projectId: ProjectId;
+}) {
+  const { summary, view } = usePlaceAccessPeople({ projectId, kind });
+  const count =
+    summary === null || summary.unread
+      ? undefined
+      : summary.people.filter((person) => !person.pending).length;
+  return (
+    <PlaceSummaryRow
+      line="In People and access"
+      render={
+        <Link
+          hash={columnAnchor(projectId)}
+          params={{ groupId }}
+          search={{ setup: "people" }}
+          to="/group/$groupId/flow"
+        />
+      }
+      summary={
+        count === undefined
+          ? view.kind === "reading"
+            ? "Reading…"
+            : "Count unavailable"
+          : `${count} ${count === 1 ? "person" : "people"}`
+      }
+      title="Access"
+    />
   );
 }
 
@@ -673,6 +765,7 @@ const NOTHING_MISSING: ReadonlyArray<string> = [];
 const NO_TIER_STOPS: ReadonlyArray<StopTierStop> = [];
 const NO_PROBLEMS: ReadonlyArray<HqProblem> = [];
 const NO_FAILED_DEPLOYS: ReadonlyArray<StopFailedDeploy> = [];
+const NO_EXPANDED_RELEASES: ReadonlySet<string> = new Set();
 
 const NOTHING_RUNNING: ReadonlyArray<RunningLine> = [];
 
@@ -798,11 +891,14 @@ const RELEASES_SHOWN = 7;
 
 /** A place's verdict, deployment history, addresses and service controls within Settings. */
 export function ZeropsStopPane({
+  access,
   addresses,
   readFailures,
   readAgain,
   carried,
   onReleaseExpanded,
+  releaseDisclosure,
+  serviceDisclosure,
   recordedHistory,
   line,
   releasing,
@@ -842,10 +938,15 @@ export function ZeropsStopPane({
   runningNow,
   verdict,
   view,
+  vault,
   platformServices,
   usageRead = false,
 }: {
+  readonly access?: React.ReactNode;
   readonly addresses?: React.ReactNode;
+  readonly vault?: React.ReactNode;
+  readonly releaseDisclosure?: Disclosure;
+  readonly serviceDisclosure?: Disclosure;
   /**
    * Every service the platform lists in the place, with its use and its last day (the service
    * map's rows); undefined while unread, when the table holds only the code services.
@@ -1003,6 +1104,7 @@ export function ZeropsStopPane({
   // platform's own services stand in the same cards.
   const servicesWaiting =
     readServices === undefined && (!servicesRead || platformServices === undefined);
+  const serviceCount = table.filter(({ absent }) => absent === undefined).length;
   const live = releases.find((entry) => entry.standing === "live");
   const headerLine =
     line ??
@@ -1022,6 +1124,20 @@ export function ZeropsStopPane({
   // Review of the next release lives on the Board.
   const reviewNext = !down && verdict.reviewNext === true;
   const runs = view.version?.label;
+  const releasesSummary =
+    live !== undefined
+      ? `${live.tag} live`
+      : releasing !== undefined
+        ? `Releasing ${releasing}…`
+        : releases.length > 0
+          ? `${releases.length} ${releases.length === 1 ? "release" : "releases"}`
+          : releasesRead === "reading"
+            ? "Reading…"
+            : releasesRead === "unanswered"
+              ? "History unavailable"
+              : runs === undefined
+                ? "No releases yet"
+                : "No recorded releases";
   const panel = down
     ? {
         tone: "failed" as const,
@@ -1045,35 +1161,24 @@ export function ZeropsStopPane({
   return (
     <PlaceDetail
       actions={
-        <>
-          <Button
-            render={
-              <Link params={{ groupId }} search={{ setup: "vault" }} to="/group/$groupId/flow" />
-            }
-            size="sm"
-            variant="secondary"
-          >
-            {title} vault
-          </Button>
-          {projectId === undefined ? null : (
-            <ZeropsStopMenu
-              groupId={groupId}
-              name={title}
-              projectId={projectId}
-              onOpenStop={undefined}
-              routes={routes}
-              stop={view}
-              {...(rollBackTo === undefined
-                ? {}
-                : {
-                    rollBack: {
-                      tag: rollBackTo,
-                      onRollBack: (from: HTMLElement) => onRollBack(rollBackTo, from),
-                    },
-                  })}
-            />
-          )}
-        </>
+        projectId === undefined ? null : (
+          <ZeropsStopMenu
+            groupId={groupId}
+            name={title}
+            projectId={projectId}
+            onOpenStop={undefined}
+            routes={routes}
+            stop={view}
+            {...(rollBackTo === undefined
+              ? {}
+              : {
+                  rollBack: {
+                    tag: rollBackTo,
+                    onRollBack: (from: HTMLElement) => onRollBack(rollBackTo, from),
+                  },
+                })}
+          />
+        )
       }
       summary={<PlaceLine density="header" line={headerLine} sites />}
       title={title}
@@ -1162,8 +1267,7 @@ export function ZeropsStopPane({
         </div>
       )}
 
-      <div className="grid min-w-0 gap-12" data-zerops-surface="place-sections">
-        <RunningNow lines={runningNow ?? NOTHING_RUNNING} />
+      <div className="grid min-w-0 gap-6" data-zerops-surface="place-sections">
         {projectId === undefined ? null : (
           <PlaceSection label={<SectionHeader title="Addresses" />}>
             {addresses ?? (
@@ -1180,49 +1284,17 @@ export function ZeropsStopPane({
             )}
           </PlaceSection>
         )}
-        <div className="flex min-w-0 flex-col gap-12">
-          <div className="flex min-w-0 flex-col gap-12">
-            {!production || releases.length > 0 ? null : releasesRead === "reading" ? (
-              // Its releases are not answered yet: a place that runs something has some, so the
-              // slot holds their rows' shape; one that runs nothing says so once they are.
-              runs === undefined ? null : (
-                <PlaceSection label={<SectionHeader title="Releases" />}>
-                  <Card className="min-w-0" size="rows">
-                    <ReleaseRowsWaiting />
-                  </Card>
-                </PlaceSection>
-              )
-            ) : releasesRead === "unanswered" ? null : runs !== undefined ? (
-              <PlaceSection label={<SectionHeader title="Releases" />}>
-                <Card
-                  data-zerops-surface="place-releases-unrecorded"
-                  render={<p />}
-                  size="md"
-                  variant="slot"
-                >
-                  <EmptyState size="line">
-                    {`No releases are recorded for this production; it runs ${runs}.`}
-                  </EmptyState>
-                </Card>
-              </PlaceSection>
-            ) : (
-              <PlaceSection label={<SectionHeader title="Releases" />}>
-                <Card
-                  data-zerops-surface="place-releases-empty"
-                  render={<p />}
-                  size="md"
-                  variant="slot"
-                >
-                  <EmptyState size="line">
-                    No releases yet. A release puts what is merged on main live here, and each one
-                    is listed with the way back to it.
-                  </EmptyState>
-                </Card>
-              </PlaceSection>
-            )}
-
-            {!production || releases.length === 0 ? null : (
-              <PlaceSection label={<SectionHeader count={releases.length} title="Releases" />}>
+        <RunningNow lines={runningNow ?? NOTHING_RUNNING} />
+        <List edges>
+          {vault}
+          {production ? (
+            <PlaceSummaryDisclosure
+              {...releaseDisclosure}
+              keepMounted
+              summary={releasesSummary}
+              title="Releases"
+            >
+              {releases.length > 0 ? (
                 <Card className="@container/releases min-w-0" size="rows">
                   <ReleaseList>
                     <ZeropsReleaseRows
@@ -1260,63 +1332,46 @@ export function ZeropsStopPane({
                     )}
                   </ReleaseList>
                 </Card>
-              </PlaceSection>
-            )}
-
-            {production ? null : (
-              <PlaceSection
-                label={
-                  <SectionHeader
-                    count={
-                      recordedHistory === undefined
-                        ? repo !== undefined && history.kind === "read"
-                          ? `${String(history.total)} ${DEPLOYS_ASIDE}`
-                          : DEPLOYS_ASIDE
-                        : undefined
-                    }
-                    title="Deploys"
-                  />
-                }
-              >
-                <Card className="min-w-0" size="md">
-                  {recordedHistory !== undefined ? (
-                    <RecordedStageHistory {...recordedHistory} onOpenChange={onOpenChange} />
-                  ) : servicesWaiting ? (
-                    <div aria-hidden="true" className="flex flex-col gap-2.5 py-1">
-                      <Skeleton className="h-3 w-2/3" surface="card" />
-                      <Skeleton className="h-3 w-1/2" surface="card" />
-                    </div>
-                  ) : repo === undefined ? (
-                    <Text render={<p />} variant="description">
-                      No repository is declared for this environment&rsquo;s services, so its
-                      history cannot be read.
-                    </Text>
-                  ) : history.kind === "read" && history.commits.length === 0 ? (
-                    <Text render={<p />} variant="description">
-                      No deploys yet. Each merge to main lands here.
-                    </Text>
-                  ) : (
-                    <ZeropsHistoryView
-                      here={stop.name}
-                      history={history}
-                      names={names}
-                      onOpenChange={onOpenChange}
-                      request={{ appId: groupId, repo, deployed }}
-                      tags={tags}
-                    />
-                  )}
+              ) : releasesRead === "reading" ? (
+                <Card className="min-w-0" size="rows">
+                  <ReleaseRowsWaiting />
                 </Card>
-              </PlaceSection>
-            )}
-          </div>
-
-          <PlaceSection
-            label={
-              <SectionHeader
-                count={servicesWaiting ? undefined : table.length + missingSlots.length}
-                title="What runs"
-              />
+              ) : releasesRead === "unanswered" ? (
+                <EmptyState size="line">Release history is unavailable.</EmptyState>
+              ) : runs !== undefined ? (
+                <Card
+                  data-zerops-surface="place-releases-unrecorded"
+                  render={<p />}
+                  size="md"
+                  variant="slot"
+                >
+                  <EmptyState size="line">
+                    {`No releases are recorded for this production; it runs ${runs}.`}
+                  </EmptyState>
+                </Card>
+              ) : (
+                <Card
+                  data-zerops-surface="place-releases-empty"
+                  render={<p />}
+                  size="md"
+                  variant="slot"
+                >
+                  <EmptyState size="line">
+                    No releases yet. A release puts what is merged on main live here, and each one
+                    is listed with the way back to it.
+                  </EmptyState>
+                </Card>
+              )}
+            </PlaceSummaryDisclosure>
+          ) : null}
+          <PlaceSummaryDisclosure
+            {...serviceDisclosure}
+            summary={
+              servicesWaiting
+                ? "Reading…"
+                : `${serviceCount} ${serviceCount === 1 ? "service" : "services"}`
             }
+            title="What runs"
           >
             {servicesWaiting ? (
               <PlaceServicesWaiting />
@@ -1362,32 +1417,76 @@ export function ZeropsStopPane({
                 rows={tierStops}
               />
             )}
-            {stopsUnverified.length === 0 ? null : (
-              // Never drawn as stopped: HQ has not confirmed it, and says so until it does.
-              <div className="flex flex-col gap-2" data-zerops-surface="stop-unverified">
-                <Text render={<p />} variant="description">
-                  Stop not confirmed:{" "}
-                  {[
-                    ...new Set(
-                      stopsUnverified.flatMap(({ where }) =>
-                        where.service === undefined ? [] : [where.service],
-                      ),
-                    ),
-                  ].join(", ") || "a service"}
-                </Text>
-                <HqProblems problems={stopsUnverified} />
-              </div>
-            )}
-            {otherDeploys === undefined ? null : (
-              <ZeropsDeployAnswer
-                answer={otherDeploys}
-                showEnvironment={otherDeploys.jobs.some(
-                  ({ environment }) => environment !== stop.name,
-                )}
+          </PlaceSummaryDisclosure>
+          {access}
+        </List>
+        {stopsUnverified.length === 0 ? null : (
+          // Never drawn as stopped: HQ has not confirmed it, and says so until it does.
+          <div className="flex flex-col gap-2" data-zerops-surface="stop-unverified">
+            <Text render={<p />} variant="description">
+              Stop not confirmed:{" "}
+              {[
+                ...new Set(
+                  stopsUnverified.flatMap(({ where }) =>
+                    where.service === undefined ? [] : [where.service],
+                  ),
+                ),
+              ].join(", ") || "a service"}
+            </Text>
+            <HqProblems problems={stopsUnverified} />
+          </div>
+        )}
+        {otherDeploys === undefined ? null : (
+          <ZeropsDeployAnswer
+            answer={otherDeploys}
+            showEnvironment={otherDeploys.jobs.some(({ environment }) => environment !== stop.name)}
+          />
+        )}
+        {production ? null : (
+          <PlaceSection
+            label={
+              <SectionHeader
+                count={
+                  recordedHistory === undefined
+                    ? repo !== undefined && history.kind === "read"
+                      ? `${String(history.total)} ${DEPLOYS_ASIDE}`
+                      : DEPLOYS_ASIDE
+                    : undefined
+                }
+                title="Deploys"
               />
-            )}
+            }
+          >
+            <Card className="min-w-0" size="md">
+              {recordedHistory !== undefined ? (
+                <RecordedStageHistory {...recordedHistory} onOpenChange={onOpenChange} />
+              ) : servicesWaiting ? (
+                <div aria-hidden="true" className="flex flex-col gap-2.5 py-1">
+                  <Skeleton className="h-3 w-2/3" surface="card" />
+                  <Skeleton className="h-3 w-1/2" surface="card" />
+                </div>
+              ) : repo === undefined ? (
+                <Text render={<p />} variant="description">
+                  No repository is declared for this environment&rsquo;s services, so its history
+                  cannot be read.
+                </Text>
+              ) : history.kind === "read" && history.commits.length === 0 ? (
+                <Text render={<p />} variant="description">
+                  No deploys yet. Each merge to main lands here.
+                </Text>
+              ) : (
+                <ZeropsHistoryView
+                  here={stop.name}
+                  history={history}
+                  names={names}
+                  onOpenChange={onOpenChange}
+                  request={{ appId: groupId, repo, deployed }}
+                  tags={tags}
+                />
+              )}
+            </Card>
           </PlaceSection>
-        </div>
+        )}
       </div>
       {/* A verb that refused says so under the card it was pressed in. */}
       {trouble === null ? null : (
@@ -1395,6 +1494,11 @@ export function ZeropsStopPane({
       )}
     </PlaceDetail>
   );
+}
+
+interface Disclosure {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
 }
 
 /**

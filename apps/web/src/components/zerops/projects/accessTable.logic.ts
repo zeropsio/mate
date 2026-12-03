@@ -363,6 +363,7 @@ export function columnPeople(
   projectId: string,
 ): {
   readonly label: string;
+  readonly unread: boolean;
   readonly people: ReadonlyArray<
     PersonFace & {
       readonly key: string;
@@ -378,6 +379,7 @@ export function columnPeople(
   if (column === undefined) return null;
   return {
     label: column.label,
+    unread: column.unread,
     people: view.rows.flatMap((row) => {
       const cell = row.cells[index];
       if (cell === undefined || cell.level === "none" || cell.level === "unknown") return [];

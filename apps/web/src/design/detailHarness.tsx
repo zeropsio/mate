@@ -1807,7 +1807,7 @@ function HarnessStates() {
 
       <State
         label="A production whose reads have not answered"
-        note="The platform's listing and HQ's releases are still being read: the Services slot holds two cards' shape and the Releases slot its rows', never a sentence that goes away."
+        note="Releases and What runs say Reading… until their sources answer. Open a row to see its loading state."
       >
         <StopState
           fixture={{
@@ -1825,7 +1825,7 @@ function HarnessStates() {
 
       <State
         label="A production HQ declares nothing for"
-        note="The reads answered, HQ declares no service and recorded no release: the platform's own services stand in the same cards, without a commit line, and Releases says what is true."
+        note="Releases says No recorded releases. What runs counts the platform's services and opens their rows."
       >
         <StopState
           fixture={{
@@ -1842,7 +1842,7 @@ function HarnessStates() {
 
       <State
         label="A production, live"
-        note="Tea Shop: nextstore's domain and Zerops address share a group. Medusa has a Zerops address and db has direct access. Releases lists what each release carried."
+        note="Tea Shop leads with Addresses, ending with IP addresses. Releases shows the live tag and opens the release list."
       >
         <StopState
           fixture={{
@@ -1921,7 +1921,7 @@ function HarnessStates() {
 
       <State
         label="A Git production"
-        note="A production that is a branch of the project's repository: the same header and sections, its delivery first, then the releases Mate pushed."
+        note="Delivery comes first. The Releases row opens the recorded releases and their push outcomes."
       >
         <PlaceDetail
           summary={

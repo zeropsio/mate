@@ -141,7 +141,12 @@ export function ProjectPageBody<T>({
         return place === undefined ? (
           <ProjectPlaces entry={entry} facts={facts} props={props} placeReads={placeReads} />
         ) : (
-          <ZeropsStopDetailPage environmentId={place} groupId={group.groupId} key={place} />
+          <ZeropsStopDetailPage
+            environmentId={place}
+            groupId={group.groupId}
+            key={place}
+            openVault={props.openPlaceVault}
+          />
         );
       case "mates":
         return (

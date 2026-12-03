@@ -4,9 +4,12 @@
 - **Project configuration opens in Settings.** From the Board, open Settings and check that
   Vault is first. Open a named vault from its row. In Places check the standing and known address
   count. Open a Zerops or Git-delivered environment to see its title, verdict and actions inline,
-  including recovery after a failed release. The address groups put each service's domains,
-  Zerops addresses and direct access together. Open a Zerops Stage for Deploys and Production
-  for Releases. Expand a release to see what it carried.
+  including recovery after a failed release. On a Zerops place, Addresses comes first, with each
+  service's domains, Zerops addresses and direct access together and IP addresses underneath.
+  At desktop and 390 px, Production shows Releases and its live tag on one row. Open the row,
+  then expand a release to see what it carried. Open What runs to see the service table. Vault
+  opens the same drawer as the Vault section. Access leads to this place's column in People and
+  access. On a Zerops Stage, check Deploys. On a Git production, open Releases below Delivery.
   Services built from one repository share a group. Each commit that the release carried
   from that repository appears once in the group.
   Mates holds each Mate's configuration and workspace. Read the full Add a Mate reason on the list

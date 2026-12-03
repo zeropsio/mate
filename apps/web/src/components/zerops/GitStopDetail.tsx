@@ -44,9 +44,11 @@ import { useCompactProjectFlows } from "~/zerops/projectFlows";
 import { GitDeliveryStatus, gitRemoteLabel } from "./GitDeliveryStatus";
 import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
+import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import { SectionHeader } from "~/components/ui/section";
+import { PlaceSummaryDisclosure } from "./place/PlaceSummary";
 
 /**
  * How to make GitHub hold a production's branch to what stage tested — HQ never sets it: one
@@ -139,12 +141,14 @@ export function GitStopDetail({
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const pushes = gitPushHistory(environment.jobs);
-  const history =
-    environment.tier === "stage"
-      ? pushes.length
+  const releaseSummary =
+    delivery?.standing === "pushed" && delivery.version !== undefined
+      ? `${delivery.version} pushed`
       : releases === undefined
-        ? undefined
-        : releases.length;
+        ? "Reading…"
+        : releases.length === 0
+          ? "No recorded releases"
+          : `${releases.length} ${releases.length === 1 ? "release" : "releases"}`;
   return (
     <Card data-zerops-surface="git-stop-detail" variant="flat">
       <div className="flex flex-col gap-7 px-4 py-4">
@@ -217,14 +221,14 @@ export function GitStopDetail({
               : null}
           </div>
         </section>
-        <section className="flex min-w-0 flex-col gap-1.5">
-          <SectionHeader
-            size="panel"
-            count={history === 0 ? undefined : history}
-            title={environment.tier === "stage" ? "Pushes" : "Releases"}
-          />
-          {environment.tier === "stage" ? (
-            pushes.length === 0 ? (
+        {environment.tier === "stage" ? (
+          <section className="flex min-w-0 flex-col gap-1.5">
+            <SectionHeader
+              count={pushes.length === 0 ? undefined : pushes.length}
+              size="panel"
+              title="Pushes"
+            />
+            {pushes.length === 0 ? (
               <EmptyState className="mt-1.5" size="line">
                 No pushes recorded.
               </EmptyState>
@@ -244,23 +248,27 @@ export function GitStopDetail({
                   />
                 ))}
               </ul>
-            )
-          ) : releases === undefined ? (
-            <Loading count={3} label="Release history" shape="lines" />
-          ) : releases.length === 0 ? (
-            <EmptyState className="mt-1.5" size="line">
-              No releases recorded.
-            </EmptyState>
-          ) : (
-            <ul className="space-y-2">
-              <GitReleaseRows
-                releases={releases.map(flowReleaseOf)}
-                delivery={delivery}
-                jobs={environment.jobs}
-              />
-            </ul>
-          )}
-        </section>
+            )}
+          </section>
+        ) : (
+          <List edges>
+            <PlaceSummaryDisclosure summary={releaseSummary} title="Releases">
+              {releases === undefined ? (
+                <Loading count={3} label="Release history" shape="lines" />
+              ) : releases.length === 0 ? (
+                <EmptyState size="line">No releases recorded.</EmptyState>
+              ) : (
+                <ul className="space-y-2">
+                  <GitReleaseRows
+                    releases={releases.map(flowReleaseOf)}
+                    delivery={delivery}
+                    jobs={environment.jobs}
+                  />
+                </ul>
+              )}
+            </PlaceSummaryDisclosure>
+          </List>
+        )}
         <div className="flex flex-col items-start gap-2 empty:hidden">
           <GitEnvironmentRemoval
             environment={environment}
