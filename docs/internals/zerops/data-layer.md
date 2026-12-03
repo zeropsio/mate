@@ -137,6 +137,8 @@ load it shows no project rows and says so.
   work's live version. A landed rollout can identify its own changes while HQ's positions arrive.
   An earlier landed release names the version only while HQ's position still places the work live.
 - The client phase vocabulary belongs to `packages/client-runtime/src/zerops/phaseWords.ts`.
+  The Board row and Work detail use its delivery line from HQ's work verdict and release selection.
+  The Board's release count follows the selection's carried keys.
   Standing lines, address titles and phase tracks read it.
 - The public access projection admits custom routes when their domain faces are live. An active
   certificate still needs a passing DNS check. Both the address sheet and public access read the

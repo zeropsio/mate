@@ -158,12 +158,15 @@ export function taskDeliveryStatus(
 ): TaskStatus {
   if (status !== "merged") return status;
   if (work?.state === "live") return "live";
-  switch (work?.stands?.release) {
+  const stands = work?.stands;
+  if (stands?.reason === "not-production") return "final";
+  if (stands?.reason === "history-unknown") return "merged";
+  switch (stands?.release) {
     case "pending":
     case "carried":
       return "unreleased";
     case "not-carried":
-      return work.stands.reason === "outside-production" ? "final" : "merged";
+      return stands.reason === "outside-production" ? "final" : "merged";
     default:
       return "merged";
   }

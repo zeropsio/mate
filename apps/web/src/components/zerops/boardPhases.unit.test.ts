@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act, createElement, type ReactElement } from "react";
+import { PHASE_WORDS, workDeliveryLine, workWords } from "@t3tools/client-runtime/zerops";
+import { act, createElement, Fragment, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
@@ -7,6 +8,8 @@ import { legacyStateElement, stateElement } from "../../design/mount";
 import { overviewFixtures } from "../../design/overview.fixtures";
 import overview from "../../design/overview.flow";
 import projectBoard from "../../design/project-board.flow";
+import { workDeliveryFixtures } from "../../design/work-delivery.fixtures";
+import workDetails from "../../design/work/detail.states";
 import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { BoardPage } from "./projectAutomation/BoardPage";
 import { BoardWaitingList } from "./SidebarWaiting";
@@ -141,5 +144,83 @@ it("MN410: An Overview card lists every ask in its application's Board box and N
         expect(row.querySelector("textarea") !== null).toBe(cards.get(app)?.[index]?.answer);
       });
     }
+  });
+});
+
+type DeliveryState = keyof typeof workDeliveryFixtures;
+
+async function lookAtDelivery(
+  state: DeliveryState,
+  inspect: (read: {
+    readonly lane: Element | null;
+    readonly row: Element | null | undefined;
+    readonly boardWords: string | null | undefined;
+    readonly detail: string | null | undefined;
+  }) => void,
+) {
+  const { change } = workDeliveryFixtures[state];
+  const phase = change.work.state === "live" ? PHASE_WORDS.production : PHASE_WORDS.stage;
+  await lookAt(
+    createElement(
+      Fragment,
+      null,
+      stateElement(projectBoard, state),
+      workDetails[`detail-${state}`],
+    ),
+    (host) => {
+      const lane = host.querySelector(`[data-zerops-board="${phase}"]`);
+      const row = lane?.querySelector(`[data-zerops-row="${change.repo}#${change.number}"]`);
+      inspect({
+        lane,
+        row,
+        boardWords: row?.querySelector('[data-slot="row-line"] [data-slot="text"]')?.textContent,
+        detail: host.querySelector('[data-slot="work-bar"] [role="status"]')?.textContent,
+      });
+    },
+  );
+}
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | const tag = release?.inFlight ?? release?.tag; → const tag = release?.tag;
+it("MN415: Board and Work detail name the accepted release that an outside-candidate merge follows", async () => {
+  const { change, release } = workDeliveryFixtures["outside-candidate"];
+  const words = workDeliveryLine(change.work, release)?.words;
+  await lookAtDelivery("outside-candidate", ({ boardWords, detail }) => {
+    expect(detail).toContain(release.inFlight);
+    expect(detail).toBe(words);
+    expect(boardWords).toBe(detail);
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | return { kind: "not-production" }; → return { kind: "outside-candidate", words: "merged · goes live with a later release" };
+it("MN416: A merged change for a non-Production repository has no release line and leaves the Board release count alone", async () => {
+  const { change, release } = workDeliveryFixtures["not-production"];
+  await lookAtDelivery("not-production", ({ lane, row, boardWords, detail }) => {
+    expect(row?.querySelector('[data-slot="row-title"]')?.textContent).toBe(change.title);
+    expect(boardWords).toBeUndefined();
+    expect(lane?.querySelector("h3")?.textContent).toMatch(
+      new RegExp(` · ${release.carries.length}$`),
+    );
+    expect(detail).toBe(workWords({ state: "merged" }).bar);
+  });
+});
+
+// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | if (delivery?.words !== undefined) return { words: delivery.words }; → if (delivery?.words !== undefined && delivery.kind !== "history-unknown") return { words: delivery.words };
+it("MN417: Board and Work detail show unknown Production history for a merge with pending membership", async () => {
+  const { change, release } = workDeliveryFixtures["history-unknown"];
+  const words = workDeliveryLine(change.work, release)?.words;
+  await lookAtDelivery("history-unknown", ({ boardWords, detail }) => {
+    expect(words).toBeDefined();
+    expect(boardWords).toBe(words);
+    expect(detail).toBe(words);
+    expect(detail).not.toContain(release.inFlight);
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | if (work?.state === "live" && work.stands?.liveIn === null) → if (work?.state === "live" && work.stands?.liveIn === undefined)
+it("MN418: Board and Work detail show live work without a release tag when HQ supplies none", async () => {
+  const live = PHASE_WORDS.production.toLowerCase();
+  await lookAtDelivery("live-untagged", ({ boardWords, detail }) => {
+    expect(boardWords).toBe(live);
+    expect(detail).toBe(live);
   });
 });

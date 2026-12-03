@@ -6,6 +6,7 @@ import {
   type ChangePlacement,
   type ReviewAction,
   type StandingReader,
+  type WorkReleaseSelection,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
@@ -146,6 +147,7 @@ export interface ChangeWorkBarInput {
   readonly reader: Parameters<typeof workChangeStanding>[1] | StandingReader;
   readonly row?: AppWorkRow | undefined;
   readonly activity?: WorkActivity | undefined;
+  readonly release?: WorkReleaseSelection | undefined;
   readonly selectedVersion?: number | undefined;
   readonly placement?:
     | (ChangePlacement & { readonly ladder?: ApplicationLadder | undefined })
@@ -163,7 +165,8 @@ function pressId(action: ChangeWrite): string {
 
 /** The current change read supplies what the reader may press and how each write is pinned. */
 export function changeWorkBar(input: ChangeWorkBarInput) {
-  const { change, reader, row, activity, selectedVersion, placement, request, blocked } = input;
+  const { change, reader, row, activity, release, selectedVersion, placement, request, blocked } =
+    input;
   const look = changeReviewLook(change, selectedVersion);
   const { writes } = changeReviewWriteOffers(change, look, {
     ladder: placement?.ladder,
@@ -173,7 +176,7 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
   const inlineAsk = writes.some(({ press }) => press === "take-back")
     ? undefined
     : writes.find(({ press }) => press === "ask");
-  const standing = workChangeStanding(change, reader, { row, activity });
+  const standing = workChangeStanding(change, reader, { row, activity, release });
   const recovery = workRecoveryPress(standing.activity?.failure, reader.mateName);
   const bar = workBar<ChangeBarAction>({
     state: standing.words,

@@ -2,9 +2,11 @@ import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import {
   changeMerger,
   changePastActor,
+  workDeliveryLine,
   workStandingActivity,
   workWords,
   type StandingReader,
+  type WorkReleaseSelection,
 } from "@t3tools/client-runtime/zerops";
 import {
   changeReconnect,
@@ -33,6 +35,7 @@ interface WorkStandingEvidence {
   readonly row?: AppWorkRow | undefined;
   readonly reading?: boolean | undefined;
   readonly activity?: WorkActivity | undefined;
+  readonly release?: WorkReleaseSelection | undefined;
 }
 
 export function workDisconnectedStanding(change: NamedChange): WorkStanding | undefined {
@@ -51,11 +54,12 @@ export function workDisconnectedStanding(change: NamedChange): WorkStanding | un
 export function workChangeStanding(
   change: NamedChange,
   reader: Pick<StandingReader, "mateName" | "userId" | "person">,
-  { row: read, reading, activity: observed }: WorkStandingEvidence = {},
+  { row: read, reading, activity: observed, release }: WorkStandingEvidence = {},
 ): WorkStanding {
   const disconnected = workDisconnectedStanding(change);
   if (disconnected !== undefined) return disconnected;
-  const state = read?.state ?? change.work?.state;
+  const work = read ?? change.work;
+  const state = work?.state;
   const standing = change.standing;
   const draft = standing?.draft;
   const accepted = change.acceptedVersion;
@@ -70,6 +74,8 @@ export function workChangeStanding(
   if (activity !== undefined) return { words: activity.words, activity };
 
   if (state === "live" || state === "merged") {
+    const delivery = workDeliveryLine(work, release);
+    if (delivery?.words !== undefined) return { words: delivery.words };
     const actor = state === "merged" ? changeMerger(change, reader) : undefined;
     return {
       words: workWords({

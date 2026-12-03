@@ -23,6 +23,7 @@ import {
   projectFixtureOrg,
   zeropsProject,
 } from "./project-page.fixtures";
+import { workDeliveryFixtures } from "./work-delivery.fixtures";
 
 export type ProjectBoardProps = ComponentProps<typeof BoardPage>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
@@ -460,6 +461,31 @@ const productionDomainPending = board("dana", liveChanges, {
   },
 });
 
+function deliveryBoard(key: keyof typeof workDeliveryFixtures) {
+  const { change, alongside, release } = workDeliveryFixtures[key];
+  const task =
+    key === "history-unknown"
+      ? {
+          ...stageTask,
+          id: "task-regional-postage",
+          title: change.title,
+          change: { repo: change.repo, number: change.number },
+          endedAt: change.mergedAt,
+          work: change.work,
+          source: { kind: "board", putBy: "dana", title: change.title } as const,
+        }
+      : undefined;
+  const subject =
+    task === undefined
+      ? change
+      : { ...change, task: { id: task.id, title: task.title, source: task.source } };
+  return board("dana", [...alongside, subject], {
+    environments: stageEnvironments,
+    delivery: { release },
+    commits: boardTaskReads(appId, task === undefined ? [] : [task]),
+  });
+}
+
 export const projectBoardFixtures = {
   "O-author": board("dana", author),
   "O-colleague": board("lee", [visibleToColleague]),
@@ -500,6 +526,10 @@ export const projectBoardFixtures = {
   }),
   "production-domain": productionDomain,
   "production-domain-pending": productionDomainPending,
+  "outside-candidate": deliveryBoard("outside-candidate"),
+  "not-production": deliveryBoard("not-production"),
+  "history-unknown": deliveryBoard("history-unknown"),
+  "live-untagged": deliveryBoard("live-untagged"),
   "O-stage": board("dana", stageChanges, {
     commits: boardTaskReads(appId, [stageTask]),
     environments: stageEnvironments,

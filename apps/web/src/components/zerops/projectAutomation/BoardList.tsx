@@ -541,7 +541,7 @@ function BoardWorkItem({
       onOpenCrew={() => onOpenCrew(crewMate)}
       opens={crew?.opens}
       projectId={crewMate}
-      taskId={item.kind === "task" || task?.workKey === item.workKey ? task?.id : undefined}
+      taskId={item.kind === "task" || task?.work?.key === item.workKey ? task?.id : undefined}
     >
       {renderRow}
     </BoardCrewDisclosure>

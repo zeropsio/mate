@@ -19,6 +19,8 @@ import { readerMove, standingRow } from "@t3tools/client-runtime/zerops/standing
 
 import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
+import { taskDeliveryStatus } from "~/zerops/taskStatus";
 import { askAct, type AskAction } from "~/zerops/waiting.logic";
 
 /**
@@ -33,6 +35,7 @@ export type ChangeHolder =
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
+  readonly work?: HqWorkVerdict | undefined;
   /** Who holds it now (`changeHolder`). */
   readonly holder: ChangeHolder;
   /** Whether its Mate belongs to the reader, also named for a change from an older release. */
@@ -141,14 +144,12 @@ export function boardChangeRows(input: {
     const press = review ? standingRow(pull)?.presses[0] : undefined;
     rows.push({
       pull,
+      work: verdict,
       lane: state,
       taskId: work?.task ?? pull.task?.id ?? null,
       holder: terminal ? { kind: "nobody" } : changeHolder(pull, reader, asks),
       mateIsMine: mate?.mine,
-      endsMerged:
-        state === "merged" &&
-        verdict?.stands?.release !== "carried" &&
-        verdict?.stands?.release !== "pending",
+      endsMerged: state === "merged" && taskDeliveryStatus("merged", verdict) !== "unreleased",
       who,
       numberLabel: `#${pull.number}`,
       status,

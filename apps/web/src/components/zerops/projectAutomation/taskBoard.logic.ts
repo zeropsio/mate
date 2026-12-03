@@ -14,7 +14,7 @@ import {
 } from "@t3tools/shared/hqIntake";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
-import type { HqWork } from "@t3tools/shared/hqWork";
+import type { HqWork, HqWorkVerdict } from "@t3tools/shared/hqWork";
 import type {
   AppWorkRow,
   AppWorkRead,
@@ -41,6 +41,9 @@ import {
   WORK_STATE_WORDS,
   workStandingActivity,
   workActivityWords,
+  workDeliveryLine,
+  type WorkDeliveryLine,
+  type WorkReleaseSelection,
   type WorkState,
   type ChangeStageState,
   type ChangeStatus,
@@ -162,7 +165,7 @@ export interface BoardRow {
   readonly status: TaskStatus;
   readonly linkedStanding?: WorkState | undefined;
   readonly failure?: string | undefined;
-  readonly workKey?: string;
+  readonly work?: HqWorkVerdict | undefined;
   readonly title: string;
   readonly origin: BoardOrigin;
   readonly holder: BoardHolder | null;
@@ -652,7 +655,7 @@ export function boardOf(
     }
     const row: BoardRow = {
       id: task.id,
-      ...(work === undefined ? {} : { workKey: work.key }),
+      work,
       lane,
       status,
       failure: projectedWork?.failed[0],
@@ -743,6 +746,7 @@ export function boardOf(
 
 /** A change on the Board: HQ's standing of it, and the task it became where the Board holds it. */
 export interface BoardChangeItem {
+  readonly delivery?: WorkDeliveryLine | undefined;
   readonly kind: "change";
   readonly key: string;
   readonly workKey: string;
@@ -777,16 +781,21 @@ export type BoardItem =
       readonly kind: "task";
       readonly key: string;
       readonly workKey: string;
+      readonly delivery?: WorkDeliveryLine | undefined;
       readonly row: BoardRow;
       readonly change?: BoardChangeRow;
       readonly stage?: ChangeStatus | undefined;
     }
   | BoardChangeItem;
 
-const taskItem = (row: BoardRow): Extract<BoardItem, { kind: "task" }> => ({
+const taskItem = (
+  row: BoardRow,
+  delivery: WorkDeliveryLine | undefined,
+): Extract<BoardItem, { kind: "task" }> => ({
   kind: "task",
   key: row.id,
-  workKey: row.workKey ?? `t:${row.id}`,
+  workKey: row.work?.key ?? `t:${row.id}`,
+  delivery,
   row,
 });
 
@@ -813,6 +822,7 @@ function laneRows(
   sections: BoardChangeOverview | undefined,
   nowMs: number,
   stages?: BoardStages,
+  release?: WorkReleaseSelection,
 ): ReadonlyArray<BoardItem> {
   const tasks = read.state === "known" ? Object.values(read.board.lanes).flat() : [];
   const byId = new Map(tasks.map((task) => [task.id, task]));
@@ -824,7 +834,7 @@ function laneRows(
   const open: BoardItem[] = [];
   const terminal: BoardItem[] = [];
   for (const task of tasks) {
-    const item = taskItem(task);
+    const item = taskItem(task, workDeliveryLine(task.work, release));
     if (changeKeys.has(item.workKey)) continue;
     (isEndedLane(task.lane) ? terminal : taskOnly).push(item);
   }
@@ -834,6 +844,7 @@ function laneRows(
     const key = lineChangeKey(pull);
     const workKey = changeWorkKey(pull.repository, pull.number);
     const stage = state === "merged" ? stages?.get(key) : undefined;
+    const delivery = workDeliveryLine(change.work, release);
     // Keep the task panel as the Board's door for task-backed terminal rows: the task stands
     // where its change does, in that lane's state, so its line is lit at its lane.
     const item: BoardItem =
@@ -842,6 +853,7 @@ function laneRows(
             kind: "task",
             key,
             workKey,
+            delivery,
             row: {
               ...task,
               lane: state,
@@ -855,6 +867,7 @@ function laneRows(
             kind: "change",
             key,
             workKey,
+            delivery,
             change,
             task,
             age: shortAge(pull.mergedAt ?? pull.updatedAt ?? null, nowMs),
@@ -1043,8 +1056,10 @@ export function boardWorkRow(
           : task.atWork
             ? TASK_STATUS_WORDS.working
             : undefined;
+  const delivery = item?.delivery?.words;
   const words =
     (queue === null ? line.words : [queue, line.words].filter(Boolean).join(" · ")) ??
+    delivery ??
     (stage === "waiting" || stage === "live" ? BUILD_SUMMARY_WORDS.stage[stage] : undefined) ??
     (pull?.standing?.change?.kind === "newer-work" ? item?.change?.status.short : undefined) ??
     taskWord;
@@ -1059,6 +1074,7 @@ export function boardWorkRow(
     line: {
       ...line,
       words,
+      wordsWrap: delivery !== undefined && words === delivery ? true : undefined,
       note: crew == null ? undefined : `crew · ${crew.done} of ${crew.total}`,
       noteTitle:
         crew != null && !crew.opens
@@ -1191,13 +1207,15 @@ export function boardWorkWithAsks(
     nowMs = Date.now(),
     stages,
     asks = [],
+    release,
   }: {
     readonly nowMs?: number;
     readonly stages?: BoardStages | undefined;
     readonly asks?: BoardView["asks"];
+    readonly release?: WorkReleaseSelection | undefined;
   } = {},
 ) {
-  const work = laneRows(read, sections, nowMs, stages);
+  const work = laneRows(read, sections, nowMs, stages, release);
   const byChange = new Map<string, BoardItem>();
   const byTask = new Map<string, BoardItem>();
   for (const item of work) {
@@ -1212,7 +1230,11 @@ export function boardWorkWithAsks(
     // A linked Draft lends its lane row to the box. A task ask needs the task's answer control.
     const item =
       ask.kind === "task" && source?.kind === "change" && source.task !== null
-        ? { ...taskItem(source.task), change: source.change, stage: source.stage }
+        ? {
+            ...taskItem(source.task, source.delivery),
+            change: source.change,
+            stage: source.stage,
+          }
         : source;
     return { ask, item };
   });
@@ -1244,7 +1266,13 @@ export function boardLanes(
     readonly showRelease?: boolean;
   } = {},
 ) {
-  const { work, boxed, box } = boardWorkWithAsks(read, sections, { nowMs, stages, asks });
+  const answer = appWork?.answer;
+  const { work, boxed, box } = boardWorkWithAsks(read, sections, {
+    nowMs,
+    stages,
+    asks,
+    release: answer?.release,
+  });
   const mine = person === "mine";
   const workOf = (item: BoardItem) => appWork?.rows.get(item.workKey);
   const byLane = Map.groupBy(
@@ -1254,7 +1282,6 @@ export function boardLanes(
   const byKey = new Map((byLane.get("merged") ?? []).map((item) => [item.workKey, item]));
   const carries = appWork === undefined ? undefined : workReleaseRows(appWork);
   const visibleCarries = mine ? carries?.filter((row) => row.mine) : carries;
-  const answer = appWork?.answer;
   const live = answer?.live;
   const tag = live?.tag;
   const outside = answer?.release.reason === "outside-production";
@@ -1274,12 +1301,16 @@ export function boardLanes(
     const inLane = byLane.get(id) ?? [];
     const merged = id === "merged";
     const release = merged && !outside && answer !== undefined;
-    const selected = release
+    const carried = release
       ? (visibleCarries ?? []).flatMap(({ key }) => {
           const item = byKey.get(key);
           return item === undefined ? [] : [item];
         })
-      : inLane;
+      : undefined;
+    const selected =
+      carried === undefined
+        ? inLane
+        : [...carried, ...inLane.filter(({ delivery }) => delivery !== undefined)];
     const items = selected.filter((item) => !boxed.has(item));
     const count = release ? visibleCarries?.length : selected.length;
     const waits = selected.length - items.length;
@@ -1348,7 +1379,7 @@ export function boardLanes(
         groups,
         emptyWords,
         otherCarries: release && mine ? (carries?.length ?? 0) - (visibleCarries?.length ?? 0) : 0,
-        placeholders: Math.max(predicted, (count ?? 0) - selected.length),
+        placeholders: Math.max(predicted, (count ?? 0) - (carried ?? selected).length),
         more:
           window.more === 0
             ? undefined

@@ -10,6 +10,7 @@ import { WorkDropStep } from "~/components/zerops/work/WorkDropStep";
 
 import { defineFlow, stateElement } from "../mount";
 import { minutesAgo } from "../time.fixtures";
+import { workDeliveryFixtures } from "../work-delivery.fixtures";
 import workStates from "../work.states";
 import type { WorkStates } from "../workHarness";
 import { changeBarFixtures } from "./bar.states";
@@ -109,7 +110,7 @@ function scenario(
     brief,
     reviewRecord = review,
     ...props
-  }: Pick<Detail, "line" | "links" | "onRecover"> & {
+  }: Pick<Detail, "line" | "links" | "onRecover" | "release"> & {
     readonly brief?: string;
     readonly reviewRecord?: typeof review;
   },
@@ -240,6 +241,11 @@ const starting = {
   },
 } satisfies Detail;
 
+function deliveryDetail(key: keyof typeof workDeliveryFixtures) {
+  const { change, release } = workDeliveryFixtures[key];
+  return scenario(change, "Wren", { line: { owner: "your Wren" }, links: {}, release });
+}
+
 const flow = defineFlow(
   {
     title: workStates.title,
@@ -256,6 +262,10 @@ const flow = defineFlow(
       { id: "detail-merged", label: "detail-merged" },
       { id: "detail-look", label: "detail-look" },
       { id: "detail-look-starting", label: "detail-look-starting" },
+      { id: "detail-outside-candidate", label: "detail-outside-candidate" },
+      { id: "detail-not-production", label: "detail-not-production" },
+      { id: "detail-history-unknown", label: "detail-history-unknown" },
+      { id: "detail-live-untagged", label: "detail-live-untagged" },
     ],
   },
   {
@@ -293,6 +303,10 @@ const flow = defineFlow(
         links: { ask: noAction },
       }),
       "detail-colleague": colleagueScenario,
+      "detail-outside-candidate": deliveryDetail("outside-candidate"),
+      "detail-not-production": deliveryDetail("not-production"),
+      "detail-history-unknown": deliveryDetail("history-unknown"),
+      "detail-live-untagged": deliveryDetail("live-untagged"),
       "detail-failed": { ...failed, props: { ...failed.props, addresses: [] } },
       "detail-start-and-open": {
         kind: "arrival",
@@ -395,4 +409,8 @@ export default {
   "detail-confirm-task-drop": stateElement(dropStepFlow, "detail-confirm-task-drop"),
   "detail-look": stateElement(flow, "detail-look"),
   "detail-look-starting": stateElement(flow, "detail-look-starting"),
+  "detail-outside-candidate": stateElement(flow, "detail-outside-candidate"),
+  "detail-not-production": stateElement(flow, "detail-not-production"),
+  "detail-history-unknown": stateElement(flow, "detail-history-unknown"),
+  "detail-live-untagged": stateElement(flow, "detail-live-untagged"),
 } satisfies WorkStates;

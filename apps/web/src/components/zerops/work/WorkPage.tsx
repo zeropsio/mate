@@ -44,7 +44,7 @@ function WorkSelectionDetail({
   readonly threadRef: ScopedThreadRef;
 }) {
   const { groupId, work, look } = target;
-  const { rows } = useAppWork(groupId);
+  const { answer, rows } = useAppWork(groupId);
   const mates = useZeropsReviewMates(groupId);
   const selected =
     "taskId" in work
@@ -74,6 +74,7 @@ function WorkSelectionDetail({
         onBack={onClose}
         onConfirmDrop={"taskId" in work ? () => show({ groupId, work: pull }) : undefined}
         onLook={(runRequest) => show({ groupId, work, look: { runRequest } })}
+        release={answer?.release}
         row={selected}
         threadRef={threadRef}
         work={pull}

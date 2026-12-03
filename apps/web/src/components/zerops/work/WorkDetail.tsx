@@ -4,6 +4,7 @@ import {
   productionProjectOf,
   type AppAddress,
   type StandingReader,
+  type WorkReleaseSelection,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -81,6 +82,7 @@ type Press = ReturnType<typeof useChangeReviewPress>;
 interface DetailTarget {
   readonly groupId: string;
   readonly onBack: () => void;
+  readonly release?: WorkReleaseSelection | undefined;
 }
 
 interface DetailLook {
@@ -193,6 +195,7 @@ function AdmittedWorkDetail({
   status,
   mate,
   operation,
+  release,
   task,
   line,
   row,
@@ -295,6 +298,7 @@ function AdmittedWorkDetail({
       onBack={onBack}
       operation={operation}
       line={line}
+      release={release}
       row={row}
       placement={placement}
       preview={{
@@ -439,6 +443,7 @@ interface WorkDetailViewProps {
   readonly productionSince?: string | undefined;
   readonly mate: Mate;
   readonly line: WorkRowLineModel;
+  readonly release?: WorkReleaseSelection | undefined;
   readonly row?: AppWorkRow | undefined;
   readonly preview: {
     readonly location: PreviewLocation;
@@ -471,6 +476,7 @@ export function WorkDetailView({
   placement,
   mate,
   line,
+  release,
   row,
   preview,
   links,
@@ -632,6 +638,7 @@ export function WorkDetailView({
             }
             placement={placement}
             reader={reader}
+            release={release}
             row={row}
             request={request}
           />

@@ -1,4 +1,4 @@
-next: MN415
+next: MN419
 
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
@@ -327,3 +327,7 @@ next: MN415
 - MN412 — A named vault row shows the number of vault values and the ones still to set from its own project's vault read
 - MN413 — Choosing who decides applies without Save
 - MN414 — A Board batch press needs two offers pinned to Drafts or Accepted versions
+- MN415 — Board and Work detail name the accepted release that an outside-candidate merge follows
+- MN416 — A merged change for a non-Production repository has no release line and leaves the Board release count alone
+- MN417 — Board and Work detail show unknown Production history for a merge with pending membership
+- MN418 — Board and Work detail show live work without a release tag when HQ supplies none

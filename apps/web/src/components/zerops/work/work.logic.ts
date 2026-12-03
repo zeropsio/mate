@@ -20,6 +20,7 @@ export type WorkRow = AppWorkRow;
 export interface WorkRowLineModel {
   readonly owner?: string | undefined;
   readonly words?: string | undefined;
+  readonly wordsWrap?: boolean | undefined;
   readonly time?: string | undefined;
   readonly activity?: WorkActivity | undefined;
   readonly note?: string | undefined;

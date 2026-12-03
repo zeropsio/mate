@@ -1,4 +1,5 @@
 import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
+import type { HqWork, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 export const CHECKING_WORD = "Checking";
 const MAKING_WORD = "Making";
@@ -82,6 +83,40 @@ export function workReleaseReason(code: string | null): string | undefined {
       return "HQ could not read the repository";
     default:
       return "Release is unavailable";
+  }
+}
+
+export type WorkReleaseSelection = Pick<HqWork["release"], "inFlight" | "tag">;
+
+export type WorkDeliveryLine =
+  | { readonly kind: "outside-candidate" | "history-unknown" | "live"; readonly words: string }
+  | { readonly kind: "not-production"; readonly words?: never };
+
+/** Wording for HQ's per-work delivery evidence and the selection it describes. */
+export function workDeliveryLine(
+  work: HqWorkVerdict | undefined,
+  release?: WorkReleaseSelection,
+): WorkDeliveryLine | undefined {
+  if (work?.state === "live" && work.stands?.liveIn === null)
+    return { kind: "live", words: PHASE_WORDS.production.toLowerCase() };
+  if (work?.state !== "merged") return undefined;
+  switch (work.stands?.reason) {
+    case "outside-candidate": {
+      const tag = release?.inFlight ?? release?.tag;
+      return {
+        kind: "outside-candidate",
+        words:
+          tag == null
+            ? "merged · goes live with a later release"
+            : `merged · goes live with the release after ${tag}`,
+      };
+    }
+    case "not-production":
+      return { kind: "not-production" };
+    case "history-unknown":
+      return { kind: "history-unknown", words: "in main · whether Production has it isn't known" };
+    default:
+      return undefined;
   }
 }
 

@@ -16,6 +16,7 @@ import type { WorkRowLineModel } from "./work.logic";
 export function WorkRowLine({
   owner,
   words,
+  wordsWrap = false,
   time,
   activity,
   note,
@@ -31,7 +32,11 @@ export function WorkRowLine({
         <>
           {owner === undefined ? null : <span aria-hidden="true">·</span>}
           {activity === undefined ? (
-            <Text truncate variant="meta">
+            <Text
+              className={wordsWrap ? "wrap-anywhere" : undefined}
+              truncate={!wordsWrap}
+              variant="meta"
+            >
               {words}
             </Text>
           ) : (
@@ -99,6 +104,7 @@ export function WorkRow({
         <MateFace shape={mate.shape} size={compact ? 20 : 24} state="idle" tint={mate.tint} />
       )),
     line: hasLine ? <WorkRowLine {...line} compact={compact} /> : undefined,
+    lineWraps: line.activity === undefined && line.wordsWrap === true,
     meta: number,
     title,
     titleWraps: titleWraps ?? false,
