@@ -27,7 +27,12 @@ import * as CrewHome from "./CrewHome.ts";
 import * as CrewIntegration from "./CrewIntegration.ts";
 import * as CrewReads from "./CrewReads.ts";
 import * as CrewRuntime from "./CrewRuntime.ts";
-import { CrewThreadDirectory, CrewToolHost, type CrewToolText } from "./crewSeams.ts";
+import {
+  type CrewMateHost,
+  CrewThreadDirectory,
+  CrewToolHost,
+  type CrewToolText,
+} from "./crewSeams.ts";
 import * as CrewShell from "./CrewShell.ts";
 import * as CrewStore from "./CrewStore.ts";
 import { installCrewThreadPolicy } from "./CrewThreadPolicy.ts";
@@ -36,7 +41,7 @@ import { crewEngineHooksLayer, engineCrewLayer } from "./engine/CrewEngineLayer.
 
 /**
  * What installs the crew's thread policies for the scope it runs in, given
- * the directory and the tool host (the tools slice's `installCrewThreadPolicy`).
+ * the directory and the tool hosts (the tools slice's `installCrewThreadPolicy`).
  */
 export type CrewPolicyInstaller = Effect.Effect<
   void,
@@ -44,6 +49,7 @@ export type CrewPolicyInstaller = Effect.Effect<
   | Scope.Scope
   | CrewThreadDirectory
   | CrewToolHost
+  | CrewMateHost
   | ThreadToolPolicyRegistry
   | ClaudeThreadExtensionRegistry
 >;

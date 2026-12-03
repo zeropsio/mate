@@ -13,7 +13,12 @@ import {
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { crewLane } from "./CrewDefinition.ts";
 import { decideCrewTool, type LiveGateContext } from "./CrewPolicy.ts";
-import { CrewThreadDirectory, type CrewThreadMember, CrewToolHost } from "./crewSeams.ts";
+import {
+  CrewMateHost,
+  CrewThreadDirectory,
+  type CrewThreadMember,
+  CrewToolHost,
+} from "./crewSeams.ts";
 import { installCrewThreadPolicy } from "./CrewThreadPolicy.ts";
 import { crewThreadTools } from "./CrewTools.ts";
 
@@ -96,6 +101,15 @@ const makeHost = (calls: Ref.Ref<ReadonlyArray<HostCall>>) => {
   });
 };
 
+/** The Mate's verbs as the engine would take them, recorded with the thread that called each. */
+const makeMateHost = (calls: Ref.Ref<ReadonlyArray<HostCall>>) =>
+  CrewMateHost.of({
+    steer: (threadId, verb) =>
+      Ref.update(calls, (all) => [...all, ["steer", threadId, verb] as const]).pipe(
+        Effect.as({ text: `${verb.verb} done`, isError: false }),
+      ),
+  });
+
 /** Runs `body` with the policy installed over the given crew threads. */
 const withPolicy = <A>(
   initial: ReadonlyMap<ThreadId, CrewThreadMember>,
@@ -117,6 +131,7 @@ const withPolicy = <A>(
         Layer.mergeAll(
           Layer.succeed(CrewThreadDirectory, makeDirectory(members)),
           Layer.succeed(CrewToolHost, makeHost(calls)),
+          Layer.succeed(CrewMateHost, makeMateHost(calls)),
         ),
       ),
     );
@@ -332,4 +347,36 @@ it.effect("CM56: crew_report hands the report to the crew as the crewmate that c
       ["report", "backend", { status: "done", summary: "The API serves /scores." }],
     ]);
   }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewThreadPolicy.ts | Option.isNone(member) ? crewMateTools(mateHost, thread.threadId) : [], → Option.isSome(member) ? crewMateTools(mateHost, thread.threadId) : [],
+it.effect(
+  "CM+1: A person's thread in a Mate with a crew gets the Mate's verbs on its crew (tell the lead, stop the run, finish it) and a crewmate's thread none of them; each verb reaches the crew with the thread that called it",
+  () =>
+    withPolicy(new Map([[CREW_THREAD, backend]]), ({ calls }) =>
+      Effect.gen(function* () {
+        const registries = yield* readClaudeThreadRegistries;
+        const policy = Option.getOrThrow(yield* Option.getOrThrow(registries.policies).current);
+        const personTools = yield* policy.toolsFor({
+          threadId: PERSON_THREAD,
+          instanceId: INSTANCE,
+        });
+        expect(personTools.map((tool) => tool.name)).toEqual([
+          "crew_tell_lead",
+          "crew_stop_run",
+          "crew_finish_run",
+        ]);
+        expect(yield* policy.toolsFor({ threadId: CREW_THREAD, instanceId: INSTANCE })).toEqual([]);
+        const [tell, stop, finish] = personTools;
+        yield* tell!.run({ words: "Keep going with the original plan." });
+        yield* stop!.run({});
+        yield* finish!.run({});
+        expect((yield* tell!.run({ words: "  " })).isError).toBe(true);
+        expect(yield* Ref.get(calls)).toEqual([
+          ["steer", PERSON_THREAD, { verb: "tell", words: "Keep going with the original plan." }],
+          ["steer", PERSON_THREAD, { verb: "stop" }],
+          ["steer", PERSON_THREAD, { verb: "finish" }],
+        ]);
+      }),
+    ),
 );

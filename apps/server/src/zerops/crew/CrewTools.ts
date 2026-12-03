@@ -16,9 +16,13 @@
  * only shape the model's tool API takes, which is why `crew_memory`'s
  * operations share one flat object.
  *
+ * The Mate's own verbs on its crew (`crewMateTools`) are served the same way
+ * to a person's thread: tell the lead the person's words, stop the run, finish
+ * it. Each hands its verb to `CrewMateHost` with the thread that called it.
+ *
  * @module CrewTools
  */
-import type { CrewMemberKind } from "@t3tools/contracts";
+import { type CrewMemberKind, type ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import type * as JsonSchema from "effect/JsonSchema";
 import * as Option from "effect/Option";
@@ -27,7 +31,14 @@ import * as SchemaIssue from "effect/SchemaIssue";
 
 import type { ThreadTool } from "../../spi/threadToolPolicy.ts";
 import { TEXT_MAX } from "./CrewMemory.ts";
-import type { CrewMemoryOp, CrewThreadMember, CrewToolHost, CrewToolText } from "./crewSeams.ts";
+import type {
+  CrewMateHost,
+  CrewMateVerb,
+  CrewMemoryOp,
+  CrewThreadMember,
+  CrewToolHost,
+  CrewToolText,
+} from "./crewSeams.ts";
 
 export type CrewToolName =
   | "crew_report"
@@ -73,7 +84,14 @@ interface CrewToolDefinition<A> {
   readonly run: (host: Host, member: CrewThreadMember, input: A) => Effect.Effect<CrewToolText>;
 }
 
-const refusal = (tool: CrewToolName, field: string, message: string): CrewToolText => ({
+/** The Mate's own verbs on its crew, which a person's thread gets. */
+export type CrewMateToolName = "crew_tell_lead" | "crew_stop_run" | "crew_finish_run";
+
+const refusal = (
+  tool: CrewToolName | CrewMateToolName,
+  field: string,
+  message: string,
+): CrewToolText => ({
   text: `${tool} was not run: ${field}: ${message}.`,
   isError: true,
 });
@@ -386,7 +404,7 @@ const fieldOf = (path: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }
         })
         .join("");
 
-const refused = (tool: CrewToolName, issue: SchemaIssue.Issue): CrewToolText => {
+const refused = (tool: CrewToolName | CrewMateToolName, issue: SchemaIssue.Issue): CrewToolText => {
   const [first] = formatIssue(issue).issues;
   return refusal(tool, fieldOf(first?.path ?? []), first?.message ?? "Invalid input");
 };
@@ -403,12 +421,17 @@ type Caller = Effect.Effect<Option.Option<CrewThreadMember>>;
 /** A tool bound to a host and a caller, as the SPI runs it. */
 type CrewToolBinding = (host: Host, caller: Caller) => ThreadTool;
 
-/** Builds the tool's JSON Schema and decoder once; each binding only closes over them. */
-const prepare = <A>(definition: CrewToolDefinition<A>): CrewToolBinding => {
-  const { schema } = Schema.toJsonSchemaDocument(Schema.toType(definition.input), {
+/** A tool's JSON Schema, as the model's tool API takes it. */
+const inputSchemaOf = <A>(input: Schema.Decoder<A>): JsonSchema.JsonSchema => {
+  const { schema } = Schema.toJsonSchemaDocument(Schema.toType(input), {
     onExcessProperty: "error",
   });
-  const inputSchema = schema.type === "object" ? schema : EMPTY_OBJECT;
+  return schema.type === "object" ? schema : EMPTY_OBJECT;
+};
+
+/** Builds the tool's JSON Schema and decoder once; each binding only closes over them. */
+const prepare = <A>(definition: CrewToolDefinition<A>): CrewToolBinding => {
+  const inputSchema = inputSchemaOf(definition.input);
   const decode = Schema.decodeUnknownEffect(definition.input);
   return (host, caller) => ({
     name: definition.name,
@@ -460,3 +483,72 @@ export const crewThreadTools = (
     (name === "crew_report" && crewmate.memory ? REPORT_WITH_LESSONS : TOOLS[name])(host, caller),
   );
 };
+
+interface CrewMateToolDefinition<A> {
+  readonly name: CrewMateToolName;
+  readonly description: string;
+  readonly input: Schema.Decoder<A>;
+  readonly verb: (input: A) => CrewMateVerb;
+}
+
+const ONLY_WHEN_ASKED =
+  "Only when the person asks you to in this conversation, never on your own initiative: it acts as their press, for them.";
+
+const TellLeadInput = Schema.Struct({
+  words: TrimmedNonEmptyString.annotate({
+    description:
+      "What the person wants the lead told, in their words. Add nothing of your own; leave out what concerns only you.",
+  }),
+});
+const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
+  name: "crew_tell_lead",
+  description: `Tell your crew's lead what the person asked you to tell it, as their Tell the crew does: the lead gets their words as a message from you on their behalf, while a run is on or not. ${ONLY_WHEN_ASKED}`,
+  input: TellLeadInput,
+  verb: (input) => ({ verb: "tell", words: input.words }),
+};
+
+const stopRun: CrewMateToolDefinition<object> = {
+  name: "crew_stop_run",
+  description: `Stop your crew's run, as the person's Stop on the crew's card does. ${ONLY_WHEN_ASKED} The crew's report comes to the conversation that started the run.`,
+  input: Schema.Struct({}),
+  verb: () => ({ verb: "stop" }),
+};
+
+const finishRun: CrewMateToolDefinition<object> = {
+  name: "crew_finish_run",
+  description: `Finish your crew's run, as the person's Finish on the crew's card does: its landed work is handed over and the crew's report comes to the conversation that started the run. It is refused while the crew still has work to finish. ${ONLY_WHEN_ASKED}`,
+  input: Schema.Struct({}),
+  verb: () => ({ verb: "finish" }),
+};
+
+/** A Mate's tool bound to its host and the thread that calls it. */
+type CrewMateToolBinding = (host: CrewMateHost["Service"], threadId: ThreadId) => ThreadTool;
+
+const prepareMate = <A>(definition: CrewMateToolDefinition<A>): CrewMateToolBinding => {
+  const inputSchema = inputSchemaOf(definition.input);
+  const decode = Schema.decodeUnknownEffect(definition.input);
+  return (host, threadId) => ({
+    name: definition.name,
+    description: definition.description,
+    inputSchema,
+    run: (input) =>
+      decode(input).pipe(
+        Effect.matchEffect({
+          onFailure: (error) => Effect.succeed(refused(definition.name, error.issue)),
+          onSuccess: (decoded) => host.steer(threadId, definition.verb(decoded)),
+        }),
+      ),
+  });
+};
+
+const MATE_TOOLS: ReadonlyArray<CrewMateToolBinding> = [
+  prepareMate(tellLead),
+  prepareMate(stopRun),
+  prepareMate(finishRun),
+];
+
+/** The Mate's own verbs on its crew, for a person's thread. */
+export const crewMateTools = (
+  host: CrewMateHost["Service"],
+  threadId: ThreadId,
+): ReadonlyArray<ThreadTool> => MATE_TOOLS.map((bind) => bind(host, threadId));

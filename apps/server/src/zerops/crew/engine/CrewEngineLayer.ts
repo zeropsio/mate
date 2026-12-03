@@ -66,7 +66,7 @@ import {
 } from "../../../orchestration/Services/MessageAttachments.ts";
 import type { Conversations } from "../../../engine/Conversations.ts";
 import { EngineEffectExtensions } from "../../../engine/effects/index.ts";
-import { MateEngine } from "../../../engine/MateEngine.ts";
+import { conversationOfThread, MateEngine } from "../../../engine/MateEngine.ts";
 import { OwnerDomains } from "../../../engine/owners.ts";
 import { WorkspaceUnavailable, type WorkspaceSetup } from "../../../engine/ports.ts";
 import { ClaudeThreadExtensionRegistry } from "../../../spi/claudeThreadProfile.ts";
@@ -82,7 +82,11 @@ import {
   ZeropsRepositorySource,
   type ZeropsRepositories,
 } from "../../ZeropsRepositorySource.ts";
-import { ZeropsTurnAdmission, type TurnPrincipal } from "../../ZeropsTurnAdmission.ts";
+import {
+  turnPrincipalOf,
+  ZeropsTurnAdmission,
+  type TurnPrincipal,
+} from "../../ZeropsTurnAdmission.ts";
 import { ZeropsWorkspaceObserver } from "../../ZeropsWorkspaceObserver.ts";
 import { crewLane } from "../CrewDefinition.ts";
 import { proposeCrewPorts, readDeclaredPorts } from "../crewPorts.ts";
@@ -93,7 +97,8 @@ import { CREW_ID, CrewHome, refusalOf } from "../CrewHome.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
-import { CrewThreadDirectory, CrewToolHost } from "../crewSeams.ts";
+import { crewMatePress } from "../crewMateVerbs.ts";
+import { CrewMateHost, CrewThreadDirectory, CrewToolHost } from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { CLOSED_SEAM_WORDS, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
@@ -298,6 +303,7 @@ export type EngineCrewPolicyInstaller = Effect.Effect<
   | Scope.Scope
   | CrewThreadDirectory
   | CrewToolHost
+  | CrewMateHost
   | ThreadToolPolicyRegistry
   | ClaudeThreadExtensionRegistry
 >;
@@ -737,6 +743,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         : installer.pipe(
             Effect.provideService(CrewThreadDirectory, directory),
             Effect.provideService(CrewToolHost, toolHost),
+            Effect.provideService(CrewMateHost, mateHost),
             Effect.provideService(ThreadToolPolicyRegistry, policies),
             Effect.provideService(ClaudeThreadExtensionRegistry, extensions),
             Scope.provide(scope),
@@ -1382,6 +1389,45 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         press._tag === "briefSave"
         ? Semaphore.withPermits(homeWrites, 1)(act)
         : act;
+    };
+
+    /*
+     * The Mate's verbs on its crew: the press of the person whose own message runs the calling
+     * thread's turn, through the same command as their press on the crew's card.
+     */
+    const mateHost: CrewMateHost["Service"] = {
+      steer: (threadId, verb) =>
+        Effect.gen(function* () {
+          const conversationId = conversationOfThread(threadId);
+          const view =
+            conversationId === undefined ? undefined : yield* engine.conversation(conversationId);
+          const run = view?.activeRun ?? null;
+          const current = yield* state;
+          const decided = crewMatePress(
+            verb,
+            run === null ? null : turnPrincipalOf(run.principal, run.trigger),
+            current.starting?.run.id ?? current.run?.id ?? null,
+          );
+          if (decided.kind === "refused") return { text: decided.text, isError: true };
+          return yield* command(decided.press, decided.as).pipe(
+            Effect.match({
+              onFailure: (error) => ({
+                text: `The crew refused it: ${error.message}.`,
+                isError: true,
+              }),
+              onSuccess: () => ({ text: decided.done, isError: false }),
+            }),
+          );
+        }).pipe(
+          // Who asked is unknown until the conversation reads again: nothing is pressed meanwhile.
+          Effect.catchTags({
+            ViewUnreadable: () =>
+              Effect.succeed({
+                text: "This conversation could not be read just now, so nothing was asked of the crew. Try again.",
+                isError: true,
+              }),
+          }),
+        ),
     };
 
     const writeFiles: CrewEngineService["writeFiles"] = (files, principal) =>

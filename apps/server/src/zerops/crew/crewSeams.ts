@@ -15,6 +15,8 @@
  * - `CrewToolHost` is what a crew tool does once the policy has decoded its
  *   input: every call names the calling crewmate, and every answer is the text
  *   the model reads back.
+ * - `CrewMateHost` is what the Mate's own verbs on its crew do, called from a
+ *   person's thread: every call names that thread.
  *
  * @module crewSeams
  */
@@ -186,3 +188,17 @@ export class CrewToolHost extends Context.Service<
     readonly postCompact: (member: CrewThreadMember, summary: string) => Effect.Effect<void>;
   }
 >()("t3/zerops/crew/crewSeams/CrewToolHost") {}
+
+/** A verb of the Mate's on its own crew (`crewMateTools`): the person's words for the lead, Stop or Finish. */
+export type CrewMateVerb =
+  | { readonly verb: "tell"; readonly words: string }
+  | { readonly verb: "stop" }
+  | { readonly verb: "finish" };
+
+export class CrewMateHost extends Context.Service<
+  CrewMateHost,
+  {
+    /** The verb, from the thread whose turn calls it: the answer is the text the model reads back. */
+    readonly steer: (threadId: ThreadId, verb: CrewMateVerb) => Effect.Effect<CrewToolText>;
+  }
+>()("t3/zerops/crew/crewSeams/CrewMateHost") {}

@@ -6,7 +6,9 @@
  * Every answer starts from `CrewThreadDirectory.memberFor`:
  *
  * - **No crewmate** — a person's thread: no profile and no extension, so
- *   the adapter runs it byte-identical to a Mate without a crew.
+ *   the adapter runs it as on a Mate without a crew, plus the Mate's own
+ *   verbs on its crew (`crewMateTools`), called under the thread's own
+ *   approvals.
  * - **A crewmate whose stint is not live** — the deny-all profile: nothing
  *   runs, whatever is asked, and it only reads.
  * - **A live crewmate** — its prompt (`crewSessionContext`), its Runs-on
@@ -37,8 +39,13 @@ import {
 import { type ThreadToolProfile, ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { crewExactCommandRule, decideCrewTool, type GateContext } from "./CrewPolicy.ts";
 import { crewSessionContext } from "./crewPrompt.ts";
-import { CrewThreadDirectory, type CrewThreadMember, CrewToolHost } from "./crewSeams.ts";
-import { CREW_RETIRED, crewThreadTools } from "./CrewTools.ts";
+import {
+  CrewMateHost,
+  CrewThreadDirectory,
+  type CrewThreadMember,
+  CrewToolHost,
+} from "./crewSeams.ts";
+import { CREW_RETIRED, crewMateTools, crewThreadTools } from "./CrewTools.ts";
 
 const DENY_ALL = { kind: "deny-all" } as const;
 
@@ -55,6 +62,7 @@ const exactCalls = (gate: GateContext): Pick<ThreadToolProfile, "exactCallsConte
 export const installCrewThreadPolicy = Effect.gen(function* () {
   const directory = yield* CrewThreadDirectory;
   const host = yield* CrewToolHost;
+  const mateHost = yield* CrewMateHost;
   const policies = yield* ThreadToolPolicyRegistry;
   const extensions = yield* ClaudeThreadExtensionRegistry;
 
@@ -119,7 +127,10 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
             ? liveProfile(thread.threadId, member.value)
             : denyAllProfile(member.value),
       ),
-    toolsFor: () => Effect.succeed([]),
+    toolsFor: (thread) =>
+      Effect.map(directory.memberFor(thread.threadId), (member) =>
+        Option.isNone(member) ? crewMateTools(mateHost, thread.threadId) : [],
+      ),
   });
   yield* extensions.install({
     extensionFor: (threadId) =>
