@@ -18,6 +18,7 @@ function CopyButton({
   label,
   disabled = false,
   className,
+  title,
 }: {
   /**
    * The text copied; `null` while it is read: the press waits, disabled. A function is read only
@@ -28,6 +29,7 @@ function CopyButton({
   readonly label: string;
   readonly disabled?: boolean;
   readonly className?: string;
+  readonly title?: string;
 }) {
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: label });
   return (
@@ -42,6 +44,7 @@ function CopyButton({
         copyToClipboard(typeof value === "function" ? value() : value, undefined);
       }}
       size="icon-sm"
+      title={title}
       variant="ghost-muted"
     >
       {isCopied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}

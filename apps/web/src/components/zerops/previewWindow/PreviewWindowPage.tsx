@@ -10,8 +10,6 @@ import { useState, type ComponentProps } from "react";
 import { MateMark } from "~/components/MateMark";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
-import { EmptyState } from "~/components/ui/empty";
-import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 import { useClaimWholeWindow } from "~/components/wholeWindow";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -27,8 +25,7 @@ import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { runVersionStartSteps } from "../RunVersionDialog.logic";
-import { ProcessSteps } from "../primitives";
+import { PreviewStatus } from "../preview/PreviewStatus";
 import { useChangeReviewRead } from "../review/reviewReads";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar, OfferedWorkBar } from "../work/WorkBar";
@@ -381,12 +378,12 @@ export function PreviewWindowFrame({
           className="min-h-0 w-full flex-1 border-0"
           key={frame.key}
           referrerPolicy="no-referrer"
-          sandbox={`${previewFrameSandbox(frame.src)} allow-modals allow-storage-access-by-user-activation`}
+          sandbox={previewFrameSandbox(frame.src, "interactive")}
           src={frame.src}
           title={title ?? address?.tab}
         />
       ) : (
-        <PreviewWindowStatus
+        <PreviewStatus
           groupName={groupName}
           onStart={onStart}
           onStop={onStop}
@@ -397,82 +394,4 @@ export function PreviewWindowFrame({
       )}
     </main>
   );
-}
-
-function PreviewWindowStatus({
-  view,
-  title,
-  groupName,
-  onStart,
-  onStop,
-  stopping,
-}: Pick<
-  ComponentProps<typeof PreviewWindowFrame>,
-  "view" | "title" | "groupName" | "onStart" | "onStop" | "stopping"
->) {
-  switch (view.kind) {
-    case "target":
-    case "running":
-      return null;
-    case "starting": {
-      const { phase, stop, notice } = view;
-      return (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6">
-          <div className="flex w-full max-w-sm flex-col gap-3">
-            <Text variant="heading">Starting this version</Text>
-            <ProcessSteps aria-label="Version start steps" steps={runVersionStartSteps(phase)} />
-            {notice === undefined ? null : (
-              <Text role="status" variant="meta">
-                {notice}
-              </Text>
-            )}
-            <Button
-              className="self-end"
-              disabled={stop === undefined || stopping}
-              onClick={stop === undefined ? undefined : () => onStop?.(stop)}
-              size="sm"
-              variant="secondary"
-            >
-              Stop
-            </Button>
-          </div>
-        </div>
-      );
-    }
-    case "did-not-start":
-      return (
-        <Failure
-          action={view.start ? <Button onClick={onStart}>Start</Button> : undefined}
-          cause="Did not start"
-          size="page"
-        >
-          {view.reason}
-        </Failure>
-      );
-    default: {
-      const message = {
-        opening: "Opening the draft…",
-        stopped: `${title} is stopped.`,
-        reading: "Reading the application's addresses…",
-        "unknown-host": `This address isn't listed for ${groupName ?? "this application"}.`,
-        empty: `Nothing of ${groupName ?? "this application"} runs at an address yet.`,
-        unavailable: "This application isn't available.",
-        "closed-address": view.kind === "closed-address" ? view.message : "",
-      }[view.kind];
-      return (
-        <EmptyState
-          action={
-            view.kind === "stopped" && view.start ? (
-              <Button onClick={onStart}>Start</Button>
-            ) : undefined
-          }
-          data-preview-window-state={view.kind}
-          role="status"
-          size="page"
-        >
-          {message}
-        </EmptyState>
-      );
-    }
-  }
 }

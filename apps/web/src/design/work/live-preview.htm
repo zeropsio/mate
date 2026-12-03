@@ -5,19 +5,71 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>Delete me</title>
+    <style>
+      body {
+        margin: 0;
+        background: light-dark(#f8f7f3, #242722);
+        color: light-dark(#212820, #f8f7f3);
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+
+      main {
+        max-width: 1000px;
+        margin: auto;
+        padding: 2rem;
+      }
+
+      .columns {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+      }
+
+      section {
+        min-height: 7rem;
+        padding: 1rem;
+        border-radius: 0.6rem;
+        background: light-dark(#eeede7, #32362e);
+      }
+
+      h2 {
+        margin: 0 0 0.75rem;
+        font-size: 1rem;
+      }
+
+      summary {
+        cursor: pointer;
+      }
+
+      @media (max-width: 700px) {
+        .columns {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
   </head>
-  <body
-    style="
-      font:
-        14px/1.5 system-ui,
-        sans-serif;
-      padding: 0 1rem;
-    "
-  >
+  <body>
     <main>
       <h1>Delete me</h1>
-      <p>Recently deleted</p>
-      <p>Shopping list · 12:18</p>
+      <div class="columns">
+        <section>
+          <h2>Recently deleted</h2>
+          <details>
+            <summary>Shopping list</summary>
+            <p>Deleted at 12:18</p>
+          </details>
+        </section>
+        <section>
+          <h2>Scheduled</h2>
+          <p>Old receipts</p>
+        </section>
+        <section>
+          <h2>Restored</h2>
+          <p>Weekend plans</p>
+        </section>
+      </div>
     </main>
   </body>
 </html>

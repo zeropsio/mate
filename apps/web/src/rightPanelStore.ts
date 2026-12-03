@@ -39,18 +39,29 @@ export interface WorkReference {
 
 export type WorkSelection = WorkReference | { readonly taskId: string };
 export type MergedWorkStep = "put-live" | "release";
+export type WorkLook =
+  | { readonly host: string; readonly work?: WorkReference }
+  | { readonly host?: undefined; readonly work: WorkReference };
 
 export interface WorkPageTarget {
   readonly groupId: string;
   readonly tab: WorkTab;
   readonly work?: WorkSelection;
-  readonly mergedStep?: MergedWorkStep;
+  readonly mergedStep?: MergedWorkStep | undefined;
   readonly followed?: boolean;
+  readonly look?: WorkLook;
 }
 
 type WorkSurface = WorkPageTarget & { id: `work:${string}`; kind: "work" };
 
-function workSurface({ groupId, tab, work, mergedStep, followed }: WorkPageTarget): WorkSurface {
+function workSurface({
+  groupId,
+  tab,
+  work,
+  mergedStep,
+  followed,
+  look,
+}: WorkPageTarget): WorkSurface {
   return {
     id: `work:${groupId}`,
     kind: "work",
@@ -58,6 +69,7 @@ function workSurface({ groupId, tab, work, mergedStep, followed }: WorkPageTarge
     tab,
     ...(mergedStep === undefined ? {} : { mergedStep }),
     ...(followed === undefined ? {} : { followed }),
+    ...(look === undefined ? {} : { look }),
     ...(work === undefined
       ? {}
       : {
@@ -863,8 +875,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       version: RIGHT_PANEL_STORAGE_VERSION,
       skipHydration: true,
       storage: createJSONStorage(() => storage, {
-        // A release step belongs to the open review. Reload returns to the Merged list.
-        replacer: (key, value: unknown) => (key === "mergedStep" ? undefined : value),
+        // A release step and a look belong to the open Work page.
+        replacer: (key, value: unknown) =>
+          key === "mergedStep" || key === "look" ? undefined : value,
       }),
       partialize: (state) => ({
         byThreadKey: state.byThreadKey,

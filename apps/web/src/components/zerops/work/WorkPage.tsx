@@ -1,18 +1,22 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { Failure } from "~/components/ui/failure";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
-  type MergedWorkStep,
   type WorkPageTarget,
   type WorkSelection,
   type WorkTab,
 } from "~/rightPanelStore";
+import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
+import { PreviewFrame } from "../preview/PreviewFrame";
+import { previewWindowView } from "../previewWindow/previewWindow.logic";
 import type { BoardChangeItem } from "../projectAutomation/taskBoard.logic";
 import { boardRows } from "../projectAutomation/TaskPanel";
+import type { PlaceLine } from "../projects/projectCard.logic";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { CheckedTab } from "./CheckedTab";
 import { LiveTab } from "./LiveTab";
@@ -39,23 +43,15 @@ export function WorkPage({
       (surface) => surface.id === `work:${groupId}`,
     ),
   );
-  const { tab, work, mergedStep } = surface?.kind === "work" ? surface : target;
-
-  function show(nextTab: WorkTab, nextWork?: WorkSelection, nextStep?: MergedWorkStep) {
-    useRightPanelStore.getState().openWork(threadRef, {
-      groupId,
-      tab: nextTab,
-      ...(nextWork === undefined ? {} : { work: nextWork }),
-      ...(nextStep === undefined ? {} : { mergedStep: nextStep }),
-    });
-  }
+  const { tab, work, look, mergedStep } = surface?.kind === "work" ? surface : target;
 
   return (
     <WorkPageView
       groupId={groupId}
+      look={look}
       mergedStep={mergedStep}
       selection={work === undefined ? undefined : { threadRef, work }}
-      show={show}
+      show={(next) => useRightPanelStore.getState().openWork(threadRef, { groupId, ...next })}
       tab={tab}
     />
   );
@@ -64,6 +60,7 @@ export function WorkPage({
 export function WorkPageView({
   groupId,
   tab,
+  look,
   mergedStep,
   selection,
   show,
@@ -71,11 +68,12 @@ export function WorkPageView({
 }: {
   readonly groupId: string;
   readonly tab: WorkTab;
-  readonly mergedStep?: MergedWorkStep | undefined;
+  readonly look?: WorkPageTarget["look"];
+  readonly mergedStep?: WorkPageTarget["mergedStep"];
   readonly selection?:
     | { readonly threadRef: ScopedThreadRef; readonly work: WorkSelection }
     | undefined;
-  readonly show: (tab: WorkTab, work?: WorkSelection, step?: MergedWorkStep) => void;
+  readonly show: (target: Omit<WorkPageTarget, "groupId">) => void;
   readonly defaultNewTaskOpen?: boolean;
 }) {
   const { phases, notStarted, board, detail, items, mateOf, hasOthers, mine, mergedOthers } =
@@ -101,14 +99,15 @@ export function WorkPageView({
   const reading = board.read.state === "reading" || detail.changes === undefined;
 
   function selectTab(nextTab: WorkTab) {
-    show(nextTab, workForTabPress(nextTab, phases[nextTab]));
+    const work = workForTabPress(nextTab, phases[nextTab]);
+    show(work === undefined ? { tab: nextTab } : { tab: nextTab, work });
   }
 
   const list = {
     rows: phase.items,
     faceOf: board.faceOf,
     mateOf,
-    onOpen: (work: WorkSelection) => show(tab, work),
+    onOpen: (work: WorkSelection) => show({ tab, work }),
   };
   const tabs = {
     active: tab,
@@ -137,7 +136,7 @@ export function WorkPageView({
           pull.number,
         ])}
         mateOf={mateOf}
-        onBack={() => show(tab)}
+        onBack={() => show({ tab })}
         row={selected}
         tab={tab}
         threadRef={selection.threadRef}
@@ -148,9 +147,9 @@ export function WorkPageView({
     const rows = boardRows(board);
     workDetail = (
       <WorkTaskDetail
-        board={{ ...board, onPick: (id) => show("draft", { taskId: id }) }}
+        board={{ ...board, onPick: (id) => show({ tab: "draft", work: { taskId: id } }) }}
         key={taskId}
-        onBack={() => show(tab)}
+        onBack={() => show({ tab })}
         row={rows.get(taskId)}
         rows={rows}
         tab={tab}
@@ -197,9 +196,9 @@ export function WorkPageView({
           mateOf={mateOf}
           mergedStep={mergedStep}
           mine={mine}
-          onLive={() => show("production")}
-          onMergedStep={(step) => show("stage", undefined, step)}
-          onOpenChange={(pull) => show(tab, pull)}
+          onLive={() => show({ tab: "production" })}
+          onMergedStep={(step) => show({ tab: "stage", mergedStep: step })}
+          onOpenChange={(pull) => show({ tab, work: pull })}
           others={mergedOthers}
           phase={phase}
           reading={reading}
@@ -213,6 +212,14 @@ export function WorkPageView({
           <WorkTabs {...tabs} />
           {workDetail !== undefined ? (
             <div className="min-h-0 flex-1 overflow-y-auto">{workDetail}</div>
+          ) : look?.host !== undefined ? (
+            <LiveLook
+              groupId={groupId}
+              groupRead={groupRead}
+              host={look.host}
+              onBack={() => show({ tab })}
+              place={production}
+            />
           ) : tab === "production" ? (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="space-y-2 px-4 py-4">
@@ -224,7 +231,8 @@ export function WorkPageView({
                   mateOf={mateOf}
                   merged={flow?.merged}
                   mine={mine}
-                  onSelect={(change) => show(tab, change)}
+                  onLook={(look) => show({ tab, look })}
+                  onSelect={(work) => show({ tab, work })}
                   place={production}
                   releases={flow?.releasesKnown === true ? flow.releases : undefined}
                 />
@@ -240,5 +248,40 @@ export function WorkPageView({
         key={`new-task:${groupId}`}
       />
     </section>
+  );
+}
+
+function LiveLook({
+  groupId,
+  groupRead,
+  host,
+  onBack,
+  place,
+}: {
+  readonly groupId: string;
+  readonly groupRead: Parameters<typeof LiveTab>[0]["groupRead"];
+  readonly host: string;
+  readonly onBack: () => void;
+  readonly place: PlaceLine | undefined;
+}) {
+  const source = usePreviewWindowSource();
+  const view = previewWindowView(
+    place?.addresses ?? [],
+    host,
+    groupRead === "known" ? "ready" : groupRead,
+    { kind: "application" },
+  );
+  const [, version, since] =
+    place?.addressVersion?.line ?? (view.kind === "target" ? view.target.line : []);
+  return (
+    <PreviewFrame
+      back={{ label: PHASE_WORDS.production, go: onBack }}
+      fullPage={previewWindowLocation(groupId, host, source)}
+      size="panel"
+      version={[version, since === undefined ? undefined : `since ${since}`]
+        .filter(Boolean)
+        .join(" · ")}
+      view={view}
+    />
   );
 }

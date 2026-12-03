@@ -2,13 +2,17 @@ import { typeWord, type AppAddress } from "@t3tools/client-runtime/zerops";
 
 /** Public services keep their own origin for storage and API requests. A Mate-origin
  * document stays opaque so its scripts cannot remove the sandbox. */
-export function previewFrameSandbox(url: string): string {
+export function previewFrameSandbox(
+  url: string,
+  mode: "picture" | "interactive" = "picture",
+): string {
   const crossOrigin =
     typeof window !== "undefined" &&
     new URL(url, window.location.href).origin !== window.location.origin;
   return (
     "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" +
-    (crossOrigin ? " allow-same-origin" : "")
+    (crossOrigin ? " allow-same-origin" : "") +
+    (mode === "interactive" ? " allow-modals allow-storage-access-by-user-activation" : "")
   );
 }
 

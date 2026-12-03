@@ -95,6 +95,19 @@ function deployment(activatedAt: string, sha: string, tag?: string) {
   } as const;
 }
 
+function pictureRoute(picture: URL, projectId: string, service: string) {
+  return {
+    id: `${projectId}-route`,
+    value: {
+      projectId,
+      sslEnabled: picture.protocol === "https:",
+      isEditable: true,
+      domains: [{ domainName: picture.host, dnsCheckStatus: "OK", sslStatus: "ACTIVE" }],
+      locations: [{ path: picture.pathname, port: 80, serviceStackId: service }],
+    },
+  };
+}
+
 function mergedPlaceEvidence(picture: URL, production: boolean) {
   const at = minutesAgo(180);
   const service = `${stageId}-web`;
@@ -109,18 +122,7 @@ function mergedPlaceEvidence(picture: URL, production: boolean) {
         activeAppVersion: { id: "delete-me-stage-version", source: "CLI", status: "ACTIVE" },
       },
     ],
-    routings: [
-      {
-        id: `${stageId}-route`,
-        value: {
-          projectId: stageId,
-          sslEnabled: picture.protocol === "https:",
-          isEditable: true,
-          domains: [{ domainName: picture.host, dnsCheckStatus: "OK", sslStatus: "ACTIVE" }],
-          locations: [{ path: picture.pathname, port: 80, serviceStackId: service }],
-        },
-      },
-    ],
+    routings: [pictureRoute(picture, stageId, service)],
     stopServices: {
       [stageId]: stopServices(stageId, deployment(at, releaseHead)),
       ...(production
@@ -160,6 +162,7 @@ export function workFixture(
     stage = true,
     shared = false,
     arriveAfterPaint = false,
+    livePicture,
     merge,
     arrange,
     asksYou,
@@ -169,6 +172,7 @@ export function workFixture(
     readonly stage?: boolean;
     readonly shared?: boolean;
     readonly arriveAfterPaint?: boolean;
+    readonly livePicture?: { readonly url: URL; readonly stopped?: boolean };
     readonly merge?: MergedFixture;
     readonly arrange?: (rows: WorkFixtureRows) => WorkFixtureRows;
     readonly asksYou?: NonNullable<Parameters<typeof projectApp>[2]>["asksYou"];
@@ -367,7 +371,7 @@ export function workFixture(
   });
   const rows = arrange?.({ tasks, changes }) ?? { tasks, changes };
   const release: Release | undefined =
-    shared && production && released.length > 0
+    (shared || livePicture !== undefined) && production && released.length > 0
       ? {
           tag: productionTag,
           sha: productionHead,
@@ -406,6 +410,14 @@ export function workFixture(
     projects,
     viewerId,
     ...places,
+    ...(livePicture === undefined
+      ? {}
+      : {
+          routings: [
+            ...(places?.routings ?? []),
+            pictureRoute(livePicture.url, productionId, `${productionId}-web`),
+          ],
+        }),
     commits: [
       memberNames,
       projectDetail(appId, [
@@ -431,7 +443,7 @@ export function workFixture(
               id: `${productionId}-web`,
               projectId: productionId,
               name: "web",
-              status: "ACTIVE",
+              status: livePicture?.stopped === true ? "STOPPED" : "ACTIVE",
               base: "nodejs@22",
               activeAppVersion: {
                 id: `${productionId}-version`,

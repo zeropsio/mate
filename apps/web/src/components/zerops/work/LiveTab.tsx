@@ -7,8 +7,12 @@ import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
-import type { WorkReference } from "~/rightPanelStore";
+import type { WorkLook, WorkReference } from "~/rightPanelStore";
+import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
+import { placeAddress } from "../place/place.logic";
+import { PreviewFrame } from "../preview/PreviewFrame";
+import { lookTarget } from "../preview/preview.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import {
@@ -20,8 +24,6 @@ import {
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { WorkRow } from "./work.logic";
 import { WorkListHead, WorkListRow } from "./WorkList";
-import { WorkPlaceAddress } from "./WorkPlaceAddress";
-import { WorkPlacePicture } from "./WorkPlacePicture";
 import { shortAge } from "./workTime";
 
 const PREVIEW_ROWS = 5;
@@ -115,6 +117,7 @@ export function LiveTab({
   mateOf,
   items,
   mine = false,
+  onLook,
   onSelect,
 }: {
   readonly className?: string;
@@ -126,8 +129,10 @@ export function LiveTab({
   readonly mateOf: BoardChangeMateOf;
   readonly items: ReadonlyArray<WorkRow>;
   readonly mine?: boolean;
+  readonly onLook: (look: WorkLook) => void;
   readonly onSelect?: (change: WorkReference) => void;
 }) {
+  const source = usePreviewWindowSource();
   const tag = place?.addressVersion?.release;
   const release = releases?.find((candidate) => candidate.tag === tag);
   const history = useMemo(() => {
@@ -151,23 +156,30 @@ export function LiveTab({
     );
 
   const view = placeLineView(place);
-  const { address } = view;
+  const address = view.address ?? placeAddress(place.kind, place.addresses);
+  const look = address === undefined ? undefined : lookTarget(address);
   const [, , since] = place.addressVersion?.line ?? [];
   const placeWords = place.words.join(" · ") || view.addressLine.slice(1).join(" · ");
   return (
     <div className={cn("space-y-2", className)}>
-      {address === undefined ? null : <WorkPlacePicture address={address} groupId={groupId} />}
+      <PreviewFrame
+        address={address}
+        fullPage={previewWindowLocation(groupId, look?.host, source, look?.work)}
+        onOpen={look === undefined ? undefined : () => onLook(look)}
+        size="picture"
+      />
       {address === undefined && tag === undefined ? (
         placeWords.length === 0 ? null : (
           <Text variant="remark">{placeWords}</Text>
         )
       ) : (
-        <WorkPlaceAddress
-          address={address}
-          label={tag ?? view.title}
-          mark={<Dot tone={view.tone} />}
-          since={tag === undefined ? undefined : since}
-        />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <Dot tone={view.tone} />
+          <Text variant="heading">{tag ?? view.title}</Text>
+          {since === undefined || tag === undefined ? null : (
+            <Text variant="meta">· since {since}</Text>
+          )}
+        </div>
       )}
       {tag === undefined ? null : recorded === undefined ? (
         releases === undefined ? (

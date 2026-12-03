@@ -1,132 +1,62 @@
-import type { AppAddress, FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
-import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
-import { LiveTab } from "~/components/zerops/work/LiveTab";
+import { PreviewPicture } from "~/components/zerops/preview/PreviewFrame";
 import { WorkPage } from "~/components/zerops/work/WorkPage";
 
 import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
 import { workFixture } from "./fixtures";
 
-const tag = "v0.2.0";
-const at = new Date(2026, 11, 1, 14, 2).toISOString();
-const { app, changes, mates } = workFixture({ production: 30 });
+const url = new URL("./live-preview.htm?no-inline", import.meta.url);
+const live = workFixture({ production: 30 }, { arriveAfterPaint: true, livePicture: { url } });
+const stopped = workFixture({ production: 1 }, { livePicture: { url, stopped: true } });
 const empty = workFixture({ draft: 1, stage: 2 }, { production: false });
 const mine = workFixture(
   { draft: 6, preview: 3, production: 30 },
-  {
-    shared: true,
-    arriveAfterPaint: true,
-    merge: { picture: new URL("./live-preview.htm?no-inline", import.meta.url) },
-  },
+  { shared: true, arriveAfterPaint: true, merge: { picture: url } },
 );
-const address: AppAddress = {
-  key: "deleteme.app",
-  host: "deleteme.app",
-  url: new URL("./live-preview.htm?no-inline", import.meta.url).href,
-  place: "production",
-  kind: "production",
-  answers: "serves",
-  tab: `Live ${tag}`,
-  line: ["Live", tag, "14:02"],
-  versionKey: tag,
-};
-const place: PlaceLine = {
-  kind: "production",
-  name: "prod",
-  projectId: "delete-me-production",
-  dot: "running",
-  words: ["Running"],
-  trouble: false,
-  addresses: [address],
-  addressVersion: {
-    kind: "production",
-    environmentId: "delete-me-production",
-    projectId: "delete-me-production",
-    release: tag,
-    line: ["Live", tag, "14:02"],
-  },
-};
-const merged: ReadonlyArray<FlowPullRequest> = changes.map((change) => ({
-  repository: change.repo,
-  number: change.number,
-  title: change.title,
-  kind: "code",
-  mateProjectId: change.mateProjectId,
-  url: undefined,
-  baseBranch: "main",
-  headSha: undefined,
-  merged: true,
-  mergedAt: change.mergedAt ?? undefined,
-  line: `#${String(change.number)}`,
-  updatedAt: change.updatedAt,
-}));
-const nextRelease = {
-  tag: "v0.2.1",
-  taggedAt: at,
-  history: {
-    ranges: [],
-    changes: [{ repo: "appdev", number: 124, title: "Keep restored dates" }],
-    commitCount: 1,
-    outsideCommitCount: 0,
-  },
-};
-const release = {
-  tag,
-  taggedAt: at,
-  history: {
-    ranges: [],
-    changes: changes.toReversed().map(({ repo, number, title }) => ({ repo, number, title })),
-    commitCount: changes.length,
-    outsideCommitCount: 0,
-  },
-};
-const live = defineFlow(
-  { title: workStates.title, area: workStates.area, states: [{ id: "live", label: "live" }] },
-  {
-    view: LiveTab,
-    frame: "panel",
-    panel: { kind: "work", mate: undefined },
-    states: {
-      live: {
-        className: "p-4",
-        groupId: app.id,
-        groupRead: "known",
-        items: [],
-        mateOf: (projectId) => {
-          const mate = mates.find((candidate) => candidate.projectId === projectId);
-          return mate === undefined ? undefined : { name: mate.name, tint: "violet" };
-        },
-        merged,
-        place,
-        releases: [nextRelease, release],
-      },
-    },
-  },
-);
+const environmentId = EnvironmentId.make("work-design");
+const thread = (id: string) => ({ environmentId, threadId: ThreadId.make(id) });
+const panel = { frame: "panel", panel: { kind: "work", mate: undefined } } as const;
+
 const page = defineFlow(
   {
     title: workStates.title,
     area: workStates.area,
     states: [
+      { id: "live", label: "live" },
+      { id: "live-look", label: "live-look" },
       { id: "live-not-yet", label: "live-not-yet" },
       { id: "live-mine", label: "live-mine" },
+      { id: "picture-stopped", label: "picture-stopped" },
     ],
   },
   {
+    ...panel,
     view: WorkPage,
-    frame: "panel",
-    panel: { kind: "work", mate: undefined },
     states: {
+      live: {
+        kind: "evidence",
+        props: {
+          target: { groupId: live.app.id, tab: "production" },
+          threadRef: thread("live"),
+        },
+        evidence: live.evidence,
+      },
+      "live-look": {
+        kind: "evidence",
+        props: {
+          target: { groupId: live.app.id, tab: "production", look: { host: url.hostname } },
+          threadRef: thread("live-look"),
+        },
+        evidence: live.evidence,
+      },
       "live-not-yet": {
         kind: "evidence",
         props: {
           target: { groupId: empty.app.id, tab: "draft" },
-          threadRef: {
-            environmentId: EnvironmentId.make("work-design"),
-            threadId: ThreadId.make("live-not-yet"),
-          },
+          threadRef: thread("live-not-yet"),
         },
         evidence: empty.evidence,
       },
@@ -134,19 +64,60 @@ const page = defineFlow(
         kind: "evidence",
         props: {
           target: { groupId: mine.app.id, tab: "production" },
-          threadRef: {
-            environmentId: EnvironmentId.make("work-design"),
-            threadId: ThreadId.make("live-mine"),
-          },
+          threadRef: thread("live-mine"),
         },
         evidence: { ...mine.evidence, workMine: { groupId: mine.app.id, mine: true } },
+      },
+      "picture-stopped": {
+        kind: "evidence",
+        props: {
+          target: { groupId: stopped.app.id, tab: "production" },
+          threadRef: thread("picture-stopped"),
+        },
+        evidence: stopped.evidence,
+      },
+    },
+  },
+);
+
+const address: AppAddress = {
+  key: url.hostname,
+  host: url.hostname,
+  url: url.href,
+  place: "production",
+  kind: "production",
+  answers: "serves",
+  tab: "Live",
+  line: ["Live"],
+  versionKey: undefined,
+};
+const loading = defineFlow(
+  {
+    title: workStates.title,
+    area: workStates.area,
+    states: [{ id: "picture-loading", label: "picture-loading" }],
+  },
+  {
+    ...panel,
+    view: PreviewPicture,
+    states: {
+      "picture-loading": {
+        fullPage: {
+          to: "/view/$groupId",
+          params: { groupId: live.app.id },
+          search: { from: "application", at: address.host },
+        },
+        state: { kind: "loading", address },
       },
     },
   },
 );
 
 export default {
-  live: stateElement(live, "live"),
+  live: stateElement(page, "live"),
+  "live-look": stateElement(page, "live-look"),
   "live-not-yet": stateElement(page, "live-not-yet"),
   "live-mine": stateElement(page, "live-mine"),
+  "picture-loading": stateElement(loading, "picture-loading"),
+  "picture-stopped": stateElement(page, "picture-stopped"),
 };

@@ -14,7 +14,8 @@ A remembered value grants no access. Each write is authorized by its owner when 
 
 - The right panel keeps Work's tab, selected change and which changes it has opened per
   conversation. Mine belongs to the application so its conversations share the filter. These
-  preferences are local to the account on the device.
+  preferences are local to the account on the device. An open look belongs to the current Work
+  page and names its target in memory.
 
 Keep value, authority, source order, coverage, freshness and access separate. A working transport
 does not prove that a scope is current or authorized. Missing, partial, stale and refused evidence
