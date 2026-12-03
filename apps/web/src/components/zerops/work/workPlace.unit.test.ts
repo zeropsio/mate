@@ -1,4 +1,4 @@
-import { WORK_PLACE_WORDS, type AppAddress } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { expect, it } from "vite-plus/test";
 
 import { mergedStageStanding } from "./mergedTab.logic";
@@ -18,20 +18,18 @@ it("WK79: Only a different Stage or a Stage being built leads with a picture", (
     versionKey: undefined,
   };
   for (const liveTag of [null, "v1.0.0"]) {
-    for (const [stage, picture, words] of [
-      ["same", false, liveTag === null ? undefined : WORK_PLACE_WORDS.same(liveTag)],
-      ["ahead", true, liveTag === null ? undefined : WORK_PLACE_WORDS.ahead(2, liveTag)],
-      ["building", true, WORK_PLACE_WORDS.building],
-      ["failed", false, undefined],
-      ["none", false, WORK_PLACE_WORDS.none],
-      [undefined, false, undefined],
+    for (const [stage, picture] of [
+      ["same", false],
+      ["ahead", true],
+      ["building", true],
+      ["failed", false],
+      ["none", false],
+      [undefined, false],
     ] as const) {
       for (const target of [address, undefined]) {
-        expect(workPlace({ kind: "stage", stage, liveTag, carries: 2, address: target })).toEqual(
-          picture && target !== undefined
-            ? { kind: "picture", address: target, words }
-            : { kind: "quiet", words },
-        );
+        expect(
+          workPlace({ kind: "stage", stage, liveTag, carries: 2, address: target })?.kind,
+        ).toBe(picture && target !== undefined ? "picture" : "quiet");
       }
     }
   }

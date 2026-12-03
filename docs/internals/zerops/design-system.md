@@ -466,6 +466,8 @@ shows the change the moment it lands.
   `fullpage-narrow`, `fullpage-narrow-places` (press the current place), and `fullpage-running`.
 - **Look at a release with unrecorded membership.** Open `live-membership-unknown` in the Work
   harness and read the release's place line once its evidence arrives.
+- **Look at Stage with an empty release offer.** Open `merged-stage-different` and
+  `merged-stage-unknown` in the Work harness. Read the Stage line against its release evidence.
 - **Work detail shares the review read.** Its panel frame opens Description or Brief, and reads
   Files, Commits and Comments through the same review sections as the sheet. The picture's
   address belongs to the displayed Draft, accepted version, or the active production release

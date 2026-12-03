@@ -1,4 +1,4 @@
-next: WK86
+next: WK87
 
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
 - WK6 — A reported build or failure marks the phase containing its work
@@ -72,3 +72,4 @@ next: WK86
 - WK83 — One mark per phase takes its highest standing and a closed narrow tab can fold just its word
 - WK84 — The conversation names its bound work and only that row is marked in the work list
 - WK85 — Stage matches Production when its running deploys match the commits in the live release
+- WK86 — An empty Merged offer describes a known Stage difference and shows just the address when its standing is unknown

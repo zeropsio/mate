@@ -49,6 +49,7 @@ export const WORK_PLACE_WORDS = {
   stage: "Stage",
   same: (tag: string) => `runs ${tag}, the same as production`,
   ahead: (count: number, tag: string) => `${count} merged since ${tag}`,
+  different: "runs other commits than production",
   building: "takes the merge",
   runsMerged: "runs what is merged",
   noPicture: "No picture yet",

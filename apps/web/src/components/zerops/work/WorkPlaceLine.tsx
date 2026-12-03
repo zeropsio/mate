@@ -20,25 +20,27 @@ export function WorkPlaceLine({
   readonly place: PlaceLine | undefined;
   readonly title: string;
   readonly picture?: boolean | undefined;
-  readonly words?: string | undefined;
+  /** Null omits the position text when the caller owns the wording. */
+  readonly words?: string | null | undefined;
   readonly activity?: WorkActivity | undefined;
   readonly addStage?: (() => void) | undefined;
 }) {
   const view = place === undefined ? undefined : placeLineView(place);
   const position =
-    words ??
-    view?.pill?.word ??
-    view?.addressLine[1] ??
-    view?.facts[0] ??
-    view?.state ??
-    (place === undefined ? WORK_PLACE_WORDS.none : undefined);
+    words === undefined
+      ? (view?.pill?.word ??
+        view?.addressLine[1] ??
+        view?.facts[0] ??
+        view?.state ??
+        (place === undefined ? WORK_PLACE_WORDS.none : undefined))
+      : words;
   const address = picture ? undefined : view?.address;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <Dot hollow={place === undefined} tone={view?.tone ?? "neutral"} />
       <Text variant="meta">{title}</Text>
       {activity === undefined ? (
-        position === undefined ? null : (
+        position == null ? null : (
           <Text variant="meta">· {position}</Text>
         )
       ) : (

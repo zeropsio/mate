@@ -1,4 +1,8 @@
-import { WORK_PLACE_WORDS, type AppAddress } from "@t3tools/client-runtime/zerops";
+import {
+  WORK_PLACE_WORDS,
+  workActivityWords,
+  type AppAddress,
+} from "@t3tools/client-runtime/zerops";
 
 import type { WorkPreviewWindow } from "../previewWindow/previewWindow.logic";
 
@@ -38,11 +42,15 @@ export function workPlace(source: WorkPlaceSource): WorkPlaceChoice | null {
           ? WORK_PLACE_WORDS.same(liveTag)
           : stage === "building"
             ? WORK_PLACE_WORDS.building
-            : stage === "ahead" && liveTag !== null && carries > 0
-              ? WORK_PLACE_WORDS.ahead(carries, liveTag)
-              : stage === "none"
-                ? WORK_PLACE_WORDS.none
-                : undefined;
+            : stage === "ahead" && liveTag !== null
+              ? carries > 0
+                ? WORK_PLACE_WORDS.ahead(carries, liveTag)
+                : WORK_PLACE_WORDS.different
+              : stage === "failed"
+                ? workActivityWords("stage", true)
+                : stage === "none"
+                  ? WORK_PLACE_WORDS.none
+                  : undefined;
       return (stage === "ahead" || stage === "building") && address !== undefined
         ? { kind: "picture", address, words }
         : { kind: "quiet", words };

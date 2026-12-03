@@ -91,6 +91,8 @@ export default {
     { id: "merged-prod-100", label: "merged-prod-100" },
     { id: "merged-prod-2", label: "merged-prod-2" },
     { id: "merged-prod-30", label: "merged-prod-30" },
+    { id: "merged-stage-different", label: "merged-stage-different" },
+    { id: "merged-stage-unknown", label: "merged-stage-unknown" },
     { id: "mount-closed", label: "mount-closed" },
     { id: "mount-open", label: "mount-open" },
     { id: "page-counts", label: "page-counts" },

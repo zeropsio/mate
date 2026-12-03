@@ -146,7 +146,7 @@ export function MergedTab({
           addStage: addable.stage ? () => addEnvironment(groupId, "stage") : undefined,
           place: stage,
           title: WORK_PLACE_WORDS.stage,
-          words: groupRead === "unavailable" ? WORK_PLACE_WORDS.unavailable : undefined,
+          words: groupRead === "unavailable" ? WORK_PLACE_WORDS.unavailable : null,
         }}
         onLook={onLook}
       />

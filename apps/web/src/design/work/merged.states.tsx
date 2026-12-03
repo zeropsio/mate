@@ -38,6 +38,7 @@ interface MergedState {
   readonly building?: boolean;
   readonly offerCount?: number;
   readonly mateScoped?: boolean;
+  readonly releaseUnrecorded?: boolean;
 }
 
 const cases: Readonly<Record<string, MergedState>> = {
@@ -50,6 +51,8 @@ const cases: Readonly<Record<string, MergedState>> = {
   "merged-prod-30": { count: 30, production: true },
   "merged-prod-100": { count: 100, production: true },
   "merged-building": { count: 2, building: true },
+  "merged-stage-different": { count: 1, production: true, offerCount: 0 },
+  "merged-stage-unknown": { count: 1, production: true, offerCount: 0, releaseUnrecorded: true },
 };
 const entries = Object.entries(cases);
 const flow = defineFlow(

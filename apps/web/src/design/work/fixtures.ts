@@ -70,6 +70,7 @@ interface MergedFixture {
   readonly mineCount?: number;
   readonly building?: boolean;
   readonly offerCount?: number;
+  readonly releaseUnrecorded?: boolean;
 }
 
 const releaseTag = "v0.1.3";
@@ -374,6 +375,7 @@ export function workFixture(
   const release: Release | undefined =
     (shared || livePicture !== undefined || merge !== undefined) &&
     production &&
+    merge?.releaseUnrecorded !== true &&
     released.length > 0
       ? {
           tag: productionTag,
