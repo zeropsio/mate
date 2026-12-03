@@ -110,13 +110,7 @@ import {
 } from "react";
 
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
-import {
-  readThreadShells,
-  useProjects,
-  useThreadDetail,
-  useThreadShells,
-  useThreadStatus,
-} from "~/state/entities";
+import { readThreadShells, useProjects, useThreadDetail, useThreadStatus } from "~/state/entities";
 import { useConnectMate, useMateScreenLease } from "~/zerops/accountEnvironments";
 import {
   LISTING_CATCH_UP_MS,
@@ -169,7 +163,7 @@ import {
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import {
   useComingClock,
-  useHqMainChats,
+  useMatePrimaryThread,
   useToldActivity,
   useLastKnownMateWords,
 } from "~/zerops/useMenuMateReadings";
@@ -675,24 +669,7 @@ function ExistingMateComingPage({
   // elsewhere is the main chat HQ names for this project — only ever in the environment its own
   // link opens, so its address never lands on another Mate's conversation.
   const environmentId = mateConversationEnvironment(link, candidate);
-  const threads = useThreadShells();
-  const hqMain = useHqMainChats()(projectId);
-  const primaryId = useMemo(
-    () =>
-      environmentId === null
-        ? undefined
-        : (resolvePrimaryConversation(
-            threads.filter((thread) => thread.environmentId === environmentId),
-          ).primary?.id ?? (hqMain?.environmentId === environmentId ? hqMain.threadId : undefined)),
-    [environmentId, hqMain, threads],
-  );
-  const threadRef = useMemo(
-    () =>
-      environmentId === null || primaryId === undefined
-        ? null
-        : scopeThreadRef(environmentId, primaryId),
-    [environmentId, primaryId],
-  );
+  const threadRef = useMatePrimaryThread(environmentId, projectId);
   const status = useThreadStatus(threadRef);
   const projectPerson = useAtomValue(shownHqProjectPeopleAtom)[projectId];
   const offer = arrivalOffer(

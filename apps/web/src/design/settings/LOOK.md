@@ -9,8 +9,9 @@
   Mates holds each Mate's configuration and workspace. Read the full Add a Mate reason on the list
   when its setup files are missing. In the detail, check the Mate's state and lifecycle actions
   together, including Continue beside End when an operation waits. Configuration rows show the
-  reason for a held action, and Notify me is a switch. Read failures in full on both the list and
-  the detail. Automation holds the pool, its organization's budget status, and task sources.
+  reason for a held action, and Notify me is a switch. In Agents, compare the state and action on
+  each row with the same Mate's agents in the conversation's Zerops panel. Read failures in full on
+  both the list and the detail. Automation holds the pool, its organization's budget status, and task sources.
   Scroll a wide People table within its section, invite from People, and grant read access from a
   pending request. Code lists the application's repositories. In Project, follow Usage to the project
   report and Delete project to the existing deletion review. A section is marked when an action

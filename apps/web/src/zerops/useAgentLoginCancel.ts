@@ -10,29 +10,29 @@
  * Cancel as a plain sibling action next to Sign in, not something layered
  * onto the start flow.
  */
-import type { ScopedThreadRef, ZeropsAgentId } from "@t3tools/contracts";
+import type { EnvironmentId, ZeropsAgentId } from "@t3tools/contracts";
 import { useCallback } from "react";
 
 import { zeropsCommands } from "../state/zeropsCommands";
 import { useAtomCommand } from "../state/use-atom-command";
 
 export function useAgentLoginCancel(
-  threadRef: ScopedThreadRef | null,
+  environmentId: EnvironmentId | null,
 ): (agentId: ZeropsAgentId, loginId?: string) => void {
   const cancelLogin = useAtomCommand(zeropsCommands.agentLoginCancel, "zerops agent login cancel");
 
   return useCallback(
     (agentId: ZeropsAgentId, loginId?: string) => {
-      if (threadRef === null) {
+      if (environmentId === null) {
         return;
       }
       // `cancelLogin` already reports its own failure (useAtomCommand's
       // default reportFailure); there is nothing further to await here.
       void cancelLogin({
-        environmentId: threadRef.environmentId,
+        environmentId,
         input: { agentId, ...(loginId === undefined ? {} : { loginId }) },
       });
     },
-    [threadRef, cancelLogin],
+    [environmentId, cancelLogin],
   );
 }

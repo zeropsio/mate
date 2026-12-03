@@ -1,7 +1,7 @@
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { RealName } from "../ui/real-name";
-import { SectionHeader } from "../ui/section";
+import { Section, SectionHeader } from "../ui/section";
 import { changeWorkKey, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
@@ -87,7 +87,12 @@ import {
   useEnvironmentCreation,
   type EnvironmentCreationChoice,
 } from "~/zerops/useEnvironmentCreation";
-import { useConnectMate, type MateConnectTarget } from "~/zerops/accountEnvironments";
+import {
+  useConnectMate,
+  useMateScreenLease,
+  type MateConnectTarget,
+} from "~/zerops/accountEnvironments";
+import { useCrewValue } from "~/zerops/crew/useCrew";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { useAccountData, useAccountOrgId } from "~/zerops/accountData";
 import { placeVaults, type PlaceVault } from "./vault/placeVault.logic";
@@ -160,12 +165,14 @@ import { formatRelativeTimeLabel } from "~/timestampFormat";
 import {
   useMateComingOf,
   useMateConversationsRead,
+  useMatePrimaryThread,
   useMateRowActivity,
   useMatesLinkedInHq,
 } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useSidebarMateMenus } from "./mateActions/useSidebarMateMenus";
 import { MateSettings } from "./project/MateSettings";
+import { useMateAgents } from "./useMateAgents";
 import { mateSettingsActions } from "./project/projectSettings.logic";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
@@ -2733,22 +2740,21 @@ function MateOperationalSettings({
   const openAddresses = useAddressesSheet((state) => state.open);
   const actions = getMateActions(candidate, undefined, updates);
   const environmentId = actions?.environmentId;
+  useMateScreenLease(actions?.setupOnly ? null : candidate.project.id);
   return (
     <>
       <MateSettings
         actions={mateSettingsActions(actions, checkUnavailable)}
-        renderHeader={header}
-        signIns={
-          environmentId === undefined ? null : (
-            <Button
-              render={<Link search={{ environmentId }} to="/settings/providers" />}
-              size="sm"
-              variant="secondary"
-            >
-              Open Settings
-            </Button>
+        agents={
+          actions?.setupOnly ? null : (
+            <MateSettingsAgents
+              candidate={candidate}
+              environmentId={environmentId ?? null}
+              key={environmentId}
+            />
           )
         }
+        renderHeader={header}
         workspace={
           actions?.setupOnly ? null : (
             <span className="flex flex-wrap gap-2">
@@ -2783,6 +2789,31 @@ function MateOperationalSettings({
           )
         }
       />
+      {dialogs}
+    </>
+  );
+}
+
+function MateSettingsAgents({
+  candidate,
+  environmentId,
+}: {
+  readonly candidate: ZeropsCandidatePresentation;
+  readonly environmentId: EnvironmentId | null;
+}) {
+  const { project } = candidate;
+  const threadRef = useMatePrimaryThread(environmentId, project.id);
+  const { snapshot } = useCrewValue(environmentId);
+  const { agents, dialogs } = useMateAgents({
+    environmentId,
+    threadRef,
+    mate: { name: projectNameInApp(project), automated: project.hq?.mate?.automated },
+    crew: snapshot,
+    density: "compact",
+  });
+  return (
+    <>
+      {agents === null ? null : <Section title="Agents">{agents}</Section>}
       {dialogs}
     </>
   );

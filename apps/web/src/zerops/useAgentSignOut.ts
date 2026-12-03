@@ -8,10 +8,7 @@ import { mateActionsForEnvironmentAtom } from "@t3tools/client-runtime/data";
  * person needs to know is that work running in that agent's sessions stops,
  * while the sessions themselves stay.
  *
- * Environment-scoped, not thread-scoped: signing an agent out is a project
- * fact (`ZeropsAgentAuthCard`'s own card, not any one conversation), so this
- * takes the environment directly rather than a `ScopedThreadRef` the way
- * `useAgentLoginCancel` does.
+ * The sign-out belongs to the Mate, so it takes the environment directly.
  *
  * Pending and error state are tracked per agent so a row can show its own
  * outcome inline (H13's inline-error precedent) without one agent's retry

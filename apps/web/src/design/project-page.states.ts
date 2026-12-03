@@ -8,7 +8,11 @@ export default {
       shows: "environment",
     },
     { id: "place-detail", label: "A place's configuration and history", shows: "environment" },
-    { id: "mate-detail", label: "A Mate's configuration and workspace", shows: "environment" },
+    {
+      id: "mate-detail",
+      label: "A Mate's workspace, configuration and agents",
+      shows: "environment",
+    },
     {
       id: "mate-detail-held",
       label: "A Mate with a move to continue or end",

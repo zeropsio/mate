@@ -902,7 +902,7 @@ export function ZeropsAgentSignIn({
   // Whose sign-in a dialog's login replaces, by name: read only where it is somebody else's.
   const nameOf = useHqPersonNames(project?.orgId);
   const start = useAgentLogin(threadRef, { terminalSurface: "embedded" });
-  const cancel = useAgentLoginCancel(threadRef);
+  const cancel = useAgentLoginCancel(threadRef?.environmentId ?? null);
   const submitCode = useAgentLoginSubmitCode(threadRef);
   const environment = useEnvironment(environmentId);
   const available =
@@ -1065,14 +1065,20 @@ export function ZeropsAgentSignInDialog({
       open
     >
       <ZeropsAgentSignInDialogPopup mateName={mateName} title={login?.title}>
-        <ZeropsAgentSignIn
-          agentId={login === null ? agentId : null}
-          environmentId={environmentId}
-          login={login}
-          onDismiss={onClose}
-          mateName={mateName}
-          threadRef={threadRef}
-        />
+        {threadRef === null ? (
+          <Text render={<p />} variant="description">
+            Sign-in is available once the Mate has a conversation.
+          </Text>
+        ) : (
+          <ZeropsAgentSignIn
+            agentId={login === null ? agentId : null}
+            environmentId={environmentId}
+            login={login}
+            onDismiss={onClose}
+            mateName={mateName}
+            threadRef={threadRef}
+          />
+        )}
       </ZeropsAgentSignInDialogPopup>
     </Dialog>
   );

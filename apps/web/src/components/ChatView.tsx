@@ -424,7 +424,6 @@ import {
 import { composerTaskApplicationId } from "./chat/composerMode.logic";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { useMatePersona } from "./persona/useMatePersonaAsk";
-import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
@@ -1716,12 +1715,6 @@ function ConversationView(props: ChatViewProps) {
   );
   // The composer and picker read the same scoped authentication facts.
   const zeropsAgentAuthRead = useZeropsAgentAuth(activeThreadEnvironmentId);
-  // The sign-in surfaces below act on a snapshot once one is known, kept
-  // while stale; until then the agents' region says it is checking.
-  const zeropsAgentAuth = useMemo(
-    () => zeropsAgentAuthView(zeropsAgentAuthRead),
-    [zeropsAgentAuthRead],
-  );
   const checkAgentAuth = useAtomCommand(zeropsCommands.agentAuthCheck, "zerops agent auth check");
   const zeropsViewerSubject = useZeropsSessionOptional()?.user?.id;
   // The environment, not the thread: a draft has one before it has the other,
@@ -3150,8 +3143,6 @@ function ConversationView(props: ChatViewProps) {
   );
   const zeropsChrome = resolveZeropsChatChrome(activeThreadRef, {
     topology: zeropsTopology,
-    agentAuth: zeropsAgentAuth,
-    providers: providerStatuses,
     appName: chromeMate?.kind === "mate" ? chromeMate.mate.project : undefined,
   });
   // The Mate's crew: the board's tab exists only while its status says a crew
@@ -7207,9 +7198,6 @@ function ConversationView(props: ChatViewProps) {
               return (
                 <ZeropsPanel
                   visible={rightPanelOpen}
-                  agentAuthCard={zeropsChrome.agentAuthCard}
-                  agentAuthUnknown={zeropsChrome.agentAuthUnknown}
-                  agentAuthSnapshot={zeropsAgentAuth.snapshot}
                   agentSignInDemanded={admission.attention !== null}
                   conversationAgentId={conversationAgentId}
                   runningToolLabel={zeropsThreadModel.running?.kicker}

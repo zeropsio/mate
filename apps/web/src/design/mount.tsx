@@ -6,7 +6,9 @@ import {
   changeReadId,
   changeReadOwner,
   makeAccountStore,
+  mateFeedId,
   mateFeedReadsAtom,
+  mateFeedScope,
   pictureId,
   pictureScope,
   shownHqAppChangesAtom,
@@ -32,6 +34,7 @@ import {
   type OrchestrationThreadActivity,
   type ScopedThreadRef,
   type UsageReport,
+  type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
 import {
   attachmentPath,
@@ -219,6 +222,29 @@ export function fixtureMateLink(
           environment: initialEnvironment({ record: environmentId }),
           container: initialContainer(),
         },
+      },
+    ],
+  };
+}
+
+export function fixtureMateAgentAuth(
+  environmentId: EnvironmentId,
+  snapshot: ZeropsAgentAuthSnapshot,
+): StoreCommit {
+  const key = { family: "mateAgentAuth", environmentId, input: {} } as const;
+  const id = mateFeedId(key);
+  return {
+    kind: "baseline-commit",
+    scope: mateFeedScope(key),
+    generation: 0,
+    via: "mate-direct",
+    members: [id],
+    rows: [
+      {
+        family: key.family,
+        id,
+        revision: { kind: "mate-link", sequence: 1 },
+        value: { snapshot, observedAtMs: 0 },
       },
     ],
   };

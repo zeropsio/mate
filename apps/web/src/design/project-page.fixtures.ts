@@ -9,7 +9,7 @@ import {
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 import type { ProjectSettingsSection } from "~/components/zerops/project/projectSettings.logic";
 
-import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { fixtureMateAgentAuth, type EvidenceFixture, type FlowEvidence } from "./mount";
 import type states from "./project-page.states";
 
 export interface ProjectPageProps {
@@ -515,7 +515,7 @@ export function withConnectedMates<P extends object>(
 }
 
 /** Every Mate of `mateLineLiterals` on one application's page, each in its own standing. */
-const mateLinesPage = () => {
+const mateLinesPage = (commits: ReadonlyArray<Commit> = []) => {
   const mates = mateLineLiterals
     .flatMap((item) => item.mates)
     .map((mate) => ({ ...mate, id: `tea-${mate.name.toLowerCase()}` }));
@@ -528,7 +528,7 @@ const mateLinesPage = () => {
   );
   return openSettings(
     withConnectedMates(
-      page("tea", "Tea", { mates: mates.map(({ name }) => name), facts: { changes } }),
+      page("tea", "Tea", { mates: mates.map(({ name }) => name), facts: { changes }, commits }),
       mates.map((mate) => ({ ...mate, appId: "tea", appName: "Tea" })),
     ),
     "mates",
@@ -757,7 +757,34 @@ const stageMerge = {
 export const projectPageFixtures = {
   default: openSettings(teaPage, "vault"),
   "place-detail": openSettings(teaPage, "places", { place: "tea-production" }),
-  "mate-detail": openSettings(mateLinesPage(), "mates", { mate: "tea-wren" }),
+  "mate-detail": openSettings(
+    mateLinesPage([
+      fixtureMateAgentAuth(EnvironmentId.make("env-tea-wren"), {
+        available: true,
+        agents: [
+          {
+            agentId: "claude-code",
+            credPresent: true,
+            flagOAuth: true,
+            flagToken: false,
+            state: "authorized",
+            providerAuth: "unknown",
+            authorizedBy: { subject: ZeropsUserId.make("studio-viewer") },
+          },
+          ...(["codex", "antigravity", "grok", "cursor"] as const).map((agentId) => ({
+            agentId,
+            credPresent: false,
+            flagOAuth: false,
+            flagToken: false,
+            state: "not-authorized" as const,
+            providerAuth: "unknown" as const,
+          })),
+        ],
+      }),
+    ]),
+    "mates",
+    { mate: "tea-wren" },
+  ),
   "mate-detail-held": openSettings(heldMatePage, "mates", { mate: heldMate.projectId }),
   "mates-add-closed": openSettings(heldMatePage, "mates"),
   automation: openSettings(teaPage, "automation"),

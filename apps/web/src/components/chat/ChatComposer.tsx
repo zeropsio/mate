@@ -797,7 +797,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ],
   );
   const zeropsSignInDialog = useZeropsAgentSignInDialog(environmentId, routeThreadRef);
-  const cancelZeropsAgentLogin = useAgentLoginCancel(routeThreadRef);
+  const cancelZeropsAgentLogin = useAgentLoginCancel(routeThreadRef?.environmentId ?? null);
   const openZeropsAgentSignIn = zeropsSignInDialog.openFor;
   // The instance a started conversation runs on now: another agent's continues it.
   const runsOn =

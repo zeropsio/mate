@@ -14,22 +14,18 @@ type MateSettingsRead = ReturnType<typeof mateSettingsActions>;
 
 export function MateSettings({
   actions,
+  agents,
   renderHeader,
   workspace,
-  signIns,
 }: {
   readonly actions: MateSettingsRead;
+  readonly agents?: ReactNode;
   readonly renderHeader: (lifecycle: ReactNode) => ReactNode;
   readonly workspace?: ReactNode;
-  readonly signIns?: ReactNode;
 }) {
   const { lifecycle, rows, check, deletion, version, notifications } = actions;
   const showRows =
-    rows.length > 0 ||
-    check !== undefined ||
-    notifications !== undefined ||
-    workspace != null ||
-    signIns != null;
+    rows.length > 0 || check !== undefined || notifications !== undefined || workspace != null;
   return (
     <div className="grid min-w-0 gap-4" data-zerops-surface="mate-settings">
       <ul>
@@ -61,9 +57,9 @@ export function MateSettings({
           {workspace == null ? null : (
             <Row control={workspace} line={version} lineWraps size="sm" title="Workspace" />
           )}
-          {signIns == null ? null : <Row control={signIns} size="sm" title="Sign-ins" />}
         </List>
       ) : null}
+      {agents}
       {deletion === undefined ? null : (
         <section className="grid gap-1" data-mate-danger-zone="">
           <SectionHeader title="Danger zone" />
