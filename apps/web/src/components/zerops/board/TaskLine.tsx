@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { mateActivityAtom, menuFaceOf } from "~/zerops/mateActivityAtoms";
+import { menuFaceOf } from "~/zerops/agentActivity";
+import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { usePersonFace } from "~/zerops/useZeropsMateOwners";

@@ -114,6 +114,9 @@ export const isLiveStatus = (status: TaskStatus): boolean =>
 export const isStoppableStatus = (status: TaskStatus): boolean =>
   isLiveStatus(status) && status !== "stopping";
 
+/** A taken task's press that ends it, its taker's once its Mate answered it (`answeredByItsMate`). */
+export const MARK_DONE_WORDS = "Mark done";
+
 /**
  * A taken task its Mate answered: taken by a person, no change linked to it, its brief not waiting
  * behind another turn, and its Mate not at work on it. HQ ends such a task only on its taker's
@@ -140,7 +143,11 @@ export function answeredByItsMate(input: {
  * reads the same fact from the Mate's conversation: the task whose brief opened its latest turn.
  */
 export function taskInHand(
-  tasks: ReadonlyArray<Pick<HqAppTask, "id" | "startedAt" | "taker">>,
+  tasks: ReadonlyArray<{
+    readonly id: string;
+    readonly startedAt?: string | null | undefined;
+    readonly taker?: { readonly kind: string; readonly mateProjectId: string } | null | undefined;
+  }>,
   projectId: string,
 ): string | null {
   let inHand: { readonly id: string; readonly at: number } | null = null;

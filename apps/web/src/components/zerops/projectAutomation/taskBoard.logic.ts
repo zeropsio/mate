@@ -40,6 +40,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import {
   answeredByItsMate,
+  MARK_DONE_WORDS,
   endedWords,
   linkedTaskStanding,
   recordStatus,
@@ -1239,7 +1240,7 @@ export function activeTask(
  * panel, its conversation's header: Mark done, and Put back (on the Board's queue, for another).
  */
 export const TAKEN_TASK_PRESSES = {
-  done: "Mark done",
+  done: MARK_DONE_WORDS,
   release: "Put back",
   /** Put back's accessible name: where it goes. */
   releaseName: "Put back on the Board",

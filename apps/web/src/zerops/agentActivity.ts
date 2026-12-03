@@ -318,6 +318,12 @@ export function mateAwake(
   return candidateContainerRuns(item) || mates?.get(item.project.id)?.presence.online === true;
 }
 
+/** A Mate's face as the reader's menu draws it from its activity: a remembered reading is at rest. */
+export const menuFaceOf = (
+  activity: Pick<ZeropsAgentActivity, "face" | "remembered"> | undefined,
+): MateMarkState =>
+  activity === undefined || activity.remembered === true ? "idle" : activity.face;
+
 /**
  * The face a Mate wears wherever it is drawn (`mateFaceFor`), from what is known of it: awake while
  * its container is connected or a word of now says what it does — HQ's live word, a standing

@@ -10,7 +10,6 @@ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/e
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { ThreadId, type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
-import type { MateMarkState } from "@t3tools/shared/brand";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
@@ -20,7 +19,7 @@ import { MATE_AWAY_GRACE_MS } from "./lastKnownMate.logic";
 import { matesActivityOf, socketStands } from "./mateActivity";
 import { threadOnScreenAtom } from "./threadOnScreen";
 import type { ZeropsAgentActivity } from "./agentActivity";
-import { rowAgentActivity, threadAgentActivity } from "./agentActivity";
+import { menuFaceOf, rowAgentActivity, threadAgentActivity } from "./agentActivity";
 
 const visitsAtom = Atom.make((get) => {
   get.addFinalizer(
@@ -211,10 +210,6 @@ const mateMenuActivityAtom = Atom.family((projectId: string) =>
     return { ...facts, subject: undefined, snippet: undefined };
   }).pipe(Atom.withEquality((a, b) => a === b || shareEqual(a, b) === a)),
 );
-
-/** A Mate's face as the reader's menu draws it from its activity: a remembered reading is at rest. */
-export const menuFaceOf = (activity: ZeropsAgentActivity | undefined): MateMarkState =>
-  activity === undefined || activity.remembered === true ? "idle" : activity.face;
 
 /**
  * Which of the Mates named (project ids joined by ",") work now, as the menu draws their faces
