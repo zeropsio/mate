@@ -96,6 +96,7 @@ import {
   ownerBadge,
 } from "../SidebarMateRow.logic";
 import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
+import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { CardMateSlot, CardMateWrite } from "./overviewSlots";
 import { Button } from "../../ui/button";
 import { PlaceDoors } from "../place/PlaceDoors";
@@ -185,9 +186,11 @@ export function OverviewCardMate({
     person,
     clock: (at: string) => formatShortTimestamp(at, timestampFormat),
   };
-  const standingRows = overviewStandingRows(flow?.changeStandings, projectId, reader);
+  // Its project's code changes, as its menu row reads them (`applicationChangeStandings`).
+  const changes = applicationChangeStandings(flow?.changeStandings);
+  const standingRows = overviewStandingRows(changes, projectId, reader);
   const standing = mostUrgentStanding(
-    flow?.changeStandings?.filter((change) => change.mateProjectId === projectId) ?? [],
+    changes?.filter((change) => change.mateProjectId === projectId) ?? [],
     quiet,
   );
   const changePerson = standing?.key === "waits-for-person" ? person(standing.userId) : undefined;
