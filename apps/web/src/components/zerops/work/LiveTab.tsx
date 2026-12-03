@@ -13,7 +13,6 @@ import { Dot } from "~/components/ui/dot";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { WorkReference } from "~/rightPanelStore";
@@ -21,7 +20,6 @@ import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFra
 import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
 import { addressTime } from "../browserSites.logic";
-import { MateFace } from "../primitives/MateFace";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import {
@@ -32,6 +30,7 @@ import {
 } from "../projects/projectHistory.logic";
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { WorkRow } from "./work.logic";
+import { WorkListRow } from "./WorkList";
 
 const PREVIEW_ROWS = 5;
 
@@ -113,18 +112,14 @@ function LiveChanges({
                 : undefined;
             return (
               <li key={key}>
-                <Row
-                  lead={
-                    mate?.tint === undefined ? undefined : (
-                      <MateFace shape={mate.shape} size={24} state="idle" tint={mate.tint} />
-                    )
+                <WorkListRow
+                  mate={
+                    mate?.tint === undefined ? undefined : { shape: mate.shape, tint: mate.tint }
                   }
-                  line={line || undefined}
-                  meta={`#${String(change.number)}`}
-                  onClick={select}
-                  pressable={select !== undefined}
-                  render={select === undefined ? undefined : <Button variant="bare" />}
+                  number={`#${String(change.number)}`}
+                  onOpen={select}
                   title={change.title}
+                  words={line}
                 />
               </li>
             );

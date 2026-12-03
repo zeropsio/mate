@@ -1,9 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import {
-  applicationEnvironments,
-  buildStepWords,
-  displayChangeTitle,
-} from "@t3tools/client-runtime/zerops";
+import { applicationEnvironments, buildStepWords } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -14,7 +10,6 @@ import { CopyButton } from "~/components/ui/copy-button";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { Row } from "~/components/ui/row";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import type { MergedWorkStep, WorkReference } from "~/rightPanelStore";
@@ -22,6 +17,7 @@ import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFra
 import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 
+import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PlaceDot } from "../projects/ProjectCards";
 import { placeLineView } from "../system/PlaceLine.logic";
@@ -30,10 +26,12 @@ import { MergedStep } from "./MergedStep";
 import { mergedBar, mergedList, mergedStageBuild, type MergedAction } from "./mergedTab.logic";
 import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
+import { WorkChangeRow, WorkListRow } from "./WorkList";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedRowsProps {
   readonly phase: WorkPhase;
+  readonly mateOf: BoardChangeMateOf;
   readonly mine: boolean;
   readonly others: number;
   readonly reading?: boolean;
@@ -270,6 +268,7 @@ function StagePicture({
 
 function MergedRows({
   phase,
+  mateOf,
   mine,
   others,
   reading,
@@ -294,32 +293,20 @@ function MergedRows({
         {heading}
       </Text>
       <ul aria-label={heading} className="m-0 list-none p-0" data-slot="merged-rows">
-        {rows.map((row) => {
-          if (row.kind === "task")
-            return (
-              <li key={row.key}>
-                <Row
-                  title={row.row.title}
-                  meta={row.change?.numberLabel ?? row.row.age}
-                  size="sm"
-                />
-              </li>
-            );
-          const { pull, who, status, numberLabel } = row.change;
-          return (
-            <li key={row.key}>
-              <Row
-                line={`${who} · ${row.stage?.short ?? status.short}`}
-                meta={row.age ?? numberLabel}
-                onClick={() => onOpenChange(pull)}
-                pressable
-                render={<button type="button" />}
-                size="sm"
-                title={row.task?.title ?? displayChangeTitle(pull)}
+        {rows.map((row) => (
+          <li key={row.key}>
+            {row.kind === "task" ? (
+              <WorkListRow
+                mate={undefined}
+                number={row.change?.numberLabel}
+                title={row.row.title}
+                words={row.row.age}
               />
-            </li>
-          );
-        })}
+            ) : (
+              <WorkChangeRow mateOf={mateOf} merged onOpen={onOpenChange} row={row} />
+            )}
+          </li>
+        ))}
       </ul>
       {more === 0 ? null : (
         <Button

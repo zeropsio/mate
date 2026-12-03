@@ -197,6 +197,7 @@ export function WorkPageView({
           changes={detail.changes}
           groupId={groupId}
           key={groupId}
+          mateOf={mateOf}
           mergedStep={mergedStep}
           mine={mine}
           onLive={() => show("production")}

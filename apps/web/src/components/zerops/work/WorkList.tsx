@@ -1,6 +1,6 @@
 import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import { ChevronRightIcon } from "lucide-react";
-import { Fragment, useState, type ReactElement, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
@@ -36,51 +36,48 @@ interface WorkListContext {
 
 const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 
-function WorkListRow({
+export function WorkListRow({
   title,
   number,
   mate,
   words,
-  working,
+  working = false,
   failure,
-  render,
+  onOpen,
 }: {
   readonly title: string;
   readonly number: string | undefined;
   readonly mate: Pick<BoardFace, "shape" | "tint"> | undefined;
   readonly words: string;
-  readonly working: boolean;
+  readonly working?: boolean;
   readonly failure?: boolean;
-  readonly render: ReactElement;
+  readonly onOpen?: (() => void) | undefined;
 }) {
-  return (
-    <Row
-      lead={
-        mate === undefined ? (
-          <Dot hollow />
+  const row = {
+    lead:
+      mate === undefined ? (
+        <Dot hollow />
+      ) : (
+        <MateFace shape={mate.shape} size={24} state="idle" tint={mate.tint} />
+      ),
+    line: (
+      <span className="flex min-w-0 items-center gap-1.5">
+        {working ? (
+          <Spinner aria-label="Working now" className="shrink-0" size="xs" tone="busy" />
+        ) : null}
+        {failure === true ? (
+          <Text variant="error">{words}</Text>
         ) : (
-          <MateFace shape={mate.shape} size={24} state="idle" tint={mate.tint} />
-        )
-      }
-      line={
-        <span className="flex min-w-0 items-center gap-1.5">
-          {working ? (
-            <Spinner aria-label="Working now" className="shrink-0" size="xs" tone="busy" />
-          ) : null}
-          {failure === true ? (
-            <Text variant="error">{words}</Text>
-          ) : (
-            <span className="truncate">{words}</span>
-          )}
-        </span>
-      }
-      lineWraps={failure === true}
-      meta={number}
-      pressable
-      render={render}
-      title={title}
-    />
-  );
+          <span className="truncate">{words}</span>
+        )}
+      </span>
+    ),
+    lineWraps: failure === true,
+    meta: number,
+    title,
+  };
+  if (onOpen === undefined) return <Row {...row} />;
+  return <Row {...row} pressable render={<button onClick={onOpen} type="button" />} />;
 }
 
 function WorkTaskRow({ row, onOpen, faceOf, mateOf }: WorkListContext & { readonly row: Task }) {
@@ -104,7 +101,7 @@ function WorkTaskRow({ row, onOpen, faceOf, mateOf }: WorkListContext & { readon
           : { shape: face?.shape ?? mate?.shape, tint: face?.tint ?? mate?.tint ?? "slate" }
       }
       number={row.change?.said}
-      render={<button onClick={() => onOpen({ taskId: row.id })} type="button" />}
+      onOpen={() => onOpen({ taskId: row.id })}
       title={row.title}
       words={parts.filter(Boolean).join(" · ")}
       working={life.pulse}
@@ -112,12 +109,18 @@ function WorkTaskRow({ row, onOpen, faceOf, mateOf }: WorkListContext & { readon
   );
 }
 
-function WorkChangeRow({
+export function WorkChangeRow({
   row,
   mateOf,
   onOpen,
   note,
-}: WorkListContext & { readonly row: Change; readonly note: WorkBatchRowNote | undefined }) {
+  merged = false,
+}: Pick<WorkListContext, "mateOf"> & {
+  readonly onOpen: (change: Change["change"]["pull"]) => void;
+  readonly row: Change;
+  readonly note?: WorkBatchRowNote | undefined;
+  readonly merged?: boolean;
+}) {
   const { pull, numberLabel, status, who } = row.change;
   const mate = mateOf(pull.mateProjectId);
   const name = mate?.name ?? null;
@@ -127,19 +130,22 @@ function WorkChangeRow({
       (mate?.automated || who === name ? name : mateHolderName(name, who === "You" ? "you" : who)));
   const parts = [
     holder,
-    note?.words ?? lowerFirst(status.accepted ?? status.short),
-    note === undefined && status.accepted === undefined ? row.age : null,
+    merged
+      ? lowerFirst(row.stage?.short ?? status.short)
+      : (note?.words ?? lowerFirst(status.accepted ?? status.short)),
+    merged || (note === undefined && status.accepted === undefined) ? row.age : null,
   ];
   return (
     <WorkListRow
       failure={note?.kind === "failed"}
       mate={pull.mateGone ? undefined : { shape: mate?.shape, tint: mate?.tint ?? "slate" }}
       number={numberLabel}
-      render={<button onClick={() => onOpen(pull)} type="button" />}
-      title={displayChangeTitle(pull)}
+      onOpen={() => onOpen(pull)}
+      title={(merged ? row.task?.title : undefined) ?? displayChangeTitle(pull)}
       words={parts.filter(Boolean).join(" · ")}
       working={
-        note?.kind === "running" || (!pull.mateGone && pull.standing?.draft?.kind === "working")
+        !merged &&
+        (note?.kind === "running" || (!pull.mateGone && pull.standing?.draft?.kind === "working"))
       }
     />
   );
