@@ -138,7 +138,11 @@ export function WorkChangeRow({
   return (
     <WorkListRow
       failure={note?.kind === "failed"}
-      mate={pull.mateGone ? undefined : { shape: mate?.shape, tint: mate?.tint ?? "slate" }}
+      mate={
+        pull.mateGone || mate === undefined
+          ? undefined
+          : { shape: mate.shape, tint: mate.tint ?? "slate" }
+      }
       number={numberLabel}
       onOpen={() => onOpen(pull)}
       title={(merged ? row.task?.title : undefined) ?? displayChangeTitle(pull)}

@@ -143,7 +143,7 @@ export function WorkTaskDetail({
         <div className="grid min-w-0 gap-4 px-4 pt-3 pb-4">
           <BoardTaskQuestion
             act={row.act}
-            asker={asker ?? "Its Mate"}
+            asker={asker ?? "A Mate"}
             asks={row.asks}
             question={row.question}
           />

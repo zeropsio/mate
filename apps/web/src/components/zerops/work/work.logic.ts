@@ -102,12 +102,12 @@ function groupOwner(row: WorkRow, mateOf: BoardChangeMateOf) {
   const holder = workTaskHolder(row);
   if (holder?.kind === "person")
     return { person: true, key: `person:${holder.userId}`, label: holder.name };
-  if (holder?.kind === "pool")
-    return {
-      person: false,
-      key: `mate:${holder.projectId}`,
-      label: mateOf(holder.projectId)?.name ?? holder.name ?? "Its Mate",
-    };
+  if (holder?.kind === "pool") {
+    const name = mateOf(holder.projectId)?.name ?? holder.name;
+    return name == null
+      ? { person: false, key: "unassigned", label: "Unassigned" }
+      : { person: false, key: `mate:${holder.projectId}`, label: name };
+  }
   if (row.kind === "task") return { person: false, key: "unassigned", label: "Unassigned" };
   const { pull, who } = row.change;
   const mate = mateOf(pull.mateProjectId);

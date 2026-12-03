@@ -162,7 +162,7 @@ export function WorkDetail({
     <AdmittedWorkDetail
       {...target}
       detail={read.detail}
-      mate={mateOf(read.detail.change.mateProjectId)}
+      mate={read.detail.change.mateGone ? undefined : mateOf(read.detail.change.mateProjectId)}
       operation={operation}
       task={row?.task ?? null}
       face={row?.task?.holder == null ? undefined : faceOf?.(row.task.holder.projectId)}
@@ -219,13 +219,19 @@ function AdmittedWorkDetail({
   const application = useApplicationPlaces(groupId);
   const { addresses } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
-  const mateName = mate?.name ?? "Its Mate";
+  const mateName = mate?.name ?? "the Mate";
   const mine = person?.mine === true;
-  const canAskMate = mine && conversation.write && change.mateGone !== true && look.open;
+  const canAskMate = mine && conversation.write && mate !== undefined && look.open;
   const ownerName = person?.owner?.called;
   const owner =
-    (task === null ? null : whose(task, mate?.name ?? null)) ??
-    (mine ? `your ${mateName}` : ownerName === undefined ? mateName : `${ownerName}’s ${mateName}`);
+    mate === undefined
+      ? null
+      : ((task?.holder?.projectId === mateProjectId ? whose(task, mate.name) : null) ??
+        (mine
+          ? `your ${mate.name}`
+          : ownerName === undefined
+            ? mate.name
+            : `${ownerName}’s ${mate.name}`));
   const router = useRouter();
   const previewSource = usePreviewWindowSource();
   const run = useWorkVersionRun(change, runSource, session?.user?.id);
@@ -398,7 +404,7 @@ interface WorkDetailViewProps {
   readonly reader: Omit<StandingReader, "clock">;
   readonly placement?: ChangeWorkBarInput["placement"];
   readonly mate: Mate;
-  readonly owner: string;
+  readonly owner: string | null;
   readonly working: boolean;
   readonly preview?: {
     readonly location: ReturnType<typeof previewWindowLocation>;
