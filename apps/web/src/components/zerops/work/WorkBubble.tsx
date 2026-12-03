@@ -130,20 +130,29 @@ function BubbleStrip({
         const press = (
           <Button
             aria-label={activity === undefined ? summary : `${summary} · ${activity.words}`}
+            className={compact ? "h-fit min-h-8" : undefined}
             onClick={onOpen === undefined ? undefined : () => onOpen(tab)}
             render={onOpen === undefined ? <span /> : undefined}
-            size={compact ? (showCount || waitLine !== undefined ? "2xs" : "icon-2xs") : "xs"}
+            size={compact ? "2xs" : "xs"}
             variant="ghost"
           >
-            <WorkPhaseMark mark={mark} tab={tab} />
-            {!compact && (mark === "empty" ? <Text variant="remark">{phase}</Text> : phase)}
-            {showCount ? <Badge count>{count}</Badge> : null}
-            {waitLine !== undefined &&
-              (compact ? (
-                <ChangeGlyph className="size-3 text-primary" />
-              ) : (
+            <span
+              className={
+                compact ? "grid grid-rows-[0.75rem_1rem] justify-items-center gap-0.5" : "contents"
+              }
+            >
+              <span className="flex items-center gap-0.5">
+                <WorkPhaseMark mark={mark} tab={tab} />
+                {compact && waitLine !== undefined ? (
+                  <ChangeGlyph className="size-2.5 text-primary" />
+                ) : null}
+              </span>
+              {!compact && (mark === "empty" ? <Text variant="remark">{phase}</Text> : phase)}
+              {showCount ? <Badge count>{count}</Badge> : null}
+              {!compact && waitLine !== undefined ? (
                 <span className="text-info-foreground">· {waitLine}</span>
-              ))}
+              ) : null}
+            </span>
           </Button>
         );
         return (
