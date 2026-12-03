@@ -4,7 +4,7 @@ import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
 import { workFixture } from "./fixtures";
 
-const picture = new URL("./stage-preview.html", import.meta.url);
+const picture = new URL("./stage-preview.htm?no-inline", import.meta.url);
 interface MergedState {
   readonly count: number;
   readonly production?: boolean;
