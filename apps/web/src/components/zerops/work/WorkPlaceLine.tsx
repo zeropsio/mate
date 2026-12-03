@@ -34,7 +34,7 @@ export function WorkPlaceLine({
     (place === undefined ? WORK_PLACE_WORDS.none : undefined);
   const address = picture ? undefined : view?.address;
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5" data-slot="work-place">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <Dot hollow={place === undefined} tone={view?.tone ?? "neutral"} />
       <Text variant="meta">{title}</Text>
       {activity === undefined ? (

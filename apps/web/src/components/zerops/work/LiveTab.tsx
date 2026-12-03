@@ -1,4 +1,5 @@
 import {
+  PHASE_WORDS,
   WORK_EMPTY_WORDS,
   WORK_GROUP_WORDS,
   WORK_PLACE_WORDS,
@@ -9,17 +10,15 @@ import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
 import { cn } from "~/lib/utils";
 import type { WorkLook, WorkReference } from "~/rightPanelStore";
-import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
-import { PreviewFrame } from "../preview/PreviewFrame";
-import { lookTarget } from "../preview/preview.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
-import { placeLineView } from "../system/PlaceLine.logic";
+import { placeLineAddress } from "../system/PlaceLine.logic";
 import type { WorkRow } from "./work.logic";
 import { WorkEmptyLine } from "./WorkEmptyLine";
 import { WorkGroupSection } from "./WorkList";
-import { WorkPlaceLine } from "./WorkPlaceLine";
+import { ApplicationWorkPlace } from "./WorkPlace";
+import { workPlace } from "./workPlace.logic";
 import { workMoment } from "./workTime";
 
 function CurrentRelease({
@@ -68,7 +67,6 @@ export function LiveTab({
   readonly onLook: (look: WorkLook) => void;
   readonly onSelect?: (change: WorkReference) => void;
 }) {
-  const source = usePreviewWindowSource();
   const tag = live?.tag;
   if (live === null) return <WorkEmptyLine words={WORK_EMPTY_WORDS.production} />;
   if (place === undefined)
@@ -78,27 +76,36 @@ export function LiveTab({
       <EmptyState size="line">Production is unavailable</EmptyState>
     );
 
-  const view = placeLineView(place);
-  const address = view.address;
-  const look = address === undefined ? undefined : lookTarget(address);
-  const words =
-    tag === undefined ? undefined : WORK_PLACE_WORDS.live(tag, workMoment(live?.at ?? undefined));
+  const choice = workPlace({
+    kind: "live",
+    live: live !== undefined,
+    address: placeLineAddress(place),
+  });
+  const placeBlock =
+    choice === null ? null : (
+      <ApplicationWorkPlace
+        choice={choice}
+        groupId={groupId}
+        line={{
+          place,
+          title: PHASE_WORDS.production,
+          words:
+            tag === undefined
+              ? undefined
+              : WORK_PLACE_WORDS.live(tag, workMoment(live?.at ?? undefined)),
+        }}
+        onLook={onLook}
+      />
+    );
   return (
     <div className={cn("space-y-2", className)}>
-      <WorkPlaceLine picture={look !== undefined} place={place} title={view.title} words={words} />
-      {look === undefined ? null : (
-        <PreviewFrame
-          address={address}
-          fullPage={previewWindowLocation(groupId, look.host, source, look.work)}
-          onOpen={() => onLook(look)}
-          size="picture"
-        />
-      )}
+      {choice?.kind === "picture" ? placeBlock : null}
       {!liveKnown ? (
         <EmptyState size="line">Live work is unavailable</EmptyState>
       ) : tag === undefined || items.length === 0 ? null : (
         <CurrentRelease items={items} key={tag} mateOf={mateOf} onSelect={onSelect} tag={tag} />
       )}
+      {choice?.kind === "quiet" ? placeBlock : null}
     </div>
   );
 }

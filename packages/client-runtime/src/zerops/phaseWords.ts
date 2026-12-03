@@ -50,6 +50,8 @@ export const WORK_PLACE_WORDS = {
   ahead: (count: number, tag: string) => `${count} merged since ${tag}`,
   building: "takes the merge",
   runsMerged: "runs what is merged",
+  noPicture: "No picture yet",
+  openInNewTab: "Open it in a new tab",
   none: "not added",
   live: (tag: string, moment?: string) => (moment ? `${tag} · since ${moment}` : tag),
   release: (tag: string) => `Production runs ${tag}`,

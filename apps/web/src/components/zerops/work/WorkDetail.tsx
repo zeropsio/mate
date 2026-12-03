@@ -57,6 +57,8 @@ import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
 import { workRowLine, type WorkRowLineModel } from "./work.logic";
 import { WorkRowLine } from "./WorkRow";
+import { WorkPlace } from "./WorkPlace";
+import { workPlace } from "./workPlace.logic";
 import { workTab } from "~/zerops/workPhase";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardRows } from "../projectAutomation/TaskPanel";
@@ -569,12 +571,11 @@ export function WorkDetailView({
           title={look.title}
         />
       </div>
-      <PreviewFrame
+      <WorkPlace
+        choice={workPlace({ kind: "work", view })}
         fullPage={preview.location}
         onOpen={preview.onOpen}
         onStart={preview.onStart}
-        size="picture"
-        work={view}
       />
       {links.ask !== undefined || links.conversation !== undefined ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">

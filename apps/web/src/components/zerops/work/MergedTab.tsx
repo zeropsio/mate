@@ -11,14 +11,11 @@ import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 
 import { Text } from "~/components/ui/text";
 import type { MergedWorkStep, WorkLook, WorkReference } from "~/rightPanelStore";
-import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 import { useOpenReview } from "~/zerops/review";
 import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 
-import { PreviewFrame } from "../preview/PreviewFrame";
-import { lookTarget } from "../preview/preview.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
-import { placeLineView } from "../system/PlaceLine.logic";
+import { placeLineAddress } from "../system/PlaceLine.logic";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { MergedStep } from "./MergedStep";
 import { mergedBar, type MergedAction, type MergedDelivery } from "./mergedTab.logic";
@@ -27,7 +24,8 @@ import { workActivity, type WorkActivity } from "./ActivityLine";
 import { OfferedWorkBar } from "./WorkBar";
 import { WorkEmptyLine } from "./WorkEmptyLine";
 import { WorkGroupSection } from "./WorkList";
-import { WorkPlaceLine } from "./WorkPlaceLine";
+import { ApplicationWorkPlace } from "./WorkPlace";
+import { workPlace, type WorkStageStanding } from "./workPlace.logic";
 import type { WorkPhase } from "./work.logic";
 import { WorkTabs } from "./WorkTabs";
 
@@ -35,6 +33,7 @@ interface MergedTabProps {
   readonly application: ReturnType<typeof useApplicationPlaces>;
   readonly groupId: string;
   readonly phase: WorkPhase;
+  readonly stageStanding?: WorkStageStanding | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly mateScoped: boolean;
   readonly otherCarries: number;
@@ -56,6 +55,7 @@ export function MergedTab({
   application,
   groupId,
   phase,
+  stageStanding,
   mateOf,
   mateScoped,
   otherCarries,
@@ -77,7 +77,6 @@ export function MergedTab({
   const stage =
     places.find((line) => line.kind === "stage" && line.projectId === stageId) ??
     places.find((line) => line.kind === "stage");
-  const source = usePreviewWindowSource();
   const openReview = useOpenReview();
   const navigate = useNavigate();
   const addEnvironment = useAddEnvironment();
@@ -110,7 +109,6 @@ export function MergedTab({
   const empty = phase.count === 0;
   const unknown = delivery.release?.carries === null;
   const bar = mergedBar(delivery, empty && !unknown);
-  const view = stage === undefined ? undefined : placeLineView(stage);
   const stageWork =
     phase.items.find((row) => row.failed.includes("stage")) ??
     phase.items.find((row) => row.busy.includes("stage"));
@@ -121,20 +119,28 @@ export function MergedTab({
           busy: stageWork.busy.filter((code) => code === "stage"),
           failed: stageWork.failed.filter((code) => code === "stage"),
         });
-  const address = view?.address;
-  const look = address === undefined ? undefined : lookTarget(address);
-  const picture =
-    !empty && view?.tone !== "danger" && stageActivity === undefined && look !== undefined;
-  const stageLine = (
-    <WorkPlaceLine
-      activity={stageActivity}
-      addStage={addable.stage ? () => addEnvironment(groupId, "stage") : undefined}
-      picture={picture}
-      place={stage}
-      title={WORK_PLACE_WORDS.stage}
-      words={groupRead === "unavailable" ? WORK_PLACE_WORDS.unavailable : undefined}
-    />
-  );
+  const choice = workPlace({
+    kind: "stage",
+    stage: stageStanding ?? (stage === undefined && groupRead === "known" ? "none" : undefined),
+    liveTag: delivery.liveTag,
+    carries: phase.count,
+    address: stage === undefined ? undefined : placeLineAddress(stage),
+  });
+  const stageBlock =
+    reading || choice === null ? null : (
+      <ApplicationWorkPlace
+        choice={choice}
+        groupId={groupId}
+        line={{
+          activity: stageActivity,
+          addStage: addable.stage ? () => addEnvironment(groupId, "stage") : undefined,
+          place: stage,
+          title: WORK_PLACE_WORDS.stage,
+          words: groupRead === "unavailable" ? WORK_PLACE_WORDS.unavailable : undefined,
+        }}
+        onLook={onLook}
+      />
+    );
 
   return (
     <>
@@ -146,17 +152,7 @@ export function MergedTab({
         {lookHost === undefined ? (
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
             {children}
-            {picture ? (
-              <>
-                {stageLine}
-                <PreviewFrame
-                  address={address}
-                  fullPage={previewWindowLocation(groupId, look.host, source, look.work)}
-                  onOpen={() => onLook(look)}
-                  size="picture"
-                />
-              </>
-            ) : null}
+            {choice?.kind === "picture" ? stageBlock : null}
             {empty ? (
               <WorkEmptyLine
                 readFailed={readFailed}
@@ -181,7 +177,7 @@ export function MergedTab({
                 showAll
               />
             )}
-            {picture || reading ? null : stageLine}
+            {choice?.kind === "quiet" ? stageBlock : null}
             {otherCarries === 0 ? null : (
               <Text render={<p />} variant="meta">
                 {WORK_COUNT_WORDS.outside(otherCarries)} ·{" "}

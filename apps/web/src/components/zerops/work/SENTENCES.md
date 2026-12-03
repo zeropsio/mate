@@ -65,3 +65,4 @@ next: WK79
 - WK76 — A batch press needs two offered rows
 - WK77 — A Work activity uses only reported progress and a failure supersedes it
 - WK78 — Merged lists and counts the release carries, with no release bar for an empty list
+- WK+1 — Only a different Stage or a Stage being built leads with a picture
