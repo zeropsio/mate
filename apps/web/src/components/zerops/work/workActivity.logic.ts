@@ -46,7 +46,7 @@ export function workChangeStanding(
       words: workWords({
         state,
         actor,
-        at: workMoment(change.mergedAt ?? undefined),
+        at: workMoment(state === "live" ? read?.liveAt : (change.mergedAt ?? undefined)),
         tag: (read?.stands ?? change.work?.stands)?.liveIn,
       }).bar,
     };
@@ -56,6 +56,20 @@ export function workChangeStanding(
       "closedByMate" in change && change.closedByMate === true ? ` by ${reader.mateName}` : "";
     const when = "closedAt" in change ? workMoment(change.closedAt ?? undefined, " ") : undefined;
     return { words: `Dropped${who}${when ?? ""} · its code is kept` };
+  }
+  if (read?.ask?.kind === "merge") {
+    const actor =
+      accepted === undefined
+        ? read.acceptedBy
+        : (changePastActor(accepted.acceptedBy, reader) ?? null);
+    return {
+      words: workWords({
+        state,
+        ask,
+        actor,
+        at: workMoment(accepted?.acceptedAt ?? read.acceptedAt ?? read.ask.since),
+      }).bar,
+    };
   }
   if (draft?.kind === "ready") return { words: workWords({ state: "making", ask: "accept" }).bar };
   if (merge?.kind === "mergeable") {

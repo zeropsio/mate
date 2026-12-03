@@ -583,7 +583,6 @@ export function WorkDetailView({
             placement={placement}
             reader={reader}
             row={row}
-            activity={line.activity}
             request={request}
           />
         </>

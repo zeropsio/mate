@@ -247,8 +247,13 @@ const offered = (can: HqOffers | undefined) => (can === undefined ? {} : { can }
 const rosterOf = (read: ProjectionReads, projectId: string) => read.fact("project", projectId);
 
 /** The Mate's name HQ holds, else the project's in the person's own Zerops list. */
-function projectName(hqName: string | undefined, roster: ReturnType<typeof rosterOf>) {
+export function placementName(
+  read: ProjectionReads,
+  projectId: string,
+  hqName: string | undefined,
+) {
   if (hqName !== undefined) return hqName;
+  const roster = rosterOf(read, projectId);
   return roster.kind === "known" && roster.value.name !== "" ? roster.value.name : undefined;
 }
 
@@ -357,7 +362,7 @@ function structureOf(
         ),
         projects: projects.map(({ projectId, placement, kind }) => ({
           projectId,
-          name: projectName(placement.name, rosterOf(read, projectId)),
+          name: placementName(read, projectId, placement.name),
           kind,
           mate:
             placement.mate == null
@@ -375,7 +380,7 @@ function structureOf(
         : [
             {
               projectId,
-              name: projectName(placement.name, rosterOf(read, projectId)),
+              name: placementName(read, projectId, placement.name),
               mate: mateOf(placement.mate, placement.everSignedIn),
               ...(placement.operation === undefined ? {} : { operation: placement.operation }),
               ...(placement.offers === undefined ? {} : { offers: placement.offers }),

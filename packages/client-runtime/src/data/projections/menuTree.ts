@@ -39,6 +39,7 @@ import { streamTrouble } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
 import { hqLinkOf } from "./hqLink.ts";
 import { hqPersonFacts } from "./hqNavigation.ts";
+import { zeropsViewerId } from "./zeropsPeople.ts";
 
 /** A Mate HQ holds, or one it is making: its open birth, its placement from the hello on, or both. */
 export interface MenuMate {
@@ -249,19 +250,6 @@ const heldOutChief = (member: MenuMate, viewer: string | undefined): boolean => 
   return member.placement?.person?.chief !== undefined;
 };
 
-/** The signed-in person's Zerops user id, as their own `/user/info` names it. */
-function viewerOf(read: ProjectionReads, orgId: string): string | undefined {
-  const viewer = read.fact("organizationUser", orgId);
-  switch (viewer.kind) {
-    case "known":
-      return viewer.value.id;
-    case "unknown":
-    case "withheld":
-    case "deleted":
-      return undefined;
-  }
-}
-
 export const menuTree: Projection<string, MenuTree> = {
   name: "menuTree",
   keyOf: (orgId) => orgId,
@@ -288,7 +276,7 @@ export const menuTree: Projection<string, MenuTree> = {
     if (placements === undefined || apps === undefined || births === undefined)
       return withVisibilities(unanswered(read, orgId));
     const ungroupedBirths = births.map(({ value }) => value);
-    const viewer = viewerOf(read, orgId);
+    const viewer = zeropsViewerId(read, orgId);
     const listedApps = new Set(apps.map(({ id }) => id));
     // Every project HQ's navigation names, whatever it says of it.
     const named = new Set<string>([

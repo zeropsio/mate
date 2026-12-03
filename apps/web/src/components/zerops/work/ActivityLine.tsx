@@ -32,12 +32,13 @@ export interface WorkActivity {
 export function workActivity(
   { busy, failed }: ActivityRead,
   nowMs?: number,
+  position: "bar" | "row" = "bar",
 ): WorkActivity | undefined {
   const failure = failed[0];
   const code = failure ?? busy[0];
   if (code === undefined) return undefined;
   const fact = typeof code === "string" ? { kind: code } : code;
-  const word = workActivityWords(fact.kind, failure !== undefined, fact.tag);
+  const word = workActivityWords(fact.kind, failure !== undefined, fact.tag, position);
   if (failure !== undefined) return { tone: "failed", words: word, reason: fact.reason };
   const progress =
     fact.step === undefined || fact.of === undefined

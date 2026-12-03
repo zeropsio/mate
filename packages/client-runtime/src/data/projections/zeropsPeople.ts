@@ -24,6 +24,19 @@ export interface ZeropsPerson {
   readonly avatarUrl: string | null;
 }
 
+/** The signed-in person's Zerops user id, as their own `/user/info` names it. */
+export function zeropsViewerId(read: ProjectionReads, orgId: string): string | undefined {
+  const viewer = read.fact("organizationUser", orgId);
+  switch (viewer.kind) {
+    case "known":
+      return viewer.value.id;
+    case "unknown":
+    case "withheld":
+    case "deleted":
+      return undefined;
+  }
+}
+
 const text = (value: string | null | undefined) =>
   value !== null && value !== undefined && value.length > 0 ? value : undefined;
 

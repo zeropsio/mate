@@ -201,7 +201,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. The client’s `appWork` projection joins those records with names, Mate observations
-  and Zerops’ release permission. It retains the last complete Work answer and the last read
+  and Zerops’ release permission. Work rows use the Mate display name from its placement. The Live
+  bar takes its time from HQ’s application Work release only when the work names that release.
+  It retains the last complete Work answer and the last read
   roster during rereads. Each Work row decodes independently. A row whose details cannot be read
   still occupies its place in HQ’s membership and shows an unavailable state. The projection
   compares row entries as well as phase membership so a change to an ask, activity or offered

@@ -6,13 +6,15 @@ import { mayCreateProjects } from "@t3tools/shared/zeropsRoles";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { changeReviewActions, type ReviewAction } from "../../zerops/changeAct.ts";
+import { changePastActor } from "../../zerops/changeStatus.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
+import { nameUnderApp } from "../../zerops/groups.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
-import { hqAppMateWork } from "./hqNavigation.ts";
+import { hqAppMateWork, placementName } from "./hqNavigation.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import {
   applicationFacts,
@@ -20,7 +22,7 @@ import {
   decided,
   livePermissionFacts,
 } from "./permissionFacts.ts";
-import { zeropsPeople } from "./zeropsPeople.ts";
+import { zeropsPeople, zeropsViewerId } from "./zeropsPeople.ts";
 import { platformMembership } from "./platformCapabilities.ts";
 
 export type AppWorkRow = HqWorkRow & {
@@ -34,6 +36,8 @@ export type AppWorkRow = HqWorkRow & {
   readonly conversationEnvironmentId?: EnvironmentId;
   readonly updatedAt?: string;
   readonly acceptedAt?: string;
+  readonly acceptedBy?: string | null;
+  readonly liveAt?: string;
   readonly batch?: AppWorkBatchOffer;
 };
 
@@ -164,6 +168,10 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         changes?.map((change) => [changeWorkKey(change.repo, change.number), change]),
       );
       const people = zeropsPeople(read, orgId);
+      const reader = {
+        userId: zeropsViewerId(read, orgId),
+        person: (id: string) => people.get(id)?.called,
+      };
       const observations = hqAppMateWork.derive(read, { orgId, appId });
       const holders = conversationHolders(observations);
       const environments = new Map(
@@ -198,20 +206,30 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           mateProjectId === undefined || conversationId === undefined
             ? undefined
             : environments.get(mateProjectId);
-        const mate =
-          mateProjectId === undefined ? undefined : read.fact("placement", mateProjectId);
+        const mateHolderId = row.holder?.kind === "mate" ? row.holder.id : undefined;
+        const mate = mateHolderId === undefined ? undefined : read.fact("placement", mateHolderId);
+        const mateName =
+          mateHolderId !== undefined && mate?.kind === "known"
+            ? placementName(read, mateHolderId, mate.value.name)
+            : undefined;
+        const mateAppId = mate?.kind === "known" ? mate.value.appId : undefined;
+        const mateApp = mateAppId == null ? undefined : read.fact("hqApp", mateAppId);
         const holderName =
           row.holder?.kind === "person"
             ? people.get(row.holder.id)?.called
-            : mate?.kind === "known"
-              ? mate.value.name
-              : undefined;
-        const holderPerson =
-          row.holder?.kind === "mate" && mate?.kind === "known" ? mate.value.person : undefined;
+            : mateName === undefined
+              ? undefined
+              : nameUnderApp(mateName, mateApp?.kind === "known" ? mateApp.value.name : undefined);
+        const holderPerson = mate?.kind === "known" ? mate.value.person : undefined;
         const holderOwner =
           holderPerson?.ownerUserId == null
             ? undefined
             : people.get(holderPerson.ownerUserId)?.called;
+        const accepted = change?.acceptedVersion;
+        const liveAt =
+          row.state === "live" && answer.live !== null && row.stands?.liveIn === answer.live.tag
+            ? answer.live.at
+            : null;
         const batch = appWorkBatchOffer(row, change);
         rows.set(key, {
           ...row,
@@ -224,9 +242,11 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           ...(holderPerson?.ownerUserId == null ? {} : { holderOwnerId: holderPerson.ownerUserId }),
           ...(holderPerson?.mine === undefined ? {} : { holderIsMine: holderPerson.mine }),
           ...(change?.updatedAt === undefined ? {} : { updatedAt: change.updatedAt }),
-          ...(change?.acceptedVersion === undefined
+          ...(accepted === undefined ? {} : { acceptedAt: accepted.acceptedAt }),
+          ...(accepted === undefined || row.ask?.kind !== "merge"
             ? {}
-            : { acceptedAt: change.acceptedVersion.acceptedAt }),
+            : { acceptedBy: changePastActor(accepted.acceptedBy, reader) ?? null }),
+          ...(liveAt === null ? {} : { liveAt }),
           ...(batch === undefined ? {} : { batch }),
         });
       }

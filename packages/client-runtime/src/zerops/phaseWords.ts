@@ -124,9 +124,14 @@ type WorkWords = {
   readonly menu: string;
 };
 
-function sentence(word: string, menu?: string): WorkWords {
+function sentence(word: string, menu?: string) {
   const bar = word.charAt(0).toUpperCase() + word.slice(1);
   return { row: word, bar, menu: menu ?? bar };
+}
+
+function acceptedWords(actor: string | null, at: string | undefined): WorkWords {
+  const words = sentence(actor === null ? "accepted" : `accepted by ${actor}`, PHASE_WORDS.preview);
+  return at === undefined ? words : { ...words, bar: `${words.bar} ${at}` };
 }
 
 /** Wording for facts the Work read names. Optional actors are supplied by the owning read. */
@@ -140,7 +145,7 @@ export function workWords({
 }: {
   readonly state: string | undefined;
   readonly ask?: string | undefined;
-  readonly actor?: string | undefined;
+  readonly actor?: string | null | undefined;
   readonly at?: string | undefined;
   readonly tag?: string | null | undefined;
   readonly queuePosition?: number | undefined;
@@ -152,10 +157,12 @@ export function workWords({
     case "answer":
       return sentence("asks you");
     case "asks-other":
-      if (actor !== undefined) return sentence(`asks ${actor}`);
+      if (actor != null) return sentence(`asks ${actor}`);
       break;
+    case "merge":
+      return acceptedWords(actor === undefined ? "you" : actor, at);
     case "asked-to-merge":
-      if (actor !== undefined) return sentence(`asked ${actor} to merge`, PHASE_WORDS.preview);
+      if (actor != null) return sentence(`asked ${actor} to merge`, PHASE_WORDS.preview);
       break;
     case "merge-main":
     case "conflict":
@@ -170,7 +177,7 @@ export function workWords({
   switch (knownWorkState(state)) {
     case "notStarted":
       return {
-        ...(actor === undefined ? {} : { row: `put by ${actor}` }),
+        ...(actor == null ? {} : { row: `put by ${actor}` }),
         bar:
           queuePosition === undefined
             ? WORK_STATE_WORDS.notStarted
@@ -180,28 +187,22 @@ export function workWords({
     case "making":
       return { detail: MAKING_WORD, bar: MAKING_WORD, menu: WORK_GROUP_WORDS.making };
     case "checked":
-      return actor === undefined
+      return actor == null
         ? {
             row: "checked",
             bar: at ? `Accepted ${at}` : PHASE_WORDS.preview,
             menu: PHASE_WORDS.preview,
           }
-        : {
-            row: `accepted by ${actor}`,
-            bar: `Accepted by ${actor}${at ? ` ${at}` : ""}`,
-            menu: PHASE_WORDS.preview,
-          };
+        : acceptedWords(actor, at);
     case "merged":
       return {
         bar:
-          actor === undefined
-            ? PHASE_WORDS.stage
-            : `Merged by ${actor}${at ? ` ${at}` : ""} · on Stage`,
+          actor == null ? PHASE_WORDS.stage : `Merged by ${actor}${at ? ` ${at}` : ""} · on Stage`,
         menu: PHASE_WORDS.stage,
       };
     case "live":
       return {
-        bar: tag == null ? PHASE_WORDS.production : `Live in ${tag}`,
+        bar: tag == null ? PHASE_WORDS.production : `Live in ${WORK_PLACE_WORDS.live(tag, at)}`,
         menu: tag == null ? PHASE_WORDS.production : `Live · ${tag}`,
       };
     default:
@@ -223,12 +224,17 @@ export function workStateWords(
   return WORK_STATE_WORDS[knownWorkState(state)];
 }
 
-export function workActivityWords(code: string | undefined, failed = false, tag?: string): string {
+export function workActivityWords(
+  code: string | undefined,
+  failed = false,
+  tag?: string,
+  position: "bar" | "row" = "bar",
+): string {
   if (failed) {
     switch (code) {
       case "preview":
       case "check":
-        return "Check did not pass";
+        return sentence("check did not pass")[position];
       case "draft":
         return "Draft could not be prepared";
       case "rule-stopped":

@@ -29,7 +29,7 @@ const states = [
     "Asks Robin",
   ],
   [
-    { state: "checked", ask: "merge", actor: "you", at: "08:23" },
+    { state: "checked", ask: "merge", at: "08:23" },
     "accepted by you",
     "Accepted by you 08:23",
     "Checked",
@@ -67,14 +67,18 @@ const states = [
   ],
 ] as const;
 
-// witness: packages/client-runtime/src/zerops/phaseWords.ts | ...(actor === undefined ? {} : { row: `put by ${actor}` }), → ...{},
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | ...(actor == null ? {} : { row: `put by ${actor}` }), → ...{},
 it("ZV505: A row can leave out the phase already named by its head", () => {
   expect(states.map(([facts]) => workWords(facts).row)).toEqual(states.map(([, row]) => row));
 });
 
-// witness: packages/client-runtime/src/zerops/phaseWords.ts | bar: tag == null ? PHASE_WORDS.production : `Live in ${tag}`, → bar: PHASE_WORDS.production,
-it("ZV506: A Work bar names the accepted actor or live version when it is known", () => {
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | bar: tag == null ? PHASE_WORDS.production : `Live in ${WORK_PLACE_WORDS.live(tag, at)}`, → bar: tag == null ? PHASE_WORDS.production : `Live in ${tag}`,
+it("ZV506: A Work bar names the accepted actor or the live version and its recorded time", () => {
   expect(states.map(([facts]) => workWords(facts).bar)).toEqual(states.map(([, , bar]) => bar));
+  const release = { state: "live", tag: "v2", at: "1 Dec, 19:44" };
+  const bar = workWords(release).bar;
+  expect(bar).toContain(release.tag);
+  expect(bar).toContain(release.at);
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | return sentence(`asked ${actor} to merge`, PHASE_WORDS.preview); → return sentence(`asked ${actor} to merge`);

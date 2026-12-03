@@ -10,7 +10,7 @@ import {
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 import { workActivity, type WorkActivity } from "./ActivityLine";
 import { workReleaseActivity } from "./mergedStep.logic";
-import { shortAge } from "./workTime";
+import { shortAge, workMoment } from "./workTime";
 
 export type WorkRow = AppWorkRow;
 
@@ -32,15 +32,24 @@ export function workRowLine(
     if (holderIsMine === true) owner = `your ${owner}`;
     else if (holderOwner !== undefined) owner = `${holderOwner}’s ${owner}`;
   }
-  const activity = workActivity(row, nowMs);
+  const activity = workActivity(row, nowMs, "row");
   if (activity?.elapsed !== undefined) return { owner, activity };
   const at = row.updatedAt ?? row.acceptedAt ?? ask?.since;
-  const words = activity === undefined ? workWords({ state, ask: ask?.kind }) : undefined;
+  const words =
+    activity === undefined
+      ? workWords({ state, ask: ask?.kind, actor: row.acceptedBy })
+      : undefined;
+  const time =
+    activity === undefined && ask?.kind === "merge"
+      ? workMoment(row.acceptedAt ?? ask.since, "", nowMs)
+      : at === undefined
+        ? undefined
+        : shortAge(at, nowMs);
   return {
     owner,
     activity,
     words: detail ? (words?.detail ?? words?.row) : words?.row,
-    time: at === undefined ? undefined : shortAge(at, nowMs),
+    time,
   };
 }
 export interface WorkPhase<Row = WorkRow> {

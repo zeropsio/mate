@@ -381,7 +381,7 @@ next: ZV512
 - ZV502 — A change keeps the tag of its landed release after a newer one while HQ places the change live
 - ZV504 — A Mate keeps its own name while HQ and Zerops show different application names
 - ZV505 — A row can leave out the phase already named by its head
-- ZV506 — A Work bar names the accepted actor or live version when it is known
+- ZV506 — A Work bar names the accepted actor or the live version and its recorded time
 - ZV507 — The menu's Work wording can fit both an ask and a version
 - ZV508 — The Work activity words name the action and the target release
 - ZV509 — A Work failure names what failed, including the target release
