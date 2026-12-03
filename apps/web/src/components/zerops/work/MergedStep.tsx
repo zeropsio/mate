@@ -1,9 +1,7 @@
 import { WORK_GROUP_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
-import { ChevronLeftIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Loading } from "~/components/ui/loading";
@@ -27,6 +25,7 @@ import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import { ZeropsReleaseReview, type ReleasePanelContent } from "../review/ZeropsReleaseReview";
 import { firstReleaseBar } from "./mergedStep.logic";
 import { OfferedWorkBar, WorkBar } from "./WorkBar";
+import { WorkDetailFrame } from "./WorkDetailFrame";
 import { WorkGroupHead } from "./WorkGroupHead";
 import { WorkRow } from "./WorkRow";
 import { WorkTabs } from "./WorkTabs";
@@ -228,37 +227,29 @@ function MergedStepFrame({
   readonly title: string;
   readonly titleAction?: ReactNode;
 }) {
-  const back = useRef<HTMLButtonElement>(null);
-  useEffect(() => back.current?.focus(), []);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-slot="merged-step">
       <WorkTabs {...tabs} />
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-        <div>
-          <Button className="-ms-1.5" onClick={onBack} ref={back} size="sm" variant="ghost-muted">
-            <ChevronLeftIcon aria-hidden="true" />
-            Merged
-          </Button>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
-            <Text render={<h2 />} variant="title">
-              {title}
-            </Text>
-            {titleAction}
-          </div>
-          {status === undefined ? null : (
-            <Text className="mt-1" render={<p />} role="status" variant="error">
-              {status}
-            </Text>
-          )}
-        </div>
+      <WorkDetailFrame
+        actions={titleAction}
+        bar={bar}
+        focusBack
+        onBack={onBack}
+        tab="stage"
+        title={title}
+      >
+        {status === undefined ? null : (
+          <Text render={<p />} role="status" variant="error">
+            {status}
+          </Text>
+        )}
         {changes === undefined ? (
           <Loading label={WORK_GROUP_WORDS.carries} shape="line" />
         ) : (
           <WhatGoesOut changes={changes} otherChanges={otherChanges} since={since} />
         )}
         {children}
-      </div>
-      {bar}
+      </WorkDetailFrame>
     </div>
   );
 }

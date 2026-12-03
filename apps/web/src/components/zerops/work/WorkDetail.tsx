@@ -1,17 +1,19 @@
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
-import { PHASE_WORDS, type AppAddress, type StandingReader } from "@t3tools/client-runtime/zerops";
+import {
+  WORK_PLACE_WORDS,
+  type AppAddress,
+  type StandingReader,
+} from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { repoUrl, type ChangeMetadataResponse, type HqChange } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
-import { PageHeader } from "~/components/ui/page-header";
 import { Text } from "~/components/ui/text";
 import {
   selectThreadRightPanelState,
@@ -50,11 +52,13 @@ import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import { useChangeReviewRead, useChangeReviewSections } from "../review/reviewReads";
-import { ChangeReviewView, type ChangeReviewViewProps } from "../review/ZeropsChangeReview";
+import { ChangeReviewView } from "../review/ZeropsChangeReview";
+import type { PlaceLine } from "../projects/projectCard.logic";
 import { placeLineAddress } from "../system/PlaceLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
+import { WorkDetailFrame } from "./WorkDetailFrame";
 import { workRowLine, type WorkRowLineModel } from "./work.logic";
 import { WorkRowLine } from "./WorkRow";
 import { WorkPlace } from "./WorkPlace";
@@ -154,121 +158,55 @@ export function WorkDetail({
     });
   }, [groupId, next, tab, taskId, threadRef, work]);
 
-  if (read.kind === "reading" && published !== undefined) {
-    return (
-      <PendingWorkDetail
-        {...target}
-        change={{ ...published, ...(workVerdict === undefined ? {} : { work: workVerdict }) }}
-        mate={mateOf(published.mateProjectId)}
-        line={line}
-        row={row}
+  const status =
+    read.kind === "read" ? null : read.kind === "reading" ? (
+      <Loading label="Work details" shape="lines" />
+    ) : (
+      <Failure
+        cause={read.kind === "gone" ? "This work is no longer available." : read.reason}
+        action={
+          read.kind === "unavailable" ? (
+            <InlineButton onClick={readAgain}>Read again</InlineButton>
+          ) : undefined
+        }
+        role="alert"
       />
     );
-  }
-
-  if (read.kind !== "read") {
+  const change = read.kind === "read" ? read.detail.change : published;
+  if (change === undefined || read.kind === "gone") {
     return (
-      <div className="h-full min-w-0 overflow-y-auto">
-        <WorkHeading
-          onBack={onBack}
-          tab={tab}
-          title={row?.title ?? work.repository}
-          number={work.number}
-          line={line}
-          mate={undefined}
-        />
-        <div className="p-4">
-          {read.kind === "reading" ? (
-            <Loading label="Work details" shape="lines" />
-          ) : (
-            <Failure
-              cause={read.kind === "gone" ? "This work is no longer available." : read.reason}
-              action={
-                read.kind === "unavailable" ? (
-                  <InlineButton onClick={readAgain}>Read again</InlineButton>
-                ) : undefined
-              }
-              role="alert"
-            />
-          )}
-        </div>
-      </div>
+      <WorkDetailFrame
+        line={<WorkRowLine {...line} />}
+        number={work.number}
+        onBack={onBack}
+        tab={tab}
+        title={row?.title ?? work.repository}
+      >
+        {status}
+      </WorkDetailFrame>
     );
   }
-
   return (
     <AdmittedWorkDetail
       {...target}
-      detail={{
-        ...read.detail,
-        change: {
-          ...read.detail.change,
-          ...(workVerdict === undefined ? {} : { work: workVerdict }),
-        },
-      }}
-      mate={read.detail.change.mateGone ? undefined : mateOf(read.detail.change.mateProjectId)}
-      operation={operation}
-      look={look}
-      onLook={onLook}
-      task={task}
+      change={{ ...change, ...(workVerdict === undefined ? {} : { work: workVerdict }) }}
+      detail={read.kind === "read" ? read.detail : undefined}
       line={line}
+      look={look}
+      mate={change.mateGone ? undefined : mateOf(change.mateProjectId)}
+      onLook={onLook}
+      operation={operation}
       row={row}
+      status={status}
+      task={task}
     />
   );
 }
 
-/** The app's current, reader-scoped record already says the title, owner and standing. */
-function PendingWorkDetail({
-  change,
-  mate,
-  line,
-  row,
-  groupId,
-  tab,
-  onBack,
-}: Omit<DetailTarget, "threadRef"> & {
-  readonly change: HqChange;
-  readonly mate: Mate;
-  readonly line: WorkRowLineModel;
-  readonly row?: AppWorkRow | undefined;
-}) {
-  const session = useZeropsSessionOptional();
-  const nameOf = useHqPersonNames(session?.activeOrganization?.id);
-  const placement = useChangePlacement(groupId, change.mateProjectId);
-  return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <WorkHeading
-          mate={mate}
-          number={change.number}
-          onBack={onBack}
-          line={line}
-          tab={tab}
-          title={changeReviewLook(change, undefined).title}
-        />
-        <div className="px-4 py-3">
-          <Loading label="Work details" shape="lines" />
-        </div>
-      </div>
-      <ChangeWorkBar
-        blocked
-        change={change}
-        onPress={() => {}}
-        placement={placement}
-        row={row}
-        activity={line.activity}
-        reader={{
-          mateName: mate?.name ?? "the Mate",
-          userId: session?.user?.id,
-          person: nameOf,
-        }}
-      />
-    </div>
-  );
-}
-
 function AdmittedWorkDetail({
+  change,
   detail,
+  status,
   mate,
   operation,
   task,
@@ -281,22 +219,17 @@ function AdmittedWorkDetail({
   look: panelLook,
 }: Omit<DetailTarget, "threadRef"> &
   DetailLook & {
-    readonly detail: ChangeMetadataResponse;
+    readonly change: HqChange;
+    readonly detail: ChangeMetadataResponse | undefined;
+    readonly status: ReactNode;
     readonly mate: Mate;
     readonly operation: Press;
     readonly task: BoardRow | null;
     readonly line: WorkRowLineModel;
     readonly row?: AppWorkRow | undefined;
   }) {
-  const { change } = detail;
   const { mateProjectId } = change;
   const look = changeReviewLook(change, undefined);
-  const review = useChangeReviewSections(detail, look);
-  const comments = useChangeDiscussion({
-    appId: groupId,
-    repo: change.repo,
-    number: change.number,
-  });
   const session = useZeropsSessionOptional();
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
   const hqAddress = useOfficialHq()?.address;
@@ -328,6 +261,10 @@ function AdmittedWorkDetail({
   const canAskMate = mine && conversation.write && mate !== undefined && look.open;
   const previewSource = usePreviewWindowSource();
   const run = useWorkVersionRun(change, runSource, session?.user?.id, panelLook?.runRequest);
+  const stage =
+    change.work?.state === "merged"
+      ? application.places.find((place) => place.kind === "stage")
+      : undefined;
   const liveAddress = livePlace === undefined ? undefined : placeLineAddress(livePlace);
   const location = previewWindowLocation(groupId, liveAddress?.host, previewSource, {
     repository: change.repo,
@@ -337,7 +274,7 @@ function AdmittedWorkDetail({
   return (
     <WorkDetailView
       addresses={addresses}
-      detail={detail}
+      change={change}
       links={{
         ask: canAskMate
           ? () =>
@@ -364,6 +301,7 @@ function AdmittedWorkDetail({
         conversation: mine || !conversation.read ? undefined : openConversation,
       }}
       liveAddress={liveAddress}
+      stage={stage}
       mate={mate}
       onBack={onBack}
       operation={operation}
@@ -388,9 +326,22 @@ function AdmittedWorkDetail({
         userId: session?.user?.id,
         person: nameOf,
       }}
-      review={{ ...review, comments, hqAddress }}
+      sections={
+        detail === undefined ? (
+          status
+        ) : (
+          <WorkReviewSections
+            detail={{ ...detail, change }}
+            hqAddress={hqAddress}
+            mateName={mateName}
+            nameOf={nameOf}
+            onBack={onBack}
+            task={task}
+            viewerId={session?.user?.id}
+          />
+        )
+      }
       tab={tab}
-      task={task}
     />
   );
 }
@@ -444,61 +395,57 @@ function useWorkConversation(
   };
 }
 
-function WorkHeading({
-  tab,
+function WorkReviewSections({
+  detail,
+  hqAddress,
+  mateName,
+  nameOf,
   onBack,
-  title,
-  number,
-  line,
-  mate,
+  task,
+  viewerId,
 }: {
-  readonly tab: WorkTab;
+  readonly detail: ChangeMetadataResponse;
+  readonly hqAddress: string | undefined;
+  readonly mateName: string;
+  readonly nameOf: StandingReader["person"];
   readonly onBack: () => void;
-  readonly title: string;
-  readonly number: number;
-  readonly line: WorkRowLineModel;
-  readonly mate: Mate;
+  readonly task: BoardRow | null;
+  readonly viewerId: string | undefined;
 }) {
+  const { change } = detail;
+  const look = changeReviewLook(change, undefined);
+  const review = useChangeReviewSections(detail, look);
+  const comments = useChangeDiscussion({
+    appId: change.appId,
+    repo: change.repo,
+    number: change.number,
+  });
   return (
-    <PageHeader
-      count={`#${number}`}
-      line={
-        Object.values(line).every((part) => part === undefined) ? undefined : (
-          <span className="inline-flex items-center gap-1.5">
-            {mate?.tint === undefined ? null : (
-              <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} />
-            )}
-            <WorkRowLine {...line} />
-          </span>
-        )
+    <ChangeReviewView
+      {...review}
+      brief={
+        look.draft && change.standing.draft?.kind === "working"
+          ? (task?.brief ?? undefined)
+          : undefined
       }
-      size="panel"
-      title={title}
-      trail={
-        <Button className="-ms-1.5 self-start" onClick={onBack} size="sm" variant="ghost-muted">
-          <ChevronLeft aria-hidden="true" />
-          {PHASE_WORDS[tab]}
-        </Button>
-      }
+      comments={comments}
+      detail={detail}
+      frame="panel"
+      hqAddress={hqAddress}
+      mateName={mateName}
+      nameOf={nameOf}
+      onClose={onBack}
+      panelHeader={null}
+      viewerId={viewerId}
     />
   );
 }
 
 interface WorkDetailViewProps {
   readonly tab: WorkTab;
-  readonly detail: ChangeMetadataResponse;
-  readonly review: Pick<
-    ChangeReviewViewProps,
-    | "code"
-    | "comments"
-    | "commits"
-    | "commitsFold"
-    | "diffs"
-    | "files"
-    | "hqAddress"
-    | "onRetryCommits"
-    | "pictures"
-  >;
+  readonly change: HqChange;
+  readonly sections: ReactNode;
+  readonly stage?: PlaceLine | undefined;
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly reader: Omit<StandingReader, "clock">;
   readonly placement?: ChangeWorkBarInput["placement"];
@@ -516,7 +463,6 @@ interface WorkDetailViewProps {
     readonly onStop?: ((runId: string) => void) | undefined;
     readonly stopping?: boolean | undefined;
   };
-  readonly task: Pick<BoardRow, "age" | "brief" | "worked"> | null;
   readonly links: {
     readonly ask?: (() => void) | undefined;
     readonly conversation?: (() => void) | undefined;
@@ -527,9 +473,10 @@ interface WorkDetailViewProps {
 
 export function WorkDetailView({
   tab,
-  detail,
+  change,
   liveAddress,
-  review,
+  sections,
+  stage,
   addresses,
   reader,
   placement,
@@ -537,12 +484,10 @@ export function WorkDetailView({
   line,
   row,
   preview,
-  task,
   links,
   operation,
   onBack,
 }: WorkDetailViewProps) {
-  const { change } = detail;
   const look = changeReviewLook(change, undefined);
   const view: WorkPreviewWindow["view"] =
     change.work?.state === "live"
@@ -559,74 +504,82 @@ export function WorkDetailView({
     }
   }
 
-  const header = (
-    <div className="grid min-w-0 grid-cols-1 gap-3">
-      <div className="-mx-4 -mt-3">
-        <WorkHeading
-          mate={mate}
-          number={change.number}
-          onBack={onBack}
-          line={line}
-          tab={tab}
-          title={look.title}
-        />
-      </div>
-      <WorkPlace
-        choice={workPlace({ kind: "work", view })}
-        fullPage={preview.location}
-        onOpen={preview.onOpen}
-        onStart={preview.onStart}
-      />
-      {links.ask !== undefined || links.conversation !== undefined ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          {links.ask !== undefined ? (
-            <Text className="ms-auto" variant="label">
-              <InlineButton onClick={links.ask}>Ask {mateName} to change it</InlineButton>
-            </Text>
-          ) : links.conversation === undefined ? null : (
-            <InlineButton className="ms-auto" onClick={links.conversation}>
-              Open its conversation
-            </InlineButton>
-          )}
-        </div>
-      ) : null}
-    </div>
-  );
+  const place =
+    stage === undefined
+      ? workPlace({ kind: "work", view })
+      : workPlace({
+          kind: "stage",
+          stage: undefined,
+          address: placeLineAddress(stage),
+          carries: 0,
+          liveTag: null,
+        });
+  const title = row?.title ?? look.title;
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {preview.onBack === undefined ? (
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3">
-          <ChangeReviewView
-            {...review}
-            brief={
-              look.draft && change.standing.draft?.kind === "working"
-                ? (task?.brief ?? undefined)
-                : undefined
-            }
-            detail={detail}
-            frame="panel"
-            mateName={mateName}
-            nameOf={reader.person}
-            onClose={onBack}
-            panelHeader={header}
-            viewerId={reader.userId}
+    <WorkDetailFrame
+      line={
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          {mate?.tint === undefined ? null : (
+            <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} />
+          )}
+          <WorkRowLine {...line} />
+        </span>
+      }
+      link={
+        links.ask !== undefined ? (
+          <InlineButton className="justify-self-end" onClick={links.ask}>
+            Ask {mateName} to change it
+          </InlineButton>
+        ) : links.conversation === undefined ? null : (
+          <InlineButton className="justify-self-end" onClick={links.conversation}>
+            Open its conversation
+          </InlineButton>
+        )
+      }
+      number={change.number}
+      onBack={onBack}
+      page={
+        preview.onBack === undefined ? undefined : (
+          <PreviewFrame
+            back={{ label: title, number: change.number, go: preview.onBack }}
+            fullPage={preview.location}
+            onStart={() => {
+              const request = preview.onStart();
+              if (request !== undefined) preview.onOpen(request);
+            }}
+            onStop={preview.onStop}
+            size="panel"
+            stopping={preview.stopping}
+            title={title}
+            view={view}
           />
-        </div>
-      ) : (
-        <PreviewFrame
-          back={{ label: look.title, number: change.number, go: preview.onBack }}
+        )
+      }
+      place={
+        <WorkPlace
+          choice={place}
           fullPage={preview.location}
-          onStart={() => {
-            const request = preview.onStart();
-            if (request !== undefined) preview.onOpen(request);
-          }}
-          onStop={preview.onStop}
-          size="panel"
-          stopping={preview.stopping}
-          title={look.title}
-          view={view}
+          line={stage === undefined ? undefined : { place: stage, title: WORK_PLACE_WORDS.stage }}
+          onOpen={preview.onOpen}
+          onStart={preview.onStart}
         />
-      )}
+      }
+      tab={tab}
+      title={title}
+      bar={
+        <ChangeWorkBar
+          blocked={operation.blocked}
+          change={change}
+          onPress={press}
+          placement={placement}
+          reader={reader}
+          row={row}
+          activity={line.activity}
+          request={operation.request}
+        />
+      }
+    >
+      {sections}
       {operation.reread === undefined &&
       (operation.reason === undefined || operation.request !== undefined) ? null : (
         <div className="px-4 pb-2">
@@ -640,16 +593,6 @@ export function WorkDetailView({
           )}
         </div>
       )}
-      <ChangeWorkBar
-        blocked={operation.blocked}
-        change={change}
-        onPress={press}
-        placement={placement}
-        reader={reader}
-        row={row}
-        activity={line.activity}
-        request={operation.request}
-      />
-    </div>
+    </WorkDetailFrame>
   );
 }

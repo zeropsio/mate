@@ -19,7 +19,7 @@ export function WorkPlace({
   "fullPage" | "onOpen" | "onStart"
 > & {
   readonly choice: WorkPlaceChoice | null;
-  readonly line?: Omit<ComponentProps<typeof WorkPlaceLine>, "picture">;
+  readonly line?: Omit<ComponentProps<typeof WorkPlaceLine>, "picture"> | undefined;
 }) {
   if (choice === null) return null;
   const heading =

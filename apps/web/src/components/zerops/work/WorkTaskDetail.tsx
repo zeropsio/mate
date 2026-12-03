@@ -1,13 +1,11 @@
-import { PHASE_WORDS, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
-import { ChevronLeft } from "lucide-react";
+import type { AppWorkRow } from "@t3tools/client-runtime/data";
+import { WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
 
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
-import { PageHeader } from "~/components/ui/page-header";
 import { PanelBar } from "~/components/ui/panel-bar";
-import { ScrollArea } from "~/components/ui/scroll-area";
 import type { WorkTab } from "~/rightPanelStore";
 import { taskStatusWords } from "~/zerops/taskStatus";
 
@@ -19,50 +17,47 @@ import type { BoardView } from "../projectAutomation/boardView";
 import { TAKEN_TASK_PRESSES, taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { TaskPanelBody, TaskStopConfirmation } from "../projectAutomation/TaskPanel";
 import { WorkBar } from "./WorkBar";
+import { WorkDetailFrame } from "./WorkDetailFrame";
+import { WorkRowLine } from "./WorkRow";
+import { workRowLine } from "./work.logic";
 import { workBar, type WorkBarPress } from "./workBar.logic";
 
 export function WorkTaskDetail({
   board,
   rows,
   row,
+  work,
   tab,
   onBack,
 }: {
   readonly board: BoardView;
   readonly rows: ReadonlyMap<string, BoardRow>;
   readonly row: BoardRow | undefined;
+  readonly work?: AppWorkRow | undefined;
   readonly tab: WorkTab;
   readonly onBack: () => void;
 }) {
-  const back = (
-    <Button className="-ms-1.5 self-start" onClick={onBack} size="sm" variant="ghost-muted">
-      <ChevronLeft aria-hidden="true" />
-      {PHASE_WORDS[tab]}
-    </Button>
-  );
+  const line = work === undefined ? undefined : <WorkRowLine {...workRowLine(work)} />;
   if (row === undefined) {
     const { read } = board;
     return (
-      <>
-        <PageHeader size="panel" title={undefined} trail={back} />
-        <div className="px-4">
-          {read.state === "reading" ? (
-            <Loading label="The task" shape="lines" />
-          ) : read.state === "failed" ? (
-            <Failure
-              action={
-                <Button onClick={board.onReadAgain} size="sm" variant="ghost">
-                  Read again
-                </Button>
-              }
-              cause={read.words}
-              role="alert"
-            />
-          ) : (
-            <EmptyState size="line">This task is no longer available.</EmptyState>
-          )}
-        </div>
-      </>
+      <WorkDetailFrame line={line} onBack={onBack} tab={tab} title={work?.title}>
+        {read.state === "reading" ? (
+          <Loading label="The task" shape="lines" />
+        ) : read.state === "failed" ? (
+          <Failure
+            action={
+              <Button onClick={board.onReadAgain} size="sm" variant="ghost">
+                Read again
+              </Button>
+            }
+            cause={read.words}
+            role="alert"
+          />
+        ) : (
+          <EmptyState size="line">This task is no longer available.</EmptyState>
+        )}
+      </WorkDetailFrame>
     );
   }
 
@@ -122,61 +117,58 @@ export function WorkTaskDetail({
       <VerbPress board={board} row={row} variant="primary" verb="open" verbs={verbs} />
     ) : undefined;
 
-  return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col" data-zerops-surface="work-task-detail">
-      <ScrollArea className="min-h-0 flex-1" scrollFade>
-        <PageHeader
-          line={
-            holder === null ? (
-              origin
-            ) : (
-              <span className="inline-flex items-center gap-1.5">
-                {face === undefined ? null : (
-                  <MateFace shape={face.shape} size={16} state="idle" tint={face.tint} />
-                )}
-                {holder}
-              </span>
-            )
-          }
-          size="panel"
-          title={row.title}
-          trail={back}
-        />
-        <div className="grid min-w-0 gap-4 px-4 pt-3 pb-4">
-          <BoardTaskQuestion
-            act={row.act}
-            asker={asker ?? "A Mate"}
-            asks={row.asks}
-            question={row.question}
-          />
-          {row.status === "failed" && row.why !== null ? (
-            <Failure cause={row.why} size="line" />
-          ) : null}
-          <TaskPanelBody board={board} foldHistory row={row} rows={rows} />
+  const bar =
+    press.kind === "asking" && verbs !== undefined ? (
+      <PanelBar className="h-auto min-h-10" edge="top">
+        <div className="my-2">
+          <TaskStopConfirmation board={board} row={row} verbs={verbs} />
         </div>
-      </ScrollArea>
-      {press.kind === "asking" && verbs !== undefined ? (
-        <PanelBar className="h-auto min-h-10" edge="top">
-          <div className="my-2">
-            <TaskStopConfirmation board={board} row={row} verbs={verbs} />
-          </div>
-        </PanelBar>
-      ) : (
-        <WorkBar
-          model={workBar({
-            presses,
-            state:
-              press.kind === "working" || press.kind === "refused"
-                ? (press.words ?? standing)
-                : standing,
-            tone: press.kind === "working" ? "busy" : press.kind === "refused" ? "failed" : "quiet",
-          })}
-          onPress={(intent) => {
-            if (intent.kind === "press") intent.action();
-          }}
-          primaryControl={primaryControl}
-        />
-      )}
-    </div>
+      </PanelBar>
+    ) : (
+      <WorkBar
+        model={workBar({
+          presses,
+          state:
+            press.kind === "working" || press.kind === "refused"
+              ? (press.words ?? standing)
+              : standing,
+          tone: press.kind === "working" ? "busy" : press.kind === "refused" ? "failed" : "quiet",
+        })}
+        onPress={(intent) => {
+          if (intent.kind === "press") intent.action();
+        }}
+        primaryControl={primaryControl}
+      />
+    );
+  return (
+    <WorkDetailFrame
+      bar={bar}
+      line={
+        line ??
+        (holder === null ? (
+          origin
+        ) : (
+          <span className="inline-flex items-center gap-1.5">
+            {face === undefined ? null : (
+              <MateFace shape={face.shape} size={16} state="idle" tint={face.tint} />
+            )}
+            {holder}
+          </span>
+        ))
+      }
+      onBack={onBack}
+      surface="work-task-detail"
+      tab={tab}
+      title={work?.title ?? row.title}
+    >
+      <BoardTaskQuestion
+        act={row.act}
+        asker={asker ?? "A Mate"}
+        asks={row.asks}
+        question={row.question}
+      />
+      {row.status === "failed" && row.why !== null ? <Failure cause={row.why} size="line" /> : null}
+      <TaskPanelBody board={board} foldHistory row={row} rows={rows} />
+    </WorkDetailFrame>
   );
 }

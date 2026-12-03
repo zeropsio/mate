@@ -4,6 +4,7 @@ import { standingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/ov
 import type { ChangeMetadataResponse, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import type { ComponentProps } from "react";
 
+import { ChangeReviewView } from "~/components/zerops/review/ZeropsChangeReview";
 import { WorkDetailView } from "~/components/zerops/work/WorkDetail";
 
 import { defineFlow, stateElement } from "../mount";
@@ -102,11 +103,11 @@ const noAction = () => {};
 function scenario(
   change: HqChange,
   mateName: string,
-  props: Pick<Detail, "tab" | "line" | "task" | "links">,
+  { brief, ...props }: Pick<Detail, "tab" | "line" | "links"> & { readonly brief?: string },
 ) {
   const shown: Detail = {
     ...props,
-    detail: { change, review },
+    change,
     mate: {
       name: mateName,
       tint: mateName === "Anya" ? "olive" : mateName === "Vira" ? "violet" : "sky",
@@ -116,10 +117,18 @@ function scenario(
       mateName,
       person: (id) => (id === "theo" ? "Theo" : undefined),
     },
-    review: {
-      commits: { kind: "read", value: commits },
-      comments: { state: { kind: "read", comments: change === colleague ? comments : [] } },
-    },
+    sections: (
+      <ChangeReviewView
+        brief={brief}
+        commits={{ kind: "read", value: commits }}
+        comments={{ state: { kind: "read", comments: change === colleague ? comments : [] } }}
+        detail={{ change, review }}
+        frame="panel"
+        mateName={mateName}
+        onClose={noAction}
+        panelHeader={null}
+      />
+    ),
     addresses: [address(change, mateName)],
     preview: {
       location: {
@@ -153,21 +162,18 @@ const readyScenario = scenario(ready, "Amos", {
   tab: "draft",
   line: { owner: "your Amos" },
 
-  task: null,
   links: { ask: noAction },
 });
 const colleagueScenario = scenario(colleague, "Vira", {
   tab: "preview",
   line: { owner: "Theo’s Vira" },
 
-  task: null,
   links: { conversation: noAction },
 });
 const failed = scenario({ ...changeBarFixtures["bar-did-not-pass"].change, ...common }, "Amos", {
   tab: "draft",
   line: { owner: "your Amos" },
 
-  task: null,
   links: { ask: noAction },
 });
 const startingRun = {
@@ -210,7 +216,7 @@ const flow = defineFlow(
         tab: "draft",
         line: { owner: "your Anya" },
 
-        task: { age: "12m", worked: null, brief: "Keep the weather summary readable on phones." },
+        brief: "Keep the weather summary readable on phones.",
         links: { ask: noAction },
       }),
       "detail-colleague": colleagueScenario,

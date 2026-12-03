@@ -15,7 +15,7 @@ import { CheckedTab } from "./CheckedTab";
 import { LiveTab } from "./LiveTab";
 import { MergedTab } from "./MergedTab";
 import { PlaceLook } from "./PlaceLook";
-import { changeWorkKey } from "@t3tools/client-runtime/data";
+import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
@@ -148,7 +148,14 @@ export function WorkPageView({
     );
   } else if (taskId !== undefined) {
     workDetail = (
-      <TaskSelection groupId={groupId} key={taskId} show={show} tab={tab} taskId={taskId} />
+      <TaskSelection
+        groupId={groupId}
+        key={taskId}
+        row={appWork.rows.get(`t:${taskId}`)}
+        show={show}
+        tab={tab}
+        taskId={taskId}
+      />
     );
   }
 
@@ -160,7 +167,7 @@ export function WorkPageView({
       {workDetail !== undefined ? (
         <>
           <WorkTabs {...tabs} />
-          <div className="min-h-0 flex-1 overflow-y-auto">{workDetail}</div>
+          {workDetail}
         </>
       ) : tab === "preview" ? (
         <CheckedTab
@@ -250,11 +257,13 @@ export function WorkPageView({
 
 function TaskSelection({
   groupId,
+  row,
   show,
   tab,
   taskId,
 }: {
   readonly groupId: string;
+  readonly row: AppWorkRow | undefined;
   readonly show: (target: Omit<WorkPageTarget, "groupId">) => void;
   readonly tab: WorkTab;
   readonly taskId: string;
@@ -267,6 +276,7 @@ function TaskSelection({
       onBack={() => show({ tab })}
       row={rows.get(taskId)}
       rows={rows}
+      work={row}
       tab={tab}
     />
   );
