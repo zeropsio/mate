@@ -162,12 +162,16 @@ export function WorkPageView({
       aria-label="Work"
       className="mx-auto flex h-full w-full max-w-180 min-h-0 min-w-0 flex-col"
     >
-      {tab === "preview" ? (
+      {workDetail !== undefined ? (
+        <>
+          <WorkTabs {...tabs} />
+          <div className="min-h-0 flex-1 overflow-y-auto">{workDetail}</div>
+        </>
+      ) : tab === "preview" ? (
         <CheckedTab
           {...list}
           rows={phases.preview.items}
           changes={detail.changes}
-          detail={workDetail}
           key={groupId}
           reading={reading}
           readFailed={readFailure !== undefined}
@@ -180,7 +184,6 @@ export function WorkPageView({
           {...list}
           rows={phases.draft.items}
           changes={detail.changes}
-          detail={workDetail}
           key={groupId}
           notStarted={notStarted}
           reading={reading}
@@ -189,7 +192,7 @@ export function WorkPageView({
         >
           {feedback}
         </WorkingOnTab>
-      ) : tab === "stage" && workDetail === undefined ? (
+      ) : tab === "stage" ? (
         <MergedTab
           application={application}
           changes={detail.changes}
@@ -213,9 +216,7 @@ export function WorkPageView({
       ) : (
         <>
           <WorkTabs {...tabs} />
-          {workDetail !== undefined ? (
-            <div className="min-h-0 flex-1 overflow-y-auto">{workDetail}</div>
-          ) : look?.host !== undefined ? (
+          {look?.host !== undefined ? (
             <PlaceLook
               groupId={groupId}
               groupRead={groupRead}
@@ -224,7 +225,7 @@ export function WorkPageView({
               place={production}
               tab="production"
             />
-          ) : tab === "production" ? (
+          ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="space-y-2 px-4 py-4">
                 {feedback}
@@ -242,7 +243,7 @@ export function WorkPageView({
                 />
               </div>
             </div>
-          ) : null}
+          )}
         </>
       )}
       <WorkNewTask

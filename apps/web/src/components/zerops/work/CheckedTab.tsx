@@ -27,26 +27,19 @@ interface CheckedRows extends Omit<
 
 export function CheckedTab({
   changes,
-  detail,
   ...props
 }: CheckedRows & {
   readonly changes: ReadonlyArray<HqChange> | undefined;
-  readonly detail?: ReactNode;
 }) {
   const queue = useMemo(() => workBatchQueue("merge", props.rows, changes), [props.rows, changes]);
   const mergeAll = useWorkBatch("merge", queue);
-  return detail === undefined ? (
+  return (
     <CheckedTabView
       {...props}
       count={queue.length}
       mergeAll={mergeAll.state}
       onBatchPress={mergeAll.press}
     />
-  ) : (
-    <>
-      <WorkTabs {...props.tabs} />
-      <div className="min-h-0 flex-1 overflow-y-auto">{detail}</div>
-    </>
   );
 }
 

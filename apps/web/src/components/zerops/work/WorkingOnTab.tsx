@@ -28,26 +28,19 @@ interface WorkingRows extends Omit<
 
 export function WorkingOnTab({
   changes,
-  detail,
   ...props
 }: WorkingRows & {
   readonly changes: ReadonlyArray<HqChange> | undefined;
-  readonly detail?: ReactNode;
 }) {
   const queue = useMemo(() => workBatchQueue("accept", props.rows, changes), [props.rows, changes]);
   const acceptAll = useWorkBatch("accept", queue);
-  return detail === undefined ? (
+  return (
     <WorkingOnTabView
       {...props}
       count={queue.length}
       acceptAll={acceptAll.state}
       onBatchPress={acceptAll.press}
     />
-  ) : (
-    <>
-      <WorkTabs {...props.tabs} />
-      <div className="min-h-0 flex-1 overflow-y-auto">{detail}</div>
-    </>
   );
 }
 
