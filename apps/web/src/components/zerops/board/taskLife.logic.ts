@@ -130,6 +130,11 @@ export function taskHolderWords(
 
 const capital = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
 
+/** The next work is already with a Mate, where HQ names it. */
+export function taskHandoffWords(mate: string | null): string {
+  return mate === null ? "Taken · waits to start" : `${mate} takes it next`;
+}
+
 /** A cost worth saying: a pool Mate's report, never "—". */
 const spentSoFar = (cost: string): string | null =>
   cost === "" || cost === "—" ? null : `${cost} spent so far`;
@@ -258,9 +263,9 @@ function standingOf(
       if (row.briefQueued)
         return {
           stop: reached,
-          words: "Next",
+          words: taskHandoffWords(holder),
           tone: "neutral",
-          fact: `${capital(whose(row, holder) ?? mate)} starts it after what it is on`,
+          fact: null,
         };
       // A pool Mate's work is the Board's to say; a person's Mate's, its face's in the menu.
       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood === "working";

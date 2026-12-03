@@ -11,7 +11,7 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 import type { WorkTab } from "~/rightPanelStore";
 import { taskStatusWords } from "~/zerops/taskStatus";
 
-import { queuePositionWords, whose } from "../board/taskLife.logic";
+import { queuePositionWords, taskHandoffWords, whose } from "../board/taskLife.logic";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { MateFace } from "../primitives";
 import { faceOfRow, holderName, TakePress, VerbPress } from "../projectAutomation/BoardList";
@@ -87,7 +87,9 @@ export function WorkTaskDetail({
         ]
           .filter(Boolean)
           .join(" · ")
-      : (row.state ?? taskStatusWords(row.status, row.linkedStanding));
+      : row.briefQueued
+        ? taskHandoffWords(mate)
+        : (row.state ?? taskStatusWords(row.status, row.linkedStanding));
   const presses: Array<WorkBarPress<() => void>> = [];
   if (verbs !== undefined) {
     if (can.done || can.primary === "done")
