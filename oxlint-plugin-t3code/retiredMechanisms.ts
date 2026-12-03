@@ -21,6 +21,97 @@ export interface RetiredMechanism {
 
 export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
   {
+    token: "zerops.draft.preview",
+    family: "work",
+    reason: "Work uses the addresses already reported for a Draft",
+  },
+  {
+    token: "zeropsDraftPreview",
+    family: "work",
+    reason: "Work uses the addresses already reported for a Draft",
+  },
+  {
+    token: "WsZeropsDraftPreviewRpc",
+    family: "work",
+    reason: "the Draft address list reads copy observations",
+  },
+  {
+    token: "draftPreview",
+    family: "work",
+    reason: "Work has no consumer for starting a Draft from the server",
+  },
+  {
+    token: "DRAFT_PREVIEW_TIMEOUT",
+    family: "work",
+    reason: "the Mate server no longer starts a Draft through the retired RPC",
+  },
+  {
+    token: "ZeropsDraftCopy",
+    family: "work",
+    reason: "the Draft address matcher reads copy identity directly from observations",
+  },
+  {
+    token: "ZeropsDraftPreview",
+    family: "work",
+    reason: "the address list reads reported addresses",
+  },
+  {
+    token: "ZeropsDraftPreviewError",
+    family: "work",
+    reason: "the RPC that returned this error has no consumer",
+  },
+  {
+    token: "draftLook(",
+    family: "work",
+    reason: "draftAtAddress matches the copy to its Draft",
+  },
+  {
+    token: "DraftLook",
+    family: "work",
+    reason: "draftAtAddress returns the matching Draft",
+  },
+  {
+    token: "DraftAbsence",
+    family: "work",
+    reason: "the retired pane was the reader of these absence reasons",
+  },
+  {
+    token: "DraftState",
+    family: "work",
+    reason: "surfaces read the state on the observed copy and its servers",
+  },
+  {
+    token: "DRAFT_STATES",
+    family: "work",
+    reason: "surfaces read the state on the observed copy and its servers",
+  },
+  {
+    token: "withState",
+    family: "work",
+    reason: "the Draft address matcher reads the observed copy's identity",
+    paths: ["packages/client-runtime/src/zerops/draftLook.ts"],
+  },
+  {
+    token: "partDraftLook",
+    family: "work",
+    reason: "the retired pane was the reader of the copy to open",
+  },
+  {
+    token: "draftStateLine",
+    family: "work",
+    reason: "the retired pane was the reader of this copy's state line",
+  },
+  {
+    token: "draftAbsentLine",
+    family: "work",
+    reason: "the retired pane was the reader of these absence reasons",
+  },
+  {
+    token: "classicCopyRead",
+    family: "work",
+    reason: "classicCopyBranch supplies the branch used for matching a Draft address",
+  },
+  {
     token: "taskChangeStanding",
     family: "work",
     reason: "read the current work from HQ's two-sided list standing through workState",

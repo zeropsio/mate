@@ -22,14 +22,12 @@ import {
   LeaseAlias,
   LeaseTaskRefusal,
   PositiveInt,
-  ZeropsDraftPreview,
   ZeropsRunVersionCheck,
   ZeropsRunVersionRefusal,
   ZeropsVersionRun,
   IsoDateTime,
   TrimmedNonEmptyString,
   type ConversationId,
-  type ZeropsDraftCopy,
   type ZeropsRunVersionCheckInput,
   type ZeropsRunVersionStartInput,
   type ZeropsRunVersionStopInput,
@@ -57,8 +55,6 @@ const MATE_STATUS_MAX_OUTPUT_BYTES = 64 * 1024;
 /** `mate update` downloads a release and runs npm install — MD-13's staged-then-activated path. */
 const MATE_UPDATE_TIMEOUT = Duration.minutes(5);
 const MATE_UPDATE_MAX_OUTPUT_BYTES = 256 * 1024;
-/** zcp bounds preview at ten minutes; leave time for its answer to reach us. */
-const DRAFT_PREVIEW_TIMEOUT = Duration.seconds(615);
 /** DP-39 reserves for up to 600 s and waits up to 20 s for warm work after answering. */
 const LEASE_ACQUIRE_TIMEOUT = Duration.seconds(630);
 export const ZCP_LEASE_ACQUIRE_SINCE = "9.271.0";
@@ -331,9 +327,6 @@ export class ZeropsCli extends Context.Service<
      * call to this method, never a {@link ZeropsCliFailed}.
      */
     readonly mateUpdate: () => Effect.Effect<MateUpdateResult, ZeropsCliError>;
-    readonly draftPreview: (
-      copy: ZeropsDraftCopy,
-    ) => Effect.Effect<ZeropsDraftPreview, ZeropsCliError>;
     /** Call only with the installed zcp's run-version capability (`ZeropsMateUpdate`). */
     readonly runVersion: RunVersionCli;
     /** The work's current state, read by zcp for the agent at a run's start (W-5). */
@@ -506,47 +499,6 @@ export const make = (options: ZeropsCliOptions) =>
                   }),
                 )
               : Effect.succeed(parsed);
-          }),
-        );
-
-    const draftPreview: ZeropsCli["Service"]["draftPreview"] = (copy) =>
-      processRunner
-        .run({
-          command,
-          args: [
-            ...baseArgs,
-            "preview",
-            ...(copy.kind === "lease"
-              ? ["--lease", copy.alias, "--acquired-at", copy.acquiredAt]
-              : ["--service", copy.hostname]),
-            "--branch",
-            copy.branch,
-            "--json",
-          ],
-          cwd,
-          stdin: "",
-          timeout: DRAFT_PREVIEW_TIMEOUT,
-          maxOutputBytes: MATE_STATUS_MAX_OUTPUT_BYTES,
-          outputMode: "truncate",
-        })
-        .pipe(
-          Effect.mapError((cause): ZeropsCliError =>
-            cause._tag === "ProcessSpawnError"
-              ? spawnErrorToCliError(command, cause.cause)
-              : new ZeropsCliFailed({ command, reason: "preview could not be run" }),
-          ),
-          Effect.flatMap((result) => {
-            const answer = Option.getOrUndefined(
-              lastAnswer(
-                result.stdout,
-                Schema.decodeUnknownOption(Schema.fromJsonString(ZeropsDraftPreview)),
-              ),
-            );
-            return answer === undefined
-              ? Effect.fail(
-                  new ZeropsCliFailed({ command, reason: "preview gave no answer to read" }),
-                )
-              : Effect.succeed(answer);
           }),
         );
 
@@ -995,7 +947,6 @@ export const make = (options: ZeropsCliOptions) =>
     return {
       mateStatus,
       mateUpdate,
-      draftPreview,
       runVersion,
       where,
       inventory,

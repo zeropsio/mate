@@ -137,7 +137,6 @@ it.effect(
         WS_METHODS.serverReportClientActivity,
         WS_METHODS.zeropsCrewCommand,
         WS_METHODS.gitRunStackedAction,
-        WS_METHODS.zeropsDraftPreview,
         WS_METHODS.zeropsMateUpdate,
         WS_METHODS.serverUpdateSettings,
         WS_METHODS.projectsWriteFile,

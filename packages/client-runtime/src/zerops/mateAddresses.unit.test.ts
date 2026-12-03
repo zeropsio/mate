@@ -26,22 +26,65 @@ it("ZV406: Stage names the merge it is serving even after a newer merge", () => 
   expect(stageAddressVersion("ccccccc", [next, deployed])).toEqual({ role: "stage" });
 });
 
-// witness: packages/client-runtime/src/zerops/mateAddresses.ts | branch: change.branch, → branch: lease?.branch ?? change.branch,
+const { value: lease } = pooledDraftRead;
+const repository = {
+  ...sitesDraftLiterals.repo,
+  name: previewStageRead.placement.repo,
+  url: lease.repo!,
+};
+const leasedChange = {
+  ...sitesDraftLiterals.change,
+  repo: repository.name,
+  branch: lease.branch,
+};
+const leasedAddress = {
+  drafts: [leasedChange],
+  service: lease.alias,
+  pooled: true,
+  lease,
+  repositories: [repository],
+  copies: undefined,
+};
+
+// witness: packages/client-runtime/src/zerops/mateAddresses.ts | leaseMayBeOf(lease.repo, changeRepo) → true
+it("ZV200: A leased Draft address names only the change in its repository or its matching mirrored remote", () => {
+  const otherRepo = repository.url.replace(/\/[^/]+$/u, "/other.git");
+  expect(draftAtAddress(leasedAddress)).toBe(leasedChange);
+  expect(
+    draftAtAddress({ ...leasedAddress, lease: { ...lease, repo: otherRepo } }),
+  ).toBeUndefined();
+  expect(
+    draftAtAddress({ ...leasedAddress, lease: { ...lease, repo: undefined } }),
+  ).toBeUndefined();
+
+  const remote = "https://git.example/app/web.git";
+  expect(
+    draftAtAddress({
+      ...leasedAddress,
+      lease: { ...lease, repo: remote },
+      repositories: [{ ...repository, follows: remote }],
+    }),
+  ).toBe(leasedChange);
+});
+
+// witness: packages/client-runtime/src/zerops/mateAddresses.ts | lease.branch !== branch || → lease.unverified === true || lease.branch !== branch ||
+it("ZV212: A leased Draft address keeps the identity of its held, parked or unmounted checkout while verification is pending", () => {
+  for (const state of ["held", "parked", "unmounted"] as const) {
+    const checkout = { ...lease, state, unverified: true };
+    expect(draftAtAddress({ ...leasedAddress, lease: checkout })).toBe(leasedChange);
+  }
+  expect(draftAtAddress({ ...leasedAddress, lease: { ...lease, state: "lost" } })).toBeUndefined();
+  expect(
+    draftAtAddress({ ...leasedAddress, lease: { ...lease, acquiredAt: undefined } }),
+  ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/mateAddresses.ts | lease.branch !== branch || → false ||
 it("ZV407: A leased Draft address names only the change on its checked-out branch", () => {
-  const { value: lease } = pooledDraftRead;
-  const repo = {
-    ...sitesDraftLiterals.repo,
-    name: previewStageRead.placement.repo,
-    url: lease.repo!,
-  };
-  const change = { ...sitesDraftLiterals.change, repo: repo.name, branch: lease.branch };
+  const other = { ...leasedChange, branch: "other-branch", number: 31 };
   const draft = draftAtAddress({
-    drafts: [{ ...change, branch: "other-branch", number: 31 }, change],
-    service: lease.alias,
-    pooled: true,
-    lease,
-    repositories: [repo],
-    copies: undefined,
+    ...leasedAddress,
+    drafts: [other, leasedChange],
   });
-  expect(draft?.number).toBe(change.number);
+  expect(draft).toBe(leasedChange);
 });

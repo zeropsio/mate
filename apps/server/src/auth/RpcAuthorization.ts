@@ -124,7 +124,6 @@ const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.zeropsMacInput]: AuthOrchestrationOperateScope,
   [WS_METHODS.zeropsMacForget]: AuthOrchestrationOperateScope,
   // These container operations need the same session scope as exec.run.
-  [WS_METHODS.zeropsDraftPreview]: AuthExecOperateScope,
   [WS_METHODS.zeropsRunVersionCheck]: AuthExecOperateScope,
   [WS_METHODS.zeropsRunVersionStart]: AuthExecOperateScope,
   [WS_METHODS.zeropsRunVersionStop]: AuthExecOperateScope,

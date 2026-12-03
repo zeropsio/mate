@@ -3,7 +3,6 @@
 // spawner:
 // - `mate status`, `mate update` (ZeropsCli.ts, spec §2.9 MU-2);
 // - `version` (ZeropsCli.ts: which zcp the container runs);
-// - `preview` (ZeropsCli.ts: open a change's copy, spec §2.8);
 // - `where` (ZeropsCli.ts: where the work stands, before a run's message);
 // - `inventory` (ZeropsCli.ts: the copies and branches reported to HQ, spec §2.8d);
 // - `lease acquire` (ZeropsCli.ts: a crew writer takes its own copy);
@@ -40,7 +39,6 @@ const ALLOWED_ARGV = [
   "lease run",
   "lease run-stop",
   "version",
-  "preview",
   "where",
   "inventory",
   "git * ls-remote",

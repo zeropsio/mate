@@ -517,7 +517,6 @@ const zeropsCliFixtureLayer = () =>
       mateUpdate: () => {
         throw new Error("ZeropsCli fixture: mateUpdate is unreachable");
       },
-      draftPreview: () => Effect.succeed({ status: "failed", reason: "There is no draft here." }),
       runVersion: {
         check: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
         start: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),

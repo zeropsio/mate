@@ -196,9 +196,6 @@ import {
   ZeropsGitRemoteProbeResult,
   ZeropsLifecycle,
   ZeropsMateCopies,
-  ZeropsDraftCopy,
-  ZeropsDraftPreview,
-  ZeropsDraftPreviewError,
   ZeropsRunVersionCheckInput,
   ZeropsRunVersionCheck,
   ZeropsRunVersionStopInput,
@@ -370,7 +367,6 @@ export const WS_METHODS = {
   zeropsLoginRemove: "zerops.login.remove",
   zeropsMacInput: "zerops.mac.input",
   zeropsMacForget: "zerops.mac.forget",
-  zeropsDraftPreview: "zerops.draft.preview",
   zeropsRunVersionCheck: "zerops.runVersion.check",
   zeropsRunVersionStart: "zerops.runVersion.start",
   zeropsRunVersionStop: "zerops.runVersion.stop",
@@ -1107,12 +1103,6 @@ const WsZeropsMacForgetRpc = Rpc.make(WS_METHODS.zeropsMacForget, {
   error: EnvironmentAuthorizationError,
 });
 
-const WsZeropsDraftPreviewRpc = Rpc.make(WS_METHODS.zeropsDraftPreview, {
-  payload: ZeropsDraftCopy,
-  success: ZeropsDraftPreview,
-  error: Schema.Union([ZeropsDraftPreviewError, EnvironmentAuthorizationError]),
-});
-
 const runVersionError = Schema.Union([ZeropsRunVersionError, EnvironmentAuthorizationError]);
 
 export const ZeropsRunVersionStartInput = Schema.Struct({
@@ -1509,7 +1499,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeZeropsMacStreamRpc,
   WsZeropsMacInputRpc,
   WsZeropsMacForgetRpc,
-  WsZeropsDraftPreviewRpc,
   ...WsZeropsRunVersionRpcs,
   WsZeropsMateUpdateRpc,
   WsZeropsMateCheckUpdateRpc,

@@ -93,7 +93,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeZeropsMacStream]: "zerops",
   [WS_METHODS.zeropsMacInput]: "zerops",
   [WS_METHODS.zeropsMacForget]: "zerops",
-  [WS_METHODS.zeropsDraftPreview]: "zerops",
   [WS_METHODS.zeropsRunVersionCheck]: "zerops",
   [WS_METHODS.zeropsRunVersionStart]: "zerops",
   [WS_METHODS.zeropsRunVersionStop]: "zerops",

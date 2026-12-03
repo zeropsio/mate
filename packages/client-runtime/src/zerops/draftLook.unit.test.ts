@@ -10,14 +10,13 @@ import { changeReadId, changeReadOwner } from "../data/families/hqChangeRead.ts"
 import { changeMetadataScope } from "../data/families/hqChangeMetadata.ts";
 import { hqChangeMetadata } from "../data/projections/hqChangeMetadata.ts";
 import { makeAccountStore, readsOfState } from "../data/store.ts";
-import { classicDevRead, pooledDraftRead } from "./__fixtures__/addressFacts.ts";
 import {
   actOnBasePress,
   baseRepairWords,
   changeReviewActions,
   changeReviewReceipt,
 } from "./changeAct.ts";
-import { changeReviewLook, draftLook } from "./draftLook.ts";
+import { changeReviewLook } from "./draftLook.ts";
 import {
   baseStandingLiterals,
   sitesStandingLiterals,
@@ -31,95 +30,6 @@ it("ZV332: A passed work build supplies no Accepted version and adds nothing to 
     const review = changeReviewLook(change, undefined);
     expect(review.versions).toEqual([]);
     expect(changeReviewLook(change, 1).version).toBeUndefined();
-  }
-});
-
-const { value: lease } = pooledDraftRead;
-const { value: classic } = classicDevRead;
-const repo = lease.repo!;
-const base = {
-  disposition: "open" as const,
-  mateGone: false,
-  branch: lease.branch,
-  repositoryUrl: repo,
-  repositoryRemote: undefined,
-  leases: [lease],
-  classic: null,
-};
-const held = {
-  kind: "openable",
-  state: "running",
-  copy: {
-    kind: "lease",
-    alias: lease.alias,
-    acquiredAt: lease.acquiredAt,
-    branch: lease.branch,
-  },
-};
-
-// witness: packages/client-runtime/src/zerops/draftLook.ts | lease.branch !== input.branch → false
-it("ZV200: A change offers Open the Draft's site only for a held copy of its branch and repository, regardless of its last server observation; breaks: a review opens another change's copy.", () => {
-  const cases = [
-    { input: base, answer: held },
-    { input: { ...base, classic: undefined }, answer: held },
-    {
-      input: { ...base, leases: [{ ...lease, branch: "other" }] },
-      answer: { kind: "unavailable", why: "none" },
-    },
-    {
-      input: { ...base, leases: [{ ...lease, repo: "https://hq.example/git/org/other/web.git" }] },
-      answer: { kind: "unavailable", why: "none" },
-    },
-    {
-      input: { ...base, leases: [{ ...lease, repo: undefined }] },
-      answer: { kind: "unavailable", why: "none" },
-    },
-    {
-      input: { ...base, repositoryUrl: undefined, repositoryRemote: repo },
-      answer: held,
-    },
-    {
-      input: { ...base, leases: [{ ...lease, state: "lost" }] },
-      answer: { kind: "unavailable", why: "none" },
-    },
-    {
-      input: { ...base, leases: [{ ...lease, acquiredAt: undefined }] },
-      answer: { kind: "unavailable", why: "none" },
-    },
-    { input: { ...base, leases: [] }, answer: { kind: "unavailable", why: "none" } },
-    {
-      input: {
-        ...base,
-        leases: [
-          {
-            ...lease,
-            devServers: lease.devServers!.map((server) => ({ ...server, status: "stopped" })),
-          },
-        ],
-      },
-      answer: held,
-    },
-    {
-      input: { ...base, branch: classic.branch, leases: undefined, classic },
-      answer: {
-        kind: "openable",
-        copy: { kind: "service", hostname: classic.hostname, branch: "guestbook" },
-      },
-    },
-    {
-      input: { ...base, leases: [], classic },
-      answer: { kind: "unavailable", why: "none" },
-    },
-  ] as const;
-  for (const { input, answer } of cases) expect(draftLook(input)).toEqual(answer);
-});
-
-// witness: packages/client-runtime/src/zerops/draftLook.ts | lease.branch !== input.branch || → lease.unverified === true || lease.branch !== input.branch ||
-it("ZV212: A held copy remains openable when parked, unmounted or unverified; breaks: a person cannot ask zcp to open a held copy that needs its answer.", () => {
-  for (const state of ["held", "parked", "unmounted"] as const) {
-    for (const unverified of [false, true]) {
-      expect(draftLook({ ...base, leases: [{ ...lease, state, unverified }] })).toEqual(held);
-    }
   }
 });
 
