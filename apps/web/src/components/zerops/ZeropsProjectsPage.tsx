@@ -1,5 +1,4 @@
 import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { useThreadShells } from "~/state/entities";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { RealName } from "../ui/real-name";
 import { SectionHeader } from "../ui/section";
@@ -164,8 +163,9 @@ import {
   useMateRowActivity,
   useMatesLinkedInHq,
 } from "~/zerops/useMenuMateReadings";
-import { useMatesActivity, useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
+import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useSidebarMateMenus } from "./mateActions/useSidebarMateMenus";
+import { mateSettingsActions } from "./project/projectSettings.logic";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
@@ -2805,47 +2805,19 @@ function MateOperationalSettings({
   readonly onVault: (() => void) | undefined;
   readonly updates: ReadonlyArray<ZeropsMenuEntry>;
 }) {
-  const threads = useThreadShells();
-  const activity = useProjectMateActivity(candidate.project.id);
-  const { getMateActions, dialogs } = useSidebarMateMenus({ threads, settings: true });
+  const { getMateActions, dialogs } = useSidebarMateMenus({ settings: true });
   const orgId = useAccountOrgId();
   const openAddresses = useAddressesSheet((state) => state.open);
-  const actions = getMateActions(candidate, activity, updates);
-  const entries =
-    actions?.entries.filter((entry): entry is ZeropsMenuAction => !("separator" in entry)) ?? [];
-  const version = entries.find(({ id }) => id === "server-version")?.label;
-  const verbs = entries.filter(
-    ({ id, variant }) => id !== "server-version" && variant !== "destructive",
-  );
-  const destructive = entries.filter(({ variant }) => variant === "destructive");
+  const actions = getMateActions(candidate, undefined, updates);
+  const { verbs, destructive, version } = mateSettingsActions(actions);
   const environmentId = actions?.environmentId;
   return (
     <div className="grid min-w-0 gap-4">
       <ul>{header}</ul>
       <div className="flex flex-wrap gap-2">
         {verbs.map((action) => (
-          <SettingsAction action={action} key={action.id} />
+          <SettingsAction action={action} key={action.id} pressed={action.pressed} />
         ))}
-        {actions?.stop === undefined ? null : (
-          <Button onClick={actions.stop} size="sm" variant="secondary">
-            Stop the run
-          </Button>
-        )}
-        {actions?.toggleMute === undefined ? null : (
-          <Button
-            aria-pressed={!actions.muted}
-            onClick={actions.toggleMute}
-            size="sm"
-            variant="secondary"
-          >
-            Notify me
-          </Button>
-        )}
-        {actions?.toggleUnread === undefined ? null : (
-          <Button onClick={actions.toggleUnread} size="sm" variant="secondary">
-            {activity?.unread ? "Mark as read" : "Mark as unread"}
-          </Button>
-        )}
       </div>
       {actions?.setupOnly ? null : (
         <div className="grid gap-2">
@@ -2906,9 +2878,16 @@ function MateOperationalSettings({
   );
 }
 
-function SettingsAction({ action }: { readonly action: ZeropsMenuAction }) {
+function SettingsAction({
+  action,
+  pressed,
+}: {
+  readonly action: ZeropsMenuAction;
+  readonly pressed?: boolean | undefined;
+}) {
   return (
     <Button
+      aria-pressed={pressed}
       disabled={action.disabled}
       onClick={action.onSelect}
       size="sm"

@@ -8,7 +8,7 @@ export default {
       shows: "environment",
     },
     { id: "place-detail", label: "A place's configuration and history", shows: "environment" },
-    { id: "mate-detail", label: "A Mate's actions and workspace", shows: "environment" },
+    { id: "mate-detail", label: "A Mate's configuration and workspace", shows: "environment" },
     { id: "automation", label: "Automation and task sources", shows: "environment" },
     { id: "people", label: "People and access", shows: "environment" },
     { id: "merging", label: "Merging and releasing", shows: "environment" },

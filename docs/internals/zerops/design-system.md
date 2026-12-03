@@ -437,8 +437,9 @@ shows the change the moment it lands.
 - **Project configuration opens in Settings.** From the Board, open Settings and check that
   Vault is first. Places shows each selected environment's verdict, addresses, deployment history
   and actions inline in Settings.
-  Mates holds each Mate's operational controls and workspace. Automation holds the pool and task
-  sources. People and access, Merging and releasing, Code, and Project hold the project's shared
+  Mates holds each Mate's configuration and workspace. Use the Mate's menu row to stop a run or
+  mark its conversation read or unread. Automation holds the pool and task sources. People and
+  access, Merging and releasing, Code, and Project hold the project's shared
   controls. A section is marked when an action there needs attention. At 820 px choose the section
   from the select. Back to Board returns to work.
 - **An interactive preview has one bar.** Use the same panel frame for Work and conversation

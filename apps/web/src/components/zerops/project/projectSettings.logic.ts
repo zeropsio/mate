@@ -1,5 +1,7 @@
 import { hqOperationOf, type PlaceAddresses } from "@t3tools/client-runtime/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import type { MateRowActions } from "../SidebarMateMenu";
+import type { ZeropsMenuAction } from "../ZeropsProjectMenu";
 
 const SECTIONS = [
   { id: "vault", label: "Vault" },
@@ -16,6 +18,25 @@ export type ProjectSettingsSection = (typeof SECTIONS)[number]["id"];
 
 export function projectSettingsSection(value: unknown): ProjectSettingsSection | undefined {
   return SECTIONS.find(({ id }) => id === value)?.id;
+}
+
+export function mateSettingsActions(actions: MateRowActions | undefined) {
+  const entries =
+    actions?.entries.filter((entry): entry is ZeropsMenuAction => !("separator" in entry)) ?? [];
+  const version = entries.find(({ id }) => id === "server-version")?.label;
+  const verbs: Array<ZeropsMenuAction & { readonly pressed?: boolean }> = entries.filter(
+    ({ id, variant }) => id !== "server-version" && variant !== "destructive",
+  );
+  if (actions?.toggleMute !== undefined) {
+    verbs.push({
+      id: "notify-me",
+      label: "Notify me",
+      onSelect: actions.toggleMute,
+      pressed: !actions.muted,
+    });
+  }
+  const destructive = entries.filter(({ variant }) => variant === "destructive");
+  return { verbs, destructive, version };
 }
 
 export interface SettingsAttention {

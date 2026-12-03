@@ -225,12 +225,15 @@ function createCompletedAtReader(): (
   };
 }
 
-export function useSidebarMateMenus(input: {
-  /** Every conversation's shell: what *Mark as unread* marks is its last finished turn. */
-  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
-  /** Settings puts the Mate's complete set of operations on its page. */
-  readonly settings?: boolean;
-}): {
+export function useSidebarMateMenus(
+  input:
+    | {
+        /** Every conversation's shell: what *Mark as unread* marks is its last finished turn. */
+        readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+        readonly settings?: false;
+      }
+    | { readonly settings: true; readonly threads?: never },
+): {
   readonly getMateActions: (
     candidate: ZeropsCandidatePresentation,
     activity: ZeropsAgentActivity | undefined,
@@ -272,7 +275,10 @@ export function useSidebarMateMenus(input: {
   // Each chat's last finished turn: the same map while no turn finishes, however often a
   // streaming chat's shell changes — every row's menu is built off it.
   const [completedAtOf] = useState(createCompletedAtReader);
-  const completedAt = useMemo(() => completedAtOf(input.threads), [completedAtOf, input.threads]);
+  const completedAt = useMemo(
+    () => completedAtOf(input.threads ?? []),
+    [completedAtOf, input.threads],
+  );
 
   const { actionsFor, renameInPlace, changeFace } = mateActions;
   const [readActions] = useState(() => createMateMenuReader<MateRowActions>());

@@ -1,4 +1,4 @@
-next: MN397
+next: MN398
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A piece of work's line is the Board's own lanes, lit at the lane it stands in — Not started while queued or waiting for other tasks, Working on while a Mate has it or makes its Draft, Merged and Live as its change moves — and work that ended without code reaching main draws the shorter line Not started, Working on, Done, lit to its end; breaks: a lane holds a row lit at another stop, or a finished task reads as stopped halfway
@@ -237,6 +237,7 @@ next: MN397
 - MN264 — A hand-over picker offers the current owner only when the Mate's key was refused
 - MN265 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
 - MN396 — Project Settings puts Vault first and marks Places for a reader who needs access to a place
+- MN397 — Mate Settings offers configuration for a running Mate with an active run and unread messages
 - MN267 — A setup failure offers a repair only while its conversation is at rest
 - MN268 — A turn report labels its address as Draft or Preview only when the link goes there
 - MN270 — Version start marks the dev-pool reservation running only after the Mate reports that phase

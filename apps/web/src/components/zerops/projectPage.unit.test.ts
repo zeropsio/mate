@@ -4,8 +4,39 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { putLiveProgress } from "~/zerops/putLive.logic";
-import { projectSettingsSections } from "./project/projectSettings.logic";
+import { mateSettingsActions, projectSettingsSections } from "./project/projectSettings.logic";
 import { projectSettingsReads } from "./project/projectSettingsReads";
+
+// witness: apps/web/src/components/zerops/project/projectSettings.logic.ts | return { verbs, destructive, version }; → return { verbs: actions?.stop === undefined ? verbs : [...verbs, { id: "stop-run", label: "Stop the run", onSelect: actions.stop }], destructive, version };
+it("MN397: Mate Settings offers configuration for a running Mate with an active run and unread messages", () => {
+  const press = () => {};
+  const { verbs, destructive } = mateSettingsActions({
+    entries: [
+      { id: "restart", label: "Restart", onSelect: press },
+      { id: "stop", label: "Stop", onSelect: press },
+      { id: "update", label: "Update", onSelect: press },
+      { id: "quick", separator: true },
+      { id: "rename-agent", label: "Rename Mate", onSelect: press },
+      { id: "assign", label: "Hand over", onSelect: press },
+      { id: "move", label: "Move", onSelect: press },
+      { id: "delete", label: "Delete", onSelect: press, variant: "destructive" },
+    ],
+    muted: false,
+    toggleMute: press,
+    stop: press,
+    toggleUnread: press,
+  });
+  expect(verbs.map(({ id }) => id)).toEqual([
+    "restart",
+    "stop",
+    "update",
+    "rename-agent",
+    "assign",
+    "move",
+    "notify-me",
+  ]);
+  expect(destructive.map(({ id }) => id)).toEqual(["delete"]);
+});
 
 // witness: apps/web/src/components/zerops/project/projectSettings.logic.ts | attention.hiddenPlaces === true → attention.hiddenPlaces === false
 it("MN396: Project Settings puts Vault first and marks Places for a reader who needs access to a place", () => {
