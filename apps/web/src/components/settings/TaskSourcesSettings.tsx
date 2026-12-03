@@ -25,6 +25,7 @@ import { useOrgTaskSource, type TaskSourceControls } from "~/zerops/useTaskSourc
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
+import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Radio, RadioGroup } from "../ui/radio-group";
@@ -72,8 +73,6 @@ import {
   connectKeysReady,
   limitsLine,
   modelPriceWords,
-  readBudget,
-  readLimits,
   replaceKeysReady,
   SLACK_NEW_APP,
   SLACK_SIGNATURE_REFUSED,
@@ -81,7 +80,9 @@ import {
   slackLine,
   slackManifestApp,
   slackSignatureRefused,
+  taskLimitWrite,
   taskSourceProblem,
+  type TaskLimitField,
 } from "./taskSourcesSettings.logic";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
@@ -931,172 +932,175 @@ export function SchedulesSettingsView({
 // ── limits per task ─────────────────────────────────────────────────────────────────────────
 
 export function TaskLimitsView({ controls }: { readonly controls: Controls<"hqTaskLimits"> }) {
-  const { read, write, again } = controls;
-  const setting = read.setting;
-  const held: HqTaskLimitsView | null = setting.state === "known" ? setting.held : null;
-  // What is typed; `null` while untouched: the field shows what HQ holds.
-  const [minutes, setMinutes] = useState<string | null>(null);
-  const [cost, setCost] = useState<string | null>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
-  // Saved and not yet settled: what was typed stays shown until HQ's read after it lands, or HQ
-  // refuses it — never the limits as they were for a frame in between.
-  const save = useOwnSave(read.action);
-  if (save.settled !== null) {
-    setRefusal(save.settled.refusal);
-    setMinutes(null);
-    setCost(null);
-  }
-  const sent = save.sent;
-  const minutesId = useId();
-  const costId = useId();
-  const shownMinutes = minutes ?? (held === null ? "" : String(held.minutes));
-  const shownCost = cost ?? (held?.costUsd == null ? "" : String(held.costUsd));
   return (
-    <IntegrationSetting
-      control={
-        held === null ? (
-          setting.state === "failed" ? (
-            <Button onClick={again} size="sm" variant="secondary">
-              Try again
-            </Button>
-          ) : (
-            <HeldRoom template={<LimitsFields cost="" minutes="" />}>{null}</HeldRoom>
-          )
-        ) : (
-          <form
-            className="max-sm:w-full"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const typed = readLimits(shownMinutes, shownCost);
-              if ("error" in typed) {
-                setRefusal(typed.error);
-                return;
-              }
-              setRefusal(null);
-              save.send();
-              write({ kind: "task-limits", limits: typed.limits });
-            }}
-          >
-            <LimitsFields
-              cost={shownCost}
-              costId={costId}
-              minutes={shownMinutes}
-              minutesId={minutesId}
-              onCost={setCost}
-              onMinutes={setMinutes}
-            >
-              <Button
-                disabled={sent || working(read.action) || (minutes === null && cost === null)}
-                size="sm"
-                type="submit"
-                variant="secondary"
-              >
-                <SaveWords sent={sent} />
-              </Button>
-            </LimitsFields>
-          </form>
-        )
-      }
+    <TaskLimitSetting
+      controls={controls}
+      fields={["minutes", "costUsd"]}
       id={searchableSetting("automation-limits").id}
-      line={statusOf(setting, limitsLine, "the limits per task")}
+      line={limitsLine}
       mark={<TimerIcon className="size-5" />}
       name="Limits per task"
       surface="settings-task-limits"
-    >
-      {refusal === null ? null : (
-        <Text render={<p />} variant="error" role="alert">
-          {refusal}
-        </Text>
-      )}
-    </IntegrationSetting>
+    />
   );
 }
 
 /**
  * What all the organization's automated Mates may spend in a calendar month (UTC), and what they
- * spent so far: once spent, HQ starts no task and stops those at work. Saved beside the limits per
- * task, which it keeps as HQ holds them.
+ * spent so far: once spent, HQ starts no task and stops those at work.
  */
 export function MonthlyBudgetView({ controls }: { readonly controls: Controls<"hqTaskLimits"> }) {
-  const { read, write } = controls;
-  const setting = read.setting;
-  const held: HqTaskLimitsView | null = setting.state === "known" ? setting.held : null;
-  const [typed, setTyped] = useState<string | null>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
-  // A refused amount stays typed beside why, to correct and save again.
-  const save = useOwnSave(read.action);
-  if (save.settled !== null) {
-    setRefusal(save.settled.refusal);
-    if (save.settled.refusal === null) setTyped(null);
-  }
-  const sent = save.sent;
-  const fieldId = useId();
-  const shown = typed ?? (held?.monthlyBudgetUsd == null ? "" : String(held.monthlyBudgetUsd));
   return (
-    <IntegrationSetting
-      control={
-        setting.state === "failed" ? (
-          <Button onClick={controls.again} size="sm" variant="secondary">
-            Try again
-          </Button>
-        ) : (
-          <form
-            className="flex items-center gap-2 max-sm:w-full"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (held === null) return;
-              const budget = readBudget(shown);
-              if ("error" in budget) {
-                setRefusal(budget.error);
-                return;
-              }
-              setRefusal(null);
-              save.send();
-              write({
-                kind: "task-limits",
-                limits: {
-                  minutes: held.minutes,
-                  costUsd: held.costUsd,
-                  monthlyBudgetUsd: budget.budgetUsd,
-                },
-              });
-            }}
-          >
-            <Label htmlFor={fieldId}>USD a month</Label>
-            <div className="w-24 max-sm:w-auto max-sm:min-w-16 max-sm:flex-1">
-              <Input
-                disabled={held === null}
-                id={fieldId}
-                inputMode="decimal"
-                onChange={(event) => {
-                  setTyped(event.target.value);
-                }}
-                placeholder="No budget"
-                size="sm"
-                value={shown}
-              />
-            </div>
-            <Button
-              disabled={held === null || sent || working(read.action) || typed === null}
-              size="sm"
-              type="submit"
-              variant="secondary"
-            >
-              <SaveWords sent={sent} />
-            </Button>
-          </form>
-        )
-      }
-      line={statusOf(setting, budgetLine, "the monthly budget")}
+    <TaskLimitSetting
+      controls={controls}
+      fields={["monthlyBudgetUsd"]}
+      line={budgetLine}
       mark={<WalletIcon className="size-5" />}
       name="Monthly budget"
       surface="settings-monthly-budget"
+    />
+  );
+}
+
+const LIMIT_FIELDS = {
+  minutes: { label: "Minutes", mode: "numeric" },
+  costUsd: { label: "Cost, USD", mode: "decimal", placeholder: "No limit" },
+  monthlyBudgetUsd: { label: "USD a month", mode: "decimal", placeholder: "No budget" },
+} as const;
+
+function TaskLimitSetting({
+  controls: { read, write, again },
+  fields,
+  id,
+  line,
+  mark,
+  name,
+  surface,
+}: {
+  readonly controls: Controls<"hqTaskLimits">;
+  readonly fields: ReadonlyArray<TaskLimitField>;
+  readonly id?: string;
+  readonly line: (limits: HqTaskLimitsView) => string;
+  readonly mark: ReactNode;
+  readonly name: string;
+  readonly surface: string;
+}) {
+  const setting = read.setting;
+  const held = setting.state === "known" ? setting.held : null;
+  const fieldId = useId();
+  const [pending, setPending] = useState<{ field: TaskLimitField; value: string } | null>(null);
+  const [refused, setRefused] = useState<
+    Partial<Record<TaskLimitField, { value: string; words: string } | undefined>>
+  >({});
+  const save = useOwnSave(read.action);
+  if (pending !== null && save.settled !== null) {
+    if (save.settled.refusal !== null) {
+      setRefused({
+        ...refused,
+        [pending.field]: { value: pending.value, words: save.settled.refusal },
+      });
+    }
+    setPending(null);
+  }
+
+  // Every write to this record carries the per-task limits. Wait for its confirmed values
+  // before editing another field, so the next write keeps the one that just changed.
+  const readOnly = save.sent || working(read.action);
+  function commit(field: TaskLimitField, value: string) {
+    if (held === null || readOnly) return;
+    const change = taskLimitWrite(held, field, value);
+    if (change !== null && "error" in change) {
+      setRefused({ ...refused, [field]: { value, words: change.error } });
+      return;
+    }
+    if (refused[field] !== undefined) setRefused({ ...refused, [field]: undefined });
+    if (change !== null) {
+      setPending({ field, value });
+      save.send();
+      write(change);
+    }
+  }
+
+  const inputs = (
+    <div className="flex items-center gap-2 max-sm:w-full max-sm:flex-wrap">
+      {fields.map((field) => {
+        const options = LIMIT_FIELDS[field];
+        const inputId = `${fieldId}-${field}`;
+        const issue = refused[field];
+        const value =
+          pending?.field === field ? pending.value : (issue?.value ?? String(held?.[field] ?? ""));
+        return (
+          <span className="flex items-center gap-2 whitespace-nowrap max-sm:flex-1" key={field}>
+            <Label htmlFor={inputId}>{options.label}</Label>
+            <div
+              className={
+                field === "minutes"
+                  ? "w-16 max-sm:w-auto max-sm:min-w-12 max-sm:flex-1"
+                  : "w-24 max-sm:w-auto max-sm:min-w-16 max-sm:flex-1"
+              }
+            >
+              <DraftInput
+                aria-describedby={issue === undefined ? undefined : `${inputId}-error`}
+                aria-invalid={issue === undefined ? undefined : true}
+                disabled={held === null}
+                id={inputId}
+                inputMode={options.mode}
+                onCommit={(next) => commit(field, next)}
+                placeholder={"placeholder" in options ? options.placeholder : undefined}
+                readOnly={readOnly}
+                size="sm"
+                value={value}
+              />
+            </div>
+          </span>
+        );
+      })}
+    </div>
+  );
+
+  const problems = fields.flatMap((field) => {
+    const issue = refused[field];
+    return issue === undefined
+      ? []
+      : [
+          <Text
+            id={`${fieldId}-${field}-error`}
+            key={field}
+            render={<p />}
+            variant="error"
+            role="alert"
+          >
+            {issue.words}
+          </Text>,
+        ];
+  });
+
+  return (
+    <IntegrationSetting
+      {...(id === undefined ? {} : { id })}
+      control={
+        setting.state === "failed" ? (
+          <Button onClick={again} size="sm" variant="secondary">
+            Try again
+          </Button>
+        ) : held === null ? (
+          <HeldRoom template={inputs}>{null}</HeldRoom>
+        ) : (
+          inputs
+        )
+      }
+      line={
+        save.sent ? (
+          <span role="status">Saving…</span>
+        ) : (
+          statusOf(setting, line, `the ${name.toLowerCase()}`)
+        )
+      }
+      mark={mark}
+      name={name}
+      surface={surface}
     >
-      {refusal === null ? null : (
-        <Text render={<p />} variant="error" role="alert">
-          {refusal}
-        </Text>
-      )}
+      {problems.length === 0 ? null : problems}
     </IntegrationSetting>
   );
 }
@@ -1221,18 +1225,6 @@ export function AutomatedModelView({
 
 type LimitsAction = Controls<"hqTaskLimits">["read"]["action"];
 
-/** A limits row's press: as wide as "Saving…" from the first frame, so nothing beside it moves. */
-function SaveWords({ sent }: { readonly sent: boolean }) {
-  return (
-    <span className="grid">
-      <span aria-hidden className="invisible col-start-1 row-start-1">
-        Saving…
-      </span>
-      <span className="col-start-1 row-start-1">{sent ? "Saving…" : "Save"}</span>
-    </span>
-  );
-}
-
 /**
  * A row's own save on the limits record the two rows share: sent from it until HQ answers the
  * write it made, and the answer once (`settled`, its refusal's words or none) — never the other
@@ -1253,63 +1245,4 @@ function useOwnSave(action: LimitsAction) {
       setFrom({ action });
     },
   };
-}
-
-/** The limits' two fields side by side, each labelled beside it, and the press after them. */
-function LimitsFields({
-  minutes,
-  cost,
-  minutesId,
-  costId,
-  onMinutes,
-  onCost,
-  children,
-}: {
-  readonly minutes: string;
-  readonly cost: string;
-  readonly minutesId?: string;
-  readonly costId?: string;
-  readonly onMinutes?: (value: string) => void;
-  readonly onCost?: (value: string) => void;
-  readonly children?: ReactNode;
-}) {
-  return (
-    // On a phone the two fields share the row's width, each beside its own label; Save wraps under.
-    <div className="flex items-center gap-2 max-sm:w-full max-sm:flex-wrap">
-      <span className="flex items-center gap-2 whitespace-nowrap max-sm:flex-1">
-        <Label htmlFor={minutesId}>Minutes</Label>
-        <div className="w-16 max-sm:w-auto max-sm:min-w-12 max-sm:flex-1">
-          <Input
-            id={minutesId}
-            inputMode="numeric"
-            onChange={(event) => {
-              onMinutes?.(event.target.value);
-            }}
-            size="sm"
-            value={minutes}
-          />
-        </div>
-      </span>
-      <span className="flex items-center gap-2 whitespace-nowrap max-sm:flex-1">
-        <Label htmlFor={costId}>Cost, USD</Label>
-        <div className="w-24 max-sm:w-auto max-sm:min-w-16 max-sm:flex-1">
-          <Input
-            id={costId}
-            inputMode="decimal"
-            onChange={(event) => {
-              onCost?.(event.target.value);
-            }}
-            placeholder="No limit"
-            size="sm"
-            value={cost}
-          />
-        </div>
-      </span>
-      {children ?? (
-        <Button size="sm" variant="secondary">
-          Save
-        </Button>
-      )}
-    </div>
-  );
 }

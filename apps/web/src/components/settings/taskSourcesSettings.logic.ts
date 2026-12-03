@@ -10,7 +10,6 @@ import type {
   HqScheduleRule,
   HqSlackChannels,
   HqSlackView,
-  HqTaskLimitsRequest,
   HqTaskLimitsView,
 } from "@t3tools/shared/hqIntake";
 
@@ -188,49 +187,45 @@ export function modelPriceWords(offer: AutomatedModel): string {
   return `$${input.toFixed(2)} in · $${output.toFixed(2)} out per million tokens`;
 }
 
-const BUDGET_MAX = 1_000_000;
-const BUDGET_WORDS = hqRefusalWords({ code: "invalid", reason: "budget" });
-
-/** The monthly budget as typed: an amount up to $1,000,000, or none. */
-export function readBudget(
-  typed: string,
-): { readonly budgetUsd: number | null } | { readonly error: string } {
-  const text = typed.trim();
-  if (text === "") return { budgetUsd: null };
-  const amount = Number(text);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > BUDGET_MAX)
-    return { error: BUDGET_WORDS };
-  return { budgetUsd: amount };
-}
-
 /** A write's refusal, or its lost answer, in HQ's words; nothing otherwise. */
 export function taskSourceProblem(action: AutomationAction<string>): string | null {
   return action.kind === "failed" || action.kind === "unresolved" ? action.words : null;
 }
 
-/**
- * HQ's caps on the limits (`mate-hq spec/protocol.md` § Automation and issue intake): said here before
- * anything is sent.
- */
 const MINUTES_MAX = 1440;
 const COST_MAX = 10_000;
+const BUDGET_MAX = 1_000_000;
 const MINUTES_WORDS = "Minutes are a whole number from 1 to 1,440.";
 const COST_WORDS = "Cost is an amount above $0 and at most $10,000, or empty for none.";
+const BUDGET_WORDS = hqRefusalWords({ code: "invalid", reason: "budget" });
 
-/** The limits as typed: minutes a whole number from 1 to 1,440, cost up to $10,000 or none. */
-export function readLimits(
-  minutes: string,
-  cost: string,
-): { readonly limits: HqTaskLimitsRequest } | { readonly error: string } {
-  const typedMinutes = minutes.trim();
-  const whole = Number(typedMinutes);
-  if (!/^\d+$/u.test(typedMinutes) || whole < 1 || whole > MINUTES_MAX)
-    return { error: MINUTES_WORDS };
-  const typedCost = cost.trim();
-  if (typedCost === "") return { limits: { minutes: whole, costUsd: null } };
-  const amount = Number(typedCost);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > COST_MAX) return { error: COST_WORDS };
-  return { limits: { minutes: whole, costUsd: amount } };
+export type TaskLimitField = "minutes" | "costUsd" | "monthlyBudgetUsd";
+
+/** A field commit changes one limit. HQ still requires both per-task values on each write. */
+export function taskLimitWrite(
+  held: Pick<HqTaskLimitsView, TaskLimitField>,
+  field: TaskLimitField,
+  typed: string,
+): Extract<TaskSourceWrite, { kind: "task-limits" }> | { readonly error: string } | null {
+  const text = typed.trim();
+  const amount = text === "" ? null : Number(text);
+  if (field === "minutes") {
+    if (amount === null || !/^\d+$/u.test(text) || amount < 1 || amount > MINUTES_MAX)
+      return { error: MINUTES_WORDS };
+  } else {
+    const max = field === "costUsd" ? COST_MAX : BUDGET_MAX;
+    if (amount !== null && (!Number.isFinite(amount) || amount <= 0 || amount > max))
+      return { error: field === "costUsd" ? COST_WORDS : BUDGET_WORDS };
+  }
+  if (held[field] === amount) return null;
+  return {
+    kind: "task-limits",
+    limits: {
+      minutes: held.minutes,
+      costUsd: held.costUsd,
+      [field]: amount,
+    },
+  };
 }
 
 /** Slack's page that makes an app, from a manifest when one is given. */

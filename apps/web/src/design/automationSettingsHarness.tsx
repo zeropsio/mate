@@ -9,7 +9,8 @@
  * nobody sealed), `private`, `manage` (Discord connected, its Manage open), `slack-refused`
  * (Slack's signatures refused, its Replace open), `member`,
  * `many-member`, `dialog` (the mirror dialog's repositories, each state), `model` (the automated
- * Mates' model picker open), `failed` (every read failed, each with its Try again).
+ * Mates' model picker open), `failed` (every read failed, each with its Try again). The `limits`
+ * state shows the limit fields receiving their values after first paint, at 390 × 844.
  *
  * Fixtures only. Nothing here ships — `design-automation.html` is not `index.html`, and no route
  * imports this module.
@@ -18,7 +19,7 @@ import type { OrgAiKeysRead, TaskSourceSettingValue } from "@t3tools/client-runt
 import type { HqGithubView } from "@t3tools/shared/hqGithub";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 import type { HqTaskLimitsRequest, HqTaskLimitsView } from "@t3tools/shared/hqIntake";
-import { StrictMode, useState, type ReactNode } from "react";
+import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { OrganizationKeyView } from "~/components/settings/AutomatedMatesSettings";
@@ -36,7 +37,7 @@ import {
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
-const view = params.get("view") ?? "connected";
+const view = params.get("state") ?? params.get("view") ?? "connected";
 const NEBIUS = OPENCODE_KEY_PROVIDERS.find((provider) => provider.id === "nebius")!;
 const nothing = () => {};
 
@@ -201,10 +202,22 @@ const SLACK_MANIFEST = JSON.stringify({
 });
 
 /**
- * The limits per task and the monthly budget over one record, as HQ answers a save a moment
+ * The limits per task and the monthly budget over one record, as HQ answers an edit a moment
  * later: a budget above $1,000 or more than 120 minutes is refused, anything else kept.
  */
 function LimitsRows() {
+  const [arrived, setArrived] = useState(view !== "limits");
+  useEffect(() => {
+    if (view !== "limits") return;
+    let arrival = 0;
+    const paint = requestAnimationFrame(() => {
+      arrival = requestAnimationFrame(() => setArrived(true));
+    });
+    return () => {
+      cancelAnimationFrame(paint);
+      cancelAnimationFrame(arrival);
+    };
+  }, []);
   const [held, setHeld] = useState<HqTaskLimitsView>({
     minutes: 60,
     costUsd: 5,
@@ -214,7 +227,11 @@ function LimitsRows() {
   });
   const [action, setAction] = useState<unknown>({ kind: "idle" });
   const limits = {
-    read: { setting: known(held), action, revealed: null } as TaskSourceSettingValue<never>,
+    read: {
+      setting: arrived ? known(held) : { state: "reading" },
+      action,
+      revealed: null,
+    } as TaskSourceSettingValue<never>,
     write: (change: { readonly kind: string; readonly limits?: HqTaskLimitsRequest }) => {
       const next = change.limits!;
       setAction({ kind: "working", verb: "task-limits" });
@@ -350,9 +367,7 @@ function Automation({
             {checking || view === "failed" ? (
               <LimitsList>
                 <TaskLimitsView controls={at({ minutes: 60, costUsd: 5 })} />
-                {view === "failed" ? (
-                  <MonthlyBudgetView controls={at({ minutes: 60, costUsd: 5 })} />
-                ) : null}
+                <MonthlyBudgetView controls={at({ minutes: 60, costUsd: 5 })} />
               </LimitsList>
             ) : (
               <LimitsRows />

@@ -138,8 +138,8 @@ export function IntegrationRow({
 }
 
 /**
- * A setting in the list's columns: its mark, name and value in words, and its fields with Save
- * where the status and the press stand in a connection's row; what it says of a save, under it.
+ * A setting in the list's columns: its mark, name and value in words, its controls where a
+ * connection has its status and press, and any refusal below.
  */
 export function IntegrationSetting({
   id,
