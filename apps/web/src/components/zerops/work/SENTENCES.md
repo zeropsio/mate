@@ -62,7 +62,7 @@ next: WK67
 - WK61 — At twelve active works, Not started folds with a count of its queued rows
 - WK62 — The tab and bubble both open a phase's only active work directly
 - WK63 — A Checked row and its opened bar show the same 24-hour acceptance time
-- WK64 — Working on heads its waiting and in-progress rows with separate counts and offers Accept all for the one ready Draft
+- WK64 — Working on counts waiting and in-progress work separately and leaves a single Draft to its own Accept
 - WK65 — Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin
 - WK66 — A refused Accept keeps HQ's reason, leads the remaining works and lets the next Draft be accepted
 - WK+1 — An acknowledged merge follows into Merged only when the release offer holds that work

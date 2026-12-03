@@ -11,7 +11,7 @@ import type { ChangeWrite, WorkBarInput } from "./workBar.logic";
 
 const batchWords = {
   accept: {
-    minimum: 1,
+    minimum: 2,
     start: "Accept all",
     sentence: "Accepts the drafts that wait for you, one at a time.",
     running: "Accepting",

@@ -246,6 +246,9 @@ it("WK65: Accept all advances through offered Drafts in review order and accepts
     ready(2),
   ]);
   const { run, states } = sequence("accept");
+  expect(workBatchBar("accept", { kind: "idle" }, 2)?.presses.map(({ action }) => action)).toEqual([
+    "start",
+  ]);
   const firstReceipt = Promise.withResolvers<void>();
   const sent: unknown[] = [];
   const done = run.start(queue, async (write) => {

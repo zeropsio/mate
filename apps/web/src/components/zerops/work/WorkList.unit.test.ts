@@ -77,7 +77,7 @@ it("WK63: A Checked row and its opened bar show the same 24-hour acceptance time
 });
 
 // witness: apps/web/src/components/zerops/work/WorkList.tsx | level={nested ? 3 : 2} → level={nested || group.key === "remaining" ? 3 : 2}
-it("WK64: Working on heads its waiting and in-progress rows with separate counts and offers Accept all for the one ready Draft", async () => {
+it("WK64: Working on counts waiting and in-progress work separately and leaves a single Draft to its own Accept", async () => {
   const page = await show("list-working-on");
   const counts = Array.from(
     page.querySelectorAll("h2"),
@@ -87,6 +87,5 @@ it("WK64: Working on heads its waiting and in-progress rows with separate counts
   expect(Array.from(page.querySelectorAll("ul"), (list) => list.children.length)).toEqual([
     1, 2, 2,
   ]);
-  const accept = page.querySelector('[data-slot="work-bar"] button:not(:disabled)');
-  expect(accept?.textContent?.match(/\((\d+)\)$/u)?.[1]).toBe("1");
+  expect(page.querySelector('[data-slot="work-bar"]')).toBeNull();
 });
