@@ -17,8 +17,6 @@ const workingOn = workFixture(
         if (task.id === "task-9") {
           return {
             ...task,
-            state: "taken",
-            detail: null,
             taker: { kind: "person", userId: "work-reader", mateProjectId: "anya" },
           };
         }

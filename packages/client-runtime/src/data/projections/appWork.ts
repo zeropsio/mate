@@ -1,0 +1,185 @@
+import { releasePermission } from "@t3tools/shared/zeropsPermissions";
+import { changeWorkKey, workReference, type HqWork, type HqWorkRow } from "@t3tools/shared/hqWork";
+import { APP_WORK_PROTOCOL } from "@t3tools/shared/hqStream";
+import { mayCreateProjects } from "@t3tools/shared/zeropsRoles";
+
+import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
+import { hqProtocolOf } from "../families/hqProtocol.ts";
+import type { Projection } from "../store.ts";
+import { sameValue } from "./equal.ts";
+import { scopeFreshness } from "./freshness.ts";
+import { hqAppMateWork } from "./hqNavigation.ts";
+import {
+  applicationFacts,
+  applicationProjects,
+  decided,
+  livePermissionFacts,
+} from "./permissionFacts.ts";
+import { zeropsPeople } from "./zeropsPeople.ts";
+import { platformMembership } from "./platformCapabilities.ts";
+
+export type AppWorkRow = HqWorkRow & {
+  readonly key: string;
+  readonly holderName?: string;
+  readonly mateProjectId?: string;
+  readonly updatedAt?: string;
+  readonly acceptedAt?: string;
+};
+
+export { changeWorkKey, workReference };
+
+function unreadRow(key: string): AppWorkRow {
+  const ref = workReference(key);
+  return {
+    key,
+    ...ref,
+    title: ref.change === null ? "Work details unavailable" : `Change #${ref.change.number}`,
+    state: "unknown",
+    ask: null,
+    mine: false,
+    holder: null,
+    busy: [],
+    failed: [],
+    stands: null,
+  };
+}
+
+export interface AppWorkRead {
+  readonly answer?: HqWork;
+  readonly rows: ReadonlyMap<string, AppWorkRow>;
+  readonly observations: ReturnType<typeof hqAppMateWork.derive>;
+  readonly releaseAction?: "release" | "put-live";
+  readonly unavailable: boolean;
+  readonly reconnecting: boolean;
+}
+
+export const EMPTY_APP_WORK: AppWorkRead = {
+  rows: new Map(),
+  observations: {},
+  unavailable: false,
+  reconnecting: false,
+};
+
+export function appWorkRows(
+  work: AppWorkRead,
+  keys: ReadonlyArray<string> | null | undefined,
+  mine = false,
+) {
+  const rows = (keys ?? []).map((key) => work.rows.get(key) ?? unreadRow(key));
+  return mine ? rows.filter((row) => row.mine) : rows;
+}
+
+export const appWork: Projection<{ readonly orgId: string; readonly appId: string }, AppWorkRead> =
+  {
+    name: "appWork",
+    keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+    derive: (read, { orgId, appId }) => {
+      const scope = hqAppWorkScope(orgId, appId);
+      const summary = read.fact("hqAppWork", appWorkRecordId(appId, "work"));
+      const freshness = scopeFreshness(read, scope);
+      const core = hqProtocolOf(read, orgId);
+      const unavailable =
+        freshness.unavailableReason !== undefined ||
+        (core !== null && core.appWork !== APP_WORK_PROTOCOL);
+      if (summary.kind !== "known" || summary.value.kind !== "summary")
+        return { ...EMPTY_APP_WORK, unavailable, reconnecting: freshness.reconnecting };
+
+      const answer = summary.value.value;
+      const keys = new Set([
+        ...answer.notStarted,
+        ...answer.phases.making,
+        ...answer.phases.checked,
+        ...answer.phases.merged,
+        ...(answer.phases.live ?? []),
+        ...(answer.release.carries ?? []),
+      ]);
+      const app = read.fact("hqApp", appId);
+      const detail = read.fact("hqAppDetail", `${appId}/changes`);
+      const changes =
+        detail.kind === "known" && detail.value.kind === "changes" ? detail.value.value : undefined;
+      const details = new Map(
+        changes?.map((change) => [changeWorkKey(change.repo, change.number), change]),
+      );
+      const people = zeropsPeople(read, orgId);
+      const rows = new Map<string, AppWorkRow>();
+      const withdrawn = new Set<string>();
+      for (const key of keys) {
+        const fact = read.fact("hqAppWork", appWorkRecordId(appId, `work:${key}`));
+        if (fact.kind === "withheld" && fact.reason !== "unverified") {
+          withdrawn.add(key);
+          continue;
+        }
+        const row = fact.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
+        if (row === null) {
+          rows.set(key, unreadRow(key));
+          continue;
+        }
+        const change = details.get(key);
+        const mateProjectId = row.holder?.kind === "mate" ? row.holder.id : change?.mateProjectId;
+        const mate =
+          mateProjectId === undefined ? undefined : read.fact("placement", mateProjectId);
+        const holderName =
+          row.holder?.kind === "person"
+            ? people.get(row.holder.id)?.called
+            : mate?.kind === "known"
+              ? mate.value.name
+              : undefined;
+        rows.set(key, {
+          ...row,
+          key,
+          ...(mateProjectId === undefined ? {} : { mateProjectId }),
+          ...(holderName === undefined ? {} : { holderName }),
+          ...(change?.updatedAt === undefined ? {} : { updatedAt: change.updatedAt }),
+          ...(change?.acceptedVersion === undefined
+            ? {}
+            : { acceptedAt: change.acceptedVersion.acceptedAt }),
+        });
+      }
+
+      let releaseAction: AppWorkRead["releaseAction"];
+      if (app.kind === "known" && answer.release.candidate !== null) {
+        const facts = applicationFacts(
+          app.value,
+          (app.value.projectIds ?? []).map((projectId) => ({ projectId, kind: "" })),
+        );
+        if (answer.release.gate === "open" && facts.production !== null) {
+          const permission = decided(
+            livePermissionFacts(read, orgId),
+            applicationProjects(facts),
+            (role) => releasePermission(role, facts.projectIds, facts.production, facts.mergers),
+          );
+          if (permission?.allow === true) releaseAction = "release";
+        } else if (answer.release.reason === "first-setup" && facts.production === null) {
+          const { viewer } = platformMembership.derive(read, orgId);
+          if (viewer !== undefined && mayCreateProjects(viewer)) releaseAction = "put-live";
+        }
+      }
+      const admitted = (keys: ReadonlyArray<string>) => keys.filter((key) => !withdrawn.has(key));
+      return {
+        answer:
+          withdrawn.size === 0
+            ? answer
+            : {
+                ...answer,
+                notStarted: admitted(answer.notStarted),
+                phases: {
+                  making: admitted(answer.phases.making),
+                  checked: admitted(answer.phases.checked),
+                  merged: admitted(answer.phases.merged),
+                  live: answer.phases.live === null ? null : admitted(answer.phases.live),
+                },
+                release: {
+                  ...answer.release,
+                  carries:
+                    answer.release.carries === null ? null : admitted(answer.release.carries),
+                },
+              },
+        rows,
+        observations: hqAppMateWork.derive(read, { orgId, appId }),
+        ...(releaseAction === undefined ? {} : { releaseAction }),
+        unavailable,
+        reconnecting: freshness.reconnecting,
+      };
+    },
+    equals: sameValue,
+  };

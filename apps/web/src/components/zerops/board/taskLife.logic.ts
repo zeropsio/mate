@@ -24,6 +24,7 @@ export const TASK_STOP_NAMES: Readonly<Record<TaskStop, string>> = {
   merged: WORK_STATE_WORDS.merged,
   live: WORK_STATE_WORDS.live,
   ended: "Done",
+  unknown: WORK_STATE_WORDS.unknown,
 };
 
 /** Work that makes code: to production. */
@@ -42,7 +43,14 @@ export function workLine(
   lane: WorkState,
   endsMerged: boolean,
 ): { readonly stops: ReadonlyArray<TaskStop>; readonly at: number } {
-  const stops = lane === "ended" ? NO_CODE_LINE : endsMerged ? MERGED_LINE : CODE_LINE;
+  const stops =
+    lane === "unknown"
+      ? [lane]
+      : lane === "ended"
+        ? NO_CODE_LINE
+        : endsMerged
+          ? MERGED_LINE
+          : CODE_LINE;
   return { stops, at: stops.indexOf(lane) };
 }
 
@@ -170,7 +178,7 @@ interface Standing {
 }
 
 /** Where a task the Board holds stands. */
-function standingOf(
+function taskRowStanding(
   row: TaskLifeRow,
   holder: string | null,
   stage: TaskLifeInput["stage"],
@@ -186,6 +194,8 @@ function standingOf(
         };
   const name = holder ?? (row.holder?.kind === "pool" ? row.holder.name : row.holder?.mate) ?? null;
   const mate = name ?? "Its Mate";
+  if (row.lane === "unknown")
+    return { words: WORK_STATE_WORDS.unknown, tone: "neutral", fact: change };
   switch (row.status) {
     case "held": {
       if (row.broken.length > 0) {
@@ -360,7 +370,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
       crew: null,
     };
   }
-  const standing = standingOf(row, input.holder, input.stage);
+  const standing = taskRowStanding(row, input.holder, input.stage);
   const crew = row.crew;
   return {
     ...(standing.answered === true

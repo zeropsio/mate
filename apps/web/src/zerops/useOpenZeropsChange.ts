@@ -11,7 +11,6 @@
  */
 import { RegistryContext } from "@effect/atom-react";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
-import { homeOf, workState } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
@@ -19,7 +18,7 @@ import { use, useCallback } from "react";
 
 import { useRightPanelStore, type WorkReference } from "../rightPanelStore";
 import { useHqAddress } from "./projectFlows";
-import { WORK_TAB_OF_HOME } from "./workPhase";
+import { workTab } from "./workPhase";
 
 /** A change opens beside the current conversation, or on its own page. */
 export function useOpenChangePage(threadRef?: ScopedThreadRef | null) {
@@ -32,10 +31,9 @@ export function useOpenChangePage(threadRef?: ScopedThreadRef | null) {
         const change = changes?.find(
           (entry) => entry.repo === repository && entry.number === number,
         );
-        const home = homeOf(workState({ kind: "change", change: change ?? {}, task: null }));
         useRightPanelStore.getState().openWork(threadRef, {
           groupId,
-          tab: WORK_TAB_OF_HOME[home] ?? WORK_TAB_OF_HOME.working,
+          tab: workTab(change?.work?.state) ?? "draft",
           work: { repository, number },
         });
         return;

@@ -1,8 +1,4 @@
-import {
-  changeLiveRelease,
-  type AppAddress,
-  type VersionsFrom,
-} from "@t3tools/client-runtime/zerops";
+import { type AppAddress, type VersionsFrom } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ComponentProps } from "react";
 
@@ -11,9 +7,8 @@ import { useChangeReviewPress } from "~/zerops/changeActs";
 import type { PreviewRunRequest, PreviewWorkReference } from "~/zerops/previewWindowLocation";
 import { useChangePlacement } from "~/zerops/projectFlows";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
-import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
+import { useWorkChange } from "~/zerops/useAppWork";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
-import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
@@ -94,18 +89,18 @@ function WorkPreview(props: WorkPageProps) {
   const { address, addresses, groupId, groupName, mateOf, onPlace, width, work } = props;
   const version = address?.change?.preview;
   const selectedVersion = version?.kind === "version" ? version.number : undefined;
-  const { read, readAgain, releases } = useChangeReviewRead(
+  const { read, readAgain } = useChangeReviewRead(
     { appId: groupId, repo: work.repository, number: work.number },
     selectedVersion,
   );
-  const operation = useChangeReviewPress(read, readAgain);
+  const operation = useChangeReviewPress(read, readAgain, groupId);
+  const row = useWorkChange(groupId, { repo: work.repository, number: work.number });
   if (read.kind === "read") {
     return (
       <AdmittedWorkPreview
         {...props}
-        change={read.detail.change}
+        change={row === undefined ? read.detail.change : { ...read.detail.change, work: row }}
         operation={operation}
-        releases={releases}
         selectedVersion={selectedVersion}
       />
     );
@@ -146,7 +141,6 @@ function AdmittedWorkPreview(
   props: WorkPageProps & {
     readonly change: PreviewWorkBar["change"];
     readonly operation: ReturnType<typeof useChangeReviewPress>;
-    readonly releases: Parameters<typeof changeLiveRelease>[1];
     readonly selectedVersion: number | undefined;
   },
 ) {
@@ -161,10 +155,8 @@ function AdmittedWorkPreview(
     onPlace,
     operation,
     read,
-    releases,
     selectedVersion,
     width,
-    work,
     workMateName,
   } = props;
   const session = useZeropsSessionOptional();
@@ -172,15 +164,11 @@ function AdmittedWorkPreview(
   const mateName = workMateName?.(change.mateProjectId) ?? "Its Mate";
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const placement = useChangePlacement(groupId, change.mateProjectId);
-  const position = useChangeReleaseStanding(groupId)(work);
-  const ended = useAppReleaseEnded(groupId);
-  const liveTag = changeLiveRelease(change, releases, placement.environments, ended, position)?.tag;
-  const release = liveTag === undefined ? position : "live";
   const source = useRunVersionSource(change.mateProjectId);
   const run = useWorkVersionRun(change, source, userId, initialRequest);
   const preview =
     address === undefined
-      ? workPreviewWindow(addresses, read, change, release, run.version)
+      ? workPreviewWindow(addresses, read, change, run.version)
       : {
           view: { kind: "target" as const, target: address },
           work: { title: changeReviewLook(change, selectedVersion).title, number: change.number },
@@ -210,10 +198,8 @@ function AdmittedWorkPreview(
               bar: {
                 blocked: operation.blocked,
                 change,
-                liveTag,
                 placement,
                 reader: { mateName, userId, person, clock: formatWorkTime },
-                release,
                 request: operation.request,
                 selectedVersion,
                 onPress: (intent) => {

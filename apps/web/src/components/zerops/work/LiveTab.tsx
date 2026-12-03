@@ -19,7 +19,6 @@ import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic"
 import type { PlaceLine } from "../projects/projectCard.logic";
 import {
   historyReleases,
-  releaseLine,
   type HistoryChange,
   type HistoryReleaseInput,
 } from "../projects/projectHistory.logic";
@@ -38,35 +37,24 @@ function LiveChanges({
   tag,
   recorded,
   mateOf,
-  items,
   mine,
   onSelect,
-  earlier = false,
 }: {
   readonly tag: string;
   readonly recorded: ReadonlyArray<HistoryChange>;
   readonly mateOf: BoardChangeMateOf;
-  readonly items: ReadonlyArray<WorkRow>;
   readonly mine: boolean;
   readonly onSelect: ((change: WorkReference) => void) | undefined;
-  readonly earlier?: boolean;
 }) {
   const [all, setAll] = useState(false);
-  const work = useMemo(
-    () =>
-      new Set(
-        items.flatMap(({ change }) =>
-          change === undefined ? [] : [changeKey(change.pull.repository, change.pull.number)],
-        ),
-      ),
-    [items],
-  );
   const visible = recorded
-    .filter(({ repository, number }) => !mine || work.has(changeKey(repository, number)))
+    .filter(
+      ({ pull }) => !mine || (pull !== undefined && mateOf(pull.mateProjectId)?.mine === true),
+    )
     .toSorted((left, right) =>
       (right.pull?.mergedAt ?? "").localeCompare(left.pull?.mergedAt ?? ""),
     );
-  const heading = <WorkListHead count={visible.length} folds={earlier} title={`In ${tag}`} />;
+  const heading = <WorkListHead count={visible.length} folds title={`In ${tag}`} />;
   const contents = (
     <>
       {visible.length > 0 ? (
@@ -80,7 +68,7 @@ function LiveChanges({
               .filter(Boolean)
               .join(" · ");
             const select =
-              onSelect !== undefined && (work.has(key) || (earlier && change.pull !== undefined))
+              onSelect !== undefined && change.pull !== undefined
                 ? () => onSelect({ repository: change.repository, number: change.number })
                 : undefined;
             return (
@@ -111,15 +99,60 @@ function LiveChanges({
       ) : null}
     </>
   );
-  return earlier ? (
+  return (
     <Collapsible>
       {heading}
       <CollapsiblePanel>{contents}</CollapsiblePanel>
     </Collapsible>
-  ) : (
+  );
+}
+
+function CurrentRelease({
+  tag,
+  items,
+  mateOf,
+  onSelect,
+}: {
+  readonly tag: string;
+  readonly items: ReadonlyArray<WorkRow>;
+  readonly mateOf: BoardChangeMateOf;
+  readonly onSelect: ((change: WorkReference) => void) | undefined;
+}) {
+  const [all, setAll] = useState(false);
+  return (
     <div className="space-y-1">
-      {heading}
-      {contents}
+      <WorkListHead count={items.length} title={`In ${tag}`} />
+      <ul aria-label={`Changes in ${tag}`} className="m-0 list-none p-0">
+        {(all ? items : items.slice(0, PREVIEW_ROWS)).map((row) => {
+          const mate = row.mateProjectId === undefined ? undefined : mateOf(row.mateProjectId);
+          const change = row.change;
+          return (
+            <li key={row.key}>
+              <WorkListRow
+                mate={mate?.tint === undefined ? undefined : { shape: mate.shape, tint: mate.tint }}
+                number={change === null ? undefined : `#${change.number}`}
+                onOpen={
+                  onSelect === undefined || change === null
+                    ? undefined
+                    : () => onSelect({ repository: change.repo, number: change.number })
+                }
+                title={row.title}
+                words={row.holderName ?? ""}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      {items.length > PREVIEW_ROWS ? (
+        <Button
+          aria-expanded={all}
+          onClick={() => setAll((value) => !value)}
+          size="sm"
+          variant="ghost"
+        >
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -133,6 +166,8 @@ export function LiveTab({
   merged,
   mateOf,
   items,
+  live,
+  liveKnown,
   mine = false,
   onLook,
   onSelect,
@@ -145,12 +180,14 @@ export function LiveTab({
   readonly merged?: ReadonlyArray<FlowPullRequest> | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly items: ReadonlyArray<WorkRow>;
+  readonly live: { readonly tag: string; readonly at: string | null } | null | undefined;
+  readonly liveKnown: boolean;
   readonly mine?: boolean;
   readonly onLook: (look: WorkLook) => void;
   readonly onSelect?: (change: WorkReference) => void;
 }) {
   const source = usePreviewWindowSource();
-  const tag = place?.addressVersion?.release;
+  const tag = live?.tag;
   const ended = useAppReleaseEnded(groupId);
   const history = useMemo(() => {
     const live = new Set(ended.filter(({ outcome }) => outcome === "live").map(({ tag }) => tag));
@@ -159,7 +196,6 @@ export function LiveTab({
     );
     return historyReleases({ releases: landed, merged: merged ?? [] });
   }, [ended, merged, releases, tag]);
-  const current = history.find((release) => release.tag === tag);
   const earlier = history
     .filter((release) => release.tag !== tag && release.recorded !== undefined)
     .toSorted((left, right) => right.taggedAt.localeCompare(left.taggedAt));
@@ -198,29 +234,13 @@ export function LiveTab({
           )}
         </div>
       )}
-      {tag === undefined ? null : current?.recorded === undefined ? (
-        releases === undefined ? (
-          <Loading label="Release contents" shape="line" />
-        ) : (
-          <EmptyState size="line">
-            {current === undefined ? "Release contents are unavailable" : releaseLine(current)}
-          </EmptyState>
-        )
-      ) : (
-        <LiveChanges
-          items={items}
-          key={tag}
-          mateOf={mateOf}
-          mine={mine}
-          onSelect={onSelect}
-          recorded={current.recorded}
-          tag={tag}
-        />
+      {!liveKnown ? (
+        <EmptyState size="line">Live work is unavailable</EmptyState>
+      ) : tag === undefined ? null : (
+        <CurrentRelease items={items} key={tag} mateOf={mateOf} onSelect={onSelect} tag={tag} />
       )}
       {earlier.map((release) => (
         <LiveChanges
-          earlier
-          items={items}
           key={release.tag}
           mateOf={mateOf}
           mine={mine}

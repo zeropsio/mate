@@ -252,6 +252,7 @@ export const ReleaseVault = Schema.Struct({
 
 /** HQ's persisted exact production effects, reviewed before service creation. */
 export const ReleaseServicePlan = Schema.Struct({
+  candidateKey: Schema.optionalKey(Schema.String),
   vault: ReleaseVault,
   hash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
   operations: Schema.Array(
@@ -288,6 +289,7 @@ export type ProductionShape = typeof ProductionShape.Type;
  * head then. HQ tags that head only while it is still `main`.
  */
 export const CreateReleaseRequest = Schema.Struct({
+  candidateKey: Schema.optionalKey(Schema.String),
   tag: ReleaseTag,
   groupHead: Sha,
   entries: Entries,

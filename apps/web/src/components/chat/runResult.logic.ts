@@ -22,17 +22,17 @@
  * left it until its fact is known.
  */
 import {
-  changeCheckingWords,
   changeLineTone,
   changeLiveRelease,
+  workStateWords,
   changeMerger,
+  stageBuildStatus,
   changeStandingLine,
   type ChangeHistoryInput,
   type ChangeLiveRelease,
   type ChangePlacement,
   type ChangeStatus,
   type ReleaseEndedEvent,
-  type ReleaseStanding,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -43,7 +43,7 @@ import {
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import type { Release } from "@t3tools/shared/hqRelease";
+import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import type { VaultView } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import {
@@ -116,18 +116,7 @@ export interface ResultFacts {
         readonly ended?: ReadonlyArray<HqChange> | undefined;
         readonly reader: StandingReader;
         readonly placement?: ChangePlacement | undefined;
-        /**
-         * Where a merged change stands in production, as HQ's positions answer
-         * (`useChangeReleaseStanding`): its box says it is live there, or waits for a release.
-         */
-        readonly releaseOf?:
-          | ((change: {
-              readonly repository: string;
-              readonly number: number;
-            }) => ReleaseStanding | undefined)
-          | undefined;
-        /** The application's releases, for the one a merged change went live in. */
-        readonly releases?: ReadonlyArray<Pick<Release, "tag" | "history">> | undefined;
+        readonly workRows?: ReadonlyMap<string, AppWorkRow>;
         readonly releasesEnded?: ReadonlyArray<ReleaseEndedEvent> | undefined;
       }
     | undefined;
@@ -555,7 +544,6 @@ const CHANGE_RESULT_TONES = {
 export function chatStandingRow(
   change: (HqNavigationChange | HqChange) & {
     readonly mergedAt?: HqChange["mergedAt"] | undefined;
-    readonly release?: ReleaseStanding | undefined;
     readonly live?: ChangeLiveRelease | undefined;
   },
   groupId: string,
@@ -564,21 +552,28 @@ export function chatStandingRow(
 ): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
   if (change.repo === RECIPE_REPO) return null;
   const { live, ...facts } = change;
-  const line = changeStandingLine(
-    live === undefined ? facts : { ...facts, liveIn: live.tag },
-    reader,
-    placement,
-  );
+  const line = changeStandingLine(facts, reader, placement);
   if (line === undefined) return null;
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
-  const { status } = line;
-  const checking = changeCheckingWords(status);
-  let summary: NonNullable<ResultRow["change"]>["summary"];
-  if (checking !== undefined) {
-    summary = { phase: checking };
-  } else if (status.phase === "live") {
-    summary = { phase: "Live", detail: live?.tag };
-  } else if (status.phase === "merged" && status.kind === "arrived") {
+  const { work } = change;
+  const phase = workStateWords(work?.state);
+  const onStage =
+    work?.state === "merged" && placement !== undefined && "mergedSha" in change
+      ? stageBuildStatus(change, placement)
+      : undefined;
+  const status =
+    work?.state === "live"
+      ? {
+          place: "production" as const,
+          kind: "live" as const,
+          short: phase,
+          sentence: `${title} · ${phase}`,
+        }
+      : work?.state === "merged"
+        ? (onStage ?? { kind: "arrived" as const, short: phase, sentence: `${title} · ${phase}` })
+        : line.status;
+  let summary: NonNullable<ResultRow["change"]>["summary"] = { phase };
+  if (work?.state === "live" || work?.state === "merged") {
     const merge = change.standing.change;
     const merger = changeMerger(change, reader);
     const who =
@@ -588,7 +583,14 @@ export function chatStandingRow(
           ? undefined
           : `by ${merger}`;
     const when = change.mergedAt == null ? undefined : reader.clock(change.mergedAt);
-    summary = { phase: "Merged", detail: [who, when].filter(Boolean).join(" ") || undefined };
+    const landed = [who, when].filter(Boolean).join(" ");
+    const delivery = work.state === "live" ? work.stands?.liveIn : onStage?.short;
+    const detail = [delivery, landed].filter(Boolean).join(" · ");
+    summary = { phase, detail: detail || undefined };
+  } else if (status.kind === "building" || status.kind === "waiting") {
+    summary = { phase: workStateWords(work?.state, ["preview"]) };
+  } else {
+    summary = { phase, detail: status.short };
   }
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
@@ -603,7 +605,9 @@ export function chatStandingRow(
     tone:
       phraseKey === "preview-not-yet" && line.tone === "asks"
         ? "asks"
-        : CHANGE_RESULT_TONES[changeLineTone(line)],
+        : onStage?.kind === "failed"
+          ? "failed"
+          : CHANGE_RESULT_TONES[changeLineTone(line)],
     title: `${title} #${number}`,
     change: {
       numberLabel: `#${number}`,
@@ -611,7 +615,7 @@ export function chatStandingRow(
       status,
       ...(summary === undefined ? {} : { summary }),
       link: { appId: groupId, repo: repository, number },
-      history: { change, reader, placement, release: change.release, live },
+      history: { change, reader, placement, work, live },
     },
     words: words ?? null,
     version: null,
@@ -652,26 +656,13 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
         : detail?.task == null && standingEnded(standingRow(detail))
           ? detail
           : undefined;
-    // Only a merged change has a position in production, and a release it went live in.
-    const release =
-      change === undefined
-        ? undefined
-        : changes.releaseOf?.({ repository: change.repo, number: change.number });
-    const live =
-      change === undefined
-        ? undefined
-        : changeLiveRelease(
-            change,
-            changes.releases,
-            changes.placement?.environments,
-            changes.releasesEnded ?? [],
-            release,
-          );
+    const work = changes.workRows?.get(changeWorkKey(own.repository, own.number)) ?? change?.work;
+    const live = changeLiveRelease(work, changes.releasesEnded ?? []);
     const row =
       change === undefined
         ? null
         : chatStandingRow(
-            { ...change, release: live === undefined ? release : "live", live },
+            { ...change, ...(work === undefined ? {} : { work }), live },
             changes.groupId,
             changes.reader,
             changes.placement,

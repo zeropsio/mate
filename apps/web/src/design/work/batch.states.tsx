@@ -23,51 +23,21 @@ function row(
   waits: boolean,
   phase: "checked" | "making" = "checked",
 ): WorkRow {
-  const words =
-    phase === "checked"
-      ? waits
-        ? "Accepted by you"
-        : "Accepted by Theo"
-      : waits
-        ? "Draft ready"
-        : "In progress";
   return {
-    kind: "change",
-    key: `${repo}#${number}`,
+    key: `c:${repo}:${number}`,
     task: null,
     waits,
     mine: waits,
-    change: {
-      pull: {
-        repository: repo,
-        number,
-        title,
-        kind: "code",
-        mateProjectId,
-        url: undefined,
-        merged: false,
-        mergedAt: undefined,
-        headSha: undefined,
-        baseBranch: "main",
-        line: `${repo} #${number}`,
-        updatedAt: undefined,
-      },
-      holder: waits ? { kind: "person", userId: "u-harness", name: "you" } : { kind: "mate" },
-      endsMerged: false,
-      numberLabel: `#${number}`,
-      who,
-      status: {
-        phase,
-        kind: "open",
-        short: words,
-        sentence: words,
-        ...(phase === "checked" ? { accepted: words } : {}),
-      },
-      asks: waits,
-      next: undefined,
-      button: undefined,
-      stuck: false,
-    },
+    change: { repo, number },
+    title,
+    state: phase,
+    ask: waits ? { kind: phase === "checked" ? "merge" : "accept", since: "" } : null,
+    holder: { kind: "mate", id: mateProjectId },
+    holderName: who,
+    mateProjectId,
+    busy: [],
+    failed: [],
+    stands: null,
   };
 }
 

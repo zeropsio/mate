@@ -6,9 +6,11 @@
 import {
   mateDeletionOfProject,
   mateGoing,
+  changeWorkKey,
   shownHqAppChangesAtom,
+  shownHqNavigationAtom,
 } from "@t3tools/client-runtime/data";
-import { changeWaitsOnViewer, readZeropsMembership } from "@t3tools/client-runtime/zerops";
+import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -42,14 +44,20 @@ export function useMateFaceFacts(
   const groupId = readZeropsMembership(project).groupId;
   const reviewWaitsAtom = useMemo(
     () =>
-      Atom.make(
-        (get) =>
-          groupId !== undefined &&
-          projectId !== undefined &&
+      Atom.make((get) => {
+        if (groupId === undefined || projectId === undefined) return false;
+        const asks = get(shownHqNavigationAtom).structure?.apps.find(
+          (app) => app.id === groupId,
+        )?.asks;
+        return (
+          asks !== undefined &&
           (get(shownHqAppChangesAtom)[groupId] ?? []).some(
-            (change) => change.mateProjectId === projectId && changeWaitsOnViewer(change),
-          ),
-      ),
+            (change) =>
+              change.mateProjectId === projectId &&
+              Object.hasOwn(asks, changeWorkKey(change.repo, change.number)),
+          )
+        );
+      }),
     [groupId, projectId],
   );
   const reviewWaits = useAtomValue(reviewWaitsAtom);

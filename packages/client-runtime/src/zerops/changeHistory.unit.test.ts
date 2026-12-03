@@ -20,7 +20,7 @@ it("ZV494: A change's history lists only the steps that happened, oldest first: 
     change,
     reader,
     placement: stageNoticePlacement([job]),
-    release: "live",
+    work: { key: `c:${change.repo}:${change.number}`, state: "live", stands: null },
     live: { tag: "v0.1.0" },
   });
   expect(steps.map(({ key, at, tone }) => ({ key, at, tone }))).toEqual([
@@ -41,27 +41,18 @@ it("ZV494: A change's history lists only the steps that happened, oldest first: 
   ).toEqual(["accepted:1", "accepted:2"]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeHistory.ts | event.outcome === "live" && landed.get(event.tag) === undefined → ended.length > 0 && landed.get(event.tag) === undefined
+// witness: packages/client-runtime/src/zerops/changeHistory.ts | work?.state !== "live" || tag == null → tag == null
 it("ZV502: A change keeps the tag of its landed release after a newer one while HQ places the change live", () => {
-  const change = { repo: "web", number: 13, title: "Shorten the opening hours" };
-  const other = { repo: "web", number: 15, title: "Update the address" };
-  const history = { ranges: [], commitCount: 1, outsideCommitCount: 0 };
-  const releases = [
-    { tag: "v0.1.11", history: { ...history, changes: [change] } },
-    { tag: "v0.1.10", history: { ...history, changes: [other] } },
-    { tag: "v0.1.9", history: { ...history, changes: [change] } },
-  ];
-  const firstLiveAt = "2026-12-03T07:18:46Z";
-  const environments = [
-    { release: { tag: "v0.1.10", landed: true, endedAt: "2026-12-03T07:26:52Z" } },
-  ];
+  const firstLiveAt = "2026-12-03T07:11:44Z";
+  const work = {
+    key: "c:web:3",
+    state: "live",
+    stands: { stage: true, release: null, reason: null, liveIn: "v0.1.9" },
+  };
   const ended = [
     { tag: "v0.1.11", outcome: "failed", endedAt: "2026-12-03T07:30:12Z" },
     { tag: "v0.1.9", outcome: "live", endedAt: firstLiveAt },
   ] as const;
-  expect(changeLiveRelease(change, releases, environments, ended, "live")).toEqual({
-    tag: "v0.1.9",
-    at: firstLiveAt,
-  });
-  expect(changeLiveRelease(change, releases, environments, ended, "waiting")).toBeUndefined();
+  expect(changeLiveRelease(work, ended)).toEqual({ tag: "v0.1.9", at: firstLiveAt });
+  expect(changeLiveRelease({ ...work, state: "merged" }, ended)).toBeUndefined();
 });

@@ -5,16 +5,18 @@ import {
   changeStatus,
   flowStandingLine,
   READER_MOVE_WORD,
-  workState,
+  knownWorkState,
+  workStateWords,
+  type WorkState,
   type ChangePlacement,
   type ChangeStandingLine,
   type ChangeStatus,
   type FlowPullRequest,
-  type ReleaseStanding,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { readerMove, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 
+import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { askAct, type AskAction } from "~/zerops/waiting.logic";
 
@@ -38,6 +40,8 @@ export interface BoardChangeRow {
   /** Its number as every lane says it: "#8". */
   readonly numberLabel: string;
   readonly status: ChangeStatus;
+  readonly lane: WorkState;
+  readonly taskId: string | null;
   /** The next move HQ names, where the status has not already said it. */
   readonly next: string | undefined;
   /** What the reader does next on it (`readerMove`), after where it stands: "Merge it". */
@@ -91,60 +95,39 @@ export function changeHolder(
   return { kind: "mate" };
 }
 
-/**
- * The application's change rows, newest first. Their phase comes from the same HQ facts as
- * their status line. The Board's box reads their asks separately, once every open row is read.
- */
-export function overviewSections(input: {
+/** Render each admitted change with its projected or named Work verdict. */
+export function boardChangeRows(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
+  readonly workRows?: ReadonlyMap<string, AppWorkRow>;
   readonly mateOf?: BoardChangeMateOf;
   readonly reader: Omit<StandingReader, "mateName">;
-  readonly releaseOf?: (pull: FlowPullRequest) => ReleaseStanding | undefined;
-  readonly ladder?: ChangePlacement["ladder"];
 }) {
-  const active: FlowPullRequest[] = [];
-  const terminal: BoardChangeRow[] = [];
-  for (const pull of input.changes ?? []) {
-    const phase = workState({ kind: "change", change: pull, task: null });
-    if (phase === "merged" || phase === "ended") {
-      const release = phase === "merged" ? input.releaseOf?.(pull) : undefined;
-      // Closed work carried by another merge has no separate release position to wait for.
-      if (pull.merged && release === undefined) continue;
-      terminal.push({
-        pull,
-        holder: { kind: "nobody" },
-        endsMerged: phase === "merged" && release !== "waiting",
-        who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
-        numberLabel: `#${pull.number}`,
-        status: changeStatus({ ...pull, repo: pull.repository, release }, undefined, {
-          ladder: input.ladder,
-        }),
-        asks: false,
-        next: undefined,
-        button: undefined,
-        stuck: false,
-      });
-    } else if (pull.heldBy === undefined || pull.acceptedVersion !== undefined) {
-      active.push(pull);
-    }
-  }
-  const read = active.flatMap((pull) => {
-    const mate = input.mateOf?.(pull.mateProjectId);
-    const reader = {
-      ...input.reader,
-      mateName: mate?.name ?? "Its Mate",
-    };
-    const line = flowStandingLine(pull, reader, { previews: mate?.previews });
-    return line === undefined ? [] : [{ pull, line, mate, reader }];
-  });
-  const rows: BoardChangeRow[] = [];
-  if (read.length === active.length) {
-    read.sort(
-      ({ pull: left }, { pull: right }) =>
-        (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
-    );
-    for (const { pull, line, mate, reader } of read) {
-      const asks = line.tone === "asks";
+  const rows = (input.changes ?? [])
+    .filter(
+      (pull) =>
+        pull.heldBy === undefined ||
+        input.workRows?.has(changeWorkKey(pull.repository, pull.number)) === true ||
+        pull.work !== undefined,
+    )
+    .map((pull): BoardChangeRow => {
+      const work = input.workRows?.get(changeWorkKey(pull.repository, pull.number));
+      const verdict = work ?? pull.work;
+      const state = knownWorkState(verdict?.state);
+      const mate = input.mateOf?.(pull.mateProjectId);
+      const reader = { ...input.reader, mateName: mate?.name ?? "Its Mate" };
+      const placement = { previews: mate?.previews };
+      const terminal = state === "merged" || state === "live" || state === "ended";
+      const line = terminal ? undefined : flowStandingLine(pull, reader, placement);
+      const name = workStateWords(state, work?.busy);
+      const status: ChangeStatus =
+        state === "live" || state === "merged" || state === "unknown"
+          ? {
+              kind: state === "live" ? "live" : state === "merged" ? "arrived" : "open",
+              short: name,
+              sentence: `${pull.title} · ${name}`,
+            }
+          : (line?.status ?? changeStatus({ ...pull, repo: pull.repository }, reader, placement));
+      const asks = work?.ask != null;
       const author = pull.authorUserId ?? undefined;
       const who =
         mate?.automated === true
@@ -152,40 +135,45 @@ export function overviewSections(input: {
           : mate?.mine === true || (author !== undefined && author === reader.userId)
             ? "You"
             : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
-      const move = readerMove(pull, reader.userId);
+      const move = terminal ? undefined : readerMove(pull, reader.userId);
       const press = asks ? standingRow(pull)?.presses[0] : undefined;
-      rows.push({
+      return {
         pull,
-        holder: changeHolder(pull, reader, asks),
-        endsMerged: false,
+        lane: state,
+        taskId: work?.task ?? pull.task?.id ?? null,
+        holder: terminal ? { kind: "nobody" } : changeHolder(pull, reader, asks),
+        endsMerged:
+          state === "merged" &&
+          verdict?.stands?.release !== "carried" &&
+          verdict?.stands?.release !== "pending",
         who,
         numberLabel: `#${pull.number}`,
-        status: line.status,
+        status,
         asks,
         next:
-          asks ||
-          (line.phraseKey === "mergeable" &&
-            (line.status.place === "preview" || line.status.previewNote === undefined) &&
-            pull.next?.move === "merge")
+          terminal || asks || line?.phraseKey === "mergeable"
             ? undefined
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
-        button: asks ? line.button : undefined,
+        button: asks ? line?.button : undefined,
         ...(asks
           ? {
               act: askAct({
                 kind: "change",
                 change: {
-                  press: press === undefined ? line.button : changePressWords(press).label,
+                  press: press === undefined ? line?.button : changePressWords(press).label,
                 },
               }),
             }
           : {}),
-        stuck: changeLineTone(line) === "attention",
+        stuck: line !== undefined && changeLineTone(line) === "attention",
         ...(move === undefined ? {} : { move: READER_MOVE_WORD[move] }),
-      });
-    }
-  }
-  return { rows: [...rows, ...terminal] };
+      };
+    });
+  rows.sort(
+    ({ pull: left }, { pull: right }) =>
+      (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
+  );
+  return { rows };
 }
 
-export type BoardChangeOverview = ReturnType<typeof overviewSections>;
+export type BoardChangeOverview = ReturnType<typeof boardChangeRows>;

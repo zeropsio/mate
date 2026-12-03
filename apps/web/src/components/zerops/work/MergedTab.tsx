@@ -1,4 +1,4 @@
-import { buildStepWords, changeCheckingWords } from "@t3tools/client-runtime/zerops";
+import { buildStepWords, workActivityWords } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
@@ -16,10 +16,8 @@ import { placeAddress } from "../place/place.logic";
 import { PreviewFrame } from "../preview/PreviewFrame";
 import { lookTarget } from "../preview/preview.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
-import type { BoardStages } from "../projectAutomation/taskBoard.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PlaceDot } from "../projects/ProjectCards";
-import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { MergedStep } from "./MergedStep";
@@ -30,12 +28,10 @@ import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
 import { WorkListHead, WorkListRow } from "./WorkList";
 import { WorkTabs } from "./WorkTabs";
-import { shortAge } from "./workTime";
 
 interface MergedRowsProps {
-  readonly phase: WorkPhase<ReleaseChangeRow>;
+  readonly phase: WorkPhase;
   readonly mateOf: BoardChangeMateOf;
-  readonly stages: BoardStages;
   readonly reading?: boolean;
   readonly readFailed?: boolean;
   readonly onOpenChange: (change: WorkReference) => void;
@@ -259,7 +255,6 @@ function StagePicture({
 function MergedRows({
   phase,
   mateOf,
-  stages,
   reading,
   readFailed,
   liveTag,
@@ -280,21 +275,38 @@ function MergedRows({
     <div className="space-y-1">
       <WorkListHead count={phase.count} level={3} title={heading} />
       <ul aria-label={heading} className="m-0 list-none p-0" data-slot="merged-rows">
-        {rows.map(({ key, change, title, mateProjectId, mergedAt }) => {
+        {rows.map(({ key, change, title, mateProjectId, stands, busy, failed }) => {
           const mate = mateProjectId ? mateOf(mateProjectId) : undefined;
-          const checking = changeCheckingWords(stages.get(key));
+          const status =
+            failed.length > 0
+              ? workActivityWords(failed[0], true)
+              : busy.length > 0
+                ? workActivityWords(busy[0])
+                : stands?.stage === true
+                  ? "On Stage"
+                  : undefined;
+          const membership =
+            stands?.release === "carried"
+              ? "Goes out in the release"
+              : stands?.release === "pending"
+                ? "Release membership pending"
+                : stands?.release === "not-carried"
+                  ? "Not carried"
+                  : "Release status unavailable";
           return (
             <li key={key}>
               <WorkListRow
                 mate={
                   mate === undefined ? undefined : { shape: mate.shape, tint: mate.tint ?? "slate" }
                 }
-                number={change === undefined ? undefined : `#${change.number}`}
-                onOpen={change === undefined ? undefined : () => onOpenChange(change)}
+                number={change === null ? undefined : `#${change.number}`}
+                onOpen={
+                  change === null
+                    ? undefined
+                    : () => onOpenChange({ repository: change.repo, number: change.number })
+                }
                 title={title}
-                words={[mate?.name, checking ?? (mergedAt ? shortAge(mergedAt) : undefined)]
-                  .filter(Boolean)
-                  .join(" · ")}
+                words={[mate?.name, status, membership].filter(Boolean).join(" · ")}
               />
             </li>
           );

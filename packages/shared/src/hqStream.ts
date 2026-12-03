@@ -20,6 +20,7 @@ import {
   HqAcceptedVersionNumber,
   HqChange,
   HqChangeLifecycleFields,
+  HqChangeStanding,
   HqPreview,
   HqVersionSummary,
   RepoName,
@@ -27,6 +28,7 @@ import {
 } from "./hqChanges.ts";
 import { EnvironmentBirth, HqDeployOutcome, HqPushOutcome } from "./hqDeploys.ts";
 import { ReleaseRollout, HqReleaseTarget, TierStop } from "./hqRelease.ts";
+import { HqWorkAsk } from "./hqWork.ts";
 
 export { HqAttentionValue };
 
@@ -61,6 +63,7 @@ export const HqScope = Schema.Union([
   AgentUsageScope,
   Schema.Struct({ kind: Schema.Literal("navigation") }),
   Schema.Struct({ kind: Schema.Literal("app-detail"), appId: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("app-work"), appId: Schema.String }),
   Schema.Struct({
     kind: Schema.Literal("discussion"),
     appId: Schema.String,
@@ -179,11 +182,13 @@ export const HqScopeChanged = Schema.Struct({
 /** Raised when the client requires new navigation facts; independent of the build label. */
 export const HQ_NAVIGATION_PROTOCOL = 2;
 export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
+export const APP_WORK_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   build: Schema.optionalKey(Schema.String),
   autoUpdatePolicy: Schema.Literal(AUTO_UPDATE_POLICY_PROTOCOL),
   agentUsage: Schema.Literal(AGENT_USAGE_REPORT_PROTOCOL),
+  appWork: Schema.optionalKey(Schema.Literal(APP_WORK_PROTOCOL)),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;
 
@@ -252,6 +257,7 @@ export const hqScopeKey = (scope: HqScope): string => {
     case "agentUsage":
       return usageCanonical([scope.kind, scope.query, scope.detail ?? null]);
     case "app-detail":
+    case "app-work":
       return JSON.stringify([scope.kind, scope.appId]);
     case "discussion":
       return JSON.stringify([
@@ -396,6 +402,13 @@ const HqMateWork = Schema.Struct({
 });
 export type HqMateWork = typeof HqMateWork.Type;
 
+export const HqCurrentWork = Schema.Struct({
+  key: Schema.String,
+  state: Schema.String,
+  standing: Schema.NullOr(HqChangeStanding),
+});
+export type HqCurrentWork = typeof HqCurrentWork.Type;
+
 export const HqNavigationMate = Schema.Struct({
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
@@ -406,7 +419,9 @@ export const HqNavigationMate = Schema.Struct({
   /** An automated Mate (`LinkedMate.automated`); absent: not one. */
   automated: Schema.optionalKey(Schema.Boolean),
   preview: Schema.optionalKey(Schema.Array(HqPreview)),
-  work: Schema.optionalKey(HqMateWork),
+  /** Current Work, or the inventory report on HQ versions before Navigation Work. */
+  work: Schema.optionalKey(Schema.NullOr(Schema.Union([HqCurrentWork, HqMateWork]))),
+  inventoryWork: Schema.optionalKey(HqMateWork),
   /**
    * Zerops refused the Mate's key and HQ has admitted none since: it cannot connect until somebody
    * hands it over. Present only as `true`.
@@ -422,6 +437,7 @@ export const HqNavigationMate = Schema.Struct({
    */
   bornAt: Schema.String,
 });
+export type HqNavigationMate = typeof HqNavigationMate.Type;
 /** Bounded environment jobs, retaining the latest live job for each service too. */
 export const HqNavigationJob = Schema.Struct({
   id: Schema.String,
@@ -677,6 +693,7 @@ export const HqNavigationApp = Schema.Struct({
    * task rows read again when it moves, never on a timer. Absent from an HQ without the Board.
    */
   boardRevision: Schema.optionalKey(Schema.Int),
+  asks: Schema.optionalKey(Schema.Record(Schema.String, HqWorkAsk)),
   /** Its tasks the reader put whose automated Mate asks them, oldest question first; absent: none. */
   asksYou: Schema.optionalKey(Schema.Array(HqNavigationAskedTask)),
   /** Its held tasks the reader put whose need broke, oldest first; absent: none. */

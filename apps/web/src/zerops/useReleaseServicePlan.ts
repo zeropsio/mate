@@ -27,6 +27,7 @@ export function useReleaseServicePlan(
   flow: ZeropsProjectFlow | undefined,
   tag: string | undefined,
   reviewing: boolean,
+  candidate: string | null | undefined,
   /**
    * Who production is for, where the person answered it: HQ shapes what it creates by it. Absent,
    * HQ follows the answer it keeps on production.
@@ -36,21 +37,29 @@ export function useReleaseServicePlan(
   const account = useAccountDataOptional();
   const orgId = useAccountOrgId();
   const offer = flow?.release;
-  const required = offer !== undefined && offer.git === undefined && offer.gate.allowed;
-  const owner =
+  const required = reviewing && offer !== undefined && offer.git === undefined;
+  const key =
+    !reviewing || flow === undefined || candidate == null || tag === undefined
+      ? null
+      : JSON.stringify([flow.groupId, candidate, tag, shape ?? null]);
+  const [held, setHeld] = useState<{ readonly key: string; readonly owner: string }>();
+  const proposed =
     flow !== undefined &&
     offer !== undefined &&
     required &&
     reviewing &&
-    offer.permission?.allowed === true &&
     offer.groupHead !== undefined &&
-    tag !== undefined
+    tag !== undefined &&
+    candidate != null
       ? releaseReviewOwner({
           appId: flow.groupId,
           request: {
             tag,
+            candidateKey: candidate,
             groupHead: offer.groupHead,
-            entries: offer.entries.map(({ service, commit }) => ({ service, sha: commit })),
+            entries: offer.entries
+              .map(({ service, commit }) => ({ service, sha: commit }))
+              .toSorted((a, b) => a.service.localeCompare(b.service)),
             ...(shape === undefined ? {} : { productionShape: shape }),
             ...(offer.releaseTarget === undefined
               ? {}
@@ -61,6 +70,8 @@ export function useReleaseServicePlan(
           },
         })
       : null;
+  if (key !== null && held?.key !== key && proposed !== null) setHeld({ key, owner: proposed });
+  const owner = held?.key === key ? held.owner : proposed;
   useDetailDemand("hqReleaseReview", undefined, owner);
   const view = useProjection(
     hqReleaseReview,
@@ -72,8 +83,13 @@ export function useReleaseServicePlan(
     /** Whether HQ is asked at all: no version to review under asks nothing. */
     asked: owner !== null,
     view,
+    request: view.kind === "ready" ? view.request : undefined,
     again: () => {
-      if (owner !== null) account?.retryDetail({ family: "hqReleaseReview", ownerId: owner });
+      if (key !== null && proposed !== null && proposed !== owner) {
+        setHeld({ key, owner: proposed });
+        account?.retryDetail({ family: "hqReleaseReview", ownerId: proposed });
+      } else if (owner !== null)
+        account?.retryDetail({ family: "hqReleaseReview", ownerId: owner });
     },
   };
 }

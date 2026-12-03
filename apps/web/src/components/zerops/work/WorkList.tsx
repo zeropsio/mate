@@ -1,4 +1,4 @@
-import { changeCheckingWords, displayChangeTitle } from "@t3tools/client-runtime/zerops";
+import { workActivityWords, workStateWords } from "@t3tools/client-runtime/zerops";
 import { Fragment, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -11,20 +11,16 @@ import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import type { WorkSelection } from "~/rightPanelStore";
 import type { BoardFace } from "~/zerops/useBoardTasks";
-import { taskStatusWords } from "~/zerops/taskStatus";
 
 import { ChangeGlyph } from "../board/ChangeGlyph";
-import { useTaskLife } from "../board/TaskLine";
-import { mateHolderName, whose } from "../board/taskLife.logic";
 import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import { RECENT_SHOWN } from "../projectAutomation/taskBoard.logic";
 import type { BoardView } from "../projectAutomation/boardView";
 import type { WorkBatchRowNote } from "./workBatch.logic";
-import { workGroups, workTaskHolder, type WorkGroup, type WorkRow } from "./work.logic";
+import { workGroups, type WorkGroup, type WorkRow } from "./work.logic";
+import { formatWorkTime } from "./workTime";
 
-type Task = Extract<WorkRow, { kind: "task" }>["row"];
-type Change = Extract<WorkRow, { kind: "change" }>;
 const noWorkRows: ReadonlyArray<WorkRow> = [];
 
 interface WorkListContext {
@@ -33,8 +29,6 @@ interface WorkListContext {
   readonly onOpen: (work: WorkSelection) => void;
   readonly notes?: ReadonlyMap<string, WorkBatchRowNote> | undefined;
 }
-
-const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 
 export function WorkListRow({
   title,
@@ -80,100 +74,54 @@ export function WorkListRow({
   return <Row {...row} pressable render={<button onClick={onOpen} type="button" />} />;
 }
 
-function WorkTaskRow({ row, onOpen, faceOf, mateOf }: WorkListContext & { readonly row: Task }) {
-  const projectId = row.holder?.projectId;
-  const face = projectId === undefined ? undefined : faceOf?.(projectId);
-  const mate = projectId === undefined ? undefined : mateOf(projectId);
-  const { life } = useTaskLife(row, face, null);
-  const parts =
-    row.lane === "notStarted"
-      ? [row.why ?? row.origin.words, row.age]
-      : [
-          whose(row, mate?.name ?? null),
-          // What waits on the reader says so in its life's words: its Mate answered, or asks.
-          lowerFirst(
-            life.yours
-              ? life.words
-              : (row.state ?? taskStatusWords(row.status, row.linkedStanding)),
-          ),
-          row.age,
-        ];
-  return (
-    <WorkListRow
-      mate={
-        projectId === undefined
-          ? undefined
-          : { shape: face?.shape ?? mate?.shape, tint: face?.tint ?? mate?.tint ?? "slate" }
-      }
-      number={row.change?.said}
-      onOpen={() => onOpen({ taskId: row.id })}
-      title={row.title}
-      words={parts.filter(Boolean).join(" · ")}
-      working={life.pulse}
-    />
-  );
-}
-
-export function WorkChangeRow({
-  row,
-  mateOf,
-  onOpen,
-  note,
-}: Pick<WorkListContext, "mateOf"> & {
-  readonly onOpen: (change: Change["change"]["pull"]) => void;
-  readonly row: Change;
-  readonly note?: WorkBatchRowNote | undefined;
-}) {
-  const { pull, numberLabel, status, who } = row.change;
-  const mate = mateOf(pull.mateProjectId);
-  const name = mate?.name ?? null;
-  const holder = pull.mateGone
-    ? null
-    : (whose({ holder: workTaskHolder(row) }, name) ??
-      (mate?.automated || who === name ? name : mateHolderName(name, who === "You" ? "you" : who)));
-  const parts = [
-    holder,
-    note?.words ?? changeCheckingWords(status) ?? lowerFirst(status.accepted ?? status.short),
-    note === undefined && status.accepted === undefined ? row.age : null,
-  ];
-  return (
-    <WorkListRow
-      failure={note?.kind === "failed"}
-      mate={
-        pull.mateGone || mate === undefined
-          ? undefined
-          : { shape: mate.shape, tint: mate.tint ?? "slate" }
-      }
-      number={numberLabel}
-      onOpen={() => onOpen(pull)}
-      title={displayChangeTitle(pull)}
-      words={parts.filter(Boolean).join(" · ")}
-      working={
-        note?.kind === "running" || (!pull.mateGone && pull.standing?.draft?.kind === "working")
-      }
-    />
-  );
-}
-
 function WorkRows({
   rows,
   notes,
-  ...context
-}: WorkListContext & {
-  readonly rows: ReadonlyArray<WorkRow>;
-}) {
+  faceOf,
+  mateOf,
+  onOpen,
+}: WorkListContext & { readonly rows: ReadonlyArray<WorkRow> }) {
   if (rows.length === 0) return null;
   return (
     <ul className="m-0 list-none p-0">
-      {rows.map((row) => (
-        <li key={row.key}>
-          {row.kind === "change" ? (
-            <WorkChangeRow {...context} note={notes?.get(row.key)} row={row} />
-          ) : (
-            <WorkTaskRow {...context} row={row.row} />
-          )}
-        </li>
-      ))}
+      {rows.map((row) => {
+        const { change, task, mateProjectId, failed, busy } = row;
+        const mate =
+          mateProjectId === undefined
+            ? undefined
+            : (faceOf?.(mateProjectId) ?? mateOf(mateProjectId));
+        const open =
+          change !== null
+            ? () => onOpen({ repository: change.repo, number: change.number })
+            : task === null
+              ? undefined
+              : () => onOpen({ taskId: task });
+        const note = notes?.get(row.key);
+        const words =
+          note?.words ??
+          (failed.length > 0
+            ? workActivityWords(failed[0], true)
+            : workStateWords(row.state, busy));
+        const time =
+          row.state === "checked" && row.acceptedAt !== undefined
+            ? formatWorkTime(row.acceptedAt)
+            : undefined;
+        return (
+          <li key={row.key}>
+            <WorkListRow
+              failure={note?.kind === "failed" || failed.length > 0}
+              mate={
+                mate === undefined ? undefined : { shape: mate.shape, tint: mate.tint ?? "slate" }
+              }
+              number={change === null ? undefined : `#${change.number}`}
+              onOpen={open}
+              title={row.title}
+              words={[row.holderName, words, time].filter(Boolean).join(" · ")}
+              working={note?.kind === "running" || busy.length > 0}
+            />
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -266,7 +214,7 @@ export function WorkList({
   readonly remainingLabel: string;
   readonly waitsAction?: ReactNode;
 }) {
-  const groups = workGroups(rows, notStarted, context.mateOf, remainingLabel, leading);
+  const groups = workGroups(rows, notStarted, remainingLabel, leading);
   return (
     <>
       {groups.some(({ key }) => key === "waits") ? null : waitsAction}

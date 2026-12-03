@@ -10,13 +10,11 @@
  * overview's tab, a project's card and page.
  */
 import {
-  askingStanding,
   changePressWords,
   changesCountWords,
-  changeWaitsOnViewer,
   displayChangeTitle,
   mateLineWords,
-  mostUrgentStanding,
+  currentWorkLine,
   READER_MOVE_WORD,
   REVIEW_LABEL,
   REVIEW_RELEASE_LABEL,
@@ -43,7 +41,8 @@ import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
 import { mateFaceOf, menuFaceOf, type ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { crewFaces } from "~/zerops/crew/crewDigest";
-import { putLiveHoldsRelease } from "~/zerops/putLive.logic";
+import { changeWorkKey } from "@t3tools/client-runtime/data";
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
 import { answeredByItsMate, MARK_DONE_WORDS, taskInHand } from "~/zerops/taskStatus";
 
@@ -353,24 +352,6 @@ export function waitingKindOf(input: {
   return input.reviewWaits ? "change" : "question";
 }
 
-/**
- * Whether a project's next release is offered — the one gate every surface asks: the flow's gate
- * allows it, or the review would check a refused branch again for a reader HQ allows to release.
- * Put it live already owns the first release of the production it is making.
- */
-export function releaseOffered(input: {
-  readonly allowed: boolean | undefined;
-  readonly recheck?: boolean | undefined;
-  readonly mayRelease: boolean | undefined;
-  readonly putLive: Parameters<typeof putLiveHoldsRelease>[0];
-}): boolean {
-  return (
-    input.mayRelease === true &&
-    (input.allowed === true || input.recheck === true) &&
-    !putLiveHoldsRelease(input.putLive)
-  );
-}
-
 /** What of a Mate's row activity says whether, and how, it waits on the viewer. */
 export type NeedsYouActivity = Pick<
   ZeropsAgentActivity,
@@ -452,24 +433,26 @@ export interface NeedsYouCounts {
   readonly doneToday: number;
 }
 
-/**
- * A Mate's changes waiting for the viewer, said as its menu line says them: the change its line
- * names (`askingStanding`), in its words (`mateLineWords`), opened by its own next move — or, where
- * it broke, by Review, which shows why — never a count of the others. The rest wait in its review
- * queue. With nothing its line can name, the first waiting change by its title.
- */
+/** Render the Mate's asks from the application's Navigation Work answer. */
 export function mateReviewWait(input: {
   /** The Mate's changes as its menu line reads them (`applicationChangeStandings`). */
   readonly changes: ReadonlyArray<HqNavigationChange>;
+  readonly asks?: Readonly<Record<string, HqWorkAsk>> | undefined;
+  readonly mate: Parameters<typeof currentWorkLine>[0];
   readonly groupId: string;
   readonly viewer: string | undefined;
   /** The Mate's name, which a press that asks it says. */
   readonly mateName: string;
 }): WaitingReview | undefined {
   const { changes, groupId } = input;
-  const waiting = changes.filter(changeWaitsOnViewer);
+  const waiting = changes.filter(
+    (change) =>
+      input.asks !== undefined &&
+      Object.hasOwn(input.asks, changeWorkKey(change.repo, change.number)),
+  );
   if (waiting.length === 0) return undefined;
-  const standing = askingStanding(mostUrgentStanding(changes));
+  const selected = currentWorkLine(input.mate, changes, input.asks);
+  const standing = selected?.asks === true ? selected : undefined;
   const named =
     (standing === undefined
       ? undefined
@@ -756,7 +739,7 @@ export function snoozeOf(item: WaitingItem): NeedsYouSnooze | null {
 export function needsYou(input: {
   readonly mates: ReadonlyArray<NeedsYouMate>;
   readonly order: ReadonlyArray<string>;
-  readonly releases: ReadonlyArray<WaitingRelease>;
+  readonly releases: ReadonlyArray<WaitingRelease> | undefined;
   readonly dayStart: number;
   /** HQ's `asksYou`: the viewer's puts whose automated Mate asks them (`boardWaits`). */
   readonly asked?: ReadonlyArray<BoardWait> | undefined;
@@ -829,8 +812,9 @@ export function needsYou(input: {
       items.push(waitingItem({ kind: "asked", key: `a:${board.appId}:${board.taskId}`, board }));
   for (const board of oldestFirst(input.broken))
     items.push(waitingItem({ kind: "held", key: `b:${board.appId}:${board.taskId}`, board }));
-  for (const release of input.releases)
-    items.push(waitingItem({ kind: "release", key: `r:${release.groupId}`, release }));
+  if (input.releases !== undefined)
+    for (const release of input.releases)
+      items.push(waitingItem({ kind: "release", key: `r:${release.groupId}`, release }));
   const aside = new Map((input.snoozes ?? []).map((snooze) => [snooze.item, snooze.revision]));
   const shown = items.filter((item) => {
     const snooze = snoozeOf(item);

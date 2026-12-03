@@ -163,7 +163,7 @@ export function ProjectReviewTags({
   readonly projectName: string;
   /** Oldest first, as the project's flow lists them. */
   readonly items: ReadonlyArray<ProjectReviewItem>;
-  /** HQ offers the viewer the release (`releaseOffered`): what waits for production. */
+  /** HQ offers the viewer the release (`releaseAvailable`): what waits for production. */
   readonly release: ReleaseWaiting | undefined;
   /** Its seat holds the widest review tag. */
   readonly reserve?: boolean;

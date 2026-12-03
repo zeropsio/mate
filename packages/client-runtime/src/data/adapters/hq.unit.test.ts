@@ -587,7 +587,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | asked.has(scopeKey) ? [scope] : [], → [],
+// witness: packages/client-runtime/src/data/adapters/hq.ts | scopes.push(scope); → void scope;
 it.effect(
   "AD7: HQ saying the navigation changed, as HQ sends it, is answered on the open socket by one retry naming the navigation; no value is assumed",
   () =>

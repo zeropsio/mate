@@ -7,10 +7,10 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
+import { useAppWork } from "~/zerops/useAppWork";
 
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";
-import { overviewSections } from "./boardChanges.logic";
+import { boardChangeRows } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
@@ -18,14 +18,14 @@ import { boardStagesOf } from "./taskBoard.logic";
  * The application's changes for this reader: HQ's standing of each (`sections`) and
  * the Mate each is by (`mateOf`).
  */
-export function useAppChanges(
+export function useBoardChangeRows(
   groupId: string,
   detail: HqAppDetailRead,
   faceOf: BoardView["faceOf"],
   clock: StandingReader["clock"],
 ) {
   const address = useHqAddress();
-  const releaseOf = useChangeReleaseStanding(groupId);
+  const workRows = useAppWork(groupId).rows;
   const placement = useChangePlacement(groupId);
   const { user, activeOrganization } = useZeropsSession();
   const person = useHqPersonNames(activeOrganization?.id);
@@ -64,23 +64,22 @@ export function useAppChanges(
   }, [appName, faceOf, members]);
   const changes = detail.changes;
   const stages = useMemo(
-    () => boardStagesOf(changes, placement, releaseOf),
-    [changes, placement, releaseOf],
+    () => boardStagesOf(changes, placement, workRows),
+    [changes, placement, workRows],
   );
   const sections = useMemo(
     () =>
-      overviewSections({
+      boardChangeRows({
         changes: applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
         mateOf,
-        releaseOf,
-        ladder: placement.ladder,
+        workRows,
         reader: {
           userId: user?.id,
           person,
           clock,
         },
       }),
-    [address, changes, clock, mateOf, person, placement.ladder, releaseOf, user?.id],
+    [address, changes, clock, mateOf, person, workRows, user?.id],
   );
   return { sections, stages, mateOf };
 }

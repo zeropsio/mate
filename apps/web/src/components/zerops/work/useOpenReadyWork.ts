@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { homeOf, workState } from "@t3tools/client-runtime/zerops";
 import type { OrchestrationLatestTurn, ScopedThreadRef } from "@t3tools/contracts";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -18,11 +17,11 @@ import type { TimelineEntry } from "~/session-logic";
 import { changesLeftByTurnEntries, timelineEntryTurnId } from "../../chat/conversation.logic";
 import type { ChatComposerHandle } from "../../chat/ChatComposer";
 import { composerSendableWords } from "../../ChatView.logic";
-import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
+import { workTab } from "~/zerops/workPhase";
 
 type WorkStanding = Pick<
   HqNavigationChange,
-  "repo" | "number" | "standing" | "state" | "acceptedVersion"
+  "repo" | "number" | "standing" | "state" | "acceptedVersion" | "work"
 >;
 
 export function decideReadyWork(input: {
@@ -45,8 +44,7 @@ export function decideReadyWork(input: {
   const work = { repository: ready.repo, number: ready.number };
   if (input.opened.includes(workPageWorkKey(input.groupId, work))) return null;
   if (input.composing) return "typing";
-  const home = homeOf(workState({ kind: "change", change: ready, task: null }));
-  return { groupId: input.groupId, tab: WORK_TAB_OF_HOME[home] ?? WORK_TAB_OF_HOME.working, work };
+  return { groupId: input.groupId, tab: workTab(ready.work?.state) ?? "draft", work };
 }
 
 type Turn = Pick<OrchestrationLatestTurn, "turnId" | "state" | "completedAt">;

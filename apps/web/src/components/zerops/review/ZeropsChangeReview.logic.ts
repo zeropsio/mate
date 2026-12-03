@@ -6,11 +6,9 @@ import {
   buildWords,
   changeNextActor,
   changeNextWords,
-  changeLiveRelease,
   changeMerger,
   changeNoticeWords,
   changeStageDeployment,
-  changeWaitsForRelease,
   changePressWords,
   changeUsesGithub,
   changeStatus,
@@ -29,7 +27,6 @@ import {
   type AppAddress,
   type ApplicationLadder,
   type ChangePlacement,
-  type ReleaseStanding,
 } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
@@ -39,7 +36,6 @@ import {
   type StandingPhraseKey,
 } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
-import type { Release } from "@t3tools/shared/hqRelease";
 import { changeReviewWriteOffers } from "~/zerops/changeReviewOffers";
 import { reconcileMirrorAsk } from "../gitMirror.logic";
 import type { ProcessStep } from "../primitives";
@@ -112,20 +108,12 @@ export interface ChangeReviewDelivery {
   readonly production: "outside" | "release" | "live" | { readonly liveTag: string } | undefined;
 }
 
-/** Use release history to name the release and HQ's position to say where the change stands. */
-export function reviewProduction(
-  change: Pick<HqChange, "repo" | "number">,
-  releases: ReadonlyArray<Pick<Release, "tag" | "history">> | undefined,
-  environments: Parameters<typeof changeLiveRelease>[2],
-  ended: Parameters<typeof changeLiveRelease>[3],
-  position: ReleaseStanding | undefined,
-  production: ApplicationLadder["production"],
-): ChangeReviewDelivery["production"] {
-  const liveTag = changeLiveRelease(change, releases, environments, ended, position)?.tag;
-  if (liveTag !== undefined) return { liveTag };
-  if (position === "live") return "live";
-  if (production === "outside") return "outside";
-  if (changeWaitsForRelease(position, production)) return "release";
+/** Show the Production position named by the Work verdict. */
+export function reviewProduction(work: HqChange["work"]): ChangeReviewDelivery["production"] {
+  const stands = work?.stands;
+  if (work?.state === "live") return stands?.liveIn == null ? "live" : { liveTag: stands.liveIn };
+  if (stands?.reason === "outside-production") return "outside";
+  if (stands?.release === "carried" || stands?.release === "pending") return "release";
   return undefined;
 }
 

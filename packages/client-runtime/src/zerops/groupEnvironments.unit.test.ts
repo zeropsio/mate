@@ -46,7 +46,7 @@ const productionSlot = (
     productionRuns: "unknown",
     waiting: { count: 0, atLeast: false },
     mainHasCode: undefined,
-    releaseOffered: false,
+    releaseAvailable: false,
     releasing: undefined,
     ...facts,
   }).find(

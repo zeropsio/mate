@@ -321,7 +321,7 @@ function useProjectPageFacts(
 ): ProjectPageFacts {
   const deployments = useStopDeploymentsShown();
   const environments = flow?.environments ?? NO_ENVIRONMENTS;
-  const release = useReleaseOffer(groupId, flow);
+  const release = useReleaseOffer(groupId);
   const { withheldNotice } = useWithheldStops(environments);
   const firstDeployOf = useStageFirstDeploys(flow);
   const environmentFacts = useApplicationEnvironmentFacts();
@@ -364,7 +364,7 @@ function useProjectPageFacts(
               : flow.repos === undefined || !flow.recipeRead
                 ? undefined
                 : false,
-          releaseOffered: release.offered,
+          releaseAvailable: release.offered,
           releasing: flow.release.inFlight,
         });
   return {

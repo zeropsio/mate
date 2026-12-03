@@ -42,7 +42,7 @@ import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
 import { ProjectAutomationView, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import { boardRows, TaskPanel } from "./TaskPanel";
-import { useAppChanges } from "./useAppChanges";
+import { useBoardChangeRows } from "./useBoardChangeRows";
 
 /**
  * How wide the page's content must be for the panel to stand beside the list: the panel's 440 px,
@@ -77,7 +77,7 @@ export function BoardPage({
   const { board, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
   // The box offers the next release through the one door every page has (`NextRelease`'s words),
   // while one waits or is on its way.
-  const release = useReleaseOffer(groupId, flow);
+  const release = useReleaseOffer(groupId);
   const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
   const view: BoardView = {
     ...board,
@@ -92,7 +92,7 @@ export function BoardPage({
     (at: string) => formatShortTimestamp(at, timestampFormat),
     [timestampFormat],
   );
-  const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf, clock);
+  const { sections, stages, mateOf } = useBoardChangeRows(groupId, detail, board.faceOf, clock);
   const changes: BoardChangesView = {
     sections,
     stages,

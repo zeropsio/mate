@@ -123,8 +123,7 @@ import { newMateView, useAddAutomatedMates, useAddMate } from "../zerops/newMate
 import { useNewProjectDoor } from "../zerops/addMateDoor";
 import { useOpenPutLive } from "../zerops/putLive";
 import { projectBoardLocation } from "../zerops/projectBoardLocation";
-import { applicationOperationsAtom } from "../zerops/useEnvironmentOperation";
-import { releaseOffered } from "~/zerops/waiting.logic";
+import { useOfferedReleases } from "./zerops/useSidebarWaiting";
 import { useSetUpEnvironment } from "../zerops/setUpEnvironment";
 import { useAskNewProject } from "../zerops/newProjectAsk";
 import { useTeamOffers } from "../zerops/usePlatformCapabilities";
@@ -293,14 +292,15 @@ export default function Sidebar() {
   // run — drawn under the project as a timeline. What a release would put live
   // is no part of the menu: it is compared where a release is shown.
   const zeropsProjectFlows = useProjectFlows("every").flows;
-  // Production being made by Put it live is released by it: no row or header asks for a release
-  // meanwhile (the onboarding run's "Release 2" beside "Making production").
-  const applicationOperations = useAtomValue(applicationOperationsAtom);
+  const releaseOffers = useOfferedReleases();
+  const offerByApp = useMemo(
+    () => new Map(releaseOffers?.map((offer) => [offer.groupId, offer])),
+    [releaseOffers],
+  );
   const zeropsSidebarFlow = useCallback(
     (groupId: string): SidebarProjectFlow | undefined => {
       const flow = zeropsProjectFlows.get(groupId);
       if (flow === undefined) return undefined;
-      const putLive = applicationOperations.get(groupId);
       const rollbacks = rollbacksOf(flow.releases);
       return {
         pullRequests: flow.pullRequests,
@@ -311,13 +311,7 @@ export default function Sidebar() {
         environments: new Map(flow.environments.map((entry) => [entry.id, entry])),
         ladder: flow.ladder,
         stageEnvironments: flow.stageEnvironments,
-        // The one gate every surface asks (`releaseOffered`): what waits on the viewer reads it too.
-        releaseOffered: releaseOffered({
-          allowed: flow.release.gate.allowed,
-          recheck: flow.release.git?.delivery?.recheck,
-          mayRelease: flow.release.permission?.allowed,
-          putLive,
-        }),
+        releaseAvailable: offerByApp.has(groupId),
         // What a release would put in front of people: the count the
         // chips' menus say waits for production.
         releaseContents: flow.release.contents,
@@ -344,7 +338,7 @@ export default function Sidebar() {
         releaseInFlight: flow.release.inFlight,
       };
     },
-    [applicationOperations, zeropsProjectFlows],
+    [offerByApp, zeropsProjectFlows],
   );
   const router = useRouter();
   const { isMobile, setOpen, setOpenMobile } = useSidebar();

@@ -144,8 +144,8 @@ export {
   type ChangesByNumber,
 } from "./changeLinks.ts";
 export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
-export { PHASE_WORDS, WORK_STATE_WORDS } from "./phaseWords.ts";
-export { homeOf, workState, type WorkHome, type WorkState } from "./work/workState.ts";
+export { PHASE_WORDS, WORK_STATE_WORDS, workStateWords, workActivityWords } from "./phaseWords.ts";
+export { knownWorkState, type WorkState } from "./phaseWords.ts";
 export { works } from "./work/works.ts";
 export {
   changeAcceptedWords,
@@ -155,7 +155,7 @@ export {
   changeNextActor,
   changePastActor,
   changeStageDeployment,
-  changeWaitsForRelease,
+  stageBuildStatus,
   previewBuildTitle,
   previewReplacementNote,
   type ChangePlacement,
@@ -191,7 +191,6 @@ export {
   changeStandingWords,
   canViewChange,
   flowStandingLine,
-  changeWaitsOnViewer,
   mateStandingRows,
   mateStandingStrip,
   mateStartQuestion,
@@ -514,10 +513,9 @@ export {
   type ApplicationLadder,
 } from "./applicationLadder.ts";
 export {
-  askingStanding,
   mateDot,
   mateLineWords,
-  mostUrgentStanding,
+  currentWorkLine,
   standingBroke,
   type MateLineStanding,
 } from "./mateLine.ts";
@@ -604,10 +602,3 @@ export {
   type RunWarning,
   type VersionRunTarget,
 } from "./runVersion.ts";
-
-export {
-  changeReleaseStanding,
-  taskReleaseStanding,
-  type ReleaseAnswer,
-  type ReleaseStanding,
-} from "./releaseStanding.ts";

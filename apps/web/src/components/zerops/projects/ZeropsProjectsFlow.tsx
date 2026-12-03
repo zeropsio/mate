@@ -181,7 +181,7 @@ export interface ZeropsProjectsFlowProps<T> {
   readonly renderEnvironment: (item: T, role: ZeropsEnvironmentRole | undefined) => ReactNode;
   /**
    * The release's door on a card (*Review release*), drawn only where the release is offered to
-   * the viewer (`releaseOffered`).
+   * the viewer (`releaseAvailable`).
    */
   readonly renderReleaseVerb?: ((entry: ProjectsFlowGroup<T>) => ReactNode) | undefined;
   /**

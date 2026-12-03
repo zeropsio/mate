@@ -2,13 +2,13 @@ import { expect, it } from "vite-plus/test";
 
 import { workFixture } from "~/design/work/fixtures";
 
-import { releaseOfferRows } from "../review/ZeropsReview.logic";
+import { workView } from "./work.logic";
 import { mergedList } from "./mergedTab.logic";
 
 // witness: apps/web/src/components/zerops/work/mergedTab.logic.ts | phase.items.slice(0, limit) → phase.items.slice(0, phase.count)
-it("WK34: Merged folds to the first five offered works when it hides at least three rows", () => {
-  const { offered, changes } = workFixture({ stage: 100 });
-  const rows = releaseOfferRows({ carried: { state: "known", changes: offered }, known: changes })!;
+it("WK34: Merged folds to the first five merged works when it hides at least three rows", () => {
+  const { work } = workFixture({ stage: 100 });
+  const rows = workView(work, false).phases.stage.items;
   for (const [count, initial] of [
     [2, 2],
     [7, 7],

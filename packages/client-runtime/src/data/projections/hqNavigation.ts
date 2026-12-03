@@ -9,7 +9,9 @@
  * @module data/projections/hqNavigation
  */
 import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqMateWork, HqNavigationEnvironment } from "@t3tools/shared/hqStream";
+import { changeWorkKey, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   applicationOffers,
   environmentOffers,
@@ -22,6 +24,7 @@ import {
 import { isMateKind } from "@t3tools/shared/zeropsRoles";
 
 import type { HqMate, HqStructure } from "../../zerops/hq/client.ts";
+import { legacyChangeLine, type MateLineStanding } from "../../zerops/mateLine.ts";
 import {
   hqAppsScope,
   hqStatusScope,
@@ -109,7 +112,9 @@ export const hqAppMateWork: Projection<
       listed(read, "placement", placementsScope(orgId)).flatMap(({ id, value }) => {
         if (app.value.projectIds === undefined ? value.appId !== appId : !projects.has(id))
           return [];
-        const work = value.mate?.work;
+        const legacy = value.mate?.work;
+        const work =
+          value.mate?.inventoryWork ?? (legacy != null && "lines" in legacy ? legacy : undefined);
         if (work === undefined) return [];
         const linked = hqMateLink.derive(read, { orgId, projectId: id }) === "live";
         return [[id, { work, linked }]];
@@ -164,7 +169,9 @@ function mateOf(
   mate: NonNullable<PlacementValue["mate"]>,
   /** Who last signed each of its agents in, by login, as HQ keeps it after sign-out too. */
   signers: PlacementValue["everSignedIn"],
+  legacyWorkLine?: MateLineStanding,
 ): HqMate {
+  const { work } = mate;
   return {
     ...(mate.face === undefined ? {} : { face: mate.face }),
     madeBy: mate.madeBy,
@@ -175,9 +182,37 @@ function mateOf(
     ...(mate.preview === undefined ? {} : { preview: mate.preview }),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.taken === undefined ? {} : { taken: mate.taken }),
+    ...(work === null || (work !== undefined && "key" in work) ? { work } : {}),
+    ...(legacyWorkLine === undefined ? {} : { legacyWorkLine }),
     // Who last signed each of its agents in, as HQ's record keeps it (`Mine` without an owner).
     ...(signers === undefined || Object.keys(signers).length === 0 ? {} : { signers }),
   };
+}
+
+/** Use HQ's explicit asks and change order while its Work selection is unavailable. */
+function legacyNavigationWork(app: HqAppValue) {
+  const asks: Record<string, HqWorkAsk> = Object.fromEntries(
+    (app.asksYou ?? []).map(({ taskId, askedAt }) => [
+      `t:${taskId}`,
+      { kind: "answer", since: askedAt },
+    ]),
+  );
+  const lines = new Map<string, MateLineStanding>();
+  for (const change of app.changes ?? []) {
+    if (change.asks) {
+      asks[changeWorkKey(change.repo, change.number)] = {
+        kind: change.next?.move ?? "review",
+        since: change.updatedAt,
+      };
+    }
+    const projectId = change.mateProjectId;
+    if (projectId == null || change.repo === RECIPE_REPO) continue;
+    const previous = lines.get(projectId);
+    if (previous !== undefined && (previous.asks || !change.asks)) continue;
+    const line = legacyChangeLine(change);
+    if (line !== undefined) lines.set(projectId, line);
+  }
+  return { asks, lines };
 }
 
 /**
@@ -259,6 +294,7 @@ function structureOf(
           ),
         }),
     apps: listed(read, "hqApp", hqAppsScope(orgId)).map(({ id, value: app }) => {
+      const legacyWork = app.asks === undefined ? legacyNavigationWork(app) : undefined;
       const projects = (
         app.projectIds ??
         [...placements].flatMap(([projectId, placed]) => (placed.appId === id ? [projectId] : []))
@@ -304,6 +340,8 @@ function structureOf(
               },
             }),
         ...(app.births === undefined ? {} : { births: app.births }),
+        asks: app.asks ?? legacyWork?.asks,
+        ...(app.releaseOffer === undefined ? {} : { releaseOffer: app.releaseOffer }),
         ...(app.intake === undefined ? {} : { intake: app.intake }),
         ...(app.mergers == null ? {} : { mergers: app.mergers }),
         ...(app.draftMode === undefined ? {} : { draftMode: app.draftMode }),
@@ -324,7 +362,7 @@ function structureOf(
           mate:
             placement.mate == null
               ? placement.mate
-              : mateOf(placement.mate, placement.everSignedIn),
+              : mateOf(placement.mate, placement.everSignedIn, legacyWork?.lines.get(projectId)),
           ...(placement.operation === undefined ? {} : { operation: placement.operation }),
           ...(placement.offers === undefined ? {} : { offers: placement.offers }),
           ...offered(placementCan(projectId, kind, appFacts)),

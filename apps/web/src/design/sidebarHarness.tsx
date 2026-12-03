@@ -843,7 +843,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           }),
         ],
       ]),
-      releaseOffered: true,
+      releaseAvailable: true,
       releaseContents: changes(
         "Add a search box above the list",
         "Rename the app in the page title",
@@ -921,7 +921,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           }),
         ],
       ]),
-      releaseOffered: true,
+      releaseAvailable: true,
       // Twelve behind: the number a production reaches when nobody released
       // for a fortnight, and the list a hover cannot hold.
       releaseContents: changes(
@@ -959,7 +959,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           }),
         ],
       ]),
-      releaseOffered: false,
+      releaseAvailable: false,
       recipeRead: true,
       recipeTiers: ["stage", "production"],
     },
@@ -991,7 +991,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           }),
         ],
       ]),
-      releaseOffered: false,
+      releaseAvailable: false,
     },
   ],
   [
@@ -999,7 +999,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
     {
       pullRequests: [],
       environments: new Map(),
-      releaseOffered: false,
+      releaseAvailable: false,
       recipeRead: true,
       recipeTiers: ["stage", "production"],
     },
@@ -1013,7 +1013,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
         pull({ number: 8, title: "Sort teas by strength", mateProjectId: "tea-rio" }),
       ],
       environments: new Map(),
-      releaseOffered: false,
+      releaseAvailable: false,
       recipeRead: true,
       recipeTiers: ["stage", "production"],
     },
@@ -1124,7 +1124,7 @@ function stageComingSet() {
           environments: new Map([
             ["harbor-stage", environment({ projectId: "harbor-stage", tone: "pending" })],
           ]),
-          releaseOffered: false,
+          releaseAvailable: false,
         },
       ],
     ]),
@@ -1215,7 +1215,7 @@ function waitingChangesSet() {
                   },
                 ],
           environments: new Map(),
-          releaseOffered: false,
+          releaseAvailable: false,
         },
       ]),
     ),
@@ -1234,7 +1234,7 @@ function quietDraftSet() {
       { ...navigationStandingLiteral(1, title, ready), mateProjectId, hasHead: false },
     ],
     environments: new Map(),
-    releaseOffered: false,
+    releaseAvailable: false,
   });
   return {
     candidates: [
@@ -1302,7 +1302,7 @@ function reviewReleaseMarksSet() {
               }),
             ],
           ]),
-          releaseOffered: true,
+          releaseAvailable: true,
           releaseSummary,
         },
       ],
@@ -1323,7 +1323,7 @@ function crewWaitsSet() {
   const fen = "kiln-fen";
   const gus = "kiln-gus";
   const hal = "kiln-hal";
-  const base = { pullRequests: [], environments: new Map(), releaseOffered: false };
+  const base = { pullRequests: [], environments: new Map(), releaseAvailable: false };
   const draft = (mateProjectId: string, number: number, title: string) => ({
     ...navigationStandingLiteral(number, title, standingLiterals.ready),
     mateProjectId,
@@ -1447,7 +1447,7 @@ function mateLinesSet() {
           pullRequests: [],
           changeStandings: item.mates.flatMap((mate) => mate.changes),
           environments: new Map(),
-          releaseOffered: false,
+          releaseAvailable: false,
         },
       ]),
     ),
@@ -1461,7 +1461,7 @@ function mateLinesSet() {
 function recentDraftsSet() {
   const landed = "sprig-pip";
   const working = "quay-abel";
-  const base = { pullRequests: [], environments: new Map(), releaseOffered: false };
+  const base = { pullRequests: [], environments: new Map(), releaseAvailable: false };
   const owner = {
     name: "Ada Lovelace",
     called: "Ada",

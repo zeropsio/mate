@@ -2,16 +2,13 @@ import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import { ChangeMetadataResponse, type HqPreview } from "@t3tools/shared/hqChanges";
-import type { ReleasePosition } from "@t3tools/shared/hqRelease";
 
 import { recordedValue } from "../data/__fixtures__/recorded.ts";
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
 import { stageNoticeEvidence, stageNoticePlacement } from "./__fixtures__/changeNotices.ts";
 import { applicationLadder } from "./applicationLadder.ts";
-import { changeStatus } from "./changeStatus.ts";
-import { WORK_STATE_WORDS } from "./phaseWords.ts";
+import { changeStatus, stageBuildStatus } from "./changeStatus.ts";
 import type { HqJob } from "./hq/environments.ts";
-import { changeReleaseStanding } from "./releaseStanding.ts";
 import { rebuildingPreviewLiteral, standingLiterals } from "./standingLiterals.ts";
 
 const reader = {
@@ -224,33 +221,28 @@ it("ZV482: A merged change reads the build and failure of its matching Stage dep
     jobs: [job],
   } as const;
   const ladder = applicationLadder({ environments: [stage] });
-  expect(changeStatus(merged, reader, { ladder, environments: [stage] })).toMatchObject({
+  expect(stageBuildStatus(merged, { ladder, environments: [stage] })).toMatchObject({
     place: "stage",
     kind: "building",
     press: "See progress",
   });
   const reason = "port 3000 never opened";
   const failed = { ...stage, jobs: [{ ...job, state: "failed", reason }] } as const;
-  const status = changeStatus(merged, reader, { ladder, environments: [failed] });
+  const status = stageBuildStatus(merged, { ladder, environments: [failed] });
   expect(status).toMatchObject({ place: "stage", kind: "failed", press: "See why" });
-  expect(status.short).toContain(reason);
-  expect(status.short).not.toContain(job.service);
+  expect(status?.short).toContain(reason);
+  expect(status?.short).not.toContain(job.service);
 
   const history = {
     ...stage,
     jobs: [{ ...job, id: "current", sha: "c".repeat(40) }, ...failed.jobs],
   } as const;
-  expect(changeStatus(merged, reader, { ladder, environments: [history] })).toMatchObject({
+  expect(stageBuildStatus(merged, { ladder, environments: [history] })).toMatchObject({
     kind: "failed",
   });
   expect(
-    changeStatus(merged, reader, { ladder, environments: [history], stageScope: "current" }),
-  ).toEqual({
-    phase: "merged",
-    kind: "arrived",
-    short: "merged",
-    sentence: 'Merged "About us"',
-  });
+    stageBuildStatus(merged, { ladder, environments: [history], stageScope: "current" }),
+  ).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | const origin = rebuild ? "rebuild" : "accept"; → const origin = "accept" as "accept" | "rebuild";
@@ -330,56 +322,21 @@ it("ZV492: A merged change names Stage only for a matching deploy to a Stage tha
   const draftStage = { ...stage, sources: ["mate-project"] };
   for (const environments of [[], [draftStage]]) {
     const ladder = applicationLadder({ environments });
-    const status = changeStatus(mergedChange, reader, { ladder, environments });
-    expect(status.place).toBeUndefined();
-    expect(status.short).toBe("merged");
+    expect(stageBuildStatus(mergedChange, { ladder, environments })).toBeUndefined();
   }
   const environments = [stage];
   const ladder = applicationLadder({ environments });
-  expect(changeStatus(mergedChange, reader, { ladder, environments })).toMatchObject({
+  expect(stageBuildStatus(mergedChange, { ladder, environments })).toMatchObject({
     place: "stage",
     build: { kind: "live" },
   });
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | place: "production", → place: "stage",
-it("ZV501: A standing line reads its work phase independently of the place where a copy runs", () => {
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | short: shortBuildWords(input), → short: "waits for a release",
+it("ZV493: A completed matching Stage deploy says deployed", () => {
   const environments = [stage];
   const ladder = applicationLadder({ environments });
-  const statuses = [
-    changeStatus(draft, reader),
-    changeStatus(acceptedChange, reader, { previews: [observation] }),
-    changeStatus(mergedChange, reader, { ladder, environments }),
-    changeStatus({ ...mergedChange, release: "live", liveIn: "v1.8.0" }, reader),
-  ];
-  expect(statuses.map(({ phase }) => WORK_STATE_WORDS[phase])).toEqual([
-    "Working on",
-    "Checked",
-    "Merged",
-    "Live",
-  ]);
-  expect(statuses.map(({ place }) => place)).toEqual(["draft", "preview", "stage", "production"]);
-  const accepting = changeStatus(building, reader);
-  expect([accepting.phase, accepting.place]).toEqual(["making", "preview"]);
-  const offPreview = changeStatus(acceptedChange, reader, { previews: [] });
-  expect([offPreview.phase, offPreview.place]).toEqual(["checked", undefined]);
-});
-
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | build.kind === "live" && releaseWait !== undefined ? releaseWait : shortBuildWords(input) → build.kind === "live" ? "waits for a release" : shortBuildWords(input)
-it("ZV493: A deployed merge with no production through Mate never waits for a release", () => {
-  const position: ReleasePosition = {
-    repo: mergedChange.repo,
-    number: mergedChange.number,
-    stage: true,
-    production: [],
-  };
-  const release = changeReleaseStanding(position);
-  expect(release).toBe("final");
-  const environments = [stage];
-  const ladder = applicationLadder({ environments });
-  expect(
-    changeStatus({ ...mergedChange, release }, reader, { ladder, environments }),
-  ).toMatchObject({
+  expect(stageBuildStatus(mergedChange, { ladder, environments })).toMatchObject({
     place: "stage",
     short: "deployed",
   });
@@ -394,7 +351,7 @@ it("ZV474: Stage jobs that HQ skips or leaves unresolved report their own reason
     ["unresolved", "A person must inspect the original handle in Zerops"],
   ] as const) {
     expect(
-      changeStatus(change, reader, stageNoticePlacement([{ ...job, state, reason }])),
+      stageBuildStatus(change, stageNoticePlacement([{ ...job, state, reason }])),
     ).toMatchObject({ place: "stage", kind: "failed", build: { kind: "failed", reason } });
   }
 });

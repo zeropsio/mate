@@ -70,6 +70,15 @@ export {
   type HqAppFailure,
 } from "./projections/hqAppDetail.ts";
 export type { DetailDemand } from "./demand.ts";
+export {
+  appWork,
+  appWorkRows,
+  changeWorkKey,
+  EMPTY_APP_WORK,
+  workReference,
+  type AppWorkRead,
+  type AppWorkRow,
+} from "./projections/appWork.ts";
 export { makeAccountStore, type AccountStore, type Projection } from "./store.ts";
 export { makeZeropsWire, repairZeropsSession } from "./adapters/zeropsWire.ts";
 export {
@@ -692,7 +701,7 @@ export { changeMetadataScope } from "./families/hqChangeMetadata.ts";
 export { hqChangeCommits, type HqChangeCommits } from "./projections/hqChangeCommits.ts";
 export { changeCommitsScope } from "./families/hqChangeCommits.ts";
 
-export { releaseReviewOwner } from "./families/hqReleaseReview.ts";
+export { releaseReviewOwner, releaseReviewRequest } from "./families/hqReleaseReview.ts";
 export { hqReleaseReview, type HqReleaseReview } from "./projections/hqReleaseReview.ts";
 
 export { makeObserveCredential } from "./adapters/hqObserveCredential.ts";

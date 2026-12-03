@@ -62,6 +62,7 @@
 import { HqProblem, HqRecipeValidation } from "./hqProblems.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { HqWorkVerdict } from "./hqWork.ts";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { ItemTaskSource } from "@t3tools/contracts";
 import { HqPullRequest } from "./hqGithub.ts";
@@ -459,6 +460,7 @@ export type HqChangeNext = typeof HqChangeNext.Type;
 
 // Shared with the compact navigation view.
 export const HqChangeLifecycleFields = {
+  work: Schema.optionalKey(HqWorkVerdict),
   base: Schema.optionalKey(
     Schema.Struct({
       number: ChangeNumber,

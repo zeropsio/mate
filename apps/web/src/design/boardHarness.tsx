@@ -112,21 +112,25 @@ function rowOf(
   released?: "unreleased" | "live",
   working?: boolean,
 ): BoardRow {
-  const lanes = boardOf([record], NOW, {
+  const task =
+    released === undefined
+      ? record
+      : {
+          ...record,
+          work: {
+            key: `t:${record.id}`,
+            state: released === "live" ? "live" : "merged",
+            stands: {
+              stage: true,
+              release: released === "live" ? null : "pending",
+              reason: null,
+              liveIn: null,
+            },
+          },
+        };
+  const lanes = boardOf([task], NOW, {
     appId: "plant-shop",
     ...(waits === undefined ? {} : { waits }),
-    ...(released === undefined
-      ? {}
-      : { released: () => (released === "live" ? ("live" as const) : ("waiting" as const)) }),
-    openChanges: [
-      { repo: "shop", number: 47, standing: { draft: { kind: "ready" }, change: null } },
-      {
-        repo: "shop",
-        number: 46,
-        standing: { draft: { kind: "ready" }, change: null },
-        acceptedVersion: { number: 2, head: "4be1c0d", title: TITLE, acceptedAt: ago(20) },
-      },
-    ],
     viewerId: ME,
     personName: (userId) => PEOPLE[userId],
     mateName: (projectId) => FACES[projectId]?.name,

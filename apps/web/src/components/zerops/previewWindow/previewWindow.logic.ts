@@ -3,13 +3,10 @@ import {
   addressAt,
   addressAtUrl,
   firstAddress,
-  homeOf,
   isVersionRun,
   offered,
   runVersionOffer,
-  workState,
   type AppAddress,
-  type ReleaseStanding,
   type RunPhase,
   type RunVersionOffer,
   type VersionsFrom,
@@ -19,7 +16,7 @@ import type { ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { PreviewRunRequest, PreviewWorkReference } from "~/zerops/previewWindowLocation";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
-import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
+import { workTab } from "~/zerops/workPhase";
 import { lookTarget } from "../preview/preview.logic";
 import { reviewRunTarget } from "../review/ZeropsChangeReview.logic";
 import { workOpenOffer } from "../work/work.logic";
@@ -190,11 +187,9 @@ export function workPreviewWindow(
   addresses: ReadonlyArray<AppAddress>,
   read: AppAddressesRead,
   change: HqChange,
-  release: ReleaseStanding | undefined,
   versionRun: WorkVersionRun,
 ): WorkPreviewWindow {
-  const phase =
-    WORK_TAB_OF_HOME[homeOf(workState({ kind: "change", change, task: null }, release))];
+  const phase = workTab(change.work?.state);
   if (phase === "stage" || phase === "production") {
     const target =
       read === "unavailable"

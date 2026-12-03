@@ -2,8 +2,8 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
-import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
-import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
+import { mateTaskWorkState } from "~/zerops/mateTaskWorkState";
+import { changeWorkKey, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
 import { useOrgOffers } from "../../zerops/useHqOffers";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { useAddMateDoor, type AddMateDoor } from "../../zerops/addMateDoor";
@@ -93,7 +93,7 @@ import {
   mateArrivingUntil,
   mateDot,
   matePoseOf,
-  mostUrgentStanding,
+  currentWorkLine,
   projectNameInApp,
   stopServes,
   type CanonicalEnvironmentRow as EnvironmentRow,
@@ -441,7 +441,7 @@ function groupFlowReadsOf(flow: SidebarProjectFlow): GroupFlowReads {
     merged: flow.merged ?? [],
     outside: flow.outside,
     release: {
-      gate: flow.releaseOffered ? { allowed: true } : { allowed: false, reason: "" },
+      gate: flow.releaseAvailable ? { allowed: true } : { allowed: false, reason: "" },
       suggestion: flow.releaseTag ?? "",
       inFlight: flow.releaseInFlight,
       contents: flow.releaseContents ?? [],
@@ -469,7 +469,7 @@ export interface SidebarProjectFlow {
   readonly environments: ReadonlyMap<string, EnvironmentRow>;
   readonly ladder?: GroupFlowReads["ladder"];
   readonly stageEnvironments?: ReadonlyArray<Pick<CanonicalHqEnvironment, "id" | "jobs">>;
-  readonly releaseOffered: boolean;
+  readonly releaseAvailable: boolean;
   /**
    * The pull requests that have landed on `main`, for `groupFlow`'s own next
    * step — a Mate nobody has spoken to still reads as fresh once something of
@@ -866,6 +866,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const person = useHqPersonNames(accountOrgId ?? undefined);
   // Whether a project's offered release is the person's move (`releaseWaitsOnViewer`).
   const releaseOnViewer = useReleaseOnViewer();
+  const navigationApps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
   // Every application the tree draws, in HQ's order, as the structure says it.
   const { structure } = structureView;
   const menuApps = menu.groups.map((group) => ({
@@ -1748,6 +1749,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const shownMates = new Map(ordered.map(({ item, projectId }) => [projectId, item]));
     const allMateIds = new Set(everyMate.map(({ item }) => item.project.id));
     const standings = applicationChangeStandings(flow?.changeStandings) ?? [];
+    const workAsks = navigationApps?.find((app) => app.id === id)?.asks;
     const changesByMate = new Map<string, HqNavigationChange[]>();
     for (const standing of standings) {
       const projectId = standing.mateProjectId;
@@ -1790,9 +1792,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         },
       });
       if (item === undefined) return [];
-      if (projectId != null && item.asks)
+      const asks =
+        workAsks !== undefined &&
+        Object.hasOwn(workAsks, changeWorkKey(change.repo, change.number));
+      if (projectId != null && asks)
         changeCounts.set(projectId, (changeCounts.get(projectId) ?? 0) + 1);
-      return [item];
+      return [{ ...item, asks }];
     });
     const inReview = (item: T) => changeCounts.get(item.project.id) ?? 0;
     const reviewWaits = (item: T) => inReview(item) > 0;
@@ -1925,7 +1930,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             projectName,
             items: reviewItems,
             release:
-              flow?.releaseOffered === true
+              flow?.releaseAvailable === true
                 ? {
                     waiting: projectFlow.main.notLive,
                     atLeast: projectFlow.main.notLiveAtLeast,
@@ -2000,14 +2005,14 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       onAskToFix,
     });
     // One Mate's row, as its project's (solo), under its open group (kid), or in no project.
-    const standingOf = (projectId: string) =>
-      mostUrgentStanding(changesByMate.get(projectId) ?? []);
+    const workLineOf = (item: T) =>
+      currentWorkLine(item.project.hq?.mate, changesByMate.get(item.project.id) ?? [], workAsks);
     const mateRow = (item: T, at: "solo" | "kid" | "alone") => {
       const active = item.project.id === activeProjectId;
       const apps =
         projectFlow.mates.find((mate) => mate.projectId === item.project.id)?.previews ?? NO_APPS;
       const number = numbers.get(item.project.id);
-      const change = standingOf(item.project.id);
+      const change = workLineOf(item);
       return (
         // Keyed as the tree's member (`menuTree`): by the birth HQ made it from, else its project —
         // the key its row had while HQ was making it, so the row stays one row through the hello.
@@ -2183,7 +2188,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     });
     const { lead, asks } = groupLead(readings);
     const leadEntry = ordered.find((entry) => entry.projectId === lead);
-    const leadStanding = leadEntry === undefined ? undefined : standingOf(leadEntry.projectId);
+    const leadStanding = leadEntry === undefined ? undefined : workLineOf(leadEntry.item);
     const cluster = clusterFaces(
       [...ordered.map((entry) => entry.projectId), ...coming.map((member) => member.projectId)],
       lead,
@@ -3746,8 +3751,7 @@ function useMateRowState<T extends RosterCandidate>({
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
   const hq = candidate.project.hq;
-  const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
-  const released = useChangeReleaseStanding(landed === undefined ? null : (hq?.appId ?? null));
+  const linkedStanding = mateTaskWorkState(hq?.mate?.work);
   const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
   // The one line under the name (round 5, `mateRowSecond`).
   const second = mateRowSecond({
@@ -3767,7 +3771,7 @@ function useMateRowState<T extends RosterCandidate>({
     startQuestion: activity?.asksFor === "start",
     asks,
     change: watch.updating || status?.kind === "limit" ? undefined : change,
-    landed: landed === undefined ? undefined : { ...landed, live: released(landed) === "live" },
+    landed: landed === undefined ? undefined : { ...landed, live: landed.work?.state === "live" },
     activityAt: activity?.at,
     automated,
   });

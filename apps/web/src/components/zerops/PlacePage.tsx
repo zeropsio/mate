@@ -370,7 +370,7 @@ function ZeropsProjectStopDetailPage({
     production && withheld === null ? declared?.services : undefined,
     expandedReleases,
   );
-  const release = useReleaseOffer(groupId, flow);
+  const release = useReleaseOffer(groupId);
   const openReview = useOpenReview();
   const pageTitle =
     stop === undefined ? runtimeStops[0]?.name : placeTitle(stop.name, stop.tier).title;

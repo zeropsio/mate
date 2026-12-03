@@ -4,8 +4,9 @@ import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { HQ_UNFOLLOWED } from "~/zerops/accountOperations";
-import { queuedKey, reviewQueueOrder } from "~/zerops/reviewQueue.logic";
+import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
 
+import { changeWorkKey } from "@t3tools/client-runtime/data";
 import type { WorkGroup, WorkRow } from "./work.logic";
 import type { ChangeWrite, WorkBarInput } from "./workBar.logic";
 
@@ -43,7 +44,7 @@ export function workBatchQueue(
 ) {
   const reads = new Map(changes?.map((change) => [keyOf(change), change]));
   const entries = rows.flatMap((row) => {
-    if (row.kind !== "change" || !row.waits) return [];
+    if (row.change === null || !row.waits) return [];
     const change = reads.get(row.key);
     if (change === undefined) return [];
     const look = changeReviewLook(
@@ -210,7 +211,7 @@ export function workBatchBar(
 }
 
 function keyOf({ repo, number }: Pick<WorkBatchWrite["link"], "repo" | "number">) {
-  return queuedKey({ repository: repo, number });
+  return changeWorkKey(repo, number);
 }
 
 export type WorkBatchRowNote =
@@ -242,7 +243,7 @@ export function workBatchList(
     const lead = outcome.kind === "conflict" || (action === "accept" && outcome.kind === "refused");
     if (state.kind === "done" && lead) first.add(key);
   }
-  const leads = (row: WorkRow) => row.kind === "change" && first.has(row.key);
+  const leads = (row: WorkRow) => row.change !== null && first.has(row.key);
   const leading = rows.filter(leads);
   if (leading.length === 0) return { rows, notes };
   const remaining = rows.filter((row) => !leads(row));

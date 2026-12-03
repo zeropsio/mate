@@ -1,3 +1,5 @@
+import { changeWorkKey, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
+import { useAtomValue } from "@effect/atom-react";
 /**
  * Whose Mate it is (`MateOwnerMark`), on the corner of a card's 64 px face, ringed in the card's
  * lift; and on a row's 32 px face, 14 px, ringed in the row's ground.
@@ -20,13 +22,13 @@ export const MATE_CHANGE =
  */
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
 import { useMatePreview } from "~/zerops/projectFlows";
-import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
+import { mateTaskWorkState } from "~/zerops/mateTaskWorkState";
 import {
   mateArrivingUntil,
   matePoseOf,
   mateWaitsOnOwner,
   flowStandingLine,
-  mostUrgentStanding,
+  currentWorkLine,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
@@ -189,17 +191,26 @@ export function OverviewCardMate({
   // Its project's code changes, as its menu row reads them (`applicationChangeStandings`).
   const changes = applicationChangeStandings(flow?.changeStandings);
   const standingRows = overviewStandingRows(changes, projectId, reader);
-  const standing = mostUrgentStanding(
-    changes?.filter((change) => change.mateProjectId === projectId) ?? [],
-    quiet,
+  const asksForWork = useAtomValue(
+    shownHqNavigationAtom,
+    (read) => read.structure?.apps.find((app) => app.id === candidate.project.hq?.appId)?.asks,
   );
+  const standing = quiet
+    ? undefined
+    : currentWorkLine(candidate.project.hq?.mate, changes ?? [], asksForWork);
   const changePerson = standing?.key === "waits-for-person" ? person(standing.userId) : undefined;
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
   const row = change === undefined ? undefined : flowStandingLine(change, reader, { previews });
   const says = row?.words;
-  const inReview = standingRows.filter((row) => row.tone === "asks").length;
+  const inReview =
+    changes?.filter(
+      (row) =>
+        row.mateProjectId === projectId &&
+        asksForWork !== undefined &&
+        Object.hasOwn(asksForWork, changeWorkKey(row.repo, row.number)),
+    ).length ?? 0;
   const reviewWaits = inReview > 0;
   const restartSaid = useMateRestartSaid(candidate.key);
   const watch = useMateFaceWatch({
@@ -284,7 +295,7 @@ export function OverviewCardMate({
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
   const hq = candidate.project.hq;
-  const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
+  const linkedStanding = mateTaskWorkState(hq?.mate?.work);
   const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
   const asks = activity !== undefined && asksPerson(activity.kind);
   const second = mateRowSecond({

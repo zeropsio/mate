@@ -12,16 +12,13 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 
 import { PLACE_COLOR, showsWorkPhaseCount } from "./phaseLook";
-import { useWorkPhases } from "./useWorkPhases";
-import {
-  workForTabPress,
-  type WorkPhase,
-  type WorkPhaseTrack,
-  type workPhases,
-} from "./work.logic";
-type BubblePhase = Omit<WorkPhase, "items">;
-type BubbleWork = Pick<ReturnType<typeof workPhases>, "mine"> & {
-  readonly phases: Readonly<Record<WorkTab, BubblePhase>>;
+import { useRightPanelStore } from "~/rightPanelStore";
+import { useAppWork } from "~/zerops/useAppWork";
+import { workForTabPress, workView, type WorkPhase } from "./work.logic";
+
+type BubbleWork = {
+  readonly mine: boolean;
+  readonly phases: Readonly<Record<WorkTab, Omit<WorkPhase, "items">>>;
 };
 
 const tabs = Object.keys(PHASE_WORDS) as WorkTab[];
@@ -36,14 +33,13 @@ interface WorkBubbleViewProps {
 export function WorkBubble({
   app,
   groupId,
-  track,
   onOpen,
 }: Pick<WorkBubbleViewProps, "app"> & {
   readonly groupId: string;
-  readonly track?: WorkPhaseTrack;
   readonly onOpen: (tab: WorkTab, work?: WorkSelection) => void;
 }) {
-  const work = useWorkPhases(groupId, track);
+  const mine = useRightPanelStore((state) => state.workByGroupId[groupId]?.mine ?? false);
+  const work = workView(useAppWork(groupId), mine);
   return (
     <WorkBubbleView
       app={app}
@@ -111,7 +107,7 @@ function BubbleStrip({
       )}
       {tabs.map((tab, index) => {
         const { count, waits, runs, failed } = work.phases[tab];
-        const checking = tab === "preview" && runs !== undefined && failed === undefined;
+        const checking = tab === "preview" && runs === "Checking" && failed === undefined;
         const phase = checking ? "Checking" : PHASE_WORDS[tab];
         const showCount = showsWorkPhaseCount(tab) && count > 0;
         const empty = count === 0 && runs === undefined && failed === undefined;

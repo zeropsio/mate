@@ -84,10 +84,11 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
     unpushed: 1,
     address: dev.url,
   };
-  const work = Schema.decodeUnknownSync(HqNavigationMate)({
+  const report = Schema.decodeUnknownSync(HqNavigationMate)({
     ...mateWorkLiterals.mate,
     work: { at, lines: [kept] },
   }).work;
+  const work = report != null && "lines" in report ? report : undefined;
   const open = {
     ...sitesDraftLiterals.change,
     repo: dev.service,

@@ -1,4 +1,4 @@
-next: PJ193
+next: PJ196
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -167,3 +167,6 @@ next: PJ193
 - PJ190 — A Mate reads as failed with Remove only when HQ's births and its build's process were both read; an unread one reads as coming; breaks: Remove is offered for a Mate that is being built
 - PJ191 — The menu, the Mate's page and the projects page read one answer for one Mate; breaks: a row says coming where its page says failed
 - PJ192 — An application read that leaves its release offer unsaid keeps the release offered until HQ withdraws it
+- PJ193 — Work keeps its last complete answer and the reader’s release permission during a reread
+- PJ194 — Work counts HQ’s exact membership and keeps a bad row beside the readable rows
+- PJ195 — Reopening the same release candidate keeps its review and a new candidate reads once

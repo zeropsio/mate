@@ -199,33 +199,34 @@ Imports run one way: `components/` → `apps/web/src/zerops` → `packages/clien
 exceptions. Inside the client runtime `data` imports `zerops` and never the reverse:
 `t3code/no-upward-data-import` holds it with no exceptions.
 
-- HQ navigation owns an application's release offer. An application row that omits its offer keeps
-  HQ's last answer. An explicit `null` withdraws it. Place reads supply context for that offer.
-  The offer's recorded changes supply membership and count to Merged, first go-live and Release.
-  The app's other change records fill in names and standing.
-
-HQ supplies a change's standing, available presses (`may`), next move (`next`) and whether the
-move waits on each reader (`asks`). HQ names the actor and any change holding the Preview stage.
-One client table maps standing to a phrase key and tone and keeps the presses in HQ's order.
-Surfaces resolve the names HQ supplies. `applicationLadder` reads Stage destinations whose sources
-include `main`, where Production is delivered, and which repositories use GitHub. Its
-`changePressWords` supplies press names and consequences from those facts. The same Stage rule
-describes the rollout started by a merge and by the modes that merge automatically. HQ also owns
-whether a Mate notice is waiting or taken. The notice comes from standing and a new Ask comes from
-`may`.
-`acceptedBy` belongs to the selected Accepted version and `stoppedBy` to the selected Preview
-build. These IDs supply the names in past-action copy, including after a hand-over.
-HQ's unselected list evidence owns where work stands. `workState` reads it for the Board and
-Work so a newer Draft takes precedence over an earlier Accepted version for every reader.
-`standingTable` supplies the finer standing and the offered presses.
-`changeStatus` owns a change's current place and build status. It matches the accepted version
-to HQ's per-part Preview observations for that Mate by repository, change number and version.
-When HQ reports no match, the change has no Preview place. While the report is absent, the
-change can give its merge standing. For a merged change `changeStatus` matches the deploy to
-the merge commit on the application's Stage destinations that follow `main`. Release wording
-follows HQ's release position and the ladder's production destination.
-It carries the build's progress, wait or failure reason and the pinned Stop offer to each
-surface. The copy's place is an address fact.
+- HQ application Work supplies the four phase memberships, the queued keys and the release
+  candidate. The client’s `appWork` projection joins those records with names, Mate observations
+  and Zerops’ release permission. It retains the last complete Work answer and the last read
+  roster during rereads. Each Work row decodes independently. A row whose details cannot be read
+  still occupies its place in HQ’s membership and shows an unavailable state.
+- The bubble, lists, Work detail, release step, Board and conversation boxes read the Work
+  projection or the same HQ verdict on a named read. The menu reads HQ’s selected Work key and
+  the application’s Navigation asks. Phase membership determines the Merged count, while only
+  the current release’s carried keys appear in the release step.
+- Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
+  value. Older HQ serves inventory in `work.lines` and reader asks on change rows and in
+  `asksYou`. The client accepts those fields while HQ is upgraded. An empty `asks` record and
+  a `null` Work selection are answers.
+- A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
+  same inputs keep their reviewed plan across openings. A changed candidate calls for a new
+  review. The approval carries the candidate and the plan hash HQ returned for it.
+- After HQ acknowledges a Work press, its reader waits for a complete application Work answer
+  from a read started after that receipt. The press stays pending until that answer arrives.
+  An unsuccessful read can be requested again without sending the press again.
+- HQ’s named standing still supplies press permissions and detail. Preview progress matches the
+  accepted version to the reported observation for its own repository, change and version.
+  Stage details match the reported deploy to the merge commit at Stage destinations following
+  `main`. These details furnish build progress, reasons and Stop pins for the Work verdict.
+  The Mate bar groups each copy by its serving place. An accepted Preview and a newer Draft
+  can both have addresses.
+- Named standing also provides the next move and actor. The shared standing table names and
+  orders the presses HQ authorizes. `acceptedBy` belongs to the selected Accepted version and
+  `stoppedBy` to the selected Preview build, including after a handover.
 
 A conversation's code folder is its checkout when it holds exactly one lease. With zero or several
 leases, it uses its worktree or workspace. Its Code tab lists every bound lease. The composer

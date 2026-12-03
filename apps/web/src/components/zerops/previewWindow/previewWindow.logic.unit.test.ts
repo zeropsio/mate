@@ -179,7 +179,7 @@ it("PW12: The full page opens the named work's serving draft even when another w
     url: "https://other.sprig.example",
     change: { repo: "other-repo", number: draft.number },
   };
-  const view = workPreviewWindow([unrelated, draftAddress], "ready", draft, undefined, {});
+  const view = workPreviewWindow([unrelated, draftAddress], "ready", draft, {});
   expect(view).toMatchObject({
     work: { number: draft.number },
     view: { kind: "running", target: { url: draftAddress.url } },
@@ -198,7 +198,7 @@ it("PW12: The full page opens the named work's serving draft even when another w
 
 // witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | if (look.draft) return { kind: "opening" }; → if (look.draft && read === "reading") return { kind: "opening" };
 it("PW13: A draft whose address has yet to arrive waits in its own full page.", () => {
-  expect(workPreviewWindow(addresses, "ready", draft, undefined, {}).view).toEqual({
+  expect(workPreviewWindow(addresses, "ready", draft, {}).view).toEqual({
     kind: "opening",
   });
 });
@@ -209,7 +209,7 @@ const runs = runVersionLiterals;
 it("PW14: A starting accepted version shows its current step and offers Stop on the viewer's run.", () => {
   const peer = { ...runs.starting, id: "peer-run", person: runs.otherRun.person };
   const starting = workVersionRun(runs.change, [peer, runs.starting], true, runs.starting.person);
-  expect(workPreviewWindow(addresses, "ready", runs.change, undefined, starting).view).toEqual({
+  expect(workPreviewWindow(addresses, "ready", runs.change, starting).view).toEqual({
     kind: "starting",
     phase: "checkout",
     stop: runs.starting.id,
@@ -220,9 +220,7 @@ it("PW14: A starting accepted version shows its current step and offers Stop on 
     builtTree: runs.version.builtTree,
     progress: { stage: "submitting" },
   });
-  expect(workPreviewWindow(addresses, "ready", runs.change, undefined, pending).view.kind).toBe(
-    "starting",
-  );
+  expect(workPreviewWindow(addresses, "ready", runs.change, pending).view.kind).toBe("starting");
 });
 
 // witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | if (start || run?.state === "stopped") return { kind: "stopped", start }; → if (start || run?.state === "stopped") return { kind: "stopped", start: run?.state !== "stopped" && start };
@@ -230,7 +228,7 @@ it("PW15: A stopped accepted version with no serving copy offers Start to a read
   const viewer = runs.otherRun.person;
   const stopped = { ...runs.running, person: viewer, state: "stopped", parts: [] } as const;
   const version = workVersionRun(runs.change, [runs.starting, stopped], true, viewer);
-  expect(workPreviewWindow(addresses, "ready", runs.change, undefined, version).view).toEqual({
+  expect(workPreviewWindow(addresses, "ready", runs.change, version).view).toEqual({
     kind: "stopped",
     start: true,
   });
@@ -239,7 +237,7 @@ it("PW15: A stopped accepted version with no serving copy offers Start to a read
 // witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | reason: launch?.reason ?? run?.reason ?? "The version did not start.", → reason: launch?.reason ?? "The version did not start.",
 it("PW16: The full page keeps the Mate's reason when the accepted version fails to start.", () => {
   const failed = workVersionRun(runs.change, [runs.failed], true, runs.failed.person);
-  expect(workPreviewWindow(addresses, "ready", runs.change, undefined, failed).view).toEqual({
+  expect(workPreviewWindow(addresses, "ready", runs.change, failed).view).toEqual({
     kind: "did-not-start",
     reason: runs.failed.reason,
     start: true,
@@ -248,15 +246,21 @@ it("PW16: The full page keeps the Mate's reason when the accepted version fails 
 
 // witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | address.place === phase && offered(address) → address.place === "stage" && offered(address)
 it("PW17: When its work reaches Merged and then Live, the full page follows it from Stage to production.", () => {
-  const change = { ...draft, state: "merged", mergedAt: draft.updatedAt } as const;
+  const change = {
+    ...draft,
+    state: "merged",
+    mergedAt: draft.updatedAt,
+    work: { key: `c:${draft.repo}:${draft.number}`, state: "merged", stands: null },
+  } as const;
+  const live = { ...change, work: { ...change.work, state: "live" } };
   const work = { repository: draft.repo, number: draft.number };
   const oldCopy = previewWindowView(addresses, draftAddress.host, "ready", application);
   expect(previewWindowWork(oldCopy, draftAddress.host, work)).toEqual({ work });
-  expect(workPreviewWindow(addresses, "ready", change, "merged", {})).toMatchObject({
+  expect(workPreviewWindow(addresses, "ready", change, {})).toMatchObject({
     work: undefined,
     view: { kind: "running", target: { place: "stage" } },
   });
-  expect(workPreviewWindow(addresses, "ready", change, "live", {})).toMatchObject({
+  expect(workPreviewWindow(addresses, "ready", live, {})).toMatchObject({
     work: undefined,
     view: { kind: "running", target: { place: "production" } },
   });
@@ -270,7 +274,7 @@ it("PW17: When its work reaches Merged and then Live, the full page follows it f
   expect(
     previewWindowView([...addresses, alternate], secondHost, "ready", application),
   ).toMatchObject({ kind: "target", target: { host: secondHost } });
-  expect(workPreviewWindow([], "ready", change, "live", {})).toMatchObject({
+  expect(workPreviewWindow([], "ready", live, {})).toMatchObject({
     work: undefined,
     view: { kind: "empty" },
   });

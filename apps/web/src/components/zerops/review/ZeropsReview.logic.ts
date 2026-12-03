@@ -1,3 +1,4 @@
+import { appWorkRows, type AppWorkRead } from "@t3tools/client-runtime/data";
 /**
  * The review's own decisions that are about drawing it, not about the change:
  * its kind line, where it opens from, which key presses it, whose words say
@@ -9,7 +10,6 @@
  * Pure: no DOM, no clock.
  */
 import {
-  carriedByRecords,
   deployedVersion,
   displayChangeTitle,
   type Moved,
@@ -350,11 +350,25 @@ export interface ReleaseChangeRow {
 }
 
 /** Rows for HQ's current offer, before the release has a recorded history. */
-export function releaseOfferRows(input: Parameters<typeof carriedByRecords>[0]) {
-  const contents = carriedByRecords(input);
-  return contents.state === "known"
-    ? releaseChangeRows({ moved: contents.moved, marks: new Map() })
-    : undefined;
+export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChangeRow> | undefined {
+  const keys = work.answer?.release.carries;
+  if (keys == null) return undefined;
+  return appWorkRows(work, keys).map((row) => ({
+    key: row.key,
+    title: row.title,
+    change:
+      row.change === null ? undefined : { repository: row.change.repo, number: row.change.number },
+    mateProjectId: row.mateProjectId,
+    mergedAt: row.updatedAt,
+    stage:
+      row.stands?.stage === true
+        ? "on-stage"
+        : row.failed.includes("stage")
+          ? "failed-on-stage"
+          : row.busy.includes("stage")
+            ? "deploying-on-stage"
+            : "none",
+  }));
 }
 
 /** A squash commit's subject ends with the number of the change it landed: `Title (#54)`. */

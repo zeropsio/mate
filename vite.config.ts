@@ -47,6 +47,7 @@ export default defineConfig({
   },
   test: {
     reporters: ["default", new GateTimingReporter()],
+    env: { VITE_HQ_ORIGIN: "https://hq.example.test" },
     ...(maxWorkers === undefined ? {} : { maxWorkers }),
     environment: "node",
     // A workspace whose dependencies bring their own `typescript` (madge in `scripts`) resolves

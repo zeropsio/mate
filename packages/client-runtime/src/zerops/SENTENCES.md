@@ -1,6 +1,5 @@
 next: ZV505
 
-- ZV497 — A failure on the Mate card keeps the attention mark of a ready draft
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
 - ZV417 — Try on today's main describes HQ T18 and T9 holding Merge until the build passes
@@ -8,7 +7,6 @@ next: ZV505
 - ZV486 — Stop describes HQ T8 without promising to recall a build already started
 - ZV487 — HQ change and release press consequences have one client owner
 - ZV500 — Acceptance names what the recorded merge route creates and where checked work waits for a merger
-- ZV501 — A standing line reads its work phase independently of the place where a copy runs
 - ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
@@ -220,16 +218,7 @@ next: ZV505
 - ZV280 — A conversation keeps an admitted change's Merge and its Drop or GitHub close as facts; breaks: a turn misses what landed while it ran, or a repair notice stays after its change was closed on GitHub.
 - ZV281 — A replay keeps the same notice keys after more facts arrive; breaks: the chat counts the same Merge again on reconnect.
 - ZV282 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
-- ZV288 — A failed draft takes the Mate line before a ready draft
-- ZV289 — A ready draft takes the Mate line before a change asking for a merge
-- ZV290 — A change asking for a merge takes the Mate line before a conflict
-- ZV291 — A conflict takes the Mate line before a blocked draft
-- ZV292 — A blocked draft takes the Mate line before newer work ready to accept
-- ZV293 — A described newer revision takes the Mate line before an accepting draft
-- ZV294 — An accepting draft takes the Mate line before a merging change
-- ZV295 — A merging change takes the Mate line before one waiting on GitHub
 - ZV296 — A quiet mergeable change names the merger HQ records, and a change waiting on checks names GitHub
-- ZV298 — An already listed wait leaves its Mate card quiet
 - ZV300 — A described newer Draft has the same Mate line for its author and a colleague
 - ZV301 — A declared base is named even when it has no newer version; breaks: a current stack reads as work from main
 - ZV302 — A newer accepted base version is named alongside the declared base; breaks: the review hides a newer version the draft can bring in
@@ -252,7 +241,6 @@ next: ZV505
 - ZV319 — A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague
 - ZV320 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
 - ZV321 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
-- ZV322 — A Draft awaiting HQ’s reader answer leaves the Mate line without a standing
 - ZV323 — A Mate with no work report contributes zero inventory rows and beads
 - ZV324 — Unsaved files on a lease without a change add a row and a bead
 - ZV325 — A lease joined to a change contributes no inventory row or extra bead
@@ -289,7 +277,6 @@ next: ZV505
 - ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix
 - ZV361 — The strip of one conflicting change offers Review both while its author can ask the Mate and after the Mate was told
 - ZV362 — A strip row's words come from the standing's words whatever rows stand beside it, and only rows that ask are counted for you
-- ZV363 — A merged change is live where any production runs it, waits where every production says it does not, and is final where HQ names no production for it (none Mate delivers to), and says no more where a release with no history comes first; a task stands as the least of its changes, merged where the read failed, and unknown until HQ was asked about each; breaks: work one production runs reads as waiting, or a change nobody can place is called live or waiting
 - ZV364 — Where merged changes stand is asked of HQ at most fifty changes a read, and the answers come back as one list; breaks: a Board with many merged tasks is refused for asking too many at once
 - ZV365 — A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from
 - ZV366 — HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View
@@ -324,7 +311,6 @@ next: ZV505
 - ZV402 — The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, also beside a question, Review all for several and no head press for a question alone, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft
 - ZV403 — The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step
 - ZV404 — A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task
-- ZV503 — A Mate's line names the most urgent change that waits on the reader by its title and leaves the count to its change mark; breaks: the line names a later or less urgent change
 - ZV412 — A single Draft that asks the reader keeps its count above its own strip press
 - ZV432 — Application addresses use the phase names in ladder order with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
@@ -386,7 +372,7 @@ next: ZV505
 - ZV489 — An Acceptance claims Preview only for the change and version HQ observes on this Mate
 - ZV490 — A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs
 - ZV492 — A merged change names Stage only for a matching deploy to a Stage that follows main
-- ZV493 — A deployed merge with no production through Mate never waits for a release
+- ZV493 — A completed matching Stage deploy says deployed
 - ZV494 — A change's history lists only the steps that happened, oldest first: each version accepted, its merge, Stage taking it or not, and the release it went live in, each with the time and the person HQ recorded and no time where HQ recorded none; breaks: the history reads newest first, guesses a time, or tells a step that never happened
 - ZV495 — Under Last activity a project stands at the moment a Mate of it started coming up, before that Mate did any work, and falls back to its Mates' own work once that making failed; breaks: a project being made sinks below quieter ones until its Mate is set up
 - ZV496 — Under Last activity a Mate in no project stands among the Mates in no project at the moment its making started, before it did any work, and falls back once that making failed; breaks: a Mate being made outside any project stays below quieter ones until it is set up

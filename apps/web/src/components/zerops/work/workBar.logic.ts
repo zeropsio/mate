@@ -1,13 +1,14 @@
 import type { OperationProgress } from "@t3tools/client-runtime/data";
 import {
   changeAcceptedWords,
-  changeCheckingWords,
   changePastActor,
   changeReviewReceipt,
   changeStatus,
+  stageBuildStatus,
+  workStateWords,
+  workActivityWords,
   type ApplicationLadder,
   type ChangePlacement,
-  type ReleaseStanding,
   type ReviewAction,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
@@ -119,9 +120,6 @@ export interface ChangeWorkBarInput {
   readonly change: HqChange;
   readonly reader: StandingReader;
   readonly selectedVersion?: number | undefined;
-  readonly release?: ReleaseStanding | undefined;
-  readonly liveTag?: string | undefined;
-  readonly merging?: boolean | undefined;
   readonly placement?:
     | (ChangePlacement & { readonly ladder?: ApplicationLadder | undefined })
     | undefined;
@@ -136,10 +134,26 @@ function pressId(action: ChangeWrite): string {
 }
 
 function changeBarStanding(
-  { change, reader, placement, release, liveTag }: ChangeWorkBarInput,
+  { change, reader, placement }: ChangeWorkBarInput,
   { row, version }: ChangeReviewLook,
 ): WorkBarStanding {
+  const work = change.work;
+  if (work?.state === "live") {
+    const tag = work.stands?.liveIn;
+    return { state: tag == null ? "Live" : `Live in ${tag}`, tone: "quiet" };
+  }
+  if (work?.state === "merged") {
+    const stage = placement === undefined ? undefined : stageBuildStatus(change, placement);
+    if (stage?.kind === "failed") return { state: `Merged · ${stage.short}`, tone: "failed" };
+    if (stage?.kind === "building" || stage?.kind === "waiting")
+      return { state: `Merged · ${stage.short}`, tone: "busy" };
+    if (work.stands?.release === "pending") return { state: "Merged · pending", tone: "quiet" };
+    return { state: work.stands?.stage === true ? "Merged · on Stage" : "Merged", tone: "quiet" };
+  }
+
   const key = row?.phraseKey;
+  if (key === "merging-claimed" || key === "merging-unknown")
+    return { state: "Merging", tone: "busy" };
   const refused = key == null ? undefined : notMergedReasonWords(key);
   if (refused !== undefined) return { state: refused, tone: "failed" };
 
@@ -149,7 +163,10 @@ function changeBarStanding(
       return { state: `Asked ${name} to merge`, tone: "quiet" };
     }
     if (version !== undefined) {
-      return { state: changeAcceptedWords(version, reader), tone: "quiet" };
+      return {
+        state: `${workStateWords(work?.state)} · ${changeAcceptedWords(version, reader)}`,
+        tone: "quiet",
+      };
     }
   }
   if (key === "dropped-in-mate") {
@@ -158,28 +175,14 @@ function changeBarStanding(
     return { state: `Dropped${who}${when} · its code is kept`, tone: "quiet" };
   }
 
-  const status = changeStatus(
-    { ...change, release: liveTag === undefined ? release : "live", liveIn: liveTag },
-    reader,
-    placement,
-  );
+  const status = changeStatus(change, reader, placement);
   if (status.kind === "failed")
     return { state: status.failureLabel ?? status.short, tone: "failed" };
-  if (status.phase === "live") {
-    return { state: liveTag === undefined ? "Live" : `Live in ${liveTag}`, tone: "quiet" };
+  if (status.kind === "building" || status.kind === "waiting") {
+    return { state: workActivityWords("preview"), tone: "busy" };
   }
-  if (status.phase === "merged" && status.kind === "arrived") {
-    return { state: status.place === "stage" ? "Merged · on Stage" : "Merged", tone: "quiet" };
-  }
-  const checking = changeCheckingWords(status);
-  if (checking !== undefined) return { state: checking, tone: "busy" };
 
-  const short = key == null && status.kind === "open" ? "status unknown" : status.short;
-  const busy = status.kind === "building" || key === "merging-claimed" || key === "merging-unknown";
-  return {
-    state: short.charAt(0).toUpperCase() + short.slice(1),
-    tone: key === "not-merged" ? "failed" : busy ? "busy" : "quiet",
-  };
+  return { state: workStateWords(work?.state), tone: "quiet" };
 }
 
 /** The current change read supplies what the reader may press and how each write is pinned. */
@@ -208,9 +211,7 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
       destructive: action.press === "drop",
     })),
     request: request === undefined ? undefined : { ...request, pressId: pressId(request.action) },
-    blocked: blocked || input.merging,
+    blocked,
   });
-  return input.merging === true || bar.pending === "merge"
-    ? { ...bar, state: "Merging", tone: "busy" as const }
-    : bar;
+  return bar.pending === "merge" ? { ...bar, state: "Merging", tone: "busy" as const } : bar;
 }

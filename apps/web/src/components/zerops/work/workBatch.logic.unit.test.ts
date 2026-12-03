@@ -1,5 +1,5 @@
 import { OperationStopped } from "@t3tools/client-runtime/data";
-import { flowChange, ZeropsApiError } from "@t3tools/client-runtime/zerops";
+import { ZeropsApiError } from "@t3tools/client-runtime/zerops";
 import {
   overviewStandingLiterals,
   runVersionLiterals,
@@ -8,8 +8,6 @@ import {
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
-import { overviewSections } from "../projectAutomation/boardChanges.logic";
-import { boardItems, boardOf } from "../projectAutomation/taskBoard.logic";
 import {
   workBatchBar,
   workBatchList,
@@ -18,10 +16,6 @@ import {
   type WorkBatchAction,
   type WorkBatchState,
 } from "./workBatch.logic";
-import { workPhases } from "./work.logic";
-
-const now = Date.parse("2026-02-20T12:00:00Z");
-const mateOf = (projectId: string) => ({ name: "Sprig", mine: projectId === "sprig-wren" });
 
 function accepted(number: number, version: number, patch: Partial<HqChange> = {}): HqChange {
   return {
@@ -35,24 +29,36 @@ function accepted(number: number, version: number, patch: Partial<HqChange> = {}
   };
 }
 
-function work(changes: ReadonlyArray<HqChange>, mine: boolean) {
-  const sections = overviewSections({
-    changes: changes.map((change) => flowChange(change, "https://hq.example")),
-    mateOf,
-    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+function rows(changes: ReadonlyArray<HqChange>, state: "making" | "checked", mine: boolean) {
+  return changes.flatMap((change) => {
+    const own = change.mateProjectId === "sprig-wren" || change.asks === true;
+    if (mine && !own) return [];
+    return [
+      {
+        key: `c:${change.repo}:${change.number}`,
+        task: null,
+        change: { repo: change.repo, number: change.number },
+        state,
+        title: change.title,
+        mine: own,
+        waits: change.asks === true,
+        ask: change.asks ? { kind: "review", since: change.updatedAt } : null,
+        holder: { kind: "mate", id: change.mateProjectId },
+        busy: [],
+        failed: [],
+        stands: null,
+      },
+    ];
   });
-  const board = boardOf([], now, { viewerId: "dana" });
-  const rows = boardItems({ state: "known", board }, sections, now);
-  return workPhases(rows, undefined, { mateOf }, mine).phases;
 }
 
 function checked(changes: ReadonlyArray<HqChange>, mine = false) {
-  const { items } = work(changes, mine).preview;
+  const items = rows(changes, "checked", mine);
   return { items, queue: workBatchQueue("merge", items, changes) };
 }
 
 function working(changes: ReadonlyArray<HqChange>) {
-  const { items } = work(changes, false).draft;
+  const items = rows(changes, "making", false);
   return { items, queue: workBatchQueue("accept", items, changes) };
 }
 
@@ -90,7 +96,7 @@ function sequence(action: WorkBatchAction = "merge") {
   return { run, states };
 }
 
-// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | if (row.kind !== "change" || !row.waits) return []; → if (row.kind !== "change") return [];
+// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | if (row.change === null || !row.waits) return []; → if (row.change === null) return [];
 it("WK43: Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time", async () => {
   const changes = [
     { ...first, base: { number: 8, version: 6 }, updatedAt: "2026-02-19T13:00:00Z" },
@@ -144,10 +150,10 @@ it("WK44: A conflict keeps HQ's reason, leads the remaining Checked rows and lea
   ]);
   const list = workBatchList("merge", done!, items);
   expect([...(list.leading?.rows ?? []), ...list.rows].map(({ key }) => key)).toEqual([
-    "web#8",
-    "web#13",
+    "c:web:8",
+    "c:web:13",
   ]);
-  expect(list.notes?.get("web#8")).toEqual({ kind: "failed", words: conflict.message });
+  expect(list.notes?.get("c:web:8")).toEqual({ kind: "failed", words: conflict.message });
 });
 
 // witness: apps/web/src/components/zerops/work/workBatch.logic.ts | if (cause.writeNotSent) return { kind: "unsent", reason: cause.message }; → if (cause.writeNotSent) return { kind: "unconfirmed", reason: cause.message };
@@ -294,6 +300,6 @@ it("WK66: A refused Accept keeps HQ's reason, leads the remaining works and lets
   });
   const { items } = working([ready(13), ready(8)]);
   const list = workBatchList("accept", done, items);
-  expect(list.rows.map(({ key }) => key)).toEqual(["web#8", "web#13"]);
-  expect(list.notes?.get("web#8")).toEqual({ kind: "failed", words: refusal.message });
+  expect(list.rows.map(({ key }) => key)).toEqual(["c:web:8", "c:web:13"]);
+  expect(list.notes?.get("c:web:8")).toEqual({ kind: "failed", words: refusal.message });
 });

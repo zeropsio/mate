@@ -9,7 +9,6 @@
  * @module changeHistory
  */
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import type { Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
 
 import {
   changeMergedWords,
@@ -19,7 +18,6 @@ import {
   type StandingReader,
 } from "./changeStatus.ts";
 import type { ReleaseEndedEvent } from "./projectFlow.ts";
-import type { ReleaseStanding } from "./releaseStanding.ts";
 
 type ChangeIdentity = Pick<HqChange, "repo" | "number">;
 type VersionSummary = Pick<
@@ -34,38 +32,14 @@ export interface ChangeLiveRelease {
   readonly at?: string;
 }
 
-/**
- * The release a change went live in: a landed release whose history names it. Retained deploy
- * receipts can name the release after production moves on while HQ still places the change live.
- */
+/** Attach a recorded deploy time to the release HQ names in the Work verdict. */
 export function changeLiveRelease(
-  change: ChangeIdentity,
-  releases: ReadonlyArray<Pick<Release, "tag" | "history">> | undefined,
-  environments:
-    | ReadonlyArray<{
-        readonly release?: Pick<ReleaseRollout, "tag" | "landed" | "endedAt"> | null | undefined;
-      }>
-    | undefined,
+  work: HqChange["work"],
   ended: ReadonlyArray<Pick<ReleaseEndedEvent, "tag" | "outcome" | "endedAt">>,
-  position: ReleaseStanding | undefined,
 ): ChangeLiveRelease | undefined {
-  const landed = new Map<string, string | undefined>();
-  for (const { release } of environments ?? [])
-    if (release?.landed === true) landed.set(release.tag, release.endedAt ?? undefined);
-  if (position === "live") {
-    for (const event of ended)
-      if (event.outcome === "live" && landed.get(event.tag) === undefined)
-        landed.set(event.tag, event.endedAt);
-  }
-  const tag = releases?.find(
-    (release) =>
-      landed.has(release.tag) &&
-      release.history?.changes.some(
-        ({ repo, number }) => repo === change.repo && number === change.number,
-      ) === true,
-  )?.tag;
-  if (tag === undefined) return undefined;
-  const at = landed.get(tag);
+  const tag = work?.stands?.liveIn;
+  if (work?.state !== "live" || tag == null) return undefined;
+  const at = ended.find((event) => event.tag === tag && event.outcome === "live")?.endedAt;
   return at === undefined ? { tag } : { tag, at };
 }
 
@@ -89,8 +63,7 @@ export interface ChangeHistoryInput {
   };
   readonly reader: Pick<StandingReader, "mateName" | "userId" | "person">;
   readonly placement?: ChangePlacement | undefined;
-  /** Where HQ's release positions put the merged change. */
-  readonly release?: ReleaseStanding | undefined;
+  readonly work?: HqChange["work"];
   /** The release it went live in (`changeLiveRelease`). */
   readonly live?: ChangeLiveRelease | undefined;
 }
@@ -119,7 +92,7 @@ export function changeHistory({
   change,
   reader,
   placement,
-  release,
+  work,
   live,
 }: ChangeHistoryInput): ReadonlyArray<ChangeHistoryStep> {
   const versions =
@@ -167,7 +140,7 @@ export function changeHistory({
   const inProduction =
     live !== undefined
       ? [step("live", `Live in Production · ${live.tag}`, live.at, "live")]
-      : release === "live"
+      : work?.state === "live"
         ? [step("live", "Live in Production", undefined, "live")]
         : [];
   return [...accepted, merged, ...onStage, ...inProduction];

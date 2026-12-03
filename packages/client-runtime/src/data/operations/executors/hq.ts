@@ -178,6 +178,7 @@ function flowWrite(
         write(() =>
           api.release(intent.appId, {
             tag: intent.tag,
+            ...(intent.candidateKey === undefined ? {} : { candidateKey: intent.candidateKey }),
             groupHead: intent.groupHead,
             entries: intent.entries,
             ...(intent.planHash === undefined ? {} : { planHash: intent.planHash }),

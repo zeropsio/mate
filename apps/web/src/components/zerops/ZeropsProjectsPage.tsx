@@ -2,7 +2,7 @@ import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { RealName } from "../ui/real-name";
 import { SectionHeader } from "../ui/section";
-import { changeWaitsOnViewer } from "@t3tools/client-runtime/zerops";
+import { changeWorkKey, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
@@ -1431,6 +1431,7 @@ export function ZeropsProjectsContent({
   const projectFlow = useCompactProjectFlows("every");
   const verbs = useFlowVerbs();
   const deployments = useStopDeploymentsShown();
+  const navigationApps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
   // What HQ's rule shows this person of each project's changes: a project listed to them whose
   // changes it does not says so in their steps, never "None yet".
 
@@ -1441,17 +1442,20 @@ export function ZeropsProjectsContent({
    */
   const mateFace = (candidate: ZeropsCandidatePresentation): MateMarkState => {
     const groupId = readZeropsMembership(candidate.project).groupId;
+    const asks = navigationApps?.find((app) => app.id === groupId)?.asks;
     return listedMateFace({
       candidate,
       hqMates,
       activity: activityOf(candidate),
       reviewWaits:
         groupId !== undefined &&
+        asks !== undefined &&
         projectFlow.flows
           .get(groupId)
           ?.changeStandings?.some(
             (change) =>
-              change.mateProjectId === candidate.project.id && changeWaitsOnViewer(change),
+              change.mateProjectId === candidate.project.id &&
+              Object.hasOwn(asks, changeWorkKey(change.repo, change.number)),
           ) === true,
       mine: projectPeople[candidate.project.id]?.waitsOnViewer === true,
       // Waking while it comes up and arrives, as its row in the menu.
@@ -2584,12 +2588,12 @@ export function ZeropsProjectsContent({
           }))
         }
         renderProductionRun={({ group }) => <ProductionRun groupId={group.groupId} />}
-        // The release is offered where the one gate says it (`releaseOffered`); it waits on the
+        // The release is offered where the one gate says it (`releaseAvailable`); it waits on the
         // viewer where the one list holds it, the menu's count with it — else its card says only
         // that it is ready for production.
         renderReleaseVerb={({ group }) =>
-          offeredReleases.some((release) => release.groupId === group.groupId) ? (
-            <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} offered />
+          offeredReleases?.some((release) => release.groupId === group.groupId) ? (
+            <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} />
           ) : null
         }
         releaseOnViewer={({ group }) =>

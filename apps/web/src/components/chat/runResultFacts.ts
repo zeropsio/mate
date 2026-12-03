@@ -35,7 +35,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
 import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useChangePlacement } from "../../zerops/projectFlows";
-import { useChangeReleaseStanding } from "../../zerops/useReleaseStanding";
+import { useAppWork } from "../../zerops/useAppWork";
 import { useHqAppDetails } from "../../zerops/useHqAppDetail";
 import type { OutcomeModel } from "./conversation.logic";
 import { runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
@@ -156,10 +156,9 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const detail = useHqAppDetails(appIds)[groupId ?? ""];
   const ended = detail?.changes;
-  const releases = detail?.releases;
   const releasesEnded = row?.releasesEnded;
   const placement = useChangePlacement(groupId, projectId);
-  const releaseOf = useChangeReleaseStanding(groupId ?? null);
+  const workRows = useAppWork(outcome?.changes.length ? (groupId ?? null) : null).rows;
   const session = useZeropsSessionOptional();
   const userId = session?.user?.id;
   const person = useHqPersonNames(session?.activeOrganization?.id);
@@ -173,8 +172,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
             groupId,
             rows,
             placement,
-            releaseOf,
-            releases,
+            workRows,
             releasesEnded,
             ...(ended === undefined ? {} : { ended }),
             reader: {
@@ -190,8 +188,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
       mateName,
       person,
       placement,
-      releaseOf,
-      releases,
+      workRows,
       releasesEnded,
       rows,
       timestampFormat,

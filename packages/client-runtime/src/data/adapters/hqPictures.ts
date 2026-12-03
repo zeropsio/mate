@@ -44,7 +44,7 @@ export const makeHqPictureReads = (options: {
     const { store, signal } = options;
     const active = new Map<
       ScopeKey,
-      { readonly generation: number; readonly fiber: Fiber.Fiber<void> }
+      { readonly generation: number; readonly fiber: Fiber.Fiber<void>; readonly reviewId?: string }
     >();
     const observe = Effect.fnUntraced(function* (scopes: ReadonlyArray<ScopeKey>) {
       const wanted = new Set(
@@ -108,14 +108,15 @@ export const makeHqPictureReads = (options: {
           });
           continue;
         }
-        yield* signal(scope, { kind: "attempt" });
-        yield* signal(scope, { kind: "handshake" });
-        const generation = streamOf(store.state(), scope).generation;
         const id = isReview
           ? releaseReviewId(options.orgId, owner)
           : isChange
             ? changeReadId(options.orgId, owner)
             : pictureId({ orgId: options.orgId, link: link as HqPictureLink });
+        if (isReview && [...active.values()].some(({ reviewId }) => reviewId === id)) continue;
+        yield* signal(scope, { kind: "attempt" });
+        yield* signal(scope, { kind: "handshake" });
+        const generation = streamOf(store.state(), scope).generation;
         if (
           !options.refresh?.has(scope) &&
           readsOfState(store.state()).fact(family, id).kind === "known"
@@ -151,7 +152,17 @@ export const makeHqPictureReads = (options: {
                 current.phase !== "baselining"
               )
                 return;
-              if (spec.sampled!.decode(blob) === null)
+              const reviewed = isReview ? (link as ReleaseReviewRequest).request : undefined;
+              if (
+                reviewed !== undefined &&
+                (blob as ReleaseServicePlan).candidateKey !== reviewed.candidateKey
+              )
+                return yield* Effect.fail<StreamFault>({
+                  outcome: "definitive-refusal",
+                  message: "The release candidate changed. Review it again.",
+                });
+              const value = reviewed === undefined ? blob : { request: reviewed, plan: blob };
+              if (spec.sampled!.decode(value) === null)
                 return yield* Effect.fail<StreamFault>({
                   outcome: "definitive-refusal",
                   message: isReview
@@ -170,7 +181,7 @@ export const makeHqPictureReads = (options: {
                   {
                     family,
                     id,
-                    value: blob,
+                    value,
                     revision: {
                       kind: "hq",
                       incarnation:
@@ -229,7 +240,7 @@ export const makeHqPictureReads = (options: {
           ),
         );
         const fiber = yield* Effect.forkScoped(read, { startImmediately: false });
-        active.set(scope, { generation, fiber });
+        active.set(scope, { generation, fiber, ...(isReview ? { reviewId: id } : {}) });
       }
       return wakeAt;
     });

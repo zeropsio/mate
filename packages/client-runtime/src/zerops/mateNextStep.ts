@@ -9,7 +9,6 @@ import type {
   OrchestrationThreadShell,
   ZeropsLeaseStart,
 } from "@t3tools/contracts";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import {
   isActiveChange,
   type ChangeVersionPin,
@@ -127,13 +126,6 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "task"
   ]?: MateFlowChange[Field] | undefined;
 };
-
-/** The code changes that HQ includes in the reader's Waiting on you. */
-export function changeWaitsOnViewer(
-  change: Pick<ChangeStandingFacts, "repo" | "standing" | "may" | "asks">,
-): boolean {
-  return change.repo !== RECIPE_REPO && standingRow(change)?.tone === "asks";
-}
 
 export interface ChangeStandingLine extends StandingRow {
   readonly repository: string;
@@ -272,11 +264,7 @@ export function flowStandingLine(
   reader: StandingReader = unnamedStandingReader,
   placement?: ChangePlacement,
 ): ChangeStandingLine | undefined {
-  return changeStandingLine(
-    { ...pull, repo: pull.repository, mergedSha: pull.mergeCommitSha },
-    reader,
-    placement,
-  );
+  return changeStandingLine({ ...pull, repo: pull.repository }, reader, placement);
 }
 
 /**
@@ -324,8 +312,7 @@ export function canViewChange(row: StandingRow): boolean {
 
 /** The same reading as the strip's list, including rows it has no reason to surface. */
 export function changeStandingLine(
-  change: ChangeStandingFacts &
-    Pick<Parameters<typeof changeStatus>[0], "mergedSha" | "release" | "liveIn" | "merge">,
+  change: ChangeStandingFacts & Pick<Parameters<typeof changeStatus>[0], "merge">,
   reader: StandingReader = unnamedStandingReader,
   placement?: ChangePlacement,
 ): ChangeStandingLine | undefined {

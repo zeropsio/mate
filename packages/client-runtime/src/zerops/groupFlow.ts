@@ -523,7 +523,7 @@ function productionOf(stop: GroupFlowStop | undefined, input: GroupFlowInput): G
     stop.state === "checking"
       ? (stop.readLine ?? CHECKING_WHAT_RUNS)
       : (stop.version?.label ?? NOTHING_DEPLOYED);
-  const candidate = releaseOffered(input)
+  const candidate = releaseAvailable(input)
     ? { tag: input.release.suggestion, waiting: input.release.waiting }
     : undefined;
   if (stop.state === "failed") return { kind: "deploy-failed", stop, line, candidate };
@@ -537,7 +537,7 @@ function productionOf(stop: GroupFlowStop | undefined, input: GroupFlowInput): G
 }
 
 /** Release is offered where something is counted, or where what production runs cannot be told. */
-function releaseOffered(input: GroupFlowInput): boolean {
+function releaseAvailable(input: GroupFlowInput): boolean {
   const { waiting, untold } = input.release;
   return releaseAllowed(input) && (waiting > 0 || untold.length > 0);
 }

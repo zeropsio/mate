@@ -1,8 +1,8 @@
 /**
  * The Board's tasks that wait on the reader, as HQ's navigation says them of each application:
- * those they put whose automated Mate asks them (`asksYou`), and their held tasks whose need broke
- * (`heldBroken`). HQ decides both for the reader, so they reach Needs you even where the automated
- * Mate is in none of the reader's lists. Applications in HQ's order, each list in HQ's own.
+ * those they put whose automated Mate asks them, and their held tasks whose need broke (`heldBroken`).
+ * Navigation Work's `asks` owns the question's revision. `asksYou` supplies task names and carries
+ * the reader's questions on older HQ. Both reach Needs you even where the Mate is outside the list.
  *
  * @module data/projections/boardWaits
  */
@@ -41,14 +41,17 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
       const fact = read.fact("hqApp", id);
       if (fact.kind !== "known") continue;
       const appName = fact.value.name ?? "Unknown";
-      for (const task of fact.value.asksYou ?? [])
+      for (const task of fact.value.asksYou ?? []) {
+        const ask = fact.value.asks?.[`t:${task.taskId}`];
+        if (fact.value.asks !== undefined && ask?.kind !== "answer") continue;
         asksYou.push({
           appId: task.appId,
           appName,
           taskId: task.taskId,
           title: task.title,
-          at: task.askedAt,
+          at: ask?.since ?? task.askedAt,
         });
+      }
       for (const task of fact.value.heldBroken ?? [])
         heldBroken.push({
           appId: task.appId,

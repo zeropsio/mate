@@ -60,7 +60,7 @@ it("WK37: The waiting heading counts only the rows that wait for the reader", as
   expect(waiting?.children).toHaveLength(2);
 });
 
-// witness: apps/web/src/components/zerops/work/useWorkPhases.ts | board.faceOf, formatWorkTime → board.faceOf, (at) => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+// witness: apps/web/src/components/zerops/work/workTime.ts | workClock.format(date) → workClock.format(date) + " PM"
 it("WK63: A Checked row and its opened bar show the same 24-hour acceptance time", async () => {
   const page = await show("list-checked");
   const row = page.querySelector<HTMLButtonElement>('button[data-slot="row"]')!;
@@ -83,7 +83,7 @@ it("WK64: Working on counts waiting and in-progress work separately and leaves a
     page.querySelectorAll("h2"),
     (heading) => heading.textContent?.match(/ · (\d+)$/u)?.[1],
   );
-  // The task the reader took and its Mate answered waits on them beside the Draft that asks them.
+  // HQ's task question and Draft ask both enter the leading group.
   expect(counts).toEqual(["2", "1", undefined]);
   expect(Array.from(page.querySelectorAll("ul"), (list) => list.children.length)).toEqual([
     2, 1, 2,

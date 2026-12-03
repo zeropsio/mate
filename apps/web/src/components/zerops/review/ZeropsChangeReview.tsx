@@ -83,8 +83,7 @@ import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { HqPictureSource } from "~/zerops/useProjectedHqPicture";
-import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
-import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
+import { useWorkChange } from "~/zerops/useAppWork";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
@@ -169,11 +168,8 @@ function LinkedChangeReview({
   const [version, setVersion] = useState(initialVersion);
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
-  const { read, readAgain, openChanges, changes, releases, repos } = useChangeReviewRead(
-    link,
-    version,
-  );
-  const operation = useChangeReviewPress(read, readAgain);
+  const { read, readAgain, openChanges, changes, repos } = useChangeReviewRead(link, version);
+  const operation = useChangeReviewPress(read, readAgain, target.groupId);
   useReviewHold(read.kind === "reading");
   const select = (action: Extract<ReviewAction, { press: "review" }>) => {
     if (operation.changing) return;
@@ -219,7 +215,6 @@ function LinkedChangeReview({
       onSelect={select}
       openChanges={openChanges}
       operation={operation}
-      releases={releases}
       mirrorPaused={
         mirrorDivergedSince(repos?.find(({ name }) => name === read.detail.change.repo)) !==
         undefined
@@ -240,7 +235,6 @@ function AdmittedChangeReview({
   onSelect,
   openChanges,
   operation,
-  releases,
   mirrorPaused,
   target,
   version,
@@ -256,10 +250,10 @@ function AdmittedChangeReview({
   readonly onSelect: (action: Extract<ReviewAction, { press: "review" }>) => void;
   readonly onOpenPage: (() => void) | undefined;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
-  readonly releases: HqAppDetailRead["releases"];
   readonly mirrorPaused: boolean;
 }) {
-  const { change } = detail;
+  const work = useWorkChange(detail.change.appId, detail.change);
+  const change = work === undefined ? detail.change : { ...detail.change, work };
   const look = changeReviewLook(change, version);
   const link = { appId: change.appId, repo: change.repo, number: change.number };
   const router = useRouter();
@@ -318,20 +312,10 @@ function AdmittedChangeReview({
   const preview = reviewPreviewOf(link, previews);
   const previewVersions = preview.map(({ version }) => version);
   const environments = useAppsEnvironments([change.appId])[change.appId];
-  const releaseStanding = useChangeReleaseStanding(change.appId);
-  const ended = useAppReleaseEnded(change.appId);
-  const ladder = application.flow?.ladder;
   const delivery = {
-    ladder,
+    ladder: application.flow?.ladder,
     environments: environments?.environments,
-    production: reviewProduction(
-      change,
-      releases,
-      environments?.environments,
-      ended,
-      releaseStanding({ repository: change.repo, number: change.number }),
-      ladder?.production,
-    ),
+    production: reviewProduction(change.work),
   };
 
   // HQ chooses the working discussion until the reader explicitly selects a version.
@@ -1168,7 +1152,8 @@ export function ChangeReviewView({
     );
   }
 
-  const { change } = detail;
+  const work = useWorkChange(detail.change.appId, detail.change);
+  const change = work === undefined ? detail.change : { ...detail.change, work };
   const refused = baseRefusal ?? props.operation?.reason;
   const pressWrite = (action: WriteAction) => {
     setBaseRefusal(undefined);

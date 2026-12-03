@@ -18,7 +18,6 @@ import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
  */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
-  askingStanding,
   matePose,
   standingBroke,
   WORK_STATE_WORDS,
@@ -1582,8 +1581,7 @@ export function mateRowSecond(input: {
   readonly automated?: MateAutomationLine | undefined;
 }): MateRowSecond {
   const { view, askLine, change: standing, automated } = input;
-  const change =
-    standing !== undefined && "dotStanding" in standing ? standing.dotStanding : standing;
+  const change = standing;
   // A row says an automated Mate at work works, its clock how long.
   const automatedRowLine = (line: MateAutomationLine, state: MateRowState) =>
     mateAutomatedLine(line, state, { saysWorking: true });
@@ -1696,7 +1694,7 @@ export function mateRowSecond(input: {
     }
   };
   const second = fallbackLine();
-  const waiting = askingStanding(standing);
+  const waiting = standing?.asks === true ? standing : undefined;
   if (waiting !== undefined && !startQuestion && second.kind !== "paused") {
     if (view.state === "working") return { ...second, dotStanding: change };
     return {

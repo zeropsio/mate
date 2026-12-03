@@ -5,7 +5,7 @@
  * a task before it from the task's own record (`HqAppTask`, the application's task board).
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
-import type { ReleaseStanding } from "@t3tools/client-runtime/zerops";
+import { knownWorkState } from "@t3tools/client-runtime/zerops";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import {
   MATE_TASKS_CONVERSATION_ID,
@@ -21,10 +21,8 @@ import {
   answeredByItsMate,
   isLiveStatus,
   isStoppableStatus,
-  linkedTaskStanding,
   recordStatus,
-  releasedStatus,
-  type OpenTaskChange,
+  taskDeliveryStatus,
   type TaskStatus,
 } from "./taskStatus";
 
@@ -43,12 +41,6 @@ export interface TaskSessionInput {
   readonly working: boolean;
   /** The task's own record on its application's board, by its id, when read. */
   readonly record: HqAppTask | undefined;
-  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
-  /**
-   * Where its change stands in production once merged (`useReleaseStanding`): `undefined` while
-   * HQ has not answered; merged where its record is not on the Board's read (nothing more said).
-   */
-  readonly released: ReleaseStanding | undefined;
   /** The person may stop it: an Owner or Admin, its putter or its taker (`stopTaskPermission`). */
   readonly canStop: boolean;
   /** Where this account's latest write to it stands (`appTaskWrites`); absent: none made. */
@@ -157,7 +149,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const mine = live === undefined ? undefined : (current ?? undefined);
   const recorded = live ?? (record === undefined ? undefined : recordStatus(record));
   // A merged task stands where its change stands in production, once HQ said it.
-  const status = recorded === undefined ? undefined : releasedStatus(recorded, input.released);
+  const status = recorded === undefined ? undefined : taskDeliveryStatus(recorded, record?.work);
   if (status === undefined) return UNKNOWN;
   // A stop sent and not yet shown in what HQ says: it is stopping from the press on.
   const pressed =
@@ -167,8 +159,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const recordPr = record?.pullRequest ?? null;
   const briefQueued = record !== undefined && nextOnItsMate(record);
   const change = record?.change ?? record?.changes?.at(-1) ?? null;
-  const linkedStanding =
-    shown === "review" ? linkedTaskStanding(record?.change, input.openChanges) : undefined;
+  const linkedStanding = shown === "review" ? knownWorkState(record?.work?.state) : undefined;
   return {
     status: shown,
     ...(linkedStanding === undefined ? {} : { linkedStanding }),

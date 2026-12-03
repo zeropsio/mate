@@ -1,6 +1,8 @@
+import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
-import type { PHASE_WORDS, ReleaseAnswer } from "@t3tools/client-runtime/zerops";
+import type { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 import {
+  changeWorkKey,
   overviewStandingLiterals,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
@@ -182,7 +184,7 @@ export function workFixture(
 ) {
   const tasks: HqAppTask[] = [];
   const changes: HqChange[] = [];
-  const positions: ReleaseAnswer["positions"][number][] = [];
+  const phaseOf = new Map<number, (typeof phases)[number]>();
   const released: Array<NonNullable<Release["history"]>["changes"][number]> = [];
   const offered: typeof released = [];
   const productionTag = merge === undefined ? "v1.2.0" : releaseTag;
@@ -282,19 +284,14 @@ export function workFixture(
                 }
               : {}),
           };
-      if (change !== null) changes.push(change);
+      if (change !== null) {
+        changes.push(change);
+        phaseOf.set(change.number, phase);
+      }
       if (landed) {
         if (phase === "production") released.push({ repo: template.repo, number, title });
         else if (index < (merge?.offerCount ?? count))
           offered.push({ repo: template.repo, number, title });
-        positions.push({
-          repo: template.repo,
-          number,
-          stage: true,
-          production: production
-            ? [{ projectId: productionId, state: phase === "production" ? "live" : "not" }]
-            : [],
-        });
       } else {
         tasks.push({
           ...boardStageEvidence.stageTask,
@@ -334,10 +331,6 @@ export function workFixture(
     });
   }
 
-  const releasePositions = {
-    asked: positions.map(({ repo, number }) => `${repo}:${number}`),
-    positions,
-  } satisfies ReleaseAnswer;
   const projects = [
     ...members.map(({ projectId, name }) => zeropsProject(projectId, projectName(name), ["mate"])),
     ...environments.map(({ target, name }) => zeropsProject(target.projectId, projectName(name))),
@@ -393,6 +386,114 @@ export function workFixture(
           },
         }
       : undefined;
+  const workRows = new Map<string, HqWorkRow>();
+  const phaseStates = {
+    draft: "making",
+    preview: "checked",
+    stage: "merged",
+    production: "live",
+  } as const;
+  const carries = offered.map(({ repo, number }) => changeWorkKey(repo, number));
+  const tasksById = new Map(rows.tasks.map((task) => [task.id, task]));
+  const putByViewer = (task: HqAppTask | undefined) =>
+    task?.source?.kind === "board" && task.source.putBy === viewerId;
+  for (const change of rows.changes) {
+    const key = changeWorkKey(change.repo, change.number);
+    const phase = phaseOf.get(change.number);
+    const state =
+      change.closedAt !== null && change.mergedSha == null
+        ? "ended"
+        : phase === undefined
+          ? "making"
+          : phaseStates[phase];
+    const member = members.find(({ projectId }) => projectId === change.mateProjectId);
+    const task = change.task == null ? undefined : tasksById.get(change.task.id);
+    workRows.set(key, {
+      task: change.task?.id ?? null,
+      change: { repo: change.repo, number: change.number },
+      title: change.acceptedVersion?.title ?? change.title,
+      ...(change.acceptedVersion === undefined
+        ? {}
+        : { acceptedAt: change.acceptedVersion.acceptedAt }),
+      state,
+      ask: change.asks === true ? { kind: "accept", since: change.updatedAt } : null,
+      mine: member?.owner === viewerId || putByViewer(task) || change.asks === true,
+      holder: { kind: "mate", id: change.mateProjectId },
+      busy: merge?.building === true && state === "merged" ? ["stage"] : [],
+      failed: [],
+      stands:
+        state === "merged" || state === "live"
+          ? {
+              stage,
+              release:
+                state === "live" ? "live" : carries.includes(key) ? "carried" : "not-carried",
+              reason: null,
+              liveIn: state === "live" ? productionTag : null,
+            }
+          : null,
+    });
+  }
+  for (const task of rows.tasks) {
+    if (task.change != null) continue;
+    const projectId = task.taker?.mateProjectId;
+    workRows.set(`t:${task.id}`, {
+      task: task.id,
+      change: null,
+      title: task.title,
+      state: task.state === "queued" ? "notStarted" : "making",
+      ask:
+        task.state === "waiting" && putByViewer(task)
+          ? { kind: "answer", since: task.startedAt ?? task.createdAt }
+          : null,
+      mine: putByViewer(task) || (task.taker?.kind === "person" && task.taker.userId === viewerId),
+      holder: projectId == null ? null : { kind: "mate", id: projectId },
+      busy: [],
+      failed: [],
+      stands: null,
+    });
+  }
+  const workKeys = (state: string) =>
+    [...workRows].flatMap(([key, row]) => (row.state === state ? [key] : []));
+  const answer: HqWork = {
+    phases: {
+      making: workKeys("making"),
+      checked: workKeys("checked"),
+      merged: workKeys("merged"),
+      live: workKeys("live"),
+    },
+    notStarted: workKeys("notStarted"),
+    release: {
+      candidate: carries.length > 0 ? "fixture-candidate" : null,
+      carries,
+      gate: production && carries.length > 0 ? "open" : "closed",
+      reason: production ? (carries.length > 0 ? null : "nothing-new") : "first-setup",
+      tag: carries.length > 0 ? "v0.2.0" : null,
+      inFlight: null,
+      outside: 0,
+    },
+    live: workKeys("live").length === 0 ? null : { tag: productionTag, at: releasedAt },
+  };
+  const workCommit: Commit = {
+    kind: "baseline-commit",
+    scope: `hq:${projectFixtureOrg}:hq-app-work:${appId}`,
+    via: "hq-stream",
+    generation: 0,
+    members: [`${appId}/work`, ...[...workRows.keys()].map((key) => `${appId}/work:${key}`)],
+    rows: [
+      {
+        family: "hqAppWork",
+        id: `${appId}/work`,
+        revision: { kind: "hq", incarnation: "design", revision: 1 },
+        value: { kind: "summary", value: answer },
+      },
+      ...[...workRows].map(([key, row]) => ({
+        family: "hqAppWork" as const,
+        id: `${appId}/work:${key}`,
+        revision: { kind: "hq" as const, incarnation: "design", revision: 1 },
+        value: { kind: "row" as const, value: row },
+      })),
+    ],
+  };
   const places =
     merge === undefined || !stage
       ? undefined
@@ -424,6 +525,7 @@ export function workFixture(
         }),
     commits: [
       memberNames,
+      workCommit,
       projectDetail(appId, [
         { kind: "changes", value: rows.changes },
         { kind: "releaseChanges", value: { state: "known", changes: offered } },
@@ -436,7 +538,7 @@ export function workFixture(
             }))),
         ...(release === undefined ? [] : [{ kind: "releases" as const, value: [release] }]),
       ]),
-      ...boardTaskReads(appId, rows.tasks, releasePositions),
+      ...boardTaskReads(appId, rows.tasks),
     ],
     ...(release === undefined
       ? {}
@@ -473,7 +575,13 @@ export function workFixture(
     mates: members,
     ...rows,
     offered,
-    releasePositions,
+    work: {
+      answer,
+      rows: new Map([...workRows].map(([key, row]) => [key, { ...row, key }])),
+      observations: {},
+      unavailable: false,
+      reconnecting: false,
+    },
     evidence:
       arriveAfterPaint && account !== undefined
         ? { ...evidence, account: { ...account, commits: [], arriving: account.commits } }

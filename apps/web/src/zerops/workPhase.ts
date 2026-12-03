@@ -1,11 +1,15 @@
-import type { WorkHome } from "@t3tools/client-runtime/zerops";
-
 import type { WorkTab } from "../rightPanelStore";
 
-export const WORK_TAB_OF_HOME = {
-  working: "draft",
-  checked: "preview",
-  merged: "stage",
-  live: "production",
-  ended: undefined,
-} as const satisfies Record<WorkHome, WorkTab | undefined>;
+export function workTab(state: string | undefined): WorkTab | undefined {
+  switch (state) {
+    case "notStarted":
+    case "making":
+      return "draft";
+    case "checked":
+      return "preview";
+    case "merged":
+      return "stage";
+    case "live":
+      return "production";
+  }
+}

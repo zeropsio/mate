@@ -1,7 +1,8 @@
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ConversationRow, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
-import { mostUrgentStanding } from "@t3tools/client-runtime/zerops";
+import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import {
   navigationStandingLiteral,
   standingLiterals,
@@ -31,6 +32,17 @@ import {
   mateAutomation,
   mateAutomatedLine,
 } from "./SidebarMateRow.logic.ts";
+
+function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
+  const change = changes[0];
+  if (change === undefined) return undefined;
+  const key = `c:${change.repo}:${change.number}`;
+  return currentWorkLine(
+    { work: { key, state: "making", standing: change.standing } },
+    changes,
+    change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
+  );
+}
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (waiting !== undefined && !startQuestion && second.kind !== "paused") { → if (waiting !== undefined && input.asks !== true && !startQuestion && second.kind !== "paused") {
 it("MN227: A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest", () => {
@@ -69,7 +81,7 @@ it("MN227: A Mate's menu line is its standing while a Draft or change asks the r
     },
     {
       state: "needs",
-      answers: [standingLiterals.conflictReader, standingLiterals.blockedBaseNotAccepted],
+      answers: [standingLiterals.blockedBaseNotAccepted, standingLiterals.conflictReader],
       expected: "blocked",
       dotStanding: undefined,
     },
@@ -93,7 +105,7 @@ it("MN227: A Mate's menu line is its standing while a Draft or change asks the r
         mine,
         waitsOn,
         asks: state === "needs",
-        change: mostUrgentStanding(
+        change: selectedWorkLine(
           answers.map((answer, index) => navigationStandingLiteral(index + 1, "Colours", answer)),
         ),
       });
@@ -138,7 +150,7 @@ it("MN272: A Mate at rest names its newer Merge ahead of reply words written bef
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (view.state === "working") return { ...second, dotStanding: change }; → if (view.state === "working") return { kind: "change", standing: waiting };
 it("MN273: A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark", () => {
-  const change = mostUrgentStanding([
+  const change = selectedWorkLine([
     navigationStandingLiteral(1, "Colours", standingLiterals.ready),
   ]);
   expect(

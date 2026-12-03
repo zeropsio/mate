@@ -24,7 +24,7 @@ import {
   mateAddressSites,
   mateStandingRows,
   mateStandingStrip,
-  mostUrgentStanding,
+  currentWorkLine,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { flowChange } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -51,6 +51,17 @@ import { ProjectReviewMarks } from "./SidebarProjectReview";
 import { mateSitesRows } from "./SidebarProjectSites.logic";
 import { releaseOfferView } from "./proposal/productionAsk.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
+
+function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
+  const change = changes[0];
+  if (change === undefined) return undefined;
+  const key = `c:${change.repo}:${change.number}`;
+  return currentWorkLine(
+    { work: { key, state: "making", standing: change.standing } },
+    changes,
+    change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
+  );
+}
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | door={draft !== undefined} → door={false}
 it("MN277: A sidebar mark offers View for one readable Draft while the Mate works", () => {
@@ -164,25 +175,35 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
   ).toMatchObject({ label: "View" });
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (change.release === "live") { → if (change.release === "waiting") {
+// witness: apps/web/src/components/chat/runResult.logic.ts | work.stands?.liveIn : onStage?.short → undefined : onStage?.short
 it("MN341: A merged change's line in its turn says where it runs now, on Stage or live in Production with the release it went out in, who merged it, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live, or who merged it takes a click.", () => {
   const { failed: change } = stageNoticeEvidence.changes;
   const { failed: job } = stageNoticeEvidence.jobs;
   const named = { ...reader, person: (id: string) => (id === "ada" ? "Ada K." : undefined) };
-  const status = (row: ReturnType<typeof chatStandingRow>) => row?.change?.status;
-  const merged = status(chatStandingRow(change, groupId, named));
-  expect(merged?.place).toBeUndefined();
-  expect(merged?.short).toContain("Ada K.");
-  const live = status(
-    chatStandingRow({ ...change, release: "live", live: { tag: "v0.1.0" } }, groupId, named),
+  const mergedWork = { key: `c:${change.repo}:${change.number}`, state: "merged", stands: null };
+  const merged = chatStandingRow({ ...change, work: mergedWork }, groupId, named)?.change;
+  expect(merged?.status.place).toBeUndefined();
+  expect(merged?.summary).toMatchObject({
+    phase: "Merged",
+    detail: expect.stringContaining("Ada K."),
+  });
+  const work = {
+    ...mergedWork,
+    state: "live",
+    stands: { stage: true, liveIn: "v0.1.0", release: null, reason: null },
+  };
+  const live = chatStandingRow({ ...change, work }, groupId, named)?.change;
+  expect(live?.status.place).toBe("production");
+  expect(live?.summary?.detail).toContain("v0.1.0");
+  expect(live?.summary?.detail).toContain("Ada K.");
+  const stage = chatStandingRow(
+    { ...change, work: mergedWork },
+    groupId,
+    named,
+    stageNoticePlacement([job]),
   );
-  expect(live?.place).toBe("production");
-  expect(live?.short).toContain("v0.1.0");
-  expect(live?.merged).toContain("Ada K.");
-  const stage = status(chatStandingRow(change, groupId, named, stageNoticePlacement([job])));
-  expect(stage?.place).toBe("stage");
-  expect(stage?.kind).toBe("failed");
-  expect(merged?.kind).not.toBe("failed");
+  expect(stage?.change?.status).toMatchObject({ place: "stage", kind: "failed" });
+  expect(stage?.tone).toBe("failed");
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, repo, number))) return null; → if (endedChanges.has(changeRoutePath(appId, repo, number)) && fromMate.settled !== undefined) return null;
@@ -413,7 +434,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     action: { label: "View", target: { repository: change.repo, number: change.number } },
     presses: [],
   });
-  expect(mostUrgentStanding([change])?.key).toBe("ready");
+  expect(selectedWorkLine([change])?.key).toBe("ready");
   expect(reviewMarkOf([menu], reader.mateName).asks).toBe(false);
   expect(strip).toMatchObject({ asking: [], button: "View" });
   expect(

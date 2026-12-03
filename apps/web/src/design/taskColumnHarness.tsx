@@ -597,7 +597,6 @@ export function TaskChapterStates({ state }: { readonly state: "working" | "answ
     current: { id: "task-61", title: NEXT_TASK.title, url: null },
     working,
     record: HOURS_RECORD,
-    released: undefined,
     canStop: false,
   });
   const queued: MessagesTimelineRow = {

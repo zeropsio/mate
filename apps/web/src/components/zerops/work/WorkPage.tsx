@@ -1,5 +1,8 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import { shareEqual } from "@t3tools/shared/structuralSharing";
 
 import { Failure } from "~/components/ui/failure";
 import {
@@ -9,21 +12,43 @@ import {
   type WorkSelection,
   type WorkTab,
 } from "~/rightPanelStore";
-import type { BoardChangeItem } from "../projectAutomation/taskBoard.logic";
 import { boardRows } from "../projectAutomation/TaskPanel";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { CheckedTab } from "./CheckedTab";
 import { LiveTab } from "./LiveTab";
 import { MergedTab } from "./MergedTab";
 import { PlaceLook } from "./PlaceLook";
-import { useWorkPhases } from "./useWorkPhases";
-import { workForTabPress } from "./work.logic";
+import { changeWorkKey } from "@t3tools/client-runtime/data";
+import { useAppWork } from "~/zerops/useAppWork";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
+import { mateRunningChatsAtom } from "~/zerops/mateActivityAtoms";
+import { menuTreeAtom } from "~/zerops/menuRows";
+import { useAppBoard } from "../projectAutomation/ProjectAutomation";
+import {
+  workForTabPress,
+  workingChatsWithoutRows,
+  workView,
+  type RunningWorkChat,
+} from "./work.logic";
 import { WorkDetail } from "./WorkDetail";
 import { WorkFilter } from "./WorkFilter";
 import { WorkNewTask } from "./WorkNewTask";
 import { WorkingOnTab } from "./WorkingOnTab";
 import { WorkTabs } from "./WorkTabs";
 import { WorkTaskDetail } from "./WorkTaskDetail";
+
+const appRunningChatsAtom = Atom.family((groupId: string) =>
+  Atom.make((get): ReadonlyArray<RunningWorkChat> => {
+    const app = get(menuTreeAtom).groups.find(({ id }) => id === groupId);
+    return (app?.members ?? []).flatMap(({ kind, projectId }) => {
+      if (kind !== "mate" || projectId === null) return [];
+      return get(mateRunningChatsAtom(projectId)).flatMap((chat) =>
+        chat.title === undefined ? [] : [{ ...chat, projectId, title: chat.title }],
+      );
+    });
+  }).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a)),
+);
 
 export function WorkPage({
   target,
@@ -71,19 +96,13 @@ export function WorkPageView({
   readonly show: (target: Omit<WorkPageTarget, "groupId">) => void;
   readonly defaultNewTaskOpen?: boolean;
 }) {
-  const {
-    phases,
-    notStarted,
-    running,
-    board,
-    detail,
-    items,
-    stages,
-    mateOf,
-    hasOthers,
-    mine,
-    readingRelease,
-  } = useWorkPhases(groupId);
+  const appWork = useAppWork(groupId);
+  const running = useAtomValue(appRunningChatsAtom(groupId));
+  const preference = useRightPanelStore((state) => state.workByGroupId[groupId]?.mine ?? false);
+  const { phases, notStarted, hasOthers, mine } = workView(appWork, preference);
+  const detail = useHqAppDetail(groupId);
+  const mates = useZeropsReviewMates(groupId);
+  const mateOf = (id: string) => mates.get(id);
   const application = useApplicationPlaces(groupId);
   const { places, groupRead, flow } = application;
   const production = places.find(({ kind }) => kind === "production");
@@ -92,16 +111,11 @@ export function WorkPageView({
   const selected =
     work === undefined
       ? undefined
-      : items.find(
-          (row): row is BoardChangeItem =>
-            row.kind === "change" &&
-            ("taskId" in work
-              ? row.task?.id === work.taskId
-              : row.change.pull.repository === work.repository &&
-                row.change.pull.number === work.number),
-        );
-  const readFailure = board.read.state === "failed" ? board.read.words : detail.failure?.message;
-  const reading = board.read.state === "reading" || detail.changes === undefined;
+      : "taskId" in work
+        ? [...appWork.rows.values()].find((row) => row.task === work.taskId && row.change !== null)
+        : appWork.rows.get(changeWorkKey(work.repository, work.number));
+  const readFailure = appWork.unavailable ? "Work is unavailable" : undefined;
+  const reading = appWork.answer === undefined;
 
   function selectTab(nextTab: WorkTab) {
     const work = workForTabPress(nextTab, phases[nextTab]);
@@ -109,7 +123,7 @@ export function WorkPageView({
   }
 
   const list = {
-    faceOf: board.faceOf,
+    faceOf: undefined,
     mateOf,
     onOpen: (work: WorkSelection) => show({ tab, work }),
   };
@@ -126,13 +140,17 @@ export function WorkPageView({
       {readFailure === undefined ? null : <Failure cause={readFailure} role="alert" size="line" />}
     </>
   );
-  const pull = work !== undefined && "taskId" in work ? selected?.change.pull : work;
+  const pull =
+    work !== undefined && "taskId" in work
+      ? selected?.change == null
+        ? undefined
+        : { repository: selected.change.repo, number: selected.change.number }
+      : work;
   let workDetail;
   if (selection !== undefined && work !== undefined && pull !== undefined) {
     const { repository, number } = pull;
     workDetail = (
       <WorkDetail
-        faceOf={board.faceOf}
         groupId={groupId}
         key={JSON.stringify([scopedThreadKey(selection.threadRef), groupId, repository, number])}
         look={
@@ -155,16 +173,8 @@ export function WorkPageView({
       />
     );
   } else if (taskId !== undefined) {
-    const rows = boardRows(board);
     workDetail = (
-      <WorkTaskDetail
-        board={{ ...board, onPick: (id) => show({ tab: "draft", work: { taskId: id } }) }}
-        key={taskId}
-        onBack={() => show({ tab })}
-        row={rows.get(taskId)}
-        rows={rows}
-        tab={tab}
-      />
+      <TaskSelection groupId={groupId} key={taskId} show={show} tab={tab} taskId={taskId} />
     );
   }
 
@@ -197,9 +207,9 @@ export function WorkPageView({
           changes={detail.changes}
           key={groupId}
           notStarted={notStarted}
+          running={workingChatsWithoutRows(running, appWork)}
           reading={reading}
           readFailed={readFailure !== undefined}
-          running={running}
           tabs={tabs}
         >
           {feedback}
@@ -219,9 +229,8 @@ export function WorkPageView({
           onMergedStep={(step) => show({ tab: "stage", mergedStep: step })}
           onOpenChange={(pull) => show({ tab, work: pull })}
           phase={phases.stage}
-          stages={stages}
-          reading={readingRelease}
-          readFailed={detail.failure !== null}
+          reading={reading}
+          readFailed={readFailure !== undefined}
           tabs={tabs}
         >
           {feedback}
@@ -246,6 +255,8 @@ export function WorkPageView({
                   groupId={groupId}
                   groupRead={groupRead}
                   items={phases.production.items}
+                  live={appWork.answer?.live}
+                  liveKnown={appWork.answer?.phases.live != null}
                   mateOf={mateOf}
                   merged={flow?.merged}
                   mine={mine}
@@ -266,5 +277,29 @@ export function WorkPageView({
         key={`new-task:${groupId}`}
       />
     </section>
+  );
+}
+
+function TaskSelection({
+  groupId,
+  show,
+  tab,
+  taskId,
+}: {
+  readonly groupId: string;
+  readonly show: (target: Omit<WorkPageTarget, "groupId">) => void;
+  readonly tab: WorkTab;
+  readonly taskId: string;
+}) {
+  const { board } = useAppBoard(groupId);
+  const rows = boardRows(board);
+  return (
+    <WorkTaskDetail
+      board={{ ...board, onPick: (id) => show({ tab: "draft", work: { taskId: id } }) }}
+      onBack={() => show({ tab })}
+      row={rows.get(taskId)}
+      rows={rows}
+      tab={tab}
+    />
   );
 }

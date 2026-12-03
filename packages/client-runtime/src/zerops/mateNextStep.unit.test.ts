@@ -12,7 +12,6 @@ import {
   changeNextWords,
   changeStandingLine,
   changeStandingWords,
-  changeWaitsOnViewer,
   mateStandingRows,
   mateStandingStrip,
   mateStartQuestion,
@@ -264,7 +263,7 @@ it("ZV227: A Draft keeps its title and standing for every reader HQ answers, wit
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | change.repo !== RECIPE_REPO && standingRow(change)?.tone === "asks" → change.repo !== RECIPE_REPO && (standingRow(change)?.tone === "asks" || standingRow(change)?.draft === true)
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | rows.filter((row) => row.asks) → rows
 it("ZV228: A colleague's Draft adds nothing to Waiting on you or the count behind the menu dot; breaks: the menu tells a colleague a Draft waits on them", () => {
   const author = navigationStandingLiteral(1, "Colours", standingLiterals.ready);
   const colleague = { ...author, asks: false, may: [] };
@@ -273,7 +272,6 @@ it("ZV228: A colleague's Draft adds nothing to Waiting on you or the count behin
     [colleague, []],
   ] as const) {
     const changes = [change];
-    expect(changes.filter(changeWaitsOnViewer).map((row) => row.number)).toEqual(waiting);
     const rows = mateStandingRows(changes, reader);
     expect(mateStandingStrip(rows, reader.mateName)?.asking.map((row) => row.number)).toEqual(
       waiting,

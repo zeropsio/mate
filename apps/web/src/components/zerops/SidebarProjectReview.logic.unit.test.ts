@@ -1,8 +1,9 @@
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   mateDot,
   mateStandingRows,
   mateStandingStrip,
-  mostUrgentStanding,
+  currentWorkLine,
 } from "@t3tools/client-runtime/zerops";
 import {
   baseStandingLiterals,
@@ -22,6 +23,17 @@ import {
   reviewMarkOf,
   reviewTagOf,
 } from "./SidebarProjectReview.logic";
+
+function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
+  const change = changes[0];
+  if (change === undefined) return undefined;
+  const key = `c:${change.repo}:${change.number}`;
+  return currentWorkLine(
+    { work: { key, state: "making", standing: change.standing } },
+    changes,
+    change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
+  );
+}
 
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
 
@@ -95,8 +107,8 @@ it("MN215: An open Draft takes the same Mate line for a colleague without asking
   const [, authorDraft] = menuStandingLiterals.application;
   const author = navigationOfOverviewLiteral(authorDraft);
   const colleague = navigationOfOverviewLiteral(menuStandingLiterals.colleagueDraft);
-  const line = mostUrgentStanding([colleague]);
-  expect(line).toMatchObject({ key: mostUrgentStanding([author])?.key });
+  const line = selectedWorkLine([colleague]);
+  expect(line).toMatchObject({ key: selectedWorkLine([author])?.key });
   expect(mateDot(line, false)).toBeUndefined();
 });
 
@@ -108,7 +120,7 @@ it("MN230: The application menu takes its Mate standings from code changes", () 
   expect(recipeStandings).toEqual([]);
 
   const codeStandings = applicationChangeStandings([change]);
-  expect(mostUrgentStanding(codeStandings ?? [])).toMatchObject({
+  expect(selectedWorkLine(codeStandings ?? [])).toMatchObject({
     key: "ready",
     asks: true,
   });

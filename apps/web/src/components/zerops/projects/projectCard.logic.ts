@@ -113,7 +113,7 @@ export function projectWaits(input: {
   return [...asks, ...reviews];
 }
 
-/** A project's release, where the one list says it waits on the viewer (`releaseOffered`). */
+/** A project's release, where the one list says it waits on the viewer (`releaseAvailable`). */
 export function projectReleaseWait(
   items: ReadonlyArray<WaitingItem>,
   groupId: string,

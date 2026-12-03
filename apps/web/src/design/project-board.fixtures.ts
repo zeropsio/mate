@@ -1,7 +1,8 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
-import type { ReleaseAnswer } from "@t3tools/client-runtime/zerops";
+import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import {
+  changeWorkKey,
   overviewStandingLiterals,
   standingLiterals,
   taskStandingLiterals,
@@ -81,7 +82,10 @@ function board(
       commits: [
         ...(changes === undefined
           ? []
-          : [projectDetail(appId, [{ kind: "changes", value: changes }])]),
+          : [
+              projectDetail(appId, [{ kind: "changes", value: changes }]),
+              boardWorkRead(appId, changes, viewerId),
+            ]),
         ...commits,
       ],
     }),
@@ -174,19 +178,79 @@ const stageEnvironments: ReadonlyArray<HqNavigationEnvironment> = (
   };
 });
 
-const releasePositions = {
-  asked: stageChanges.map(({ repo, number }) => `${repo}:${number}`),
-  positions: stageChanges.map(({ repo, number }) => ({
-    repo,
-    number,
-    stage: false,
-    production: [{ projectId: `${appId}-production`, state: "not" as const }],
-  })),
-};
+function boardWorkRead(id: string, changes: ReadonlyArray<HqChange>, viewerId: string): Commit {
+  const phaseOf = (change: HqChange) =>
+    change.mergedSha != null
+      ? "merged"
+      : change.closedAt !== null
+        ? "ended"
+        : change.acceptedVersion !== undefined && change.standing?.change !== null
+          ? "checked"
+          : "making";
+  const rows = changes.map((change) => {
+    const state = phaseOf(change);
+    return {
+      family: "hqAppWork" as const,
+      id: `${id}/work:${changeWorkKey(change.repo, change.number)}`,
+      revision: { kind: "hq", incarnation: "board-design", revision: 1 } as const,
+      value: {
+        kind: "row" as const,
+        value: {
+          task: change.task?.id ?? null,
+          change: { repo: change.repo, number: change.number },
+          title: change.acceptedVersion?.title ?? change.title,
+          state,
+          ask: change.asks ? { kind: "review", since: change.updatedAt } : null,
+          mine: change.authorUserId === viewerId,
+          holder: { kind: "mate", id: change.mateProjectId },
+          busy: [],
+          failed: [],
+          stands:
+            state === "merged"
+              ? { stage: true, release: "pending", reason: null, liveIn: null }
+              : null,
+        } satisfies HqWorkRow,
+      },
+    };
+  });
+  const keys = (state: string) =>
+    changes
+      .filter((change) => phaseOf(change) === state)
+      .map(({ repo, number }) => changeWorkKey(repo, number));
+  const summary: HqWork = {
+    phases: { making: keys("making"), checked: keys("checked"), merged: keys("merged"), live: [] },
+    notStarted: [],
+    release: {
+      candidate: null,
+      carries: null,
+      gate: "closed",
+      reason: null,
+      tag: null,
+      inFlight: null,
+      outside: null,
+    },
+    live: null,
+  };
+  return {
+    kind: "baseline-commit",
+    scope: `hq:${projectFixtureOrg}:hq-app-work:${id}`,
+    via: "hq-stream",
+    generation: 0,
+    members: [`${id}/work`, ...rows.map(({ id }) => id)],
+    rows: [
+      {
+        family: "hqAppWork",
+        id: `${id}/work`,
+        revision: { kind: "hq", incarnation: "board-design", revision: 1 },
+        value: { kind: "summary", value: summary },
+      },
+      ...rows,
+    ],
+  };
+}
 export function boardTaskReads(
   appId: string,
   tasks: ReadonlyArray<HqAppTask>,
-  releasePositions: ReleaseAnswer,
 ): ReadonlyArray<Commit> {
   const id = JSON.stringify([projectFixtureOrg, appId]);
   const read = {
@@ -201,11 +265,6 @@ export function boardTaskReads(
       ...read,
       scope: `hq:${projectFixtureOrg}:app-tasks:${id}`,
       rows: [{ family: "hqAppTasks", id, revision, value: tasks }],
-    },
-    {
-      ...read,
-      scope: `hq:${projectFixtureOrg}:app-release-positions:${id}`,
-      rows: [{ family: "hqAppReleasePositions", id, revision, value: releasePositions }],
     },
   ];
 }
@@ -263,7 +322,7 @@ export const projectBoardFixtures = {
   "O-empty": board("lee", empty),
   "O-legend": board("dana", legend),
   "O-stage": board("dana", stageChanges, {
-    commits: boardTaskReads(appId, [stageTask], releasePositions),
+    commits: boardTaskReads(appId, [stageTask]),
     environments: stageEnvironments,
   }),
   "O-preview-builds": board("dana", boardPreviewChanges),

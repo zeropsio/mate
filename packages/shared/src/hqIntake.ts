@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 
 import { MateTaskSource, mateBoardProtocolOf, TrimmedNonEmptyString } from "@t3tools/contracts";
 
+import { HqWorkVerdict } from "./hqWork.ts";
 import type { BoardTask } from "./zeropsPermissions.ts";
 
 /** The label HQ takes issues by when none is chosen. */
@@ -330,6 +331,7 @@ const KnownTaskProgress = Schema.Union([HqTaskProgress, Schema.Null, Schema.Unde
 
 /** One task of an application, as its Board lists it. */
 export const HqAppTask = Schema.Struct({
+  work: Schema.optionalKey(HqWorkVerdict),
   id: Schema.String,
   /** Where it came from, linked (`MateTaskSource`'s words and address). */
   title: Schema.String,

@@ -1,12 +1,26 @@
 import {
+  boardWaits,
+  hqNavigation,
+  inventoryPlacements,
+  makeAccountStore,
+} from "@t3tools/client-runtime/data";
+import { currentWorkLine, mateDot } from "@t3tools/client-runtime/zerops";
+import {
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { ConversationRow, EnvironmentId, ThreadId, TurnId } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
+import { AtomRegistry } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
+import {
+  matePlacement,
+  projectApp,
+  projectEvidence,
+  projectFixtureOrg,
+} from "~/design/project-page.fixtures";
 import { rowAgentActivity, threadAgentActivity } from "../../zerops/agentActivity.ts";
 import {
   mateReviewWait,
@@ -412,11 +426,19 @@ it("MN377: Nothing that waits for me is without a press or a field that ends the
 // witness: apps/web/src/zerops/waiting.logic.ts | standing !== undefined && standingBroke(standing) ? undefined : readerMove(named, input.viewer); → readerMove(named, input.viewer);
 it("MN390: A Mate's changes waiting for the viewer are said in Needs you and on its project's card as its menu line names them, with that change's own press in one or two words and HQ's full words as its tooltip: a failed Draft by its failure and its title, opened by Review, never Accept nor a count among Drafts to review, and a conflict by its reason with Update; breaks: a failure hides in a count, the press accepts a Draft the row does not say failed, or a long press cuts the row's reason", () => {
   // Two Drafts of one Mate wait for the viewer: #3 is ready, #4 did not pass on the Preview.
+  const ready = navigationStandingLiteral(3, "Print the daily menu", standingLiterals.ready);
+  const failed = navigationStandingLiteral(
+    4,
+    "Take orders for whole cakes",
+    standingLiterals.failed,
+  );
   const review = mateReviewWait({
-    changes: [
-      navigationStandingLiteral(3, "Print the daily menu", standingLiterals.ready),
-      navigationStandingLiteral(4, "Take orders for whole cakes", standingLiterals.failed),
-    ],
+    changes: [ready, failed],
+    mate: { work: { key: "c:web:4", state: "making", standing: failed.standing ?? null } },
+    asks: {
+      "c:web:3": { kind: "accept", since: ready.updatedAt },
+      "c:web:4": { kind: "review", since: failed.updatedAt },
+    },
     groupId: "bakery",
     viewer: "dana",
     mateName: "Lark",
@@ -429,16 +451,109 @@ it("MN390: A Mate's changes waiting for the viewer are said in Needs you and on 
   expect(review?.change.press).toBeUndefined();
   expect(review?.change.queue).toHaveLength(2);
   // A conflict whose next move is HQ's long ask of the Mate: a short button, the words kept.
+  const update = navigationStandingLiteral(
+    5,
+    "Fix the checkout total",
+    standingLiterals.conflictAuthor,
+  );
   const conflict = mateReviewWait({
-    changes: [
-      navigationStandingLiteral(5, "Fix the checkout total", standingLiterals.conflictAuthor),
-    ],
+    changes: [update],
+    mate: { work: { key: "c:web:5", state: "making", standing: update.standing ?? null } },
+    asks: { "c:web:5": { kind: "ask-mate", since: update.updatedAt } },
     groupId: "harbor",
     viewer: "dana",
     mateName: "Dove",
   })?.change;
   expect(conflict?.press?.split(" ").length).toBeLessThanOrEqual(2);
   expect(conflict?.pressWords).toContain("Dove");
+});
+
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | const legacyWork = app.asks === undefined ? legacyNavigationWork(app) : undefined; → const legacyWork = app.asks === undefined ? undefined : legacyNavigationWork(app);
+it("MN398: Upgrading HQ preserves the Mate's Work line and the work and task asks in Needs you", () => {
+  const projectId = "fen";
+  const appId = "shop";
+  const change = {
+    ...navigationStandingLiteral(7, "Save a search", standingLiterals.ready),
+    mateProjectId: projectId,
+  };
+  const inventory = { at: change.updatedAt, lines: [] };
+  const question = { appId, taskId: "restore", title: "Restore tags", askedAt: change.updatedAt };
+  const asks = {
+    "c:web:7": { kind: "accept", since: change.updatedAt },
+    "t:restore": { kind: "answer", since: question.askedAt },
+  };
+  const work = { key: "c:web:7", state: "making", standing: change.standing };
+  const placement = matePlacement(appId, projectId, "Fen");
+  const observe = (
+    mateFields: Partial<typeof placement.mate>,
+    appFields: NonNullable<Parameters<typeof projectApp>[2]>,
+  ) => {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    try {
+      const evidence = projectEvidence({
+        apps: [projectApp(appId, "Shop", { changes: [change], ...appFields })],
+        placements: [{ ...placement, mate: { ...placement.mate, ...mateFields } }],
+      });
+      for (const input of evidence.account!.commits) store.dispatch(input);
+      const read = registry.get(store.data.project(hqNavigation, projectFixtureOrg));
+      const app = read.structure?.apps[0];
+      const placed = registry.get(store.data.project(inventoryPlacements, projectFixtureOrg));
+      const mateRecord = placed?.get(projectId)?.mate;
+      const menu = currentWorkLine(mateRecord, [change], app?.asks);
+      const review = mateReviewWait({
+        changes: [change],
+        asks: app?.asks,
+        mate: mateRecord,
+        groupId: appId,
+        viewer: "studio-viewer",
+        mateName: "Fen",
+      });
+      const waits = registry.get(store.data.project(boardWaits, projectFixtureOrg));
+      const { items } = needsYou({
+        mates: [mate({ projectId, review })],
+        order: [],
+        releases: [],
+        asked: waits.asksYou,
+        dayStart: DAY,
+      });
+      return {
+        work: mateRecord?.work,
+        taskAsk: app?.asks?.["t:restore"],
+        menu:
+          menu === undefined
+            ? undefined
+            : { key: menu.key, number: menu.number, title: menu.title, dot: mateDot(menu, false) },
+        review,
+        items: items.map(({ key, act }) => [key, act.kind]),
+        askedAt: waits.asksYou[0]?.at,
+      };
+    } finally {
+      store.close();
+      registry.dispose();
+    }
+  };
+  const old = observe({ work: inventory }, { asksYou: [question] });
+  expect(old).toMatchObject({
+    work: undefined,
+    taskAsk: asks["t:restore"],
+    menu: { key: "ready", number: 7, title: change.title, dot: "attention" },
+    review: { change: { groupId: appId, repository: "web", number: 7 } },
+    items: [
+      ["m:fen", "press"],
+      ["a:shop:restore", "answer"],
+    ],
+    askedAt: question.askedAt,
+  });
+  expect(
+    observe(
+      { work, inventoryWork: inventory },
+      { asks, asksYou: [{ ...question, askedAt: "2026-01-15T08:00:00.000Z" }] },
+    ),
+  ).toEqual({ ...old, work });
+  expect(
+    observe({ work: null, inventoryWork: inventory }, { asks: {}, asksYou: [question] }),
+  ).toMatchObject({ work: null, menu: undefined, review: undefined, items: [] });
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts | workingOnIt: crewAtIt || (working && inHand === task.id), → workingOnIt: crewAtIt || working,

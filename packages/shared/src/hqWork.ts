@@ -1,0 +1,61 @@
+import * as Schema from "effect/Schema";
+
+export const HqWorkAsk = Schema.Struct({ kind: Schema.String, since: Schema.String });
+export type HqWorkAsk = typeof HqWorkAsk.Type;
+
+const HqWorkStands = Schema.Struct({
+  stage: Schema.Boolean,
+  release: Schema.NullOr(Schema.String),
+  reason: Schema.NullOr(Schema.String),
+  liveIn: Schema.NullOr(Schema.String),
+});
+
+export const HqWorkVerdict = Schema.Struct({
+  key: Schema.String,
+  state: Schema.String,
+  stands: Schema.NullOr(HqWorkStands),
+});
+export type HqWorkVerdict = typeof HqWorkVerdict.Type;
+
+export const HqWorkRow = Schema.Struct({
+  task: Schema.NullOr(Schema.String),
+  change: Schema.NullOr(Schema.Struct({ repo: Schema.String, number: Schema.Int })),
+  title: Schema.String,
+  state: Schema.String,
+  ask: Schema.NullOr(HqWorkAsk),
+  mine: Schema.Boolean,
+  holder: Schema.NullOr(Schema.Struct({ kind: Schema.String, id: Schema.String })),
+  busy: Schema.Array(Schema.String),
+  failed: Schema.Array(Schema.String),
+  stands: Schema.NullOr(HqWorkStands),
+});
+export type HqWorkRow = typeof HqWorkRow.Type;
+
+const Keys = Schema.Array(Schema.String);
+export const HqWork = Schema.Struct({
+  phases: Schema.Struct({ making: Keys, checked: Keys, merged: Keys, live: Schema.NullOr(Keys) }),
+  notStarted: Keys,
+  release: Schema.Struct({
+    candidate: Schema.NullOr(Schema.String),
+    carries: Schema.NullOr(Keys),
+    gate: Schema.String,
+    reason: Schema.NullOr(Schema.String),
+    tag: Schema.NullOr(Schema.String),
+    inFlight: Schema.NullOr(Schema.String),
+    outside: Schema.NullOr(Schema.Int),
+  }),
+  live: Schema.NullOr(Schema.Struct({ tag: Schema.String, at: Schema.NullOr(Schema.String) })),
+});
+export type HqWork = typeof HqWork.Type;
+
+export function changeWorkKey(repo: string, number: number): string {
+  return `c:${repo}:${number}`;
+}
+
+export function workReference(key: string): Pick<HqWorkRow, "change" | "task"> {
+  const change = /^c:(.+):([1-9][0-9]*)$/u.exec(key);
+  return {
+    change: change === null ? null : { repo: change[1]!, number: Number(change[2]) },
+    task: key.startsWith("t:") ? key.slice(2) : null,
+  };
+}

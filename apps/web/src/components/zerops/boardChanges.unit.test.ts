@@ -1,3 +1,4 @@
+import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { applicationLadder, WORK_STATE_WORDS, flowChange } from "@t3tools/client-runtime/zerops";
 import {
   overviewStandingLiterals as literals,
@@ -7,7 +8,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
-import { overviewSections, type BoardChangeRow } from "./projectAutomation/boardChanges.logic";
+import { boardChangeRows, type BoardChangeRow } from "./projectAutomation/boardChanges.logic";
 import type { BoardView } from "./projectAutomation/boardView";
 import {
   boardLanes,
@@ -19,10 +20,49 @@ import {
 } from "./projectAutomation/taskBoard.logic";
 import { boardPreviewChanges, boardStageEvidence } from "../../design/project-board.fixtures";
 
+function published(changes: ReadonlyArray<HqChange> | undefined, taskId?: string) {
+  return new Map(
+    (changes ?? [])
+      .filter(
+        ({ heldBy, acceptedVersion }) => heldBy === undefined || acceptedVersion !== undefined,
+      )
+      .map((change) => {
+        const key = changeWorkKey(change.repo, change.number);
+        const state =
+          change.state === "merged" || change.landedWith != null
+            ? "merged"
+            : change.state === "closed"
+              ? "ended"
+              : change.standing.change?.kind === "newer-work"
+                ? "making"
+                : change.standing.change != null || change.acceptedVersion !== undefined
+                  ? "checked"
+                  : "making";
+        return [
+          key,
+          {
+            key,
+            state,
+            task: change.number === 24 ? (taskId ?? null) : null,
+            change: { repo: change.repo, number: change.number },
+            title: change.title,
+            ask: change.asks === true ? { kind: "review", since: change.updatedAt } : null,
+            mine: false,
+            holder: null,
+            busy: [],
+            failed: [],
+            stands: null,
+          } satisfies AppWorkRow,
+        ] as const;
+      }),
+  );
+}
+
 const { mates } = literals;
 const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
-  overviewSections({
+  boardChangeRows({
     changes: changes?.map((change) => flowChange(change, "https://hq.example")),
+    workRows: published(changes, "layout-task"),
     mateOf: (projectId) => {
       const mate = mates.find((mate) => mate.projectId === projectId);
       return mate === undefined ? undefined : { name: mate.name, mine: mate.owner === userId };
@@ -41,20 +81,20 @@ const lookOf = (change: BoardChangeRow, status = change.status) => {
 };
 const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => pull.number);
 const activeRows = (rows: ReadonlyArray<BoardChangeRow>) =>
-  rows.filter(({ status }) => status.phase === "making" || status.phase === "checked");
+  rows.filter(({ lane }) => lane === "making" || lane === "checked");
 
 function stageLines(environments: typeof boardStageEvidence.environments | undefined) {
   const { changes, stageTask } = boardStageEvidence;
   const ladder = applicationLadder({ environments });
-  const stages = boardStagesOf(changes, { ladder, environments }, () => "waiting");
-  const sections = overviewSections({
+  const workRows = published(changes);
+  const stages = boardStagesOf(changes, { ladder, environments }, workRows);
+  const sections = boardChangeRows({
     changes: changes.map((change) => flowChange(change, "https://hq.example")),
     reader: { person: () => undefined, clock: (at) => at },
-    releaseOf: () => "waiting",
-    ladder,
+    workRows,
   });
   const now = Date.parse("2026-01-20T08:15:00Z");
-  const board = boardOf([stageTask], now, { released: () => "waiting" });
+  const board = boardOf([stageTask], now, { workRows });
   const { lanes } = boardLanes({ state: "known", board }, sections, new Set(), now, stages);
   const items = lanes.find(({ id }) => id === "merged")?.items ?? [];
   const lines = new Map(
@@ -65,7 +105,7 @@ function stageLines(environments: typeof boardStageEvidence.environments | undef
   return { lines, stages };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const stage = phase === "merged" ? stages?.get(key) : undefined; → const stage = undefined;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const stage = state === "merged" ? stages?.get(key) : undefined; → const stage = undefined;
 it("MN320: The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs", () => {
   const { lines: unread } = stageLines(undefined);
   const { lines: read, stages } = stageLines(boardStageEvidence.environments);
@@ -80,7 +120,7 @@ it("MN320: The Board gives a queued or building Stage deploy to its merged chang
   expect(read.get(32)?.said).toContain(building?.short);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (stage.place === "stage" && stage.build !== undefined) → if (stage.place === "stage" && stage.build !== undefined && stage.kind !== "arrived")
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (stage !== undefined) stages.set(lineChangeKey(key), stage); → if (stage !== undefined && stage.kind !== "arrived") stages.set(lineChangeKey(key), stage);
 it("MN321: The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const live = stages.get("web#33");
@@ -122,14 +162,14 @@ const readers = [
   { id: "lee", changes: literals.readers.colleague, counts: [2, 0, 1], waiting: [] },
 ] as const;
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         button: asks ? line.button : undefined, →         button: line.button,
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         button: asks ? line?.button : undefined, → button: line?.button,
 it("MN261: The Board offers Review for the author's ready Draft in its box; an open row offers no press and names who moves next when its status has not said it; breaks: an open row invites the reader to a move that is someone else's, or leaves unsaid whose move it is", () => {
   const waiting = read(literals.author).rows.filter(({ asks }) => asks);
   const [draft, change] = literals.author;
   expect(waiting.map(({ pull, button }) => [pull.number, button])).toEqual([
     [draft.number, "Review"],
   ]);
-  const { rows } = overviewSections({
+  const { rows } = boardChangeRows({
     changes: literals.colleague.map((change) =>
       flowChange(
         change.standing?.draft === null
@@ -138,6 +178,7 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; an o
         "https://hq.example",
       ),
     ),
+    workRows: published(literals.colleague),
     mateOf: () => ({
       name: "Mate",
       previews: [
@@ -156,8 +197,8 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; an o
       clock: (at) => at,
     },
   });
-  const checked = rows.filter(({ status }) => status.phase === "checked");
-  const making = rows.filter(({ status }) => status.phase === "making");
+  const checked = rows.filter(({ lane }) => lane === "checked");
+  const making = rows.filter(({ lane }) => lane === "making");
   expect(checked.map(({ pull, button }) => [pull.number, button])).toEqual([
     [change.number, undefined],
   ]);
@@ -168,7 +209,7 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; an o
   expect(making[0]?.next).toContain("Sam");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const asks = line.tone === "asks"; → const asks = false;
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const asks = work?.ask != null; → const asks = false;
 it("MN201: Each open change has one Board work row and only HQ's asks also appear in the box", () => {
   for (const { id, changes, waiting } of readers) {
     const { rows } = read(changes, id);
@@ -177,7 +218,7 @@ it("MN201: Each open change has one Board work row and only HQ's asks also appea
   }
   const { rows } = read(literals.drafts);
   expect(numbers(rows.filter(({ asks }) => asks))).toEqual([27, 26, 25]);
-  expect(rows.map(({ status }) => status.phase)).toEqual(["making", "making", "checked"]);
+  expect(rows.map(({ lane }) => lane)).toEqual(["making", "making", "checked"]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | ? OPEN_WORDS["newer-work"] → ? undefined
@@ -189,25 +230,24 @@ it("MN374: A Board row carries HQ's reason for making a newer revision even when
     ["lee", standingLiterals.newerWorkReader],
   ] as const) {
     const { rows } = read([{ ...accepted, ...evidence }], id);
-    expect(rows.map(({ status }) => [status.phase, status.short])).toEqual([
+    expect(rows.map(({ lane, status }) => [lane, status.short])).toEqual([
       ["making", "has newer work"],
     ]);
   }
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (read.length === active.length) { → if (read.length > 0) {
-it("MN202: While HQ's standing of any open change is unread, the Board lists none of them; breaks: the box says nothing asks the reader while the change that does is still loading", () => {
-  const pulls = literals.readers.author.map((change) => flowChange(change, "https://hq.example"));
-  const sections = (changes: typeof pulls) =>
-    overviewSections({
-      changes,
-      reader: { userId: "dana", person: () => undefined, clock: (at) => at },
-    });
-  const partly = sections(
-    pulls.map((pull, at) => (at === 1 ? { ...pull, standing: undefined } : pull)),
-  );
-  expect(activeRows(partly.rows)).toEqual([]);
-  expect(activeRows(sections(pulls).rows)).toHaveLength(2);
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | knownWorkState(verdict?.state) → knownWorkState(undefined)
+it("MN202: A Board row awaiting its Work verdict leaves the others readable", () => {
+  const changes = literals.readers.author;
+  const pulls = changes.map((change) => flowChange(change, "https://hq.example"));
+  const workRows = published(changes.slice(0, 1));
+  const result = boardChangeRows({
+    changes: pulls,
+    workRows,
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  expect(activeRows(result.rows)).toHaveLength(1);
+  expect(result.rows.map(({ lane }) => lane)).toContain("unknown");
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | item.kind === "task" && !boxed.has(item.row.id) && taskWaitsOnReader(item.row) → item.kind === "task" && taskWaitsOnReader(item.row)
@@ -228,16 +268,23 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
     workedMs: null,
     detail: null,
     change: { repo: "web", number: 24 },
+    work: { key: "c:web:24", state: "checked", stands: null },
     pullRequest: { number: 61, url: "https://github.example/postcards/web/pull/61" },
     link: null,
   };
   const board = boardOf(
     [
       task,
-      { ...task, id: "other-repo", change: { repo: "docs", number: 24 } },
+      {
+        ...task,
+        id: "other-repo",
+        change: { repo: "docs", number: 24 },
+        work: { key: "c:docs:24", state: "checked", stands: null },
+      },
       {
         ...task,
         id: "question",
+        work: { key: "t:question", state: "making", stands: null },
         state: "waiting",
         change: null,
         pullRequest: null,
@@ -261,7 +308,6 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
         ],
         heldBroken: [],
       },
-      openChanges: [literals.readers.author[1], { ...literals.readers.author[1], repo: "docs" }],
     },
   );
   const known = { state: "known", board } as const;
@@ -281,10 +327,13 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
     item.kind === "task"
       ? item.row.id
       : `#${String(item.change.pull.number)}${item.task === null ? "" : ` ${item.task.id}`}`;
+  // This HQ answer names the current open and closed work keys and omits the earlier merge list.
+  const current = (changes: ReadonlyArray<HqChange>) =>
+    changes.filter(({ state }) => state !== "merged");
   const cases = [
     {
       tasks: known,
-      changes: read(literals.readers.author),
+      changes: read(current(literals.readers.author)),
       box: [["question", "#25"], 0],
       lanes: [
         ["making", ["question"]],
@@ -295,7 +344,7 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
     },
     {
       tasks: known,
-      changes: read(literals.readers.conflictAuthor, "sam"),
+      changes: read(current(literals.readers.conflictAuthor), "sam"),
       box: [["question", "#24 layout-task"], 0],
       lanes: [
         ["making", ["question"]],
@@ -315,7 +364,7 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
     },
     {
       tasks: reading,
-      changes: read(literals.readers.author),
+      changes: read(current(literals.readers.author)),
       box: [["#25"], 1],
       lanes: [
         ["checked", ["#25", "#24"]],
@@ -337,22 +386,43 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
       "https://hq.example",
     ),
   );
-  const followup = overviewSections({
+  const followup = boardChangeRows({
     changes,
     reader: { person: () => undefined, clock: (at) => at },
-    releaseOf: ({ number }) => (number === 30 ? "waiting" : "live"),
+    workRows: new Map(
+      changes.map(({ repository, number, title }) => {
+        const key = changeWorkKey(repository, number);
+        return [
+          key,
+          {
+            key,
+            title,
+            state: number === 30 ? "merged" : "live",
+            task: task.id,
+            change: { repo: repository, number },
+            ask: null,
+            mine: false,
+            holder: null,
+            busy: [],
+            failed: [],
+            stands: null,
+          },
+        ];
+      }),
+    ),
   });
   const sharedBrief = boardOf(
     [
       {
         ...task,
         state: "merged",
+        work: { key: "c:web:30", state: "merged", stands: null },
         change: null,
         changes: changes.map(({ repository, number }) => ({ repo: repository, number })),
       },
     ],
     0,
-    { released: () => "waiting" },
+    {},
   );
   const separate = boardLanes({ state: "known", board: sharedBrief }, followup, new Set());
   expect(
@@ -373,6 +443,7 @@ it("MN337: Change rows lead Working on and Checked newest first", () => {
     state: "working",
     endedAt: null,
     change: null,
+    work: { key: `t:${boardStageEvidence.stageTask.id}`, state: "making", stands: null },
   } as const;
   const board = boardOf([task], 0, {});
   const { lanes } = boardLanes({ state: "known", board }, sections, new Set());
@@ -406,6 +477,7 @@ it("MN380: Each row the Board draws keeps one key of its own across reads of equ
       workedMs: null,
       detail: "Which colour should we use?",
       change: null,
+      work: { key: "t:pick-colour", state: "making", stands: null },
       pullRequest: null,
       link: null,
       source: { kind: "board", putBy: "dana", title: "Pick a colour" },
@@ -448,11 +520,13 @@ it("MN380: Each row the Board draws keeps one key of its own across reads of equ
 it("MN209: HQ's rebuilding standing keeps the accepted current revision under Checked and shows the queued Rebuild", () => {
   const { rows } = read(literals.rebuilding);
   expect(rows.filter(({ asks }) => asks)).toEqual([]);
-  expect(rows.map(({ pull, status }) => ({ number: pull.number, status }))).toMatchObject([
+  expect(
+    rows.map(({ pull, lane, status }) => ({ number: pull.number, state: lane, status })),
+  ).toMatchObject([
     {
       number: literals.rebuilding[0]!.number,
+      state: "checked",
       status: {
-        phase: "checked",
         kind: "waiting",
         build: { kind: "waiting", reason: { kind: "queued" } },
       },
@@ -470,31 +544,30 @@ it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose 
   expect(read(literals.readers.colleague, "lee").rows.map(({ stuck }) => stuck)).toContain(false);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | } else if (pull.heldBy === undefined || pull.acceptedVersion !== undefined) { → } else {
-it("MN299: The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | pull.heldBy === undefined || → pull.heldBy !== undefined ||
+it("MN299: The Board hides a Draft held by a combination without a Work row and puts each published change in its Work lane", () => {
   const [draft, change] = literals.author;
   const mergedAt = "2026-12-01T10:00:00Z";
-  const timeline = [
-    { ...draft, heldBy: change.number },
-    change,
+  const merged = [
     { ...change, number: 30, mergedAt, state: "merged" as const },
     { ...change, number: 31, mergedAt, state: "merged" as const },
-  ].map((row) => flowChange(row, "https://hq.example"));
-  const sections = (withPositions: boolean) =>
-    overviewSections({
-      changes: timeline,
-      reader: { userId: "dana", person: () => undefined, clock: (at) => at },
-      releaseOf: ({ number }) => (!withPositions ? undefined : number === 30 ? "waiting" : "live"),
-    });
-  const board = { state: "known", board: boardOf([], 0, {}) } as const;
-  expect(numbers(sections(false).rows)).toEqual([change.number]);
-  expect(boardLanes(board, sections(false), new Set()).lanes.map(({ id }) => id)).toEqual([
-    "checked",
-  ]);
-  expect(
-    boardLanes(board, sections(true), new Set(), Date.parse(mergedAt)).lanes.map(
-      ({ id, items }) => [id, items.map(({ key }) => key)],
+  ];
+  const workRows = published([change, ...merged]);
+  const liveKey = changeWorkKey(change.repo, 31);
+  workRows.set(liveKey, { ...workRows.get(liveKey)!, state: "live" });
+  const sections = boardChangeRows({
+    changes: [{ ...draft, heldBy: change.number }, change, ...merged].map((row) =>
+      flowChange(row, "https://hq.example"),
     ),
+    workRows,
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const board = { state: "known", board: boardOf([], 0, {}) } as const;
+  expect(
+    boardLanes(board, sections, new Set(), Date.parse(mergedAt)).lanes.map(({ id, items }) => [
+      id,
+      items.map(({ key }) => key),
+    ]),
   ).toEqual([
     ["checked", [`${change.repo}#${String(change.number)}`]],
     ["merged", [`${change.repo}#30`]],

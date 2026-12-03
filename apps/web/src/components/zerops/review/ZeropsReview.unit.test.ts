@@ -232,37 +232,22 @@ it("RV31: Review credits a rule acceptance to the rule for every reader; breaks:
   expect(verdict(changeNoticeLiterals.accepted, "ada").statusDetail).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeHistory.ts | landed.has(release.tag) && → landed.size > 0 &&
-it("RV27: Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live", () => {
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | if (work?.state === "live") return → if (work?.state === "merged") return
+it("RV27: Review names the live release HQ proves for the selected Work, and shows a pending release separately", () => {
   const change = changeNoticeLiterals.merged;
-  const history = {
-    ranges: [],
-    changes: [{ repo: change.repo, number: change.number, title: change.title }],
-    commitCount: 1,
-    outsideCommitCount: 0,
-  };
-  const releases = [
-    { tag: "v0.1.1", history },
-    { tag: "v0.1.0", history },
-  ];
-  const live = [{ release: { tag: "v0.1.0", landed: true, endedAt: null } }];
-  expect(reviewProduction(change, undefined, live, [], undefined, undefined)).toBeUndefined();
-  expect(reviewProduction(change, undefined, live, [], "live", "mate")).toBe("live");
-  expect(reviewProduction(change, undefined, live, [], "merged", "mate")).toBeUndefined();
-  expect(reviewProduction(change, releases, live, [], "waiting", "mate")).toEqual({
-    liveTag: "v0.1.0",
-  });
+  const stands = { stage: true, release: null, reason: null, liveIn: null };
+  const key = `c:${change.repo}:${change.number}`;
+  expect(reviewProduction(undefined)).toBeUndefined();
+  expect(reviewProduction({ key, state: "merged", stands })).toBeUndefined();
   expect(
-    reviewProduction({ ...change, repo: "other" }, releases, live, [], "waiting", "mate"),
+    reviewProduction({ key, state: "merged", stands: { ...stands, release: "pending" } }),
   ).toBe("release");
-  const previous = reviewProduction(
-    change,
-    releases,
-    [{ release: { tag: "v0.1.2", landed: true, endedAt: null } }],
-    [{ tag: "v0.1.0", outcome: "live", endedAt: "2026-12-03T07:18:46Z" }],
-    "live",
-    "mate",
-  );
+  expect(reviewProduction({ key, state: "live", stands })).toBe("live");
+  const previous = reviewProduction({
+    key,
+    state: "live",
+    stands: { ...stands, liveIn: "v0.1.0" },
+  });
   expect(previous).toEqual({ liveTag: "v0.1.0" });
   const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
     canViewBase: false,

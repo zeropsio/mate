@@ -1,0 +1,236 @@
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import { AtomRegistry } from "effect/reactivity";
+import { expect, it } from "@effect/vitest";
+
+import { liveProjects, ORG } from "../__fixtures__/account.ts";
+import { membershipInputs } from "../__fixtures__/membership.ts";
+import { makeHqPictureReads } from "../adapters/hqPictures.ts";
+import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
+import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import { releaseReviewOwner, releaseReviewScope } from "../families/hqReleaseReview.ts";
+import { projectsScope } from "../families/project.ts";
+import type { ScopeKey } from "../model.ts";
+import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
+import type { StreamEvent } from "../streamMachine.ts";
+import { appWork, appWorkRows } from "./appWork.ts";
+import { hqReleaseReview } from "./hqReleaseReview.ts";
+
+const appId = "shop";
+const workScope = hqAppWorkScope(ORG, appId);
+const key = (number: number) => `c:api:${number}`;
+const sha = "a".repeat(40);
+const time = "2026-12-03T08:00:00Z";
+const work = {
+  phases: { making: [], checked: [], merged: [key(1), key(2), key(3)], live: [] },
+  notStarted: [],
+  release: {
+    candidate: "candidate-A",
+    carries: [key(1), key(3)],
+    gate: "open",
+    reason: null,
+    tag: "v1.0.0",
+    inFlight: null,
+    outside: 0,
+  },
+  live: null,
+} satisfies HqWork;
+const row = {
+  task: null,
+  change: { repo: "api", number: 1 },
+  title: "Checkout",
+  state: "merged",
+  ask: null,
+  mine: true,
+  holder: null,
+  busy: [],
+  failed: [],
+  stands: null,
+} satisfies HqWorkRow;
+
+const event = (store: AccountStore, scope: ScopeKey, streamEvent: StreamEvent) =>
+  store.dispatch({ kind: "stream", key: scope, now: 0, event: streamEvent });
+
+function readWork(
+  store: AccountStore,
+  value: HqWork,
+  supplied: ReadonlyArray<HqWorkRow | null>,
+  rev = 1,
+) {
+  const keys = ["work", ...supplied.map((_, i) => `work:${key(i + 1)}`)];
+  const owner = { orgId: ORG, ownerId: appId };
+  const raws = [value, ...supplied];
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: workScope,
+    generation: 1,
+    via: "hq-stream",
+    members: keys.map((at) => appWorkRecordId(appId, at)),
+    rows: keys.map((at, i) => ({
+      family: "hqAppWork",
+      id: appWorkRecordId(appId, at),
+      revision: { kind: "hq", incarnation: "test", revision: rev },
+      value: hqAppWorkFamily.hq!.decode(raws[i], at, owner)!,
+    })),
+  });
+  event(store, workScope, { kind: "baseline-committed" });
+}
+
+function start(store: AccountStore, scope: ScopeKey) {
+  event(store, scope, { kind: "demand", demanded: true });
+  event(store, scope, { kind: "attempt" });
+  event(store, scope, { kind: "handshake" });
+}
+
+const projected = (store: AccountStore) =>
+  appWork.derive(readsOfState(store.state()), { orgId: ORG, appId });
+
+// witness: packages/client-runtime/src/data/projections/appWork.ts | permission?.allow === true → false
+it("PJ193: Work keeps its last complete answer and the reader’s release permission during a reread", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  for (const input of [
+    ...liveProjects(ORG, [{ id: "stage" }, { id: "prod" }]),
+    ...membershipInputs("OWNER"),
+  ])
+    store.dispatch(input);
+  const scope = hqAppsScope(ORG);
+  start(store, scope);
+  const app = {
+    id: appId,
+    name: "Shop",
+    createdAt: time,
+    contents: { empty: false, deletingProjectIds: [] },
+    projectIds: ["stage", "prod"],
+    environments: [
+      {
+        id: HqEnvironmentId.make("prod"),
+        name: "Production",
+        tier: "production",
+        target: { kind: "zerops", projectId: ProjectId.make("prod") },
+        jobs: [],
+        sources: ["main"],
+        order: 1,
+        keyHeld: true,
+        keyInvalid: false,
+        birth: null,
+        release: null,
+      },
+    ],
+  } satisfies HqAppValue;
+  store.dispatch({
+    kind: "baseline-commit",
+    scope,
+    generation: 1,
+    via: "hq-stream",
+    members: [appId],
+    rows: [
+      {
+        family: "hqApp",
+        id: appId,
+        revision: { kind: "hq", incarnation: "test", revision: 1 },
+        value: app,
+      },
+    ],
+  });
+  event(store, scope, { kind: "baseline-committed" });
+  start(store, workScope);
+  readWork(store, work, [row]);
+  const held = projected(store);
+  expect(held.answer).toEqual(work);
+  expect(held.releaseAction).toBe("release");
+
+  store.dispatch({ kind: "baseline-begin", scope: projectsScope(ORG), generation: 1 });
+  store.dispatch({ kind: "baseline-begin", scope: workScope, generation: 1 });
+  expect(projected(store)).toEqual(held);
+
+  readWork(
+    store,
+    { ...work, release: { ...work.release, gate: "closed", reason: "in-flight" } },
+    [row],
+    2,
+  );
+  expect(projected(store).releaseAction).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/appWork.ts | rows.set(key, unreadRow(key)); → rows.delete(key);
+it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the readable rows", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  start(store, workScope);
+  readWork(store, work, [row, null, { ...row, state: "future-state", title: "Export" }]);
+  const view = projected(store);
+  expect(view.rows.get(key(2))?.state).toBe("unknown");
+  const merged = appWorkRows(view, view.answer?.phases.merged);
+  const carried = appWorkRows(view, view.answer?.release.carries);
+  expect(merged.map(({ key, state }) => [key, state])).toEqual([
+    [key(1), "merged"],
+    [key(2), "unknown"],
+    [key(3), "future-state"],
+  ]);
+  expect(carried.map((entry) => entry.key)).toEqual([key(1), key(3)]);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqPictures.ts | readsOfState(store.state()).fact(family, id).kind === "known" → false
+it.effect(
+  "PJ195: Reopening the same release candidate keeps its review and a new candidate reads once",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const store = makeAccountStore(AtomRegistry.make());
+        const seen: string[] = [];
+        const completed = new Map<ScopeKey, Deferred.Deferred<void, string>>();
+        const reader = yield* makeHqPictureReads({
+          orgId: ORG,
+          store,
+          wake: () => {},
+          read: () => Effect.die("This case reads release reviews"),
+          releaseReview: ({ request }) =>
+            Effect.sync(() => {
+              const candidateKey = request.candidateKey!;
+              seen.push(candidateKey);
+              return {
+                candidateKey,
+                hash: "a".repeat(64),
+                vault: { state: "known", gaps: [] },
+                operations: [],
+              };
+            }),
+          signal: (scope, step) =>
+            Effect.gen(function* () {
+              event(store, scope, step);
+              const wait = completed.get(scope);
+              if (wait === undefined) return;
+              if (step.kind === "baseline-committed") yield* Deferred.succeed(wait, undefined);
+              if (step.kind === "fault") yield* Deferred.fail(wait, step.fault.message);
+            }),
+        });
+        const review = Effect.fnUntraced(function* (candidateKey: string, groupHead = sha) {
+          const owner = releaseReviewOwner({
+            appId,
+            request: {
+              candidateKey,
+              groupHead,
+              tag: "v1.0.0",
+              entries: [{ service: "api", sha }],
+            },
+          });
+          const scope = releaseReviewScope(ORG, owner);
+          const ready = yield* Deferred.make<void, string>();
+          completed.set(scope, ready);
+          event(store, scope, { kind: "demand", demanded: true });
+          yield* reader([scope]);
+          yield* Deferred.await(ready);
+          expect(
+            hqReleaseReview.derive(readsOfState(store.state()), { orgId: ORG, owner }),
+          ).toMatchObject({ kind: "ready", plan: { candidateKey }, request: { groupHead: sha } });
+          store.dispatch({ kind: "release", now: 0, scopes: [scope] });
+          yield* reader([]);
+        });
+        yield* review("candidate-A");
+        yield* review("candidate-A", "b".repeat(40));
+        yield* review("candidate-B");
+        expect(seen).toEqual(["candidate-A", "candidate-B"]);
+      }),
+    ),
+);

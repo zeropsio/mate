@@ -14,12 +14,23 @@ const decodeOwner = Schema.decodeUnknownOption(
 );
 export const releaseReviewRequest = (owner: string): ReleaseReviewRequest | null =>
   Option.getOrNull(decodeOwner(owner));
-export const releaseReviewId = (orgId: string, owner: string): string =>
-  JSON.stringify([orgId, owner]);
-const decodePlan = Schema.decodeUnknownOption(ReleaseServicePlan);
+export function releaseReviewId(orgId: string, owner: string): string {
+  const input = releaseReviewRequest(owner);
+  return input?.request.candidateKey === undefined
+    ? JSON.stringify([orgId, owner])
+    : JSON.stringify([
+        orgId,
+        input.appId,
+        input.request.candidateKey,
+        input.request.tag,
+        input.request.productionShape ?? null,
+      ]);
+}
+const Review = Schema.Struct({ request: CreateReleaseRequest, plan: ReleaseServicePlan });
+const decodeReview = Schema.decodeUnknownOption(Review);
 declare module "../model.ts" {
   interface FamilyValues {
-    readonly hqReleaseReview: ReleaseServicePlan;
+    readonly hqReleaseReview: typeof Review.Type;
   }
 }
 export const hqReleaseReviewFamily: FamilySpec<"hqReleaseReview"> = {
@@ -31,6 +42,7 @@ export const hqReleaseReviewFamily: FamilySpec<"hqReleaseReview"> = {
     leaving: "removed",
     demand: "detail",
     mode: "once",
+    released: "kept",
   },
   sampled: {
     path: ({ ownerId }) => {
@@ -43,7 +55,7 @@ export const hqReleaseReviewFamily: FamilySpec<"hqReleaseReview"> = {
       if (input === null) throw new Error("Invalid release review identity.");
       return input.request;
     },
-    decode: (raw) => Option.getOrNull(decodePlan(raw)),
+    decode: (raw) => Option.getOrNull(decodeReview(raw)),
     freshMs: 0,
   },
 };

@@ -774,7 +774,7 @@ function ProjectCard<T>({
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
   // The page's door decides whether a release is offered here at all: it stands where the one
-  // list says the release waits on the viewer (`releaseOffered`). Where the page gives none, the
+  // list says the release waits on the viewer (`releaseAvailable`). Where the page gives none, the
   // card says what the flow says.
   const releaseShown =
     props.renderReleaseVerb === undefined ? ready !== undefined : drawn(releaseDoor);

@@ -185,7 +185,16 @@ export const mergedAutomaticallyReport = {
     changes: {
       ...acceptedBySettingReport.facts.changes,
       rows: [],
-      ended: [automaticChangeRecords.merged],
+      ended: [
+        {
+          ...automaticChangeRecords.merged,
+          work: {
+            key: `c:${automaticChangeRecords.merged.repo}:${automaticChangeRecords.merged.number}`,
+            state: "merged",
+            stands: null,
+          },
+        },
+      ],
     },
   },
 } satisfies ComponentProps<typeof TurnReport>;
@@ -199,7 +208,13 @@ export const mergedLiveReport = {
     turnKey: "merged-live",
   },
   facts: {
-    changes: { ...mergedAutomaticallyReport.facts.changes, releaseOf: () => "live" as const },
+    changes: {
+      ...mergedAutomaticallyReport.facts.changes,
+      ended: mergedAutomaticallyReport.facts.changes.ended.map((change) => ({
+        ...change,
+        work: { ...change.work, state: "live" },
+      })),
+    },
   },
 } satisfies ComponentProps<typeof TurnReport>;
 
@@ -270,13 +285,6 @@ const kanbanEnvironments = [
     },
   },
 ] as const;
-const kanbanHistory = {
-  ranges: [],
-  changes: [{ repo: kanbanChange.repo, number: kanbanChange.number, title: kanbanTitle }],
-  commitCount: 3,
-  outsideCommitCount: 0,
-};
-
 export const mergedOnStageReport = {
   ...mergedAutomaticallyReport,
   outcome: {
@@ -292,12 +300,20 @@ export const mergedOnStageReport = {
         ...mergedAutomaticallyReport.facts.changes.reader,
         person: (id) => (id === "ola" ? "Ola M." : id === "ada" ? "Ada K." : undefined),
       },
-      ended: [kanbanChange],
+      ended: [
+        {
+          ...kanbanChange,
+          work: {
+            key: `c:${kanbanChange.repo}:${kanbanChange.number}`,
+            state: "merged",
+            stands: { stage: true, release: "pending", reason: null, liveIn: null },
+          },
+        },
+      ],
       placement: {
         ladder: { mainStages: [kanbanEnvironments[0]], production: "mate" },
         environments: kanbanEnvironments,
       },
-      releaseOf: () => "waiting" as const,
     },
   },
 } satisfies ComponentProps<typeof TurnReport>;
@@ -313,8 +329,25 @@ export const mergedLiveHistoryReport = {
   facts: {
     changes: {
       ...mergedOnStageReport.facts.changes,
-      releaseOf: () => "live" as const,
-      releases: [{ tag: "v0.1.0", history: kanbanHistory }],
+      ended: mergedOnStageReport.facts.changes.ended.map((change) => ({
+        ...change,
+        work: {
+          ...change.work,
+          state: "live",
+          stands: { ...change.work.stands, liveIn: "v0.1.0" },
+        },
+      })),
+      releasesEnded: [
+        {
+          key: "v0.1.0-live",
+          tag: "v0.1.0",
+          outcome: "live",
+          taggedAt: kanbanChange.updatedAt,
+          endedAt: kanbanChange.updatedAt,
+          cause: undefined,
+          stillRuns: undefined,
+        },
+      ],
     },
   },
 } satisfies ComponentProps<typeof TurnReport>;

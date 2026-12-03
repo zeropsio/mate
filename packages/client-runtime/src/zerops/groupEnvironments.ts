@@ -438,7 +438,7 @@ export function environmentSlots(
     /** Whether `main` holds code; `undefined` where it is not known. */
     readonly mainHasCode: boolean | undefined;
     /** Whether *Review release* is offered to this person (the release gate allows). */
-    readonly releaseOffered: boolean;
+    readonly releaseAvailable: boolean;
     /** The release tag on its way to production. */
     readonly releasing: string | undefined;
   },
@@ -534,7 +534,7 @@ function productionNote(input: {
     readonly changeCount?: number | undefined;
   };
   readonly mainHasCode: boolean | undefined;
-  readonly releaseOffered: boolean;
+  readonly releaseAvailable: boolean;
   readonly releasing: string | undefined;
 }): ProductionNote | undefined {
   if (input.releasing !== undefined)
@@ -543,12 +543,12 @@ function productionNote(input: {
     // Its row says it is not released yet; the note says what that waits for, never the same again.
     return input.mainHasCode === false
       ? { text: "Waiting for the first merge", review: false }
-      : { text: "Waiting for its first release", review: input.releaseOffered };
+      : { text: "Waiting for its first release", review: input.releaseAvailable };
   }
   if (input.waiting.count > 0)
     return {
       text: `${changesCountWords(input.waiting.count, input.waiting.atLeast, input.waiting.changeCount)} waiting for production`,
-      review: input.releaseOffered,
+      review: input.releaseAvailable,
     };
   return undefined;
 }

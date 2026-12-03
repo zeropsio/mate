@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { useAccountOrgId } from "~/zerops/accountData";
+import { useAccountDataOptional, useAccountOrgId } from "~/zerops/accountData";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "~/zerops/accountOperations";
 
 import {
@@ -16,13 +16,16 @@ import type { WorkBarIntent } from "./workBar.logic";
 export function useWorkBatch(action: WorkBatchAction, queue: ReturnType<typeof workBatchQueue>) {
   const orgId = useAccountOrgId();
   const operations = useAccountOperationsOptional();
+  const readAppWork = useAccountDataOptional()?.readAppWork;
   const [state, setState] = useState(WORK_BATCH_IDLE);
   const sequence = useRef<ReturnType<typeof workBatchSequence> | null>(null);
+  const revalidation = useRef<AbortController | null>(null);
 
   useLayoutEffect(() => {
     function abandon() {
       sequence.current?.close();
       sequence.current = null;
+      revalidation.current?.abort();
     }
     function pageHidden() {
       abandon();
@@ -43,10 +46,22 @@ export function useWorkBatch(action: WorkBatchAction, queue: ReturnType<typeof w
         sequence.current?.stop();
         return;
       }
-      if (orgId === null || operations === null) return;
+      if (orgId === null || operations === null || readAppWork === undefined) return;
       const run = (sequence.current ??= workBatchSequence(action, setState));
       void run.start(queue, async (write) => {
         await operations.run({ ...write, orgId }, { orgId, unobserved: HQ_UNFOLLOWED });
+        if (sequence.current !== run) return;
+        const reading = new AbortController();
+        revalidation.current = reading;
+        try {
+          await readAppWork(
+            orgId,
+            write.link.appId,
+            AbortSignal.any([reading.signal, AbortSignal.timeout(30_000)]),
+          );
+        } finally {
+          if (revalidation.current === reading) revalidation.current = null;
+        }
       });
     },
   };

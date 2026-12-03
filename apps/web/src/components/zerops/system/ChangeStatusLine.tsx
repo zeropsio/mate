@@ -1,4 +1,4 @@
-import { WORK_STATE_WORDS, type ChangeStatus } from "@t3tools/client-runtime/zerops";
+import { type ChangeStatus } from "@t3tools/client-runtime/zerops";
 
 import { CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Spinner } from "~/components/ui/spinner";
@@ -78,7 +78,6 @@ function withoutCount(status: ChangeStatus): string {
  */
 export function ChangeStatusLine({
   status,
-  place = "shown",
   subject,
   summary,
   unfolds = false,
@@ -95,8 +94,7 @@ export function ChangeStatusLine({
    */
   readonly still?: boolean;
 }) {
-  const phaseWord =
-    summary?.phase ?? (place === "shown" ? WORK_STATE_WORDS[status.phase] : undefined);
+  const phaseWord = summary?.phase;
   const detail =
     summary === undefined ? (still ? withoutCount(status) : status.short) : summary.detail;
   const spoken =
@@ -111,8 +109,6 @@ export function ChangeStatusLine({
       {detail === undefined ? null : phaseWord === undefined ? detail : ` · ${detail}`}
     </>
   );
-  // A line that names its subject is a tight one: how it was merged is its sheet's.
-  const merged = summary === undefined && place === "shown" ? status.merged : undefined;
   return (
     <span
       // Unfolding, its press says the sentence; otherwise the group does, over words it hides.
@@ -151,7 +147,6 @@ export function ChangeStatusLine({
         ) : (
           state
         )}
-        {merged === undefined ? null : <span aria-hidden="true"> · {merged}</span>}
       </span>
     </span>
   );

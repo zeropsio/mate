@@ -1,9 +1,8 @@
+import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import {
   buildWords,
-  changeLiveRelease,
   changeStatus,
-  displayChangeTitle,
   draftChatWorking,
   PHASE_WORDS,
   type AppAddress,
@@ -46,9 +45,7 @@ import { useAskMate } from "~/zerops/useAskMate";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
-import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
-import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
@@ -65,14 +62,16 @@ import {
 import { useWorkVersionRun } from "../previewWindow/useWorkVersionRun";
 import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
-import type { BoardChangeItem, BoardRow } from "../projectAutomation/taskBoard.logic";
+import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import { useChangeReviewRead, useChangeReviewSections } from "../review/reviewReads";
 import { ChangeReviewView, type ChangeReviewViewProps } from "../review/ZeropsChangeReview";
 import { placeLineAddress } from "../system/PlaceLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
-import { mergedWorkArrival, workTabAfterPress } from "./work.logic";
+import { workTab } from "~/zerops/workPhase";
+import { useAppBoard } from "../projectAutomation/ProjectAutomation";
+import { boardRows } from "../projectAutomation/TaskPanel";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
 import { formatWorkTime } from "./workTime";
 
@@ -107,36 +106,37 @@ export function WorkDetail({
 }: DetailTarget &
   DetailLook & {
     readonly work: WorkReference;
-    readonly row: BoardChangeItem | undefined;
+    readonly row: AppWorkRow | undefined;
     readonly mateOf: BoardChangeMateOf;
     readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
   }) {
   const { groupId, tab, threadRef, onBack } = target;
-  const { read, readAgain, changes, releaseChanges, releases } = useChangeReviewRead({
+  const { read, readAgain, changes } = useChangeReviewRead({
     appId: groupId,
     repo: work.repository,
     number: work.number,
   });
-  const operation = useChangeReviewPress(read, readAgain);
-  const release = useChangeReleaseStanding(groupId)(work);
-  const task = row?.task ?? null;
-  const taskId = task?.id;
+  const operation = useChangeReviewPress(read, readAgain, groupId);
+  const { board } = useAppBoard(groupId);
+  const taskId = row?.task ?? undefined;
+  const task = taskId === undefined ? null : (boardRows(board).get(taskId) ?? null);
+  const workVerdict =
+    row === undefined
+      ? read.kind === "read"
+        ? read.detail.change.work
+        : undefined
+      : { key: row.key, state: row.state, stands: row.stands };
   const published = changes?.find(
     ({ repo, number }) => repo === work.repository && number === work.number,
   );
-  const standing =
-    read.kind === "read"
-      ? (published ?? read.detail.change)
-      : read.kind === "reading"
-        ? published
-        : undefined;
+  const destination = workTab(workVerdict?.state);
+  const pressed = operation.acknowledged !== undefined;
   const next =
-    standing === undefined ? undefined : workTabAfterPress(operation.acknowledged, standing, tab);
-  const arrival = next === "stage" ? mergedWorkArrival(work, releaseChanges) : undefined;
-  const merging = arrival === "waiting";
+    pressed && (destination !== tab || workVerdict?.state === "ended")
+      ? (destination ?? (workVerdict?.state === "ended" ? tab : undefined))
+      : undefined;
   useEffect(() => {
-    if (standing === undefined || next === undefined || (next === "stage" && arrival !== "offered"))
-      return;
+    if (next === undefined) return;
 
     const store = useRightPanelStore.getState();
     const panel = selectThreadRightPanelState(store.byThreadKey, threadRef);
@@ -153,8 +153,8 @@ export function WorkDetail({
       "taskId" in selected
         ? selected.taskId !== taskId
         : active.tab !== tab ||
-          selected.repository !== standing.repo ||
-          selected.number !== standing.number
+          selected.repository !== work.repository ||
+          selected.number !== work.number
     )
       return;
 
@@ -164,17 +164,14 @@ export function WorkDetail({
       ...(next === "preview" && next !== tab ? { work } : {}),
       followed: true,
     });
-  }, [arrival, groupId, next, standing, tab, taskId, threadRef, work]);
+  }, [groupId, next, tab, taskId, threadRef, work]);
 
   if (read.kind === "reading" && published !== undefined) {
     return (
       <PendingWorkDetail
         {...target}
-        change={published}
-        merging={merging}
+        change={{ ...published, ...(workVerdict === undefined ? {} : { work: workVerdict }) }}
         mate={mateOf(published.mateProjectId)}
-        liveReleases={releases}
-        release={release}
         task={task}
       />
     );
@@ -186,7 +183,7 @@ export function WorkDetail({
         <WorkHeading
           onBack={onBack}
           tab={tab}
-          title={row === undefined ? work.repository : displayChangeTitle(row.change.pull)}
+          title={row?.title ?? work.repository}
           number={work.number}
           owner={null}
           mate={undefined}
@@ -213,16 +210,19 @@ export function WorkDetail({
   return (
     <AdmittedWorkDetail
       {...target}
-      detail={read.detail}
+      detail={{
+        ...read.detail,
+        change: {
+          ...read.detail.change,
+          ...(workVerdict === undefined ? {} : { work: workVerdict }),
+        },
+      }}
       mate={read.detail.change.mateGone ? undefined : mateOf(read.detail.change.mateProjectId)}
-      merging={merging}
       operation={operation}
-      liveReleases={releases}
       look={look}
       onLook={onLook}
-      release={release}
       task={task}
-      face={row?.task?.holder == null ? undefined : faceOf?.(row.task.holder.projectId)}
+      face={task?.holder == null ? undefined : (faceOf ?? board.faceOf)?.(task.holder.projectId)}
     />
   );
 }
@@ -249,34 +249,20 @@ function workByline(
 /** The app's current, reader-scoped record already says the title, owner and standing. */
 function PendingWorkDetail({
   change,
-  merging,
-  liveReleases,
   mate,
-  release,
   task,
   groupId,
   tab,
   onBack,
 }: Omit<DetailTarget, "threadRef"> & {
   readonly change: HqChange;
-  readonly merging: boolean;
-  readonly liveReleases: Parameters<typeof changeLiveRelease>[1];
   readonly mate: Mate;
-  readonly release: ChangeWorkBarInput["release"];
   readonly task: BoardRow | null;
 }) {
   const session = useZeropsSessionOptional();
   const person = useHqProjectPerson(change.mateProjectId);
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
   const placement = useChangePlacement(groupId, change.mateProjectId);
-  const ended = useAppReleaseEnded(groupId);
-  const liveTag = changeLiveRelease(
-    change,
-    liveReleases,
-    placement.environments,
-    ended,
-    release,
-  )?.tag;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -295,8 +281,6 @@ function PendingWorkDetail({
       <ChangeWorkBar
         blocked
         change={change}
-        liveTag={liveTag}
-        merging={merging}
         onPress={() => {}}
         placement={placement}
         reader={{
@@ -305,7 +289,6 @@ function PendingWorkDetail({
           person: nameOf,
           clock: formatWorkTime,
         }}
-        release={release}
       />
     </div>
   );
@@ -313,11 +296,8 @@ function PendingWorkDetail({
 
 function AdmittedWorkDetail({
   detail,
-  liveReleases,
   mate,
-  merging,
   operation,
-  release,
   task,
   face,
   groupId,
@@ -328,11 +308,8 @@ function AdmittedWorkDetail({
 }: Omit<DetailTarget, "threadRef"> &
   DetailLook & {
     readonly detail: ChangeMetadataResponse;
-    readonly liveReleases: Parameters<typeof changeLiveRelease>[1];
     readonly mate: Mate;
-    readonly merging: boolean;
     readonly operation: Press;
-    readonly release: ChangeWorkBarInput["release"];
     readonly task: BoardRow | null;
     readonly face: BoardFace | undefined;
   }) {
@@ -369,14 +346,7 @@ function AdmittedWorkDetail({
   const application = useApplicationPlaces(groupId);
   const { addresses, read } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
-  const ended = useAppReleaseEnded(groupId);
-  const liveTag = changeLiveRelease(
-    change,
-    liveReleases,
-    placement.environments,
-    ended,
-    release,
-  )?.tag;
+  const liveTag = change.work?.stands?.liveIn ?? undefined;
   const livePlace =
     liveTag === undefined
       ? undefined
@@ -425,9 +395,7 @@ function AdmittedWorkDetail({
         conversation: mine || !conversation.read ? undefined : openConversation,
       }}
       liveAddress={liveAddress}
-      liveTag={liveTag}
       mate={mate}
-      merging={merging}
       onBack={onBack}
       operation={operation}
       owner={owner}
@@ -450,7 +418,6 @@ function AdmittedWorkDetail({
         userId: session?.user?.id,
         person: nameOf,
       }}
-      release={release}
       review={{ ...review, comments, hqAddress }}
       tab={tab}
       task={task}
@@ -566,11 +533,8 @@ interface WorkDetailViewProps {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly reader: Omit<StandingReader, "clock">;
   readonly placement?: ChangeWorkBarInput["placement"];
-  readonly release?: ChangeWorkBarInput["release"];
-  readonly liveTag?: ChangeWorkBarInput["liveTag"];
   readonly liveAddress?: AppAddress | undefined;
   readonly mate: Mate;
-  readonly merging?: boolean | undefined;
   readonly owner: string | null;
   readonly working: boolean;
   readonly preview: {
@@ -596,14 +560,11 @@ export function WorkDetailView({
   tab,
   detail,
   liveAddress,
-  liveTag,
   review,
   addresses,
   reader,
   placement,
-  release,
   mate,
-  merging,
   owner,
   working,
   preview,
@@ -615,7 +576,7 @@ export function WorkDetailView({
   const { change } = detail;
   const look = changeReviewLook(change, undefined);
   const view: WorkPreviewWindow["view"] =
-    liveTag !== undefined || release === "live"
+    change.work?.state === "live"
       ? liveAddress === undefined
         ? { kind: "empty" }
         : { kind: "running", target: liveAddress }
@@ -741,12 +702,9 @@ export function WorkDetailView({
       <ChangeWorkBar
         blocked={operation.blocked}
         change={change}
-        liveTag={liveTag}
-        merging={merging}
         onPress={press}
         placement={placement}
         reader={standingReader}
-        release={release}
         request={operation.request}
       />
     </div>

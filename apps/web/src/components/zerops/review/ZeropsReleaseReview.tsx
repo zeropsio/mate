@@ -1,3 +1,4 @@
+import { useAppWork } from "~/zerops/useAppWork";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { HqProblems } from "./HqProblems";
@@ -27,7 +28,6 @@ import {
   cannotTellWhatRuns,
   changePressWords,
   type GroupFlowAddress,
-  carriedByRecords,
   outsideMoved,
   carriedMoved,
   changesCountWords,
@@ -82,7 +82,7 @@ import { putLiveAddress } from "~/zerops/putLive.logic";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useFixMates } from "~/zerops/fixMates";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
-import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
+import { useAccountDataOptional, useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import {
   NO_ANSWER_IN_TIME,
@@ -148,6 +148,7 @@ import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import {
   productionBefore,
   releaseChangeRows,
+  releaseOfferRows,
   outsideCommitsWords,
   productionCode,
   reviewKindLine,
@@ -224,13 +225,9 @@ export function ZeropsReleaseReview(
   const { target, onClose } = props;
   // What a release lists is its application's detail: held while it is drawn.
   const detail = useHqAppDetail(target.groupId);
-  // A read detail without the release's recorded changes is an HQ that does not record them: its
-  // release is compared, as before. Otherwise nothing is compared on opening.
-  const legacy =
-    target.kind === "release" && detail.read === "read" && detail.releaseChanges === undefined;
   const { flows } = useProjectFlows(
     useMemo(() => [target.groupId], [target.groupId]),
-    legacy ? COMPARED : PLANNED,
+    PLANNED,
   );
   const flow = flows.get(target.groupId);
   const name = useGroupName(target.groupId);
@@ -241,7 +238,6 @@ export function ZeropsReleaseReview(
       <ReleaseData
         detail={detail}
         flow={flow}
-        legacy={legacy}
         name={name}
         onClose={onClose}
         onLive={props.onLive}
@@ -282,7 +278,6 @@ export function ZeropsReleaseReview(
         <ReleaseData
           detail={detail}
           flow={flow}
-          legacy={legacy}
           name={name}
           onClose={onClose}
           onOpenChange={onOpenChange}
@@ -389,7 +384,6 @@ function reviewRowsOf(
 function ReleaseData({
   detail,
   flow,
-  legacy,
   name,
   titleId,
   onClose,
@@ -399,8 +393,6 @@ function ReleaseData({
 }: {
   readonly detail: HqAppDetailRead;
   readonly flow: ZeropsProjectFlow;
-  /** HQ records no changes for a release: what goes out is compared, as before. */
-  readonly legacy: boolean;
   readonly name: string | undefined;
   readonly titleId?: string | undefined;
   readonly onClose: () => void;
@@ -409,18 +401,28 @@ function ReleaseData({
   readonly renderPanel?: RenderReleasePanel | undefined;
 }) {
   const verbs = useFlowVerbs();
+  const work = useAppWork(flow.groupId);
+  const releaseAnswer = work.answer?.release;
+  const candidate = releaseAnswer?.candidate ?? undefined;
+  const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
+  const currentRows = useMemo(() => releaseOfferRows(work), [work]);
+  const [submittedRows, setSubmittedRows] = useState<ReadonlyArray<ReleaseChangeRow>>();
+
   const mateNames = useMateNames();
   const mates = useZeropsReviewMates(flow.groupId);
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
+  const [receipt, setReceipt] = useState<Extract<ReviewPress, { kind: "done" }>>();
+  const [readFailed, setReadFailed] = useState(false);
+  const [readAttempt, setReadAttempt] = useState(0);
   // The version this review tags — the suggestion when it was pressed, or the one on its way.
   const [made, setMade] = useState<string | undefined>(undefined);
   // What the release is — its tag, what it replaces, what goes out and where — held from the
   // press, or from the first look at it on its way: once it lands, the reads are the state it made.
   const [held, setHeld] = useState<ReleaseFacts | undefined>(undefined);
   const [typedVersion, setTypedVersion] = useState<string | undefined>(undefined);
-  const versionValue = typedVersion ?? flow.release.suggestion.slice(1);
+  const versionValue = typedVersion ?? suggestion.slice(1);
   const versionTags = flow.releases.map((entry) => entry.tag);
   const chosen = releaseVersionField(versionValue, versionTags);
   const suggestions = releaseVersionSuggestions({
@@ -437,7 +439,7 @@ function ReleaseData({
   const [reopened, setReopened] = useState<string | null | undefined>(undefined);
   if (reopened === undefined && flow.releasesKnown)
     setReopened(
-      flow.release.git !== undefined || flow.release.inFlight !== undefined || made !== undefined
+      flow.release.git !== undefined || releaseAnswer?.inFlight != null || made !== undefined
         ? null
         : (releaseFailureOf({
             releases: flow.releases,
@@ -450,32 +452,14 @@ function ReleaseData({
     made: made ?? stoppedBefore,
     held: held ?? (stoppedBefore === undefined ? undefined : { tag: stoppedBefore }),
     press,
-    inFlight: flow.release.inFlight,
+    inFlight: releaseAnswer?.inFlight ?? undefined,
     stalled: flow.release.stalled,
-    suggestion: chosen.tag ?? flow.release.suggestion,
+    suggestion: chosen.tag ?? suggestion,
     releases: flow.releases,
   });
   const clockMs = useSecondsNowMs(follows.ticking);
 
-  // What goes out is what HQ recorded the release carries, with its changes' Mates from the
-  // change list: nothing is read from a repository to open the review.
-  const carried = useMemo(
-    () =>
-      legacy
-        ? undefined
-        : carriedByRecords({
-            carried: detail.releaseChanges,
-            known: detail.changes,
-            repositories: flow.release.repositories,
-          }),
-    [detail.changes, detail.releaseChanges, flow.release.repositories, legacy],
-  );
-  const contents = legacy
-    ? flow.release.contents
-    : carried?.state === "known"
-      ? carried.moved
-      : NO_MOVED;
-  const contentsKnown = legacy ? flow.release.contentsKnown : carried?.state === "known";
+  const contentsKnown = (submittedRows ?? currentRows) !== undefined;
 
   const [mainStage] = flow.ladder.mainStages;
   const production = flow.environmentInputs.find((entry) => entry.tier === "production");
@@ -503,9 +487,9 @@ function ReleaseData({
     read: (tag) =>
       releaseFacts({
         tag,
-        live: flow.releases.find((entry) => entry.standing === "live")?.tag,
+        live: work.answer?.live?.tag,
         releases: flow.releases,
-        contents,
+        contents: NO_MOVED,
         comparison: flow.release.comparison,
         productionServices: production?.services.map((entry) => entry.hostname) ?? [],
       }),
@@ -513,6 +497,25 @@ function ReleaseData({
   if (keep !== held) setHeld(keep);
   // Once it is live, production on a domain of its own where it has none: read only from then.
   const orgId = useAccountOrgId();
+  const account = useAccountDataOptional();
+  const readAppWork = account?.readAppWork;
+  const appId = flow.groupId;
+  useEffect(() => {
+    if (orgId === null || receipt === undefined || readAppWork === undefined) return;
+    const reading = new AbortController();
+    const signal = AbortSignal.any([reading.signal, AbortSignal.timeout(30_000)]);
+    void readAppWork(orgId, appId, signal).then(
+      () => {
+        if (reading.signal.aborted) return;
+        setPress(receipt);
+        setReceipt(undefined);
+      },
+      () => {
+        if (!reading.signal.aborted) setReadFailed(true);
+      },
+    );
+    return () => reading.abort();
+  }, [appId, orgId, readAppWork, readAttempt, receipt]);
   const offersDomain = useLacksOwnDomain(
     outcome.kind === "released" ? productionProject : undefined,
   );
@@ -544,18 +547,14 @@ function ReleaseData({
       ),
     [flow.repos],
   );
-  const marks = useMemo(
-    () => releaseStageMarks(facts, stage, mainHeads),
-    [facts, mainHeads, stage],
-  );
-  const rows = reviewRowsOf(releaseChangeRows({ moved: facts.contents, marks }), {
+  const rows = reviewRowsOf(submittedRows ?? currentRows ?? [], {
     mates,
     mateNames,
     now,
     ages: true,
   });
   const outsideRecorded = useMemo<RecordedOutside | undefined>(() => {
-    const stored = legacy ? undefined : detail.releaseOutside;
+    const stored = detail.releaseOutside;
     if (stored === undefined) return undefined;
     return stored.summaryRead === "pending"
       ? { state: "pending" }
@@ -567,20 +566,12 @@ function ReleaseData({
             repositories: flow.release.repositories,
           }),
         };
-  }, [detail.releaseOutside, flow.release.repositories, legacy]);
+  }, [detail.releaseOutside, flow.release.repositories]);
   const outside = useOutsideCommits({
     flow,
     recorded: outsideRecorded,
-    // The count is the offer's commits less the changes the release carries: known when both are.
     count:
-      legacy || carried?.state !== "known" || flow.release.summary === undefined
-        ? undefined
-        : flow.release.summaryRead === "pending"
-          ? undefined
-          : {
-              total: Math.max(0, flow.release.summary.total - rows.length),
-              atLeast: flow.release.summary.atLeast,
-            },
+      releaseAnswer?.outside == null ? undefined : { total: releaseAnswer.outside, atLeast: false },
     stage,
     mainHeads,
     mates,
@@ -620,18 +611,15 @@ function ReleaseData({
   const plan = useReleaseServicePlan(
     flow,
     chosen.error === undefined ? chosen.tag : undefined,
-    reviewing,
+    reviewing && work.releaseAction === "release",
+    candidate,
   );
   const reviewedPlan = plan.required && plan.view.kind === "ready" ? plan.view.plan : undefined;
   // The read's own deadline passed is HQ slow, not HQ's answer: the data layer asks it again by
   // itself, so the review still waits, and says so.
   const unanswered = plan.view.kind === "failed" && plan.view.reason === NO_ANSWER_IN_TIME;
   // HQ reads no plan for someone it does not offer the release: that is a refusal, never a wait.
-  const planWaiting =
-    reviewing &&
-    plan.required &&
-    flow.release.permission?.allowed !== false &&
-    (plan.view.kind === "pending" || unanswered);
+  const planWaiting = reviewing && plan.required && (plan.view.kind === "pending" || unanswered);
   // The wait is the review's to end: nothing is asked for a version it cannot review under.
   const planWait = useReleasePlanWait(planWaiting && plan.asked);
   const planPending = planWaiting && planWait.stage !== "expired";
@@ -645,13 +633,25 @@ function ReleaseData({
           : undefined;
   const [heldPlan, setHeldPlan] = useState<ReleaseServicePlan>();
   const shownPlan = reviewing ? reviewedPlan : heldPlan;
-  const reviewedRequest = releaseRequestOf(flow.release, chosen.tag, reviewedPlan);
+  const reviewedRequest = releaseRequestOf(
+    flow.release,
+    chosen.tag,
+    reviewedPlan,
+    undefined,
+    candidate,
+    plan.request,
+  );
   const releaseGate =
-    "refused" in reviewedRequest
-      ? { allowed: false as const, reason: reviewedRequest.refused }
-      : planFailure !== undefined
-        ? { allowed: false as const, reason: planFailure }
-        : { allowed: true as const };
+    work.releaseAction !== "release"
+      ? {
+          allowed: false as const,
+          reason: flow.release.gate.allowed ? "Release is unavailable" : flow.release.gate.reason,
+        }
+      : "refused" in reviewedRequest
+        ? { allowed: false as const, reason: reviewedRequest.refused }
+        : planFailure !== undefined
+          ? { allowed: false as const, reason: planFailure }
+          : { allowed: true as const };
 
   const productionProjectId = productionProjectOf(flow.environments);
 
@@ -670,7 +670,7 @@ function ReleaseData({
     reviewing &&
     outcome.kind === "offered" &&
     flow.release.git === undefined &&
-    flow.release.permission?.allowed === true;
+    work.releaseAction === "release";
   const [valueWrites, setValueWrites] =
     useState<ReadonlyMap<string, ValueWriteHeld>>(NO_VALUE_WRITES);
   const gaps =
@@ -735,29 +735,39 @@ function ReleaseData({
         };
 
   const release = async () => {
-    if (chosen.tag === undefined || chosen.error !== undefined) return;
+    if (
+      chosen.tag === undefined ||
+      chosen.error !== undefined ||
+      candidate === undefined ||
+      !releaseGate.allowed
+    )
+      return;
     if (plan.required && reviewedPlan === undefined) return;
     // Capture the offer in the press. HQ's stream may change it before React draws "running".
     setHeldPlan(reviewedPlan);
+    setSubmittedRows(currentRows);
     setHeld({ ...facts, tag: chosen.tag });
     setMade(chosen.tag);
     setPress({ kind: "running" });
-    const answer =
-      reviewedPlan === undefined
-        ? await verbs.release(flow, chosen.tag)
-        : await verbs.release(flow, chosen.tag, reviewedPlan);
-    if (!answer.ok && plan.required) plan.again();
-    setPress(
-      answer.ok
-        ? { kind: "done", deploys: answer.deploys, rollout: answer.rollout }
-        : { kind: "refused", reason: answer.reason, problems: answer.problems },
-    );
+    const answer = await verbs.release(flow, chosen.tag, reviewedPlan, candidate, plan.request);
+    if (answer.ok) {
+      setReceipt({ kind: "done", deploys: answer.deploys, rollout: answer.rollout });
+    } else {
+      setSubmittedRows(undefined);
+      setPress({ kind: "refused", reason: answer.reason, problems: answer.problems });
+    }
     // The tag it made is the one the review follows from here.
     setMade(answer.ok ? (answer.tag ?? chosen.tag) : undefined);
   };
   useEffect(() => {
-    if (outcome.kind === "released" && made === follows.tag) onLive?.();
-  }, [follows.tag, made, onLive, outcome.kind]);
+    if (
+      press.kind === "done" &&
+      outcome.kind === "released" &&
+      made === follows.tag &&
+      work.answer?.live?.tag === made
+    )
+      onLive?.();
+  }, [follows.tag, made, onLive, outcome.kind, press.kind, work.answer?.live?.tag]);
 
   // What HQ does in production for the followed release, as its jobs there stand: the steps'
   // marks, clocks and words (`releaseSheetSteps`).
@@ -839,118 +849,134 @@ function ReleaseData({
     replaced !== undefined &&
     flow.releases.find((entry) => entry.tag === replaced)?.rollBack === true;
   const summary =
-    legacy || flow.release.summary === undefined || flow.release.summaryRead === "pending"
+    flow.release.summary === undefined || flow.release.summaryRead === "pending"
       ? undefined
       : flow.release.summary;
 
   return (
-    <ReleaseReviewView
-      values={values}
-      servicePlan={shownPlan}
-      servicePlanPending={planPending}
-      servicePlanWait={planWait.stage === "expired" ? undefined : planWait.stage}
-      problems={flow.release.problems}
-      servicePlanFailure={planFailure}
-      servicePlanProblems={
-        reviewing && plan.required && plan.view.kind === "failed" ? plan.view.problems : undefined
-      }
-      onRetryServicePlan={() => {
-        planWait.restart();
-        plan.again();
-      }}
-      progress={progress}
-      started={{
-        at: follows.tagged?.taggedAt,
-        by: startedBy,
-      }}
-      running={productionRunning}
-      logOf={(service) => {
-        const job = jobs.find((entry) => entry.service === service)?.job;
-        const target = job === undefined ? undefined : deployLogTarget(job);
-        return target === undefined || productionProject === undefined
-          ? undefined
-          : { projectId: productionProject, target };
-      }}
-      expected={summary?.changeCount}
-      commits={summary?.total}
-      onRollBack={
-        !rollBackOffered || replaced === undefined
-          ? undefined
-          : () => {
-              openReview({ kind: "rollback", groupId: flow.groupId, tag: replaced });
-            }
-      }
-      onReviewNew={() => {
-        setPress({ kind: "idle" });
-        setMade(undefined);
-        setHeld(undefined);
-        setHeldPlan(undefined);
-        setTypedVersion(undefined);
-        setReopened(null);
-        renewKey.reset();
-      }}
-      environmentName={production?.environment}
-      listed={listedServices}
-      keyRenewal={renewKey}
-      git={
-        flow.release.git === undefined
-          ? undefined
-          : {
-              ...flow.release.git,
-              check: check !== undefined && check.of === checked ? check.why : undefined,
-            }
-      }
-      changesPending={!contentsKnown}
-      comparisonFailure={flow.release.comparisonFailure}
-      fixer={fixer?.name}
-      gate={releaseGate}
-      production={{
-        ...productionBefore({
-          replaces: facts.replaces,
-          releases: flow.releases,
-          services: production === undefined ? NO_SERVICES : production.services,
-          releasing: outcome.kind === "releasing",
-        }),
-        addresses: productionAddresses,
-      }}
-      permission={flow.release.permission}
-      // A stage HQ never put anything live on counts nothing: no "0 of N".
-      hasStage={stage !== undefined && stageRead(stage)}
-      name={name}
-      now={follows.ticking ? clockMs : now}
-      onClose={onClose}
-      onOpenChange={onOpenChange}
-      onFix={(problem) => {
-        if (fixer === undefined) return;
-        askMateToFix(fixer.mateProjectId, problem);
-        if (renderPanel === undefined) onClose();
-      }}
-      onAddDomain={onAddDomain}
-      appId={flow.groupId}
-      productionCode={productionCode(flow.release)}
-      onRelease={() => {
-        void release();
-      }}
-      outcome={outcome}
-      outside={outside}
-      press={press}
-      productionMoved={productionMoved}
-      replaces={facts.replaces}
-      renderPanel={renderPanel}
-      rows={rows}
-      untold={flow.release.untold}
-      services={facts.services}
-      tag={facts.tag}
-      version={{
-        value: versionValue,
-        onChange: setTypedVersion,
-        tags: versionTags,
-        suggestions,
-        nextPatch: flow.release.suggestion,
-      }}
-      titleId={titleId}
-      where={facts.where}
-    />
+    <>
+      {readFailed ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            account?.retryDetail({ family: "hqAppWork", ownerId: appId });
+            setReadFailed(false);
+            setReadAttempt((attempt) => attempt + 1);
+          }}
+        >
+          Read Work again to confirm release
+        </Button>
+      ) : null}
+      <ReleaseReviewView
+        values={values}
+        servicePlan={shownPlan}
+        servicePlanPending={planPending}
+        servicePlanWait={planWait.stage === "expired" ? undefined : planWait.stage}
+        problems={flow.release.problems}
+        servicePlanFailure={planFailure}
+        servicePlanProblems={
+          reviewing && plan.required && plan.view.kind === "failed" ? plan.view.problems : undefined
+        }
+        onRetryServicePlan={() => {
+          planWait.restart();
+          plan.again();
+        }}
+        progress={progress}
+        started={{
+          at: follows.tagged?.taggedAt,
+          by: startedBy,
+        }}
+        running={productionRunning}
+        logOf={(service) => {
+          const job = jobs.find((entry) => entry.service === service)?.job;
+          const target = job === undefined ? undefined : deployLogTarget(job);
+          return target === undefined || productionProject === undefined
+            ? undefined
+            : { projectId: productionProject, target };
+        }}
+        expected={releaseAnswer?.carries?.length}
+        commits={summary?.total}
+        onRollBack={
+          !rollBackOffered || replaced === undefined
+            ? undefined
+            : () => {
+                openReview({ kind: "rollback", groupId: flow.groupId, tag: replaced });
+              }
+        }
+        onReviewNew={() => {
+          setPress({ kind: "idle" });
+          setMade(undefined);
+          setHeld(undefined);
+          setHeldPlan(undefined);
+          setSubmittedRows(undefined);
+          setTypedVersion(undefined);
+          setReopened(null);
+          renewKey.reset();
+        }}
+        environmentName={production?.environment}
+        listed={listedServices}
+        keyRenewal={renewKey}
+        git={
+          flow.release.git === undefined
+            ? undefined
+            : {
+                ...flow.release.git,
+                check: check !== undefined && check.of === checked ? check.why : undefined,
+              }
+        }
+        changesPending={!contentsKnown}
+        comparisonFailure={flow.release.comparisonFailure}
+        fixer={fixer?.name}
+        gate={releaseGate}
+        production={{
+          ...productionBefore({
+            replaces: facts.replaces,
+            releases: flow.releases,
+            services: production === undefined ? NO_SERVICES : production.services,
+            releasing: outcome.kind === "releasing",
+          }),
+          addresses: productionAddresses,
+        }}
+        permission={flow.release.permission}
+        // A stage HQ never put anything live on counts nothing: no "0 of N".
+        hasStage={stage !== undefined && stageRead(stage)}
+        name={name}
+        now={follows.ticking ? clockMs : now}
+        onClose={onClose}
+        onOpenChange={onOpenChange}
+        onFix={(problem) => {
+          if (fixer === undefined) return;
+          askMateToFix(fixer.mateProjectId, problem);
+          if (renderPanel === undefined) onClose();
+        }}
+        onAddDomain={onAddDomain}
+        appId={flow.groupId}
+        productionCode={productionCode(flow.release)}
+        onRelease={() => {
+          void release();
+        }}
+        outcome={outcome}
+        outside={outside}
+        press={press}
+        productionMoved={productionMoved}
+        replaces={facts.replaces}
+        renderPanel={renderPanel}
+        rows={rows}
+        untold={flow.release.untold}
+        services={facts.services}
+        tag={facts.tag}
+        version={{
+          value: versionValue,
+          onChange: setTypedVersion,
+          tags: versionTags,
+          suggestions,
+          nextPatch: suggestion,
+        }}
+        titleId={titleId}
+        where={facts.where}
+      />
+    </>
   );
 }
 

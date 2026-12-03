@@ -23,7 +23,8 @@ import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProjec
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
-import { changesWaitingForRelease } from "../place/placePage.logic";
+import { useAppWork } from "~/zerops/useAppWork";
+import { releaseOfferRows } from "../review/ZeropsReview.logic";
 import { MateFace } from "../primitives";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { useProductionAddresses } from "~/zerops/useProductionAddresses";
@@ -99,15 +100,14 @@ export function ReleaseOfferAsk({
   const reading = decision?.state !== "declined" && !newerAsk;
   const flow = useAskFlow(groupId, reading);
   const ended = useAppReleaseEnded(reading ? groupId : undefined);
+  const work = useAppWork(reading ? (groupId ?? null) : null);
+  const release = work.answer?.release;
+  const carried = releaseOfferRows(work) ?? [];
   const mates = useZeropsReviewMates(groupId);
   const openReview = useOpenReview();
   const live = productionRelease(flow);
   const address = useProductionAddresses(live?.projectId)[0]?.url;
   const offer = flow?.release;
-  const waiting =
-    offer?.summary === undefined || offer.summaryRead === "pending"
-      ? undefined
-      : (offer.summary.changeCount ?? offer.summary.total);
   const view = releaseOfferView({
     params: proposal.params,
     askedAt,
@@ -116,14 +116,14 @@ export function ReleaseOfferAsk({
         ? undefined
         : {
             head: offer.groupHead,
-            suggestion: offer.suggestion,
-            gate: offer.gate,
+            suggestion: release?.tag ?? "",
+            gate: { allowed: release?.gate === "open" },
             permission:
               ask.notTheirs !== undefined
                 ? { allowed: false, reason: ask.notTheirs }
-                : offer.permission,
-            inFlight: offer.inFlight,
-            waiting,
+                : { allowed: work.releaseAction === "release" },
+            inFlight: release?.inFlight ?? undefined,
+            waiting: release?.carries?.length,
           },
     ended,
     releases: flow?.releases ?? [],
@@ -138,7 +138,8 @@ export function ReleaseOfferAsk({
   const plan = useReleaseServicePlan(
     flow,
     view.suggestion.trim() === "" ? undefined : view.suggestion,
-    view.state.kind === "waiting",
+    view.state.kind === "waiting" && work.releaseAction === "release",
+    release?.candidate,
   );
   const creates =
     plan.view.kind === "ready" && releasePlanCreates(plan.view.plan)
@@ -146,30 +147,16 @@ export function ReleaseOfferAsk({
           operation.kind === "create" ? [operation.service] : [],
         )
       : [];
-  // The changes that would go out: the Mates' merged changes production does not run, else the
-  // titles HQ's offer lists.
-  const merged =
-    flow === undefined || !flow.changesKnown || !flow.releasesKnown
-      ? []
-      : changesWaitingForRelease(flow.merged, flow.releases);
-  const titled: ReadonlyArray<ReleaseOfferChange> =
-    merged.length > 0
-      ? merged.map((pull) => {
-          const mate = mates.get(pull.mateProjectId);
-          return {
-            key: `${pull.repository}#${String(pull.number)}`,
-            title: changeTitle(pull.title),
-            ...(mate === undefined
-              ? {}
-              : { face: <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} /> }),
-          };
-        })
-      : offer?.summary?.changeCount === undefined
-        ? []
-        : offer.summary.subjects.map((subject, index) => ({
-            key: `${String(index)}:${subject}`,
-            title: changeTitle(subject),
-          }));
+  const titled: ReadonlyArray<ReleaseOfferChange> = carried.map((row) => {
+    const mate = row.mateProjectId === undefined ? undefined : mates.get(row.mateProjectId);
+    return {
+      key: row.key,
+      title: changeTitle(row.title),
+      ...(mate === undefined
+        ? {}
+        : { face: <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} /> }),
+    };
+  });
   const listed = titled.slice(0, CHANGES_LISTED);
 
   return (

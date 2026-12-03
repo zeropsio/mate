@@ -15,9 +15,15 @@ const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
 type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 
 /** A sheet follows the one request it submitted, then waits for HQ's next metadata answer. */
-export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => void) {
+export function useChangeReviewPress(
+  read: HqChangeMetadata,
+  readAgain: () => void,
+  appId: string | null,
+) {
   const operations = useAccountOperationsOptional();
-  const orgId = useAccountDataOptional()?.orgId;
+  const account = useAccountDataOptional();
+  const orgId = account?.orgId;
+  const readAppWork = account?.readAppWork;
   const sending = useRef(false);
   const [request, setRequest] = useState<{
     readonly id: string;
@@ -27,6 +33,9 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
   const [refreshFrom, setRefreshFrom] = useState<number | null>(null);
   const [reason, setReason] = useState<string | undefined>();
   const [starting, setStarting] = useState(false);
+  const [answered, setAnswered] = useState<string>();
+  const [workReadAttempt, setWorkReadAttempt] = useState(0);
+  const [workReadFailed, setWorkReadFailed] = useState(false);
   const progress = useProjection(operationProgress, request?.id ?? null, UNPRESSED);
   const receipt = request === null ? null : changeReviewReceipt(progress);
   const outcome = receipt?.kind;
@@ -42,7 +51,6 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
         read.generation > refreshFrom));
 
   useEffect(() => {
-    if (outcome === "read" && request !== null) setAcknowledged(request.action);
     if (
       (outcome === "read" || outcome === "refused") &&
       refreshFrom === null &&
@@ -54,12 +62,33 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
     }
   }, [generation, outcome, readAgain, refusal, refreshFrom, request]);
 
+  const acceptedId = outcome === "read" ? request?.id : undefined;
   useEffect(() => {
-    if (!refreshed) return;
+    if (acceptedId === undefined || orgId == null || appId === null) return;
+    if (readAppWork === undefined) {
+      setWorkReadFailed(true);
+      return;
+    }
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
+    void readAppWork(orgId, appId, signal).then(
+      () => {
+        if (!controller.signal.aborted) setAnswered(acceptedId);
+      },
+      () => {
+        if (!controller.signal.aborted) setWorkReadFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, [acceptedId, appId, orgId, readAppWork, workReadAttempt]);
+
+  useEffect(() => {
+    if (!refreshed || (acceptedId !== undefined && answered !== acceptedId)) return;
+    if (acceptedId !== undefined && request !== null) setAcknowledged(request.action);
     sending.current = false;
     setRefreshFrom(null);
     setRequest(null);
-  }, [refreshed]);
+  }, [acceptedId, answered, refreshed, request]);
 
   const press = async (action: ReviewWriteAction) => {
     if (operations === null || orgId == null || sending.current || request !== null) return;
@@ -67,6 +96,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
     const id = randomUUID();
     setRequest({ id, action });
     setAcknowledged(undefined);
+    setWorkReadFailed(false);
     setReason(undefined);
     try {
       await operations.submit({ ...action.write, orgId }, id);
@@ -98,6 +128,11 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
   };
 
   const reread = () => {
+    if (workReadFailed) {
+      if (appId !== null) account?.retryDetail({ family: "hqAppWork", ownerId: appId });
+      setWorkReadFailed(false);
+      setWorkReadAttempt((attempt) => attempt + 1);
+    }
     if (read.kind !== "read" || read.refreshing) return;
     setRefreshFrom(read.generation);
     readAgain();
@@ -117,12 +152,16 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
     moved: outcome === "moved",
     movedPress: outcome === "moved" ? request?.action.press : undefined,
     reread:
-      outcome === "moved" || outcome === "unanswered" || (read.kind === "read" && read.unavailable)
+      workReadFailed ||
+      outcome === "moved" ||
+      outcome === "unanswered" ||
+      (read.kind === "read" && read.unavailable)
         ? reread
         : undefined,
     retry: outcome === "retry" && !starting ? retry : undefined,
-    reason:
-      read.kind === "read" && read.unavailable
+    reason: workReadFailed
+      ? "HQ did not confirm the updated work. Read again."
+      : read.kind === "read" && read.unavailable
         ? "HQ is not answering right now."
         : receipt?.kind === "retry" || receipt?.kind === "unanswered"
           ? (receipt.reason ?? "HQ did not confirm the request.")

@@ -29,8 +29,10 @@ const thirdCrewmate = {
 };
 const searchHelper = { ...joined, branch: "helper/search", kind: "helper" } as const;
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
-const fromHq = (work?: HqMateWork) =>
-  decodeMate({ ...literal.mate, ...(work === undefined ? {} : { work }) }).work;
+const fromHq = (work?: HqMateWork) => {
+  const reported = decodeMate({ ...literal.mate, ...(work === undefined ? {} : { work }) }).work;
+  return reported != null && "lines" in reported ? reported : undefined;
+};
 const rowValues = ({
   branch,
   kind,

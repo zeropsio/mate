@@ -53,15 +53,10 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useThreadDetail, useThreadShell } from "../../state/entities";
 import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
-import {
-  mateProjectPage,
-  type ZeropsMateAt,
-  type ZeropsMateIdentity,
-} from "~/zerops/mateIdentities";
+import { mateProjectPage, type ZeropsMateAt } from "~/zerops/mateIdentities";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ZeropsProjectLink } from "../zerops/ZeropsProjectLink";
 import { ConversationOpeningWaits } from "./ConversationOpeningStage";
-import { useMateWorkTrack } from "../zerops/workTrack/useMateWorkTrack";
 import { WorkBubble } from "../zerops/work/WorkBubble";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
@@ -674,7 +669,6 @@ export const ChatHeader = memo(function ChatHeader({
                   <ChatWorkBubble
                     app={projectPage.projectName ?? mate.name}
                     groupId={projectPage.groupId}
-                    mate={mate}
                     threadRef={activeThreadRef}
                   />
                 ) : null
@@ -854,20 +848,16 @@ export const ChatHeader = memo(function ChatHeader({
 function ChatWorkBubble({
   app,
   groupId,
-  mate,
   threadRef,
 }: {
   readonly app: string;
   readonly groupId: string;
-  readonly mate: ZeropsMateIdentity;
   readonly threadRef: ReturnType<typeof scopeThreadRef>;
 }) {
-  const track = useMateWorkTrack(mate, groupId);
   return (
     <WorkBubble
       app={app}
       groupId={groupId}
-      track={track}
       onOpen={(tab, work) =>
         useRightPanelStore.getState().openWork(threadRef, {
           groupId,

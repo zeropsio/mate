@@ -14,7 +14,7 @@
  * Pure: no React, no clock.
  */
 import {
-  changeStatus,
+  stageBuildStatus,
   PHASE_WORDS,
   type BuildState,
   type ChangePlacement,
@@ -124,18 +124,13 @@ function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<Tra
   } as const;
   return merged.flatMap((change): ReadonlyArray<TrackBuild> => {
     if (change.kind !== "code" || change.mateProjectId !== project.mine) return [];
-    const status = changeStatus(
-      {
-        repo: change.repository,
-        number: change.number,
-        title: change.title,
-        state: "merged",
-        mergedSha: change.mergeCommitSha,
-      },
-      undefined,
+    const status = stageBuildStatus(
+      { title: change.title, mergedSha: change.mergeCommitSha ?? null },
       placement,
     );
-    return status.kind === "arrived" ? [] : [{ change, title: change.title, status }];
+    return status === undefined || status.kind === "arrived"
+      ? []
+      : [{ change, title: change.title, status }];
   });
 }
 

@@ -45,6 +45,7 @@ import {
   applicationOperationsAtom,
 } from "~/zerops/useEnvironmentOperation";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -223,10 +224,8 @@ export function usePutLiveForm(groupId: string) {
   const orgId = useZeropsSession().activeOrganization?.id;
   const project = entry?.group.name ?? "The project";
   const detail = useHqAppDetail(groupId);
-  const current = useMemo(
-    () => releaseOfferRows({ carried: detail.releaseChanges, known: detail.changes }),
-    [detail.releaseChanges, detail.changes],
-  );
+  const work = useAppWork(groupId);
+  const current = useMemo(() => releaseOfferRows(work), [work]);
   const changes = "changes" in press ? press.changes : current;
   const only = changes?.length === 1 ? changes[0] : undefined;
   const onlyChange = only?.change;
@@ -272,7 +271,7 @@ export function usePutLiveForm(groupId: string) {
     placed: held.production || release?.releaseTarget !== undefined,
     otherSetup,
     zeropsProduction: offers?.zerops?.production,
-    setUpOffered: offers?.production === true,
+    setUpOffered: work.releaseAction === "put-live",
     waits,
     refused: press.kind === "uncertain" || press.kind === "refused" ? press.reason : undefined,
   });

@@ -7,7 +7,6 @@ import {
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { RECENT_SHOWN } from "../projectAutomation/taskBoard.logic";
-import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import type { WorkPhase } from "./work.logic";
 import type { WorkBarInput, WorkBarPress } from "./workBar.logic";
@@ -15,7 +14,7 @@ import type { WorkBarInput, WorkBarPress } from "./workBar.logic";
 export type MergedAction = "put-live" | "release" | "add-stage";
 
 /** Fold the release's contents when at least three rows would be hidden. */
-export function mergedList(phase: WorkPhase<ReleaseChangeRow>, expanded: boolean) {
+export function mergedList<Row>(phase: WorkPhase<Row>, expanded: boolean) {
   const limit = phase.count - RECENT_SHOWN > 2 ? RECENT_SHOWN : phase.count;
   return {
     rows: expanded ? phase.items : phase.items.slice(0, limit),
@@ -39,10 +38,11 @@ export function mergedStageBuild(
 export function mergedBar(input: {
   readonly production: GroupFlow["production"]["kind"] | "unavailable" | undefined;
   readonly liveTag: string | undefined;
+  readonly carriedCount?: number | undefined;
   readonly addable: { readonly stage: boolean; readonly production: boolean };
   readonly release: Pick<ReleaseOffer, "tag" | "offered" | "releasing" | "inFlight"> | undefined;
 }): WorkBarInput<MergedAction> {
-  const { production, liveTag, release, addable } = input;
+  const { production, liveTag, release, addable, carriedCount } = input;
   const presses: WorkBarPress<MergedAction>[] = [];
   if (release !== undefined && (release.offered || release.releasing)) {
     const tag = release.inFlight ?? release.tag;
@@ -73,5 +73,12 @@ export function mergedBar(input: {
           : liveTag === undefined
             ? "Not live yet"
             : `Production runs ${liveTag}`;
-  return { state, tone: "quiet", presses };
+  return {
+    state:
+      carriedCount === undefined || release === undefined
+        ? state
+        : `${state} · ${carriedCount} carried`,
+    tone: "quiet",
+    presses,
+  };
 }

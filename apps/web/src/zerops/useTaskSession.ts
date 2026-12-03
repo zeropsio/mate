@@ -19,8 +19,7 @@ import { hqPlacementsAtom } from "../state/zerops";
 import { sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
 import { useBoardOffers } from "./useBoardTasks";
 import { useAppTaskStops, useBoardTaskWrites, useTaskRecord } from "./useTaskSourceSettings";
-import { useReleaseStanding } from "./useReleaseStanding";
-import { useOpenTaskChanges } from "./useTaskChangeStanding";
+import { useAppWork } from "./useAppWork";
 import { useKnownMate } from "./useZeropsMates";
 
 interface TaskSessionView {
@@ -76,9 +75,9 @@ export function useTaskSession(
     projectId === undefined || placements === null ? undefined : placement?.mate?.task;
   const taskId = sessionTaskId({ brief, conversationId, current });
   const appId = placement?.appId ?? null;
-  const openChanges = useOpenTaskChanges(appId);
-  const { record, listed, boardKnown } = useTaskRecord(appId, taskId);
-  const released = useReleaseStanding(appId);
+  const { record } = useTaskRecord(appId, taskId);
+  const rows = useAppWork(taskId === null ? null : appId).rows;
+  const work = record?.work === undefined ? undefined : rows.get(record.work.key);
   // The one Stop rule (`stopTaskPermission`): an owner or admin, its putter, or its taker.
   const offers = useBoardOffers(appId);
   const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId]);
@@ -88,10 +87,7 @@ export function useTaskSession(
     taskId,
     current,
     working,
-    record,
-    openChanges,
-    // Its record off the Board's read: merged, nothing more said; before that read lands, unknown.
-    released: listed !== undefined ? released(listed) : boardKnown ? "merged" : undefined,
+    record: record === undefined || work === undefined ? record : { ...record, work },
     canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
     stop,
   });

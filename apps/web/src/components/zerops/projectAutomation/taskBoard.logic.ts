@@ -15,11 +15,13 @@ import {
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import type {
+  AppWorkRow,
   BoardTaskOffer,
   BoardWaitsRead,
   TaskSourceWrite,
   TaskWriteAction,
 } from "@t3tools/client-runtime/data";
+import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
 import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
@@ -28,29 +30,25 @@ import { askAct, type AskAction } from "~/zerops/waiting.logic";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
   BUILD_SUMMARY_WORDS,
-  changeStatus,
+  knownWorkState,
+  stageBuildStatus,
   WORK_STATE_WORDS,
-  workState,
-  works,
   type WorkState,
   type ChangeStageState,
   type ChangeStatus,
   type ChangePlacement,
-  type ReleaseStanding,
 } from "@t3tools/client-runtime/zerops";
 import {
   answeredByItsMate,
   MARK_DONE_WORDS,
   endedWords,
-  linkedTaskStanding,
   recordStatus,
-  releasedStatus,
+  taskDeliveryStatus,
   TASK_STATUS_WORDS,
   taskStatusTone,
   taskInHand,
   taskStatusWords,
   workedWords,
-  type OpenTaskChange,
   type TaskStatus,
   type TaskTone,
 } from "~/zerops/taskStatus";
@@ -87,6 +85,7 @@ export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> 
   { id: "merged", name: WORK_STATE_WORDS.merged },
   { id: "live", name: WORK_STATE_WORDS.live },
   { id: "ended", name: TASK_STOP_NAMES.ended },
+  { id: "unknown", name: WORK_STATE_WORDS.unknown },
 ];
 
 const isEndedLane = (lane: Lane): lane is "merged" | "live" | "ended" =>
@@ -159,6 +158,7 @@ export interface BoardRow {
   readonly lane: Lane;
   readonly status: TaskStatus;
   readonly linkedStanding?: WorkState | undefined;
+  readonly workKey?: string;
   readonly title: string;
   readonly origin: BoardOrigin;
   readonly holder: BoardHolder | null;
@@ -339,35 +339,24 @@ export function heldOnItsChange(version: string | undefined): boolean {
  * Where a live task stands, with what HQ's navigation says of it (a stop taken, a question), and a
  * merged one with where its change stands in production; merged while HQ has not answered that.
  */
-function liveStatus(
-  task: HqAppTask,
-  live: HqNavigationMateTask | undefined,
-  release: ReleaseStanding | undefined,
-): TaskStatus {
+function liveStatus(task: HqAppTask, live: HqNavigationMateTask | undefined): TaskStatus {
   if (live?.stopping === true || task.state === "stopping") return "stopping";
   if (live?.waiting === true) return "waiting";
   const status = recordStatus(task);
-  return releasedStatus(status, release ?? "merged") ?? status;
+  return taskDeliveryStatus(status, task.work);
 }
 
 /** What the Board reads besides HQ's tasks: the names it says and what HQ's navigation says now. */
 export interface BoardContext {
   readonly appId?: string;
   readonly waits?: BoardWaitsRead;
-  readonly waitsOnViewer?: (projectId: string) => boolean;
+  readonly ownsMate?: (projectId: string) => boolean;
   readonly mateOwner?: (projectId: string) => string | undefined;
   /** What navigation says of the tasks the pool is on now, by id. */
   readonly live?: ReadonlyMap<string, HqNavigationMateTask>;
-  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
   /** Numbered labels from HQ's standing, keyed by repository and number. */
   readonly changeLabels?: ReadonlyMap<string, string>;
-  /**
-   * Where a merged task's change stands in production (`useReleaseStanding`); `undefined`, or
-   * none given: merged, claiming nothing about production.
-   */
-  readonly released?: (task: HqAppTask) => ReleaseStanding | undefined;
-  /** Whether every change of a merged task runs on the stage (`useStageStanding`). */
-  readonly onStage?: (task: HqAppTask) => boolean;
+  readonly workRows?: ReadonlyMap<string, AppWorkRow>;
   /** Whether HQ holds a Mate, by its project, on its open change (`heldOnItsChange`). */
   readonly held?: (projectId: string) => boolean;
   /** The reader's Zerops user id: a task they put or took says "you". */
@@ -555,6 +544,7 @@ export function boardOf(
     merged: [],
     live: [],
     ended: [],
+    unknown: [],
   };
   const waitingTasks: BoardRow[] = [];
   const blocked: Array<BlockedMate> = [];
@@ -578,15 +568,20 @@ export function boardOf(
       .filter((wait) => wait.appId === context.appId)
       .map((wait) => [wait.taskId, wait]),
   );
-  for (const task of tasks) {
+  for (const record of tasks) {
+    const key =
+      record.work?.key ??
+      (record.change === null
+        ? `t:${record.id}`
+        : changeWorkKey(record.change.repo, record.change.number));
+    const work = context.workRows?.get(key) ?? record.work;
+    const task = work === undefined ? record : { ...record, work };
     const now = live.get(task.id);
-    const release = task.state === "merged" ? context.released?.(task) : undefined;
-    const status = liveStatus(task, now, release);
-    const linkedStanding =
-      status === "review" ? linkedTaskStanding(task.change, context.openChanges) : undefined;
+    const status = liveStatus(task, now);
+    const lane = knownWorkState(work?.state);
+    const linkedStanding = status === "review" ? lane : undefined;
     const needs = needsOf(task, byId);
     const broken = status === "held" ? needs.filter((need) => need.state === "broken") : [];
-    const lane = linkedStanding ?? workState({ kind: "task", task }, release);
     const asking = status === "waiting";
     const holder = holderOf(task, context);
     const change = changeLink(task, context);
@@ -624,7 +619,7 @@ export function boardOf(
           ? askAct({ kind: "held", board: heldAsk })
           : status === "waiting" &&
               holder?.kind === "person" &&
-              context.waitsOnViewer?.(holder.projectId) === true
+              context.ownsMate?.(holder.projectId) === true
             ? askAct({
                 kind: "question",
                 mate: {
@@ -656,6 +651,7 @@ export function boardOf(
     }
     const row: BoardRow = {
       id: task.id,
+      ...(work === undefined ? {} : { workKey: work.key }),
       lane,
       status,
       ...(linkedStanding === undefined ? {} : { linkedStanding }),
@@ -706,7 +702,7 @@ export function boardOf(
       }),
       change,
       ...(changeKeys.length === 0 ? {} : { changeKeys }),
-      ...(status === "unreleased" && context.onStage?.(task) === true ? { onStage: true } : {}),
+      ...(status === "unreleased" && work?.stands?.stage === true ? { onStage: true } : {}),
       why: task.state === "failed" || task.state === "stopped" ? task.detail : null,
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
       question: asking && broken.length === 0 ? task.detail : null,
@@ -762,16 +758,15 @@ export type BoardStages = ReadonlyMap<string, ChangeStatus>;
 export function boardStagesOf(
   changes: ReadonlyArray<HqChange> | undefined,
   placement: ChangePlacement,
-  releaseOf?: (change: {
-    readonly repository: string;
-    readonly number: number;
-  }) => ReleaseStanding | undefined,
+  workRows?: ReadonlyMap<string, AppWorkRow>,
 ): BoardStages {
   const stages = new Map<string, ChangeStatus>();
   for (const change of changes ?? []) {
     const key = { repository: change.repo, number: change.number };
-    const stage = changeStatus({ ...change, release: releaseOf?.(key) }, undefined, placement);
-    if (stage.place === "stage" && stage.build !== undefined) stages.set(lineChangeKey(key), stage);
+    const work = workRows?.get(changeWorkKey(change.repo, change.number)) ?? change.work;
+    if (work?.state !== "merged") continue;
+    const stage = stageBuildStatus(change, placement);
+    if (stage !== undefined) stages.set(lineChangeKey(key), stage);
   }
   return stages;
 }
@@ -806,44 +801,44 @@ function endedStatus(
   return status === "done" || status === "failed" || status === "stopped" ? status : "closed";
 }
 
-/** The Board and sidebar draw one app row per work, with the brief joined in by HQ identity. */
-export function boardItems(
+/** Join a task brief to each change by identity and keep standalone task keys. */
+function laneRows(
   read: BoardView["read"],
   sections: BoardChangeOverview | undefined,
   nowMs: number,
   stages?: BoardStages,
 ): ReadonlyArray<BoardItem> {
   const tasks = read.state === "known" ? Object.values(read.board.lanes).flat() : [];
-  const changes = (sections?.rows ?? []).map((row) => ({
-    repository: row.pull.repository,
-    number: row.pull.number,
-    task: row.pull.task,
-    row,
-  }));
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const changes = sections?.rows ?? [];
+  const changeKeys = new Set(
+    changes.map(({ pull }) => changeWorkKey(pull.repository, pull.number)),
+  );
+  const linkedTasks = new Set(changes.map(({ taskId }) => taskId));
+  const taskOnly: BoardItem[] = [];
   const open: BoardItem[] = [];
   const terminal: BoardItem[] = [];
-  for (const work of works({ tasks, changes })) {
-    if (work.kind === "task") {
-      (isEndedLane(work.task.lane) ? terminal : open).push(taskItem(work.task));
+  for (const task of tasks) {
+    if (linkedTasks.has(task.id) || (task.workKey !== undefined && changeKeys.has(task.workKey)))
       continue;
-    }
-    const { task } = work;
-    const change = work.change.row;
-    const { pull, status } = change;
-    const { phase } = status;
+    (isEndedLane(task.lane) ? terminal : taskOnly).push(taskItem(task));
+  }
+  for (const change of changes) {
+    const { pull, lane: state } = change;
+    const task = change.taskId === null ? null : (byId.get(change.taskId) ?? null);
     const key = lineChangeKey(pull);
-    const stage = phase === "merged" ? stages?.get(key) : undefined;
+    const stage = state === "merged" ? stages?.get(key) : undefined;
     // Keep the task panel as the Board's door for task-backed terminal rows: the task stands
     // where its change does, in that lane's state, so its line is lit at its lane.
     const item: BoardItem =
-      task !== null && isEndedLane(phase)
+      task !== null && isEndedLane(state)
         ? {
             kind: "task",
             key,
             row:
-              task.lane === phase
+              task.lane === state
                 ? task
-                : { ...task, lane: phase, status: endedStatus(phase, change, task.status) },
+                : { ...task, lane: state, status: endedStatus(state, change, task.status) },
             change,
             stage,
           }
@@ -855,10 +850,10 @@ export function boardItems(
             age: shortAge(pull.mergedAt ?? pull.updatedAt ?? null, nowMs),
             stage,
           };
-    (isEndedLane(phase) ? terminal : open).push(item);
+    (isEndedLane(state) ? terminal : open).push(item);
   }
   terminal.sort((left, right) => workEndedAt(right).localeCompare(workEndedAt(left)));
-  return [...open, ...terminal];
+  return [...open, ...taskOnly, ...terminal];
 }
 
 /** Each work goes in its state lane. The Board's separate box keeps its asks. */
@@ -869,7 +864,7 @@ export function boardLanes(
   nowMs = Date.now(),
   stages?: BoardStages,
 ) {
-  const work = boardItems(read, sections, nowMs, stages);
+  const work = laneRows(read, sections, nowMs, stages);
   const waitingTasks = read.state === "known" ? read.board.waitingTasks : [];
   const asked = waitingTasks.filter((row) => row.act !== undefined);
   const boxed = new Set(asked.map((row) => row.id));
@@ -886,9 +881,9 @@ export function boardLanes(
   };
   const listed = LANES.flatMap((lane) => {
     const items = work.filter(
-      (item) => (item.kind === "task" ? item.row.lane : item.change.status.phase) === lane.id,
+      (item) => (item.kind === "task" ? item.row.lane : item.change.lane) === lane.id,
     );
-    const placeholders = read.state === "reading" ? read.predicted[lane.id] : 0;
+    const placeholders = read.state === "reading" ? (read.predicted[lane.id] ?? 0) : 0;
     if (items.length === 0 && placeholders === 0) return [];
     const weekly = lane.id === "merged" || lane.id === "live";
     // Merged and Live hold what merged this week, and never fewer than their latest few: a lane
@@ -1081,7 +1076,7 @@ function changeTone(change: BoardChangeRow, status: ChangeStatus): Pick<RowLook,
   if (status.kind === "failed") return { tone: "danger", pulse: false };
   if (change.stuck || change.asks) return { tone: "warning", pulse: false };
   if (status.kind === "building" || status.kind === "waiting") return { tone: "info", pulse: true };
-  switch (status.phase) {
+  switch (change.lane) {
     case "checked":
     case "merged":
     case "live":
@@ -1090,6 +1085,7 @@ function changeTone(change: BoardChangeRow, status: ChangeStatus): Pick<RowLook,
       return { tone: "info", pulse: false };
     case "notStarted":
     case "ended":
+    case "unknown":
       return { tone: "neutral", pulse: false };
   }
 }
@@ -1125,8 +1121,8 @@ export function rowLook(input: {
         : null;
   if (item.kind === "change") {
     const { change, status } = item;
-    const line = workLine(status.phase, change.endsMerged);
-    const stop = TASK_STOP_NAMES[status.phase];
+    const line = workLine(change.lane, change.endsMerged);
+    const stop = TASK_STOP_NAMES[change.lane];
     const ongoing = status.kind === "building" || status.kind === "waiting";
     return {
       ...line,
@@ -1398,7 +1394,9 @@ export function historyOf(
 const quoted = (title: string | null) => (title === null ? "a task that ended" : `“${title}”`);
 
 /** How many rows each lane will hold while the Board reads; a lane that will hold none, none. */
-export type PredictedBoard = Readonly<Record<Lane | "box", number>>;
+export type PredictedBoard = Readonly<
+  Record<Exclude<Lane, "unknown"> | "box", number> & { unknown?: number }
+>;
 
 /** Placeholder counts from HQ navigation while the Board read is underway. */
 export function predictedBoard(

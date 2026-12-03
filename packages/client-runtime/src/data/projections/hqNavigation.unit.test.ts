@@ -201,34 +201,47 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
     at,
   };
   const work = { at, lines: [workspace, attached] };
-  const state = apply(read, [
-    {
-      kind: "delivery",
-      via: "hq-stream",
-      scopes: generations,
-      reset: false,
-      removals: [],
-      rows: [
-        {
-          family: "placement",
-          id: "ada",
-          revision: { ...revision, revision: 2 },
-          value: {
-            projectId: "ada",
-            appId: "shop",
-            name: "Ada",
-            kind: "mate",
-            signedInNow: {},
-            everSignedIn: {},
-            mate: { ...mate, work },
+  const selected = { key: "c:app:7", state: "checked", standing: null };
+  for (const fields of [
+    { work },
+    { work: selected, inventoryWork: work },
+    { work: null, inventoryWork: work },
+    { work: { at, lines: [] }, inventoryWork: work },
+  ]) {
+    const value = placementFamily.hq!.decode(
+      {
+        projectId: "ada",
+        appId: "shop",
+        name: "Ada",
+        kind: "mate",
+        signedInNow: {},
+        everSignedIn: {},
+        mate: { ...mate, ...fields },
+      },
+      "project:ada",
+    );
+    expect(value).not.toBeNull();
+    const state = apply(read, [
+      {
+        kind: "delivery",
+        via: "hq-stream",
+        scopes: generations,
+        reset: false,
+        removals: [],
+        rows: [
+          {
+            family: "placement",
+            id: "ada",
+            revision: { ...revision, revision: 2 },
+            value: value!,
           },
-        },
-      ],
-    },
-  ]);
-  expect(
-    hqAppMateWork.derive(readsOfState(state), { orgId: ORG, appId: "shop" }).ada?.work,
-  ).toEqual(work);
+        ],
+      },
+    ]);
+    expect(
+      hqAppMateWork.derive(readsOfState(state), { orgId: ORG, appId: "shop" }).ada?.work,
+    ).toEqual(work);
+  }
 });
 
 /** The shop limiting who merges to `people`, read by a Basic user whose Zerops user id is `user`. */

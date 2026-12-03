@@ -105,7 +105,7 @@ it("MN382: A task a person took says it is being worked on in its chapter's head
       current: newest(current),
       working,
       record: takenRecord("task-first", "2026-12-03T10:00:00Z"),
-      released: undefined,
+
       canStop: false,
     });
     if (session.status === null) return null;

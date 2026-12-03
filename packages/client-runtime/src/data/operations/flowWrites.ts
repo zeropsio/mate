@@ -65,6 +65,7 @@ declare module "../model.ts" {
       readonly entries: ReadonlyArray<{ readonly service: string; readonly sha: string }>;
       /** Exact server-stored production plan shown before approval. */
       readonly planHash?: string;
+      readonly candidateKey?: string;
       /** Who production is for, as its review named it: the approval names it too (HQ, production shape). */
       readonly productionShape?: ProductionShape;
       readonly releaseTarget?: HqReleaseTarget;
@@ -178,6 +179,8 @@ export function releaseRequestOf(
   plan?: ReleaseServicePlan,
   /** Who production is for, as the plan's review named it; sent where the plan creates. */
   shape?: ProductionShape,
+  candidateKey?: string,
+  reviewed?: import("@t3tools/shared/hqRelease").CreateReleaseRequest,
 ):
   | Omit<IntentOf<"release">, "orgId" | "appId">
   | { readonly refused: string; readonly says: boolean } {
@@ -186,21 +189,29 @@ export function releaseRequestOf(
       refused: offer.git.delivery?.release.reason ?? "Checking what can be released…",
       says: false,
     };
-  if (!offer.gate.allowed) return { refused: offer.gate.reason, says: false };
+  if (candidateKey === undefined && !offer.gate.allowed)
+    return { refused: offer.gate.reason, says: false };
+  if (offer.git === undefined && candidateKey !== undefined && plan?.candidateKey !== candidateKey)
+    return { refused: "Review this release candidate before releasing.", says: false };
   const creates = offer.git === undefined && plan !== undefined && releasePlanCreates(plan);
-  if (offer.groupHead === undefined) return { refused: NO_GROUP_MAIN, says: true };
+  const groupHead = reviewed?.groupHead ?? offer.groupHead;
+  const productionShape = reviewed?.productionShape ?? shape;
+  const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;
+  if (groupHead === undefined) return { refused: NO_GROUP_MAIN, says: true };
   if (offer.git !== undefined && offer.git.preflight === undefined)
     return { refused: offer.git.check ?? GIT_PREFLIGHT_PENDING, says: false };
   return {
     kind: "release",
-    tag: tag ?? offer.suggestion,
-    groupHead: offer.groupHead,
-    entries: offer.entries.map(({ service, commit }) => ({ service, sha: commit })),
-    ...(creates && plan !== undefined
+    ...(candidateKey === undefined ? {} : { candidateKey }),
+    tag: reviewed?.tag ?? tag ?? offer.suggestion,
+    groupHead,
+    entries:
+      reviewed?.entries ?? offer.entries.map(({ service, commit }) => ({ service, sha: commit })),
+    ...((creates || candidateKey !== undefined) && plan !== undefined
       ? {
           planHash: plan.hash,
-          ...(shape === undefined ? {} : { productionShape: shape }),
-          ...(offer.releaseTarget === undefined ? {} : { releaseTarget: offer.releaseTarget }),
+          ...(productionShape === undefined ? {} : { productionShape }),
+          ...(releaseTarget === undefined ? {} : { releaseTarget }),
         }
       : {}),
     ...(offer.git?.preflight === undefined

@@ -83,6 +83,7 @@ import {
 import { hqKeptGitFamily } from "./hqKeptGit.ts";
 import { hqDiscussionFamily } from "./hqDiscussion.ts";
 import { hqAppDetailFamily } from "./hqAppDetail.ts";
+import { hqAppWorkFamily } from "./hqAppWork.ts";
 import { hqProtocolFamily } from "./hqProtocol.ts";
 import { hqPictureFamily } from "./hqPicture.ts";
 import { hqMateFamily } from "./hqMate.ts";
@@ -231,6 +232,7 @@ export const FAMILIES = defineFamilies([
   publicPortRoutingFamily,
   projectAddonsFamily,
   hqAppDetailFamily,
+  hqAppWorkFamily,
   mateVariablesFamily,
   mateLinkFamily,
   mateImageFamily,

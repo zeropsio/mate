@@ -87,11 +87,14 @@ import {
 } from "@t3tools/shared/hqRelease";
 import type { HqOffers } from "@t3tools/shared/hqOffers";
 import type {
+  HqCurrentWork,
   HqHiddenEnvironment,
+  HqNavigationApp,
   HqNavigationIntake,
   HqNavigationMateTask,
   HqNavigationTakenTask,
 } from "@t3tools/shared/hqStream";
+import type { MateLineStanding } from "../mateLine.ts";
 import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools/shared/hqMergers";
 import {
   type HqAutomaticSteps,
@@ -197,6 +200,9 @@ export interface HqMateRecord {
  * reader may observe it (`hqMates.ts`) — its agents' logins.
  */
 export interface HqMate extends Partial<HqMateRecord> {
+  readonly work?: HqCurrentWork | null | undefined;
+  /** The menu's change line on HQ versions that have no Work selection. */
+  readonly legacyWorkLine?: MateLineStanding | undefined;
   readonly preview?: ReadonlyArray<HqPreview> | undefined;
   readonly birthId?: string | null;
   /** The accepted setup import, retained after its browser press ends. */
@@ -308,6 +314,8 @@ export interface HqStructure {
      * nowhere.
      */
     readonly intake?: HqNavigationIntake | null;
+    readonly asks?: HqNavigationApp["asks"];
+    readonly releaseOffer?: HqNavigationApp["releaseOffer"];
     /**
      * Who merges its changes, where it limits that: the organization's Owner and Admins, and the
      * people it names. Absent: whoever may push merges.

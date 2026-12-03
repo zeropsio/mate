@@ -328,7 +328,7 @@ export function useCompactProjectFlows(
   const appKey = apps === "every" ? null : apps.join("\n");
   // HQ's rule for this person releasing each application, in its words; who merges, by name, where
   // a release to Git is held by the application's merge limit. On every flow, whether or not its
-  // page plans a release: each door to one asks it (`releaseOffered`).
+  // page plans a release: each door to one asks it (`releaseAvailable`).
   const hqStructure = useAtomValue(hqNavigationAtom);
   const told = hqStructure.orgId === orgId ? hqStructure.structure?.apps : undefined;
   const nameOf = usePersonNames(orgId);

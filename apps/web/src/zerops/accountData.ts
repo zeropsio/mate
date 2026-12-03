@@ -30,6 +30,7 @@ export interface AccountData extends AccountReads {
   /** The organization's official HQ, once known (`ZeropsHqNavigation`); `null` while none is. */
   readonly showHq: AccountObservation["showHq"];
   readonly readNavigation: AccountObservation["readNavigation"];
+  readonly readAppWork?: AccountObservation["readAppWork"];
   /** Asks HQ where a Mate may move, as the move opens. */
   readonly moveOffers: AccountObservation["moveOffers"];
   /** `null` until the mount has made them. */

@@ -17,7 +17,7 @@ next: RV42
 - RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
 - RV24 — A rule-accepted change keeps its acceptance visible and names the replacement HQ observes even when its change number is lower
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
-- RV27 — Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live
+- RV27 — Review names the live release HQ proves for the selected Work, and shows a pending release separately
 - RV29 — Review describes HQ T4 and T7 with the GitHub destination before there is a pull request
 - RV30 — Review names the recipient of each merge ask, including when another person has already been asked
 - RV31 — Review credits a rule acceptance to the rule for every reader; breaks: a rule acceptance is attributed to the current author or loses its rule label

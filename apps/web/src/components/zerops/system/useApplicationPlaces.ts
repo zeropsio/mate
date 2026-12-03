@@ -57,7 +57,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const rows = useProjectsPageRows({ groups, flows, deployments, lines: NO_LINES });
   const entry = rows[0];
   const read = flows.flows.get(groupId);
-  const release = useReleaseOffer(groupId, read);
+  const release = useReleaseOffer(groupId);
   const facts = useMemo(
     () => (entry === undefined ? undefined : applicationPlaceFacts({ entry, read, deployments })),
     [entry, read, deployments],

@@ -1,11 +1,11 @@
 next: WK69
 
-- WK1 — Work counts the rows each reader sees and counts the whole HQ offer in Merged
+- WK1 — Mine filters the reader’s active rows while Merged counts all of HQ’s merged work
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
 - WK3 — A reader's Mine list keeps a colleague's work that needs the reader's answer
 - WK4 — Working on sorts waits, the reader's and others' work newest first within each group
 - WK5 — A colleague's queued task offers Mine without counting as work in progress
-- WK6 — Only the phase where the track says a build runs or failed receives its mark
+- WK6 — A reported build or failure marks the phase containing its work
 - WK7 — The work picture opens the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
 - WK9 — The bubble's phase counts include work that does not wait for the reader
@@ -33,8 +33,7 @@ next: WK69
 - WK31 — The Work page's tab and change and the application's Mine preference survive reloading the account
 - WK32 — A saved draft or change page remains open when its conversation adopts the Work page
 - WK33 — Work leads the launcher in a conversation that belongs to an app
-- WK34 — Merged folds to the first five offered works when it hides at least three rows
-- WK35 — An acknowledged Accept follows the described revision into Checked
+- WK34 — Merged folds to the first five merged works when it hides at least three rows
 - WK36 — Checked shows the reader's waiting changes first and preserves their Board order
 - WK37 — The waiting heading counts only the rows that wait for the reader
 - WK39 — The Work filter is absent when the application only lists the reader's work
@@ -46,7 +45,7 @@ next: WK69
 - WK45 — Merge all advances after an HQ refusal and ends with the specific status and reason for an unsent or unconfirmed merge
 - WK46 — Stop lets the Accept or Merge already in flight settle and sends none of the rest
 - WK47 — Closing the window while a merge is in flight abandons the other versions
-- WK48 — Review opens a merged change in its listed phase before HQ supplies its review standing
+- WK48 — A single active Work opens directly from its tab and a list of several opens the list
 - WK49 — A turn that hands over ready work opens it once in the conversation the reader is in
 - WK50 — Closing Work keeps the same ready work closed even after reloading the account
 - WK51 — Ready work from another conversation leaves this conversation's sidebar alone
@@ -65,5 +64,3 @@ next: WK69
 - WK64 — Working on counts waiting and in-progress work separately and leaves a single Draft to its own Accept
 - WK65 — Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin
 - WK66 — A refused Accept keeps HQ's reason, leads the remaining works and lets the next Draft be accepted
-- WK67 — An acknowledged merge follows into Merged only when the release offer holds that work
-- WK68 — A running conversation counts once until its own draft takes its place

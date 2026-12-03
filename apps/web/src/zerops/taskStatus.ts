@@ -5,14 +5,9 @@
  * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
  * when it ended (`endedWords`).
  */
-import {
-  WORK_STATE_WORDS,
-  workState,
-  type ReleaseStanding,
-  type WorkState,
-} from "@t3tools/client-runtime/zerops";
+import { WORK_STATE_WORDS, workStateWords, type WorkState } from "@t3tools/client-runtime/zerops";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 export type TaskStatus =
   | "held"
@@ -54,25 +49,9 @@ export const TASK_STATUS_WORDS: Readonly<Record<Exclude<TaskStatus, "review">, s
   stopped: "Stopped",
 };
 
-export type OpenTaskChange = Pick<
-  HqNavigationChange,
-  "repo" | "number" | "standing" | "acceptedVersion"
->;
-
-export function linkedTaskStanding(
-  link: HqAppTask["change"] | undefined,
-  changes: ReadonlyArray<OpenTaskChange> | undefined,
-): WorkState | undefined {
-  if (link == null) return undefined;
-  const change = changes?.find(
-    (change) => change.repo === link.repo && change.number === link.number,
-  );
-  return change === undefined ? undefined : workState({ kind: "change", change, task: null });
-}
-
 export function taskStatusWords(status: TaskStatus, standing?: WorkState): string {
   if (status !== "review") return TASK_STATUS_WORDS[status];
-  return WORK_STATE_WORDS[standing ?? "making"];
+  return workStateWords(standing);
 }
 
 /** What a status's dot means: its Mate at work, a person needed, a change to look at, a failure, or quiet. */
@@ -167,27 +146,20 @@ export function recordStatus(task: Pick<HqAppTask, "state">): TaskStatus {
   return task.state === "assigned" ? "starting" : task.state;
 }
 
-/**
- * A merged task's status once HQ said where its change stands (`taskReleaseStanding`): live in a
- * production, waiting for a release, final where its application has no production Mate delivers
- * to, or merged with nothing more said. `undefined` while HQ has
- * not been asked; every other status stands as it is.
- */
-export function releasedStatus(
+/** Show a merged task's delivery from its named Work verdict. */
+export function taskDeliveryStatus(
   status: TaskStatus,
-  standing: ReleaseStanding | undefined,
-): TaskStatus | undefined {
+  work: HqWorkVerdict | undefined,
+): TaskStatus {
   if (status !== "merged") return status;
-  switch (standing) {
-    case undefined:
-      return undefined;
-    case "live":
-      return "live";
-    case "waiting":
+  if (work?.state === "live") return "live";
+  switch (work?.stands?.release) {
+    case "pending":
+    case "carried":
       return "unreleased";
-    case "final":
-      return "final";
-    case "merged":
+    case "not-carried":
+      return work.stands.reason === "outside-production" ? "final" : "merged";
+    default:
       return "merged";
   }
 }

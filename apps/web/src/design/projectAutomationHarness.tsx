@@ -20,7 +20,6 @@ import {
   WORK_STATE_WORDS,
   STRANDED_TAKE_WORDS,
   type ChangeStatus,
-  type ReleaseStanding,
 } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import {
@@ -229,7 +228,8 @@ const SORT = ended("38", "Sort plants by light needs", PIM, "merged", 4 * HOUR, 
  * Where each of the shop's merged changes stands in its production, as HQ answers it: the newest
  * waits for the next release, the rest went live with earlier ones.
  */
-const STANDINGS: Readonly<Record<number, ReleaseStanding>> = {
+type FixtureRelease = "merged" | "live" | "final" | "waiting";
+const STANDINGS: Readonly<Record<number, FixtureRelease>> = {
   38: "waiting",
   57: "waiting",
   36: "live",
@@ -242,8 +242,8 @@ const STANDINGS: Readonly<Record<number, ReleaseStanding>> = {
   24: "live",
 };
 const standingOf =
-  (changed: Readonly<Record<number, ReleaseStanding>> = {}) =>
-  (each: HqAppTask): ReleaseStanding =>
+  (changed: Readonly<Record<number, FixtureRelease>> = {}) =>
+  (each: HqAppTask): FixtureRelease =>
     each.change === null
       ? "merged"
       : ({ ...STANDINGS, ...changed }[each.change.number] ?? "merged");
@@ -420,7 +420,7 @@ function board(
     readonly waits?: BoardContext["waits"];
     readonly held?: BoardContext["held"];
     /** Where a merged task's change stands in production; the shop's standings by default. */
-    readonly released?: BoardContext["released"];
+    readonly released?: (task: HqAppTask) => FixtureRelease;
     /** Mara's role in the organization: what the rules offer her. */
     readonly role?: string;
     /** The application's Mates, whose each and what its server reads: where Mara's Take opens. */
@@ -440,15 +440,30 @@ function board(
     read: {
       state: "known",
       board: boardOf(
-        tasks.map((each) =>
-          more.queued?.includes(each.id) === true ? { ...each, startedAt: null } : each,
-        ),
+        tasks.map((each) => {
+          const task =
+            more.queued?.includes(each.id) === true ? { ...each, startedAt: null } : each;
+          if (task.state !== "merged") return task;
+          const release = (more.released ?? standingOf())(task);
+          return {
+            ...task,
+            work: {
+              key: `t:${task.id}`,
+              state: release === "live" ? "live" : "merged",
+              stands: {
+                stage: true,
+                release: release === "waiting" ? "pending" : null,
+                reason: release === "final" ? "outside-production" : null,
+                liveIn: null,
+              },
+            },
+          };
+        }),
         NOW,
         {
           appId: "plant-shop",
           live: more.live ?? LIVE,
           ...(more.waits === undefined ? {} : { waits: more.waits }),
-          released: more.released ?? standingOf(),
           ...(more.held === undefined ? {} : { held: more.held }),
           viewerId: ME,
           personName: (userId) => PEOPLE[userId],
@@ -457,7 +472,6 @@ function board(
             more.queued?.includes(taskId) === true
               ? { environmentId: "env-lark", conversationId: "c-main" }
               : undefined,
-          waitsOnViewer: (projectId) => projectId === "p-lark",
           mateOpens: (projectId) => OPENS_FOR_ME.has(projectId),
           working: (projectId) => more.working?.includes(projectId) === true,
         },
@@ -1508,7 +1522,7 @@ const waitingChange = (
   mateProjectId: string,
   who: string,
   place: NonNullable<ChangeStatus["place"]>,
-  phase: ChangeStatus["phase"],
+  phase: Exclude<BoardChangeRow["lane"], "unknown">,
   short: string,
   move: string | undefined,
   stuck = false,
@@ -1531,9 +1545,10 @@ const waitingChange = (
   endsMerged: false,
   who,
   numberLabel: `#${String(number)}`,
+  lane: phase,
+  taskId: null,
   status: {
     place,
-    phase,
     kind: stuck ? "stuck" : "asks",
     short,
     sentence: `${title} · ${WORK_STATE_WORDS[phase]} · ${short}`,
@@ -1612,7 +1627,7 @@ const grammarChange = (input: {
   readonly title: string;
   readonly mate: string;
   readonly who: string;
-  readonly phase: ChangeStatus["phase"];
+  readonly phase: Exclude<BoardChangeRow["lane"], "unknown">;
   readonly kind?: ChangeStatus["kind"];
   readonly short: string;
   readonly holder: BoardChangeRow["holder"];
@@ -1642,9 +1657,10 @@ const grammarChange = (input: {
     endsMerged: input.endsMerged ?? false,
     who: input.who,
     numberLabel: `#${String(input.number)}`,
+    lane: input.phase,
+    taskId: null,
     status: {
       place: input.phase === "checked" ? "preview" : merged ? "stage" : "draft",
-      phase: input.phase,
       kind: input.kind ?? (input.press === undefined ? "open" : "asks"),
       short: input.short,
       sentence: `${input.title} · ${WORK_STATE_WORDS[input.phase]} · ${input.short}`,

@@ -1,17 +1,12 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
-import { useProjectFlows, type ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { useEnvironmentOperation } from "~/zerops/useEnvironmentOperation";
-import { releaseOffered } from "~/zerops/waiting.logic";
+import { useAppWork } from "~/zerops/useAppWork";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
 
 /** The release the flow offers on a group, read the way the menu row reads it. */
-export function useReleaseOffer(
-  groupId: string,
-  flow: ZeropsProjectFlow | undefined,
-): ReleaseOffer {
+export function useReleaseOffer(groupId: string): ReleaseOffer {
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
   const onReview = useCallback(
@@ -20,26 +15,14 @@ export function useReleaseOffer(
     },
     [groupId, openReview],
   );
-  const gate = flow?.release.gate;
-  // Production being made by Put it live is released by it, once it can take a release: no door
-  // asks the person to release it meanwhile (the onboarding run's *Review release* beside
-  // "Setting up production isn't finished").
-  const { operation } = useEnvironmentOperation(groupId);
+  const work = useAppWork(groupId);
+  const answer = work.answer?.release;
   return {
-    // The one gate every surface asks (`releaseOffered`): what waits on the viewer reads it too. A
-    // branch refused by an earlier preflight may be settled since: its review checks it again.
-    offered: releaseOffered({
-      allowed: gate?.allowed,
-      recheck: flow?.release.git?.delivery?.recheck,
-      mayRelease: flow?.release.permission?.allowed,
-      putLive: operation,
-    }),
-    reason: gate === undefined || gate.allowed ? undefined : gate.reason,
-    releasing:
-      flow?.release.inFlight !== undefined ||
-      pending.has(flowVerbKey({ kind: "release", groupId })),
-    tag: flow?.release.suggestion,
-    inFlight: flow?.release.inFlight,
+    offered: work.releaseAction === "release",
+    reason: answer === undefined || answer.gate === "open" ? undefined : "Release is unavailable",
+    releasing: answer?.inFlight != null || pending.has(flowVerbKey({ kind: "release", groupId })),
+    tag: answer?.tag ?? undefined,
+    inFlight: answer?.inFlight ?? undefined,
     onReview,
   };
 }
@@ -51,19 +34,12 @@ export function useReleaseOffer(
 export function ZeropsReleaseVerb({
   groupId,
   label,
-  offered = false,
 }: {
   readonly groupId: string;
   readonly label: string;
-  /**
-   * The caller's flow offers the release already: the door is there from the first paint,
-   * and opening the review reads what goes out.
-   */
-  readonly offered?: boolean;
 }) {
-  const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
-  const release = useReleaseOffer(groupId, flows.get(groupId));
-  if (!release.offered && !release.releasing && !offered) return null;
+  const release = useReleaseOffer(groupId);
+  if (!release.offered && !release.releasing) return null;
   // A card's own solid button, as a change's *Review* is beside it: one look for what waits on you.
   return (
     <Button

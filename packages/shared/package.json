@@ -31,6 +31,10 @@
       "types": "./src/hqStream.ts",
       "import": "./src/hqStream.ts"
     },
+    "./hqWork": {
+      "types": "./src/hqWork.ts",
+      "import": "./src/hqWork.ts"
+    },
     "./hqObservation": {
       "types": "./src/hqObservation.ts",
       "import": "./src/hqObservation.ts"

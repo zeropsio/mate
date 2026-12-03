@@ -1,3 +1,4 @@
+import { hqOffer } from "@t3tools/shared/hqOffers";
 /**
  * What needs the viewer — the one list every surface counts and says (`useViewerWaits`): the
  * menu's badge, its rail and its Needs you list, the overview's tab, a project's card and page —
@@ -8,7 +9,7 @@
  * the viewer's review, its agent's sign-in, its crew's digest, its task, the tasks its person took
  * into it and its attention; the
  * Board tasks HQ says wait on the viewer (`boardWaits`), whichever Mate holds them; and
- * every project whose release is offered (`releaseOffered`) and theirs to make
+ * every project whose release is offered and theirs to make
  * (`useReleaseOnViewer`: being allowed to release a colleague's project is not being asked to).
  * It is always the viewer's: Mine / Everyone chooses which Mates the menu lists, never what waits
  * on them. The order is the menu's own (`sidebarReveal.ts`'s `mateOrder`), so "the next one" is
@@ -26,11 +27,9 @@ import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { useBoardWaits, useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
-import { useMenuProjects } from "~/components/zerops/SidebarOverview";
 import {
   mateReviewWait,
   needsYou,
-  releaseOffered,
   waitingProjectId,
   type NeedsYouCounts,
   type NeedsYouMate,
@@ -41,6 +40,7 @@ import {
 import {
   matesAttention,
   shownHqAppChangesAtom,
+  shownHqNavigationAtom,
   type MateAttentionRead,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
@@ -49,9 +49,7 @@ import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { crewTaskReviewable } from "~/zerops/crew/crewDigest";
 import { useMateCrews } from "~/zerops/crew/useCrew";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { useProjectFlows } from "~/zerops/projectFlows";
 import { useAtomValue } from "@effect/atom-react";
-import { applicationOperationsAtom } from "~/zerops/useEnvironmentOperation";
 import { nextWaitingMate, useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMenuRows } from "~/zerops/useMenuRows";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
@@ -79,14 +77,15 @@ function startOfToday(): number {
 export function useWaitsOf<T extends ZeropsCandidate>(input: {
   readonly candidates: ReadonlyArray<T>;
   readonly activityOf: (candidate: T) => ZeropsAgentActivity | undefined;
-  /** Every project whose next release is offered (`releaseOffered`). */
-  readonly releases: ReadonlyArray<WaitingRelease>;
+  /** Every project whose next release is offered (`releaseAvailable`). */
+  readonly releases: ReadonlyArray<WaitingRelease> | undefined;
 }): { readonly items: ReadonlyArray<WaitingItem>; readonly counts: NeedsYouCounts } {
   const { activityOf, candidates, releases } = input;
   const order = useSidebarReveal((state) => state.mateOrder);
   const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
   // Its changes waiting for your review, read off the project flow the row reads.
   const changes = useAtomValue(shownHqAppChangesAtom);
+  const apps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
   const waitsOnViewer = useWaitsOnViewer();
   const signInOf = useSignInWaits(candidates);
   const viewerSubject = useZeropsSessionOptional()?.user?.id;
@@ -124,6 +123,8 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
             ? undefined
             : mateReviewWait({
                 changes: changesOf(candidate, groupId),
+                asks: apps?.find((app) => app.id === groupId)?.asks,
+                mate: candidate.project.hq?.mate,
                 groupId,
                 viewer: viewerSubject,
                 mateName: name,
@@ -171,6 +172,7 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
     [
       activityOf,
       attention,
+      apps,
       candidates,
       changesOf,
       crews,
@@ -198,36 +200,30 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
   );
 }
 
-/**
- * Every project of the organization whose next release is offered to the person, by the one gate:
- * what its card says is ready for production, whoever's move the release is.
- */
-export function useOfferedReleases(): ReadonlyArray<WaitingRelease> {
-  const projects = useMenuProjects();
-  const flows = useProjectFlows("every").flows;
-  const applicationOperations = useAtomValue(applicationOperationsAtom);
+/** Navigation's compact release offers for the projects the menu can name. */
+export function useOfferedReleases(): ReadonlyArray<WaitingRelease> | undefined {
+  const apps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
   return useMemo(
     () =>
-      projects.flatMap((project) => {
-        const release = flows.get(project.id)?.release;
-        return release !== undefined &&
-          releaseOffered({
-            allowed: release.gate.allowed,
-            recheck: release.git?.delivery?.recheck,
-            mayRelease: release.permission?.allowed,
-            putLive: applicationOperations.get(project.id),
-          })
-          ? [
-              {
-                groupId: project.id,
-                name: project.name,
-                ahead: release.summary?.total,
-                changeCount: release.summary?.changeCount,
-              },
-            ]
-          : [];
+      apps?.flatMap((app) => {
+        const offer = app.releaseOffer;
+        if (
+          offer == null ||
+          !offer.gate.allow ||
+          offer.inFlight !== null ||
+          hqOffer(app.can, "release").kind !== "allowed"
+        )
+          return [];
+        return [
+          {
+            groupId: app.id,
+            name: app.name,
+            ahead: offer.summaryRead === "pending" ? undefined : offer.summary.total,
+            changeCount: offer.summaryRead === "pending" ? undefined : offer.summary.changeCount,
+          },
+        ];
       }),
-    [flows, projects, applicationOperations],
+    [apps],
   );
 }
 
@@ -236,10 +232,13 @@ export function useOfferedReleases(): ReadonlyArray<WaitingRelease> {
  * theirs, or that names them, or that nobody else can release. An Owner is offered every
  * project's release; the others are their people's to make, and count for nothing here.
  */
-function useWaitingReleases(): ReadonlyArray<WaitingRelease> {
+function useWaitingReleases(): ReadonlyArray<WaitingRelease> | undefined {
   const offered = useOfferedReleases();
   const onViewer = useReleaseOnViewer();
-  return useMemo(() => offered.filter((release) => onViewer(release.groupId)), [offered, onViewer]);
+  return useMemo(
+    () => offered?.filter((release) => onViewer(release.groupId)),
+    [offered, onViewer],
+  );
 }
 
 /**

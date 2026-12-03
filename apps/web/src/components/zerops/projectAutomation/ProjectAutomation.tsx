@@ -25,8 +25,8 @@ import {
   useGithubApp,
   useOrgTaskSource,
 } from "~/zerops/useTaskSourceSettings";
-import { useReleaseStanding, useStageStanding } from "~/zerops/useReleaseStanding";
-import { useMateTaskChangeStanding, useOpenTaskChanges } from "~/zerops/useTaskChangeStanding";
+import { useAppWork } from "~/zerops/useAppWork";
+import { mateTaskWorkState } from "~/zerops/mateTaskWorkState";
 import {
   useBoardOffers,
   useMateFaces,
@@ -313,8 +313,7 @@ function useTaskBoard(
       ),
     [changes],
   );
-  const released = useReleaseStanding(groupId);
-  const onStage = useStageStanding(groupId);
+  const workRows = useAppWork(groupId).rows;
   const limits = useOrgTaskSource("hqTaskLimits");
   // HQ holds a Mate on its open change only where it runs a version before its change per task.
   const versions = useAtomValue(hqMateVersionsAtom);
@@ -341,7 +340,6 @@ function useTaskBoard(
     readonly sent: boolean;
   } | null>(null);
   const setting = tasks.read.setting;
-  const openChanges = useOpenTaskChanges(groupId);
   const held = setting.state === "known" ? setting.held : null;
   const working = useMatesWorking(held, faces);
   // Whether each Mate a taken task's crew works in opens for the reader, as HQ says it.
@@ -362,27 +360,17 @@ function useTaskBoard(
   );
   const crewOpens = useAtomValue(shownMateVisibilitiesAtom(crewMates));
   const openMate = useOpenMate();
-  // The Board's first paint waits until HQ said where each merged task's change stands, so no row
-  // moves lanes as that lands; a task that merges later stands merged until HQ answers for it.
-  const [paintedFor, setPaintedFor] = useState<string | null>(null);
-  const placed =
-    held !== null &&
-    (paintedFor === groupId ||
-      held.every((task) => task.state !== "merged" || released(task) !== undefined));
-  if (placed && paintedFor !== groupId) setPaintedFor(groupId);
   const board = useMemo(() => {
-    if (held === null || !placed) return null;
+    if (held === null) return null;
     const made = boardOf(held, nowMs, {
       appId: groupId,
       inLine: pool.length > 0,
       waits,
-      waitsOnViewer,
+      ownsMate: waitsOnViewer,
       mateOwner: (projectId) => matePeople[projectId]?.owner?.userId,
       live,
-      openChanges,
       changeLabels,
-      released,
-      onStage,
+      workRows,
       held: (projectId) => heldOnItsChange(versions[projectId]),
       viewerId,
       personName,
@@ -404,14 +392,11 @@ function useTaskBoard(
     return made;
   }, [
     held,
-    placed,
     nowMs,
     groupId,
     live,
-    openChanges,
     changeLabels,
-    released,
-    onStage,
+    workRows,
     versions,
     viewerId,
     personName,
@@ -719,7 +704,7 @@ function PoolFace({
 }) {
   const activity = useAtomValue(mateActivityAtom(mate.projectId));
   const placement = useAtomValue(hqPlacementsAtom, (placements) => placements?.get(mate.projectId));
-  const linkedStanding = useMateTaskChangeStanding(placement?.appId ?? null, placement?.mate?.task);
+  const linkedStanding = mateTaskWorkState(placement?.mate?.work);
   const { task } = mate.automation;
   const automation =
     task === null ? mate.automation : { ...mate.automation, task: { ...task, linkedStanding } };

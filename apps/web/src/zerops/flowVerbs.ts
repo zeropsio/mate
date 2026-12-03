@@ -1,5 +1,5 @@
 import type { HqProblem } from "@t3tools/shared/hqProblems";
-import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
+import type { CreateReleaseRequest, ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 /** Release and environment presses keep their progress in the account data layer. */
 import { RegistryContext } from "@effect/atom-react";
 import { flowAnswer, releaseRequestOf, type FlowWriteIntent } from "@t3tools/client-runtime/data";
@@ -76,6 +76,8 @@ export interface FlowVerbs {
     flow: ZeropsProjectFlow,
     tag?: string,
     plan?: ReleaseServicePlan,
+    candidateKey?: string,
+    reviewed?: CreateReleaseRequest,
   ) => Promise<FlowVerbOutcome>;
   /** A new release listing an earlier release's entries (guide 5.6). */
   readonly rollBack: (flow: ZeropsProjectFlow, tag: string) => Promise<FlowVerbOutcome>;
@@ -221,9 +223,11 @@ export function useFlowVerbs(): FlowVerbs {
       flow: ZeropsProjectFlow,
       tag?: string,
       plan?: ReleaseServicePlan,
+      candidateKey?: string,
+      reviewed?: CreateReleaseRequest,
     ): Promise<FlowVerbOutcome> => {
       // HQ keeps the shape its review named on production: a release naming none follows it.
-      const request = releaseRequestOf(flow.release, tag, plan);
+      const request = releaseRequestOf(flow.release, tag, plan, undefined, candidateKey, reviewed);
       if ("refused" in request)
         return Promise.resolve(request.says ? refuse(request.refused) : refused(request.refused));
       return run(
