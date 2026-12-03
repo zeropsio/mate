@@ -50,7 +50,7 @@ it("WK36: Checked shows the reader's waiting changes first and sorts them newest
   expect(groups).toEqual([["#2", "#6"], ["#10"]]);
 });
 
-// witness: apps/web/src/components/zerops/work/WorkGroupHead.tsx | count={group.rows.length || undefined} → count={group.rows.length + 1}
+// witness: apps/web/src/components/zerops/work/WorkGroupHead.tsx | count={count || undefined} → count={(count ?? 0) + 1}
 it("WK37: The waiting heading counts only the rows that wait for the reader", async () => {
   const page = await show("list-checked");
   const waiting = page.querySelector("ul");

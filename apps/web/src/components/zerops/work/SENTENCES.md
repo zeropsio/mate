@@ -64,3 +64,4 @@ next: WK69
 - WK+7 — Every reader ask comes first, busy works have their own head, and mine does not change it
 - WK+8 — A batch press needs two offered rows
 - WK+9 — A Work activity uses only reported progress and a failure supersedes it
+- WK+10 — Merged lists and counts the release carries, with no release bar for an empty list

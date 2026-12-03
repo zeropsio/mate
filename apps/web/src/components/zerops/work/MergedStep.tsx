@@ -1,11 +1,11 @@
-import { shortAge } from "./workTime";
+import { WORK_GROUP_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronLeftIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import type { MergedWorkStep } from "~/rightPanelStore";
@@ -27,8 +27,10 @@ import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import { ZeropsReleaseReview, type ReleasePanelContent } from "../review/ZeropsReleaseReview";
 import { firstReleaseBar } from "./mergedStep.logic";
 import { OfferedWorkBar, WorkBar } from "./WorkBar";
+import { WorkGroupHead } from "./WorkGroupHead";
 import { WorkRow } from "./WorkRow";
 import { WorkTabs } from "./WorkTabs";
+import { shortAge } from "./workTime";
 
 interface MergedStepNavigation {
   readonly onBack: () => void;
@@ -250,7 +252,7 @@ function MergedStepFrame({
           )}
         </div>
         {changes === undefined ? (
-          <Loading label="What goes out" shape="line" />
+          <Loading label={WORK_GROUP_WORDS.carries} shape="line" />
         ) : (
           <WhatGoesOut changes={changes} otherChanges={otherChanges} since={since} />
         )}
@@ -279,14 +281,14 @@ function WhatGoesOut({
         (open || changes.length === 1 ? "" : ` The latest: ${latest.title}`);
   return (
     <Collapsible onOpenChange={setOpen} open={open}>
-      <CollapsibleTrigger
-        disabled={latest === undefined && otherChanges === undefined}
-        render={<Button className="group -ms-1.5" size="sm" variant="ghost-muted" />}
-      >
-        <ChevronRightIcon aria-hidden="true" className="group-aria-expanded:rotate-90" />
-        <Text variant="heading">What goes out</Text>
-        <Text variant="meta">· {changes.length}</Text>
-      </CollapsibleTrigger>
+      <WorkGroupHead
+        count={changes.length}
+        group={{
+          key: "carries",
+          label: WORK_GROUP_WORDS.carries,
+          ...(latest === undefined && otherChanges === undefined ? {} : { fold: "closed" }),
+        }}
+      />
       {summary === undefined ? null : (
         <Text className="block ps-6" title={summary} truncate variant="remark">
           {summary}
@@ -294,7 +296,10 @@ function WhatGoesOut({
       )}
       <CollapsiblePanel>
         {changes.length === 0 ? null : (
-          <ul className="my-2 max-h-48 list-none overflow-y-auto p-0" aria-label="What goes out">
+          <ul
+            className="my-2 max-h-48 list-none overflow-y-auto p-0"
+            aria-label={WORK_GROUP_WORDS.carries}
+          >
             {changes.map((change) => (
               <li key={change.key}>
                 <WorkRow

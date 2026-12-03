@@ -12,10 +12,12 @@ import type { WorkGroup } from "./work.logic";
 
 export function WorkGroupHead({
   group,
+  count,
   action,
   nested = false,
 }: {
-  readonly group: WorkGroup;
+  readonly group: Pick<WorkGroup, "key" | "label" | "fold">;
+  readonly count?: number;
   readonly action?: ReactNode;
   readonly nested?: boolean;
 }) {
@@ -27,7 +29,7 @@ export function WorkGroupHead({
     >
       <SectionHeader
         action={action}
-        count={group.rows.length || undefined}
+        count={count || undefined}
         folds={folds}
         level={nested ? 3 : 2}
         size="panel"

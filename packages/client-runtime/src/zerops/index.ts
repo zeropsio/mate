@@ -155,6 +155,7 @@ export {
   WORK_PRESS_WORDS,
   workStateWords,
   workActivityWords,
+  workReleaseReason,
   workStandingActivity,
   workStepWords,
   workWords,

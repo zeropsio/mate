@@ -78,7 +78,9 @@ export function WorkGroupSection({
 }) {
   const [expanded, setExpanded] = useState(false);
   const { rows, more } = workRowWindow(group.rows, expanded);
-  const head = <WorkGroupHead action={action} group={group} nested={nested} />;
+  const head = (
+    <WorkGroupHead action={action} count={group.rows.length} group={group} nested={nested} />
+  );
   const contents =
     group.holders === undefined ? (
       <>
@@ -139,7 +141,7 @@ export function WorkList({
     return (
       <WorkGroupHead
         action={batch.action}
-        group={{ key: batch.preferred, label: WORK_GROUP_WORDS[batch.preferred], rows: [] }}
+        group={{ key: batch.preferred, label: WORK_GROUP_WORDS[batch.preferred] }}
       />
     );
   }

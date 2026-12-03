@@ -17,7 +17,7 @@ import { MergedTab } from "./MergedTab";
 import { PlaceLook } from "./PlaceLook";
 import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { useAppWork } from "~/zerops/useAppWork";
-import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { workForTabPress, workView } from "./work.logic";
@@ -76,8 +76,8 @@ export function WorkPageView({
   readonly mateProjectId?: string | undefined;
 }) {
   const appWork = useAppWork(groupId);
-  const { phases, notStarted } = workView(appWork, mateProjectId);
-  const detail = useHqAppDetail(groupId);
+  const { phases, notStarted, otherCarries } = workView(appWork, mateProjectId);
+  useHqAppDetailHold([groupId]);
   const mates = useZeropsReviewMates(groupId);
   const mateOf = (id: string) => mates.get(id);
   const application = useApplicationPlaces(groupId);
@@ -188,17 +188,23 @@ export function WorkPageView({
       ) : tab === "stage" ? (
         <MergedTab
           application={application}
-          changes={detail.changes}
+          delivery={{
+            action: appWork.releaseAction,
+            liveTag: appWork.answer?.live?.tag ?? null,
+            release: appWork.answer?.release,
+          }}
           groupId={groupId}
           key={groupId}
           lookHost={look?.host}
           mateOf={mateOf}
+          mateScoped={mateProjectId !== undefined}
           mergedStep={mergedStep}
           onLeaveLook={() => show({ tab })}
           onLive={() => show({ tab: "production" })}
           onLook={(look) => show({ tab, look })}
           onMergedStep={(step) => show({ tab: "stage", mergedStep: step })}
           onOpenChange={(pull) => show({ tab, work: pull })}
+          otherCarries={otherCarries}
           phase={phases.stage}
           reading={reading}
           readFailed={readFailure !== undefined}

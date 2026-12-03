@@ -73,16 +73,17 @@ export function workView(work: AppWorkRead, mateProjectId?: string) {
     };
   };
   const carries = work.answer?.release.carries;
+  const stageRows = show(carries);
   return {
     phases: {
       draft: phase(show(work.answer?.phases.making)),
       preview: phase(show(work.answer?.phases.checked)),
-      stage: phase(show(work.answer?.phases.merged)),
-      production: phase(show(work.answer?.phases.live)),
+      stage: phase(workNewestFirst(stageRows)),
+      production: phase(workNewestFirst(show(work.answer?.phases.live))),
     },
     notStarted: show(work.answer?.notStarted),
     otherCarries:
-      carries == null || mateProjectId === undefined ? 0 : carries.length - show(carries).length,
+      carries == null || mateProjectId === undefined ? 0 : carries.length - stageRows.length,
   };
 }
 
@@ -111,16 +112,17 @@ function newest(row: WorkRow): string {
   return row.updatedAt ?? row.acceptedAt ?? row.ask?.since ?? "";
 }
 
+function workNewestFirst(rows: ReadonlyArray<WorkRow>): ReadonlyArray<WorkRow> {
+  return rows.toSorted((a, b) => newest(b).localeCompare(newest(a)));
+}
+
 /** Draw the phase's answers in action order, followed by HQ's queue in its own order. */
 export function workGroups(
   rows: ReadonlyArray<WorkRow>,
   notStarted: ReadonlyArray<WorkRow> = [],
 ): ReadonlyArray<WorkGroup> {
   const grouped = rows.length + notStarted.length > FLAT_WORK_LIMIT;
-  const byGroup = Map.groupBy(
-    rows.toSorted((a, b) => newest(b).localeCompare(newest(a))),
-    workGroupKey,
-  );
+  const byGroup = Map.groupBy(workNewestFirst(rows), workGroupKey);
   const groups = WORK_GROUP_ORDER.flatMap((key): WorkGroup[] => {
     const rows = byGroup.get(key);
     if (rows === undefined) return [];

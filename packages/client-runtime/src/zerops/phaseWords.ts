@@ -40,6 +40,7 @@ export const WORK_EMPTY_WORDS = {
   preview: "Nothing checked yet",
   stage: (tag: string | null) =>
     tag === null ? "Nothing merged yet" : `Nothing merged since ${tag}`,
+  stageUnavailable: "Release membership is unavailable",
   production: "Nothing live yet",
 } as const;
 
@@ -48,11 +49,36 @@ export const WORK_PLACE_WORDS = {
   same: (tag: string) => `runs ${tag}, the same as production`,
   ahead: (count: number, tag: string) => `${count} merged since ${tag}`,
   building: "takes the merge",
+  runsMerged: "runs what is merged",
   none: "not added",
   live: (tag: string, moment?: string) => (moment ? `${tag} · since ${moment}` : tag),
   release: (tag: string) => `Production runs ${tag}`,
   first: "Not live yet",
+  unavailable: "unavailable",
 } as const;
+
+export function workReleaseReason(code: string | null): string | undefined {
+  switch (code) {
+    case null:
+    case "first-setup":
+    case "in-flight":
+    case "nothing-merged":
+    case "nothing-new":
+      return undefined;
+    case "pending":
+      return "Checking what will go out";
+    case "outside-production":
+      return "Production is managed outside Mate";
+    case "no-group-main":
+      return "The application has no main branch";
+    case "git-unsettled":
+      return "Waiting for Git to settle";
+    case "git-credential":
+      return "HQ could not read the repository";
+    default:
+      return "Release is unavailable";
+  }
+}
 
 export const WORK_COUNT_WORDS = {
   waits: (count: number, total = count) =>
@@ -73,6 +99,7 @@ export const WORK_PRESS_WORDS = {
   fix: (mate: string) => `Ask ${mate} to fix it`,
   seeWhy: "See why",
   stage: "Add stage",
+  review: "Review release",
   release: (tag: string) => `Release ${tag}…`,
   first: "Put it live…",
 } as const;

@@ -1,4 +1,4 @@
-import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
+import { PHASE_WORDS, WORK_PLACE_WORDS } from "@t3tools/client-runtime/zerops";
 
 import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
@@ -7,8 +7,6 @@ import { PreviewFrame } from "../preview/PreviewFrame";
 import { previewWindowView } from "../previewWindow/previewWindow.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
-
-export const STAGE_SUMMARY = "runs what is merged";
 
 export function PlaceLook({
   groupId,
@@ -34,10 +32,11 @@ export function PlaceLook({
   );
   const [, version, since] =
     place?.addressVersion?.line ?? (view.kind === "target" ? view.target.line : []);
-  const placeTitle = place === undefined ? "Stage" : environmentTitle(place.kind, place.name);
+  const placeTitle =
+    place === undefined ? WORK_PLACE_WORDS.stage : environmentTitle(place.kind, place.name);
   const summary =
     tab === "stage"
-      ? `${placeTitle} · ${STAGE_SUMMARY}`
+      ? `${placeTitle} · ${WORK_PLACE_WORDS.runsMerged}`
       : [version, since === undefined ? undefined : `since ${since}`].filter(Boolean).join(" · ");
   return (
     <PreviewFrame

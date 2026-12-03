@@ -28,7 +28,7 @@ interface MergedState {
 }
 
 const cases: Readonly<Record<string, MergedState>> = {
-  "merged-none": { count: 0, stage: false },
+  "merged-none": { count: 0, production: true },
   "merged-2": { count: 2 },
   "merged-30": { count: 30 },
   "merged-100": { count: 100 },
@@ -59,7 +59,7 @@ const flow = defineFlow(
           {
             production,
             stage,
-            arriveAfterPaint: id === "merged-prod-2",
+            arriveAfterPaint: id === "merged-prod-2" || id === "merged-none",
             merge: { picture, ...merge },
           },
         );

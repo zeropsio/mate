@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { EMPTY_APP_WORK, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { runVersionOffer, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { runVersionLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { mergedBar } from "./mergedTab.logic";
 import { workForTabPress, workGroups, workOpenOffer, workView, type WorkRow } from "./work.logic";
 
 const { acceptedVersion } = runVersionLiterals.change;
@@ -82,6 +83,30 @@ it("WK+6: A Mate's phases, queue, and asks contain only work its own crew holds"
   ]);
   expect(notStarted.map(({ key }) => key)).toEqual(["a-queue"]);
   expect(otherCarries).toBe(2);
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | const stageRows = show(carries); → const stageRows = show(work.answer?.phases.merged);
+it("WK+10: Merged lists and counts the release carries, with no release bar for an empty list", () => {
+  const { answer, ...read } = work([
+    row("unoffered", { state: "merged" }),
+    row("older", { state: "merged", updatedAt: "2026-02-19" }),
+    row("newer", { state: "merged", updatedAt: "2026-02-20" }),
+  ]);
+  const merged = (carries: ReadonlyArray<string>) => {
+    const release = { ...answer.release, carries };
+    const { stage } = workView({ ...read, answer: { ...answer, release } }).phases;
+    return {
+      stage,
+      bar: mergedBar({ release, action: "release", liveTag: "v0.1.0" }, stage.count === 0),
+    };
+  };
+  const offered = merged(["older", "newer"]);
+  expect(offered.stage.count).toBe(2);
+  expect(offered.stage.items.map(({ key }) => key)).toEqual(["newer", "older"]);
+  expect(offered.bar?.presses).toHaveLength(1);
+  const empty = merged([]);
+  expect(empty.stage.count).toBe(0);
+  expect(empty.bar).toBeNull();
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | phase(show(work.answer?.phases.making)) → phase(show(work.answer?.phases.checked))

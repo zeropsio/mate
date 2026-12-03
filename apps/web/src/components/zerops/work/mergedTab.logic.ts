@@ -1,73 +1,57 @@
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import {
-  changeOnStage,
-  displayChangeTitle,
-  PRODUCTION_OUTSIDE_MATE,
-  type GroupFlow,
+  WORK_PLACE_WORDS,
+  WORK_PRESS_WORDS,
+  workReleaseReason,
 } from "@t3tools/client-runtime/zerops";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqWork } from "@t3tools/shared/hqWork";
 
-import type { ReleaseOffer } from "../ZeropsReleaseVerb";
-import type { WorkBarInput, WorkBarPress } from "./workBar.logic";
+import { workActivity } from "./ActivityLine";
+import type { WorkBarInput } from "./workBar.logic";
 
-export type MergedAction = "put-live" | "release" | "add-stage";
+export type MergedAction = "put-live" | "release";
 
-/** The picture gives its place to the current merge deploy for the displayed Stage. */
-export function mergedStageBuild(
-  changes: ReadonlyArray<HqChange> | undefined,
-  stage: Parameters<typeof changeOnStage>[1],
-): string | undefined {
-  if (stage === undefined) return undefined;
-  const building = changes?.find(
-    (change) => changeOnStage(change, stage, "current-merge")?.kind === "building",
-  );
-  return building === undefined ? undefined : displayChangeTitle(building);
+export interface MergedDelivery {
+  readonly release: HqWork["release"] | undefined;
+  readonly action: AppWorkRead["releaseAction"];
+  readonly liveTag: string | null;
 }
 
-/** Describe the current production and open its next offered step from the fixed footer. */
-export function mergedBar(input: {
-  readonly production: GroupFlow["production"]["kind"] | "unavailable" | undefined;
-  readonly liveTag: string | undefined;
-  readonly carriedCount?: number | undefined;
-  readonly addable: { readonly stage: boolean; readonly production: boolean };
-  readonly release: Pick<ReleaseOffer, "tag" | "offered" | "releasing" | "inFlight"> | undefined;
-}): WorkBarInput<MergedAction> {
-  const { production, liveTag, release, addable, carriedCount } = input;
-  const presses: WorkBarPress<MergedAction>[] = [];
-  if (release !== undefined && (release.offered || release.releasing)) {
-    const tag = release.inFlight ?? release.tag;
-    presses.push({
-      id: "release",
-      action: "release",
-      label: tag === undefined ? "Release…" : `Release ${tag}…`,
-      sentence: "Review what will go live in Production.",
+/** Release offers, refusals and in-flight work all belong to HQ's release answer. */
+export function mergedBar(
+  { release, action, liveTag }: MergedDelivery,
+  empty: boolean,
+): WorkBarInput<MergedAction> | null {
+  if (empty || release === undefined) return null;
+  if (release.inFlight !== null) {
+    const activity = workActivity({
+      busy: [{ kind: "release", tag: release.inFlight }],
+      failed: [],
     });
-  } else if (addable.production) {
-    presses.push({
-      id: "put-live",
-      action: "put-live",
-      label: "Put it live…",
-      sentence: "Choose how to put this application live for the first time.",
-    });
+    return { state: activity?.words ?? "", tone: "busy", activity, presses: [] };
   }
-  if (addable.stage) {
-    presses.push({ id: "add-stage", action: "add-stage", label: "Add stage", inMenu: true });
+  const state = liveTag === null ? WORK_PLACE_WORDS.first : WORK_PLACE_WORDS.release(liveTag);
+  if (action === "put-live") {
+    return {
+      state,
+      tone: "quiet",
+      presses: [{ id: "put-live", action, label: WORK_PRESS_WORDS.first }],
+    };
   }
-  const state =
-    production === undefined || production === "unread"
-      ? "Reading production…"
-      : production === "unavailable"
-        ? "Production is unavailable"
-        : production === "outside"
-          ? PRODUCTION_OUTSIDE_MATE
-          : liveTag === undefined
-            ? "Not live yet"
-            : `Production runs ${liveTag}`;
-  return {
-    state:
-      carriedCount === undefined || release === undefined
-        ? state
-        : `${state} · ${carriedCount} carried`,
-    tone: "quiet",
-    presses,
-  };
+  if (action === "release") {
+    return {
+      state,
+      tone: "quiet",
+      presses: [
+        {
+          id: "release",
+          action,
+          label:
+            release.tag === null ? WORK_PRESS_WORDS.review : WORK_PRESS_WORDS.release(release.tag),
+        },
+      ],
+    };
+  }
+  const reason = workReleaseReason(release.reason);
+  return reason === undefined ? null : { state: reason, tone: "quiet", presses: [] };
 }

@@ -1,21 +1,26 @@
-import { WORK_GROUP_WORDS, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
+import {
+  WORK_EMPTY_WORDS,
+  WORK_GROUP_WORDS,
+  WORK_PLACE_WORDS,
+  WORK_STATE_WORDS,
+} from "@t3tools/client-runtime/zerops";
 
-import { Dot } from "~/components/ui/dot";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
-import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { WorkLook, WorkReference } from "~/rightPanelStore";
 import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
-import { placeAddress } from "../place/place.logic";
 import { PreviewFrame } from "../preview/PreviewFrame";
 import { lookTarget } from "../preview/preview.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { WorkRow } from "./work.logic";
+import { WorkEmptyLine } from "./WorkEmptyLine";
 import { WorkGroupSection } from "./WorkList";
+import { WorkPlaceLine } from "./WorkPlaceLine";
+import { workMoment } from "./workTime";
 
 function CurrentRelease({
   tag,
@@ -65,7 +70,7 @@ export function LiveTab({
 }) {
   const source = usePreviewWindowSource();
   const tag = live?.tag;
-  if (place?.nothingDeployed === true) return <EmptyState size="line">Nothing live yet</EmptyState>;
+  if (live === null) return <WorkEmptyLine words={WORK_EMPTY_WORDS.production} />;
   if (place === undefined)
     return groupRead === "reading" ? (
       <Loading label={WORK_STATE_WORDS.live} shape="lines" />
@@ -74,34 +79,24 @@ export function LiveTab({
     );
 
   const view = placeLineView(place);
-  const address = view.address ?? placeAddress(place.kind, place.addresses);
+  const address = view.address;
   const look = address === undefined ? undefined : lookTarget(address);
-  const [, , since] = place.addressVersion?.line ?? [];
-  const placeWords = place.words.join(" · ") || view.addressLine.slice(1).join(" · ");
+  const words =
+    tag === undefined ? undefined : WORK_PLACE_WORDS.live(tag, workMoment(live?.at ?? undefined));
   return (
     <div className={cn("space-y-2", className)}>
-      <PreviewFrame
-        address={address}
-        fullPage={previewWindowLocation(groupId, look?.host, source, look?.work)}
-        onOpen={look === undefined ? undefined : () => onLook(look)}
-        size="picture"
-      />
-      {address === undefined && tag === undefined ? (
-        placeWords.length === 0 ? null : (
-          <Text variant="remark">{placeWords}</Text>
-        )
-      ) : (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-          <Dot tone={view.tone} />
-          <Text variant="heading">{tag ?? view.title}</Text>
-          {since === undefined || tag === undefined ? null : (
-            <Text variant="meta">· since {since}</Text>
-          )}
-        </div>
+      <WorkPlaceLine picture={look !== undefined} place={place} title={view.title} words={words} />
+      {look === undefined ? null : (
+        <PreviewFrame
+          address={address}
+          fullPage={previewWindowLocation(groupId, look.host, source, look.work)}
+          onOpen={() => onLook(look)}
+          size="picture"
+        />
       )}
       {!liveKnown ? (
         <EmptyState size="line">Live work is unavailable</EmptyState>
-      ) : tag === undefined ? null : (
+      ) : tag === undefined || items.length === 0 ? null : (
         <CurrentRelease items={items} key={tag} mateOf={mateOf} onSelect={onSelect} tag={tag} />
       )}
     </div>

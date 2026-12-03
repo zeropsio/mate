@@ -208,8 +208,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   press reaches subscribers without a key moving between phases.
 - The bubble, lists, Work detail, release step, Board and conversation boxes read the Work
   projection or the same HQ verdict on a named read. The menu reads HQ’s selected Work key and
-  the application’s Navigation asks. Phase membership determines the Merged count, while only
-  the current release’s carried keys appear in the release step.
+  the application’s Navigation asks. The current release’s carried keys determine the Merged
+  list, count and release step. Inside a Mate the phase rows, queue and reader asks are scoped
+  to that Mate and its crew. The Merged note counts the remaining carried keys and links to the
+  Board, where the release can be reviewed for the whole application.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
   value. Older HQ serves inventory in `work.lines` and reader asks on change rows and in
   `asksYou`. The client accepts those fields while HQ is upgraded. An empty `asks` record and
@@ -223,7 +225,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - HQ’s named standing still supplies press permissions and detail. Preview progress matches the
   accepted version to the reported observation for its own repository, change and version.
   Stage details match the reported deploy to the merge commit at Stage destinations following
-  `main`. These details furnish build progress, reasons and Stop pins for the Work verdict.
+  `main`. Named standing supplies Stop pins. The shared Work activity line uses the reported
+  activity code and renders progress, its start and its reason when HQ supplies those fields.
   The Mate bar groups each copy by its serving place. An accepted Preview and a newer Draft
   can both have addresses.
 - Named standing also provides the next move and actor. The shared standing table names and
