@@ -16,10 +16,12 @@ const live = workFixture(
     livePicture: { url },
     earlierLive: [
       { tag: "v1.1.9", numbers: [100, 104] },
-      { tag: "v1.1.8", numbers: [108] },
-      { tag: "v1.1.7", numbers: [112] },
-      { tag: "v1.1.6", numbers: [116] },
-      { tag: "v1.1.5", numbers: [120] },
+      { tag: "v1.1.8", numbers: [] },
+      { tag: "v1.1.7", numbers: [108] },
+      { tag: "v1.1.6", numbers: [112] },
+      { tag: "v1.1.5", numbers: [116] },
+      { tag: "v1.1.4", numbers: [] },
+      { tag: "v1.1.3", numbers: [120] },
     ],
   },
 );

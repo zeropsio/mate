@@ -757,7 +757,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | ? [{ ...registered, wire: { ...registered.wire, version: workVersion } }] → ? [registered]
 it.effect(
-  "AD+1: An HQ that gains Work history sends the new scope without the latest-only cursor and its earlier releases reach the reader",
+  "AD125: An HQ that gains Work history sends the new scope without the latest-only cursor and its earlier releases reach the reader",
   () =>
     Effect.gen(function* () {
       const orgId = "org";

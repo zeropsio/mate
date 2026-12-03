@@ -293,7 +293,7 @@ it("PJ196: Work publishes a changed row even when HQ keeps the same phase lists"
 });
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | const acceptedByName = changePastActor(row.acceptedBy, reader); → const acceptedByName = changePastActor(row.askedOf, reader);
-it("PJ+1: Checked Work names the accepter and the person asked to merge before change detail arrives", () => {
+it("PJ199: Checked Work names the accepter and the person asked to merge before change detail arrives", () => {
   const store = makeAccountStore(AtomRegistry.make());
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
   const roster = membersScope(ORG);

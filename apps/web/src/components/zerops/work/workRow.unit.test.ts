@@ -39,7 +39,7 @@ it("WK73: A grouped Work row can omit its state while the Making detail names it
 });
 
 // witness: apps/web/src/components/zerops/work/workActivity.logic.ts | if (read?.state === "checked") return { words: workRowStanding(read).bar }; → if (read?.state === "checked") return { words: workWords({ state: read.state }).bar };
-it("WK+1: The Checked row, detail line and bar name the actors from the Work row and keep HQ's Merge offer", () => {
+it("WK87: The Checked row, detail line and bar name the actors from the Work row and keep HQ's Merge offer", () => {
   const since = "2026-02-19T08:23:00Z";
   const mine: AppWorkRow = {
     ...row,

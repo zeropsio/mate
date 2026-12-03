@@ -104,6 +104,30 @@ it("WK74: A Mate's phases, queue and asks follow HQ's Mate assignment", () => {
   expect(otherCarries).toBe(2);
 });
 
+// witness: apps/web/src/components/zerops/work/work.logic.ts | if (index > 0 && rows.length === 0) return []; → if (index > 0 && keys?.length === 0) return [];
+it("WK88: Live keeps the current release distinct and folds only earlier releases with visible Work", () => {
+  const { answer, ...read } = work([
+    row("current-elsewhere", { state: "live", mate: "other" }),
+    row("earlier-elsewhere", { state: "live", mate: "other" }),
+    row("earlier-here", { state: "live", mate: "this-mate" }),
+  ]);
+  const phases = {
+    ...answer.phases,
+    live: [
+      { tag: "v1.0.0", at: null, keys: ["current-elsewhere"] },
+      { tag: "v0.9.9", at: null, keys: [] },
+      { tag: "v0.9.8", at: null, keys: null },
+      { tag: "v0.9.7", at: null, keys: ["earlier-elsewhere"] },
+      { tag: "v0.9.6", at: null, keys: ["earlier-here"] },
+    ],
+  };
+  const { liveGroups } = workView({ ...read, answer: { ...answer, phases } }, "this-mate");
+  expect(liveGroups.map(({ key, fold, rows }) => [key, fold, rows.map(({ key }) => key)])).toEqual([
+    ["v1.0.0", undefined, []],
+    ["v0.9.6", "closed", ["earlier-here"]],
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/work/mergedTab.logic.ts | if (action === "release") { → if (action === "release" && release.carries?.length !== 0) {
 it("WK78: Merged lists and counts the release carries and keeps the application's release offer when the Mate's list is empty", () => {
   const holder = { kind: "mate", id: "other" };

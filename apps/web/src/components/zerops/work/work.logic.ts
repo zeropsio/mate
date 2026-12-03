@@ -115,15 +115,20 @@ export function workView(work: AppWorkRead, mateProjectId?: string) {
       ? workReleaseActivity({ tag: releasing, outcome: "releasing" })
       : undefined;
   const draft = phase(making);
-  const liveGroups = (work.answer?.phases.live ?? []).map(({ tag, keys }, index): WorkGroup => {
-    const rows = workNewestFirst(appWorkRows(work, keys).filter(belongs));
-    return {
-      key: tag,
-      label: WORK_GROUP_WORDS.live(tag),
-      rows,
-      ...(index > 0 && rows.length > 0 ? { fold: "closed" } : {}),
-    };
-  });
+  const liveGroups = (work.answer?.phases.live ?? []).flatMap(
+    ({ tag, keys }, index): WorkGroup[] => {
+      const rows = workNewestFirst(appWorkRows(work, keys).filter(belongs));
+      if (index > 0 && rows.length === 0) return [];
+      return [
+        {
+          key: tag,
+          label: WORK_GROUP_WORDS.live(tag),
+          rows,
+          ...(index > 0 ? { fold: "closed" } : {}),
+        },
+      ];
+    },
+  );
   return {
     phases: {
       draft: {

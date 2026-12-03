@@ -1,4 +1,4 @@
-next: PJ199
+next: PJ200
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -173,4 +173,4 @@ next: PJ199
 - PJ198 — A failed production release asks the requester even when it created no delivery jobs
 - PJ195 — Reopening the same release candidate keeps its review and a new candidate reads once
 - PJ196 — Work publishes a changed row even when HQ keeps the same phase lists
-- PJ+1 — Checked Work names the accepter and the person asked to merge before change detail arrives
+- PJ199 — Checked Work names the accepter and the person asked to merge before change detail arrives

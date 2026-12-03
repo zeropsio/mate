@@ -1,4 +1,4 @@
-next: WK87
+next: WK89
 
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
 - WK6 — A reported build or failure marks the phase containing its work
@@ -73,4 +73,5 @@ next: WK87
 - WK84 — The conversation names its bound work and only that row is marked in the work list
 - WK85 — Stage matches Production when its running deploys match the commits in the live release
 - WK86 — An empty Merged offer describes a known Stage difference and shows just the address when its standing is unknown
-- WK+1 — The Checked row, detail line and bar name the actors from the Work row and keep HQ's Merge offer
+- WK87 — The Checked row, detail line and bar name the actors from the Work row and keep HQ's Merge offer
+- WK88 — Live keeps the current release distinct and folds only earlier releases with visible Work
