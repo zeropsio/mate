@@ -47,7 +47,6 @@ import {
 import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 import {
   isMateWait,
-  reviewWork,
   waitingKindOf,
   type AskAction,
   type WaitingChange,
@@ -79,7 +78,7 @@ export type ProjectWait = (
       readonly kind: "review";
       readonly key: string;
       readonly mate: WaitingMate;
-      /** The newest of its changes waiting, which *Review* opens. */
+      /** The change its menu line names (`mateReviewWait`), which its press opens. */
       readonly change: WaitingChange | undefined;
     }
 ) & { readonly act: AskAction };
@@ -93,7 +92,7 @@ export type ProjectWait = (
 export function projectWaits(input: {
   readonly items: ReadonlyArray<WaitingItem>;
   /** The project's flow: its Mates. */
-  readonly flow: Pick<GroupFlow, "mates">;
+  readonly flow: { readonly mates: ReadonlyArray<Pick<GroupFlowMate, "projectId">> };
 }): ReadonlyArray<ProjectWait> {
   const mates = new Set(input.flow.mates.map((mate) => mate.projectId));
   const asks: Array<ProjectWait> = [];
@@ -130,19 +129,8 @@ export function projectWaitWords(wait: ProjectWait): {
 } {
   const { name, text } = wait.mate;
   const verb = wait.act.label;
-  if (wait.kind === "review") {
-    const work = reviewWork(wait.mate.reviewCounts);
-    // To a person who cannot merge there it is ready for their ask, never theirs to review.
-    const waits = wait.change?.ask === true ? "ready" : "to review";
-    return {
-      text: !work.single
-        ? `${work.words} from ${name} ${waits}`
-        : wait.change === undefined
-          ? `A ${work.words} from ${name} ${waits}`
-          : `${name}'s ${work.words}: ${wait.change.title}`,
-      verb,
-    };
-  }
+  // Its menu line's words for the change it names (`mateReviewWait`), never a count.
+  if (wait.kind === "review") return { text: text === undefined ? name : `${name}: ${text}`, verb };
   switch (wait.ask) {
     case "question":
       return {
@@ -163,11 +151,8 @@ export function projectWaitWords(wait: ProjectWait): {
 /** A wait's verb named for a screen reader: whose, and in which project. */
 export function projectWaitLabel(wait: ProjectWait, project: string): string {
   const { name } = wait.mate;
-  if (wait.kind === "review") {
-    const work = reviewWork(wait.mate.reviewCounts);
-    const who = work.single ? `${name}'s ${work.words}` : `${work.words} from ${name}`;
-    return `${wait.act.label} ${who} in ${project}`;
-  }
+  if (wait.kind === "review")
+    return `${wait.act.label} ${name}'s ${wait.mate.work ?? "change"} in ${project}`;
   switch (wait.ask) {
     case "question":
       return `Open ${name}’s question in ${project}`;

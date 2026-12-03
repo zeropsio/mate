@@ -22,7 +22,6 @@ import { BoardTaskQuestion } from "./board/BoardTaskRow";
 import { RailTip } from "./SidebarRailTip";
 import { MateFace } from "./primitives";
 import {
-  mateWaitLine,
   NEEDS_YOU_LINE,
   NEEDS_YOU_TITLE,
   needsYouCountsLine,
@@ -358,7 +357,7 @@ function WaitingEntry({
     default: {
       const { mate, act } = item;
       lead = <MateFace shape={mate.shape} size={32} state={mate.face} tint={mate.tint} />;
-      line = mateWaitLine(item);
+      line = mate.text;
       const change = mate.change;
       control = (
         <AskAct

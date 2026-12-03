@@ -10,12 +10,20 @@
  * overview's tab, a project's card and page.
  */
 import {
+  askingStanding,
+  changePressWords,
   changesCountWords,
+  changeWaitsOnViewer,
   ASK_TO_MERGE,
+  displayChangeTitle,
+  mateLineWords,
+  mostUrgentStanding,
   REVIEW_LABEL,
   REVIEW_RELEASE_LABEL,
   mateStartQuestion,
+  standingBroke,
 } from "@t3tools/client-runtime/zerops";
+import { readerMove, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_SHAPE_OF_TINT,
@@ -24,12 +32,14 @@ import {
   type MateTintId,
 } from "@t3tools/shared/brand";
 import type { BoardWait } from "@t3tools/client-runtime/data";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
 import { mateFaceOf, type ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { crewFaces } from "~/zerops/crew/crewDigest";
 import { putLiveHoldsRelease } from "~/zerops/putLive.logic";
+import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
 
 export type WaitingKind = "plan" | "question" | "failed" | "change" | "sign-in";
 
@@ -56,9 +66,19 @@ export interface WaitingChange {
     | undefined;
 }
 
-interface WaitingReviewCounts {
-  readonly drafts: number;
-  readonly changes: number;
+/** A Draft, or a change accepted from one. */
+type WaitingWork = "draft" | "change";
+
+/**
+ * A Mate's changes waiting for the viewer, as its menu line says them (`mateReviewWait`): the one
+ * change it names, its words and its press.
+ */
+export interface WaitingReview {
+  /** The menu line's words for it (`mateLineWords`): a failure's reason before its title. */
+  readonly line: string;
+  readonly work: WaitingWork;
+  /** It, as its press opens it. */
+  readonly change: WaitingChange;
 }
 
 export interface WaitingMate {
@@ -69,11 +89,11 @@ export interface WaitingMate {
   readonly shape: MateShapeId;
   readonly face: MateMarkState;
   readonly kind: WaitingKind;
-  /** Its words for it: the question, the plan, the error, the change's title, the sign-in. */
+  /** Its words for it: the question, the plan, the error, its menu line's, the sign-in. */
   readonly text?: string | undefined;
   readonly startQuestion?: true;
-  /** The Drafts and accepted changes waiting for the viewer's review. */
-  readonly reviewCounts?: WaitingReviewCounts | undefined;
+  /** What its change waiting for the viewer is. */
+  readonly work?: WaitingWork | undefined;
   /** The conversation and turn where its ask stands. */
   readonly environmentId?: string | undefined;
   readonly threadId?: string | undefined;
@@ -351,10 +371,8 @@ export interface NeedsYouMate {
   readonly activity: NeedsYouActivity | undefined;
   /** Its agent's sign-in, where it waits on the viewer (`useSignInWaits`): its composer's words. */
   readonly signIn?: string | undefined;
-  /** The Drafts and accepted changes waiting for the viewer's review, when any wait. */
-  readonly reviewCounts?: WaitingReviewCounts | undefined;
-  /** Its change that waits for review, as the review opens it. */
-  readonly change?: WaitingChange | undefined;
+  /** Its changes waiting for the viewer, when any wait (`mateReviewWait`). */
+  readonly review?: WaitingReview | undefined;
   /** Its applied crew as HQ last told of it; `current` while that is HQ's word of now. */
   readonly crew?:
     | {
@@ -393,6 +411,61 @@ export interface NeedsYouCounts {
   readonly doneToday: number;
 }
 
+/**
+ * A Mate's changes waiting for the viewer, said as its menu line says them: the change its line
+ * names (`askingStanding`), in its words (`mateLineWords`), opened by its own next move — or, where
+ * it broke, by Review, which shows why — never a count of the others. The rest wait in its review
+ * queue. With nothing its line can name, the first waiting change by its title.
+ */
+export function mateReviewWait(input: {
+  /** The Mate's changes as its menu line reads them (`applicationChangeStandings`). */
+  readonly changes: ReadonlyArray<HqNavigationChange>;
+  readonly groupId: string;
+  readonly viewer: string | undefined;
+  /** The Mate's name, which a press that asks it says. */
+  readonly mateName: string;
+}): WaitingReview | undefined {
+  const { changes, groupId } = input;
+  const waiting = changes.filter(changeWaitsOnViewer);
+  if (waiting.length === 0) return undefined;
+  const standing = askingStanding(mostUrgentStanding(changes));
+  const named =
+    (standing === undefined
+      ? undefined
+      : changes.find(({ repo, number }) => repo === standing.repo && number === standing.number)) ??
+    waiting[0]!;
+  const row = standingRow(named);
+  const move =
+    standing !== undefined && standingBroke(standing) ? undefined : readerMove(named, input.viewer);
+  const queue = reviewQueueOrder(
+    waiting
+      .filter((change) => (standingRow(change)?.presses.length ?? 0) > 0)
+      .map((change) => ({
+        target: {
+          kind: "change" as const,
+          groupId,
+          repository: change.repo,
+          number: change.number,
+        },
+        baseNumber: change.base?.number,
+      })),
+  );
+  return {
+    line: standing === undefined ? displayChangeTitle(named) : mateLineWords(standing),
+    work: row?.workKind ?? "change",
+    change: {
+      groupId,
+      repository: named.repo,
+      number: named.number,
+      title: displayChangeTitle(named),
+      ...(move === undefined
+        ? {}
+        : { press: changePressWords(move, { mateName: input.mateName }).label }),
+      ...(queue.length > 1 ? { queue } : {}),
+    },
+  };
+}
+
 /** What waits in a Mate's own conversation — asking, stopped, its changes, its sign-in — if any. */
 function conversationWait(mate: NeedsYouMate): WaitingMate | undefined {
   const where = {
@@ -405,8 +478,8 @@ function conversationWait(mate: NeedsYouMate): WaitingMate | undefined {
   // Nothing else of it moves before its agent is signed in: that is what waits.
   if (mate.signIn !== undefined)
     return { ...where, face: "needs", kind: "sign-in", text: mate.signIn };
-  const { activity, mine, reviewCounts } = mate;
-  const reviewWaits = reviewCounts !== undefined;
+  const { activity, mine, review } = mate;
+  const reviewWaits = review !== undefined;
   // The face its row wears (`mateFaceOf`): asking, or its change waiting for your review — read
   // from HQ or its socket, as the row reads it; a word at rest asks nothing now.
   const face = mateFaceOf({
@@ -428,12 +501,12 @@ function conversationWait(mate: NeedsYouMate): WaitingMate | undefined {
     face !== "needs" && !failed
       ? "change"
       : waitingKindOf({ activityKind: activity?.kind, reviewWaits });
-  const change = kind === "change" ? mate.change : undefined;
+  const change = kind === "change" ? review?.change : undefined;
   const text =
     kind === "failed"
       ? activity?.errorLine
       : kind === "change"
-        ? change?.title
+        ? review?.line
         : kind === "question"
           ? (activity?.question ?? activity?.snippet)
           : activity?.snippet;
@@ -446,7 +519,7 @@ function conversationWait(mate: NeedsYouMate): WaitingMate | undefined {
       ? { startQuestion: true as const }
       : {}),
     ...(activity?.at === undefined ? {} : { at: activity.at }),
-    ...(kind === "change" && reviewWaits ? { reviewCounts } : {}),
+    ...(kind === "change" && review !== undefined ? { work: review.work } : {}),
     ...(activity?.threadId === undefined ? {} : { threadId: activity.threadId }),
     ...(activity?.turnId === undefined ? {} : { turnId: activity.turnId }),
     ...(change === undefined ? {} : { change }),
@@ -670,21 +743,6 @@ export function needsYou(input: {
   return { items: shown, counts: { running, doneToday } };
 }
 
-/** The words for Drafts and accepted changes in an existing review wait. */
-export function reviewWork(counts: WaitingReviewCounts | undefined): {
-  readonly words: string;
-  readonly single: boolean;
-} {
-  const { drafts, changes } = counts ?? { drafts: 0, changes: 1 };
-  if (drafts + changes === 1) {
-    return { words: drafts === 1 ? "draft" : "change", single: true };
-  }
-  const parts = [];
-  if (drafts > 0) parts.push(`${String(drafts)} ${drafts === 1 ? "draft" : "drafts"}`);
-  if (changes > 0) parts.push(`${String(changes)} ${changes === 1 ? "change" : "changes"}`);
-  return { words: parts.join(" and "), single: false };
-}
-
 /** What waits, in its leading words: the menu's line, a card's and a page's say these first. */
 export function waitingPhrase(item: WaitingItem): string {
   if (item.kind === "release") return `Release ${item.release.name}`;
@@ -699,12 +757,12 @@ export function waitingPhrase(item: WaitingItem): string {
       ? `See ${crewPossessive(crewmate.name)} plan`
       : `Help ${crewmate.name}`;
   }
-  const { name, reviewCounts } = item.mate;
+  const { name, work } = item.mate;
   switch (item.kind) {
     case "plan":
       return `Approve ${name}'s plan`;
     case "change":
-      return `${item.act.label} ${name}'s ${reviewWork(reviewCounts).words}`;
+      return `${item.act.label} ${name}'s ${work ?? "change"}`;
     case "failed":
       return `Help ${name}`;
     case "question":
@@ -715,13 +773,6 @@ export function waitingPhrase(item: WaitingItem): string {
     case "sign-in":
       return `Sign ${name} in`;
   }
-}
-
-/** What the Needs you row says under a Mate's name. */
-export function mateWaitLine(item: WaitingMateItem): string | undefined {
-  if (item.kind !== "change") return item.mate.text;
-  const work = reviewWork(item.mate.reviewCounts);
-  return work.single ? item.mate.text : `${work.words} waiting for you`;
 }
 
 /** The row's line: the first two things, and how many more wait. */

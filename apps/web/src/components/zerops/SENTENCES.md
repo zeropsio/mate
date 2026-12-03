@@ -202,7 +202,7 @@ next: MN390
 - MN224 — A sheet that offers Accept calls its work a draft and a blocked one opens its base
 - MN225 — The full dialog names holders by title and offers Run it again only after a place is free
 - MN227 — A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest
-- MN228 — The Overview card calls a Draft a draft
+- MN+1 — A Mate's changes waiting for the viewer are said in Needs you and on its project's card as its menu line names them, with that change's own press: a failed Draft by its failure and its title, opened by Review, never Accept nor a count among Drafts to review; breaks: a failure hides in a count, or the press accepts a Draft the row does not say failed
 - MN229 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu
 - MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended
@@ -211,7 +211,6 @@ next: MN390
 - MN235 — A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done
 - MN236 — A merged task says the same word in its conversation's chapter and on Usage as on the Board — Live or Merged — and its chapter says nothing of it until HQ answered where its change stands; breaks: a chapter says a task waits for a release that went live, or says Merged and then changes its mind
 - MN237 — Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, never under Live; it says Merged and shows the ones that merged this week until the earlier ones are asked for; breaks: a merge that nothing will release reads as live, or sits among the failed and stopped tasks in Done
-- MN239 — A Mate's review wait names Drafts and accepted changes in Needs you, uses the Mate's text under its name for one, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
 - MN241 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have
 - MN242 — The review dialog shows the newest three of five or more comments until the reader opens the earlier ones, and the change page shows all comments; breaks: a long conversation pushes the sheet's presses out of the dialog

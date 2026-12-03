@@ -15,7 +15,6 @@
  */
 import {
   assignCandidateMateTints,
-  changePressWords,
   hasMate,
   mateShapeOf,
   projectNameInApp,
@@ -25,16 +24,15 @@ import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates"
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useCallback, useEffect, useMemo } from "react";
 
-import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
 import { useBoardWaits, useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useMenuProjects } from "~/components/zerops/SidebarOverview";
 import {
+  mateReviewWait,
   needsYou,
   releaseOffered,
   waitingProjectId,
   type NeedsYouCounts,
   type NeedsYouMate,
-  type WaitingChange,
   type WaitingItem,
   type WaitingRelease,
 } from "~/zerops/waiting.logic";
@@ -58,8 +56,7 @@ import { useMenuRows } from "~/zerops/useMenuRows";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { changeWaitsOnViewer } from "@t3tools/client-runtime/zerops";
-import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import { applicationChangeStandings } from "~/components/zerops/SidebarProjectReview.logic";
 import { useReleaseOnViewer } from "~/zerops/useReleaseOnViewer";
 import { useSignInWaits } from "~/zerops/useSignInWaits";
 import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
@@ -102,16 +99,12 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
   const attention = useProjection(matesAttention, orgId, NO_ATTENTION);
   // The Board tasks HQ says wait on the viewer, whether or not their Mate is listed here.
   const boards = useBoardWaits();
-  const changesWaiting = useCallback(
-    (candidate: T) => {
-      const groupId = readZeropsMembership(candidate.project).groupId;
-      return groupId === undefined
-        ? undefined
-        : changes[groupId]?.filter(
-            (change) =>
-              change.mateProjectId === candidate.project.id && changeWaitsOnViewer(change),
-          );
-    },
+  // Its changes as its menu line reads them, the project's code changes that are its own.
+  const changesOf = useCallback(
+    (candidate: T, groupId: string) =>
+      applicationChangeStandings(changes[groupId])?.filter(
+        (change) => change.mateProjectId === candidate.project.id,
+      ) ?? [],
     [changes],
   );
   const mates = useMemo(
@@ -120,51 +113,25 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
         if (!hasMate(candidate)) return [];
         const projectId = candidate.project.id;
         const tint = tints.get(projectId) ?? "slate";
-        const waiting =
-          changesWaiting(candidate)?.map((change) => ({ change, row: standingRow(change) })) ?? [];
-        const drafts = waiting.filter(({ row }) => row?.draft === true).length;
         const crew = crews.get(projectId);
         const read = attention[projectId];
         const signIn = signInOf(candidate);
         const groupId = readZeropsMembership(candidate.project).groupId;
-        const targets =
+        const name = projectNameInApp(candidate.project);
+        const review =
           groupId === undefined
-            ? []
-            : reviewQueueOrder(
-                waiting
-                  .filter(({ row }) => (row?.presses.length ?? 0) > 0)
-                  .map(({ change }) => ({
-                    target: {
-                      kind: "change" as const,
-                      groupId,
-                      repository: change.repo,
-                      number: change.number,
-                    },
-                    baseNumber: change.base?.number,
-                  })),
-              );
-        const first = targets[0];
-        const primary = waiting.find(
-          ({ change }) => change.repo === first?.repository && change.number === first.number,
-        )?.change;
-        const change: WaitingChange | undefined =
-          first === undefined || primary === undefined
             ? undefined
-            : {
-                groupId: first.groupId,
-                repository: first.repository,
-                number: first.number,
-                title: primary.title,
-                press: standingRow(primary)?.presses.map(
-                  (press) => changePressWords(press).label,
-                )[0],
-                ...(targets.length > 1 ? { queue: targets } : {}),
-              };
+            : mateReviewWait({
+                changes: changesOf(candidate, groupId),
+                groupId,
+                viewer: viewerSubject,
+                mateName: name,
+              });
         const task = candidate.project.hq?.mate?.task;
         return [
           {
             projectId,
-            name: projectNameInApp(candidate.project),
+            name,
             tint,
             shape: mateShapeOf(candidate.project, tint),
             ...(candidate.environmentId === undefined
@@ -174,10 +141,7 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
             mine: waitsOnViewer(projectId),
             activity: activityOf(candidate),
             ...(signIn === undefined ? {} : { signIn }),
-            ...(waiting.length === 0
-              ? {}
-              : { reviewCounts: { drafts, changes: waiting.length - drafts } }),
-            ...(change === undefined ? {} : { change }),
+            ...(review === undefined ? {} : { review }),
             ...(crew?.crew == null
               ? {}
               : {
@@ -204,7 +168,7 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
       activityOf,
       attention,
       candidates,
-      changesWaiting,
+      changesOf,
       crews,
       signInOf,
       tints,

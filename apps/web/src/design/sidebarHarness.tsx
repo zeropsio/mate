@@ -2119,7 +2119,7 @@ const MATE_WITH_DRAFTS: WaitingMate = {
   face: "needs",
   kind: "change",
   text: "Keep the basket after sign-in",
-  reviewCounts: { drafts: 2, changes: 0 },
+  work: "draft",
   change: {
     groupId: "shop",
     repository: "app",
