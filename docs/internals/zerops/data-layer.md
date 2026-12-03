@@ -121,6 +121,9 @@ load it shows no project rows and says so.
   Unattached inventory belongs to the pill's Not a draft yet list. A crew action can open its
   serving copy directly. The Sites globe uses the offered Production address from facts the menu
   already holds. Review selects the addresses for the work or accepted version it shows.
+- Production's active place version identifies the release on Live, including while its successor
+  builds. HQ's recorded membership supplies that release's changes independently of how much
+  merged work the Board has read.
 - The client phase vocabulary belongs to `packages/client-runtime/src/zerops/phaseWords.ts`.
   Standing lines, address titles and phase tracks read it.
 - The public access projection admits custom routes when their domain faces are live. An active

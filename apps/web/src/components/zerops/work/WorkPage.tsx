@@ -10,8 +10,8 @@ import {
   type WorkReference,
   type WorkTab,
 } from "~/rightPanelStore";
-import { useChangePlacement } from "~/zerops/projectFlows";
 
+import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { CheckedTab } from "./CheckedTab";
 import { LiveTab } from "./LiveTab";
 import { MergedTab } from "./MergedTab";
@@ -25,8 +25,7 @@ const TAB_BODY = {
   draft: WorkingOnTab,
   preview: CheckedTab,
   stage: MergedTab,
-  production: LiveTab,
-} satisfies Record<WorkTab, typeof WorkingOnTab>;
+} satisfies Record<Exclude<WorkTab, "production">, typeof WorkingOnTab>;
 
 export function WorkPage({
   groupId,
@@ -42,10 +41,17 @@ export function WorkPage({
   );
   const { tab = "draft", work } = surface?.kind === "work" ? surface : {};
   const mine = useRightPanelStore((state) => state.workByGroupId[groupId]?.mine ?? false);
-  const { phases, board, detail, mateOf } = useWorkPhases(groupId, undefined, mine);
-  const { ladder } = useChangePlacement(groupId);
+  const {
+    phases,
+    board,
+    detail,
+    mateOf,
+    mine: showingMine,
+  } = useWorkPhases(groupId, undefined, mine);
+  const { places, groupRead, flow } = useApplicationPlaces(groupId);
+  const production = places.find(({ kind }) => kind === "production");
   const phase = phases[tab];
-  const Body = TAB_BODY[tab];
+  const Body = tab === "production" ? undefined : TAB_BODY[tab];
   const readFailure = board.read.state === "failed" ? board.read.words : detail.failure?.message;
   const reading = board.read.state === "reading" || detail.changes === undefined;
 
@@ -82,7 +88,7 @@ export function WorkPage({
       <WorkTabs
         active={tab}
         phases={phases}
-        notLiveYet={ladder?.production === "none"}
+        notLiveYet={production?.nothingDeployed === true}
         onSelect={selectTab}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -100,7 +106,19 @@ export function WorkPage({
             {readFailure === undefined ? null : (
               <Failure cause={readFailure} role="alert" size="line" />
             )}
-            {phase.items.length > 0 ? (
+            {Body === undefined ? (
+              <LiveTab
+                groupId={groupId}
+                groupRead={groupRead}
+                items={phase.items}
+                mateOf={mateOf}
+                merged={flow?.merged}
+                mine={showingMine}
+                onSelect={(change) => show(tab, change)}
+                place={production}
+                releases={flow?.releasesKnown === true ? flow.releases : undefined}
+              />
+            ) : phase.items.length > 0 ? (
               <Body>
                 <ul className="m-0 list-none p-0">
                   {phase.items.map((row) => {
