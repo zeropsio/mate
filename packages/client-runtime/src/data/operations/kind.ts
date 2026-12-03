@@ -77,7 +77,7 @@ export interface OperationKind<Kind extends keyof OperationIntents & string> {
 
 export type Settlement =
   | { readonly kind: "succeeded" }
-  | { readonly kind: "failed"; readonly reason: string };
+  | { readonly kind: "failed"; readonly reason: string; readonly code?: string };
 
 /**
  * A kind as the registry holds it, whatever its intent: every `OperationKind` is one, so the

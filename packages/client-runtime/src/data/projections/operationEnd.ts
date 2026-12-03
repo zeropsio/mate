@@ -93,7 +93,11 @@ export function operationStop(
     case "done":
       return end.outcome === "succeeded"
         ? null
-        : { reason: end.reason ?? `Zerops reported it ${end.outcome}.`, uncertain: false };
+        : {
+            reason: end.reason ?? `Zerops reported it ${end.outcome}.`,
+            uncertain: false,
+            ...(end.code === undefined ? {} : { code: end.code }),
+          };
     case "refused":
       return {
         reason: end.reason,

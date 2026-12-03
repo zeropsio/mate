@@ -26,6 +26,7 @@ export type OperationProgress =
       readonly outcome: "succeeded" | "failed" | "cancelled";
       /** Why, where the owner's facts said it failed. */
       readonly reason?: string;
+      readonly code?: string;
     }
   | {
       readonly stage: "unresolved";

@@ -235,12 +235,12 @@ function changePress(
   intent: ChangePressIntent,
 ): Effect.Effect<OperationReceipt, SubmissionFault> {
   const { kind, link } = intent;
+  const press = <Answer extends OperationResult | void>(call: () => Promise<Answer>) =>
+    Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) });
   const result = <Answer extends OperationResult | void>(
     call: () => Promise<Answer>,
   ): Effect.Effect<OperationReceipt, SubmissionFault> =>
-    Effect.map(Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) }), (answer) =>
-      answered(requestId, changeHandle(link), answer),
-    );
+    Effect.map(press(call), (answer) => answered(requestId, changeHandle(link), answer));
   // Only the reviewed pin and the operation's identity cross the HQ boundary.
   switch (kind) {
     case "accept-revision":
@@ -277,13 +277,19 @@ function changePress(
         api.rebuildVersion(link, { requestId, expectedVersion: intent.expectedVersion }),
       );
     case "merge-reviewed-change":
-      return result(() =>
-        api.mergeReviewedChange(
-          link,
-          "expectedVersion" in intent
-            ? { requestId, expectedVersion: intent.expectedVersion }
-            : { requestId, expectedHead: intent.expectedHead },
+      return Effect.map(
+        press(() =>
+          api.mergeReviewedChange(
+            link,
+            "expectedVersion" in intent
+              ? { requestId, expectedVersion: intent.expectedVersion }
+              : { requestId, expectedHead: intent.expectedHead },
+          ),
         ),
+        (answer) =>
+          "merge" in answer
+            ? receipt(requestId, answer.merge.id, answer, PENDING)
+            : answered(requestId, changeHandle(link), answer),
       );
     case "ask-version-merge":
       return result(() =>

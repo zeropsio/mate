@@ -42,3 +42,8 @@ next: WK43
 - WK40 — Choosing Mine scopes all four Work tabs and the bubble to the same application preference
 - WK41 — Twelve active works stay flat and the thirteenth groups the list by holder
 - WK42 — A hundred works put waits and yours first and keep each holder and the queue separate
+- WK+1 — Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time
+- WK+2 — A conflict keeps HQ's reason, leads the remaining Checked rows and leaves the next merge free to land
+- WK+3 — An HQ refusal keeps its reason and the queue submits the next pinned version
+- WK+4 — Stop lets the merge already in flight settle and sends none of the rest
+- WK+5 — Closing the window while a merge is in flight abandons the other versions

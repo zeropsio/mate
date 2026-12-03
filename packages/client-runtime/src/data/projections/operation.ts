@@ -63,6 +63,7 @@ export const operationProgressOf = (
             operationId: receipt.operationId,
             outcome: "failed",
             reason: settled.reason,
+            ...(settled.code === undefined ? {} : { code: settled.code }),
           }
         : { stage: "done", operationId: receipt.operationId, outcome: "succeeded" };
     // The owner's facts said no end yet; an owner that can no longer observe it leaves it open.

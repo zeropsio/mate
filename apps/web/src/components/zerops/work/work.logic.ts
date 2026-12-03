@@ -106,11 +106,12 @@ export function workGroups(
   rows: ReadonlyArray<WorkRow>,
   notStarted: ReadonlyArray<WorkRow>,
   mateOf: BoardChangeMateOf,
+  leading: ReadonlyArray<WorkRow> = [],
 ): ReadonlyArray<WorkGroup> {
-  const grouped = rows.length > FLAT_WORK_LIMIT;
+  const grouped = rows.length + leading.length > FLAT_WORK_LIMIT;
   const waiting = rows.filter(({ waits }) => waits);
   const remaining = rows.filter(({ waits }) => !waits);
-  const groups: WorkGroup[] = [];
+  const groups: WorkGroup[] = leading.length > 0 ? [{ key: "leading", rows: leading }] : [];
   if (waiting.length > 0)
     groups.push({
       key: "waits",

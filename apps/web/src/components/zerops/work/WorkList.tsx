@@ -21,6 +21,7 @@ import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import { RECENT_SHOWN } from "../projectAutomation/taskBoard.logic";
 import type { BoardView } from "../projectAutomation/boardView";
+import type { MergeAllRowNote } from "./mergeAll.logic";
 import { workGroups, workTaskHolder, type WorkGroup, type WorkRow } from "./work.logic";
 
 type Task = Extract<WorkRow, { kind: "task" }>["row"];
@@ -31,6 +32,7 @@ interface WorkListContext {
   readonly faceOf: BoardView["faceOf"];
   readonly mateOf: BoardChangeMateOf;
   readonly onOpen: (work: WorkReference) => void;
+  readonly notes?: ReadonlyMap<string, MergeAllRowNote> | undefined;
 }
 
 const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
@@ -41,6 +43,7 @@ function WorkListRow({
   mate,
   words,
   working,
+  failure,
   render,
 }: {
   readonly title: string;
@@ -48,6 +51,7 @@ function WorkListRow({
   readonly mate: Pick<BoardFace, "shape" | "tint"> | undefined;
   readonly words: string;
   readonly working: boolean;
+  readonly failure?: boolean;
   readonly render: ReactElement;
 }) {
   return (
@@ -64,9 +68,14 @@ function WorkListRow({
           {working ? (
             <Spinner aria-label="Working now" className="shrink-0" size="xs" tone="busy" />
           ) : null}
-          <span className="truncate">{words}</span>
+          {failure === true ? (
+            <Text variant="error">{words}</Text>
+          ) : (
+            <span className="truncate">{words}</span>
+          )}
         </span>
       }
+      lineWraps={failure === true}
       meta={number}
       pressable
       render={render}
@@ -104,7 +113,12 @@ function WorkTaskRow({ row, groupId, faceOf, mateOf }: WorkListContext & { reado
   );
 }
 
-function WorkChangeRow({ row, mateOf, onOpen }: WorkListContext & { readonly row: Change }) {
+function WorkChangeRow({
+  row,
+  mateOf,
+  onOpen,
+  note,
+}: WorkListContext & { readonly row: Change; readonly note: MergeAllRowNote | undefined }) {
   const { pull, numberLabel, status, who } = row.change;
   const mate = mateOf(pull.mateProjectId);
   const name = mate?.name ?? null;
@@ -114,32 +128,38 @@ function WorkChangeRow({ row, mateOf, onOpen }: WorkListContext & { readonly row
       (mate?.automated || who === name ? name : mateHolderName(name, who === "You" ? "you" : who)));
   const parts = [
     holder,
-    lowerFirst(status.accepted ?? status.short),
-    status.accepted === undefined ? row.age : null,
+    note?.words ?? lowerFirst(status.accepted ?? status.short),
+    note === undefined && status.accepted === undefined ? row.age : null,
   ];
   return (
     <WorkListRow
+      failure={note?.kind === "failed"}
       mate={pull.mateGone ? undefined : { shape: mate?.shape, tint: mate?.tint ?? "slate" }}
       number={numberLabel}
       render={<button onClick={() => onOpen(pull)} type="button" />}
       title={displayChangeTitle(pull)}
       words={parts.filter(Boolean).join(" · ")}
-      working={!pull.mateGone && pull.standing?.draft?.kind === "working"}
+      working={
+        note?.kind === "merging" || (!pull.mateGone && pull.standing?.draft?.kind === "working")
+      }
     />
   );
 }
 
 function WorkRows({
   rows,
+  notes,
   ...context
-}: WorkListContext & { readonly rows: ReadonlyArray<WorkRow> }) {
+}: WorkListContext & {
+  readonly rows: ReadonlyArray<WorkRow>;
+}) {
   if (rows.length === 0) return null;
   return (
     <ul className="m-0 list-none p-0">
       {rows.map((row) => (
         <li key={row.key}>
           {row.kind === "change" ? (
-            <WorkChangeRow {...context} row={row} />
+            <WorkChangeRow {...context} note={notes?.get(row.key)} row={row} />
           ) : (
             <WorkTaskRow {...context} row={row.row} />
           )}
@@ -195,12 +215,14 @@ function FoldedWorkGroup({ group, ...context }: WorkListContext & { readonly gro
 export function WorkList({
   rows,
   notStarted = [],
+  leading,
   ...context
 }: WorkListContext & {
   readonly rows: ReadonlyArray<WorkRow>;
   readonly notStarted?: ReadonlyArray<WorkRow>;
+  readonly leading?: ReadonlyArray<WorkRow>;
 }) {
-  const groups = workGroups(rows, notStarted, context.mateOf);
+  const groups = workGroups(rows, notStarted, context.mateOf, leading);
   return groups.map((group, index) =>
     group.fold === undefined ? (
       <Fragment key={group.key}>

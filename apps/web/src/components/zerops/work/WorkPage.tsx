@@ -76,7 +76,6 @@ export function WorkPageView({
   const readFailure = board.read.state === "failed" ? board.read.words : detail.failure?.message;
   const reading = board.read.state === "reading" || detail.changes === undefined;
   const work = selection?.work;
-  const hasRows = phase.items.length > 0 || (tab === "draft" && notStarted.length > 0);
 
   function selectTab(nextTab: WorkTab) {
     const nextPhase = phases[nextTab];
@@ -89,24 +88,27 @@ export function WorkPageView({
     );
   }
 
-  function renderList() {
-    if (!hasRows) {
+  const list = {
+    groupId,
+    rows: phase.items,
+    faceOf: board.faceOf,
+    mateOf,
+    onOpen: (work: WorkReference) => show(tab, work),
+  };
+  const tabs = {
+    active: tab,
+    phases,
+    notLiveYet: production?.nothingDeployed === true,
+    onSelect: selectTab,
+  };
+
+  function renderWorkingOn() {
+    if (phase.items.length === 0 && notStarted.length === 0) {
       if (readFailure !== undefined) return null;
       if (reading) return <Loading label="Work" shape="lines" />;
     }
 
-    const list = {
-      groupId,
-      rows: phase.items,
-      faceOf: board.faceOf,
-      mateOf,
-      onOpen: (work: WorkReference) => show(tab, work),
-    };
-    return tab === "draft" ? (
-      <WorkingOnTab {...list} notStarted={notStarted} />
-    ) : (
-      <CheckedTab {...list} />
-    );
+    return <WorkingOnTab {...list} notStarted={notStarted} />;
   }
 
   const selected =
@@ -126,14 +128,46 @@ export function WorkPageView({
       {readFailure === undefined ? null : <Failure cause={readFailure} role="alert" size="line" />}
     </>
   );
+  const workDetail =
+    selection === undefined ? undefined : (
+      <WorkDetail
+        faceOf={board.faceOf}
+        groupId={groupId}
+        key={JSON.stringify([
+          scopedThreadKey(selection.threadRef),
+          groupId,
+          selection.work.repository,
+          selection.work.number,
+        ])}
+        mateOf={mateOf}
+        onBack={() => show(tab)}
+        row={selected?.kind === "change" ? selected : undefined}
+        tab={tab}
+        threadRef={selection.threadRef}
+        work={selection.work}
+      />
+    );
+  if (tab === "preview") {
+    return (
+      <section aria-label="Work" className="flex h-full min-h-0 min-w-0 flex-col">
+        <CheckedTab
+          {...list}
+          changes={detail.changes}
+          detail={workDetail}
+          key={groupId}
+          reading={reading}
+          readFailed={readFailure !== undefined}
+          tabs={tabs}
+        >
+          {feedback}
+        </CheckedTab>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Work" className="flex h-full min-h-0 min-w-0 flex-col">
-      <WorkTabs
-        active={tab}
-        phases={phases}
-        notLiveYet={production?.nothingDeployed === true}
-        onSelect={selectTab}
-      />
+      <WorkTabs {...tabs} />
       {selection === undefined && tab === "stage" ? (
         <MergedTab
           application={application}
@@ -151,24 +185,7 @@ export function WorkPageView({
         </MergedTab>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {selection !== undefined ? (
-            <WorkDetail
-              faceOf={board.faceOf}
-              groupId={groupId}
-              key={JSON.stringify([
-                scopedThreadKey(selection.threadRef),
-                groupId,
-                selection.work.repository,
-                selection.work.number,
-              ])}
-              mateOf={mateOf}
-              onBack={() => show(tab)}
-              row={selected?.kind === "change" ? selected : undefined}
-              tab={tab}
-              threadRef={selection.threadRef}
-              work={selection.work}
-            />
-          ) : (
+          {workDetail ?? (
             <div className="space-y-2 px-4 py-4">
               {feedback}
               {tab === "production" ? (
@@ -184,7 +201,7 @@ export function WorkPageView({
                   releases={flow?.releasesKnown === true ? flow.releases : undefined}
                 />
               ) : (
-                renderList()
+                renderWorkingOn()
               )}
             </div>
           )}

@@ -232,7 +232,7 @@ it("WK4: Working on sorts waits, the reader's and others' work newest first with
   ]);
 });
 
-function groupsForReader(reader: string, count: number) {
+function groupsForReader(reader: string, count: number, leadingCount = 0) {
   const dana = { kind: "person", userId: "dana", mateProjectId: "wren" } as const;
   const sam = { kind: "person", userId: "sam", mateProjectId: "lark" } as const;
   const sol = { projectId: "sol", name: "Sol" };
@@ -271,10 +271,16 @@ function groupsForReader(reader: string, count: number) {
     viewer,
     false,
   );
-  return workGroups(phases.draft.items, notStarted, viewer.mateOf);
+  const { items } = phases.draft;
+  return workGroups(
+    items.slice(leadingCount),
+    notStarted,
+    viewer.mateOf,
+    items.slice(0, leadingCount),
+  );
 }
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | rows.length > FLAT_WORK_LIMIT → rows.length >= FLAT_WORK_LIMIT
+// witness: apps/web/src/components/zerops/work/work.logic.ts | rows.length + leading.length > FLAT_WORK_LIMIT → rows.length + leading.length >= FLAT_WORK_LIMIT
 it("WK41: Twelve active works stay flat and the thirteenth groups the list by holder", () => {
   for (const { id } of readers) {
     const flat = groupsForReader(id, 12);
@@ -298,6 +304,9 @@ it("WK41: Twelve active works stay flat and the thirteenth groups the list by ho
       grouped.slice(0, -1).flatMap(({ rows }) => rows),
       id,
     ).toHaveLength(13);
+
+    const withLeading = groupsForReader(id, 13, 1);
+    expect(withLeading.find(({ key }) => key === "mate:sol")?.fold, id).toBe("closed");
   }
 });
 

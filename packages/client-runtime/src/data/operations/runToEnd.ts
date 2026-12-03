@@ -63,16 +63,19 @@ export function runToEnd(input: {
   const { store, registry } = input;
   const until = (requestId: string, orgId: string) =>
     new Promise<NonNullable<OperationEnd>>((resolve) => {
-      let cancel: () => void = () => {};
+      let ended = false;
+      let cancel: (() => void) | undefined;
       cancel = registry.subscribe(
         store.data.project(operationEnd, { requestId, orgId }),
         (end) => {
           if (end === null) return;
+          ended = true;
           resolve(end);
-          cancel();
+          cancel?.();
         },
         { immediate: true },
       );
+      if (ended) cancel();
     });
   const resultOf = (requestId: string, kind: string) =>
     operationResult(

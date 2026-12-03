@@ -301,7 +301,43 @@ const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKi
   executor: "hq",
   replayByRequestId: true,
   reflected: () => false,
+  ...(kind === "merge-reviewed-change"
+    ? { observedIn: mergeObservedIn, settledBy: mergeSettled }
+    : {}),
 }));
+
+/** A versioned Merge follows the exact HQ attempt named by its claim. */
+function mergeSettled(
+  read: ProjectionReads,
+  intent: ChangePressIntent,
+  receipt: OperationReceipt,
+): Settlement | null {
+  if (intent.kind !== "merge-reviewed-change" || !("expectedVersion" in intent)) return null;
+  const result = receipt.acceptance.kind === "accepted" ? receipt.acceptance.result : undefined;
+  if (result === undefined || !("merge" in result)) return null;
+  let attempt = result.merge;
+  if (attempt.state === "claimed" || attempt.state === "unknown") {
+    const { appId, repo, number } = intent.link;
+    const fact = read.fact("hqAppDetail", `${appId}/changes`);
+    const latest =
+      fact.kind === "known" && fact.value.kind === "changes"
+        ? fact.value.value.find((change) => change.repo === repo && change.number === number)?.merge
+        : undefined;
+    if (latest?.id !== attempt.id) return null;
+    attempt = latest;
+  }
+  if (attempt.state === "merged") return { kind: "succeeded" };
+  if (attempt.state !== "refused") return null;
+  return {
+    kind: "failed",
+    reason: hqRefusalWords({ code: "conflict", reason: attempt.reason }),
+    ...(attempt.reason === undefined ? {} : { code: attempt.reason }),
+  };
+}
+
+function mergeObservedIn(intent: ChangePressIntent): DetailDemand | null {
+  return "expectedVersion" in intent ? appDetail(intent.link.appId) : null;
+}
 
 export const FLOW_WRITE_KINDS = [
   releaseWrite,

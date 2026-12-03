@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { it as plainIt } from "vite-plus/test";
 import type { Release, HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import { HqEnvironmentId } from "@t3tools/contracts";
-import { HqChange, type HqChangePress } from "@t3tools/shared/hqChanges";
+import { HqChange, MergeVersionReceipt, type HqChangePress } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
@@ -25,6 +25,7 @@ import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail
 import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
+import { operationEnd, operationStop } from "../projections/operationEnd.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
@@ -275,6 +276,9 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
 
 type Press = keyof typeof CHANGE_PRESSES;
 const reviewed = { orgId: ORG, link: CHANGE_LINK };
+const decodeChange = Schema.decodeUnknownSync(HqChange);
+const decodeMerge = Schema.decodeUnknownEffect(MergeVersionReceipt);
+const draftChange = decodeChange(DRAFT_CHANGE);
 
 function offeredWrite(press: HqChangePress): ChangePressIntent {
   const { revision, ...acceptedChange } = DRAFT_CHANGE;
@@ -303,7 +307,7 @@ function offeredWrite(press: HqChangePress): ChangePressIntent {
       : press === "try-again"
         ? { ...DRAFT_CHANGE, standing: { draft: { kind: "rule-stopped" }, change: null } }
         : DRAFT_CHANGE;
-  const change = Schema.decodeUnknownSync(HqChange)({ ...answer, may: [press] });
+  const change = decodeChange({ ...answer, may: [press] });
   const [action] = changeReviewActions(change, changeReviewLook(change, undefined));
   if (action === undefined || action.press === "review")
     throw new Error(`The sheet does not offer ${press}`);
@@ -384,6 +388,42 @@ function changeOperations(
     executors: { hq: makeHqExecutor({ apiOf: () => api, store }) },
   });
 }
+
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts | if (latest?.id !== attempt.id) return null; → if (latest === undefined) return null;
+it.effect(
+  "OP+1: A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const { status, body } = CHANGE_PRESSES.merge;
+      const { merge } = yield* decodeMerge(body);
+      const operations = changeOperations(store, () => Response.json(body, { status }));
+      const requestId = yield* operations.submit(pressIntents.merge);
+      const end = () => operationEnd.derive(readsOfState(store.state()), { orgId: ORG, requestId });
+
+      expect(end()).toBeNull();
+      detail(store, {
+        changes: {
+          kind: "changes",
+          value: [{ ...draftChange, merge: { ...merge, id: "older-merge", state: "merged" } }],
+        },
+      });
+      expect(end()).toBeNull();
+      detail(store, {
+        changes: {
+          kind: "changes",
+          value: [{ ...draftChange, merge: { ...merge, state: "refused", reason: "conflict" } }],
+        },
+      });
+      const settled = end();
+      expect(settled).toMatchObject({ stage: "done", outcome: "failed", operationId: merge.id });
+      expect(operationStop(settled!, undefined)).toEqual({
+        code: "conflict",
+        reason: "It no longer merges cleanly into main.",
+        uncertain: false,
+      });
+    }),
+);
 
 const exercisePress = (press: Press) =>
   Effect.gen(function* () {
