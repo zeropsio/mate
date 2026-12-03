@@ -150,7 +150,10 @@ export const seam = (
   );
 };
 
-/** Merges your tree's head into the copy, once nothing else runs the copy's check. */
+/**
+ * Merges your tree's head into the copy, once nothing else runs the copy's check and a pool tree
+ * holds its shared Draft's newest code (`draftHold`).
+ */
 export const mergeIn = (b: Builder, task: TaskRecord): void => {
   const member = b.member(task.owner);
   if (member.kind !== "writer") {
@@ -167,7 +170,7 @@ export const mergeIn = (b: Builder, task: TaskRecord): void => {
       effect.handle === member.handle &&
       (effect.kind === "crew.mergeIn" || effect.kind === "crew.check"),
   );
-  if (pending) return;
+  if (pending || draftHold(b, member, "merge") !== undefined) return;
   b.effect(
     {
       kind: "crew.mergeIn",

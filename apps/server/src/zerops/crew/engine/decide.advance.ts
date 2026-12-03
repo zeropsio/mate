@@ -17,7 +17,7 @@ import {
 } from "./state.ts";
 import { type Builder, dispatchPrincipal } from "./decide.step.ts";
 import { rotateSession, startTask, continueTask } from "./decide.turns.ts";
-import { land } from "./decide.land.ts";
+import { land, mergeIn } from "./decide.land.ts";
 import { wakeLead, checkLimits, followClock, dependencyWait, draftHold } from "./decide.run.ts";
 import { claimTurn } from "./decide.claims.ts";
 
@@ -84,6 +84,10 @@ const carryOn = (b: Builder, member: MemberRecord, task: TaskRecord): void => {
       }
       return;
     }
+    // Its merge waited for its tree to take in the Draft's newest code: the tree is free now.
+    case "merging":
+      if (!task.checkpointing) mergeIn(b, task);
+      return;
     case "ready": {
       const landing = run.options.landing;
       if (landing === "check" || (landing === "lead" && task.review?.verdict === "accept")) {

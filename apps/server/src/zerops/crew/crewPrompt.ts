@@ -77,7 +77,7 @@ const writerRules = (
   "- Git is the engine's: it commits your work at the end of every turn. You may read history (git status, log, diff, show); never commit, reset, merge or push.",
   ...(crewTools
     ? [
-        "- Your copy starts from the code your run works on and the engine keeps it current. If code you expect is missing, say so with crew_report.",
+        "- Your copy starts from the code your run works on. What other pieces land meanwhile is merged into your copy when you report done, before its check runs, and a turn the check or the review sends back starts from there. If code you expect is missing, say so with crew_report.",
         "- Your piece arrives as a card in this conversation. When it is done, or when you need the person, say so with crew_report.",
       ]
     : ["- Your piece arrives as a card in this conversation.", WRITER_NO_CREW_TOOLS]),

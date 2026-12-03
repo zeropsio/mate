@@ -804,14 +804,17 @@ export const dependencyWait = (
 };
 
 /**
- * Why a pool builder's next task or landing waits for its shared Draft, or `undefined` when its
- * tree holds the Draft's head. A tree behind it is brought there first; a landing also waits while
- * another landing is on its way to the Draft, so two never race onto its branch.
+ * Why a pool builder's next task, the merge of its tree into its copy before a piece's check, or its
+ * landing waits for its shared Draft, or `undefined` when its tree holds the Draft's head. A tree
+ * behind it is brought there first, so a check runs on what other pieces landed meanwhile; a
+ * landing also waits while another landing is on its way to the Draft, so two never race onto its
+ * branch. A tree that can't follow the Draft holds its next task and landing, never a merge: the
+ * piece is checked on what the tree has.
  */
 export const draftHold = (
   b: Builder,
   member: MemberRecord,
-  doing: "start" | "land",
+  doing: "start" | "merge" | "land",
 ): string | undefined => {
   const run = sharedDraftRun(b.state);
   const host = member.host;
@@ -839,7 +842,7 @@ export const draftHold = (
     return "another builder's landing is on its way to the Draft";
   }
   if (b.state.attention.some((row) => row.id === draftRowId("follow", host))) {
-    return "its tree can't follow the Draft";
+    return doing === "merge" ? undefined : "its tree can't follow the Draft";
   }
   if (b.state.hosts[host]?.integration?.head === run.draft.head) return undefined;
   const { draft } = run;

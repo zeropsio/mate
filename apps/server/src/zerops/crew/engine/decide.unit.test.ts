@@ -2814,3 +2814,38 @@ it("CD138: The lead's message reaches a crewmate on its open piece, into the tur
     true,
   ]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (pending || draftHold(b, member, "merge") !== undefined) return; → if (pending) return;
+it("CD+1: In a Draft two builders' pool trees share, a piece reported done is merged into its copy only once its tree holds the Draft's newest code, so its check, and any turn the check or the review sends back, runs on what other pieces landed meanwhile; breaks: a builder checks and reworks on a copy without a fix another piece landed, and redoes it", () => {
+  const w = new CrewWorld();
+  w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+    door: { refusal: null },
+    changes: [DRAFT],
+  });
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  newTask(w, "frontend", "Page");
+  w.start("frontend");
+  finish(w, "backend");
+  landIt(w, 1);
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  w.tool("frontend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("frontend");
+  w.checkpoint("frontend");
+  expect([
+    w.pending("crew.mergeIn", "frontend"),
+    w.pending("crew.tree.start", "frontend")?.payload,
+  ]).toMatchObject([undefined, { host: "apppool-2", head: "c".repeat(40) }]);
+  w.settle("crew.tree.start", "frontend", {
+    kind: "holds-work",
+    commits: [],
+    dirty: false,
+    copy: "frontend",
+  });
+  expect(w.pending("crew.mergeIn", "frontend")?.payload).toMatchObject({ handle: "frontend" });
+});
