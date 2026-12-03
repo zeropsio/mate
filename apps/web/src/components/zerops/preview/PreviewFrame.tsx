@@ -137,7 +137,7 @@ function PicturePage({
 type FrameProps =
   | (PictureProps & {
       readonly size: "picture";
-      readonly address: AppAddress | undefined;
+      readonly address?: AppAddress | undefined;
       readonly work?: WorkPreviewWindow["view"] | undefined;
     })
   | ({

@@ -7,14 +7,13 @@ import {
   draftChatWorking,
   PHASE_WORDS,
   type AppAddress,
-  type RunVersionOffer,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { repoUrl, type ChangeMetadataResponse, type HqChange } from "@t3tools/shared/hqChanges";
-import { Link, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useEffect } from "react";
 
@@ -23,10 +22,8 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { PageHeader } from "~/components/ui/page-header";
-import { PictureFrame } from "~/components/ui/picture-frame";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -38,9 +35,13 @@ import { useOfficialHq } from "~/zerops/accountHq";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
 import { awaitMateConversation } from "~/zerops/mateOpening";
-import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
-import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
+import {
+  previewWindowLocation,
+  usePreviewWindowSource,
+  type PreviewRunRequest,
+} from "~/zerops/previewWindowLocation";
 import { useChangePlacement } from "~/zerops/projectFlows";
+import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { useAskMate } from "~/zerops/useAskMate";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
@@ -53,6 +54,13 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import { useTaskLife } from "../board/TaskLine";
 import { whose } from "../board/taskLife.logic";
+import type { PreviewLocation } from "../preview/PreviewFoot";
+import { PreviewFrame } from "../preview/PreviewFrame";
+import {
+  workPreviewCopy,
+  type WorkPreviewWindow,
+  type WorkVersionRun,
+} from "../previewWindow/previewWindow.logic";
 import { useWorkVersionRun } from "../previewWindow/useWorkVersionRun";
 import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
@@ -63,8 +71,7 @@ import { placeLineAddress } from "../system/PlaceLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
-import { WorkPlacePicture } from "./WorkPlacePicture";
-import { workOpenOffer, workTabAfterPress, type WorkOpenOffer } from "./work.logic";
+import { workTabAfterPress } from "./work.logic";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
 import { formatWorkTime } from "./workTime";
 
@@ -78,18 +85,31 @@ interface DetailTarget {
   readonly onBack: () => void;
 }
 
+interface DetailLook {
+  readonly onLook: (request: PreviewRunRequest | undefined) => void;
+  readonly look?:
+    | {
+        readonly back: () => void;
+        readonly runRequest?: PreviewRunRequest | undefined;
+      }
+    | undefined;
+}
+
 export function WorkDetail({
   work,
   row,
   mateOf,
   faceOf,
+  onLook,
+  look,
   ...target
-}: DetailTarget & {
-  readonly work: WorkReference;
-  readonly row: BoardChangeItem | undefined;
-  readonly mateOf: BoardChangeMateOf;
-  readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
-}) {
+}: DetailTarget &
+  DetailLook & {
+    readonly work: WorkReference;
+    readonly row: BoardChangeItem | undefined;
+    readonly mateOf: BoardChangeMateOf;
+    readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
+  }) {
   const { groupId, tab, threadRef, onBack } = target;
   const { read, readAgain, changes, releases } = useChangeReviewRead({
     appId: groupId,
@@ -192,6 +212,8 @@ export function WorkDetail({
       mate={read.detail.change.mateGone ? undefined : mateOf(read.detail.change.mateProjectId)}
       operation={operation}
       liveReleases={releases}
+      look={look}
+      onLook={onLook}
       release={release}
       task={task}
       face={row?.task?.holder == null ? undefined : faceOf?.(row.task.holder.projectId)}
@@ -283,15 +305,18 @@ function AdmittedWorkDetail({
   groupId,
   tab,
   onBack,
-}: Omit<DetailTarget, "threadRef"> & {
-  readonly detail: ChangeMetadataResponse;
-  readonly liveReleases: Parameters<typeof changeLiveRelease>[1];
-  readonly mate: Mate;
-  readonly operation: Press;
-  readonly release: ChangeWorkBarInput["release"];
-  readonly task: BoardRow | null;
-  readonly face: BoardFace | undefined;
-}) {
+  onLook,
+  look: panelLook,
+}: Omit<DetailTarget, "threadRef"> &
+  DetailLook & {
+    readonly detail: ChangeMetadataResponse;
+    readonly liveReleases: Parameters<typeof changeLiveRelease>[1];
+    readonly mate: Mate;
+    readonly operation: Press;
+    readonly release: ChangeWorkBarInput["release"];
+    readonly task: BoardRow | null;
+    readonly face: BoardFace | undefined;
+  }) {
   const { change } = detail;
   const { mateProjectId } = change;
   const look = changeReviewLook(change, undefined);
@@ -323,7 +348,7 @@ function AdmittedWorkDetail({
     chatsWorking.has(id),
   );
   const application = useApplicationPlaces(groupId);
-  const { addresses } = useApplicationAddresses(groupId, application);
+  const { addresses, read } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
   const liveTag = changeLiveRelease(change, liveReleases, placement.environments)?.tag;
   const livePlace =
@@ -336,10 +361,10 @@ function AdmittedWorkDetail({
   const mine = person?.mine === true;
   const canAskMate = mine && conversation.write && mate !== undefined && look.open;
   const owner = workByline(change, mate, task, person);
-  const router = useRouter();
   const previewSource = usePreviewWindowSource();
-  const run = useWorkVersionRun(change, runSource, session?.user?.id);
-  const preview = previewWindowLocation(groupId, undefined, previewSource, {
+  const run = useWorkVersionRun(change, runSource, session?.user?.id, panelLook?.runRequest);
+  const liveAddress = livePlace === undefined ? undefined : placeLineAddress(livePlace);
+  const location = previewWindowLocation(groupId, liveAddress?.host, previewSource, {
     repository: change.repo,
     number: change.number,
   });
@@ -373,7 +398,7 @@ function AdmittedWorkDetail({
           : undefined,
         conversation: mine || !conversation.read ? undefined : openConversation,
       }}
-      liveAddress={livePlace === undefined ? undefined : placeLineAddress(livePlace)}
+      liveAddress={liveAddress}
       liveTag={liveTag}
       mate={mate}
       onBack={onBack}
@@ -381,13 +406,20 @@ function AdmittedWorkDetail({
       owner={owner}
       placement={placement}
       preview={{
-        location: preview,
-        run: run.version.offer,
+        location: {
+          ...location,
+          ...(run.request === undefined ? {} : { state: { previewRunRequest: run.request } }),
+        },
+        read,
+        version: run.version,
+        onBack: panelLook?.back,
+        onOpen: () => onLook(run.request),
         onStart: () => {
           const request = run.start();
-          if (request !== undefined)
-            void router.navigate({ ...preview, state: { previewRunRequest: request } });
+          if (request !== undefined) onLook(request);
         },
+        onStop: run.stop,
+        stopping: run.stopping,
       }}
       reader={{
         mateName,
@@ -516,10 +548,15 @@ interface WorkDetailViewProps {
   readonly mate: Mate;
   readonly owner: string | null;
   readonly working: boolean;
-  readonly preview?: {
-    readonly location: ReturnType<typeof previewWindowLocation>;
-    readonly run: RunVersionOffer | null | undefined;
+  readonly preview: {
+    readonly location: PreviewLocation;
+    readonly read: AppAddressesRead;
+    readonly version: WorkVersionRun;
+    readonly onBack?: (() => void) | undefined;
+    readonly onOpen: () => void;
     readonly onStart: () => void;
+    readonly onStop?: ((runId: string) => void) | undefined;
+    readonly stopping?: boolean | undefined;
   };
   readonly task: Pick<BoardRow, "age" | "brief" | "worked"> | null;
   readonly links: {
@@ -551,10 +588,12 @@ export function WorkDetailView({
 }: WorkDetailViewProps) {
   const { change } = detail;
   const look = changeReviewLook(change, undefined);
-  const open =
+  const view: WorkPreviewWindow["view"] =
     liveTag !== undefined || release === "live"
-      ? { kind: "none" as const }
-      : workOpenOffer(addresses, change, look, preview?.run);
+      ? liveAddress === undefined
+        ? { kind: "empty" }
+        : { kind: "running", target: liveAddress }
+      : workPreviewCopy(addresses, preview.read, change, look, preview.version);
   const { mateName } = reader;
   const standingReader = { ...reader, clock: formatWorkTime };
   const status = changeStatus(change, standingReader, placement);
@@ -597,26 +636,13 @@ export function WorkDetailView({
           {failure.reason === "" ? null : <AlertDescription>{failure.reason}</AlertDescription>}
         </Alert>
       )}
-      {liveAddress === undefined ? (
-        <WorkPicture
-          open={open}
-          location={
-            preview?.location ??
-            previewWindowLocation(change.appId, undefined, undefined, {
-              repository: change.repo,
-              number: change.number,
-            })
-          }
-          onStart={preview?.onStart}
-          title={look.title}
-        />
-      ) : (
-        <WorkPlacePicture
-          address={liveAddress}
-          groupId={change.appId}
-          work={{ repository: change.repo, number: change.number }}
-        />
-      )}
+      <PreviewFrame
+        fullPage={preview.location}
+        onOpen={preview.onOpen}
+        onStart={preview.onStart}
+        size="picture"
+        work={view}
+      />
       {working || links.ask !== undefined || links.conversation !== undefined ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           {working ? (
@@ -640,23 +666,36 @@ export function WorkDetailView({
   );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3">
-        <ChangeReviewView
-          {...review}
-          brief={
-            look.draft && change.standing.draft?.kind === "working"
-              ? (task?.brief ?? undefined)
-              : undefined
-          }
-          detail={detail}
-          frame="panel"
-          mateName={mateName}
-          nameOf={reader.person}
-          onClose={onBack}
-          panelHeader={header}
-          viewerId={reader.userId}
+      {preview.onBack === undefined ? (
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3">
+          <ChangeReviewView
+            {...review}
+            brief={
+              look.draft && change.standing.draft?.kind === "working"
+                ? (task?.brief ?? undefined)
+                : undefined
+            }
+            detail={detail}
+            frame="panel"
+            mateName={mateName}
+            nameOf={reader.person}
+            onClose={onBack}
+            panelHeader={header}
+            viewerId={reader.userId}
+          />
+        </div>
+      ) : (
+        <PreviewFrame
+          back={{ label: look.title, number: change.number, go: preview.onBack }}
+          fullPage={preview.location}
+          onStart={preview.onStart}
+          onStop={preview.onStop}
+          size="panel"
+          stopping={preview.stopping}
+          title={look.title}
+          view={view}
         />
-      </div>
+      )}
       {operation.reread === undefined &&
       (operation.reason === undefined || operation.request !== undefined) ? null : (
         <div className="px-4 pb-2">
@@ -681,52 +720,5 @@ export function WorkDetailView({
         request={operation.request}
       />
     </div>
-  );
-}
-
-function WorkPicture({
-  open,
-  location,
-  onStart,
-  title,
-}: {
-  readonly open: WorkOpenOffer;
-  readonly location: ReturnType<typeof previewWindowLocation>;
-  readonly onStart: (() => void) | undefined;
-  readonly title: string;
-}) {
-  if (open.kind !== "open") {
-    return open.kind === "start-and-open" ? (
-      <Tooltip>
-        <TooltipTrigger render={<Button onClick={onStart} size="sm" variant="secondary" />}>
-          Start and open
-        </TooltipTrigger>
-        <TooltipPopup>It runs against today's data and vault values.</TooltipPopup>
-      </Tooltip>
-    ) : (
-      <Text variant="meta">No picture yet</Text>
-    );
-  }
-  const frame = previewFrameNavigation(open.address, 0);
-  return (
-    <PictureFrame className="aspect-video">
-      <iframe
-        className="pointer-events-none size-full"
-        key={frame.key}
-        referrerPolicy="no-referrer"
-        sandbox={previewFrameSandbox(open.address.url)}
-        src={frame.src}
-        tabIndex={-1}
-        title={title}
-      />
-      <Button
-        className="absolute end-2 bottom-2"
-        render={<Link {...location} />}
-        size="sm"
-        variant="secondary"
-      >
-        Open
-      </Button>
-    </PictureFrame>
   );
 }

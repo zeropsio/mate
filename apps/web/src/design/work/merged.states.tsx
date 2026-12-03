@@ -1,10 +1,16 @@
-import { WorkPageView } from "~/components/zerops/work/WorkPage";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+
+import { WorkPage } from "~/components/zerops/work/WorkPage";
 
 import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
 import { workFixture } from "./fixtures";
 
 const picture = new URL("./stage-preview.htm?no-inline", import.meta.url);
+const threadRef = {
+  environmentId: EnvironmentId.make("fixture-merged-work"),
+  threadId: ThreadId.make("fixture-merged-work"),
+};
 interface MergedState {
   readonly count: number;
   readonly production?: boolean;
@@ -35,7 +41,7 @@ const flow = defineFlow(
     ],
   },
   {
-    view: WorkPageView,
+    view: WorkPage,
     frame: "panel",
     panel: { kind: "work", mate: undefined },
     states: Object.fromEntries(
@@ -49,9 +55,8 @@ const flow = defineFlow(
           {
             kind: "evidence",
             props: {
-              groupId: app.id,
-              show: () => {},
-              tab: "stage",
+              target: { groupId: app.id, tab: "stage" },
+              threadRef,
             },
             evidence: {
               ...evidence,

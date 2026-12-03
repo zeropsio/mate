@@ -29,6 +29,7 @@ const storage = {
 };
 import { DROPPED_RIGHT_PANEL_KINDS, type RightPanelSingletonKind } from "./rightPanelKinds";
 import { useClosedViewStore } from "./closedViewStore";
+import type { PreviewRunRequest } from "./zerops/previewWindowLocation";
 
 export type WorkTab = keyof typeof PHASE_WORDS;
 
@@ -41,7 +42,11 @@ export type WorkSelection = WorkReference | { readonly taskId: string };
 export type MergedWorkStep = "put-live" | "release";
 export type WorkLook =
   | { readonly host: string; readonly work?: WorkReference }
-  | { readonly host?: undefined; readonly work: WorkReference };
+  | {
+      readonly host?: undefined;
+      readonly work: WorkReference;
+      readonly runRequest?: PreviewRunRequest | undefined;
+    };
 
 export interface WorkPageTarget {
   readonly groupId: string;

@@ -1,5 +1,4 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { Failure } from "~/components/ui/failure";
@@ -10,17 +9,13 @@ import {
   type WorkSelection,
   type WorkTab,
 } from "~/rightPanelStore";
-import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
-
-import { PreviewFrame } from "../preview/PreviewFrame";
-import { previewWindowView } from "../previewWindow/previewWindow.logic";
 import type { BoardChangeItem } from "../projectAutomation/taskBoard.logic";
 import { boardRows } from "../projectAutomation/TaskPanel";
-import type { PlaceLine } from "../projects/projectCard.logic";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { CheckedTab } from "./CheckedTab";
 import { LiveTab } from "./LiveTab";
 import { MergedTab } from "./MergedTab";
+import { PlaceLook } from "./PlaceLook";
 import { useWorkPhases } from "./useWorkPhases";
 import { workForTabPress } from "./work.logic";
 import { WorkDetail } from "./WorkDetail";
@@ -124,19 +119,26 @@ export function WorkPageView({
   );
   const pull = work !== undefined && "taskId" in work ? selected?.change.pull : work;
   let workDetail;
-  if (selection !== undefined && pull !== undefined) {
+  if (selection !== undefined && work !== undefined && pull !== undefined) {
+    const { repository, number } = pull;
     workDetail = (
       <WorkDetail
         faceOf={board.faceOf}
         groupId={groupId}
-        key={JSON.stringify([
-          scopedThreadKey(selection.threadRef),
-          groupId,
-          pull.repository,
-          pull.number,
-        ])}
+        key={JSON.stringify([scopedThreadKey(selection.threadRef), groupId, repository, number])}
+        look={
+          look?.work === undefined
+            ? undefined
+            : {
+                back: () => show({ tab, work }),
+                runRequest: look.host === undefined ? look.runRequest : undefined,
+              }
+        }
         mateOf={mateOf}
         onBack={() => show({ tab })}
+        onLook={(runRequest) =>
+          show({ tab, work, look: { work: { repository, number }, runRequest } })
+        }
         row={selected}
         tab={tab}
         threadRef={selection.threadRef}
@@ -193,10 +195,13 @@ export function WorkPageView({
           changes={detail.changes}
           groupId={groupId}
           key={groupId}
+          lookHost={look?.host}
           mateOf={mateOf}
           mergedStep={mergedStep}
           mine={mine}
+          onLeaveLook={() => show({ tab })}
           onLive={() => show({ tab: "production" })}
+          onLook={(look) => show({ tab, look })}
           onMergedStep={(step) => show({ tab: "stage", mergedStep: step })}
           onOpenChange={(pull) => show({ tab, work: pull })}
           others={mergedOthers}
@@ -213,12 +218,13 @@ export function WorkPageView({
           {workDetail !== undefined ? (
             <div className="min-h-0 flex-1 overflow-y-auto">{workDetail}</div>
           ) : look?.host !== undefined ? (
-            <LiveLook
+            <PlaceLook
               groupId={groupId}
               groupRead={groupRead}
               host={look.host}
               onBack={() => show({ tab })}
               place={production}
+              tab="production"
             />
           ) : tab === "production" ? (
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -248,40 +254,5 @@ export function WorkPageView({
         key={`new-task:${groupId}`}
       />
     </section>
-  );
-}
-
-function LiveLook({
-  groupId,
-  groupRead,
-  host,
-  onBack,
-  place,
-}: {
-  readonly groupId: string;
-  readonly groupRead: Parameters<typeof LiveTab>[0]["groupRead"];
-  readonly host: string;
-  readonly onBack: () => void;
-  readonly place: PlaceLine | undefined;
-}) {
-  const source = usePreviewWindowSource();
-  const view = previewWindowView(
-    place?.addresses ?? [],
-    host,
-    groupRead === "known" ? "ready" : groupRead,
-    { kind: "application" },
-  );
-  const [, version, since] =
-    place?.addressVersion?.line ?? (view.kind === "target" ? view.target.line : []);
-  return (
-    <PreviewFrame
-      back={{ label: PHASE_WORDS.production, go: onBack }}
-      fullPage={previewWindowLocation(groupId, host, source)}
-      size="panel"
-      version={[version, since === undefined ? undefined : `since ${since}`]
-        .filter(Boolean)
-        .join(" · ")}
-      view={view}
-    />
   );
 }

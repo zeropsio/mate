@@ -94,5 +94,5 @@ export function useWorkVersionRun(
       .finally(() => setStopping(false));
   }
 
-  return { version, start, stop, stopping };
+  return { request, version, start, stop, stopping };
 }

@@ -1,4 +1,5 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import { runVersionLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import type { ChangeMetadataResponse, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import type { ComponentProps } from "react";
@@ -120,6 +121,17 @@ function scenario(
       comments: { state: { kind: "read", comments: change === colleague ? comments : [] } },
     },
     addresses: [address(change, mateName)],
+    preview: {
+      location: {
+        to: "/view/$groupId",
+        params: { groupId: change.appId },
+        search: { from: "application", repository: change.repo, number: change.number },
+      },
+      read: "ready",
+      version: {},
+      onOpen: noAction,
+      onStart: noAction,
+    },
     operation: {
       blocked: false,
       press: async () => {},
@@ -130,9 +142,20 @@ function scenario(
     },
     onBack: noAction,
   };
-  return { kind: "arrival" as const, initial: { ...shown, addresses: [] }, props: shown };
+  return {
+    kind: "arrival" as const,
+    initial: { ...shown, addresses: [], preview: { ...shown.preview, read: "reading" as const } },
+    props: shown,
+  };
 }
 
+const readyScenario = scenario(ready, "Amos", {
+  tab: "draft",
+  owner: "your Amos",
+  working: false,
+  task: null,
+  links: { ask: noAction },
+});
 const colleagueScenario = scenario(colleague, "Vira", {
   tab: "preview",
   owner: "Theo’s Vira",
@@ -147,6 +170,21 @@ const failed = scenario({ ...changeBarFixtures["bar-did-not-pass"].change, ...co
   task: null,
   links: { ask: noAction },
 });
+const startingRun = {
+  ...runVersionLiterals.starting,
+  change: colleague.number,
+  version: colleague.acceptedVersion.number,
+  commit: colleague.acceptedVersion.builtTree ?? runVersionLiterals.starting.commit,
+};
+const starting = {
+  ...colleagueScenario.props,
+  addresses: [],
+  preview: {
+    ...colleagueScenario.props.preview,
+    onBack: noAction,
+    onStop: noAction,
+  },
+} satisfies Detail;
 
 const flow = defineFlow(
   {
@@ -158,6 +196,8 @@ const flow = defineFlow(
       { id: "detail-colleague", label: "detail-colleague" },
       { id: "detail-failed", label: "detail-failed" },
       { id: "detail-start-and-open", label: "detail-start-and-open" },
+      { id: "detail-look", label: "detail-look" },
+      { id: "detail-look-starting", label: "detail-look-starting" },
     ],
   },
   {
@@ -165,13 +205,7 @@ const flow = defineFlow(
     frame: "panel",
     panel: { kind: "work", mate: undefined },
     states: {
-      "detail-ready": scenario(ready, "Amos", {
-        tab: "draft",
-        owner: "your Amos",
-        working: false,
-        task: null,
-        links: { ask: noAction },
-      }),
+      "detail-ready": readyScenario,
       "detail-making": scenario(making, "Anya", {
         tab: "draft",
         owner: "your Anya",
@@ -185,15 +219,45 @@ const flow = defineFlow(
         kind: "arrival",
         initial: colleagueScenario.initial,
         props: {
-          ...colleagueScenario.initial,
+          ...colleagueScenario.props,
+          addresses: [],
           preview: {
-            location: {
-              to: "/view/$groupId",
-              params: { groupId: colleague.appId },
-              search: { from: "application", repository: colleague.repo, number: colleague.number },
+            ...colleagueScenario.props.preview,
+            version: { offer: { kind: "start" } },
+          },
+        },
+      },
+      "detail-look": {
+        ...readyScenario,
+        initial: {
+          ...readyScenario.initial,
+          preview: { ...readyScenario.initial.preview, onBack: noAction },
+        },
+        props: {
+          ...readyScenario.props,
+          preview: { ...readyScenario.props.preview, onBack: noAction },
+        },
+      },
+      "detail-look-starting": {
+        kind: "arrival",
+        initial: {
+          ...starting,
+          preview: { ...starting.preview, version: { launch: { kind: "waiting" } } },
+        },
+        props: {
+          ...starting,
+          preview: {
+            ...starting.preview,
+            version: {
+              run: startingRun,
+              offer: {
+                kind: "active",
+                running: false,
+                stop: startingRun.id,
+                addresses: [],
+                line: ["Starting"],
+              },
             },
-            run: { kind: "start" },
-            onStart: noAction,
           },
         },
       },
@@ -207,4 +271,6 @@ export default {
   "detail-colleague": stateElement(flow, "detail-colleague"),
   "detail-failed": stateElement(flow, "detail-failed"),
   "detail-start-and-open": stateElement(flow, "detail-start-and-open"),
+  "detail-look": stateElement(flow, "detail-look"),
+  "detail-look-starting": stateElement(flow, "detail-look-starting"),
 } satisfies WorkStates;

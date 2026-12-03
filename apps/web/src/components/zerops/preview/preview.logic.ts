@@ -28,21 +28,24 @@ export function previewWidth(choice: keyof typeof PREVIEW_WIDTHS, room: number) 
 
 export type PictureState =
   | { readonly kind: "no-address" }
-  | ({ readonly address: AppAddress } & (
-      | { readonly kind: "loading" | "ready" | "stopped" | "empty" | "start-and-open" }
+  | { readonly kind: "loading" | "ready" | "stopped"; readonly address: AppAddress }
+  | ({ readonly address: AppAddress | undefined } & (
+      | { readonly kind: "empty" | "start-and-open" }
       | Extract<WorkPreviewWindow["view"], { kind: "did-not-start" }>
     ));
 
 /** Work supplies its own run verdict. Places use the address owner's offer. */
 export function pictureState(
-  address: AppAddress | undefined,
+  place: AppAddress | undefined,
   loaded: boolean,
   work?: WorkPreviewWindow["view"],
 ): PictureState {
-  if (address === undefined) return { kind: "no-address" };
-  const open = work === undefined ? offered(address) : work.kind === "running";
-  if (open) return { kind: loaded ? "ready" : "loading", address };
+  const address = work?.kind === "running" ? work.target : place;
   if (work?.kind === "did-not-start") return { ...work, address };
   if (work?.kind === "stopped" && work.start) return { kind: "start-and-open", address };
+  if (address === undefined)
+    return work === undefined ? { kind: "no-address" } : { kind: "empty", address };
+  const open = work === undefined ? offered(address) : work.kind === "running";
+  if (open) return { kind: loaded ? "ready" : "loading", address };
   return { kind: address.answers === "stopped" ? "stopped" : "empty", address };
 }

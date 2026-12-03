@@ -48,6 +48,8 @@ export default {
     { id: "bubble-weeks-merged", label: "bubble-weeks-merged" },
     { id: "detail-colleague", label: "detail-colleague" },
     { id: "detail-failed", label: "detail-failed" },
+    { id: "detail-look", label: "detail-look" },
+    { id: "detail-look-starting", label: "detail-look-starting" },
     { id: "detail-making", label: "detail-making" },
     { id: "detail-ready", label: "detail-ready" },
     { id: "detail-start-and-open", label: "detail-start-and-open" },

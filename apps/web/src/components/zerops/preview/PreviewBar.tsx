@@ -14,27 +14,34 @@ export function PreviewBar({
   onReload,
 }: {
   readonly address: AppAddress | undefined;
-  readonly back: { readonly label: string; readonly go: () => void };
+  readonly back: { readonly label: string; readonly go: () => void; readonly number?: number };
   readonly fullPage: PreviewLocation;
-  readonly version: string;
+  readonly version?: string | undefined;
   readonly onReload: () => void;
 }) {
+  const backLabel = back.number === undefined ? back.label : `${back.label} #${back.number}`;
   return (
     <div className="flex min-w-0 shrink-0 items-center gap-1 border-b border-border px-1 py-1">
       <Button
-        aria-label={`Back to ${back.label}`}
+        aria-label={`Back to ${backLabel}`}
+        className="min-w-0 shrink"
         onClick={back.go}
         size="sm"
+        title={backLabel}
         variant="ghost-muted"
       >
         <ChevronLeftIcon aria-hidden="true" />
-        {back.label}
+        <span className="truncate">{back.label}</span>
+        {back.number === undefined ? null : <span className="shrink-0">#{back.number}</span>}
       </Button>
-      <Text className="min-w-0 flex-1" title={version} truncate variant="meta">
-        {version}
-      </Text>
+      {version ? (
+        <Text className="min-w-0 flex-1" title={version} truncate variant="meta">
+          {version}
+        </Text>
+      ) : null}
       <Button
         aria-label="Reload"
+        className="ms-auto"
         disabled={address === undefined}
         onClick={onReload}
         size="icon-sm"

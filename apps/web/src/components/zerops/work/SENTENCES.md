@@ -6,7 +6,7 @@ next: WK67
 - WK4 — Working on sorts waits, the reader's and others' work newest first within each group
 - WK5 — A colleague's queued task offers Mine without counting as work in progress
 - WK6 — Only the phase where the track says a build runs or failed receives its mark
-- WK7 — Open uses the copy serving the displayed work before offering a start
+- WK7 — The work picture opens the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
 - WK9 — The bubble's phase counts include work that does not wait for the reader
 - WK10 — Both Accept choices stay inline in the reader's preferred order

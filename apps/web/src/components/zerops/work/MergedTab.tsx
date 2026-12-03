@@ -8,9 +8,13 @@ import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import type { MergedWorkStep, WorkReference } from "~/rightPanelStore";
+import type { MergedWorkStep, WorkLook, WorkReference } from "~/rightPanelStore";
+import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 import { useAddEnvironment } from "~/zerops/useAddEnvironment";
 
+import { placeAddress } from "../place/place.logic";
+import { PreviewFrame } from "../preview/PreviewFrame";
+import { lookTarget } from "../preview/preview.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PlaceDot } from "../projects/ProjectCards";
@@ -18,12 +22,11 @@ import { placeLineView } from "../system/PlaceLine.logic";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { MergedStep } from "./MergedStep";
 import { mergedBar, mergedList, mergedStageBuild, type MergedAction } from "./mergedTab.logic";
+import { PlaceLook, STAGE_SUMMARY } from "./PlaceLook";
 import { useMergedDelivery } from "./useMergedDelivery";
 import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
 import { WorkChangeRow, WorkListHead, WorkListRow } from "./WorkList";
-import { WorkPlaceAddress } from "./WorkPlaceAddress";
-import { WorkPlacePicture } from "./WorkPlacePicture";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedRowsProps {
@@ -36,7 +39,13 @@ interface MergedRowsProps {
   readonly onOpenChange: (change: WorkReference) => void;
 }
 
-interface MergedTabViewProps extends MergedRowsProps {
+interface MergedLookProps {
+  readonly lookHost: string | undefined;
+  readonly onLook: (look: WorkLook) => void;
+  readonly onLeaveLook: () => void;
+}
+
+interface MergedTabViewProps extends MergedRowsProps, MergedLookProps {
   readonly groupId: string;
   readonly stage: PlaceLine | undefined;
   readonly building?: string;
@@ -57,16 +66,17 @@ export function MergedTab({
   onMergedStep,
   tabs,
   ...props
-}: MergedRowsProps & {
-  readonly application: ReturnType<typeof useApplicationPlaces>;
-  readonly changes: ReadonlyArray<HqChange> | undefined;
-  readonly groupId: string;
-  readonly children: ReactNode;
-  readonly mergedStep: MergedWorkStep | undefined;
-  readonly onLive: () => void;
-  readonly onMergedStep: (step: MergedWorkStep | undefined) => void;
-  readonly tabs: ComponentProps<typeof WorkTabs>;
-}) {
+}: MergedRowsProps &
+  MergedLookProps & {
+    readonly application: ReturnType<typeof useApplicationPlaces>;
+    readonly changes: ReadonlyArray<HqChange> | undefined;
+    readonly groupId: string;
+    readonly children: ReactNode;
+    readonly mergedStep: MergedWorkStep | undefined;
+    readonly onLive: () => void;
+    readonly onMergedStep: (step: MergedWorkStep | undefined) => void;
+    readonly tabs: ComponentProps<typeof WorkTabs>;
+  }) {
   const { places, groupRead, groupFlow, flow } = application;
   const stageId = groupFlow?.mainStages?.[0]?.id;
   const stage =
@@ -135,7 +145,10 @@ function MergedTabView({
   placesRead,
   delivery,
   hidden,
+  lookHost,
   onAction,
+  onLeaveLook,
+  onLook,
   tabs,
   children,
   ...rows
@@ -143,11 +156,28 @@ function MergedTabView({
   return (
     <div className={hidden ? "hidden" : "flex min-h-0 flex-1 flex-col"} data-slot="merged-tab">
       <WorkTabs {...tabs} />
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-        {children}
-        <StagePicture groupId={groupId} stage={stage} building={building} read={placesRead} />
-        <MergedRows key={String(rows.mine)} {...rows} liveTag={delivery.liveTag} />
-      </div>
+      {lookHost === undefined ? (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          {children}
+          <StagePicture
+            building={building}
+            groupId={groupId}
+            onLook={onLook}
+            read={placesRead}
+            stage={stage}
+          />
+          <MergedRows key={String(rows.mine)} {...rows} liveTag={delivery.liveTag} />
+        </div>
+      ) : (
+        <PlaceLook
+          groupId={groupId}
+          groupRead={placesRead}
+          host={lookHost}
+          onBack={onLeaveLook}
+          place={stage}
+          tab="stage"
+        />
+      )}
       <OfferedWorkBar
         {...mergedBar(delivery)}
         edge="top"
@@ -163,16 +193,20 @@ function StagePicture({
   groupId,
   stage,
   building,
+  onLook,
   read,
 }: {
   readonly groupId: string;
   readonly stage: PlaceLine | undefined;
   readonly building: string | undefined;
+  readonly onLook: (look: WorkLook) => void;
   readonly read: MergedTabViewProps["placesRead"];
 }) {
+  const source = usePreviewWindowSource();
   const view = stage === undefined ? undefined : placeLineView(stage);
   const title = view?.title ?? "Stage";
-  const address = view?.address;
+  const address =
+    view?.address ?? (stage === undefined ? undefined : placeAddress(stage.kind, stage.addresses));
   if (building !== undefined) {
     return (
       <Card data-slot="merged-stage-building" role="status" size="sm" tone="busy" variant="flat">
@@ -202,10 +236,20 @@ function StagePicture({
       </div>
     );
   }
+  const look = lookTarget(address);
   return (
-    <div className="space-y-1" data-slot="merged-stage">
-      <WorkPlacePicture address={address} groupId={groupId} />
-      <WorkPlaceAddress address={address} label={title} mark={<PlaceDot dot={stage.dot} />} />
+    <div className="space-y-2" data-slot="merged-stage">
+      <PreviewFrame
+        address={address}
+        fullPage={previewWindowLocation(groupId, look.host, source, look.work)}
+        onOpen={() => onLook(look)}
+        size="picture"
+      />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+        <PlaceDot dot={stage.dot} />
+        <Text variant="heading">{title}</Text>
+        <Text variant="meta">· {STAGE_SUMMARY}</Text>
+      </div>
     </div>
   );
 }

@@ -134,9 +134,10 @@ load it shows no project rows and says so.
 - The full-page preview's `at` search parameter selects a hostname the address projection offers.
   Work links carry the repository and change number. The page reads the same HQ change and copy
   facts as the Work detail, so it follows the work from its draft to its accepted version, Stage
-  and Live. A conversation opener carries the Mate and conversation IDs for the return link. The
-  address projection carries each route's service type from the project's service listing. A
-  Mate-origin document stays opaque inside the sandbox.
+  and Live. The panel and full-page preview read the same copy and start verdict. A start in the
+  panel carries its operation identity into full-page navigation. A conversation opener carries the
+  Mate and conversation IDs for the return link. The address projection carries each route's service
+  type from the project's service listing. A Mate-origin document stays opaque inside the sandbox.
 
 A route's wait for its conversation is such a wait. Its opening (the Mate's wordless "opening the
 conversation") ends by a deadline in the conversation, in a cause the route already says, or in the

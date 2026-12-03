@@ -42,6 +42,10 @@ it("PF2: The picture follows the address and run verdict and reveals the serving
     { input: [undefined, false], state: { kind: "no-address" } },
     { input: [production, false], state: { kind: "loading", address: production } },
     { input: [production, true], state: { kind: "ready", address: production } },
+    {
+      input: [undefined, true, { kind: "running", target: production }],
+      state: { kind: "ready", address: production },
+    },
     { input: [stopped, true], state: { kind: "stopped", address: stopped } },
     { input: [empty, false], state: { kind: "empty", address: empty } },
     {
@@ -49,6 +53,10 @@ it("PF2: The picture follows the address and run verdict and reveals the serving
       state: { kind: "start-and-open", address: stopped },
     },
     { input: [stopped, false, failure], state: { ...failure, address: stopped } },
+    {
+      input: [undefined, false, { kind: "stopped", start: true }],
+      state: { kind: "start-and-open", address: undefined },
+    },
   ] satisfies ReadonlyArray<{
     input: Parameters<typeof pictureState>;
     state: ReturnType<typeof pictureState>;

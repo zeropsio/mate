@@ -537,7 +537,7 @@ const address = (
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | draft ?? previews[0] ?? → draft ??
-it("WK7: Open uses the copy serving the displayed work before offering a start", () => {
+it("WK7: The work picture opens the copy serving the displayed work before offering a start", () => {
   const older = address("older-preview", "preview", {
     ...viewed,
     preview: { kind: "version", number: acceptedVersion.number - 1 },

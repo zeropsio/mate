@@ -5,9 +5,11 @@ import { ArrowUpRightIcon, Maximize2Icon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { CopyButton } from "~/components/ui/copy-button";
 import { Text } from "~/components/ui/text";
-import type { previewWindowLocation } from "~/zerops/previewWindowLocation";
+import type { PreviewRunRequest, previewWindowLocation } from "~/zerops/previewWindowLocation";
 
-export type PreviewLocation = ReturnType<typeof previewWindowLocation>;
+export type PreviewLocation = ReturnType<typeof previewWindowLocation> & {
+  readonly state?: { readonly previewRunRequest: PreviewRunRequest };
+};
 
 export function PreviewAddressTools({
   address,
@@ -46,13 +48,13 @@ export function PreviewFoot({
   address,
   fullPage,
 }: {
-  readonly address: AppAddress;
+  readonly address: AppAddress | undefined;
   readonly fullPage: PreviewLocation;
 }) {
   return (
     <div className="flex items-center border-t border-border bg-background ps-2 pe-1 text-caption text-muted-foreground">
-      <Text className="min-w-0 flex-1" title={address.host} truncate variant="code">
-        {address.host}
+      <Text className="min-w-0 flex-1" title={address?.host} truncate variant="code">
+        {address?.host}
       </Text>
       <PreviewAddressTools address={address} fullPage={fullPage} />
     </div>

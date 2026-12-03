@@ -189,7 +189,8 @@ export function workPreviewWindow(
   return { phase, title: look.title, number: change.number, view };
 }
 
-function workPreviewCopy(
+/** The copy of the displayed Draft or accepted version, with the run's current state. */
+export function workPreviewCopy(
   addresses: ReadonlyArray<AppAddress>,
   read: AppAddressesRead,
   change: HqChange,
