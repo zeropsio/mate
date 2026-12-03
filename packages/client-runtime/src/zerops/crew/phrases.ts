@@ -748,6 +748,7 @@ export const CREW_ROW_VERBS = {
   sendAgain: "Try again",
   carryOn: "Continue",
   dropIt: "Drop it",
+  startAfresh: "Start afresh",
   startAnyway: "Start it anyway",
   askTheLead: "Ask the lead",
   askToRework: "Ask it to rework",
@@ -800,6 +801,8 @@ export function crewRowVerbLine(
       return "Carries on where it stopped.";
     case "dropIt":
       return `This piece never goes into ${mate} code.`;
+    case "startAfresh":
+      return `Its work so far is put aside, and it starts this piece again on ${mate} code as it is now.`;
     case "startAnyway":
       return "It stops waiting for work that was dropped.";
     case "askTheLead":

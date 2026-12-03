@@ -4,7 +4,7 @@
  * @module crew/engine/decide.effects
  */
 import * as Schema from "effect/Schema";
-import { ConversationId, type EffectId } from "@t3tools/contracts";
+import { ConversationId, type EffectId, type Principal } from "@t3tools/contracts";
 import { CHECKED_STATES, EDITED_AFTER_CHECK, MOVED_AFTER_CHECK } from "../crewMachines.ts";
 import { crewDeliveryFailed } from "../crewCards.ts";
 import { taskCard } from "./cards.ts";
@@ -40,7 +40,7 @@ import {
   mateCopyFollowed,
   treeStarted,
 } from "./decide.run.ts";
-import { message } from "./decide.presses.ts";
+import { message, queueAfresh } from "./decide.presses.ts";
 import { copyAcquired } from "./decide.home.ts";
 
 const isConversationId = Schema.is(ConversationId);
@@ -166,11 +166,13 @@ export const settled = (
     case "crew.lane.keep": {
       if (task === undefined) return;
       const kept = valueOf("crew.lane.keep", value);
-      if (kept._tag === "kept") step(b, task, { type: "discard" }, { cantStart: null });
+      const afresh = (pending.payload as { readonly afresh?: Principal }).afresh;
+      if (kept._tag === "kept" && afresh !== undefined) queueAfresh(b, task, afresh);
+      else if (kept._tag === "kept") step(b, task, { type: "discard" }, { cantStart: null });
       else
         b.emit({
           _tag: "ErrorNoted",
-          text: `#${task.number} was not discarded: ${kept.detail}`,
+          text: `#${task.number} ${afresh === undefined ? "was not discarded" : "did not start afresh"}: ${kept.detail}`,
           about: `task:${task.id}`,
         });
       return;

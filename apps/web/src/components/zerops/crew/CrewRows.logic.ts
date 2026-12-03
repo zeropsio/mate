@@ -289,6 +289,12 @@ export function crewNeedActions(
     ...labelled("dropIt", mateName),
     command: { _tag: "discard", taskId: id },
   });
+  // A piece gone wrong starts again as itself: what depends on it keeps waiting for it.
+  const afresh = (id: string): CrewRowAction => ({
+    kind: "command",
+    ...labelled("startAfresh", mateName),
+    command: { _tag: "taskAfresh", taskId: id },
+  });
   const review = (id: string, verb: "review" | "reviewWhatItHas" | "reviewItYourself") =>
     ({ kind: "review", ...labelled(verb, mateName), taskId: id }) as const;
   switch (row.kind) {
@@ -467,6 +473,7 @@ export function crewNeedActions(
               ...labelled("askToSortOut", mateName),
               command: { _tag: "askResolve", taskId },
             },
+            afresh(taskId),
           ];
     case "check-failed":
       return taskId === null
@@ -477,6 +484,7 @@ export function crewNeedActions(
               ...labelled("askToFix", mateName),
               command: { _tag: "askFix", taskId },
             },
+            afresh(taskId),
           ];
     case "cant-start":
       // The engine starts the queued task again, admission and all.
@@ -499,6 +507,7 @@ export function crewNeedActions(
               ...labelled("tryAgain", mateName),
               command: { _tag: "taskRetry", taskId },
             },
+            afresh(taskId),
             drop(taskId),
           ];
     case "stalled":
@@ -512,6 +521,7 @@ export function crewNeedActions(
               command: { _tag: "message", handle, text: CREW_CARRY_ON_MESSAGE, attachments: [] },
             },
             review(taskId, "reviewWhatItHas"),
+            afresh(taskId),
             drop(taskId),
           ];
     case "dependency-gone": {
@@ -556,6 +566,7 @@ export function crewNeedActions(
                 attachments: [],
               },
             },
+            afresh(taskId),
             drop(taskId),
           ];
     }

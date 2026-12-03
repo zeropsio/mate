@@ -841,6 +841,12 @@ export const CrewCommand = Schema.TaggedUnion({
    * crewmate is free; a queued one admission refused tries again now.
    */
   taskRetry: taskRef,
+  /**
+   * *Start afresh*: a started task's work so far is kept aside, and it starts again as its next
+   * attempt on a fresh copy from the code as it is now, keeping its id, brief and dependencies;
+   * reviews of the old attempt no longer count.
+   */
+  taskAfresh: taskRef,
   /** Accepts rows of the lead's plan: `proposed` → `queued`. */
   planAccept: { taskIds: Schema.NonEmptyArray(CrewTaskId) },
   planDiscard: { taskIds: Schema.NonEmptyArray(CrewTaskId) },
@@ -967,6 +973,7 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
     case "discard":
     case "markFresh":
     case "taskRetry":
+    case "taskAfresh":
     case "review":
     case "land":
     case "landNow":

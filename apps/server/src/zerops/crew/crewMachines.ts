@@ -216,6 +216,7 @@ export type TaskEvent =
   | { readonly type: "after-land" }
   | { readonly type: "park"; readonly reason: string }
   | { readonly type: "retry" }
+  | { readonly type: "afresh" }
   | { readonly type: "discard" };
 
 export type TaskHoldReason =
@@ -385,7 +386,8 @@ const landHold = (facts: LandFacts): TaskHoldReason | undefined =>
  * *Land* pressed before the crewmate reported (PRD §5.2 step 5′), or on a
  * task back for rework: the copy lands as it stands if it merges and checks.
  * `retry` is the person's *Try again* on a stopped task: a fresh attempt in
- * the queue.
+ * the queue. `afresh` is *Start afresh* on any started task not yet done
+ * with: the same fresh attempt in the queue, its work so far kept aside.
  */
 export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
   const { state: from, counters } = task;
@@ -493,7 +495,12 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
         ? illegal
         : park(event.reason);
     case "retry":
-      return from === "parked"
+    case "afresh":
+      return from === "parked" ||
+        (event.type === "afresh" &&
+          !CREW_FINISHED_TASK_STATES.has(from) &&
+          from !== "proposed" &&
+          from !== "queued")
         ? to("queued", {
             ...counters,
             attempt: counters.attempt + 1,

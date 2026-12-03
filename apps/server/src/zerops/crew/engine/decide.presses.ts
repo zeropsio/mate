@@ -205,6 +205,8 @@ export const pressed = (
       b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { fresh: true } });
       return;
     }
+    case "taskAfresh":
+      return startAfresh(b, b.task(press.taskId), as);
     case "taskRetry": {
       const task = b.task(press.taskId);
       requireFreeCopy(b, task.owner);
@@ -592,6 +594,20 @@ export const discard = (b: Builder, task: TaskRecord): void => {
     stepOrRefuse(b, task, { type: "discard" });
     return;
   }
+  keepAside(b, member, task);
+};
+
+/**
+ * A writer's attempt put aside: its copy's work kept under the attempt's ref and the copy back where
+ * the attempt began. Its settle discards the task, or, for *Start afresh* (`afresh`: who pressed
+ * it), queues it again.
+ */
+const keepAside = (
+  b: Builder,
+  member: MemberRecord,
+  task: TaskRecord,
+  afresh?: Principal,
+): void => {
   b.effect(
     {
       kind: "crew.lane.keep",
@@ -604,7 +620,52 @@ export const discard = (b: Builder, task: TaskRecord): void => {
     },
     member.handle,
     { handle: member.handle, taskId: task.id, attempt: task.counters.attempt },
+    afresh === undefined ? {} : { afresh },
   );
+};
+
+/**
+ * *Start afresh*: a started piece's attempt is put aside as a discard puts it, then the piece
+ * queues again as its next attempt (`queueAfresh`), keeping its id, brief and dependencies.
+ */
+const startAfresh = (b: Builder, task: TaskRecord, as: Principal): void => {
+  if (!task.started || task.state === "proposed" || CREW_FINISHED_TASK_STATES.has(task.state)) {
+    throw wrongState(`#${task.number} is ${task.state}`);
+  }
+  const member = b.member(task.owner);
+  if (isWorking(b.state, member.handle)) throw wrongState(`@${member.handle}'s turn is running`);
+  requireFreeCopy(b, member.handle);
+  if (member.kind !== "writer") return queueAfresh(b, task, as);
+  keepAside(b, member, task, as);
+};
+
+/**
+ * A piece queued again as its next attempt, as new as at its creation: nothing of the old attempt
+ * stays on it (its report, the review and check that judged it, its waits), it starts in a fresh
+ * conversation on a copy reset to your tree's head, and readers' verdicts on the old attempt no
+ * longer count (`verdictOn`).
+ */
+export const queueAfresh = (b: Builder, task: TaskRecord, as: Principal): void => {
+  const queued = step(
+    b,
+    task,
+    { type: "afresh" },
+    {
+      started: false,
+      fresh: true,
+      wait: null,
+      report: null,
+      askedAt: null,
+      review: null,
+      check: null,
+      cantStart: null,
+      midway: null,
+      landAs: null,
+      nudgedAttempt: null,
+      landRetriedAttempt: null,
+    },
+  );
+  if (queued !== undefined) pump(b, queued.owner, { taskId: queued.id, principal: as });
 };
 
 const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean): void => {

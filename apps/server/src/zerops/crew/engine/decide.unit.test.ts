@@ -3255,3 +3255,39 @@ it("CD+3: A run started in no Draft names the branch each builder's dev service 
     leadTurnWords(w).map((text) => text.includes("appdev's tree on branch main")),
   ]).toEqual([["wrong-state", null], [{ host: "appdev", branch: "main" }], [true]]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |       if (kept._tag === "kept" && afresh !== undefined) queueAfresh(b, task, afresh); →       if (kept._tag === "kept" && afresh !== undefined) step(b, task, { type: "discard" });
+it("CD+4: Start afresh puts a started piece's work aside and starts the same piece again as its next attempt on a copy reset to your tree, its id, brief and dependencies kept and the review of its old attempt gone; breaks: to restart a piece the person discards it, losing its id, what depends on it and its reviews", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "First");
+  w.start("backend");
+  newTask(w, "backend", "Second", PERSON, [w.task(1).id]);
+  finish(w, "backend");
+  w.press({ _tag: "pause", runId: w.state.run!.id });
+  w.press({ _tag: "review", taskId: w.task(1).id, verdict: "reject", note: "Wrong approach." });
+  const id = w.task(1).id;
+  w.press({ _tag: "taskAfresh", taskId: id });
+  const kept = w.pending("crew.lane.keep", "backend")?.payload;
+  w.settle("crew.lane.keep", "backend", { _tag: "kept" } as never);
+  const piece = w.task(1);
+  expect([
+    kept?.kind,
+    piece.id,
+    piece.state,
+    piece.counters.attempt,
+    piece.review,
+    w.task(2).dependsOn,
+    w.pending("crew.lane.reset", "backend")?.payload,
+  ]).toEqual([
+    "crew.lane.keep",
+    id,
+    "queued",
+    2,
+    null,
+    [id],
+    { kind: "crew.lane.reset", handle: "backend", taskId: id, attempt: 2 },
+  ]);
+});
