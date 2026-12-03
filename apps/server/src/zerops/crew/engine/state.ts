@@ -161,6 +161,20 @@ export interface MemberRecord {
   readonly lastNote: { readonly runId: RunId; readonly text: string } | null;
   readonly lane: LaneRecord | null;
   readonly app: "running" | "stopped";
+  /**
+   * Others' pieces that landed in the code its open piece goes into while it was not in a turn:
+   * that piece's next turn tells it, as its copy takes them in once it reports done.
+   */
+  readonly landedMeanwhile: ReadonlyArray<LandedMeanwhile>;
+}
+
+/** Another crewmate's piece that landed under a piece already under way. */
+export interface LandedMeanwhile {
+  /** The piece under way that is told. */
+  readonly taskId: string;
+  readonly handle: string;
+  readonly number: number;
+  readonly title: string;
 }
 
 export type TaskWaitOn = "conflict" | "check-failed" | "review" | "your-tree" | "triage";
@@ -516,9 +530,10 @@ export interface AppliedCrew {
  * Mate's copies standing at the Draft's head (`run.draft.copies`); 11 the delivery a failed
  * delivery's row sends again (`attention[].redeliver`); 12 the attempt a reader's verdict judged
  * (`task.verdict.attempt`), the person's answers the lead's next turn carries (`lead.heard`), and a
- * task that closes with nothing to land ending answered or reviewed.
+ * task that closes with nothing to land ending answered or reviewed; 13 the landings a piece under
+ * way hears of with its next turn (`landedMeanwhile`).
  */
-export const CREW_STATE_VERSION = 12;
+export const CREW_STATE_VERSION = 13;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

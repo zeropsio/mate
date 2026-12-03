@@ -8,7 +8,14 @@ import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import type { CrewCard, CrewTaskSource } from "@t3tools/contracts";
 
 import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "../crewShowOnDev.ts";
-import { opensApp, reviewsOf, verdictOn, type CrewState, type TaskRecord } from "./state.ts";
+import {
+  opensApp,
+  reviewsOf,
+  verdictOn,
+  type CrewState,
+  type LandedMeanwhile,
+  type TaskRecord,
+} from "./state.ts";
 
 export interface SentCard {
   readonly text: string;
@@ -230,6 +237,29 @@ export const messageCard = (task: TaskRecord, from: string, message: string): Se
   text: lines(`#${task.number} ${task.title} · message from @${from}`, [message.trim()]),
   card: taskCardOf(task, "message", message.trim(), {
     links: [{ kind: "crewmate", handle: from }],
+  }),
+});
+
+/**
+ * Others' pieces that landed in the code a piece under way goes into: the piece takes them in when
+ * it reports done, before its check, so it builds on them rather than on what it started from.
+ */
+export const landedWords = (landed: ReadonlyArray<Omit<LandedMeanwhile, "taskId">>): string =>
+  landed
+    .map(
+      (piece) =>
+        `Meanwhile @${piece.handle}'s #${piece.number} ${piece.title} landed in the code your piece goes into. Your copy takes it in when you report done, before its check: build on it.`,
+    )
+    .join("\n");
+
+/** Landings told at once into the turn a piece under way is running. */
+export const landedCard = (
+  task: TaskRecord,
+  landed: ReadonlyArray<Omit<LandedMeanwhile, "taskId">>,
+): SentCard => ({
+  text: lines(`#${task.number} ${task.title} · landed meanwhile`, [landedWords(landed)]),
+  card: taskCardOf(task, "message", landedWords(landed), {
+    links: landed.map((piece) => ({ kind: "crewmate" as const, handle: piece.handle })),
   }),
 });
 

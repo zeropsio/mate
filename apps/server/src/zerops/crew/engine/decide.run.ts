@@ -69,6 +69,7 @@ import {
   sendTurn,
   rotateSession,
   continueTask,
+  tellLanded,
 } from "./decide.turns.ts";
 
 /** The lead's wakes per run, and the least time between two of the engine's own. */
@@ -718,7 +719,15 @@ export const treeHandedBack = (
   });
   // A landing as the run goes is the lead's to describe; a finish's head is the Mate's.
   followMateCopy(b, run.id, { ...draft, head }, run.handBack == null ? asked.follow?.landed : null);
-  if (run.handBack == null) return;
+  if (run.handBack == null) {
+    // The other pool trees' pieces under way take this code in at their report.
+    const commits = new Set(asked.follow?.landed);
+    const landed = tasksInOrder(b.state).filter(
+      (task) => task.landedCommit !== null && commits.has(task.landedCommit),
+    );
+    tellLanded(b, landed, (member) => member.pool !== null && member.host !== asked.host);
+    return;
+  }
   // A head the tree took a moved Draft in at holds the verified one: the Draft names it now.
   const integrations = run.handBack.integrations.map((verified) =>
     verified.draft.host === asked.host

@@ -27,7 +27,7 @@ import {
   statsSet,
   laneEnvironmentOf,
 } from "./decide.step.ts";
-import { sendTurn } from "./decide.turns.ts";
+import { sendTurn, tellLanded } from "./decide.turns.ts";
 import { seam, mergeIn, checkPassed, closeWithNothing } from "./decide.land.ts";
 import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, turnEnded } from "./decide.observed.ts";
@@ -601,6 +601,10 @@ const landSettled = (
           commit: outcome.commit,
         });
         handLanding(b, member, outcome.commit);
+        // Pieces under way on the same dev service take this code in at their report.
+        if (member.pool === null) {
+          tellLanded(b, [done], (other) => other.pool === null && other.host === member.host);
+        }
       }
       return;
     }

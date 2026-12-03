@@ -13,12 +13,13 @@ import {
 import { stintReasonWords } from "../crewCards.ts";
 import { CHECKED_STATES } from "../crewMachines.ts";
 import { rotationDecision, type RotationMoment, type RotationReason } from "../rotationDecision.ts";
-import { carriedCard, taskCard, type SentCard } from "./cards.ts";
+import { carriedCard, landedCard, landedWords, taskCard, type SentCard } from "./cards.ts";
 import { type DeliverCommand, taskAssignment } from "./command.ts";
 import {
   appAddressOf,
   opensApp,
   isTurnPurpose,
+  membersInOrder,
   openTaskOf,
   reviewedWorkOf,
   tasksInOrder,
@@ -162,7 +163,16 @@ export const sendTurn = (
   const fresh = b.state.members[member.handle] ?? member;
   const heard = fresh.kind === "lead" ? b.state.lead.heard : [];
   if (heard.length > 0) b.emit({ _tag: "LeadUpdated", set: { heard: [] } });
-  const text = heard.length > 0 ? `${sent.text}\n\n${heardWords(heard)}` : sent.text;
+  // Landings told to the piece this turn is for; any other piece's are past telling.
+  const landed = fresh.landedMeanwhile.filter((piece) => piece.taskId === taskId);
+  if (fresh.landedMeanwhile.length > 0) {
+    b.emit({ _tag: "CrewmateUpdated", handle: fresh.handle, set: { landedMeanwhile: [] } });
+  }
+  const text = [
+    sent.text,
+    ...(heard.length > 0 ? [heardWords(heard)] : []),
+    ...(landed.length > 0 ? [landedWords(landed)] : []),
+  ].join("\n\n");
   if (fresh.session.running === null || fresh.session.principal === null) {
     const applied = b.state.applied;
     b.emit({
@@ -193,6 +203,43 @@ export const sendTurn = (
     },
     { purpose, taskId, principal, text, card: sent.card },
   );
+};
+
+/**
+ * Pieces that landed where other writers' pieces under way take their code from (`reaches`): each
+ * such piece hears of them, into the turn it runs now, else with its next turn. Its copy takes them
+ * in when it reports done (`mergeIn`); told early, it builds on them rather than on what it started
+ * from. A piece not yet started starts from them.
+ */
+export const tellLanded = (
+  b: Builder,
+  landed: ReadonlyArray<TaskRecord>,
+  reaches: (member: MemberRecord) => boolean,
+): void => {
+  for (const member of membersInOrder(b.state)) {
+    if (member.kind !== "writer" || !reaches(member)) continue;
+    const open = openTaskOf(b.state, member.handle);
+    if (open === undefined || !open.started) continue;
+    const told = landed
+      .filter((piece) => piece.owner !== member.handle)
+      .map((piece) => ({ handle: piece.owner, number: piece.number, title: piece.title }));
+    if (told.length === 0) continue;
+    if (member.active !== null && member.active.taskId === open.id) {
+      const { principal, runId } = member.active;
+      sendTurn(b, member, landedCard(open, told), principal, "message", open.id, [], runId);
+      continue;
+    }
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: member.handle,
+      set: {
+        landedMeanwhile: [
+          ...member.landedMeanwhile,
+          ...told.map((piece) => ({ taskId: open.id, ...piece })),
+        ],
+      },
+    });
+  }
 };
 
 /** A new session in the crewmate's one conversation, between turns. */

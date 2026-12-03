@@ -2341,7 +2341,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 12; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 13; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2380,7 +2380,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 12; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 13; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2826,7 +2826,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 12; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 13; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>
@@ -2962,10 +2962,14 @@ it("CD143: In a Draft two builders' pool trees share, a piece reported done is m
   newTask(w, "backend", "Endpoint");
   w.start("backend");
   newTask(w, "frontend", "Page");
-  w.start("frontend");
+  const page = w.start("frontend");
   finish(w, "backend");
   landIt(w, 1);
   w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  // The landing reached the piece under way: its steer joins the turn it runs.
+  w.settleAll("crew.deliver", (command) => command._tag === "Send" && command.steer === page, {
+    runId: page,
+  });
   w.tool("frontend", { tool: "report", input: { status: "done", summary: "Done." } });
   w.end("frontend");
   w.checkpoint("frontend");
@@ -3170,3 +3174,43 @@ it.effect(
       ),
     ),
 );
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |         if (member.pool === null) { →         if (member.pool !== null) {
+it("CD+1: A piece under way hears once that another builder's piece landed in the code it goes into, steered into the turn it runs, else with its next turn; breaks: a builder works on for hours on code another piece already changed, and learns it only when its merge clashes", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend"), writer("frontend")));
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  newTask(w, "frontend", "Page");
+  w.start("frontend");
+  finish(w, "backend");
+  landIt(w, 1);
+  w.end("frontend");
+  w.checkpoint("frontend");
+  newTask(w, "backend", "Footer");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 3);
+  goOn(w, "frontend");
+  w.run("frontend");
+  w.end("frontend");
+  w.checkpoint("frontend");
+  goOn(w, "frontend");
+  const told = w.delivered.flatMap(({ handle, command }) =>
+    handle === "frontend" && command._tag === "Send"
+      ? [
+          [
+            command.steer !== undefined,
+            command.text.includes("#1 Endpoint"),
+            command.text.includes("#3 Footer"),
+          ],
+        ]
+      : [],
+  );
+  expect(told).toEqual([
+    [false, false, false],
+    [true, true, false],
+    [false, false, true],
+    [false, false, false],
+  ]);
+});
