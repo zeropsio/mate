@@ -1,8 +1,9 @@
 /**
  * What a crew delivery needs from outside the crew's own state to become an engine command: a
  * rotation's seed (the crewmate's state packet, from its memory and its copy), the agent a login
- * runs (its driver, model and options), a pool writer's copy, and a seam's words. The wiring
- * provides it; the `crew.deliver` and `crew.copy.acquire` handlers read it.
+ * runs (its driver, model and options), a pool writer's copy, the Mate's own copies of a branch, and
+ * a seam's words. The wiring provides it; the `crew.deliver`, `crew.copy.acquire` and
+ * `crew.draft.copy` handlers read it.
  *
  * @module crew/engine/CrewDeliveryContext
  */
@@ -38,6 +39,11 @@ export interface CrewDeliveryContextShape {
     readonly handle: string;
     readonly pool: string;
   }) => Effect.Effect<CrewEffectValues["crew.copy.acquire"]>;
+  /**
+   * The Mate's own copies of a branch: the aliases of the leases its conversations are bound to on
+   * it, a Draft's address among them; none when the Mate holds none.
+   */
+  readonly mateCopies: (branch: string) => Effect.Effect<ReadonlyArray<string>>;
   /** The words a seam's line reads in the crewmate's chat; `null` leaves them to the reader. */
   readonly seamWords: (seam: RecordedCrewSeam) => string | null;
 }

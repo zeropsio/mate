@@ -345,6 +345,8 @@ export function crewNeedActions(
               command: { _tag: "operationContinue", handle, operationId: row.id },
             },
           ];
+    // The Mate's copy follows the Draft again at the next landing; Leave it takes the row away.
+    case "draft-copy-behind":
     case "draft-refused":
       return handle === null
         ? []

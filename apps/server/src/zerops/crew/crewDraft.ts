@@ -1,9 +1,10 @@
 /**
  * A crew run in an open Draft of its Mate: the one decision over the run's start, a builder's tree
  * being brought to the Draft, each copy on that tree following it, a head going back to it (the
- * verified head at finish, or each landing at once where builders' pool trees share the Draft), and
- * a tree taking in a Draft that moved under such a landing. The engine's effects carry its answer
- * out; the crew's rows and refusals are its answer in words.
+ * verified head at finish, or each landing at once where builders' pool trees share the Draft), a
+ * tree taking in a Draft that moved under such a landing, and the Mate's own copy of the Draft
+ * following each head handed there. The engine's effects carry its answer out; the crew's rows and
+ * refusals are its answer in words.
  *
  * @module crew/crewDraft
  */
@@ -106,6 +107,11 @@ interface DraftReads {
   /** That tree after it merged the Draft's new head. */
   readonly merge: TreeMerge;
   /**
+   * The Mate's own copy of a run's Draft, its lease of the Draft's branch, after its fetch, read
+   * against the head the crew just handed the Draft.
+   */
+  readonly copy: Exclude<TreeRead, { readonly kind: "classic" }>;
+  /**
    * A builder's copy after its tree was brought to the Draft: where it stands against the tree's
    * head. A copy is the tree's worktree, so its task's later turns work on whatever it holds.
    */
@@ -184,6 +190,7 @@ interface DraftAnswers {
   readonly "catch-up": CatchUpAnswer | { readonly kind: "merge" };
   readonly merge: CatchUpAnswer;
   readonly follow: FollowDraftAnswer;
+  readonly copy: PlaceDraftAnswer;
 }
 
 /** The Draft's title as HQ names it now. */
@@ -291,8 +298,19 @@ const follow = (read: DraftReads["follow"]): FollowDraftAnswer => {
   return { kind: "reset" };
 };
 
+// The Mate's copy is the Mate's own: it only fast-forwards, a clean tree, to a head that holds it.
+// Never reset: a copy a later landing already moved past this head stays where it is.
+const copy = (read: DraftReads["copy"]): PlaceDraftAnswer => {
+  if (!read.fetched) return { kind: "fetch-refused", detail: read.detail };
+  if (read.contains) return { kind: "already-there" };
+  if (read.dirty || read.outside.length > 0) {
+    return { kind: "holds-work", commits: read.outside, dirty: read.dirty };
+  }
+  return { kind: "fast-forwarded" };
+};
+
 const DRAFT_STEPS: { readonly [S in keyof DraftReads]: (read: DraftReads[S]) => DraftAnswers[S] } =
-  { start, place, move, "hand-back": handBack, "catch-up": catchUp, merge, follow };
+  { start, place, move, "hand-back": handBack, "catch-up": catchUp, merge, follow, copy };
 
 /** What a run in a Draft may do at a step, over what the step read. */
 export const decideDraft = <S extends keyof DraftReads>(
@@ -347,6 +365,41 @@ export const handBackRefusalWords = (answer: HandBackAnswer, title: string): str
       return `${title} changed while the crew worked, so the crew's work is not in it yet.`;
     case "push-refused":
       return `The crew's work is not in ${title} yet. ${answer.detail}`;
+  }
+};
+
+/**
+ * The Mate's own copy of a run's Draft after the crew brought it to the head it handed the Draft:
+ * where it stands, and why its dev servers did not restart after it moved (absent when they did,
+ * or it did not move).
+ */
+export interface MateCopyFollow {
+  readonly alias: string;
+  readonly copy: PlaceDraftAnswer | { readonly kind: "failed"; readonly detail: string };
+  readonly devServers?: string;
+}
+
+/** The row for the Mate's copy that does not show its Draft's newest code; `undefined` where it does. */
+export const mateCopyWords = (follow: MateCopyFollow, title: string): string | undefined => {
+  const behind = `${title}'s address still shows older code: the Mate's copy on ${follow.alias}`;
+  switch (follow.copy.kind) {
+    case "already-there":
+    case "fast-forwarded":
+    case "reset":
+      return follow.devServers === undefined
+        ? undefined
+        : `The Mate's copy on ${follow.alias} holds ${title}'s newest code, but its dev server did not restart. ${follow.devServers}`;
+    case "holds-work": {
+      const work = follow.copy.commits.map((commit) => `commit ${commit.slice(0, 7)}`);
+      if (follow.copy.dirty) work.push("edits not committed");
+      return `${behind} holds work the Draft lacks (${work.join(", ")}), so it was left as it is.`;
+    }
+    case "fetch-refused":
+      return `${behind} couldn't get it. ${follow.copy.detail}`;
+    case "other-branch":
+      return `${behind} is on ${follow.copy.branch ?? "no branch"}.`;
+    case "failed":
+      return `${behind} didn't follow it. ${follow.copy.detail}`;
   }
 };
 

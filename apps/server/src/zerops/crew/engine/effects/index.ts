@@ -13,6 +13,7 @@ import { makeCheckpoint } from "./checkpoint.ts";
 import { makeClaimRead } from "./claimRead.ts";
 import { makeDeliver } from "./deliver.ts";
 import { makeDeployPoll } from "./deployPoll.ts";
+import { makeDraftCopy } from "./draftCopy.ts";
 import { makeHostFreeze } from "./hostFreeze.ts";
 import { makeLand } from "./land.ts";
 import { makeLaneCreate } from "./laneCreate.ts";
@@ -29,6 +30,7 @@ export const makeCrewEffectHandlers = Effect.gen(function* () {
   const handlers: ReadonlyArray<EffectHandler> = [
     yield* makeTreeStart,
     yield* makeTreeHandBack,
+    yield* makeDraftCopy,
     yield* makeLaneCreate,
     yield* makeLaneReset,
     yield* makeCheckpoint,
@@ -55,6 +57,7 @@ export * from "./checkpoint.ts";
 export * from "./claimRead.ts";
 export * from "./deliver.ts";
 export * from "./deployPoll.ts";
+export * from "./draftCopy.ts";
 export * from "./hostFreeze.ts";
 export * from "./land.ts";
 export * from "./laneCreate.ts";

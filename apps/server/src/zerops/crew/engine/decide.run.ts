@@ -21,6 +21,7 @@ import {
   decideDraft,
   draftTitle,
   handBackRefusalWords,
+  mateCopyWords,
   placeRefusalWords,
   startRefusalWords,
   type PlaceDraftAnswer,
@@ -28,7 +29,12 @@ import {
 } from "../crewDraft.ts";
 import { runTransition } from "../crewMachines.ts";
 import { answerCard, questionCard, reviewCard, type SentCard } from "./cards.ts";
-import { type CrewEffectPayload, type CrewPieceHead, type MateChangesRead } from "./command.ts";
+import {
+  type CrewEffectPayload,
+  type CrewEffectValues,
+  type CrewPieceHead,
+  type MateChangesRead,
+} from "./command.ts";
 import {
   isFree,
   isWorking,
@@ -707,6 +713,7 @@ export const treeHandedBack = (
     _tag: "RunUpdated",
     set: { draft: { ...run.draft, head, handed: [...handed] } },
   });
+  followMateCopy(b, { ...run.draft, head });
   if (run.handBack == null) return;
   // A head the tree took a moved Draft in at holds the verified one: the Draft names it now.
   const integrations = run.handBack.integrations.map((verified) =>
@@ -752,6 +759,7 @@ const handedWhileStarting = (
   const at = answer.kind === "followed" ? answer.head : asked.head;
   const next = { ...starting, run: { ...starting.run, draft: { ...draft, head: at, handed } } };
   b.emit({ _tag: "RunStartUpdated", starting: next });
+  followMateCopy(b, { ...draft, head: at });
   const member = b.state.members[asked.handle];
   if (member !== undefined) startTree(b, next, asked.host, member);
 };
@@ -965,7 +973,82 @@ export const draftEffectFailed = (b: Builder, pending: PendingEffect, reason: st
     treeHandedBack(b, pending, { kind: "push-refused", detail: reason });
     return true;
   }
+  if (pending.kind === "crew.draft.copy") {
+    const asked = copyAsked(pending);
+    raiseCopyRow(
+      b,
+      asked.branch,
+      `${asked.title}'s address may still show older code: the Mate's copy did not follow it. ${reason}`,
+    );
+    return true;
+  }
   return false;
+};
+
+/* ------------------------------------------------------------ the Mate's copy of the Draft */
+
+/*
+ * The Draft's address is the Mate's own copy of it, its lease of the Draft's branch. Each head the
+ * crew hands the Draft goes there too (`crew.draft.copy`), so as the run goes the Draft's address
+ * shows the Draft as it is.
+ */
+
+/** The extras a Mate's copy effect keeps beside its payload until it settles. */
+type CopyAsked = Extract<CrewEffectPayload, { readonly kind: "crew.draft.copy" }> & {
+  readonly title: string;
+};
+
+const copyAsked = (pending: PendingEffect): CopyAsked => pending.payload as CopyAsked;
+
+/** The row that says a Mate's copy (by alias), or all of them (by the Draft's branch), lags. */
+const copyRowId = (key: string): string => `draft-copy:${key}`;
+
+/** A row says the Mate's copy of a run's Draft lags behind it. */
+export const isCopyRow = (id: string): boolean => id.startsWith(copyRowId(""));
+
+const raiseCopyRow = (b: Builder, key: string, text: string): void =>
+  b.emit({
+    _tag: "AttentionRaised",
+    row: {
+      id: copyRowId(key),
+      handle: leadOf(b.state)?.handle ?? null,
+      taskId: null,
+      text,
+      at: b.now,
+    },
+  });
+
+const clearCopyRow = (b: Builder, key: string): void => {
+  const id = copyRowId(key);
+  if (b.state.attention.some((row) => row.id === id)) b.emit({ _tag: "AttentionCleared", id });
+};
+
+/** A head the crew handed its run's Draft goes to the Mate's own copies of the Draft too. */
+const followMateCopy = (b: Builder, draft: NonNullable<RunRecord["draft"]>): void => {
+  b.effect(
+    { kind: "crew.draft.copy", branch: draft.branch, head: draft.head },
+    "draft",
+    {},
+    { title: draftTitle(draft, changesRead(b)) },
+  );
+};
+
+/**
+ * The Mate's copies after the crew brought them to a head it handed the Draft: a copy not there, or
+ * whose dev servers did not restart, says so on its row, gone once it is there.
+ */
+export const mateCopyFollowed = (
+  b: Builder,
+  pending: PendingEffect,
+  answer: CrewEffectValues["crew.draft.copy"],
+): void => {
+  const asked = copyAsked(pending);
+  clearCopyRow(b, asked.branch);
+  for (const follow of answer.copies) {
+    const words = mateCopyWords(follow, asked.title);
+    if (words === undefined) clearCopyRow(b, follow.alias);
+    else raiseCopyRow(b, follow.alias, words);
+  }
 };
 
 export const requireRun = (b: Builder, runId: string): RunRecord => {

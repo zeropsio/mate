@@ -43,6 +43,7 @@ import type { LaneKey } from "../../CrewWorkspace.ts";
 export const CREW_EFFECT_KINDS = {
   treeStart: "crew.tree.start",
   treeHandBack: "crew.tree.handBack",
+  draftCopy: "crew.draft.copy",
   laneCreate: "crew.lane.create",
   laneReset: "crew.lane.reset",
   checkpoint: "crew.checkpoint",

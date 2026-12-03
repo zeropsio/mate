@@ -148,6 +148,7 @@ export interface CrewFront {
   readonly seed: CrewDeliveryContextShape["seed"];
   readonly agentOf: CrewDeliveryContextShape["agentOf"];
   readonly acquireCopy: CrewDeliveryContextShape["acquireCopy"];
+  readonly mateCopies: CrewDeliveryContextShape["mateCopies"];
 }
 
 /** The engine's hooks and the crew's front, joined once the front is built. */
@@ -249,6 +250,11 @@ export const crewEngineHooksLayer = Layer.effectContext(
           Option.isSome(found)
             ? found.value.acquireCopy(input)
             : Effect.succeed({ _tag: "failed", detail: "the crew was not up yet" } as const),
+        ),
+      // Copies asked before the front is up are none: the next landing asks again.
+      mateCopies: (branch) =>
+        Effect.flatMap(front, (found) =>
+          Option.isSome(found) ? found.value.mateCopies(branch) : Effect.succeed([]),
         ),
       seamWords: seamWordsOf,
     };
@@ -1508,7 +1514,23 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             },
       );
 
-    yield* Deferred.succeed(link, { workspaceOf, seed, agentOf: agentOfAsk, acquireCopy });
+    /** The leases the Mate's conversations are bound to on `branch`, each alias once. */
+    const mateCopies: CrewFront["mateCopies"] = (branch) =>
+      Effect.map(engine.leases, ({ leases }) => [
+        ...new Set(
+          leases.flatMap(({ conversationId, lease }) =>
+            lease.branch === branch && !isCrewmateConversation(conversationId) ? [lease.alias] : [],
+          ),
+        ),
+      ]);
+
+    yield* Deferred.succeed(link, {
+      workspaceOf,
+      seed,
+      agentOf: agentOfAsk,
+      acquireCopy,
+      mateCopies,
+    });
 
     /* ------------------------------------------------------- boot */
 

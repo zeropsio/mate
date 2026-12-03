@@ -135,6 +135,11 @@ export const CrewAttentionKind = Schema.Literals([
    * take: *Try again* hands them there once more.
    */
   "draft-follow-refused",
+  /**
+   * The Mate's own copy of a run's Draft, its address, that did not take the Draft's newest head,
+   * or whose dev server did not restart on it: the address shows older code.
+   */
+  "draft-copy-behind",
 ]);
 export type CrewAttentionKind = typeof CrewAttentionKind.Type;
 

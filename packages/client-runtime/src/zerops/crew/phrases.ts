@@ -656,6 +656,7 @@ export function crewNeedSentence(
       );
     case "draft-refused":
     case "draft-follow-refused":
+    case "draft-copy-behind":
       return row.text ?? "";
     case "copy-missing":
       return `Its copy of ${mate} code is missing`;

@@ -161,6 +161,17 @@ export interface CrewIntegrationService {
     fetchContents: (objects: ReadonlyArray<string>) => Effect.Effect<GitFetchResult>,
   ) => Effect.Effect<PlaceDraftAnswer, CrewIntegrationError>;
   /**
+   * The Mate's own copy of a Draft, its lease of the Draft's branch, moved to the head the fetch
+   * brought, under its landing lock: only as a fast-forward of a clean tree, so a copy holding edits
+   * or commits the head lacks, or standing past it, is left as it is. File contents of the head the
+   * copy's partial clone lacks come first, in one call of `fetchContents`.
+   */
+  readonly followCopy: (
+    host: string,
+    head: string,
+    fetchContents: (objects: ReadonlyArray<string>) => Effect.Effect<GitFetchResult>,
+  ) => Effect.Effect<PlaceDraftAnswer, CrewIntegrationError>;
+  /**
    * A builder's own tree takes in the head of its Draft's branch the fetch just brought
    * (`FETCH_HEAD`), under its landing lock: merged over the run's `landed` commits the Draft lacks,
    * a merge that clashes undone. A tree holding anything else is left as it is. File contents of
@@ -615,6 +626,28 @@ export const make = Effect.gen(function* () {
       }),
     );
 
+  const followCopy: CrewIntegrationService["followCopy"] = (host, head, fetchContents) =>
+    Semaphore.withPermits(
+      landingLock(host),
+      1,
+    )(
+      Effect.gen(function* () {
+        const read = yield* readTree(host, head);
+        const decided = decideDraft("copy", read);
+        if (decided.kind !== "fast-forwarded" || !read.fetched) return decided;
+        const moveOnce = () => moveTree(host, read.tree, head, ["merge", "-q", "--ff-only", head]);
+        let move = yield* moveOnce();
+        if (move.kind === "lacking") {
+          const fetched = yield* fetchContents(move.objects);
+          if (fetched.outcome === "refused") {
+            return decideDraft("copy", { kind: "pool", fetched: false, detail: fetched.detail });
+          }
+          move = yield* moveOnce();
+        }
+        return decideDraft("move", { placed: { kind: "fast-forwarded" }, move });
+      }),
+    );
+
   /**
    * Merges `head` into a tree read at `from`, once the tree holds every file of `head` (lazy
    * fetching is off, as in every crew script); a merge that clashes is aborted, so the tree stands
@@ -711,6 +744,7 @@ export const make = Effect.gen(function* () {
     pieceHead,
     treeBranch,
     placeTree,
+    followCopy,
     catchUpTree,
     undoCatchUp,
     landingEvidence,

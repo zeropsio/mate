@@ -40,7 +40,12 @@ import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 
 import type { DevServerReading } from "../CrewRuntime.ts";
-import type { MateDraftChange, PlaceDraftAnswer, TreeHandBackAnswer } from "../crewDraft.ts";
+import type {
+  MateCopyFollow,
+  MateDraftChange,
+  PlaceDraftAnswer,
+  TreeHandBackAnswer,
+} from "../crewDraft.ts";
 import type {
   CrewEditInput,
   CrewMessageInput,
@@ -178,14 +183,15 @@ export type CrewEffectClass = "replay-safe";
 
 /**
  * The effects the crew asks for and the lane each queues in: a crewmate's copy (`git/<h>`), its
- * check and app (`check/<h>`), its conversation (`deliver/<h>`), a dev service (`host/<host>`), a
- * Board task HQ is told of (`hq/<task>`).
+ * check and app (`check/<h>`), its conversation (`deliver/<h>`), a dev service (`host/<host>`), the
+ * Mate's own copies of the run's Draft (`host/draft`), a Board task HQ is told of (`hq/<task>`).
  * Lanes run side by side; each is FIFO.
  */
 export const CREW_EFFECT_KINDS = {
   "crew.deliver": "deliver",
   "crew.tree.start": "git",
   "crew.tree.handBack": "git",
+  "crew.draft.copy": "host",
   "crew.copy.acquire": "git",
   "crew.lane.create": "git",
   "crew.lane.reset": "git",
@@ -318,6 +324,15 @@ export type CrewEffectPayload =
        * the run's landings there the Draft lacks (`landed`, the handed head's among them).
        */
       readonly follow?: { readonly landed: ReadonlyArray<string> };
+    }
+  /**
+   * The Mate's own copies of a run's Draft (its leases of the Draft's branch) brought to a head the
+   * crew handed the Draft, each dev server there restarted, so the Draft's address shows it.
+   */
+  | {
+      readonly kind: "crew.draft.copy";
+      readonly branch: string;
+      readonly head: string;
     }
   /**
    * A pool writer's own copy: its lease, acquired after Apply answered, then its mount read and
@@ -461,6 +476,8 @@ export interface CrewEffectValues {
   readonly "crew.deliver": { readonly runId?: RunId };
   readonly "crew.tree.start": PlaceDraftAnswer;
   readonly "crew.tree.handBack": TreeHandBackAnswer;
+  /** Each of the Mate's copies of the Draft's branch; none when the Mate holds no lease of it. */
+  readonly "crew.draft.copy": { readonly copies: ReadonlyArray<MateCopyFollow> };
   readonly "crew.copy.acquire":
     | {
         readonly _tag: "acquired";

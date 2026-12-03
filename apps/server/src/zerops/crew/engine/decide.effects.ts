@@ -35,6 +35,7 @@ import {
   handLanding,
   isRunReport,
   treeHandedBack,
+  mateCopyFollowed,
   treeStarted,
 } from "./decide.run.ts";
 import { message } from "./decide.presses.ts";
@@ -88,6 +89,8 @@ export const settled = (
       return tellGoal(b, copyAcquired(b, member, valueOf("crew.copy.acquire", value)));
     case "crew.tree.handBack":
       return treeHandedBack(b, pending, valueOf("crew.tree.handBack", value));
+    case "crew.draft.copy":
+      return mateCopyFollowed(b, pending, valueOf("crew.draft.copy", value));
     case "crew.lane.create": {
       const created = valueOf("crew.lane.create", value);
       if (member?.lane == null) return;

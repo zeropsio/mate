@@ -1271,6 +1271,7 @@ it.effect(
           police: unused,
           treeBranch: unused,
           placeTree: unused,
+          followCopy: unused,
           catchUpTree: unused,
           undoCatchUp: unused,
         }),
@@ -2848,4 +2849,44 @@ it("CD+1: In a Draft two builders' pool trees share, a piece reported done is me
     copy: "frontend",
   });
   expect(w.pending("crew.mergeIn", "frontend")?.payload).toMatchObject({ handle: "frontend" });
+});
+
+/** The Mate's copies of a Draft as the crew brought them to its head: one left behind, one there. */
+const MATE_COPIES = {
+  copies: [
+    { alias: "webpool-9", copy: { kind: "holds-work", commits: [], dirty: true } },
+    { alias: "apppool-9", copy: { kind: "fast-forwarded" } },
+  ],
+} as const;
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | followMateCopy(b, { ...run.draft, head }); → followMateCopy(b, run.draft);
+it("CD+2: Each head the crew hands its run's Draft as the run goes is brought to the Mate's own copies of the Draft too, and a copy left behind says so on its row; breaks: the Draft's address serves code hours older than the Draft, and nobody can tell", () => {
+  const w = landingHandedBack();
+  const landed = "c".repeat(40);
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  expect(w.pending("crew.draft.copy")?.payload).toEqual({
+    kind: "crew.draft.copy",
+    branch: "first-page",
+    head: landed,
+  });
+  w.settle("crew.draft.copy", undefined, MATE_COPIES);
+  expect(w.state.attention.map(({ id }) => id)).toEqual(["draft-copy:webpool-9"]);
+});
+
+// witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.dirty || read.outside.length > 0) { → if (read.dirty) {
+it("CD+3: The Mate's copy of a Draft follows a head the crew handed there only as a fast-forward of a clean tree: one holding edits or commits the head lacks is left as it is, and one standing at or past the head stays there; breaks: the engine throws away the Mate's own work, or moves the Draft's address back to an older head", () => {
+  const copy = (read: Parameters<typeof decideDraft<"copy">>[1]) => decideDraft("copy", read);
+  expect([
+    copy(poolTree()),
+    copy(poolTree({ contains: true, outside: [OWN] })),
+    copy(poolTree({ outside: [COMMIT] })),
+    copy(poolTree({ dirty: true })),
+    copy({ kind: "pool", fetched: false, detail: "HQ refused the read." }),
+  ]).toEqual([
+    { kind: "fast-forwarded" },
+    { kind: "already-there" },
+    { kind: "holds-work", commits: [COMMIT], dirty: false },
+    { kind: "holds-work", commits: [], dirty: true },
+    { kind: "fetch-refused", detail: "HQ refused the read." },
+  ]);
 });
