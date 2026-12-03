@@ -51,7 +51,7 @@ import { usePanelDraws } from "./conversationWatch";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { CheckRead } from "./CheckRead";
 import { useNearViewport } from "../../hooks/useNearViewport";
-import { useTakeThumbnail } from "./takeThumbnail";
+import { useDecodedFrame, useTakeThumbnail } from "./takeThumbnail";
 import { followScrollTo } from "~/lib/followScroll";
 import { Button } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
@@ -258,6 +258,7 @@ export function BrowserStrip({
     if (threadRef !== null) useRightPanelStore.getState().open(threadRef, "browser");
   };
   const live = onStage === latest && running;
+  const liveSrc = useDecodedFrame(live ? stageSrc : undefined);
   const onStageClick = () => {
     if (live) openPanel();
     else openShot(onStage.key);
@@ -323,15 +324,14 @@ export function BrowserStrip({
             findings={takeFindings(onStage)}
             read={onStage.browserRead}
           />
-        ) : stageSrc && onStage === latest && running ? (
+        ) : live && liveSrc !== undefined ? (
           <img
             loading="eager"
-            decoding="async"
             alt=""
             className="block size-full object-cover object-top"
-            src={stageSrc}
+            src={liveSrc}
           />
-        ) : stageSrc ? (
+        ) : stageSrc && !live ? (
           <TakeThumbnail aspect={TAKE_ASPECT[device]} src={stageSrc} />
         ) : (
           <Text
@@ -682,6 +682,7 @@ function LiveTake({
   const [held, setHeld] = useState(live);
   if (live !== null && live !== held) setHeld(live);
   const frame = live ?? held;
+  const src = useDecodedFrame(frame === null ? undefined : frameImageSrc(frame));
   return (
     <PictureFrame
       aria-label={`Checking ${browserCheckCaption(take)}`}
@@ -697,15 +698,14 @@ function LiveTake({
       role="img"
       size="control"
     >
-      {frame === null ? (
+      {src === undefined ? (
         <TakeOpening device={device} />
       ) : (
         <img
           loading="eager"
-          decoding="async"
           alt=""
           className="block size-full animate-run-fade object-cover object-top motion-reduce:animate-none"
-          src={frameImageSrc(frame)}
+          src={src}
         />
       )}
       <Dot className="absolute end-1.5 bottom-1.5" pulse size="sm" tone="info" />

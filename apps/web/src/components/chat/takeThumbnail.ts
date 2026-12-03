@@ -8,7 +8,7 @@
  * narrower than a quarter of the page, so the thumbnail shows the text as
  * text. A page with content across it is shown whole.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface CropBox {
   readonly x: number;
@@ -147,4 +147,29 @@ export function useTakeThumbnail(src: string | undefined, aspect: number): strin
     };
   }, [aspect, src]);
   return cropped !== null && cropped.original === src ? cropped.src : src;
+}
+
+/**
+ * The newest frame of a streamed page that is decoded, for the one picture its frames replace
+ * each other in. Each frame is decoded off the page first and only then shown, so the one before
+ * it stays painted meanwhile: a picture handed a frame not yet decoded paints nothing until it is,
+ * and the ground behind it flashed through between frames. A frame decoded after a newer one is
+ * dropped.
+ */
+export function useDecodedFrame(src: string | undefined): string | undefined {
+  const [shown, setShown] = useState<{ readonly src: string; readonly order: number }>();
+  const asked = useRef(0);
+  useEffect(() => {
+    if (src === undefined) return;
+    const order = ++asked.current;
+    const image = new Image();
+    image.src = src;
+    image.decode().then(
+      () => setShown((held) => (held !== undefined && held.order > order ? held : { src, order })),
+      () => {
+        // A frame that does not decode is never shown: the one before it stays.
+      },
+    );
+  }, [src]);
+  return src === undefined ? undefined : shown?.src;
 }
