@@ -14,6 +14,7 @@
  * @module crew/engine/project
  */
 import {
+  CREW_FINISHED_TASK_STATES,
   ThreadId,
   type CrewAttention,
   type CrewDevHost,
@@ -87,8 +88,6 @@ const firstLines = (text: string, count: number): string =>
     .filter((line) => line.length > 0)
     .slice(0, count)
     .join("\n");
-
-const FINISHED: ReadonlySet<string> = new Set(["landed", "discarded"]);
 
 /**
  * Whether a landed task's landing went out, as the Mate last read its own landing commit on the
@@ -452,7 +451,7 @@ const boardTasks = (state: CrewState): ReadonlyArray<TaskRecord> => {
   const kept = new Set<string>();
   const finishedBy = new Map<string, number>();
   for (const task of tasks.toReversed()) {
-    if (!FINISHED.has(task.state)) {
+    if (!CREW_FINISHED_TASK_STATES.has(task.state)) {
       kept.add(task.id);
       continue;
     }
@@ -601,7 +600,7 @@ export const crewTaskPage = (state: CrewState, input: CrewTaskPageInput): CrewTa
   const before = input.before === null ? Number.POSITIVE_INFINITY : Number(input.before);
   const limit = input.limit ?? TASK_PAGE_DEFAULT;
   const finished = tasksInOrder(state)
-    .filter((task) => task.owner === input.handle && FINISHED.has(task.state))
+    .filter((task) => task.owner === input.handle && CREW_FINISHED_TASK_STATES.has(task.state))
     .filter((task) => task.number < before)
     .toReversed();
   const page = finished.slice(0, limit);

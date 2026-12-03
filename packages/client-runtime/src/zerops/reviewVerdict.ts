@@ -56,6 +56,7 @@ type ReviewState =
   | "land-review"
   | "land-parked"
   | "land-discarded"
+  | "land-closed"
   | "land-not-yet"
   | "landing"
   | "land-refused"
@@ -977,6 +978,20 @@ export function crewTaskReview(input: CrewTaskReviewInput): ReviewModel {
         fix: undefined,
       },
       consequence: "Nothing goes in while it is stopped.",
+      primary: undefined,
+    };
+  }
+  // A review or an answer puts no code in: it closes, never "in the Mate's code".
+  if (state === "answered" || state === "reviewed") {
+    return {
+      verdict: {
+        state: "land-closed",
+        tone: "done",
+        title: state === "reviewed" ? `${owner} reviewed it` : `${owner} answered`,
+        why: `It added nothing to ${code}`,
+        fix: undefined,
+      },
+      consequence: "Nothing goes in from it.",
       primary: undefined,
     };
   }

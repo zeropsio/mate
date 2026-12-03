@@ -1001,6 +1001,32 @@ it("CD+2: A reader's verdict reaches the lead only with the attempt of the task 
   ]).toEqual([2, 2, false]);
 });
 
+// witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "landing" ? to(event.reviewed ? "reviewed" : "answered") : illegal; → return from === "landing" ? to("landed") : illegal;
+it("CD+4: A piece that puts no code in ends reviewed when it reviewed another piece and answered otherwise, never landed, and its run counts it read-only, not as work in the Mate's code; breaks: a review or a one-line message shows as landed and counts as code that went in", () => {
+  const w = underReview();
+  w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "accept", note: "Fine." } });
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Accepted." } });
+  w.end("reviewer");
+  w.run("lead");
+  w.tool("lead", { tool: "review", input: { task: 2, verdict: "accept", note: "" } });
+  const asked = new CrewWorld();
+  asked.apply(home(reader("reviewer")));
+  asked.press({
+    _tag: "message",
+    handle: "reviewer",
+    text: "Quick check: is it up?",
+    attachments: [],
+  });
+  asked.run("reviewer");
+  asked.tool("reviewer", { tool: "report", input: { status: "done", summary: "It is." } });
+  asked.end("reviewer");
+  expect([
+    w.task(2).state,
+    pieceTasks(w.state, w.state.run!).at(-1)?.kind,
+    asked.task(1).state,
+  ]).toEqual(["reviewed", "read-only", "answered"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (given.id !== task.id) { → if (given.id === task.id) {
 it("CD81: A reader gives its verdict only on the task its own task reviews: one on another task is refused and changes nothing", () => {
   const w = new CrewWorld();
@@ -1174,7 +1200,7 @@ it("CD92: A person's message to a reader closes once the reader reports and is f
   w.run("reviewer");
   w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Composer." } });
   w.end("reviewer");
-  expect([w.task(1).source, w.task(1).state]).toEqual(["message", "landed"]);
+  expect([w.task(1).source, w.task(1).state]).toEqual(["message", "answered"]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | whileSettingUp: true, →

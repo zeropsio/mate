@@ -20,6 +20,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
+  CREW_FINISHED_TASK_STATES,
+  CREW_NO_CODE_TASK_STATES,
   CREW_OWNER_ID,
   CrewCommandError,
   CrewRefusalReason,
@@ -46,9 +48,6 @@ export type StoredCrewEvent = CrewEvent & OwnerEvent;
 
 /** The newest crew log entries kept. */
 export const CREW_LOG_KEPT = 500;
-
-/** A task no longer on anyone's plate: its row pages as finished work. */
-const FINISHED: ReadonlySet<string> = new Set(["landed", "discarded"]);
 
 /** What an accepted crew step answers its caller, beyond the engine's head. */
 export interface CrewAccepted {
@@ -145,7 +144,7 @@ const putTask = (owner: ConversationId, task: TaskRecord, at: number) =>
         owner_id, task_id, number, handle, state, finished, updated_at, task_json
       ) VALUES (
         ${owner}, ${task.id}, ${task.number}, ${task.owner}, ${task.state},
-        ${FINISHED.has(task.state) ? 1 : 0}, ${at}, ${json(task)}
+        ${CREW_FINISHED_TASK_STATES.has(task.state) ? 1 : 0}, ${at}, ${json(task)}
       )
       ON CONFLICT (owner_id, task_id) DO UPDATE SET number = excluded.number,
         handle = excluded.handle, state = excluded.state, finished = excluded.finished,
@@ -218,10 +217,11 @@ const projectCrew = (event: CrewEvent, state: CrewState) => {
       if (task === undefined) return Effect.void;
       return putTask(owner, task, event.at).pipe(
         Effect.andThen(() => {
-          if (event.to === "landed" && event.from !== "landed") {
-            return task.landedCommit === null
-              ? appendLog(owner, event, "closed", { task: task.id, reason: "nothing to land" })
-              : appendLog(owner, event, "landed", { task: task.id, commit: task.landedCommit });
+          if (event.to === "landed" && event.from !== "landed" && task.landedCommit !== null) {
+            return appendLog(owner, event, "landed", { task: task.id, commit: task.landedCommit });
+          }
+          if (CREW_NO_CODE_TASK_STATES.has(event.to) && event.from === "landing") {
+            return appendLog(owner, event, "closed", { task: task.id, reason: "nothing to land" });
           }
           if (event.to === "parked" && event.from !== "parked") {
             return appendLog(owner, event, "parked", {

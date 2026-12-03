@@ -127,7 +127,15 @@ it("AK25: A crew run card draws each piece of its own run once, on the lane it s
             ...FIXTURE.board.tasks.map((task) =>
               task.id === "task-10" ? { ...task, landedAt: "2026-09-27T07:55:00.000Z" } : task,
             ),
-            { ...taskOf("task-11"), ...later, id: "task-18", number: 18, landedCommit: null },
+            {
+              ...taskOf("task-11"),
+              ...later,
+              id: "task-18",
+              number: 18,
+              state: "answered",
+              landedCommit: null,
+              landedAt: null,
+            },
             { ...taskOf("task-12"), ...later, id: "task-19", number: 19, state: "discarded" },
           ],
         },
@@ -195,7 +203,7 @@ it("AK26: A crew run card offers one press, for what waits on its reader first �
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts | || (task.state !== "discarded" && !inBefore(task)), → || false,
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | !inBefore(task)), → false),
 it("AK27: A crew run started again on what a stopped run left draws the pieces it took over — those made before it and still open when it started — and leaves out what was in the Mate's code before it or taken off the plan; breaks: Finish starts a run whose card shows no pieces and nothing left to do", () => {
   const again = { startedAt: "2026-09-27T09:30:00.000Z" };
   expect(crewRunTasks(FIXTURE.board.tasks, again).map((task) => task.id)).toEqual([

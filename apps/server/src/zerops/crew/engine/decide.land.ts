@@ -104,23 +104,7 @@ export const land = (
   if (b.state.heldLandings[task.id] !== undefined) {
     b.emit({ _tag: "LandingHeld", taskId: task.id, words: null });
   }
-  if (member.kind !== "writer") {
-    const done = step(
-      b,
-      landing,
-      { type: "fast-forward" },
-      {
-        landedCommit: null,
-        landedHost: null,
-        landedAt: b.now,
-        wait: null,
-        landAs: null,
-      },
-    );
-    if (done !== undefined)
-      seam(b, member, { seam: "closed", taskId: done.id, number: done.number });
-    return;
-  }
+  if (member.kind !== "writer") return closeWithNothing(b, landing, member);
   b.effect(
     {
       kind: "crew.land",
@@ -134,6 +118,20 @@ export const land = (
     member.handle,
     { handle: member.handle, taskId: task.id, attempt: task.counters.attempt },
   );
+};
+
+/**
+ * A landing with nothing of the task's own to add: it closes reviewed when it reviewed another
+ * task, else answered, never landed, so nothing counts it as in the Mate's code.
+ */
+export const closeWithNothing = (b: Builder, task: TaskRecord, member: MemberRecord): void => {
+  const done = step(
+    b,
+    task,
+    { type: "nothing-to-land", reviewed: task.reviews !== undefined },
+    { landedCommit: null, landedHost: null, landedAt: null, wait: null, landAs: null },
+  );
+  if (done !== undefined) seam(b, member, { seam: "closed", taskId: done.id, number: done.number });
 };
 
 export const seam = (

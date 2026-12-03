@@ -42,14 +42,15 @@ import {
   crewStoppedWords,
   formatCrewDuration,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type {
-  CrewAttention,
-  CrewCommand,
-  CrewRun,
-  CrewRunEndReceipt,
-  CrewSnapshot,
-  CrewTask,
-  Crewmate,
+import {
+  CREW_NO_CODE_TASK_STATES,
+  type CrewAttention,
+  type CrewCommand,
+  type CrewRun,
+  type CrewRunEndReceipt,
+  type CrewSnapshot,
+  type CrewTask,
+  type Crewmate,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
@@ -389,8 +390,9 @@ const lowered = (words: string): string => `${words.charAt(0).toLowerCase()}${wo
  * A run's pieces, in their numbers' order: the crew's tasks made since the run started, and those
  * made before it that were still open when it started — what a run started again on a stopped
  * run's leftovers finishes. The crew's plan names no run, so this is the one place a run's pieces
- * are told from the rest. An earlier task taken off the plan says nothing of when, so it is left
- * out; so is one in the Mate's code that says nothing of when it went in.
+ * are told from the rest. An earlier task taken off the plan, or closed with nothing to add, says
+ * nothing of when, so it is left out; so is one in the Mate's code that says nothing of when it
+ * went in.
  */
 export function crewRunTasks(
   tasks: ReadonlyArray<CrewTask>,
@@ -402,18 +404,21 @@ export function crewRunTasks(
   return tasks
     .filter(
       (task) =>
-        Date.parse(task.createdAt) >= startedAt || (task.state !== "discarded" && !inBefore(task)),
+        Date.parse(task.createdAt) >= startedAt ||
+        (task.state !== "discarded" &&
+          !CREW_NO_CODE_TASK_STATES.has(task.state) &&
+          !inBefore(task)),
     )
     .toSorted((a, b) => a.number - b.number);
 }
 
 /**
- * Whether a piece counts, and where: off the plan (taken off it, or closed with nothing to add),
- * in the Mate's code, or still to do. The card's lanes and every count of a run read this.
+ * Whether a piece counts, and where: off the plan (taken off it, or answered or reviewed with
+ * nothing to add), in the Mate's code (landed: only a piece that put code in), or still to do.
+ * The card's lanes and every count of a run read this.
  */
-function pieceCount(task: Pick<CrewTask, "state" | "landedCommit">): "off" | "code" | "open" {
-  if (task.state === "discarded" || (task.state === "landed" && task.landedCommit === null))
-    return "off";
+function pieceCount(task: Pick<CrewTask, "state">): "off" | "code" | "open" {
+  if (task.state === "discarded" || CREW_NO_CODE_TASK_STATES.has(task.state)) return "off";
   return task.state === "landed" ? "code" : "open";
 }
 
@@ -1151,7 +1156,12 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
   function dependency(task: CrewTask): string | null {
     const waits = task.dependsOn
       .map((id) => crew!.board.tasks.find((each) => each.id === id))
-      .find((each) => each !== undefined && each.state !== "landed");
+      .find(
+        (each) =>
+          each !== undefined &&
+          each.state !== "landed" &&
+          !CREW_NO_CODE_TASK_STATES.has(each.state),
+      );
     return waits === undefined ? null : crewReportPiece(waits.title).name;
   }
 

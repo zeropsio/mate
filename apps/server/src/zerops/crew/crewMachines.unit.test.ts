@@ -207,7 +207,7 @@ it("CM12: Try again queues a stopped task as its next attempt with its rework, r
   ).toEqual(moved("queued", c({ attempt: 3, reworks: 0, remerges: 0, requeues: 0, rotations: 0 })));
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | new Set(["landed", "discarded"]) → new Set(["landed"])
+// witness: apps/server/src/zerops/crew/crewMachines.ts | return CREW_FINISHED_TASK_STATES.has(from) ? illegal : to("discarded"); → return from === "landed" ? illegal : to("discarded");
 it("CM13: A landed or a discarded task is never sent back to work, parked or discarded", () => {
   expect(taskTransition({ state: "landed", counters: c() }, { type: "message" })).toEqual({
     kind: "illegal",

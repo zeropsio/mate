@@ -4,6 +4,7 @@
  *
  * @module crew/engine/decide.tools
  */
+import { CREW_FINISHED_TASK_STATES } from "@t3tools/contracts";
 import { initialTaskState } from "../crewMachines.ts";
 import type {
   CrewEditInput,
@@ -353,7 +354,7 @@ const leadPiece = (state: CrewState, number: number): TaskRecord | string => {
   if (task === undefined) return `There is no #${number} in the crew's plan.`;
   if (task.source !== "lead")
     return `#${number} is the person's piece: only the person changes it.`;
-  if (task.state === "landed" || task.state === "discarded") return `#${number} is ${task.state}.`;
+  if (CREW_FINISHED_TASK_STATES.has(task.state)) return `#${number} is ${task.state}.`;
   return task;
 };
 
@@ -372,7 +373,7 @@ const withdraw = (b: Builder, numbers: ReadonlyArray<number>): void => {
   const gone = new Set(tasks.map((task) => task.id));
   const numberOf = (id: string) => `#${b.state.tasks[id]?.number ?? "?"}`;
   const waiting = tasksInOrder(b.state).flatMap((task) => {
-    if (gone.has(task.id) || task.state === "landed" || task.state === "discarded") return [];
+    if (gone.has(task.id) || CREW_FINISHED_TASK_STATES.has(task.state)) return [];
     const on = [...task.dependsOn, ...(task.reviews === undefined ? [] : [task.reviews])].filter(
       (id) => gone.has(id),
     );

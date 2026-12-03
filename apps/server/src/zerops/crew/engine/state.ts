@@ -9,6 +9,7 @@
  * @module crew/engine/state
  */
 import {
+  CREW_FINISHED_TASK_STATES,
   CREW_OWNER_ID,
   type ChatAttachment,
   type ConversationId,
@@ -514,7 +515,8 @@ export interface AppliedCrew {
  * message to a crewmate as a card (`message`); 9 the member's pool container (`container`); 10 the
  * Mate's copies standing at the Draft's head (`run.draft.copies`); 11 the delivery a failed
  * delivery's row sends again (`attention[].redeliver`); 12 the attempt a reader's verdict judged
- * (`task.verdict.attempt`) and the person's answers the lead's next turn carries (`lead.heard`).
+ * (`task.verdict.attempt`), the person's answers the lead's next turn carries (`lead.heard`), and a
+ * task that closes with nothing to land ending answered or reviewed.
  */
 export const CREW_STATE_VERSION = 12;
 
@@ -619,14 +621,13 @@ export const initialCrewState = (ownerId: ConversationId = CREW_OWNER_ID): CrewS
 
 /** Tasks a crewmate is not working on. */
 const NOT_OPEN: ReadonlySet<CrewTaskState> = new Set([
+  ...CREW_FINISHED_TASK_STATES,
   "proposed",
   "queued",
-  "landed",
   "parked",
-  "discarded",
 ]);
 
-/** The one task a crewmate works on: not proposed, queued, landed, parked or discarded. */
+/** The one task a crewmate works on: not proposed, queued, parked or finished. */
 export const isOpenTask = (state: CrewTaskState): boolean => !NOT_OPEN.has(state);
 
 export const tasksInOrder = (state: CrewState): ReadonlyArray<TaskRecord> =>

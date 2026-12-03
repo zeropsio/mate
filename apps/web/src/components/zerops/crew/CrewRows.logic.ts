@@ -680,6 +680,8 @@ function standing(
     case "working":
     case "waiting-on-you":
     case "landed":
+    case "answered":
+    case "reviewed":
     case "parked":
     case "discarded":
       return null;

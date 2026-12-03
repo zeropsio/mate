@@ -25,6 +25,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   CREW_BOARD_FINISHED_PER_CREWMATE,
+  CREW_FINISHED_TASK_STATES,
   type CrewTask,
   type CrewTaskPage,
   type CrewTaskPageInput,
@@ -84,9 +85,7 @@ export function CrewInFensCode({
       : crewmates.filter(
           (crewmate) =>
             tasks.filter(
-              (task) =>
-                task.owner === crewmate.handle &&
-                (task.state === "landed" || task.state === "discarded"),
+              (task) => task.owner === crewmate.handle && CREW_FINISHED_TASK_STATES.has(task.state),
             ).length >= CREW_BOARD_FINISHED_PER_CREWMATE,
         );
   const more = atBound.length > 0;

@@ -15,6 +15,8 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   CREW_BOARD_FINISHED_PER_CREWMATE,
+  CREW_FINISHED_TASK_STATES,
+  CREW_NO_CODE_TASK_STATES,
   type CrewTask,
   type CrewTaskPage,
   type CrewTaskPageInput,
@@ -54,12 +56,14 @@ export function crewmateEmptyModel(
   older: ReadonlyArray<CrewTask> | null = null,
 ): CrewmateEmptyModel {
   const own = tasks.filter((task) => task.owner === crewmate.handle);
-  const finishedOnBoard = own.filter(
-    (task) => task.state === "landed" || task.state === "discarded",
-  ).length;
+  const finishedOnBoard = own.filter((task) => CREW_FINISHED_TASK_STATES.has(task.state)).length;
   const held = new Set(own.map((task) => task.id));
   const work = [...own, ...(older ?? []).filter((task) => !held.has(task.id))]
-    .filter((task) => task.owner === crewmate.handle && task.state === "landed")
+    .filter(
+      (task) =>
+        task.owner === crewmate.handle &&
+        (task.state === "landed" || CREW_NO_CODE_TASK_STATES.has(task.state)),
+    )
     .toSorted(
       (left, right) =>
         (right.landedAt ?? right.createdAt).localeCompare(left.landedAt ?? left.createdAt) ||
@@ -68,9 +72,8 @@ export function crewmateEmptyModel(
     .map((task): CrewmateWorkRow => ({
       taskId: task.id,
       title: task.title,
-      outcome:
-        task.landedCommit === null ? crewClosedOutcome(mateName) : crewWentInOutcome(mateName),
-      wentIn: task.landedCommit !== null,
+      outcome: task.state === "landed" ? crewWentInOutcome(mateName) : crewClosedOutcome(mateName),
+      wentIn: task.state === "landed",
       at: task.landedAt,
     }));
   return {

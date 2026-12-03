@@ -13,14 +13,15 @@
  *
  * @module crewMachines
  */
-import type {
-  CrewClaimState,
-  CrewRunOptions,
-  CrewRunReason,
-  CrewRunState,
-  CrewTaskSource,
-  CrewTaskState,
-  ProviderRuntimeTurnStatus,
+import {
+  CREW_FINISHED_TASK_STATES,
+  type CrewClaimState,
+  type CrewRunOptions,
+  type CrewRunReason,
+  type CrewRunState,
+  type CrewTaskSource,
+  type CrewTaskState,
+  type ProviderRuntimeTurnStatus,
 } from "@t3tools/contracts";
 
 import { CREW_ROTATIONS_PER_ATTEMPT } from "./rotationDecision.ts";
@@ -200,6 +201,8 @@ export type TaskEvent =
   | { readonly type: "land"; readonly facts: LandFacts }
   | { readonly type: "trailer-found" }
   | { readonly type: "fast-forward" }
+  /** The landing found nothing of the task's own to add: it closes reviewed or answered. */
+  | { readonly type: "nothing-to-land"; readonly reviewed: boolean }
   | { readonly type: "head-moved" }
   | { readonly type: "not-fast-forward" }
   | { readonly type: "dirty-tree" }
@@ -327,8 +330,6 @@ export const initialTaskState = (input: {
   readonly source: CrewTaskSource;
   readonly leadMayStart: boolean;
 }): CrewTaskState => (input.source === "lead" && !input.leadMayStart ? "proposed" : "queued");
-
-const TERMINAL: ReadonlySet<CrewTaskState> = new Set(["landed", "discarded"]);
 
 /**
  * A task whose check passed: its copy's tip is the tree that lands, so no
@@ -463,6 +464,8 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
     case "trailer-found":
     case "fast-forward":
       return from === "landing" ? to("landed") : illegal;
+    case "nothing-to-land":
+      return from === "landing" ? to(event.reviewed ? "reviewed" : "answered") : illegal;
     case "head-moved":
     case "not-fast-forward":
       if (from !== "landing") return illegal;
@@ -486,7 +489,7 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
     case "after-land":
       return from === "landed" ? to("landed") : illegal;
     case "park":
-      return TERMINAL.has(from) || from === "proposed" || from === "parked"
+      return CREW_FINISHED_TASK_STATES.has(from) || from === "proposed" || from === "parked"
         ? illegal
         : park(event.reason);
     case "retry":
@@ -501,6 +504,6 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
           })
         : illegal;
     case "discard":
-      return TERMINAL.has(from) ? illegal : to("discarded");
+      return CREW_FINISHED_TASK_STATES.has(from) ? illegal : to("discarded");
   }
 };

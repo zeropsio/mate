@@ -16,7 +16,13 @@
 import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import { crewAfterWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewmateView, CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
-import type { CrewCommand, CrewRun, CrewSnapshot, CrewTint } from "@t3tools/contracts";
+import {
+  CREW_NO_CODE_TASK_STATES,
+  type CrewCommand,
+  type CrewRun,
+  type CrewSnapshot,
+  type CrewTint,
+} from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
@@ -61,7 +67,10 @@ function waitsFor(
 ): string | null {
   const pending = dependsOn
     .map((id) => tasks.find((task) => task.id === id))
-    .find((task) => task !== undefined && task.state !== "landed");
+    .find(
+      (task) =>
+        task !== undefined && task.state !== "landed" && !CREW_NO_CODE_TASK_STATES.has(task.state),
+    );
   return pending === undefined ? null : crewAfterWord(pending.title);
 }
 

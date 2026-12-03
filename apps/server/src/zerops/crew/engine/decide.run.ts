@@ -4,6 +4,7 @@
  * @module crew/engine/decide.run
  */
 import {
+  CREW_NO_CODE_TASK_STATES,
   ConversationId,
   type CrewCommand,
   type CrewRunDraft,
@@ -801,6 +802,7 @@ export const dependencyWait = (
   handle: string,
 ): "landing" | "draft" | "draft-run" | undefined => {
   const task = state.tasks[id];
+  if (task !== undefined && CREW_NO_CODE_TASK_STATES.has(task.state)) return undefined;
   if (task?.state !== "landed") return "landing";
   if (task.landedCommit === null || task.landedHost === null) return undefined;
   const run = sharedDraftRun(state);
@@ -1159,15 +1161,9 @@ export const pieceTasks = (state: CrewState, run: RunRecord): ReadonlyArray<Piec
 /** Where one of the run's tasks stands for the run's work: landed, read only, or still held. */
 const pieceOf = (state: CrewState, run: RunRecord, task: TaskRecord): PieceTask => {
   const member = state.members[task.owner];
-  if (task.state === "landed") {
-    return task.landedCommit === null
-      ? { kind: "read-only" }
-      : {
-          kind: "landed",
-          task: task.title,
-          host: task.landedHost,
-          commit: task.landedCommit,
-        };
+  if (CREW_NO_CODE_TASK_STATES.has(task.state)) return { kind: "read-only" };
+  if (task.state === "landed" && task.landedCommit !== null) {
+    return { kind: "landed", task: task.title, host: task.landedHost, commit: task.landedCommit };
   }
   if (
     member?.kind === "reader" &&

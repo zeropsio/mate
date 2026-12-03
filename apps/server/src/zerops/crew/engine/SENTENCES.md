@@ -150,3 +150,4 @@ next: CD150
 - CD+1 — A crewmate whose brief or job changed since its session opened, the lead included, takes its next turn in a new session on the current versions; breaks: the lead plans the crew's new goal from the brief its session started with
 - CD+2 — A reader's verdict reaches the lead only with the attempt of the task it judged: the lead's review of that task's next attempt carries none; breaks: the lead reads a reject of a superseded diff as the verdict on the new one
 - CD+3 — The person's answer to a crewmate's question during a run reaches the lead too, with the lead's next turn, once; breaks: the lead rejects work the person's decision allowed, because only the asker heard it
+- CD+4 — A piece that puts no code in ends reviewed when it reviewed another piece and answered otherwise, never landed, and its run counts it read-only, not as work in the Mate's code; breaks: a review or a one-line message shows as landed and counts as code that went in

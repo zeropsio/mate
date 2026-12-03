@@ -28,7 +28,7 @@ import {
   laneEnvironmentOf,
 } from "./decide.step.ts";
 import { sendTurn } from "./decide.turns.ts";
-import { seam, mergeIn, checkPassed } from "./decide.land.ts";
+import { seam, mergeIn, checkPassed, closeWithNothing } from "./decide.land.ts";
 import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
@@ -604,23 +604,8 @@ const landSettled = (
       }
       return;
     }
-    case "nothing": {
-      const done = step(
-        b,
-        task,
-        { type: "fast-forward" },
-        {
-          landedCommit: null,
-          landedHost: null,
-          landedAt: b.now,
-          wait: null,
-          landAs: null,
-        },
-      );
-      if (done !== undefined)
-        seam(b, member, { seam: "closed", taskId: done.id, number: done.number });
-      return;
-    }
+    case "nothing":
+      return closeWithNothing(b, task, member);
     case "head-moved":
     case "not-fast-forward": {
       held(

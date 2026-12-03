@@ -18,7 +18,11 @@ export type CrewStatus = typeof CrewStatus.Type;
 export const CrewMemberKind = Schema.Literals(["writer", "reader", "lead"]);
 export type CrewMemberKind = typeof CrewMemberKind.Type;
 
-/** A task's state (ARCHITECTURE §4 *Assignment*, plus PRD §6.3 `proposed`). */
+/**
+ * A task's state (ARCHITECTURE §4 *Assignment*, plus PRD §6.3 `proposed`). A task ends `landed`
+ * only with code of its own in the Mate's code; one that closes with nothing to add ends
+ * `reviewed` when it reviewed another task, else `answered` (a message, a reader's question).
+ */
 export const CrewTaskState = Schema.Literals([
   "proposed",
   "queued",
@@ -32,10 +36,26 @@ export const CrewTaskState = Schema.Literals([
   "landing",
   "waiting-on-you",
   "landed",
+  "answered",
+  "reviewed",
   "parked",
   "discarded",
 ]);
 export type CrewTaskState = typeof CrewTaskState.Type;
+
+/** A task off everyone's plate: it put code in, closed with nothing to add, or was taken off. */
+export const CREW_FINISHED_TASK_STATES: ReadonlySet<CrewTaskState> = new Set([
+  "landed",
+  "answered",
+  "reviewed",
+  "discarded",
+]);
+
+/** A task that closed with nothing of its own to add to the Mate's code. */
+export const CREW_NO_CODE_TASK_STATES: ReadonlySet<CrewTaskState> = new Set([
+  "answered",
+  "reviewed",
+]);
 
 /** Where a task came from (PRD §6.1). */
 export const CrewTaskSource = Schema.Literals(["you", "lead", "message"]);

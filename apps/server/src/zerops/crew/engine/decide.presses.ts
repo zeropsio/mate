@@ -4,6 +4,7 @@
  * @module crew/engine/decide.presses
  */
 import {
+  CREW_FINISHED_TASK_STATES,
   type ChatAttachment,
   type CrewCommand,
   crewCommandReach,
@@ -180,7 +181,7 @@ export const pressed = (
     }
     case "taskEdit": {
       const task = b.task(press.taskId);
-      if (task.state === "landed" || task.state === "discarded") {
+      if (CREW_FINISHED_TASK_STATES.has(task.state)) {
         throw wrongState(`#${task.number} is ${task.state}`);
       }
       // The person edits from the task they saw: one that moved since is theirs to look at again.
@@ -349,7 +350,7 @@ export const pressed = (
       if (press._tag === "operationContinue") return continueOperation(b, row, as);
       if (press._tag === "operationDiscard" && row.taskId !== null) {
         const task = b.state.tasks[row.taskId];
-        if (task !== undefined && task.state !== "landed" && task.state !== "discarded") {
+        if (task !== undefined && !CREW_FINISHED_TASK_STATES.has(task.state)) {
           step(b, task, { type: "discard" });
         }
       }
@@ -577,7 +578,7 @@ export const editTask = (
 
 /** Discards a task; an open one's work is kept aside and its copy reset first. */
 export const discard = (b: Builder, task: TaskRecord): void => {
-  if (task.state === "landed" || task.state === "discarded") {
+  if (CREW_FINISHED_TASK_STATES.has(task.state)) {
     throw wrongState(`#${task.number} is ${task.state}`);
   }
   if (task.state === "proposed" || task.state === "queued" || task.state === "parked") {
@@ -608,7 +609,7 @@ export const discard = (b: Builder, task: TaskRecord): void => {
 
 const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean): void => {
   for (const task of tasksOf(b.state, member.handle)) {
-    if (task.state !== "landed" && task.state !== "discarded") step(b, task, { type: "discard" });
+    if (!CREW_FINISHED_TASK_STATES.has(task.state)) step(b, task, { type: "discard" });
   }
   if (member.kind === "writer") {
     removeLane(b, member, discardUnlanded);
