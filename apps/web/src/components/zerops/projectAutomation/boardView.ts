@@ -98,7 +98,7 @@ export interface BoardView {
   /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
   readonly pickHref?: ((taskId: string) => string) | undefined;
   readonly asks?: ReadonlyArray<BoardAsk> | undefined;
-  /** What goes to production next, offered in the box. */
+  /** What goes to production next, offered in the Merged lane. */
   readonly release?: NextReleaseInput | undefined;
   readonly onOpenAsk?: ((ask: BoardAsk, from: HTMLElement) => void) | undefined;
 }

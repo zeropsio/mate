@@ -1,6 +1,6 @@
 /**
  * The application's Board shows the work in its HQ state. The box above it lists questions and
- * the changes that ask the reader, with the next release underneath.
+ * the changes that ask the reader, and their failed release. Merged holds the release offer.
  */
 import { shortAge, workMoment } from "../work/workTime";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
@@ -1049,12 +1049,14 @@ export function boardLanes(
     person = "everyone",
     appWork,
     asks = [],
+    showRelease = false,
   }: {
     readonly nowMs?: number;
     readonly stages?: BoardStages | undefined;
     readonly person?: BoardPersonFilter | undefined;
     readonly appWork?: AppWorkRead | undefined;
     readonly asks?: BoardView["asks"];
+    readonly showRelease?: boolean;
   } = {},
 ) {
   const work = laneRows(read, sections, nowMs, stages);
@@ -1120,6 +1122,7 @@ export function boardLanes(
     const waits = selected.length - items.length;
     const predicted = read.state === "reading" ? (read.predicted[id] ?? 0) : 0;
     if (
+      !(merged && showRelease) &&
       selected.length === 0 &&
       !count &&
       predicted === 0 &&

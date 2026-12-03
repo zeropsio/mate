@@ -26,6 +26,10 @@ import {
 
 export type ProjectBoardProps = ComponentProps<typeof BoardPage>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+type BoardDelivery = {
+  readonly release: Partial<HqWork["release"]>;
+  readonly live?: HqWork["live"];
+};
 
 const appId = "postcards";
 const appName = "Postcards";
@@ -52,7 +56,7 @@ function board(
     readonly commits?: ReadonlyArray<Commit>;
     readonly environments?: ReadonlyArray<HqNavigationEnvironment>;
     readonly withoutMates?: boolean;
-    readonly delivery?: { readonly carries: ReadonlyArray<string>; readonly live: HqWork["live"] };
+    readonly delivery?: BoardDelivery;
   } = {},
 ): EvidenceFixture<ProjectBoardProps> {
   const members = withoutMates ? [] : automated ? [...mates, automation] : mates;
@@ -196,7 +200,7 @@ function boardWorkRead(
   id: string,
   changes: ReadonlyArray<HqChange>,
   viewerId: string,
-  delivery?: { readonly carries: ReadonlyArray<string>; readonly live: HqWork["live"] },
+  delivery?: BoardDelivery,
 ): Commit {
   const phaseOf = (change: HqChange) =>
     change.work?.state ??
@@ -248,12 +252,13 @@ function boardWorkRead(
     notStarted: [],
     release: {
       candidate: null,
-      carries: delivery?.carries ?? keys("merged"),
+      carries: keys("merged"),
       gate: "closed",
       reason: null,
       tag: null,
       inFlight: null,
       outside: null,
+      ...delivery?.release,
     },
     live: delivery?.live ?? null,
   };
@@ -409,8 +414,14 @@ export const projectBoardFixtures = {
     commits: boardTaskReads(appId, tasksInEveryPhase),
     environments: stageEnvironments,
     delivery: {
-      carries: [changeWorkKey(stageTask.change.repo, stageTask.change.number)],
+      release: { carries: [changeWorkKey(stageTask.change.repo, stageTask.change.number)] },
       live: { tag: "v1.2.0", at: stageTask.endedAt },
+    },
+  }),
+  "release-offered": board("dana", [], {
+    environments: stageEnvironments,
+    delivery: {
+      release: { candidate: "release-candidate", gate: "open", tag: "v1.2.1", outside: 1 },
     },
   }),
   "O-stage": board("dana", stageChanges, {

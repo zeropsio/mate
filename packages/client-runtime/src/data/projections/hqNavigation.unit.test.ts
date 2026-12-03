@@ -1,3 +1,5 @@
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { ReleaseRollout } from "@t3tools/shared/hqRelease";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -7,6 +9,7 @@ import {
   hqStatusScope,
   placementFamily,
   placementsScope,
+  type HqAppValue,
 } from "../families/hqNavigation.ts";
 import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
@@ -14,6 +17,7 @@ import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { liveProjects } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
+import { boardWaits } from "./boardWaits.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { membersScope } from "../families/organizationMembers.ts";
@@ -178,6 +182,66 @@ const read = apply(demanded, [
 ]);
 
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
+
+// witness: packages/client-runtime/src/data/projections/boardWaits.ts | if (release.requestedBy !== viewer) continue; → if (environment.jobs.length === 0 || release.requestedBy !== viewer) continue;
+it("PJ198: A failed production release asks the requester even when it created no delivery jobs", () => {
+  const withoutRequester = {
+    id: "rollout",
+    tag: "v1.0.0",
+    planned: true,
+    ended: true,
+    landed: false,
+    endedAt: "2026-12-03T08:00:00Z",
+    leftOut: [],
+  } satisfies ReleaseRollout;
+  const failed = { ...withoutRequester, requestedBy: "user" };
+  const cases: ReadonlyArray<readonly [ReleaseRollout, boolean]> = [
+    [failed, true],
+    [{ ...failed, requestedBy: "colleague" }, false],
+    [{ ...failed, ended: false, endedAt: null }, false],
+    [{ ...failed, landed: true }, false],
+    [{ ...failed, id: null, planned: false }, false],
+    [withoutRequester, false],
+  ];
+  for (const [release, asksReader] of cases) {
+    const app = {
+      id: "shop",
+      name: "Shop",
+      asks: {},
+      environments: [
+        {
+          id: HqEnvironmentId.make("prod"),
+          tier: "production",
+          name: "Production",
+          target: { kind: "zerops", projectId: ProjectId.make("prod") },
+          sources: ["release"],
+          order: 1,
+          keyHeld: true,
+          keyInvalid: false,
+          jobs: [],
+          release,
+          birth: null,
+        },
+      ],
+    } satisfies HqAppValue;
+    const state = apply(read, [
+      ...membershipInputs("BASIC_USER"),
+      {
+        kind: "delivery",
+        via: "hq-stream",
+        scopes: generations,
+        reset: false,
+        rows: [{ family: "hqApp", id: "shop", value: app, revision: { ...revision, revision: 2 } }],
+        removals: [],
+      },
+    ]);
+    expect(
+      boardWaits
+        .derive(readsOfState(state), ORG)
+        .items.map(({ kind, appId, key }) => [kind, appId, key]),
+    ).toEqual(asksReader ? [["release-failed", "shop", "release:v1.0.0"]] : []);
+  }
+});
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | return [[id, { work, linked }]]; → return [[id, { work: value.person?.mine === true ? work : { ...work, lines: work.lines.filter((line) => line.change !== undefined) }, linked }]];
 it("PJ188: HQ's work report keeps all its lines and their times when the separate person facts are absent; breaks: the Mate's owner loses the entry for their unattached work", () => {

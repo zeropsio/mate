@@ -1,4 +1,4 @@
-next: MN406
+next: MN407
 
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
@@ -328,6 +328,7 @@ next: MN406
 - MN395 — Opening a project from any of its entry points leads to that project's Board
 - MN398 — Upgrading HQ preserves the Mate's Work line and the work and task asks in Needs you
 - MN399 — Board rows show their work in the six phase groups without a phase stepper.
+- MN406 — A release offer alone opens from Merged and leaves the Board waiting box empty
 - MN403 — A project's only Mate exposes the same exact-name button selector as a nested Mate
 - MN404 — Not started keeps HQ queue positions and shows ten rows until the reader opens the fold
 - MN405 — The turn result distinguishes a pending Work read from an unavailable status and keeps its View offer.

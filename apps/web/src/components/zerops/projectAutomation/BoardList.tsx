@@ -1,6 +1,6 @@
 /**
  * The Board's rows, on its page. One box first, of what waits on the reader: its Mates' questions,
- * the changes that ask them, and releases to review. Under it the lanes, each led by its
+ * the changes that ask them, and their failed release. Under it the lanes, each led by its
  * heading. Every piece of work is one row in one grammar, a task and the Draft it made alike: who
  * holds it now — a Mate's face, a person's avatar, nobody's empty seat (`rowLead`,
  * `ChangeHolder`) — its title, an exceptional status, and a press only where the move is the
@@ -691,7 +691,7 @@ export function LaneHeading({
 
 /**
  * The Board's box and its lanes. The box holds what waits on the reader — its Mates' questions,
- * the changes that ask them and releases to review. The lanes follow with their Work groups and
+ * the changes that ask them and their failed release. The lanes follow with their Work groups and
  * folds. The keyboard walks visible rows with ↑ ↓ or j k and opens one with Enter or Space.
  */
 export function BoardLanes({
@@ -721,23 +721,26 @@ export function BoardLanes({
     readonly stop: string | null;
   }>({ shown: [], stop: null });
   useRowMotion(list, read.state === "known");
-  const { box, lanes, empty } = boardLanes(read, changes?.sections, toggled, {
-    stages: changes?.stages,
-    appWork: changes?.work,
-    person,
-    asks: board.asks,
-  });
   const offer = board.release;
   const release = offer === undefined ? undefined : nextReleaseView(offer);
   const next =
     offer !== undefined && (release?.kind === "ready" || release?.kind === "releasing")
       ? { view: release, onOpen: offer.release.onReview }
       : undefined;
+  const { box, lanes, empty } = boardLanes(read, changes?.sections, toggled, {
+    stages: changes?.stages,
+    appWork: changes?.work,
+    person,
+    asks: board.asks,
+    showRelease: next !== undefined,
+  });
   const laneItems = lanes.flatMap(({ items }) => items);
   const shown = [
     ...box.entries.map(({ ask }) => ask.key),
-    ...(next === undefined ? [] : [RELEASE_KEY]),
-    ...laneItems.map(({ key }) => key),
+    ...lanes.flatMap(({ id, items }) => [
+      ...items.map(({ key }) => key),
+      ...(id === "merged" && next !== undefined ? [RELEASE_KEY] : []),
+    ]),
   ];
   const isSelected = (item: BoardItem) =>
     (item.kind === "task" ? item.row.id : item.task?.id) === board.selected;
@@ -832,24 +835,13 @@ export function BoardLanes({
   );
   const onReviewAll = changes?.onReviewAll;
   const boxHeading = `${ids}-box`;
-  // The box's head: how many things wait for the reader, and the one press that reviews its
-  // changes (`waitingHead`): a question or the release opens from its own row.
-  const head = waitingHead([
-    ...box.entries.map(({ ask }) => ({
+  const head = waitingHead(
+    box.entries.map(({ ask }) => ({
       kind: ask.kind === "change" ? ("change" as const) : ("other" as const),
       asks: true,
       busy: false,
     })),
-    ...(next === undefined
-      ? []
-      : [
-          {
-            kind: "other" as const,
-            asks: next.view.kind === "ready",
-            busy: next.view.kind === "releasing",
-          },
-        ]),
-  ]);
+  );
   const waits = head.count;
   const boxPress =
     head.press === "review-all" && reviewed.length >= 2 && onReviewAll !== undefined ? (
@@ -913,27 +905,6 @@ export function BoardLanes({
                   itemRow(item, true, ask.key)
                 ),
               )}
-              {next === undefined ? null : (
-                <BoardItemRow
-                  end={
-                    <Button
-                      data-zerops-primary-action={REVIEW_RELEASE_LABEL}
-                      onClick={(event) => next.onOpen(event.currentTarget)}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      {next.view.verb}
-                    </Button>
-                  }
-                  lead={<TaskGlyph glyph="release" />}
-                  line={next.view.kind === "ready" ? next.view.facts.join(" · ") : null}
-                  onOpen={next.onOpen}
-                  option={optionOf(RELEASE_KEY)}
-                  rowKey={RELEASE_KEY}
-                  state={next.view.kind}
-                  title={next.view.title}
-                />
-              )}
             </ul>
             {box.placeholders > 0 ? <Placeholders count={box.placeholders} /> : null}
           </section>
@@ -941,6 +912,7 @@ export function BoardLanes({
       )}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
+        const laneRelease = lane.id === "merged" ? next : undefined;
         return (
           <section
             aria-labelledby={heading}
@@ -966,9 +938,32 @@ export function BoardLanes({
               lane.groups.map((group) => (
                 <LaneGroup group={group} key={group.id} renderItem={itemRow} toggle={toggle} />
               ))
-            ) : lane.items.length === 0 ? null : (
+            ) : lane.items.length === 0 && laneRelease === undefined ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
                 {lane.items.map((item) => itemRow(item, false))}
+                {laneRelease === undefined ? null : (
+                  <BoardItemRow
+                    end={
+                      <Button
+                        data-zerops-primary-action={REVIEW_RELEASE_LABEL}
+                        onClick={(event) => laneRelease.onOpen(event.currentTarget)}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        {laneRelease.view.verb}
+                      </Button>
+                    }
+                    lead={<TaskGlyph glyph="release" />}
+                    line={
+                      laneRelease.view.kind === "ready" ? laneRelease.view.facts.join(" · ") : null
+                    }
+                    onOpen={laneRelease.onOpen}
+                    option={optionOf(RELEASE_KEY)}
+                    rowKey={RELEASE_KEY}
+                    state={laneRelease.view.kind}
+                    title={laneRelease.view.title}
+                  />
+                )}
               </ul>
             )}
             {lane.emptyWords === undefined ? null : <WorkEmptyLine words={lane.emptyWords} />}

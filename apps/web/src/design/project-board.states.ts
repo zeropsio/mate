@@ -14,6 +14,7 @@ export default {
     { id: "no-mates", label: "Project with no Mate", shows: "read" },
     { id: "O-legend", label: "Open changes and a draft in progress", shows: "read" },
     { id: "all-phases", label: "Work in every Board lane", shows: "read" },
+    { id: "release-offered", label: "Release offered in Merged", shows: "read" },
     { id: "O-stage", label: "Merged changes going on Stage, on Stage and failed", shows: "read" },
     { id: "O-preview-builds", label: "Accept and rebuild on the Preview", shows: "read" },
     { id: "tea-asked", label: "Asked to merge", shows: "read" },

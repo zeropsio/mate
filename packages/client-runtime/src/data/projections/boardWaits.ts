@@ -54,28 +54,21 @@ export type BoardAsk = BoardAskBase &
 
 export const NO_BOARD_WAITS: BoardWaitsRead = { asksYou: [], heldBroken: [], items: [] };
 
-function failedRelease(
-  app: HqAppValue,
-  id: string,
-  viewer: string | undefined,
-): BoardAsk | undefined {
-  if (viewer === undefined) return undefined;
+function failedRelease(app: HqAppValue, id: string, viewer: string): BoardAsk | undefined {
   for (const environment of app.environments ?? []) {
     if (environment.tier !== "production" || !("release" in environment)) continue;
     const release = environment.release;
-    if (release == null || !release.ended || release.landed !== false) continue;
-    const presser = environment.jobs.find(
-      (job) => job.cause === "release" && job.ref === release.tag && job.requestedBy !== null,
-    )?.requestedBy;
-    if (presser === viewer)
-      return {
-        kind: "release-failed",
-        key: `release:${release.tag}`,
-        appId: app.id ?? id,
-        appName: app.name ?? "Unknown",
-        title: "Release failed",
-        tag: release.tag,
-      };
+    // Historical releases can stand ended without ever having a delivery plan.
+    if (release == null || !release.planned || !release.ended || release.landed !== false) continue;
+    if (release.requestedBy !== viewer) continue;
+    return {
+      kind: "release-failed",
+      key: `release:${release.tag}`,
+      appId: app.id ?? id,
+      appName: app.name ?? "Unknown",
+      title: "Release failed",
+      tag: release.tag,
+    };
   }
 }
 

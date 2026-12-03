@@ -182,6 +182,8 @@ export const ReleaseRollout = Schema.Struct({
   ...targetFields,
   /** The release it deploys. */
   tag: Schema.String,
+  /** The Zerops user who approved the release, even if it created no delivery jobs. */
+  requestedBy: Schema.optionalKey(Schema.String),
   planned: Schema.Boolean,
   ended: Schema.Boolean,
   /** Absent from a Core before it said so: not known — never read as landed nor as stalled. */
