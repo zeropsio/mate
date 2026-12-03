@@ -4,7 +4,6 @@ import type { ChangeMetadataResponse, HqChange, HqChangeComment } from "@t3tools
 import type { ComponentProps } from "react";
 
 import { WorkDetailView } from "~/components/zerops/work/WorkDetail";
-import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 
 import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
@@ -185,10 +184,11 @@ const flow = defineFlow(
         props: {
           ...colleagueScenario.initial,
           preview: {
-            location: previewWindowLocation(colleague.appId, undefined, undefined, {
-              repository: colleague.repo,
-              number: colleague.number,
-            }),
+            location: {
+              to: "/view/$groupId",
+              params: { groupId: colleague.appId },
+              search: { from: "application", repository: colleague.repo, number: colleague.number },
+            },
             run: { kind: "start" },
             onStart: noAction,
           },

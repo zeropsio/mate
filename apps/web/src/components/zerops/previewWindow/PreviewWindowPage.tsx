@@ -257,13 +257,9 @@ export function PreviewWindowFrame({
         {isCopied ? <CheckIcon /> : <CopyIcon />}
       </Button>
       <Button
+        aria-disabled={address === undefined || undefined}
         aria-label="Open without the bar"
-        disabled={address === undefined}
-        render={
-          address === undefined ? undefined : (
-            <a href={address.url} rel="noreferrer" target="_blank" />
-          )
-        }
+        render={<a href={address?.url} rel="noreferrer" target="_blank" />}
         size="icon-sm"
         title="Open without the bar"
         variant="ghost"
