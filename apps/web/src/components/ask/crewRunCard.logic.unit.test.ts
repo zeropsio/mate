@@ -1,5 +1,11 @@
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
-import type { CrewRun, CrewRunEndReceipt, CrewSnapshot, CrewTask } from "@t3tools/contracts";
+import type {
+  CrewAttention,
+  CrewRun,
+  CrewRunEndReceipt,
+  CrewSnapshot,
+  CrewTask,
+} from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -224,4 +230,41 @@ it("AK32: A crew run's card read again from a crew that says the same — its fe
   );
   const changed = read(crewRunCard(input(crewOn({ attention: [] }))));
   expect([again === first, changed === first]).toEqual([true, false]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | (row) => row.kind === "question" && row.taskId === null && row.handle === lead.handle, → (row) => row.kind === "question" && row.taskId === null && row.handle !== lead.handle,
+it("AK+2: A crew run card counts the lead's own question for the person as what waits on its reader, as a builder's is: while the lead plans with no piece yet and while pieces are built, with the lead's face, its words and a press to answer it; breaks: a lead waiting on the person shows nothing above the composer and the header names nobody", () => {
+  const asked: CrewAttention = {
+    id: "question:lead",
+    kind: "question",
+    handle: "lead",
+    taskId: null,
+    text: "Should the export include archived entries?",
+    paths: [],
+    host: null,
+    at: "2026-09-27T09:40:00.000Z",
+  };
+  const waits = (crew: CrewSnapshot) => {
+    const card = crewRunCard(input(crew));
+    return { phase: card?.phase, waits: card?.waits ?? null, press: card?.press?.kind ?? null };
+  };
+  const asks = {
+    kind: "asks",
+    who: "Lead",
+    face: "lead",
+    waited: "20 m",
+    words: "Lead asks: Should the export include archived entries?",
+  };
+  expect([
+    waits(crewOn({ attention: [asked], board: { tasks: [] } })),
+    waits(
+      crewOn({
+        attention: [asked],
+        board: { tasks: FIXTURE.board.tasks.filter((task) => task.id !== "task-13") },
+      }),
+    ),
+  ]).toEqual([
+    { phase: "planning", waits: asks, press: "tab" },
+    { phase: "running", waits: asks, press: "tab" },
+  ]);
 });

@@ -2,7 +2,7 @@
  * The composer's top — what waits on the person, in one look — in the composer's own frame: a
  * Mate's changes waiting for review (one change, two, three, and five: the newest three and "and 2
  * more"), and what it asks: an approval, a question and a vault value; and the crew's current run
- * while it waits on the reader out of view (`?crew=`: review, question, failed, plan, limit), its
+ * while it waits on the reader out of view (`?crew=`: review, question, leadAsks, failed, plan, limit), its
  * card in this conversation or, with `&card=none`, nowhere here.
  * The individual HQ states use `?state=` on `/design-composer-top.html`.
  */
@@ -185,6 +185,7 @@ const CONVERSATION = "conversation-harness";
 const CREW_DOCKS: ReadonlyArray<{ readonly name: string; readonly from: CrewRunCardStateId }> = [
   { name: "review", from: "review" },
   { name: "question", from: "question" },
+  { name: "leadAsks", from: "leadAsks" },
   { name: "failed", from: "failed" },
   { name: "plan", from: "plan" },
   { name: "limit", from: "limit" },

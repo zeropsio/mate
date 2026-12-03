@@ -266,6 +266,20 @@ export const CREW_RUN_CARD_STATES = {
     }),
   ),
   planning: state("The lead plans", crew({}), { working: new Set(["lead"]) }),
+  leadAsks: state(
+    "The lead asks you, planning",
+    crew({
+      attention: [
+        row(
+          "question",
+          "lead",
+          null,
+          "09:48",
+          "Should the catalogue list items that are out of stock?",
+        ),
+      ],
+    }),
+  ),
   plan: state(
     "The plan waits",
     crew({

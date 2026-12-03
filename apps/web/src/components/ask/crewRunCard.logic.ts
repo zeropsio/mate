@@ -214,8 +214,8 @@ export interface CrewRunSay {
 
 /**
  * What of the run waits on this reader first, which the card's one press is about: the lead's
- * plan, finished pieces to review, a builder's question, a failing check, a stuck piece, a broken
- * copy, a pause, a limit reached, a late copy. `face`: whose face it wears, by handle — the
+ * plan, finished pieces to review, a crewmate's question (a builder's, or the lead's own), a
+ * failing check, a stuck piece, a broken copy, a pause, a limit reached, a late copy. `face`: whose face it wears, by handle — the
  * crewmate it is about, else the lead; `null` with neither. `waited`: how long it has waited
  * ("52 m"), where the crew says since when. `words`: what it is in its own words where they say
  * more than what it is — a question's words, a failure's cause, the limit reached; `null` else.
@@ -547,6 +547,14 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
   const onPlan = placed.filter((piece) => piece.stage !== "off");
   const of = (...kinds: ReadonlyArray<CrewPieceKind>) =>
     onPlan.filter((piece) => piece.kind !== null && kinds.includes(piece.kind));
+  // The lead's own question for the person: no piece's, so it stands on no piece. Only while the
+  // card's run works: the lead asks within a run.
+  const leadAsks =
+    ours === null || lead === undefined
+      ? undefined
+      : crew?.attention.find(
+          (row) => row.kind === "question" && row.taskId === null && row.handle === lead.handle,
+        );
   const brokenCopy = crewmates.find(
     (crewmate) => crewmate.lane !== null && crewBrokenCopyWord(crewmate.lane, mateName) !== null,
   );
@@ -587,6 +595,8 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
             runs ? "asks" : "idle",
             `Asks about ${crewReportPiece(asking.task.title).name}`,
           );
+        if (leadAsks !== undefined && crewmate.handle === leadAsks.handle)
+          return at(runs ? "asks" : "idle", "Asks you");
         if (crewmate.kind === "writer" && (phase === "starting" || coming.includes(crewmate)))
           return at("coming", "Getting its copy of the code");
         if (input.working.has(crewmate.handle) && phase !== "paused" && phase !== "limit")
@@ -800,7 +810,14 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     const broke = of("broke");
     const left = onPlan.filter((piece) => piece.kind !== "added").length;
     const planRow = crew!.attention.find((row) => row.kind === "plan");
-    const question = asks.find((piece) => piece.row?.kind === "question");
+    const builderAsks = asks.find((piece) => piece.row?.kind === "question");
+    // Who asks this reader, and what: a builder about its piece, else the lead.
+    const question =
+      builderAsks !== undefined
+        ? { who: builderAsks.task.owner, row: builderAsks.row }
+        : leadAsks === undefined || leadAsks.handle === null
+          ? undefined
+          : { who: leadAsks.handle, row: leadAsks };
     const failure = broke[0];
     const waitedFor = (pieces: ReadonlyArray<Placed>) =>
       since(
@@ -831,7 +848,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     const questionSay =
       question?.row?.text == null
         ? null
-        : `${nameOf(question.task.owner)} asks: ${question.row.text.trim()}`;
+        : `${nameOf(question.who)} asks: ${question.row.text.trim()}`;
     const copyWord =
       brokenCopy?.lane == null ? null : crewBrokenCopyWord(brokenCopy.lane, mateName);
     const copySay =
@@ -887,7 +904,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     });
     const reviewWait = { face: firstReview?.task.owner, waited: waitedFor(ready) };
     const first =
-      phase === "running"
+      phase === "running" || phase === "planning"
         ? planRow !== undefined
           ? waiting(
               { kind: "plan" },
@@ -902,14 +919,14 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
             ? waiting({ kind: "review", pieces: ready.length }, reviewPress, reviewWait)
             : question !== undefined
               ? waiting(
-                  { kind: "asks", who: nameOf(question.task.owner) },
+                  { kind: "asks", who: nameOf(question.who) },
                   press(
-                    `Answer ${nameOf(question.task.owner)}`,
+                    `Answer ${nameOf(question.who)}`,
                     "Opens its question in the Crew tab, where you answer it.",
                     { kind: "tab" },
                   ),
                   {
-                    face: question.task.owner,
+                    face: question.who,
                     waited: since(question.row?.at),
                     words: questionSay,
                   },
@@ -978,10 +995,10 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
           ? { tone: phase === "limit" ? "held" : "failed", words: stopSay, face: null }
           : phase === "finishing"
             ? { tone: "busy", words: CREW_WRAPPING_UP, face: null }
-            : phase !== "running"
+            : phase !== "running" && phase !== "planning"
               ? null
               : questionSay !== null && question !== undefined
-                ? { tone: "held", words: questionSay, face: question.task.owner }
+                ? { tone: "held", words: questionSay, face: question.who }
                 : failure !== undefined
                   ? { tone: "failed", words: failureSay(failure), face: failure.task.owner }
                   : copySay !== null && brokenCopy !== undefined
