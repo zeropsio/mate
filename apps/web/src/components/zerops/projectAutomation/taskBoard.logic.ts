@@ -750,14 +750,12 @@ export function boardItems(
   stages?: BoardStages,
 ): ReadonlyArray<BoardItem> {
   const tasks = read.state === "known" ? Object.values(read.board.lanes).flat() : [];
-  const changes = (sections?.rows ?? [])
-    .filter(({ status }) => read.state !== "reading" || !isEndedLane(status.phase))
-    .map((row) => ({
-      repository: row.pull.repository,
-      number: row.pull.number,
-      task: row.pull.task,
-      row,
-    }));
+  const changes = (sections?.rows ?? []).map((row) => ({
+    repository: row.pull.repository,
+    number: row.pull.number,
+    task: row.pull.task,
+    row,
+  }));
   const open: BoardItem[] = [];
   const terminal: BoardItem[] = [];
   for (const work of works({ tasks, changes })) {

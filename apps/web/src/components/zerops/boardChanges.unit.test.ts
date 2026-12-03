@@ -311,7 +311,11 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
       tasks: reading,
       changes: read(literals.readers.author),
       box: [["#25"], 1],
-      lanes: [["checked", ["#25", "#24"]]],
+      lanes: [
+        ["checked", ["#25", "#24"]],
+        ["merged", ["#19"]],
+        ["ended", ["#20"]],
+      ],
     },
   ];
   for (const { tasks, changes, box, lanes } of cases) {

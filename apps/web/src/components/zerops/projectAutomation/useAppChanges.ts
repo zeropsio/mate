@@ -70,11 +70,7 @@ export function useAppChanges(
   const sections = useMemo(
     () =>
       overviewSections({
-        // Not before the application's Mates are read: a row names its Mate, never rewrites it.
-        changes:
-          members === undefined
-            ? undefined
-            : applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
+        changes: applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
         mateOf,
         releaseOf,
         ladder: placement.ladder,
@@ -84,7 +80,7 @@ export function useAppChanges(
           clock,
         },
       }),
-    [address, changes, clock, mateOf, members, person, placement.ladder, releaseOf, user?.id],
+    [address, changes, clock, mateOf, person, placement.ladder, releaseOf, user?.id],
   );
   return { sections, stages, mateOf };
 }
