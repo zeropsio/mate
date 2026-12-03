@@ -16,17 +16,17 @@ export function readHqRef(root: string): string {
   return ref;
 }
 
+export type HqMain = { readonly checkout: string; readonly sha: string };
+type GitResult = { readonly status: number | null };
+type RunGit = (args: ReadonlyArray<string>, checkout: string) => GitResult | Promise<GitResult>;
+
 /** A promotable web tree must be compatible with an HQ already on production's source branch. */
-export function requireHqMain(ref: string, checkout: string, tip = "HEAD"): void {
-  const main = NodeChildProcess.spawnSync("git", ["-C", checkout, "rev-parse", tip], {
-    encoding: "utf8",
-  });
-  const sha = main.status === 0 ? main.stdout.trim() : "unavailable";
-  const ancestry = NodeChildProcess.spawnSync(
-    "git",
-    ["-C", checkout, "merge-base", "--is-ancestor", ref, sha],
-    { encoding: "utf8" },
-  );
+export async function requireHqMain(
+  ref: string,
+  { checkout, sha }: HqMain,
+  git: RunGit,
+): Promise<void> {
+  const ancestry = await git(["merge-base", "--is-ancestor", ref, sha], checkout);
   if (ancestry.status !== 0)
     throw new Error(`mate-hq pin ${ref} is not contained in mate-hq main ${sha}`);
 }
@@ -34,8 +34,14 @@ export function requireHqMain(ref: string, checkout: string, tip = "HEAD"): void
 if (import.meta.main) {
   try {
     const ref = readHqRef(process.cwd());
-    if (process.argv[2] === "--check-main") requireHqMain(ref, process.argv[3] ?? "mate-hq");
-    else console.log(ref);
+    if (process.argv[2] === "--check-main") {
+      const checkout = process.argv[3] ?? "mate-hq";
+      const git = (args: ReadonlyArray<string>, cwd: string) =>
+        NodeChildProcess.spawnSync("git", args, { cwd, encoding: "utf8" });
+      const main = git(["rev-parse", "HEAD"], checkout);
+      const sha = main.status === 0 ? main.stdout.trim() : "unavailable";
+      await requireHqMain(ref, { checkout, sha }, git);
+    } else console.log(ref);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

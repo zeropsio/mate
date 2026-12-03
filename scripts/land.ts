@@ -60,7 +60,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 // check-sentences.ts imports oxc-parser, a dependency: it loads only after the landing installs them.
 import type { numberSentences } from "./check-sentences.ts";
 import { staleDependencies } from "./gate-installed-dependencies.ts";
-import { readHqRef, requireHqMain } from "./hq-ref.ts";
+import { type HqMain, readHqRef, requireHqMain } from "./hq-ref.ts";
 import { landFetchScript } from "./land-fetch.ts";
 import { recordingsDirectory, recordingsOffPin } from "./sync-recordings.ts";
 
@@ -238,9 +238,10 @@ const fetchArgs = (root: string, ref: string, timeoutMs: number) => [
   ref,
 ];
 
-async function fetchMain(root: string, failure: string): Promise<void> {
-  const result = await run(process.execPath, fetchArgs(root, target, fetchMs));
+async function fetchMain(root: string, failure: string): Promise<string> {
+  const result = await run(process.execPath, fetchArgs(root, target, fetchMs), { capture: true });
   if (result.status !== 0) throw new Refusal("git", failure);
+  return result.stdout;
 }
 
 /** A process's start time as `ps` reports it; with the pid it names one process, never a reused pid. */
@@ -560,23 +561,22 @@ type Seen = { readonly main: string };
 const sameSeen = (left: Seen, right: Seen) => left.main === right.main;
 
 /** Checks that a mate-hq checkout is set and fetches its main. */
-async function fetchHq(): Promise<string> {
+async function fetchHq(): Promise<HqMain> {
   const checkout = process.env.MATE_HQ_CHECKOUT;
   const unset = "set MATE_HQ_CHECKOUT to a mate-hq clone (the pin must be on its origin/main)";
   if (!checkout || (await git(["-C", checkout, "rev-parse", "--git-dir"])).status !== 0)
     throw new Refusal("env", unset);
-  await fetchMain(checkout, "git fetch of mate-hq main failed");
-  return checkout;
+  return { checkout, sha: await fetchMain(checkout, "git fetch of mate-hq main failed") };
 }
 
 /**
  * Refuses `pin` unless the working tree's `.mate-hq-ref` is on the fetched mate-hq main and, when
  * the landing moves the pin or a recording copy since `base`, every copy equals mate-hq at the pin.
  */
-function requirePin(root: string, checkout: string, base: string): void {
+async function requirePin(root: string, hq: HqMain, base: string): Promise<void> {
   try {
     const pin = readHqRef(root);
-    requireHqMain(pin, checkout, "FETCH_HEAD");
+    await requireHqMain(pin, hq, git);
     const moved = NodeChildProcess.spawnSync(
       "git",
       ["diff", "--name-only", base, "HEAD", "--", ".mate-hq-ref", recordingsDirectory],
@@ -584,7 +584,7 @@ function requirePin(root: string, checkout: string, base: string): void {
     );
     if (moved.status !== 0) throw new Error(`git diff of ${base} and HEAD failed`);
     if (moved.stdout.trim() !== "") {
-      const off = recordingsOffPin(root, checkout, pin);
+      const off = recordingsOffPin(root, hq.checkout, pin);
       if (off.length > 0)
         throw new Error(
           `recordings differ from mate-hq at ${pin}: ${off.join(", ")}; run node scripts/sync-recordings.ts <mate-hq checkout>`,
@@ -612,13 +612,14 @@ function remoteHas(root: string, sha: string): boolean | undefined {
     fetchArgs(root, `refs/heads/${target}`, remoteReadMs),
     {
       timeout: remoteReadMs,
-      stdio: "ignore",
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
     },
   );
   if (fetch.status !== 0) return undefined;
   const ancestor = NodeChildProcess.spawnSync(
     "git",
-    ["merge-base", "--is-ancestor", sha, "FETCH_HEAD"],
+    ["merge-base", "--is-ancestor", sha, fetch.stdout.trim()],
     { cwd: root, stdio: "ignore" },
   );
   return ancestor.status === 0 ? true : ancestor.status === 1 ? false : undefined;
@@ -756,7 +757,7 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
   await requireOwnCode(root, own);
   await requireInstalledDependencies(root);
   await requireSentences(root, base);
-  requirePin(root, await fetchHq(), base);
+  await requirePin(root, await fetchHq(), base);
   const tip = await numberLanding(root, own);
   // A worker can write this worktree's receipt and the shared stage cache, so a landing's gate
   // reuses neither: `--full`. The tip carries the numbers this landing wrote after
@@ -810,16 +811,9 @@ async function land(args: ReadonlyArray<string>): Promise<string> {
     root,
   );
   landRoot = root;
-  const fetchSeen = async (): Promise<Seen> => {
-    await fetchMain(root, "git fetch origin main failed");
-    // Read by name once: waiters' probes and other fetches share the ref.
-    const main = await gitOk(
-      ["rev-parse", "refs/remotes/origin/main"],
-      "origin/main unavailable",
-      root,
-    );
-    return { main };
-  };
+  const fetchSeen = async (): Promise<Seen> => ({
+    main: await fetchMain(root, "git fetch origin main failed"),
+  });
   const first = await fetchSeen();
   if (
     (await gitOk(["rev-list", "--merges", `${first.main}..HEAD`], "git rev-list failed", root)) !==

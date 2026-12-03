@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 import { numberLocalEntries } from "./check-sentences.ts";
+import { requireHqMain } from "./hq-ref.ts";
 import { lockedFetch } from "./land-fetch.ts";
 import { landingArguments } from "./land.ts";
 
@@ -41,8 +42,10 @@ it("GA15: Concurrent landing fetches from linked worktrees both advance the shar
             letFirstFinish.resolve();
             await firstFinished.promise;
           }
-        } else if (args[0] === "rev-parse") {
+        } else if (args.includes("--git-common-dir")) {
           return { status: 0, stdout: `${common}\n` };
+        } else if (args[0] === "rev-parse") {
+          return { status: 0, stdout: `${ref}\n` };
         } else if (args[0] === "fetch") {
           if (after === "first") {
             firstStarted.resolve();
@@ -61,9 +64,42 @@ it("GA15: Concurrent landing fetches from linked worktrees both advance the shar
     const second = lockedFetch(worktree, "main", commands("first", "second")).finally(
       letFirstFinish.resolve,
     );
-    expect(await Promise.all([first, second])).toEqual([0, 0]);
+    expect((await Promise.all([first, second])).map((result) => result.status)).toEqual([0, 0]);
     expect(ref).toBe("second");
   } finally {
     NodeFS.rmSync(root, { force: true, recursive: true });
+  }
+});
+
+// witness: scripts/hq-ref.ts | const ancestry = await git(["merge-base", "--is-ancestor", ref, sha], checkout); → const ancestry = await git(["merge-base", "--is-ancestor", ref, "FETCH_HEAD"], checkout);
+it("GA17: A landing refuses a pin that joins HQ main only after the landing's fetch", async () => {
+  const checkout = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "land-hq-pin-"));
+  const firstMain = "1".repeat(40);
+  const pin = "2".repeat(40);
+  let fetchHead = firstMain;
+  try {
+    const fetched = await lockedFetch(checkout, "main", async (command, args) => {
+      if (command === "git" && args[0] === "rev-parse") {
+        const value = args.includes("--git-common-dir") ? checkout : fetchHead;
+        return { status: 0, stdout: `${value}\n` };
+      }
+      return { status: 0, stdout: "" };
+    });
+    const hq = { checkout, sha: fetched.stdout.trim() };
+    expect(hq.sha).toBe(firstMain);
+
+    // Another fetch now sees the pin at the tip of HQ main.
+    fetchHead = pin;
+    const git = (args: ReadonlyArray<string>) => {
+      const tip = args.at(-1);
+      return { status: (tip === "FETCH_HEAD" ? fetchHead : tip) === pin ? 0 : 1 };
+    };
+    const accepted = await requireHqMain(pin, hq, git).then(
+      () => true,
+      () => false,
+    );
+    expect(accepted).toBe(false);
+  } finally {
+    NodeFS.rmSync(checkout, { force: true, recursive: true });
   }
 });

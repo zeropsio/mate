@@ -1,4 +1,4 @@
-next: GA17
+next: GA18
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -16,3 +16,4 @@ next: GA17
 - GA14 — A release verifies the triggering main CI run by ID or finds its source's main CI run among the latest 300 repository runs
 - GA15 — Concurrent landing fetches from linked worktrees both advance the shared tracking ref in turn
 - GA16 — A failure turned into a value in the Mate's Zerops code is reported unless the ledger holds it; breaks: the next reader's failure reads as no
+- GA17 — A landing refuses a pin that joins HQ main only after the landing's fetch

@@ -6,20 +6,25 @@ import * as NodePath from "node:path";
 export const landFetchScript = import.meta.filename;
 
 type CommandOptions = { readonly capture?: boolean; readonly lockFd?: number };
+type CommandResult = { readonly status: number; readonly stdout: string };
 type RunCommand = (
   command: string,
   args: ReadonlyArray<string>,
   options: CommandOptions,
-) => Promise<{ readonly status: number; readonly stdout: string }>;
+) => Promise<CommandResult>;
 
 class FetchTimeout extends Error {}
 
 /** Use the board's flock in the repository's shared ref store, including from linked worktrees. */
-export async function lockedFetch(repo: string, ref: string, run: RunCommand): Promise<number> {
+export async function lockedFetch(
+  repo: string,
+  ref: string,
+  run: RunCommand,
+): Promise<CommandResult> {
   const resolved = await run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
     capture: true,
   });
-  if (resolved.status !== 0) return resolved.status;
+  if (resolved.status !== 0) return resolved;
   const common = resolved.stdout.replace(/\n$/u, "");
   const path = NodePath.join(common, "zboard-fetch.lock");
   const { O_CREAT, O_RDWR, O_NOFOLLOW } = NodeFS.constants;
@@ -33,14 +38,19 @@ export async function lockedFetch(repo: string, ref: string, run: RunCommand): P
       const holder = buffer.toString("utf8", 0, size).split("\n", 1)[0]?.trim();
       throw new Error(`fetch lock held by ${holder || "git fetch (starting)"} (${error.message})`);
     });
-    if (lock.status !== 0) return lock.status;
+    if (lock.status !== 0) return lock;
 
     const args = ["fetch", "-q", "origin", ref];
     const holder = `git ${args.join(" ")}\n`;
     NodeFS.writeSync(lockFd, holder, 0, "utf8");
     NodeFS.ftruncateSync(lockFd, Buffer.byteLength(holder));
     // Git inherits the fd. Even if its supervisor dies, the lock lasts through the ref update.
-    return (await run("git", args, { lockFd })).status;
+    const fetch = await run("git", args, { lockFd });
+    if (fetch.status !== 0) return fetch;
+    return await run("git", ["rev-parse", "--verify", "FETCH_HEAD^{commit}"], {
+      capture: true,
+      lockFd,
+    });
   } finally {
     NodeFS.closeSync(lockFd);
   }
@@ -64,13 +74,13 @@ async function main(args: ReadonlyArray<string>): Promise<number> {
   const stop = () => controller.abort(new Error("git fetch interrupted"));
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   for (const name of signals) process.on(name, stop);
-  // One budget covers the common-dir lookup, the blocking flock and the transfer.
+  // One budget covers the common-dir lookup, the blocking flock, the transfer and the SHA lookup.
   const timer = setTimeout(
     () => controller.abort(new FetchTimeout(`fetch exceeded ${timeoutMs / 1000} s`)),
     timeoutMs,
   );
   try {
-    return await lockedFetch(repo, ref, (command, argv, { capture, lockFd }) => {
+    const fetched = await lockedFetch(repo, ref, (command, argv, { capture, lockFd }) => {
       signal.throwIfAborted();
       return new Promise((resolve, reject) => {
         const child = NodeChildProcess.spawn(command, argv, {
@@ -100,6 +110,8 @@ async function main(args: ReadonlyArray<string>): Promise<number> {
         });
       });
     });
+    if (fetched.status === 0) process.stdout.write(fetched.stdout);
+    return fetched.status;
   } finally {
     clearTimeout(timer);
     for (const name of signals) process.off(name, stop);
