@@ -73,7 +73,7 @@ export type TaskSourceWrite =
   | { readonly kind: "task-release"; readonly taskId: string }
   /** A taken task marked done by its taker. */
   | { readonly kind: "task-done"; readonly taskId: string }
-  /** Its putter's answer or steer on a conversation's task a pool Mate holds. */
+  /** The reader's answer to an open task question HQ addresses to them (`asksYou`). */
   | {
       readonly kind: "task-message";
       readonly taskId: string;

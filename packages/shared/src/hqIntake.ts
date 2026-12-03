@@ -483,7 +483,7 @@ export const nextOnItsMate = (task: Pick<HqAppTask, "state" | "startedAt">): boo
 /** The longest title and brief a person puts on the Board (`HqPutTaskRequest`). */
 export const BOARD_TITLE_MAX = 120;
 export const BOARD_BRIEF_MAX = 8_000;
-/** The longest answer or steer its putter sends a task (`HqTaskMessageRequest`). */
+/** The maximum length of a task message (`HqTaskMessageRequest`). */
 export const BOARD_MESSAGE_MAX = 8_000;
 
 /**
@@ -609,8 +609,8 @@ export const HqTaskAnswer = Schema.Struct({ task: HqAppTask });
 export type HqTaskAnswer = typeof HqTaskAnswer.Type;
 
 /**
- * `POST /api/apps/:appId/tasks/:taskId/messages` `{text}` → `204`: its putter answers or steers a
- * conversation's task a pool Mate holds; it reaches that Mate as a `task-message` (`reply`).
+ * `POST /api/apps/:appId/tasks/:taskId/messages` `{text}` → `204` sends the putter's task message
+ * to the automated Mate holding it as a `task-message` (`reply`).
  */
 export const HqTaskMessageRequest = Schema.Struct({
   text: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_MESSAGE_MAX)),

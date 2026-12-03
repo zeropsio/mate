@@ -4,9 +4,8 @@
  * application and its Mates (whose each is, and which are automated): whether a New task may be
  * put on the Board itself, where a Put on board may come from — only a Mate whose server takes the
  * Board — and each task's Take (which of their own Mates it may open in: only one whose server
- * reads the task's source), Release, Done, Stop, Answer, Drop the need and what its panel offers
- * for its words (edit them, or tell its Mate). Surfaces draw these answers and never
- * decide one; HQ decides again at the press.
+ * reads the task's source), Release, Done, Stop, Drop the need and Edit. Surfaces draw these
+ * offers. HQ decides again at the press.
  * `undefined` until Zerops is read: nothing is offered or refused on a guess.
  *
  * @module data/projections/boardOffers
@@ -44,7 +43,7 @@ export interface BoardTaskOffer {
   readonly stop: boolean;
   /** Drop one of its needs: it is held, and the reader put it or is an owner or admin. */
   readonly dropNeed: boolean;
-  /** Its words: edited in place while no Mate works on it, else told to its Mate (`taskEditable`). */
+  /** Whether its title and brief can be edited in place (`taskEditable`). */
   readonly words: TaskWords;
 }
 

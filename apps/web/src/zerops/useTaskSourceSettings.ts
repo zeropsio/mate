@@ -306,7 +306,6 @@ export interface BoardTaskWrites {
   readonly take: (taskId: string, mateProjectId: string) => Promise<HqAppTask | null>;
   readonly release: (taskId: string) => Promise<HqAppTask | null>;
   readonly done: (taskId: string) => Promise<HqAppTask | null>;
-  /** The putter's answer to an open question from an automated Mate. */
 }
 
 /**

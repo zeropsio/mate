@@ -279,6 +279,21 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
     reason: "Steer lives in the reader's own conversation composer",
   },
   {
+    token: "answerTaskPermission",
+    family: "ask acts",
+    reason: "HQ's asksYou recipient sets the answer act",
+  },
+  {
+    token: '"tell"',
+    family: "ask acts",
+    reason: "task words offer edit and the open ask offers an answer",
+    paths: [
+      "packages/shared/src/zeropsPermissions.ts",
+      "packages/client-runtime/src/data/projections/boardOffers.ts",
+      "apps/web/src/components/zerops/projectAutomation/TaskPanel.tsx",
+    ],
+  },
+  {
     token: "TaskMessageBox",
     family: "ask acts",
     reason: "AskAct owns the answer field for an open task question",

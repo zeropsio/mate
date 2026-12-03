@@ -1096,7 +1096,7 @@ export interface HqApi {
   readonly releaseAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
   /** A taken task marked done by its taker (`POST …/tasks/:taskId/done`). */
   readonly doneAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
-  /** Its putter's answer or steer on a conversation's task a pool Mate holds (`POST …/messages`). */
+  /** Sends the putter's task message to the automated Mate holding it (`POST …/messages`). */
   readonly messageAppTask: (
     appId: string,
     taskId: string,

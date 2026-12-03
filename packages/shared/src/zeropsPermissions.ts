@@ -494,27 +494,9 @@ export function editTaskPermission(facts: PermissionFacts, task: BoardTask): Dec
     : refuse("task_started");
 }
 
-/**
- * What a task's panel offers for its words: `edit` them in place, where the reader may; else
- * `tell` its Mate (its putter's message to the pool Mate that holds it); else `none`.
- */
-export type TaskWords = "edit" | "tell" | "none";
+/** Whether a task's panel offers to edit its title and brief in place. */
+export type TaskWords = "edit" | "none";
 
 export function taskEditable(facts: PermissionFacts, task: BoardTask): TaskWords {
-  if (editTaskPermission(facts, task).allow) return "edit";
-  return answerTaskPermission(facts, task).allow ? "tell" : "none";
-}
-
-/**
- * Answering or steering a task a person put (`answer_task`) while a pool Mate holds it: its putter
- * alone. A person's taken task is their own conversation, answered there.
- */
-export function answerTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
-  const member = activeMember(facts.member);
-  if (member === undefined) return refuse("not_active_member");
-  if (!puts(member, task)) return refuse("not_task_putter");
-  return task.taker?.kind === "pool" &&
-    (task.stored === "assigned" || task.stored === "working" || task.stored === "waiting")
-    ? ALLOW
-    : refuse("not_pool_held");
+  return editTaskPermission(facts, task).allow ? "edit" : "none";
 }

@@ -41,7 +41,6 @@ import { rowKind } from "./conversationKind.ts";
 import { backgroundAfterErrorVector, threadStatusVectors } from "./threadStatus.vectors.ts";
 import {
   addMatePermission,
-  answerTaskPermission,
   appPermission,
   attachPermission,
   changePermission,
@@ -1014,7 +1013,7 @@ it("SH20: Take of a task put on the Board directly is offered only into a person
 });
 
 // witness: packages/shared/src/hqIntake.ts | task.source?.kind === "conversation" || task.source?.kind === "board" → task.source?.kind === "conversation"
-it("SH21: The person who put a task on the Board directly may stop it and answer it while a pool Mate holds it, as one who put it from a conversation may; breaks: a New task's putter can neither stop nor answer their own task", () => {
+it("SH21: Among basic members, only its putter can stop a task put directly on the Board while a pool Mate holds it; breaks: a New task's putter loses Stop or another basic member can stop that task", () => {
   const task = boardTaskOf(
     boardRecord({
       state: "waiting",
@@ -1022,16 +1021,12 @@ it("SH21: The person who put a task on the Board directly may stop it and answer
       taker: { kind: "pool", mateProjectId: "pool-1" },
     }),
   );
-  const verbs = (facts: PermissionFacts) =>
-    [stopTaskPermission(facts, task), answerTaskPermission(facts, task)].map((decision) =>
-      decision.allow ? "allow" : decision.reason,
-    );
   expect({
-    putter: verbs(boardMember("ana", "BASIC_USER")),
-    colleague: verbs(boardMember("ben", "BASIC_USER")),
+    putter: stopTaskPermission(boardMember("ana", "BASIC_USER"), task),
+    colleague: stopTaskPermission(boardMember("ben", "BASIC_USER"), task),
   }).toEqual({
-    putter: ["allow", "allow"],
-    colleague: ["not_task_stopper", "not_task_putter"],
+    putter: { allow: true },
+    colleague: { allow: false, reason: "not_task_stopper" },
   });
 });
 
@@ -1218,7 +1213,7 @@ it("SH28: HQ person facts decode a watcher's entry without replacing it with the
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | return task.stored === "held" || (task.stored === "queued" && !task.givenBack) → return task.stored === "held" || task.stored === "queued"
-it("SH37: A task's words are edited in its panel by the person who put it or by an owner or admin while no Mate works on it, held or queued; once a Mate has it its putter is offered to tell that Mate instead, and any other member neither; breaks: a brief changes under a Mate's work, or a putter cannot fix the words of a task nobody took", () => {
+it("SH37: The Board offers Edit on a person's put to its putter or an owner or admin while held or queued with no Mate still on it; breaks: a brief changes under a Mate's work or a putter cannot fix the words of a task nobody took", () => {
   const putByAna = (stored: string, more: Partial<BoardTask> = {}): BoardTask => ({
     stored,
     putBy: "ana",
@@ -1248,7 +1243,7 @@ it("SH37: A task's words are edited in its panel by the person who put it or by 
     adminHeld: "edit",
     memberQueued: "none",
     putterGivenBack: "none",
-    putterWorking: "tell",
+    putterWorking: "none",
     adminWorking: "none",
     putterTaken: "none",
     ownerIssue: "none",
