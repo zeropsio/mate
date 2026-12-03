@@ -111,7 +111,8 @@ function BubbleStrip({
       )}
       {tabs.map((tab, index) => {
         const { count, waits, runs, failed } = work.phases[tab];
-        const phase = PHASE_WORDS[tab];
+        const checking = tab === "preview" && runs !== undefined && failed === undefined;
+        const phase = checking ? "Checking" : PHASE_WORDS[tab];
         const showCount = showsWorkPhaseCount(tab) && count > 0;
         const empty = count === 0 && runs === undefined && failed === undefined;
         const waitLine =
@@ -120,7 +121,7 @@ function BubbleStrip({
             : count === 1
               ? "waits for you"
               : `${waits} ${waits === 1 ? "waits" : "wait"} for you`;
-        const status = runs ?? failed;
+        const status = checking ? undefined : (runs ?? failed);
         const summary = [showCount ? `${phase} ${count}` : phase, waitLine, status]
           .filter(Boolean)
           .join(" · ");

@@ -219,6 +219,7 @@ export interface ResultRow {
     readonly numberLabel: string;
     readonly title: string;
     readonly status: ChangeStatus;
+    readonly summary?: { readonly phase: string; readonly detail?: string | undefined } | undefined;
     readonly link: ChangeLink;
     readonly history: ChangeHistoryInput;
   };
@@ -566,6 +567,8 @@ export function chatStandingRow(
   if (line === undefined) return null;
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
   const { status } = line;
+  const checking =
+    status.place === "preview" && (status.kind === "building" || status.kind === "waiting");
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
@@ -585,6 +588,7 @@ export function chatStandingRow(
       numberLabel: `#${number}`,
       title,
       status,
+      ...(checking ? { summary: { phase: "Checking" } } : {}),
       link: { appId: groupId, repo: repository, number },
       history: { change, reader, placement, release: change.release, live },
     },

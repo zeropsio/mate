@@ -3106,7 +3106,7 @@ function GroupRowWords<T extends RosterCandidate>({
                   second={state.second}
                   standingLine={
                     state.second.kind === "change"
-                      ? mateLineWords(state.second.standing, lead.changePerson)
+                      ? sidebarMateLineWords(state.second.standing, lead.changePerson)
                       : undefined
                   }
                   view={state.view}
@@ -3980,7 +3980,7 @@ function MateRowView<T extends RosterCandidate>({
       : mateCrewItem({ status: crewStatus, owner, mayChange: setUpAccess.crew === null });
   const unread = activity?.unread === true;
   const standingLine =
-    second.kind === "change" ? mateLineWords(second.standing, changePerson) : undefined;
+    second.kind === "change" ? sidebarMateLineWords(second.standing, changePerson) : undefined;
   const dotStanding = second.dotStanding;
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
   const dot = dotStanding === undefined ? conversationDot : standingDot;
@@ -4478,6 +4478,12 @@ function withProjectParts(
 }
 
 /** The one line under a Mate's name, as `mateRowSecond` chose it. */
+function sidebarMateLineWords(standing: MateLineStanding, person?: string): string {
+  return standing.key === "accepting" || standing.key === "rebuilding"
+    ? (standing.waitingWords ?? "Checking")
+    : mateLineWords(standing, person);
+}
+
 function MateSecondLine({
   second,
   view,
@@ -4606,7 +4612,7 @@ function MateSecondLine({
           )}
           data-zerops-surface="sidebar-mate-change"
         >
-          {standingLine ?? mateLineWords(second.standing)}
+          {standingLine ?? sidebarMateLineWords(second.standing)}
         </span>
       );
     case "ask":

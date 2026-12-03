@@ -80,12 +80,14 @@ export function ChangeStatusLine({
   status,
   place = "shown",
   subject,
+  summary,
   unfolds = false,
   still = false,
 }: {
   readonly status: ChangeStatus;
   readonly place?: "shown" | "hidden";
   readonly subject?: string | { readonly title: string; readonly number: number };
+  readonly summary?: { readonly phase: string; readonly detail?: string | undefined } | undefined;
   readonly unfolds?: boolean;
   /**
    * Its build is drawn still, its progress in its ring and not in words: where the live work
@@ -93,25 +95,28 @@ export function ChangeStatusLine({
    */
   readonly still?: boolean;
 }) {
-  const phaseWord = place === "shown" ? WORK_STATE_WORDS[status.phase] : undefined;
+  const phaseWord =
+    summary?.phase ?? (place === "shown" ? WORK_STATE_WORDS[status.phase] : undefined);
+  const detail =
+    summary === undefined ? (still ? withoutCount(status) : status.short) : summary.detail;
+  const spoken =
+    summary === undefined ? status.sentence : [summary.phase, detail].filter(Boolean).join(" · ");
   const subjectTitle = typeof subject === "string" ? subject : subject?.title;
   const numberLabel = typeof subject === "object" ? `#${subject.number}` : undefined;
   const state = (
     <>
       {phaseWord === undefined ? null : (
-        <>
-          <span className="font-medium text-foreground">{phaseWord}</span> ·{" "}
-        </>
+        <span className="font-medium text-foreground">{phaseWord}</span>
       )}
-      {still ? withoutCount(status) : status.short}
+      {detail === undefined ? null : phaseWord === undefined ? detail : ` · ${detail}`}
     </>
   );
   // A line that names its subject is a tight one: how it was merged is its sheet's.
-  const merged = place === "shown" ? status.merged : undefined;
+  const merged = summary === undefined && place === "shown" ? status.merged : undefined;
   return (
     <span
       // Unfolding, its press says the sentence; otherwise the group does, over words it hides.
-      aria-label={unfolds ? undefined : status.sentence}
+      aria-label={unfolds ? undefined : spoken}
       className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top"
       role="group"
     >
@@ -138,7 +143,7 @@ export function ChangeStatusLine({
         )}
         {unfolds ? (
           <CollapsibleTrigger
-            aria-label={status.sentence}
+            aria-label={spoken}
             className="rounded-mark decoration-current/40 decoration-dotted underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring data-panel-open:underline"
           >
             {state}
