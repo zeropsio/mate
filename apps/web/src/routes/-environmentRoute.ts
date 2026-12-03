@@ -36,3 +36,8 @@ export function environmentIdFromAddress(pathname: string, basePath: string): st
 export function draftIdFromPathname(pathname: string): string | null {
   return /^\/draft\/([^/]+)\/?$/.exec(pathname)?.[1] ?? null;
 }
+
+/** The existing project named by a Mate page, available before the route renders. */
+export function mateProjectIdFromPathname(pathname: string): string | null {
+  return /^\/mate\/([^/]+)\/?$/.exec(pathname)?.[1] ?? null;
+}

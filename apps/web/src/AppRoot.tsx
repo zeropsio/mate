@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { mateBirthReadOf } from "@t3tools/client-runtime/data";
 import { ZeropsAccountData } from "./zerops/ZeropsAccountData";
 import { ZeropsAccountEnvironmentProvider } from "./zerops/ZeropsAccountEnvironmentProvider";
 import { ZeropsMenuPreview } from "./components/zerops/ZeropsMenuPreview";
@@ -7,6 +8,7 @@ import { ZeropsHostedLanding } from "./components/zerops/landing/ZeropsHostedLan
 import { ZeropsHqOverlay } from "./components/zerops/landing/ZeropsHqOverlay";
 import { appBasePath } from "./basePath";
 import { resolveZeropsAccountGate } from "./routes/-accountGate";
+import { mateProjectIdFromPathname } from "./routes/-environmentRoute";
 import { RouterProvider } from "@tanstack/react-router";
 
 import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
@@ -17,6 +19,8 @@ import { ZeropsDataStartupFailure } from "./components/zerops/landing/ZeropsData
 import { ZeropsFrameWait } from "./components/zerops/landing/ZeropsLandingShell";
 import { AppAtomRegistryProvider } from "./rpc/atomRegistry";
 import type { AppRouter } from "./router";
+import { useMateScreenLease } from "./zerops/accountEnvironments";
+import { sharedBirthPresentation, useSharedBirthState } from "./zerops/sharedBirths";
 import {
   ZeropsSessionProvider,
   type ZeropsSessionStatus,
@@ -29,20 +33,37 @@ export function ZeropsProductHosts({ status }: { readonly status: ZeropsSessionS
   return <QuitHoldOverlay />;
 }
 
+function RoutedMateScreen({ projectId }: { readonly projectId: string | null }) {
+  const births = useSharedBirthState();
+  const birth = projectId === null ? null : mateBirthReadOf(births, projectId);
+  const stopped = birth?.kind === "open" && sharedBirthPresentation(birth.birth).stopped;
+  useMateScreenLease(stopped ? null : projectId);
+  return null;
+}
+
 /**
  * The verified account's platform-data owner precedes every inventory consumer; beside the
  * product, the organization's structure from its HQ, which places the inventory's projects.
  */
-export function ZeropsAccountDataBoundary({ children }: { readonly children: ReactNode }) {
+export function ZeropsAccountDataBoundary({
+  children,
+  mateProjectId,
+}: {
+  readonly children: ReactNode;
+  readonly mateProjectId: string | null;
+}) {
   return (
-    <ZeropsAccountEnvironmentProvider
-      pending={<ZeropsMenuPreview />}
-      starting={<ZeropsFrameWait label="Starting Zerops data…" signedIn />}
-      failed={(failure) => <ZeropsDataStartupFailure {...failure} />}
-    >
-      <ZeropsHqNavigation />
-      {children}
-    </ZeropsAccountEnvironmentProvider>
+    <>
+      <RoutedMateScreen projectId={mateProjectId} />
+      <ZeropsAccountEnvironmentProvider
+        pending={<ZeropsMenuPreview />}
+        starting={<ZeropsFrameWait label="Starting Zerops data…" signedIn />}
+        failed={(failure) => <ZeropsDataStartupFailure {...failure} />}
+      >
+        <ZeropsHqNavigation />
+        {children}
+      </ZeropsAccountEnvironmentProvider>
+    </>
   );
 }
 
@@ -59,10 +80,9 @@ function AccountProductBoundary({ router }: { readonly router: AppRouter }) {
     useCallback((changed: () => void) => router.history.subscribe(changed), [router]),
     () => router.history.location.pathname,
   );
+  const productPath = pathname.slice(appBasePath().length);
   // The hand-over's callback and the component kit route with no account data beneath them.
-  const preAccount =
-    resolveZeropsAccountGate({ pathname: pathname.slice(appBasePath().length), status }) ===
-    "pre-account";
+  const preAccount = resolveZeropsAccountGate({ pathname: productPath, status }) === "pre-account";
   if (status !== "signed-in" && !preAccount) {
     return <ZeropsHostedLanding />;
   }
@@ -72,7 +92,7 @@ function AccountProductBoundary({ router }: { readonly router: AppRouter }) {
         <RouterProvider router={router} />
       ) : (
         <ZeropsAccountData>
-          <ZeropsAccountDataBoundary>
+          <ZeropsAccountDataBoundary mateProjectId={mateProjectIdFromPathname(productPath)}>
             <RouterProvider router={router} />
             <ZeropsProductHosts status={status} />
           </ZeropsAccountDataBoundary>

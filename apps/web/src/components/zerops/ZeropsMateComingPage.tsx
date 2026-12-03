@@ -117,7 +117,7 @@ import {
   useThreadShells,
   useThreadStatus,
 } from "~/state/entities";
-import { useAccountEnvironments, useConnectMate } from "~/zerops/accountEnvironments";
+import { useConnectMate, useMateScreenLease } from "~/zerops/accountEnvironments";
 import {
   LISTING_CATCH_UP_MS,
   listingLacksCreation,
@@ -240,19 +240,23 @@ const EMPTY_SHELL_STATUS =
 export function ZeropsMateComingPage({
   projectId,
   task,
+  holdScreenLease = false,
 }: {
   readonly projectId: string;
   /** The task whose card the conversation it hands over to opens at (`?task=`). */
   readonly task?: string | undefined;
+  /** The Chief page discovers its project here. A Mate address holds its lease in the account host. */
+  readonly holdScreenLease?: boolean;
 }) {
   const births = useSharedBirthState();
   const birth = mateBirthReadOf(births, projectId);
+  const stopped = birth.kind === "open" && sharedBirthPresentation(birth.birth).stopped;
+  useMateScreenLease(holdScreenLease && !stopped ? projectId : null);
   // A setup under way shows its progress, step by step, whoever runs it — HQ too; only one HQ
   // stopped is the birth's own card, with what it needs (the owner, 2026-11-12: "it used to have
   // like a nice progress screen"; 2026-11-20: "not the progress for the full time?"). One whose
   // container is in trouble is the Mate's own page, with its own verbs.
-  if (birth.kind === "open" && sharedBirthPresentation(birth.birth).stopped)
-    return <SharedBirthStage birth={birth.birth} />;
+  if (stopped) return <SharedBirthStage birth={birth.birth} />;
   return (
     <ExistingMateComingPage
       projectId={projectId}
@@ -763,14 +767,7 @@ function ExistingMateComingPage({
     asked.current = connectKey;
     void connect({ key: connectKey });
   }, [connect, connectKey, showingDeletion]);
-  // On screen, it holds the screen's lease while the view stands (A9).
   const { failure: detailFailure, again: readAgain } = useMateDetailRead(projectId);
-  const environments = useAccountEnvironments();
-  useEffect(() => {
-    if (environments === null) return;
-    environments.setOnScreen(projectId);
-    return () => environments.setOnScreen(null);
-  }, [environments, projectId]);
   // Try now: the person's own retry of what its machine backs off from — and for a container
   // that failed, its stop and its start, which the platform asks for instead of a restart.
   const reviveFailed = useReviveFailedMate();

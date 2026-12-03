@@ -213,10 +213,9 @@ export interface AccountEnvironments {
   /** The organization the tab has open: a target nothing names has its inventory read (§6.2). */
   readonly setActiveOrganization: (organizationId: string | null) => void;
   /**
-   * The project whose Mate is on screen — its own view, its birth — or null: it holds the
-   * screen's lease, asked for as the route's is but capped and held while hidden as no route is.
+   * Holds the Mate on screen until released. Its lease is capped and held while hidden.
    */
-  readonly setOnScreen: (projectId: string | null) => void;
+  readonly holdOnScreen: (projectId: string) => () => void;
 }
 
 /** What the account runtime drives the stage with, besides its adapter. */
@@ -304,7 +303,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   /** The route's target, as `updateRoute` last found it; its container is read first. */
   let routeKey: TargetKey | null = null;
   let activeOrganization: string | null = null;
-  let onScreen: string | null = null;
+  let onScreen: { readonly projectId: string } | null = null;
   /** The targets the route and the screen hold: one that leaves them is the Mate left last. */
   let viewed: ReadonlyArray<TargetKey> = [];
   /** The Mate left last, and what disarms the timer that lets it go. */
@@ -694,13 +693,14 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   const updateRoute = () => {
     if (adapter === null || closed) return;
     const routedProject = route === null ? null : projectOfEnvironment(route);
+    const shownProject = onScreen?.projectId ?? null;
     // What the route's project read ahead holds is part of the listing: it is fed again, once.
-    if (updatePreview(routedProject ?? onScreen)) return listingsChanged();
+    if (updatePreview(routedProject ?? shownProject)) return listingsChanged();
     const actionProjects = [...actions].map(({ environmentId }) =>
       projectOfEnvironment(environmentId),
     );
     const wanted = new Set(
-      [onScreen, routedProject, ...actionProjects].filter(
+      [shownProject, routedProject, ...actionProjects].filter(
         (id): id is string =>
           id !== null && projectRefOf(id)?.organization.organizationId === activeOrganization,
       ),
@@ -711,7 +711,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
       detailProjects = wanted;
       updateAddressWatch();
     }
-    const shown = rows.flatMap((row) => (row.project.id === onScreen ? [row.key] : []));
+    const shown = rows.flatMap((row) => (row.project.id === shownProject ? [row.key] : []));
     if (route === null) {
       routeKey = null;
       holdViewed([], shown);
@@ -1008,10 +1008,15 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
         updateRoute();
         updateAddressWatch();
       },
-      setOnScreen: (projectId) => {
-        if (onScreen === projectId) return;
-        onScreen = projectId;
+      holdOnScreen: (projectId) => {
+        const lease = { projectId };
+        onScreen = lease;
         updateRoute();
+        return () => {
+          if (onScreen !== lease) return;
+          onScreen = null;
+          updateRoute();
+        };
       },
     };
 

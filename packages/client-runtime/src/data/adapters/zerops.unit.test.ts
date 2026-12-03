@@ -77,9 +77,9 @@ const reopened = (store: AccountStore, fixture: ReturnType<typeof fixtureWire>) 
     yield* settle;
   });
 
-// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | if (updatePreview(routedProject ?? onScreen)) return listingsChanged(); → if (updatePreview(routedProject)) return listingsChanged();
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | if (updatePreview(routedProject ?? shownProject)) return listingsChanged(); → if (updatePreview(routedProject)) return listingsChanged();
 it.effect(
-  "AD+1: Opening a Mate by its project starts its door exchange while HQ navigation and the organization's service search are pending; breaks: no door request goes out before either answers.",
+  "AD124: Opening a Mate by its project starts its door exchange while HQ navigation and the organization's service search are pending; breaks: no door request goes out before either answers.",
   () =>
     Effect.gen(function* () {
       const registry = AtomRegistry.make();
@@ -161,9 +161,10 @@ it.effect(
         },
       });
       account.environments.setActiveOrganization(ORG);
-      account.environments.setOnScreen("v33");
+      const release = account.environments.holdOnScreen("v33");
       yield* TestClock.adjust(1_000);
       yield* settle;
+      release();
       yield* account.close("application-close");
       yield* Fiber.interrupt(fiber);
       store.close();

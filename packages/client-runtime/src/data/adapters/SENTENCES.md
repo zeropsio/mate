@@ -1,4 +1,4 @@
-next: AD124
+next: AD125
 
 - AD95 — The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.
 - AD1 — Every record of HQ's first navigation delivery, as HQ sends it, is held when it arrives: the organization, HQ's status, each placed project, the update policy and the persona templates; none is dropped
@@ -120,4 +120,4 @@ next: AD124
 - AD121 — A conversation's chapters ask HQ for the records of only the tasks they name that the application's Board read does not hold, each once and in one order, and for none before that read is known; breaks: a task's record is held twice, by the Board's read and by its chapter's, or an older chapter never learns where its task stands
 - AD122 — An unreadable HQ answer passes on the read failure as reported, without offering a reload
 - AD123 — A call's browser evidence belongs to its own call and its newest revision, whatever order frames arrive in
-- AD+1 — Opening a Mate by its project starts its door exchange while HQ navigation and the organization's service search are pending; breaks: no door request goes out before either answers.
+- AD124 — Opening a Mate by its project starts its door exchange while HQ navigation and the organization's service search are pending; breaks: no door request goes out before either answers.

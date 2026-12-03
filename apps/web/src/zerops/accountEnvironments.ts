@@ -93,6 +93,15 @@ export function useAccountEnvironments(): AccountEnvironments | null {
   );
 }
 
+/** Keeps the Mate on screen connected while the address or view names its project. */
+export function useMateScreenLease(projectId: string | null): void {
+  const environments = useAccountEnvironments();
+  useEffect(() => {
+    if (environments === null || projectId === null) return;
+    return environments.holdOnScreen(projectId);
+  }, [environments, projectId]);
+}
+
 /**
  * One snapshot of the bound stage, re-read after its publications — once per task, however many
  * a reconnect lands in it; `empty` while none is.

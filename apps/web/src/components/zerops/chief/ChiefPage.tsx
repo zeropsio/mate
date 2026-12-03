@@ -56,7 +56,7 @@ export function ChiefPage() {
   const view = chiefPageView({ own, setup, mayCreate: create.kind !== "refused" });
   if (birth !== undefined) return <SharedBirthStage birth={birth} />;
   if (view.kind === "coming")
-    return <ZeropsMateComingPage key={view.projectId} projectId={view.projectId} />;
+    return <ZeropsMateComingPage key={view.projectId} projectId={view.projectId} holdScreenLease />;
   return (
     <MateFaceAsMark.Provider value>
       <MateComingFrame
