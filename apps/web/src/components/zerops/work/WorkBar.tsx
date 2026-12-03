@@ -29,6 +29,7 @@ import {
   type WorkBarInput,
   type WorkBarIntent,
   type WorkBarModel,
+  type WorkRecovery,
 } from "./workBar.logic";
 
 function PressSentence({
@@ -205,13 +206,17 @@ type BarControls<Action> = Omit<WorkBarProps<Action>, "model" | "primaryControl"
 
 export function ChangeWorkBar({
   onPress,
+  onRecover,
   edge,
   leading,
   tools,
   overflowItems,
   layout,
   ...input
-}: ChangeWorkBarInput & BarControls<ChangeWrite>) {
+}: Omit<ChangeWorkBarInput, "canRecover"> &
+  BarControls<ChangeWrite> & {
+    readonly onRecover?: ((recovery: WorkRecovery) => void) | undefined;
+  }) {
   const [drop, setDrop] = useState<{ action: ChangeWrite; from: HTMLElement } | null>(null);
   return (
     <>
@@ -221,12 +226,16 @@ export function ChangeWorkBar({
         leading={leading}
         overflowItems={overflowItems}
         tools={tools}
-        model={changeWorkBar(input)}
+        model={changeWorkBar({ ...input, canRecover: onRecover !== undefined })}
         onPress={(intent, from) => {
-          if (intent.kind === "press" && intent.action.press === "drop") {
+          if (intent.kind === "retry") {
+            onPress(intent, from);
+          } else if ("kind" in intent.action) {
+            onRecover?.(intent.action);
+          } else if (intent.action.press === "drop") {
             setDrop({ action: intent.action, from });
           } else {
-            onPress(intent, from);
+            onPress({ kind: "press", action: intent.action }, from);
           }
         }}
       />

@@ -19,8 +19,8 @@ type WorkBatchWrite = Extract<
 
 /** Queue the reader's offered presses, using the Draft pin for Accept and the version pin for Merge. */
 export function workBatchQueue(action: WorkBatchAction, rows: ReadonlyArray<WorkRow>) {
-  const entries = rows.flatMap(({ batch, ask }) => {
-    if (ask === null || batch === undefined) return [];
+  const entries = rows.flatMap(({ batch }) => {
+    if (batch === undefined) return [];
     if ((action === "accept") !== (batch.write.kind === "accept-revision")) return [];
     const { write, baseNumber } = batch;
     const { appId: groupId, repo: repository, number } = write.link;

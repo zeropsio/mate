@@ -5,10 +5,12 @@
  * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
 import {
+  BUILD_SUMMARY_WORDS,
   PHASE_WORDS,
   WORK_STATE_WORDS,
   workActivityWords,
   workWords,
+  type ChangeStageState,
   type WorkState,
 } from "@t3tools/client-runtime/zerops";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
@@ -73,6 +75,7 @@ export type TaskProposal = "asking" | "putting" | "refused" | "declined" | "clos
 export type TaskLifeRow = Pick<
   BoardRow,
   | "status"
+  | "failure"
   | "lane"
   | "holder"
   | "position"
@@ -98,8 +101,8 @@ export interface TaskLifeInput {
   readonly row: TaskLifeRow | null;
   /** The name the Mate that has it goes by: its face's, else HQ's; `null` where none is known. */
   readonly holder: string | null;
-  /** Merged, where its changes stand on Stage in a line's words (`taskStageWords`); none: not said. */
-  readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
+  /** The Stage build standing of its merged changes. */
+  readonly stage?: ChangeStageState["kind"] | undefined;
 }
 
 export interface TaskLife {
@@ -190,14 +193,14 @@ function taskRowStanding(
   stage: TaskLifeInput["stage"],
 ): Standing {
   const change = row.change?.said ?? null;
-  // Merged: its change, and where it stands on Stage; a failed Stage build in the failure's ink.
-  const merged = (fact: string | null): Pick<Standing, "fact" | "tone"> =>
-    stage === null || stage === undefined
-      ? { fact, tone: "success" }
-      : {
-          fact: change === null ? stage.words : `${change} · ${stage.words}`,
-          tone: stage.failed ? "danger" : "success",
-        };
+  const merged = (fact: string | null): Pick<Standing, "fact" | "tone"> => {
+    const stageWords =
+      stage === undefined || stage === "failed" ? undefined : BUILD_SUMMARY_WORDS.stage[stage];
+    return {
+      fact: stageWords === undefined ? fact : [change, stageWords].filter(Boolean).join(" · "),
+      tone: "success",
+    };
+  };
   const name = holder ?? (row.holder?.kind === "pool" ? row.holder.name : row.holder?.mate) ?? null;
   if (row.lane === "unknown")
     return { words: WORK_STATE_WORDS.unknown, tone: "neutral", fact: change };
@@ -345,7 +348,7 @@ function taskRowStanding(
     case "done":
       return { words: "Done", tone: "success", fact: null };
     case "failed":
-      return { words: "Failed", tone: "danger", fact: row.why };
+      return { words: workActivityWords("task", true), tone: "danger", fact: row.why };
     case "stopped":
       return { words: "Stopped", tone: "neutral", fact: row.why };
   }
@@ -377,7 +380,18 @@ export function taskLife(input: TaskLifeInput): TaskLife {
       crew: null,
     };
   }
-  const standing = taskRowStanding(row, input.holder, input.stage);
+  const normal = taskRowStanding(row, input.holder, input.stage);
+  const failure = row.failure ?? (input.stage === "failed" ? "stage" : undefined);
+  const standing: Standing =
+    failure === undefined
+      ? normal
+      : {
+          ...normal,
+          words: workActivityWords(failure, true),
+          tone: "danger",
+          pulse: false,
+          yours: false,
+        };
   const crew = row.crew;
   return {
     ...(standing.answered === true

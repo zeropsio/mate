@@ -228,8 +228,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   separately from its holder. This assignment scopes the Mate's phases, pinned queue and reader
   asks. A null assignment keeps the Work row on the Board and its waits mark on the project
   name. When Navigation reports any application asks, the menu takes its waits mark and count
-  from the same Work phases and queue as the panel. Navigation's selected Work still
-  owns the menu's current-work line. The current release’s carried keys determine the Merged
+  from the same Work phases and queue as the panel. The menu takes its current work key from
+  Navigation and reads that key's failure from application Work. The current release’s carried keys determine the Merged
   list, count and release step. The Merged note counts the remaining carried keys and links to
   the Board, where the release can be reviewed for the whole application. The Board includes
   boxed work in its lane count and draws its row once, in the box. The Board opens the current
@@ -252,6 +252,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   Stage details match the reported deploy to the merge commit at Stage destinations following
   `main`. Named standing supplies Stop pins. The shared Work activity line uses the reported
   activity code and renders progress, its start and its reason when HQ supplies those fields.
+  The first reported failure supplies the status ahead of an ask or activity in the menu,
+  conversation, Board and Work bars. `phaseWords.ts` owns the wording. `workBar.logic.ts` owns
+  the first recovery press, which prepares a request in the affected Mate's writable conversation.
+  The bar keeps HQ's pinned Accept choices in its menu during a failed check.
   The Mate bar groups each copy by its serving place. An accepted Preview and a newer Draft
   can both have addresses.
 - Named standing also provides the next move and actor. The shared standing table names and

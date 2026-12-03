@@ -39,9 +39,8 @@ export function workChangeStanding(
   const ask = read?.ask?.kind;
   const phrase = standingRow(change)?.phraseKey;
   const reason = phrase == null ? undefined : notMergedReasonWords(phrase);
-  const activity =
-    observed ??
-    (read === undefined ? workActivity(workStandingActivity(standing)) : workActivity(read));
+  const reported = workActivity(read ?? workStandingActivity(standing));
+  const activity = reported?.tone === "failed" ? reported : (observed ?? reported);
   if (activity?.tone === "failed" && reason !== undefined && read === undefined)
     return { words: activity.words, activity: { ...activity, reason } };
   if (activity !== undefined) return { words: activity.words, activity };

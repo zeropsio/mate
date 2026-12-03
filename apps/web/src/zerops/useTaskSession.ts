@@ -10,6 +10,7 @@
  * record the Board's Stop has (`appTaskWrites`).
  */
 import type { EnvironmentId, MateTaskSource } from "@t3tools/contracts";
+import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { createContext, use, useEffect, useRef } from "react";
 
@@ -77,7 +78,10 @@ export function useTaskSession(
   const appId = placement?.appId ?? null;
   const { record } = useTaskRecord(appId, taskId);
   const rows = useAppWork(taskId === null ? null : appId).rows;
-  const work = record?.work === undefined ? undefined : rows.get(record.work.key);
+  const change = record?.change;
+  const work = rows.get(
+    record?.work?.key ?? (change ? changeWorkKey(change.repo, change.number) : `t:${taskId}`),
+  );
   // The one Stop rule (`stopTaskPermission`): an owner or admin, its putter, or its taker.
   const offers = useBoardOffers(appId);
   const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId]);
@@ -87,6 +91,7 @@ export function useTaskSession(
     taskId,
     current,
     working,
+    failure: work?.failed[0],
     record: record === undefined || work === undefined ? record : { ...record, work },
     canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
     stop,

@@ -35,8 +35,10 @@ function rows(
   return changes.flatMap((change) => {
     const own = change.mateProjectId === "sprig-wren" || change.asks === true;
     if (mine && !own) return [];
-    const ask = change.asks ? { kind: "review", since: change.updatedAt } : null;
-    const batch = appWorkBatchOffer({ state, ask }, change);
+    const ask = change.asks
+      ? { kind: state === "making" ? "accept" : "merge", since: change.updatedAt }
+      : null;
+    const batch = appWorkBatchOffer({ state, ask, failed: [] }, change);
     return [
       {
         key: `c:${change.repo}:${change.number}`,

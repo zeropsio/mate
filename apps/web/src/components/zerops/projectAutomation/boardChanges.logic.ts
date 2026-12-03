@@ -6,6 +6,7 @@ import {
   flowStandingLine,
   READER_MOVE_WORD,
   knownWorkState,
+  workStandingActivity,
   workStateWords,
   type WorkState,
   type ChangePlacement,
@@ -42,6 +43,7 @@ export interface BoardChangeRow {
   /** Its number as every lane says it: "#8". */
   readonly numberLabel: string;
   readonly status: ChangeStatus;
+  readonly failure?: string | undefined;
   readonly lane: WorkState;
   readonly taskId: string | null;
   /** The next move HQ names, where the status has not already said it. */
@@ -114,6 +116,7 @@ export function boardChangeRows(input: {
     .map((pull): BoardChangeRow => {
       const work = input.workRows?.get(changeWorkKey(pull.repository, pull.number));
       const verdict = work ?? pull.work;
+      const failure = (work ?? workStandingActivity(pull.standing)).failed[0];
       const state = knownWorkState(verdict?.state);
       const mate = input.mateOf?.(pull.mateProjectId);
       const reader = { ...input.reader, mateName: mate?.name ?? "Its Mate" };
@@ -130,6 +133,7 @@ export function boardChangeRows(input: {
             }
           : (line?.status ?? changeStatus({ ...pull, repo: pull.repository }, reader, placement));
       const asks = work?.ask != null;
+      const review = asks && failure === undefined;
       const author = pull.authorUserId ?? undefined;
       const who =
         mate?.automated === true
@@ -138,7 +142,7 @@ export function boardChangeRows(input: {
             ? "You"
             : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
       const move = terminal ? undefined : readerMove(pull, reader.userId);
-      const press = asks ? standingRow(pull)?.presses[0] : undefined;
+      const press = review ? standingRow(pull)?.presses[0] : undefined;
       return {
         pull,
         lane: state,
@@ -152,13 +156,14 @@ export function boardChangeRows(input: {
         who,
         numberLabel: `#${pull.number}`,
         status,
+        failure,
         asks,
         next:
           terminal || asks || line?.phraseKey === "mergeable"
             ? undefined
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
-        button: asks ? line?.button : undefined,
-        ...(asks
+        button: review ? line?.button : undefined,
+        ...(review
           ? {
               act: askAct({
                 kind: "change",

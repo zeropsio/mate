@@ -142,7 +142,12 @@ import {
 
 import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { changeStandingLine, mateLineWords } from "@t3tools/client-runtime/zerops";
+import {
+  changeStandingLine,
+  mateLineWithFailure,
+  mateLineWords,
+} from "@t3tools/client-runtime/zerops";
+import { useWorkFailure } from "~/zerops/useAppWork";
 import { ActivityLine, workActivity } from "./work/ActivityLine";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -3369,6 +3374,8 @@ function useMateRowState<T extends RosterCandidate>({
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
   const hq = candidate.project.hq;
+  const selectedWork = hq?.mate?.work;
+  const failure = useWorkFailure(hq?.appId ?? null, selectedWork?.key);
   const linkedStanding = mateTaskWorkState(hq?.mate?.work);
   const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
   // The one line under the name (round 5, `mateRowSecond`).
@@ -3388,7 +3395,10 @@ function useMateRowState<T extends RosterCandidate>({
     waitsOn,
     startQuestion: activity?.asksFor === "start",
     asks,
-    change: watch.updating || status?.kind === "limit" ? undefined : change,
+    change:
+      watch.updating || status?.kind === "limit"
+        ? undefined
+        : mateLineWithFailure(change, failure, selectedWork?.title),
     landed: landed === undefined ? undefined : { ...landed, live: landed.work?.state === "live" },
     activityAt: activity?.at,
     automated,

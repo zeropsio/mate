@@ -16,11 +16,13 @@ import { faceOfRow, holderName, TakePress, VerbPress } from "../projectAutomatio
 import type { BoardView } from "../projectAutomation/boardView";
 import { TAKEN_TASK_PRESSES, taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { TaskPanelBody, TaskStopConfirmation } from "../projectAutomation/TaskPanel";
+import { workActivity } from "./ActivityLine";
+import { useWorkRecovery } from "./useWorkRecovery";
 import { WorkBar } from "./WorkBar";
 import { WorkDetailFrame } from "./WorkDetailFrame";
 import { WorkRowLine } from "./WorkRow";
 import { workRowLine } from "./work.logic";
-import { workBar, type WorkBarPress } from "./workBar.logic";
+import { workBar, workRecoveryPress, type WorkBarPress } from "./workBar.logic";
 
 export function WorkTaskDetail({
   board,
@@ -39,6 +41,20 @@ export function WorkTaskDetail({
 }) {
   const line =
     work === undefined ? undefined : <WorkRowLine {...workRowLine(work, { detail: true })} />;
+  const failure =
+    work?.failed[0] ?? row?.failure ?? (row?.status === "failed" ? "task" : undefined);
+  const projectId = work?.mate ?? row?.holder?.projectId;
+  const recover = useWorkRecovery(
+    failure === undefined || projectId === undefined || row === undefined
+      ? undefined
+      : {
+          projectId,
+          title: work?.title ?? row.title,
+          threadId: work?.conversationId,
+          environmentId: work?.conversationEnvironmentId,
+          error: row.why ?? undefined,
+        },
+  );
   if (row === undefined) {
     const { read } = board;
     return (
@@ -75,6 +91,9 @@ export function WorkTaskDetail({
   const asker = row.holder?.kind === "pool" ? (row.holder.name ?? mate) : mate;
   const holder = whose(row, mate);
   const origin = [row.origin.words, row.age].filter(Boolean).join(" · ");
+  const activity =
+    failure === undefined ? undefined : workActivity({ busy: [], failed: [failure] });
+  const recovery = workRecoveryPress(failure, work?.holderName ?? mate ?? "the Mate");
   const standing =
     row.lane === "notStarted"
       ? [
@@ -87,6 +106,10 @@ export function WorkTaskDetail({
         ? taskHandoffWords(mate)
         : (row.state ?? taskStatusWords(row.status, row.linkedStanding));
   const presses: Array<WorkBarPress<() => void>> = [];
+  if (recovery !== undefined && recover !== undefined) {
+    const { action, ...button } = recovery;
+    presses.push({ ...button, action: () => recover(action) });
+  }
   if (verbs !== undefined) {
     if (can.done || can.primary === "done")
       presses.push({
@@ -111,12 +134,12 @@ export function WorkTaskDetail({
         action: () => verbs.onAsk(row.id),
       });
   }
-  const primaryControl =
-    can.primary === "take" && verbs !== undefined ? (
-      <TakePress label="Take it" row={row} size="sm" variant="primary" verbs={verbs} />
-    ) : can.primary === "open" && verbs !== undefined ? (
-      <VerbPress board={board} row={row} variant="primary" verb="open" verbs={verbs} />
-    ) : undefined;
+  const primaryControl = presses.some(({ inMenu }) => !inMenu) ? undefined : can.primary ===
+      "take" && verbs !== undefined ? (
+    <TakePress label="Take it" row={row} size="sm" variant="primary" verbs={verbs} />
+  ) : can.primary === "open" && verbs !== undefined ? (
+    <VerbPress board={board} row={row} variant="primary" verb="open" verbs={verbs} />
+  ) : undefined;
 
   const bar =
     press.kind === "asking" && verbs !== undefined ? (
@@ -129,11 +152,14 @@ export function WorkTaskDetail({
       <WorkBar
         model={workBar({
           presses,
+          activity,
           state:
             press.kind === "working" || press.kind === "refused"
               ? (press.words ?? standing)
-              : standing,
-          tone: press.kind === "working" ? "busy" : press.kind === "refused" ? "failed" : "quiet",
+              : (activity?.words ?? standing),
+          tone:
+            activity?.tone ??
+            (press.kind === "working" ? "busy" : press.kind === "refused" ? "failed" : "quiet"),
         })}
         onPress={(intent) => {
           if (intent.kind === "press") intent.action();

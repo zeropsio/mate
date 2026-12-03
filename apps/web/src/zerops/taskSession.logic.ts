@@ -39,6 +39,7 @@ export interface TaskSessionInput {
    * that one while its Mate still works on this.
    */
   readonly working: boolean;
+  readonly failure?: string | undefined;
   /** The task's own record on its application's board, by its id, when read. */
   readonly record: HqAppTask | undefined;
   /** The person may stop it: an Owner or Admin, its putter or its taker (`stopTaskPermission`). */
@@ -51,6 +52,7 @@ export interface TaskSession {
   /** Not known: nothing is said. */
   readonly status: TaskStatus | null;
   readonly linkedStanding?: WorkState | undefined;
+  readonly failure?: string | undefined;
   /** HQ's task, to stop it by. */
   readonly taskId: string | null;
   readonly stoppable: boolean;
@@ -150,7 +152,8 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const recorded = live ?? (record === undefined ? undefined : recordStatus(record));
   // A merged task stands where its change stands in production, once HQ said it.
   const status = recorded === undefined ? undefined : taskDeliveryStatus(recorded, record?.work);
-  if (status === undefined) return UNKNOWN;
+  if (status === undefined)
+    return input.failure === undefined ? UNKNOWN : { ...UNKNOWN, failure: input.failure };
   // A stop sent and not yet shown in what HQ says: it is stopping from the press on.
   const pressed =
     input.stop?.kind === "working" && input.stop.verb === "task-stop" && isLiveStatus(status);
@@ -162,6 +165,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const linkedStanding = shown === "review" ? knownWorkState(record?.work?.state) : undefined;
   return {
     status: shown,
+    ...(input.failure === undefined ? {} : { failure: input.failure }),
     ...(linkedStanding === undefined ? {} : { linkedStanding }),
     ...(briefQueued ? { briefQueued: true as const } : {}),
     // Answered once its chapter's run ended: its Mate at work on another task, or in another

@@ -20,7 +20,7 @@ export function WorkConversationTitle({ row }: { readonly row: AppWorkRow | unde
         )}
         {row === undefined ? null : (
           <span className="shrink-0 text-muted-foreground">
-            · {workStateWords(row.state, row.busy)}
+            · {workStateWords(row.state, row.busy, row.failed)}
           </span>
         )}
       </TooltipTrigger>

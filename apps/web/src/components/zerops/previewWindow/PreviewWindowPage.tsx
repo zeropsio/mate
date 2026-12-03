@@ -1,3 +1,4 @@
+import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import { type AppAddress, type VersionsFrom } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ComponentProps } from "react";
@@ -16,6 +17,7 @@ import type { PreviewWorkBar } from "../preview/PreviewBar";
 import { PreviewFrame } from "../preview/PreviewFrame";
 import { previewAddressDetails } from "../preview/preview.logic";
 import { useChangeReviewRead } from "../review/reviewReads";
+import { useWorkRecovery } from "../work/useWorkRecovery";
 import { formatWorkTime } from "../work/workTime";
 import {
   previewWindowBackLabel,
@@ -101,6 +103,7 @@ function WorkPreview(props: WorkPageProps) {
         {...props}
         change={row === undefined ? read.detail.change : { ...read.detail.change, work: row }}
         operation={operation}
+        row={row}
         selectedVersion={selectedVersion}
       />
     );
@@ -141,6 +144,7 @@ function AdmittedWorkPreview(
   props: WorkPageProps & {
     readonly change: PreviewWorkBar["change"];
     readonly operation: ReturnType<typeof useChangeReviewPress>;
+    readonly row: AppWorkRow | undefined;
     readonly selectedVersion: number | undefined;
   },
 ) {
@@ -155,6 +159,7 @@ function AdmittedWorkPreview(
     onPlace,
     operation,
     read,
+    row,
     selectedVersion,
     width,
     workMateName,
@@ -165,25 +170,38 @@ function AdmittedWorkPreview(
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const placement = useChangePlacement(groupId, change.mateProjectId);
   const source = useRunVersionSource(change.mateProjectId);
+  const look = changeReviewLook(change, selectedVersion);
+  const recover = useWorkRecovery(
+    change.mateGone
+      ? undefined
+      : {
+          projectId: change.mateProjectId,
+          title: look.title,
+          threadId: row?.conversationId,
+          environmentId: row?.conversationEnvironmentId ?? source.environmentId,
+          change,
+        },
+  );
   const run = useWorkVersionRun(change, source, userId, initialRequest);
   const preview =
     address === undefined
       ? workPreviewWindow(addresses, read, change, run.version)
       : {
           view: { kind: "target" as const, target: address },
-          work: { title: changeReviewLook(change, selectedVersion).title, number: change.number },
+          work: { title: look.title, number: change.number },
         };
+  const work =
+    preview.work ??
+    (row?.failed[0] === "stage" ? { title: look.title, number: change.number } : undefined);
   return (
     <PreviewFrame
       addresses={addresses}
       back={frameBack(props, mateName)}
       groupName={groupName}
-      issue={
-        preview.work !== undefined && operation.request === undefined ? operation.reason : undefined
-      }
+      issue={work !== undefined && operation.request === undefined ? operation.reason : undefined}
       mateOf={mateOf}
       onPlace={onPlace}
-      onReadAgain={preview.work === undefined ? undefined : operation.reread}
+      onReadAgain={work === undefined ? undefined : operation.reread}
       onStart={run.start}
       onStop={run.stop}
       size="full"
@@ -191,17 +209,19 @@ function AdmittedWorkPreview(
       view={preview.view}
       width={width}
       work={
-        preview.work === undefined
+        work === undefined
           ? undefined
           : {
-              ...preview.work,
+              ...work,
               bar: {
                 blocked: operation.blocked,
                 change,
                 placement,
                 reader: { mateName, userId, person, clock: formatWorkTime },
                 request: operation.request,
+                row,
                 selectedVersion,
+                onRecover: recover,
                 onPress: (intent) => {
                   if (intent.kind === "retry") void operation.retry?.();
                   else void operation.press(intent.action);

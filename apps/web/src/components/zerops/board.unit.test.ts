@@ -1143,7 +1143,7 @@ it("MN385: The Board keeps a taken task in Working on under its own Work key aft
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         : life.yours && !input.pressed →         : life.yours
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | : life.yours && !input.pressed → : life.yours
 it("MN386: A Board row shows an exceptional status when work fails or waits for the reader, and leaves the action to say what is needed when the row offers that action. The row describes its work on hover.", () => {
   const life = (patch: Partial<ReturnType<typeof taskLife>>) => ({
     stops: ["notStarted", "making", "checked", "merged", "live"] as const,

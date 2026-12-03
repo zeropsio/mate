@@ -54,7 +54,7 @@ import {
   boardLanes,
   boardQueueWords,
   rowLook,
-  taskStageWords,
+  taskStage,
   taskVerbs,
   type BoardChangeItem,
   type BoardItem,
@@ -476,7 +476,7 @@ function TaskItem({
   const { row, change } = item;
   const { verbs } = board;
   const face = faceOfRow(row, board);
-  const stage = taskStageWords(row, stages);
+  const stage = taskStage(row, stages);
   const { life, state, holderWords } = useTaskLife(row, face, null, stage);
   const press = verbs?.pressOf(row.id) ?? RESTS;
   const { primary } = taskVerbs({
@@ -505,7 +505,6 @@ function TaskItem({
   );
   const look = rowLook({
     item: change === undefined ? { kind: "task", life } : { kind: "task", life, change },
-    stage,
     press,
     pressed: boxed || verb !== null,
     age: row.age,

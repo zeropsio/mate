@@ -1,4 +1,4 @@
-next: WK89
+next: WK90
 
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
 - WK6 — A reported build or failure marks the phase containing its work
@@ -75,3 +75,4 @@ next: WK89
 - WK86 — An empty Merged offer describes a known Stage difference and shows just the address when its standing is unknown
 - WK87 — The Checked row, detail line and bar name the actors from the Work row and keep HQ's Merge offer
 - WK88 — Live keeps the current release distinct and folds only earlier releases with visible Work
+- WK89 — Failed Preview, Stage and task work share a status and a first recovery press, with Accept choices in the menu

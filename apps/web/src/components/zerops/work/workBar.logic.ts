@@ -1,6 +1,7 @@
 import type { AppWorkRow, OperationProgress } from "@t3tools/client-runtime/data";
 import {
   changeReviewReceipt,
+  WORK_PRESS_WORDS,
   type ApplicationLadder,
   type ChangePlacement,
   type ReviewAction,
@@ -114,6 +115,25 @@ export function workBar<Action>({
 
 export type ChangeWrite = Extract<ReviewAction, { readonly write: unknown }>;
 
+export type WorkRecovery = {
+  readonly kind: "recover";
+  readonly failure: "preview" | "stage" | "task";
+};
+
+/** An actionable failure names the first press in every Work bar. */
+export function workRecoveryPress(
+  failure: string | undefined,
+  mateName: string,
+): WorkBarPress<WorkRecovery> | undefined {
+  if (failure === "check") failure = "preview";
+  if (failure !== "preview" && failure !== "stage" && failure !== "task") return undefined;
+  return {
+    id: "recover",
+    action: { kind: "recover", failure },
+    label: failure === "task" ? WORK_PRESS_WORDS.retry(mateName) : WORK_PRESS_WORDS.fix(mateName),
+  };
+}
+
 export interface ChangeWorkBarInput {
   readonly change: HqChange;
   readonly reader: Parameters<typeof workChangeStanding>[1] | StandingReader;
@@ -127,6 +147,7 @@ export interface ChangeWorkBarInput {
     | (Omit<WorkBarRequest, "pressId"> & { readonly action: ChangeWrite })
     | undefined;
   readonly blocked?: boolean | undefined;
+  readonly canRecover?: boolean | undefined;
 }
 
 function pressId(action: ChangeWrite): string {
@@ -146,25 +167,30 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
     ? undefined
     : writes.find(({ press }) => press === "ask");
   const standing = workChangeStanding(change, reader, { row, activity });
-  const bar = workBar({
+  const recovery = workRecoveryPress(standing.activity?.failure, reader.mateName);
+  const bar = workBar<ChangeWrite | WorkRecovery>({
     state: standing.words,
     tone: standing.activity?.tone ?? "quiet",
     activity: standing.activity,
-    presses: writes.map((action) => ({
-      ...action,
-      id: pressId(action),
-      action,
-      inMenu:
-        action.press === "drop" ||
-        action.press === "rebuild" ||
-        action.press === "not-now" ||
-        (action.press === "ask" && action !== inlineAsk),
-      destructive: action.press === "drop",
-    })),
+    presses: [
+      ...(input.canRecover && recovery !== undefined ? [recovery] : []),
+      ...writes.map((action) => ({
+        ...action,
+        id: pressId(action),
+        action,
+        inMenu:
+          recovery !== undefined ||
+          action.press === "drop" ||
+          action.press === "rebuild" ||
+          action.press === "not-now" ||
+          (action.press === "ask" && action !== inlineAsk),
+        destructive: action.press === "drop",
+      })),
+    ],
     request: request === undefined ? undefined : { ...request, pressId: pressId(request.action) },
     blocked,
   });
-  if (bar.pending !== "merge") return bar;
+  if (bar.pending !== "merge" || standing.activity?.tone === "failed") return bar;
   const pendingMerge = workActivity({ busy: ["merging"], failed: [] })!;
   return { ...bar, state: pendingMerge.words, tone: pendingMerge.tone, activity: pendingMerge };
 }

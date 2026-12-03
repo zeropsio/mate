@@ -78,6 +78,7 @@ it("WK82: The release bar holds its state and presses through the receipt, then 
   expect(failed.activity).toEqual({
     tone: "failed",
     words: "v2 didn’t go live",
+    failure: "release",
     reason: "stopped at step 2",
   });
   expect(failed.primary?.label).toBe(ask.label);

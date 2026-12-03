@@ -1599,6 +1599,8 @@ export function mateRowSecond(input: {
   const restLine = moveEnded && view.state === "idle" ? moveLine : undefined;
   if (input.outsideHq) return { kind: "outside" };
   if (input.noContainer) return { kind: "no-container" };
+  if (change?.key === "work-failed")
+    return { kind: "change", standing: change, dotStanding: change };
   const reply = view.reply;
   const landedLine: MateRowSecond | undefined =
     input.landed?.mergedAt !== undefined &&

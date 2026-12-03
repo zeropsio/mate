@@ -1,4 +1,4 @@
-import type { OperationProgress } from "@t3tools/client-runtime/data";
+import type { AppWorkRow, OperationProgress } from "@t3tools/client-runtime/data";
 import {
   overviewStandingLiterals,
   standingLiterals,
@@ -12,7 +12,6 @@ import type {
   ChangeWrite,
   WorkBarInput,
 } from "~/components/zerops/work/workBar.logic";
-
 import type { WorkStates } from "../workHarness";
 import { checking } from "./activity.fixtures";
 
@@ -83,6 +82,24 @@ const receipt = (action: ChangeWrite, progress: OperationProgress) => ({
   progress,
 });
 
+function failedBuild(change: HqChange, failure: "preview" | "stage") {
+  const row: AppWorkRow = {
+    key: `c:${change.repo}:${change.number}`,
+    change: { repo: change.repo, number: change.number },
+    task: null,
+    title: change.title,
+    mate: change.mateProjectId,
+    state: failure === "preview" ? "making" : "merged",
+    ask: failure === "preview" ? { kind: "accept", since: change.updatedAt } : null,
+    mine: true,
+    holder: { kind: "mate", id: change.mateProjectId },
+    busy: [],
+    failed: [failure],
+    stands: null,
+  };
+  return { ...changeBar(change), row };
+}
+
 export const changeBarFixtures = {
   "bar-making": changeBar({
     ...ready,
@@ -110,6 +127,11 @@ export const changeBarFixtures = {
       steps: [{ part: "web", phase: "deploy", state: "failed" }],
     },
   }),
+  "bar-check-needs-fix": failedBuild(ready, "preview"),
+  "bar-stage-needs-fix": failedBuild(
+    { ...accepted, ...standingLiterals.mergedInMate, state: "merged" },
+    "stage",
+  ),
   "bar-accepted": changeBar(accepted),
   "bar-colleague": changeBar({
     ...accepted,
@@ -175,6 +197,11 @@ export const offeredBarFixtures = {
       { id: "stop", label: "Stop this task", action: "stop", inMenu: true, destructive: true },
     ],
   },
+  "bar-task-stopped": {
+    state: "Stopped on an error",
+    tone: "failed",
+    presses: [{ id: "recover", label: "Let Auto try again", action: "retry" }],
+  },
   "bar-add-stage": {
     state: "Not live yet",
     tone: "quiet",
@@ -196,7 +223,7 @@ export default {
   ...Object.fromEntries(
     Object.entries(changeBarFixtures).map(([id, input]) => [
       id,
-      frame(id, <ChangeWorkBar {...input} onPress={() => {}} />),
+      frame(id, <ChangeWorkBar {...input} onPress={() => {}} onRecover={() => {}} />),
     ]),
   ),
   ...Object.fromEntries(

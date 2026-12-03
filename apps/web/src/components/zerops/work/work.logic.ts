@@ -61,7 +61,7 @@ export function workRowLine(
     if (holderIsMine === true) owner = `your ${owner}`;
     else if (holderOwner !== undefined) owner = `${holderOwner}’s ${owner}`;
   }
-  const activity = workActivity(row, nowMs, "row");
+  const activity = workActivity(row, nowMs);
   if (activity !== undefined)
     return {
       owner,

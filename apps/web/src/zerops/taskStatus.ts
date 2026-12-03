@@ -5,7 +5,12 @@
  * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
  * when it ended (`endedWords`).
  */
-import { WORK_STATE_WORDS, workStateWords, type WorkState } from "@t3tools/client-runtime/zerops";
+import {
+  WORK_STATE_WORDS,
+  workActivityWords,
+  workStateWords,
+  type WorkState,
+} from "@t3tools/client-runtime/zerops";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
@@ -45,7 +50,7 @@ export const TASK_STATUS_WORDS: Readonly<Record<Exclude<TaskStatus, "review">, s
   final: WORK_STATE_WORDS.merged,
   closed: "Closed",
   done: "Done",
-  failed: "Failed",
+  failed: workActivityWords("task", true),
   stopped: "Stopped",
 };
 

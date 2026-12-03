@@ -66,6 +66,7 @@ import { workTab } from "~/zerops/workPhase";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardRows } from "../projectAutomation/TaskPanel";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
+import { useWorkRecovery } from "./useWorkRecovery";
 
 type Mate = ReturnType<BoardChangeMateOf>;
 type Press = ReturnType<typeof useChangeReviewPress>;
@@ -240,6 +241,17 @@ function AdmittedWorkDetail({
     environmentId: row?.conversationEnvironmentId ?? runSource.environmentId,
     threadId: row?.conversationId,
   });
+  const recover = useWorkRecovery(
+    change.mateGone
+      ? undefined
+      : {
+          projectId: mateProjectId,
+          title: look.title,
+          threadId: row?.conversationId,
+          environmentId: row?.conversationEnvironmentId ?? runSource.environmentId,
+          change,
+        },
+  );
   const openConversation = useWorkConversation(change, tab, task?.route ?? null, workThread);
   const application = useApplicationPlaces(groupId);
   const { addresses, read } = useApplicationAddresses(groupId, application);
@@ -272,6 +284,7 @@ function AdmittedWorkDetail({
     <WorkDetailView
       addresses={addresses}
       change={change}
+      onRecover={recover}
       links={{
         ask: canAskMate
           ? () =>
@@ -466,6 +479,7 @@ interface WorkDetailViewProps {
   };
   readonly operation: Pick<Press, "blocked" | "press" | "reason" | "request" | "reread" | "retry">;
   readonly onBack: () => void;
+  readonly onRecover?: ReturnType<typeof useWorkRecovery>;
 }
 
 export function WorkDetailView({
@@ -484,6 +498,7 @@ export function WorkDetailView({
   links,
   operation,
   onBack,
+  onRecover,
 }: WorkDetailViewProps) {
   const look = changeReviewLook(change, undefined);
   const deployed = change.work?.state === "merged" || change.work?.state === "live";
@@ -582,6 +597,7 @@ export function WorkDetailView({
             blocked={operation.blocked}
             change={change}
             onPress={press}
+            onRecover={onRecover}
             placement={placement}
             reader={reader}
             row={row}

@@ -24,6 +24,7 @@ type ActivityRead = {
 export interface WorkActivity {
   readonly tone: "busy" | "failed";
   readonly words: string;
+  readonly failure?: string | undefined;
   readonly elapsed?: string | undefined;
   readonly reason?: string | undefined;
 }
@@ -32,14 +33,14 @@ export interface WorkActivity {
 export function workActivity(
   { busy, failed }: ActivityRead,
   nowMs?: number,
-  position: "bar" | "row" = "bar",
 ): WorkActivity | undefined {
   const failure = failed[0];
   const code = failure ?? busy[0];
   if (code === undefined) return undefined;
   const fact = typeof code === "string" ? { kind: code } : code;
-  const word = workActivityWords(fact.kind, failure !== undefined, fact.tag, position);
-  if (failure !== undefined) return { tone: "failed", words: word, reason: fact.reason };
+  const word = workActivityWords(fact.kind, failure !== undefined, fact.tag);
+  if (failure !== undefined)
+    return { tone: "failed", words: word, failure: fact.kind, reason: fact.reason };
   const progress =
     fact.step === undefined || fact.of === undefined
       ? undefined

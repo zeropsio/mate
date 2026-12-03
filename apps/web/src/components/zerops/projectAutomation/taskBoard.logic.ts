@@ -31,7 +31,6 @@ import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/c
 import { askAct, type AskAction } from "~/zerops/waiting.logic";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
-  BUILD_SUMMARY_WORDS,
   knownWorkState,
   stageBuildStatus,
   WORK_EMPTY_WORDS,
@@ -39,6 +38,7 @@ import {
   WORK_PLACE_WORDS,
   WORK_STATE_WORDS,
   workStandingActivity,
+  workActivityWords,
   type WorkState,
   type ChangeStageState,
   type ChangeStatus,
@@ -159,6 +159,7 @@ export interface BoardRow {
   readonly lane: Lane;
   readonly status: TaskStatus;
   readonly linkedStanding?: WorkState | undefined;
+  readonly failure?: string | undefined;
   readonly workKey?: string;
   readonly title: string;
   readonly origin: BoardOrigin;
@@ -571,7 +572,8 @@ export function boardOf(
       (record.change === null
         ? `t:${record.id}`
         : changeWorkKey(record.change.repo, record.change.number));
-    const work = context.workRows?.get(key) ?? record.work;
+    const projectedWork = context.workRows?.get(key);
+    const work = projectedWork ?? record.work;
     const task = work === undefined ? record : { ...record, work };
     const now = live.get(task.id);
     const status = liveStatus(task, now);
@@ -651,6 +653,7 @@ export function boardOf(
       ...(work === undefined ? {} : { workKey: work.key }),
       lane,
       status,
+      failure: projectedWork?.failed[0],
       ...(linkedStanding === undefined ? {} : { linkedStanding }),
       title: task.title,
       origin: originOf(task, context),
@@ -838,10 +841,12 @@ function laneRows(
             kind: "task",
             key,
             workKey,
-            row:
-              task.lane === state
-                ? task
-                : { ...task, lane: state, status: endedStatus(state, change, task.status) },
+            row: {
+              ...task,
+              lane: state,
+              status: task.lane === state ? task.status : endedStatus(state, change, task.status),
+              failure: change.failure ?? task.failure,
+            },
             change,
             stage,
           }
@@ -1255,12 +1260,14 @@ export function rowLead(row: Pick<BoardRow, "lane" | "status" | "holder">): RowL
   };
 }
 
-/** The task heading reads its status, including a linked change's work state. */
+/** The task heading reads its status and any newer Work verdict. */
 export function taskHeading(
   status: TaskStatus,
   briefQueued: boolean,
   standing?: WorkState,
+  failure?: string,
 ): { readonly words: string; readonly tone: TaskTone } {
+  if (failure !== undefined) return { words: workActivityWords(failure, true), tone: "failed" };
   if (status === "taken" && briefQueued) return { words: NEXT_WORDS, tone: "quiet" };
   if (status === "working" || status === "starting")
     return { words: WORK_STATE_WORDS.making, tone: "working" };
@@ -1298,7 +1305,7 @@ export interface LinePart {
 }
 
 /** A task can carry several changes. Its row shows trouble or work underway before success. */
-function taskStage(
+export function taskStage(
   row: Pick<BoardRow, "changeKeys" | "onStage">,
   stages: BoardStages | undefined,
 ): ChangeStageState["kind"] | undefined {
@@ -1309,20 +1316,6 @@ function taskStage(
   if (row.onStage === true || (linked.length > 0 && linked.every((state) => state === "live")))
     return "live";
   return undefined;
-}
-
-/**
- * Where a merged task's changes stand on Stage, in a line's words (`BUILD_SUMMARY_WORDS`), and
- * whether its deploy failed there; `null` while nothing says.
- */
-export function taskStageWords(
-  row: Pick<BoardRow, "changeKeys" | "onStage">,
-  stages: BoardStages | undefined,
-): { readonly words: string; readonly failed: boolean } | null {
-  const stage = taskStage(row, stages);
-  return stage === undefined
-    ? null
-    : { words: BUILD_SUMMARY_WORDS.stage[stage], failed: stage === "failed" };
 }
 
 /** A row's visible status: wrong, waiting on the reader, or a press under way. */
@@ -1352,8 +1345,6 @@ export function rowLook(input: {
   readonly item:
     | { readonly kind: "task"; readonly life: TaskLife; readonly change?: BoardChangeRow }
     | { readonly kind: "change"; readonly change: BoardChangeRow; readonly status: ChangeStatus };
-  /** Merged, its changes' Stage build in a line's words (`taskStageWords`); none: not said. */
-  readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
   readonly press: RowPress;
   /** The row ends with a press of the reader's: it says what waits on them. */
   readonly pressed: boolean;
@@ -1375,16 +1366,33 @@ export function rowLook(input: {
     const { change, status } = item;
     const stop = TASK_STOP_NAMES[change.lane];
     const ongoing = status.kind === "building" || status.kind === "waiting";
+    const failure =
+      change.failure ??
+      (status.place === "stage" && status.kind === "failed" ? "stage" : undefined);
+    const failed = failure === undefined ? undefined : workActivityWords(failure, true);
     return {
       word:
         pressWord ??
-        (status.kind === "failed"
-          ? { text: capitalized(status.short), tone: "failed" }
-          : change.stuck
-            ? { text: capitalized(status.short), tone: "attention" }
-            : null),
+        (failed !== undefined
+          ? { text: failed, tone: "failed" }
+          : status.kind === "failed"
+            ? { text: capitalized(status.short), tone: "failed" }
+            : change.stuck
+              ? { text: capitalized(status.short), tone: "attention" }
+              : null),
       said: said(
-        [change.who, change.numberLabel, status.short, ongoing ? null : change.next, input.age],
+        [
+          change.who,
+          change.numberLabel,
+          failed,
+          failed === undefined
+            ? status.short
+            : status.build?.kind === "failed"
+              ? status.build.reason
+              : null,
+          ongoing || failed !== undefined ? null : change.next,
+          input.age,
+        ],
         stop,
       ),
     };
@@ -1393,13 +1401,11 @@ export function rowLook(input: {
   const stop = TASK_STOP_NAMES[life.stops[life.at] ?? "notStarted"];
   const word: RowWord | null =
     pressWord ??
-    (input.stage?.failed === true
-      ? { text: input.stage.words, tone: "failed" }
-      : life.tone === "danger"
-        ? { text: life.words, tone: "failed" }
-        : life.yours && !input.pressed
-          ? { text: life.words, tone: "attention" }
-          : null);
+    (life.tone === "danger"
+      ? { text: life.words, tone: "failed" }
+      : life.yours && !input.pressed
+        ? { text: life.words, tone: "attention" }
+        : null);
   return {
     word,
     // Its fact names its change's number where it made one.

@@ -32,6 +32,7 @@ it("WK77: A Work activity uses only reported progress and a failure supersedes i
   ).toEqual({
     tone: "failed",
     words: "Check did not pass",
+    failure: "check",
     reason: "The service did not start.",
   });
 });

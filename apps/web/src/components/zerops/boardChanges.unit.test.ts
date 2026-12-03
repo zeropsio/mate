@@ -1,6 +1,11 @@
 import type { BoardAsk } from "@t3tools/client-runtime/data";
 import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
-import { applicationLadder, WORK_STATE_WORDS, flowChange } from "@t3tools/client-runtime/zerops";
+import {
+  applicationLadder,
+  WORK_STATE_WORDS,
+  flowChange,
+  workActivityWords,
+} from "@t3tools/client-runtime/zerops";
 import {
   overviewStandingLiterals as literals,
   standingLiterals,
@@ -173,17 +178,18 @@ it("MN321: The Board marks the merged change whose Stage deploy went live while 
   expect(lines.get(33)?.said).toContain(live?.short);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           ? { text: capitalized(status.short), tone: "failed" } →           ? { text: capitalized(status.short), tone: "attention" }
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ? { text: failed, tone: "failed" } → ? { text: failed, tone: "attention" }
 it("MN322: The Board marks a failed Stage deploy on its own merged change with its reported reason", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const failure = stages.get("web#34")?.build;
   expect(failure?.kind).toBe("failed");
   if (failure?.kind !== "failed") throw new Error("Missing failed Stage job");
-  expect(lines.get(34)?.word?.text).toContain(failure.reason);
+  expect(lines.get(34)?.word?.text).toBe(workActivityWords("stage", true));
+  expect(lines.get(34)?.said).toContain(failure.reason);
   expect(lines.get(34)?.word?.tone).toBe("failed");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ongoing ? null : change.next → change.next
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ongoing || failed !== undefined ? null : change.next → failed !== undefined ? null : change.next
 it("MN323: The Board shows the Preview underway for both Accept and a rebuild without adding who builds it", () => {
   const { rows } = read(boardPreviewChanges);
   for (const [phase, number] of [
@@ -207,7 +213,7 @@ const readers = [
   { id: "lee", changes: literals.readers.colleague, counts: [2, 0, 1], waiting: [] },
 ] as const;
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         button: asks ? line?.button : undefined, → button: line?.button,
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | button: review ? line?.button : undefined, → button: line?.button,
 it("MN261: The Board offers Review for the author's ready Draft in its box; an open row offers no press and names who moves next when its status has not said it; breaks: an open row invites the reader to a move that is someone else's, or leaves unsaid whose move it is", () => {
   const waiting = read(literals.author).rows.filter(({ asks }) => asks);
   const [draft, change] = literals.author;

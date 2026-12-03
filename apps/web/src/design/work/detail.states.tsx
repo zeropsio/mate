@@ -107,7 +107,7 @@ function scenario(
     brief,
     reviewRecord = review,
     ...props
-  }: Pick<Detail, "tab" | "line" | "links"> & {
+  }: Pick<Detail, "tab" | "line" | "links" | "onRecover"> & {
     readonly brief?: string;
     readonly reviewRecord?: typeof review;
   },
@@ -199,6 +199,7 @@ const failed = scenario({ ...changeBarFixtures["bar-did-not-pass"].change, ...co
   line: { owner: "your Amos" },
 
   links: { ask: noAction },
+  onRecover: noAction,
 });
 const startingRun = {
   ...runVersionLiterals.starting,

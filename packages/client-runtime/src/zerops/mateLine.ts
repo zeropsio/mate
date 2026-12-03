@@ -44,8 +44,8 @@ const failureUrgency = [
 /** The change a standing names: its title, and its repository and number, which open it. */
 interface Named {
   readonly title: string;
-  readonly repo: string;
-  readonly number: number;
+  readonly repo?: string | undefined;
+  readonly number?: number | undefined;
 }
 
 type Waiting =
@@ -54,7 +54,13 @@ type Waiting =
 
 export type MateLineStanding = (
   | Waiting
-  | { readonly key: (typeof urgency)[number][0] | (typeof failureUrgency)[number][0] | "work" }
+  | {
+      readonly key:
+        | (typeof urgency)[number][0]
+        | (typeof failureUrgency)[number][0]
+        | "work"
+        | "work-failed";
+    }
 ) &
   Named & {
     readonly asks: boolean;
@@ -126,7 +132,27 @@ export function currentWorkLine(
   );
 }
 
-const broken = new Set<MateLineStanding["key"]>(["failed", ...failureUrgency.map(([key]) => key)]);
+/** Use the failure from the Work row HQ selected, including work with no change. */
+export function mateLineWithFailure(
+  line: MateLineStanding | undefined,
+  failure: string | undefined,
+  title = line?.title,
+): MateLineStanding | undefined {
+  if (failure === undefined || title === undefined) return line;
+  return {
+    ...line,
+    key: "work-failed",
+    title,
+    asks: line?.asks ?? false,
+    activity: { busy: [], failed: [failure] },
+  };
+}
+
+const broken = new Set<MateLineStanding["key"]>([
+  "work-failed",
+  "failed",
+  ...failureUrgency.map(([key]) => key),
+]);
 
 /** A standing of a Draft or change that broke: what to do next is decided after seeing why. */
 export function standingBroke(standing: Pick<MateLineStanding, "key">): boolean {
@@ -147,6 +173,8 @@ function standingFact(standing: MateLineStanding, person?: string): string | und
   switch (standing.key) {
     case "work":
       return workWords({ state: standing.state, tag: standing.liveTag }).menu || undefined;
+    case "work-failed":
+      return workActivityWords(standing.activity?.failed[0], true);
     case "failed":
     case "rebuild-failed":
       return workActivityWords("preview", true);

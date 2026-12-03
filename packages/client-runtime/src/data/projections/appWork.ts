@@ -53,13 +53,15 @@ interface AppWorkBatchOffer {
 
 /** Batch writes use the same offered revision or version pin as the single-work review. */
 export function appWorkBatchOffer(
-  row: Pick<HqWorkRow, "state" | "ask">,
+  row: Pick<HqWorkRow, "state" | "ask" | "failed">,
   change: HqChange | undefined,
 ): AppWorkBatchOffer | undefined {
-  if (row.ask === null || change === undefined) return undefined;
-  const merge = row.state === "checked";
+  if (change === undefined || row.failed.length > 0) return undefined;
+  const merge = row.state === "checked" && row.ask?.kind === "merge";
+  const accept = row.state === "making" && row.ask?.kind === "accept";
+  if (!merge && !accept) return undefined;
   const look = changeReviewLook(change, merge ? change.acceptedVersion?.number : undefined);
-  if (!merge && (row.state !== "making" || !look.draft)) return undefined;
+  if (accept && !look.draft) return undefined;
   const write = changeReviewActions(change, look)
     .map((offer) => ("write" in offer ? offer.write : undefined))
     .find((write): write is AppWorkBatchWrite =>

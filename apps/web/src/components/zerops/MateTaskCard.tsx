@@ -208,11 +208,16 @@ export function TaskHeadingEnd({
   const { status } = session;
   // Answered without a change, a taken task waits for its taker's Mark done: it says so.
   const state =
-    status === null
+    status === null && session.failure === undefined
       ? null
-      : session.answered === true
+      : session.answered === true && session.failure === undefined
         ? { words: ANSWERED_WORDS, tone: "needs" as const }
-        : taskHeading(status, session.briefQueued === true, session.linkedStanding);
+        : taskHeading(
+            status ?? "failed",
+            session.briefQueued === true,
+            session.linkedStanding,
+            session.failure,
+          );
   const [asking, setAsking] = useState(false);
   const { board, onStop, onDone, onRelease } = acts;
   const press = taskChapterPress(session, onOpenChange !== undefined, onDone !== undefined);

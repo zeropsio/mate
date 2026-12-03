@@ -108,6 +108,7 @@ export const WORK_PRESS_WORDS = {
   check: "Let it try again",
   board: "Board",
   fix: (mate: string) => `Ask ${mate} to fix it`,
+  retry: (mate: string) => `Let ${mate} try again`,
   seeWhy: "See why",
   stage: "Add stage",
   review: "Review release",
@@ -225,22 +226,19 @@ export function knownWorkState(state: string | undefined): WorkState {
 export function workStateWords(
   state: string | undefined,
   busy: ReadonlyArray<string> = [],
+  failed: ReadonlyArray<string> = [],
 ): string {
+  if (failed[0] !== undefined) return workActivityWords(failed[0], true);
   if (state === "checked" && busy.includes("preview")) return CHECKING_WORD;
   return WORK_STATE_WORDS[knownWorkState(state)];
 }
 
-export function workActivityWords(
-  code: string | undefined,
-  failed = false,
-  tag?: string,
-  position: "bar" | "row" = "bar",
-): string {
+export function workActivityWords(code: string | undefined, failed = false, tag?: string): string {
   if (failed) {
     switch (code) {
       case "preview":
       case "check":
-        return sentence("check did not pass")[position];
+        return "Check did not pass";
       case "draft":
         return "Draft could not be prepared";
       case "rule-stopped":
@@ -251,6 +249,8 @@ export function workActivityWords(
         return "Merge was refused";
       case "stage":
         return "Stage build did not pass";
+      case "task":
+        return "Stopped on an error";
       case "release":
         return tag === undefined ? "Release did not go live" : `${tag} didn’t go live`;
     }
