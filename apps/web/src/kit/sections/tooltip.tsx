@@ -67,6 +67,18 @@ function TooltipSpecimens() {
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
+      <SpecimenBlock note="Hover or Tab to the button and pause for the label." title="Delay">
+        <SpecimenGrid>
+          <Specimen label="400 ms">
+            <Tooltip>
+              <TooltipTrigger delay={400} render={<Button variant="secondary" />}>
+                Deploy
+              </TooltipTrigger>
+              <TooltipPopup instantDelay={400}>Deploy main</TooltipPopup>
+            </Tooltip>
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
     </Specimens>
   );
 }

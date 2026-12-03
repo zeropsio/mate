@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   type ComponentProps,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -143,6 +144,7 @@ function TooltipPopup({
   sideOffset = 6,
   side = "top",
   variant = "default",
+  instantDelay,
   shortcut,
   anchor,
   children,
@@ -156,6 +158,8 @@ function TooltipPopup({
    * card; `code` a path or a command; `popup` a preview over the menu.
    */
   variant?: TooltipVariant;
+  /** Appearance delay in milliseconds when focus or a nearby tooltip opens this one instantly. */
+  instantDelay?: number | undefined;
   /** The key that does the same, as this platform writes it (`⌘K`), after the label. */
   shortcut?: ReactNode;
   anchor?: TooltipPrimitive.Positioner.Props["anchor"];
@@ -169,12 +173,19 @@ function TooltipPopup({
         data-slot="tooltip-positioner"
         side={side}
         sideOffset={sideOffset}
+        style={
+          instantDelay === undefined
+            ? undefined
+            : ({ "--tooltip-instant-delay": `${instantDelay}ms` } as CSSProperties)
+        }
       >
         <TooltipPrimitive.Popup
           className={cn(
             "relative flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) whitespace-normal wrap-anywhere rounded-control text-caption transition-[width,height,opacity] duration-150 ease-out-strong data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:duration-0",
             (variant === "rich" || variant === "code") && TOOLTIP_CARD,
             TOOLTIP_LOOK[variant],
+            instantDelay !== undefined &&
+              "data-instant:not-data-ending-style:delay-(--tooltip-instant-delay)",
             className,
           )}
           data-slot="tooltip-popup"
