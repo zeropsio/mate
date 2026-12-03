@@ -142,7 +142,7 @@ function SidebarThreadTooltip({
 }) {
   const driverKind = providerEntry?.driverKind ?? null;
   return (
-    <TooltipPopup side="right" align="start" sideOffset={4} variant="glass">
+    <TooltipPopup side="right" align="start" sideOffset={4} variant="popup">
       {/* The viewport's own inset (py-1 px-2) plus this one make the floating inset. */}
       <div className="flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2">
         <div className="min-w-0 truncate text-caption leading-tight font-medium text-foreground">

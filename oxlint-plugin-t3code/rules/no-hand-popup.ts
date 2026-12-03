@@ -20,7 +20,7 @@ const POSITION = /^(?:fixed|absolute)$/u;
 /** Stacked over what is around it. */
 const STACK = /^-?z-(?:\d+|\[[^\]]+\])$/u;
 /** The ground the kit's popups stand on. */
-const POPUP_GROUND = /^(?:bg-popover(?:\/\S+)?|dropdown-glass|shadow-popup)$/u;
+const POPUP_GROUND = /^(?:bg-popover(?:\/\S+)?|popup-surface|shadow-popup)$/u;
 
 const ledger = loadExceptionLedger(RULE_NAME, globalThis.process.env[LEDGER_DIRECTORY_ENV]);
 

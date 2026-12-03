@@ -337,7 +337,7 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   `Menu` (a point is a virtual `anchor`), a layer over a surface is `Overlay`, a press over
   scrolling content is `FloatingAction`
   - _Enforced by:_ `t3code/no-hand-popup` (a plain element that is `fixed` or `absolute`, stacked
-    with `z-*`, on a popup's ground: `bg-popover`, `dropdown-glass` or `shadow-popup`); its ledger
+    with `z-*`, on a popup's ground: `bg-popover`, `popup-surface` or `shadow-popup`); its ledger
     only shrinks
 
 - **R20** — A box is a kit piece: a `Card` form, a `ComposerFrame`, a `PictureFrame`, a

@@ -12,7 +12,7 @@ export default definePlayground({
   controls: {
     variant: {
       kind: "enum",
-      options: ["default", "rich", "glass", "code"],
+      options: ["default", "rich", "popup", "code"],
       note: "rich for a paragraph, code for paths and commands",
     },
     shortcut: { kind: "text", note: "the key that does the same" },
