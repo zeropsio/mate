@@ -27,15 +27,35 @@ export function previewPlaceLocation(
 }
 
 /** Keep the projection's ladder order and its order of copies within a place. */
-export function placeSwitcherView(addresses: ReadonlyArray<AppAddress>, currentHost?: string) {
-  const groups = addressGroups(addresses);
-  return groups.map(({ place, title, rows }) => {
+export function placeSwitcherView(
+  addresses: ReadonlyArray<AppAddress>,
+  currentHost: string | undefined,
+  narrow: boolean,
+) {
+  const places = addressGroups(addresses).map(({ place, title, rows }) => {
     const selected = rows.find(({ host }) => host === currentHost);
-    const group = { place, title, current: selected !== undefined };
-    if (rows.length > 1) return { ...group, kind: "menu" as const, rows, selected };
-    if (groups.length === 1 && selected !== undefined) return { ...group, kind: "label" as const };
-    return { ...group, kind: "choice" as const, address: rows[0]! };
+    return { place, title, rows, selected };
   });
+  const [first] = places;
+  if (first === undefined) return { kind: "empty" } as const;
+  if (places.length === 1 && first.rows.length === 1 && first.selected !== undefined) {
+    return { kind: "label", place: first.place, title: first.title } as const;
+  }
+  if (narrow) {
+    return {
+      kind: "list",
+      places,
+      current: places.find(({ selected }) => selected !== undefined),
+    } as const;
+  }
+  return {
+    kind: "segments",
+    places: places.map((group) =>
+      group.rows.length > 1
+        ? { ...group, kind: "menu" as const }
+        : { ...group, kind: "choice" as const, address: group.rows[0]! },
+    ),
+  } as const;
 }
 
 export function previewAddressDetails(address: AppAddress) {

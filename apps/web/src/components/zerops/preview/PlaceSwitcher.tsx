@@ -16,46 +16,68 @@ import { placeSwitcherView, previewAddressDetails } from "./preview.logic";
 
 type PlaceMate = Pick<ZeropsMateIdentity, "tint" | "shape" | "automated">;
 
+interface PlaceLabel {
+  readonly place: AppAddress["place"];
+  readonly title: string;
+}
+
+interface PlaceChoices {
+  readonly groups: ReadonlyArray<PlaceLabel & { readonly rows: ReadonlyArray<AppAddress> }>;
+  readonly currentHost?: string | undefined;
+  readonly mateOf?: ((projectId: string) => PlaceMate | undefined) | undefined;
+  readonly onPlace: (address: AppAddress) => void;
+  readonly list?: boolean;
+}
+
 export function PlaceSwitcher({
   addresses,
   currentHost,
   mateOf,
+  narrow,
   onPlace,
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
-  readonly currentHost?: string | undefined;
-  readonly mateOf?: ((projectId: string) => PlaceMate | undefined) | undefined;
-  readonly onPlace: (address: AppAddress) => void;
-}) {
-  const places = placeSwitcherView(addresses, currentHost);
-  if (places.length === 0) return null;
+  readonly narrow: boolean;
+} & Pick<PlaceChoices, "currentHost" | "mateOf" | "onPlace">) {
+  const view = placeSwitcherView(addresses, currentHost, narrow);
+  if (view.kind === "empty") return null;
+  if (view.kind === "label") {
+    return (
+      <Text className="inline-flex shrink-0 items-center gap-1.5 px-2" variant="meta">
+        <PlaceMark phase={view} />
+      </Text>
+    );
+  }
+  if (view.kind === "list") {
+    return (
+      <Menu>
+        <MenuTrigger
+          aria-current={view.current === undefined ? undefined : "location"}
+          aria-label={view.current === undefined ? "Places" : `${view.current.title}, switch place`}
+          render={<Button size="xs" variant="ghost-muted" />}
+        >
+          {view.current === undefined ? "Places" : <PlaceMark phase={view.current} />}
+          <ChevronDownIcon aria-hidden="true" />
+        </MenuTrigger>
+        <PlaceOptions
+          groups={view.places}
+          currentHost={currentHost}
+          mateOf={mateOf}
+          onPlace={onPlace}
+          list
+        />
+      </Menu>
+    );
+  }
 
   return (
     <div aria-label="Places" className="flex h-full shrink-0 items-center gap-0.5" role="group">
-      {places.map((place) => {
+      {view.places.map((place) => {
+        const current = place.selected !== undefined;
         const color = PLACE_COLOR[place.place];
-        const label = (
-          <>
-            <Dot size="sm" style={{ color }} tone="current" />
-            <span className={place.current ? undefined : "@max-6xl/preview:hidden"}>
-              {place.title}
-            </span>
-          </>
-        );
-        if (place.kind === "label") {
-          return (
-            <Text
-              className="inline-flex items-center gap-1.5 px-2"
-              key={place.place}
-              variant="meta"
-            >
-              {label}
-            </Text>
-          );
-        }
-
+        const label = <PlaceMark phase={place} compact={!current} />;
         const control = {
-          "aria-current": place.current ? "location" : undefined,
+          "aria-current": current ? "location" : undefined,
           "aria-label":
             place.kind === "menu" ? `${place.title}, ${place.rows.length} places` : place.title,
           "data-preview-place": place.place,
@@ -66,15 +88,12 @@ export function PlaceSwitcher({
         return (
           <div
             className="relative flex h-full items-center data-current:after:absolute data-current:after:inset-x-2 data-current:after:bottom-0 data-current:after:h-0.5 data-current:after:bg-(--place-color)"
-            data-current={place.current ? "" : undefined}
+            data-current={current ? "" : undefined}
             key={place.place}
             style={{ "--place-color": color } as CSSProperties}
           >
             {place.kind === "choice" ? (
-              <Button
-                {...control}
-                onClick={place.current ? undefined : () => onPlace(place.address)}
-              >
+              <Button {...control} onClick={current ? undefined : () => onPlace(place.address)}>
                 {label}
               </Button>
             ) : (
@@ -84,30 +103,12 @@ export function PlaceSwitcher({
                   <Badge count>{place.rows.length}</Badge>
                   <ChevronDownIcon aria-hidden="true" />
                 </MenuTrigger>
-                <MenuPopup align="start" width="lg">
-                  <MenuRadioGroup value={place.selected?.host ?? ""}>
-                    {place.rows.map((address) => (
-                      <MenuRadioItem
-                        key={address.key}
-                        onClick={
-                          place.selected?.host === address.host ? undefined : () => onPlace(address)
-                        }
-                        title={address.host}
-                        value={address.host}
-                        variant="check"
-                      >
-                        <PlaceMenuLine
-                          address={address}
-                          mate={
-                            address.mate === undefined
-                              ? undefined
-                              : mateOf?.(address.mate.projectId)
-                          }
-                        />
-                      </MenuRadioItem>
-                    ))}
-                  </MenuRadioGroup>
-                </MenuPopup>
+                <PlaceOptions
+                  groups={[place]}
+                  currentHost={currentHost}
+                  mateOf={mateOf}
+                  onPlace={onPlace}
+                />
               </Menu>
             )}
           </div>
@@ -117,12 +118,49 @@ export function PlaceSwitcher({
   );
 }
 
+function PlaceMark({ phase, compact }: { readonly phase: PlaceLabel; readonly compact?: boolean }) {
+  return (
+    <>
+      <Dot size="sm" style={{ color: PLACE_COLOR[phase.place] }} tone="current" />
+      <span className={compact ? "@max-6xl/preview:hidden" : undefined}>{phase.title}</span>
+    </>
+  );
+}
+
+function PlaceOptions({ groups, currentHost, mateOf, onPlace, list }: PlaceChoices) {
+  return (
+    <MenuPopup align="start" width={list ? "md" : "lg"}>
+      <MenuRadioGroup value={currentHost ?? ""}>
+        {groups.flatMap((group) =>
+          group.rows.map((address) => (
+            <MenuRadioItem
+              key={address.key}
+              onClick={currentHost === address.host ? undefined : () => onPlace(address)}
+              title={address.host}
+              value={address.host}
+              variant="check"
+            >
+              <PlaceMenuLine
+                address={address}
+                mate={address.mate === undefined ? undefined : mateOf?.(address.mate.projectId)}
+                phase={list ? group : undefined}
+              />
+            </MenuRadioItem>
+          )),
+        )}
+      </MenuRadioGroup>
+    </MenuPopup>
+  );
+}
+
 function PlaceMenuLine({
   address,
   mate,
+  phase,
 }: {
   readonly address: AppAddress;
   readonly mate: PlaceMate | undefined;
+  readonly phase: PlaceLabel | undefined;
 }) {
   const person = useHqProjectPerson(address.mate?.projectId ?? "");
   const { title } = previewAddressDetails(address);
@@ -135,10 +173,14 @@ function PlaceMenuLine({
         : `${person.owner.called}’s ${address.mate?.name}`;
   return (
     <span className="flex min-w-0 items-center gap-2">
-      {mate === undefined ? null : (
+      {phase !== undefined ? (
+        <Text className="inline-flex shrink-0 items-center gap-1.5" variant="label">
+          <PlaceMark phase={phase} />
+        </Text>
+      ) : mate === undefined ? null : (
         <MateFace shape={mate.shape} size={20} state="idle" tint={mate.tint} />
       )}
-      <Text title={title} truncate variant="label">
+      <Text title={title} truncate variant={phase === undefined ? "label" : "meta"}>
         {title ?? address.host}
       </Text>
       {address.change === undefined ? null : (
@@ -146,7 +188,7 @@ function PlaceMenuLine({
           #{address.change.number}
         </Text>
       )}
-      {whose === undefined ? null : (
+      {whose === undefined || phase !== undefined ? null : (
         <Text className="max-w-28 shrink-0" title={whose} truncate variant="meta">
           {whose}
         </Text>

@@ -447,6 +447,9 @@ shows the change the moment it lands.
   sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
   the press or retries the original request, and keeps its receipt in the model until the owning
   read has caught up.
+- **The preview uses the right-panel sheet breakpoint.** At that width a picture opens straight
+  to the full page and the preview uses the viewport width. At 390 px, look at `picture-narrow`,
+  `fullpage-narrow`, `fullpage-narrow-places` (press the current place), and `fullpage-running`.
 - **Work detail shares the review read.** Its panel frame opens Description or Brief, and reads
   Files, Commits and Comments through the same review sections as the sheet. The picture's
   address belongs to the displayed Draft, accepted version, or the active production release

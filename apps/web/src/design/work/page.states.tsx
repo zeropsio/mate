@@ -9,6 +9,13 @@ import { workFixture } from "./fixtures";
 const empty = workFixture();
 const one = workFixture({ draft: 1 }, { arriveAfterPaint: true });
 const counts = workFixture({ draft: 6, preview: 3, stage: 2 });
+const live = workFixture(
+  { draft: 6, preview: 3, stage: 2, production: 1 },
+  {
+    arriveAfterPaint: true,
+    livePicture: { url: new URL("./live-preview.htm?no-inline", import.meta.url) },
+  },
+);
 const environmentId = EnvironmentId.make("work-design");
 const frame = { view: WorkPage, frame: "panel", panel: { kind: "work", mate: undefined } } as const;
 const flow = defineFlow(
@@ -53,26 +60,28 @@ const flow = defineFlow(
 );
 
 const narrow = defineFlow(
-  { ...workStates, states: [{ id: "page-narrow", label: "page-narrow" }] },
+  { ...workStates, states: [{ id: "picture-narrow", label: "picture-narrow" }] },
   {
     ...frame,
     sheetWidth: 378,
     states: {
-      "page-narrow": {
+      "picture-narrow": {
         kind: "evidence",
         props: {
-          target: { groupId: counts.app.id, tab: "draft" },
-          threadRef: { environmentId, threadId: ThreadId.make("page-narrow") },
+          target: { groupId: live.app.id, tab: "production" },
+          threadRef: { environmentId, threadId: ThreadId.make("picture-narrow") },
         },
-        evidence: counts.evidence,
+        evidence: live.evidence,
       },
     },
   },
 );
+const narrowPicture = stateElement(narrow, "picture-narrow");
 
 export default {
   "page-empty": stateElement(flow, "page-empty"),
   "page-one": stateElement(flow, "page-one"),
   "page-counts": stateElement(flow, "page-counts"),
-  "page-narrow": stateElement(narrow, "page-narrow"),
+  "page-narrow": narrowPicture,
+  "picture-narrow": narrowPicture,
 };

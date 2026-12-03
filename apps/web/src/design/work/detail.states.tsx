@@ -130,7 +130,7 @@ function scenario(
       read: "ready",
       version: {},
       onOpen: noAction,
-      onStart: noAction,
+      onStart: () => undefined,
     },
     operation: {
       blocked: false,

@@ -440,11 +440,8 @@ function AdmittedWorkDetail({
         read,
         version: run.version,
         onBack: panelLook?.back,
-        onOpen: () => onLook(run.request),
-        onStart: () => {
-          const request = run.start();
-          if (request !== undefined) onLook(request);
-        },
+        onOpen: (request = run.request) => onLook(request),
+        onStart: run.start,
         onStop: run.stop,
         stopping: run.stopping,
       }}
@@ -581,8 +578,8 @@ interface WorkDetailViewProps {
     readonly read: AppAddressesRead;
     readonly version: WorkVersionRun;
     readonly onBack?: (() => void) | undefined;
-    readonly onOpen: () => void;
-    readonly onStart: () => void;
+    readonly onOpen: (request?: PreviewRunRequest) => void;
+    readonly onStart: () => PreviewRunRequest | undefined;
     readonly onStop?: ((runId: string) => void) | undefined;
     readonly stopping?: boolean | undefined;
   };
@@ -717,7 +714,10 @@ export function WorkDetailView({
         <PreviewFrame
           back={{ label: look.title, number: change.number, go: preview.onBack }}
           fullPage={preview.location}
-          onStart={preview.onStart}
+          onStart={() => {
+            const request = preview.onStart();
+            if (request !== undefined) preview.onOpen(request);
+          }}
           onStop={preview.onStop}
           size="panel"
           stopping={preview.stopping}

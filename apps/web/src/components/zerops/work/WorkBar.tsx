@@ -54,9 +54,39 @@ interface WorkBarProps<Action> {
   readonly primaryControl?: ReactElement | undefined;
   readonly leading?: ReactNode;
   readonly tools?: ReactNode;
+  readonly overflowItems?: ReactElement | undefined;
+  readonly layout?: { readonly body: ReactNode; readonly actions: "head" | "foot" } | undefined;
 }
 
-/** The standing and its presses share one row in the detail and the full page. */
+export function WorkBarMenu({
+  children,
+  disabled,
+  pendingLabel,
+}: {
+  readonly children: ReactNode;
+  readonly disabled?: boolean | undefined;
+  readonly pendingLabel?: string | undefined;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-busy={pendingLabel !== undefined}
+        aria-label={pendingLabel ?? "More actions"}
+        disabled={disabled}
+        render={<Button size="icon-sm" variant="ghost" />}
+      >
+        {pendingLabel === undefined ? (
+          <EllipsisIcon aria-hidden="true" />
+        ) : (
+          <Spinner aria-hidden="true" />
+        )}
+      </MenuTrigger>
+      <MenuPopup align="end">{children}</MenuPopup>
+    </Menu>
+  );
+}
+
+/** The standing and its main presses share one row. A preview can place that row at its foot. */
 export function WorkBar<Action>({
   model,
   onPress,
@@ -64,6 +94,8 @@ export function WorkBar<Action>({
   primaryControl,
   leading,
   tools,
+  overflowItems,
+  layout,
 }: WorkBarProps<Action>) {
   const { state, tone, primary, secondary, menu, pending } = model;
   const click = ({ intent }: WorkBarButton<Action>) =>
@@ -87,34 +119,40 @@ export function WorkBar<Action>({
   const menuPending = menu.find(({ id }) => id === pending);
   const pressSpins =
     menuPending !== undefined || primary?.id === pending || secondary?.id === pending;
+  const atFoot = layout?.actions === "foot";
+  const standing = (
+    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      {tone === "busy" && !pressSpins ? (
+        <Spinner aria-hidden="true" className="shrink-0" size="xs" tone="busy" />
+      ) : null}
+      <Text role="status" title={state} truncate variant={tone === "failed" ? "error" : "meta"}>
+        {state}
+      </Text>
+    </div>
+  );
+  const actions = (
+    <>
+      {secondary === undefined ? null : button(secondary, "secondary")}
+      {primaryControl ?? (primary === undefined ? null : button(primary, "primary"))}
+    </>
+  );
 
   return (
-    <PanelBar data-slot="work-bar" data-tone={tone} edge={edge}>
-      {leading}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        {tone === "busy" && !pressSpins ? (
-          <Spinner aria-hidden="true" className="shrink-0" size="xs" tone="busy" />
-        ) : null}
-        <Text role="status" title={state} truncate variant={tone === "failed" ? "error" : "meta"}>
-          {state}
-        </Text>
-      </div>
-      {tools}
-      {menu.length === 0 ? null : (
-        <Menu>
-          <MenuTrigger
-            aria-busy={menuPending !== undefined}
-            aria-label={menuPending?.label ?? "More actions"}
-            disabled={menu.every(({ intent }) => intent === null)}
-            render={<Button size="icon-sm" variant="ghost" />}
+    <>
+      <PanelBar
+        data-slot={atFoot ? "panel-bar" : "work-bar"}
+        data-tone={atFoot ? undefined : tone}
+        edge={edge}
+      >
+        {leading}
+        {atFoot ? null : standing}
+        {tools}
+        {menu.length === 0 && overflowItems === undefined ? null : (
+          <WorkBarMenu
+            disabled={overflowItems === undefined && menu.every(({ intent }) => intent === null)}
+            pendingLabel={menuPending?.label}
           >
-            {menuPending === undefined ? (
-              <EllipsisIcon aria-hidden="true" />
-            ) : (
-              <Spinner aria-hidden="true" />
-            )}
-          </MenuTrigger>
-          <MenuPopup align="end">
+            {overflowItems}
             {menu.map((press) => (
               <PressSentence key={press.id} sentence={press.sentence}>
                 <MenuItem
@@ -126,12 +164,18 @@ export function WorkBar<Action>({
                 </MenuItem>
               </PressSentence>
             ))}
-          </MenuPopup>
-        </Menu>
-      )}
-      {secondary === undefined ? null : button(secondary, "secondary")}
-      {primaryControl ?? (primary === undefined ? null : button(primary, "primary"))}
-    </PanelBar>
+          </WorkBarMenu>
+        )}
+        {atFoot ? null : actions}
+      </PanelBar>
+      {layout?.body}
+      {atFoot ? (
+        <PanelBar data-slot="work-bar" data-tone={tone} edge="top">
+          {standing}
+          {actions}
+        </PanelBar>
+      ) : null}
+    </>
   );
 }
 
@@ -142,6 +186,8 @@ export function ChangeWorkBar({
   edge,
   leading,
   tools,
+  overflowItems,
+  layout,
   ...input
 }: ChangeWorkBarInput & BarControls<ChangeWrite>) {
   const [drop, setDrop] = useState<{ action: ChangeWrite; from: HTMLElement } | null>(null);
@@ -149,7 +195,9 @@ export function ChangeWorkBar({
     <>
       <WorkBar
         edge={edge}
+        layout={layout}
         leading={leading}
+        overflowItems={overflowItems}
         tools={tools}
         model={changeWorkBar(input)}
         onPress={(intent, from) => {
@@ -199,7 +247,7 @@ export function OfferedWorkBar<Action>({
   leading,
   tools,
   ...input
-}: WorkBarInput<Action> & BarControls<Action>) {
+}: WorkBarInput<Action> & Omit<BarControls<Action>, "layout" | "overflowItems">) {
   return (
     <WorkBar edge={edge} leading={leading} tools={tools} model={workBar(input)} onPress={onPress} />
   );

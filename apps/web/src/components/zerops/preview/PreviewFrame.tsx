@@ -1,3 +1,4 @@
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
@@ -6,9 +7,12 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
+import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
 import { PREVIEW_WIDTHS, previewWidth, type PreviewWidthChoice } from "~/zerops/previewWidth";
+import type { PreviewRunRequest } from "~/zerops/previewWindowLocation";
 
 import type { WorkPreviewWindow } from "../previewWindow/previewWindow.logic";
 import { PreviewBar } from "./PreviewBar";
@@ -18,8 +22,8 @@ import { PreviewStatus } from "./PreviewStatus";
 
 interface PictureProps {
   readonly fullPage: PreviewLocation;
-  readonly onOpen?: (() => void) | undefined;
-  readonly onStart?: (() => void) | undefined;
+  readonly onOpen?: ((request?: PreviewRunRequest) => void) | undefined;
+  readonly onStart?: (() => PreviewRunRequest | undefined) | undefined;
 }
 
 export function PreviewPicture({
@@ -29,8 +33,17 @@ export function PreviewPicture({
   state,
   children,
 }: PictureProps & { readonly state: PictureState; readonly children?: ReactNode }) {
+  const narrow = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
+  const navigate = useNavigate();
   if (state.kind === "no-address") return null;
   const opens = state.kind === "loading" || state.kind === "ready";
+  const openLabel = narrow ? "Open full page" : "Open here";
+  function start() {
+    const request = onStart?.();
+    if (request === undefined) return;
+    if (narrow) void navigate({ ...fullPage, state: { previewRunRequest: request } });
+    else onOpen?.(request);
+  }
   return (
     <PictureFrame
       className="has-[[data-preview-open]:hover]:after:inset-ring-foreground/20 has-[[data-preview-open]:focus-visible]:after:inset-ring-2 has-[[data-preview-open]:focus-visible]:after:inset-ring-ring"
@@ -47,7 +60,7 @@ export function PreviewPicture({
         {state.kind === "empty" ? <Text variant="meta">No picture yet</Text> : null}
         {state.kind === "start-and-open" ? (
           <Tooltip>
-            <TooltipTrigger render={<Button onClick={onStart} size="sm" variant="secondary" />}>
+            <TooltipTrigger render={<Button onClick={start} size="sm" variant="secondary" />}>
               Start and open
             </TooltipTrigger>
             <TooltipPopup>It runs against today's data and vault values.</TooltipPopup>
@@ -57,7 +70,7 @@ export function PreviewPicture({
           <div className="grid justify-items-center gap-2 p-3 text-center" role="status">
             <Text variant="error">Did not start · {state.reason}</Text>
             {state.start ? (
-              <Button onClick={onStart} size="sm" variant="secondary">
+              <Button onClick={start} size="sm" variant="secondary">
                 Start
               </Button>
             ) : null}
@@ -68,19 +81,20 @@ export function PreviewPicture({
             <TooltipTrigger
               render={
                 <Button
-                  aria-label="Open here"
+                  aria-label={openLabel}
                   className="absolute inset-0 size-full"
                   data-preview-open=""
-                  onClick={onOpen}
+                  onClick={narrow ? undefined : () => onOpen?.()}
+                  render={narrow ? <Link {...fullPage} /> : undefined}
                   variant="bare"
                 />
               }
             />
-            <TooltipPopup>Open here</TooltipPopup>
+            <TooltipPopup>{openLabel}</TooltipPopup>
           </Tooltip>
         ) : null}
       </div>
-      <PreviewFoot address={state.address} fullPage={fullPage} />
+      <PreviewFoot address={state.address} fullPage={narrow ? undefined : fullPage} />
     </PictureFrame>
   );
 }
@@ -139,7 +153,7 @@ function PicturePage({
 type PreviewBarProps = ComponentProps<typeof PreviewBar>;
 type BarMode<Size extends "panel" | "full"> = Omit<
   Extract<PreviewBarProps, { size: Size }>,
-  "address" | "onReload" | "onStopRunning" | "stopping"
+  "address" | "children" | "narrow" | "onReload" | "onStopRunning" | "stopping"
 >;
 type InteractiveProps = (
   | BarMode<"panel">
@@ -179,10 +193,12 @@ export function PreviewFrame(props: FrameProps) {
 
 function InteractiveFrame(props: InteractiveProps) {
   const { view, groupName, onStart, onStop, stopping } = props;
+  const sheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   const [revision, setRevision] = useState(0);
   const address = view.kind === "target" || view.kind === "running" ? view.target : undefined;
   const frame = address === undefined ? undefined : previewFrameNavigation(address, revision);
   const full = props.size === "full";
+  const narrow = full && sheet;
   const Surface = full ? "main" : "div";
   const title = full ? props.work?.title : props.title;
   const stop = view.kind === "running" ? view.stop : undefined;
@@ -198,37 +214,39 @@ function InteractiveFrame(props: InteractiveProps) {
       <PreviewBar
         {...props}
         address={address}
+        narrow={narrow}
         onReload={() => setRevision((value) => value + 1)}
         onStopRunning={stop === undefined || onStop === undefined ? undefined : () => onStop(stop)}
-      />
-      {full && (props.issue !== undefined || props.onReadAgain !== undefined) ? (
-        <div className="flex items-center gap-2 px-3 py-1">
-          {props.issue === undefined ? null : (
-            <Text role="status" variant="error">
-              {props.issue}
-            </Text>
-          )}
-          {props.onReadAgain === undefined ? null : (
-            <InlineButton onClick={props.onReadAgain}>Read again</InlineButton>
-          )}
-        </div>
-      ) : null}
-      {frame === undefined ? (
-        <PreviewStatus
-          groupName={groupName}
-          onStart={onStart}
-          onStop={onStop}
-          stopping={stopping}
-          title={title}
-          view={view}
-        />
-      ) : (
-        <PreviewViewport
-          choice={full ? props.width.choice : "fit"}
-          frame={frame}
-          title={title ?? `Preview of ${address?.host ?? groupName ?? "the application"}`}
-        />
-      )}
+      >
+        {full && (props.issue !== undefined || props.onReadAgain !== undefined) ? (
+          <div className="flex items-center gap-2 px-3 py-1">
+            {props.issue === undefined ? null : (
+              <Text role="status" variant="error">
+                {props.issue}
+              </Text>
+            )}
+            {props.onReadAgain === undefined ? null : (
+              <InlineButton onClick={props.onReadAgain}>Read again</InlineButton>
+            )}
+          </div>
+        ) : null}
+        {frame === undefined ? (
+          <PreviewStatus
+            groupName={groupName}
+            onStart={onStart}
+            onStop={onStop}
+            stopping={stopping}
+            title={title}
+            view={view}
+          />
+        ) : (
+          <PreviewViewport
+            choice={full && !narrow ? props.width.choice : "fit"}
+            frame={frame}
+            title={title ?? `Preview of ${address?.host ?? groupName ?? "the application"}`}
+          />
+        )}
+      </PreviewBar>
     </Surface>
   );
 }

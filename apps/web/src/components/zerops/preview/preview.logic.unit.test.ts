@@ -107,13 +107,12 @@ it("PF2: The picture follows the address and run verdict and reveals the serving
 // witness: apps/web/src/components/zerops/preview/preview.logic.ts | const selected = rows.find(({ host }) => host === currentHost); → const selected = rows[0];
 it("PF3: The place switcher keeps the ladder order, shows a label for the only place and checks the address shown even below the reader's own work.", () => {
   const stopped = { ...preview, answers: "stopped" } as const;
+  expect(placeSwitcherView([], undefined, false)).toEqual({ kind: "empty" });
+  expect(placeSwitcherView([production, stopped], production.host, false)).toMatchObject({
+    kind: "label",
+    place: "production",
+  });
   const cases = [
-    { addresses: [], host: undefined, expected: [] },
-    {
-      addresses: [production, stopped],
-      host: production.host,
-      expected: [["production", "label", true, []]],
-    },
     {
       addresses: [production, draft, stage, preview],
       host: stage.host,
@@ -139,11 +138,12 @@ it("PF3: The place switcher keeps the ladder order, shows a label for the only p
     },
   ];
   for (const { addresses, host, expected } of cases) {
-    const segments = placeSwitcherView(addresses, host).map((segment) => {
-      const { place, kind, current } = segment;
-      if (kind === "menu")
-        return [place, kind, current, segment.rows.map(({ host }) => host), segment.selected?.host];
-      return [place, kind, current, kind === "choice" ? [segment.address.host] : []];
+    const view = placeSwitcherView(addresses, host, false);
+    expect(view.kind).toBe("segments");
+    if (view.kind !== "segments") continue;
+    const segments = view.places.map(({ place, kind, rows, selected }) => {
+      const segment = [place, kind, selected !== undefined, rows.map(({ host }) => host)];
+      return kind === "menu" ? [...segment, selected?.host] : segment;
     });
     expect(segments).toEqual(expected);
   }
@@ -198,4 +198,20 @@ it("PF5: A fixed preview keeps its chosen page width and scales down only when t
   for (const { choice, room, width, scale } of cases) {
     expect(previewWidth(choice, room)).toEqual({ width, scale });
   }
+});
+
+// witness: apps/web/src/components/zerops/preview/preview.logic.ts | current: places.find(({ selected }) => selected !== undefined), → current: places[0],
+it("PF6: At sheet widths one list names every available place and identifies the place serving the page.", () => {
+  const view = placeSwitcherView([production, draft, preview, otherDraft, stage], stage.host, true);
+  expect(view.kind).toBe("list");
+  if (view.kind !== "list") return;
+  expect(view.current?.selected?.host).toBe(stage.host);
+  expect(view.places.flatMap(({ rows }) => rows.map(({ host }) => host))).toEqual([
+    draft.host,
+    otherDraft.host,
+    preview.host,
+    stage.host,
+    production.host,
+  ]);
+  expect(placeSwitcherView([production], production.host, true).kind).toBe("label");
 });

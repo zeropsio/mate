@@ -1,10 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
-import { ArrowUpRightIcon, Maximize2Icon } from "lucide-react";
+import { ArrowUpRightIcon, CopyIcon, Maximize2Icon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
 import { CopyButton } from "~/components/ui/copy-button";
+import { MenuItem } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import type { PreviewRunRequest, previewWindowLocation } from "~/zerops/previewWindowLocation";
 
 export type PreviewLocation = ReturnType<typeof previewWindowLocation> & {
@@ -54,12 +56,37 @@ export function PreviewAddressTools({
   );
 }
 
+export function PreviewAddressMenuItems({
+  address,
+  copyLink,
+}: {
+  readonly address: AppAddress | undefined;
+  readonly copyLink: () => string;
+}) {
+  const { copyToClipboard } = useCopyToClipboard({ target: "link", timeout: 0 });
+  return (
+    <>
+      <MenuItem onClick={() => copyToClipboard(copyLink(), undefined)}>
+        <CopyIcon aria-hidden="true" />
+        Copy link
+      </MenuItem>
+      <MenuItem
+        disabled={address === undefined}
+        render={<a href={address?.url} rel="noreferrer" target="_blank" />}
+      >
+        <ArrowUpRightIcon aria-hidden="true" />
+        Open in a new tab
+      </MenuItem>
+    </>
+  );
+}
+
 export function PreviewFoot({
   address,
   fullPage,
 }: {
   readonly address: AppAddress | undefined;
-  readonly fullPage: PreviewLocation;
+  readonly fullPage: PreviewLocation | undefined;
 }) {
   return (
     <div className="flex items-center border-t border-border bg-background ps-2 pe-1 text-caption text-muted-foreground">

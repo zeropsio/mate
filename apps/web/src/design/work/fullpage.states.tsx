@@ -146,6 +146,8 @@ const states = [
   { id: "fullpage-one-place", label: "fullpage-one-place", shows: "running" },
   { id: "fullpage-four", label: "fullpage-four", shows: "running" },
   { id: "fullpage-many", label: "fullpage-many", shows: "running" },
+  { id: "fullpage-narrow", label: "fullpage-narrow", shows: "running" },
+  { id: "fullpage-narrow-places", label: "fullpage-narrow-places", shows: "running" },
   { id: "fullpage-short", label: "fullpage-short", shows: "running" },
   { id: "fullpage-phone", label: "fullpage-phone", shows: "running" },
   { id: "fullpage-tablet", label: "fullpage-tablet", shows: "running" },
@@ -155,6 +157,15 @@ const states = [
 
 const liveFrame = { ...base, view: { kind: "running", target: live } } satisfies Frame;
 const draftFrame = { ...fullpageRunning, view: { kind: "running", target: draft } } satisfies Frame;
+const liveArrival = {
+  kind: "arrival",
+  initial: { ...base, addresses: [], view: { kind: "reading" } },
+  props: liveFrame,
+} as const;
+const narrowArrival = {
+  ...liveArrival,
+  props: { ...liveFrame, width: { ...base.width, choice: "tablet" } },
+} as const;
 
 const flow = defineFlow<(typeof states)[number], Frame, WorkPreviewWindowView["kind"]>(
   { title: workStates.title, area: workStates.area, states },
@@ -196,11 +207,7 @@ const flow = defineFlow<(typeof states)[number], Frame, WorkPreviewWindowView["k
         addresses: [preview, stage, live],
         view: { kind: "running", target: stage },
       },
-      "fullpage-live": {
-        kind: "arrival",
-        initial: { ...base, addresses: [], view: { kind: "reading" } },
-        props: liveFrame,
-      },
+      "fullpage-live": liveArrival,
       "fullpage-one-place": { ...liveFrame, addresses: [live] },
       "fullpage-four": { ...base, view: { kind: "running", target: stage } },
       "fullpage-many": {
@@ -213,6 +220,8 @@ const flow = defineFlow<(typeof states)[number], Frame, WorkPreviewWindowView["k
               ? { tint: "sky", shape: "pick" }
               : { tint: "amber", shape: "hexagon", automated: true },
       },
+      "fullpage-narrow": narrowArrival,
+      "fullpage-narrow-places": narrowArrival,
       "fullpage-short": draftFrame,
       "fullpage-phone": { ...liveFrame, width: { ...base.width, choice: "phone" } },
       "fullpage-tablet": { ...liveFrame, width: { ...base.width, choice: "tablet" } },
