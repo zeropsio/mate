@@ -7,21 +7,27 @@ import {
   initialStream,
   organizationMembers,
   peopleOfMembers,
+  shownHqMateIdentitiesAtom,
   shownProjectsAtom,
-  type ActivityPageRead,
   type MembersRead,
 } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 
+import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
-import { useActivityPage } from "~/zerops/useActivity";
+import { useActivityPages } from "~/zerops/useActivity";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
-import { activityLine, type ActivityNames } from "./activitySettings.logic";
+import {
+  activityLines,
+  activityReferenceLabel,
+  type ActivityNames,
+  type ActivityPage,
+} from "./activitySettings.logic";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 import { EmptyState } from "~/components/ui/empty";
@@ -39,7 +45,6 @@ const UNREAD_MEMBERS = Atom.make<MembersRead>({
   refused: false,
 });
 
-/** The names entries are said by: the organization's members and the projects the person sees. */
 function useActivityNames(): ActivityNames {
   const orgId = useAccountOrgId();
   const clientId = useZeropsSessionOptional()?.activeOrganization?.id ?? null;
@@ -49,31 +54,39 @@ function useActivityNames(): ActivityNames {
     orgId === null || clientId === null ? null : { orgId, clientId },
     UNREAD_MEMBERS,
   );
-  const projects = useAtomValue(shownProjectsAtom).projects;
+  const projects = useAtomValue(shownProjectsAtom, (roster) => roster.projects);
+  const mates = useAtomValue(shownHqMateIdentitiesAtom);
+  const placements = useAtomValue(hqPlacementsAtom);
+  const placementsCurrent = useAtomValue(
+    hqPlacementStatusAtom,
+    ({ complete, live }) => complete && live,
+  );
   return useMemo(() => {
     const people = peopleOfMembers(members);
     const named = new Map(projects.map((project) => [project.id, project.name]));
-    return { person: (id) => people.get(id)?.name, project: (id) => named.get(id) };
-  }, [members, projects]);
+    return {
+      person: (id) => people.get(id)?.name,
+      mate: (id) => mates[id]?.name,
+      project: (id) => named.get(id),
+      listedByHq: placementsCurrent && placements !== null ? (id) => placements.has(id) : null,
+    };
+  }, [members, projects, mates, placements, placementsCurrent]);
 }
 
 const when = (at: string) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** One page: its entries, and the way to the older ones on the last page shown. */
-export function ActivityPageView({
+function ActivityPageView({
   before,
-  names,
+  lines,
   last,
   onOlder,
   read,
   again,
-}: {
-  readonly before: string | null;
-  readonly names: ActivityNames;
+}: ReturnType<typeof activityLines>[number] & {
   readonly last: boolean;
   readonly onOlder: (next: string) => void;
-  readonly read: ActivityPageRead;
   readonly again: () => void;
 }) {
   if (read.state === "unread" || read.state === "reading")
@@ -93,9 +106,9 @@ export function ActivityPageView({
         </Button>
       </Text>
     );
-  const lines = read.page.entries.map((entry) => activityLine(entry, names));
   if (before === null && lines.length === 0)
     return <EmptyState size="row">Nothing has happened here yet.</EmptyState>;
+  const next = last ? read.page.next : null;
   return (
     <>
       {read.stale ? (
@@ -126,15 +139,15 @@ export function ActivityPageView({
             </div>
             {line.subject !== null ? (
               <Text truncate variant="note">
-                {line.subject}
+                {activityReferenceLabel(line.subject)}
               </Text>
             ) : null}
           </li>
         ))}
       </List>
-      {last && read.page.next !== null ? (
+      {next !== null ? (
         <div className="px-3">
-          <Button size="sm" variant="secondary" onClick={() => onOlder(read.page.next as string)}>
+          <Button size="sm" variant="secondary" onClick={() => onOlder(next)}>
             Show older
           </Button>
         </div>
@@ -143,27 +156,49 @@ export function ActivityPageView({
   );
 }
 
-function ActivityPage(props: Omit<Parameters<typeof ActivityPageView>[0], "read" | "again">) {
-  const page = useActivityPage(props.before);
-  return <ActivityPageView {...props} {...page} />;
+export function ActivityPagesView({
+  pages,
+  names,
+  onOlder,
+  again,
+}: {
+  readonly pages: ReadonlyArray<ActivityPage>;
+  readonly names: ActivityNames;
+  readonly onOlder: (next: string) => void;
+  readonly again: (before: string | null) => void;
+}) {
+  const activity = useMemo(() => activityLines(pages, names), [pages, names]);
+  return activity.map((page, index) => (
+    <ActivityPageView
+      {...page}
+      key={page.before ?? "newest"}
+      last={index === activity.length - 1}
+      onOlder={onOlder}
+      again={() => again(page.before)}
+    />
+  ));
+}
+
+function ActivityFeed() {
+  const names = useActivityNames();
+  const [cursors, setCursors] = useState<ReadonlyArray<string | null>>([null]);
+  const { pages, again } = useActivityPages(cursors);
+  return (
+    <ActivityPagesView
+      pages={pages}
+      names={names}
+      onOlder={(next) => setCursors((shown) => [...shown, next])}
+      again={again}
+    />
+  );
 }
 
 export function ActivitySettings() {
-  const names = useActivityNames();
-  // The pages shown, by the entry each reads before: the newest first, then each "Show older".
-  const [pages, setPages] = useState<ReadonlyArray<string | null>>([null]);
+  const orgId = useAccountOrgId();
   return (
     <SettingsPageContainer>
       <SettingsSection {...searchableSetting("activity")}>
-        {pages.map((before, index) => (
-          <ActivityPage
-            key={before ?? "newest"}
-            before={before}
-            names={names}
-            last={index === pages.length - 1}
-            onOlder={(next) => setPages((shown) => [...shown, next])}
-          />
-        ))}
+        <ActivityFeed key={orgId} />
       </SettingsSection>
     </SettingsPageContainer>
   );

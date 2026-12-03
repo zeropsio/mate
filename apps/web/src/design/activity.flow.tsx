@@ -1,11 +1,11 @@
-import { ActivityPageView } from "~/components/settings/ActivitySettings";
+import { ActivityPagesView } from "~/components/settings/ActivitySettings";
 
-import { sharedNameActivity } from "./activity.fixtures";
+import { productNameActivity, sharedNameActivity } from "./activity.fixtures";
 import states from "./activity.states";
 import { defineFlow } from "./mount";
 
 export default defineFlow(states, {
-  view: ActivityPageView,
+  view: ActivityPagesView,
   frame: "page",
-  states: { "shared-name": sharedNameActivity },
+  states: { "shared-name": sharedNameActivity, "product-names": productNameActivity },
 });

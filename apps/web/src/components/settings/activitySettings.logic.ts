@@ -1,15 +1,29 @@
 /**
- * An activity entry in a person's words: who acted (by the names the organization's members and
- * projects carry, else what HQ named), what they did, what it was done to, and how it ended.
+ * Activity in a person's words, with routine Git credential issuances folded by Mate and day.
  */
+import type { ActivityPageRead } from "@t3tools/client-runtime/data";
 import type { HqActivityActor, HqActivityEntry } from "@t3tools/shared/hqActivity";
 
 export interface ActivityNames {
   /** A person's name by their Zerops user id. */
   readonly person: (userId: string) => string | undefined;
-  /** A project's name by its id. */
+  /** The name HQ gives a Mate, by its project id. */
+  readonly mate: (projectId: string) => string | undefined;
+  /** A project's Zerops name by its id. */
   readonly project: (projectId: string) => string | undefined;
+  /** Membership in HQ's current, complete placement answer, when it has one. */
+  readonly listedByHq: ((projectId: string) => boolean) | null;
 }
+
+export interface ActivityPage {
+  readonly before: string | null;
+  readonly read: ActivityPageRead;
+}
+
+type ActivityReference =
+  | { readonly kind: "named"; readonly name: string }
+  | { readonly kind: "removed" }
+  | { readonly kind: "unknown"; readonly target: "Mate" | "project" };
 
 interface ActivityLine {
   readonly key: string;
@@ -17,7 +31,7 @@ interface ActivityLine {
   readonly who: string;
   readonly what: string;
   /** What it was done to. */
-  readonly subject: string | null;
+  readonly subject: ActivityReference | null;
   /** How it ended, when not as asked: `null` for an act that took effect. */
   readonly outcome: string | null;
 }
@@ -42,18 +56,38 @@ const OUTCOMES: Readonly<Record<HqActivityEntry["outcome"], string | null>> = {
   unknown: "No result: it may have run",
 };
 
-const personName = (names: ActivityNames, userId: string) =>
-  names.person(userId) ?? `Person ${userId}`;
-const projectName = (names: ActivityNames, projectId: string) =>
-  names.project(projectId) ?? `Project ${projectId}`;
+function projectReference(
+  names: ActivityNames,
+  projectId: string,
+  target: "Mate" | "project",
+): ActivityReference {
+  const name =
+    names.mate(projectId) ?? (target === "project" ? names.project(projectId) : undefined);
+  if (name !== undefined) return { kind: "named", name };
+  if (names.listedByHq?.(projectId) === false) return { kind: "removed" };
+  return { kind: "unknown", target };
+}
+
+export function activityReferenceLabel(reference: ActivityReference): string {
+  switch (reference.kind) {
+    case "named":
+      return reference.name;
+    case "removed":
+      return "a removed project";
+    case "unknown":
+      return `a ${reference.target}`;
+  }
+}
 
 function activityWho(actor: HqActivityActor, names: ActivityNames): string {
   switch (actor.kind) {
     case "person":
-      return personName(names, actor.userId);
+      return names.person(actor.userId) ?? "A person";
     case "mate": {
-      const mate = names.project(actor.mateProjectId) ?? `Mate ${actor.mateProjectId}`;
-      return actor.forUserId === null ? mate : `${mate} for ${personName(names, actor.forUserId)}`;
+      const mate = activityReferenceLabel(projectReference(names, actor.mateProjectId, "Mate"));
+      return actor.forUserId === null
+        ? mate
+        : `${mate} for ${names.person(actor.forUserId) ?? "a person"}`;
     }
     case "github":
       return "GitHub";
@@ -92,7 +126,10 @@ function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
       return `read ${read} with a person's rights`;
     }
     case "mate_command_run": {
-      const mate = entry.subjectId === null ? "a Mate" : projectName(names, entry.subjectId);
+      const mate =
+        entry.subjectId === null
+          ? "a Mate"
+          : activityReferenceLabel(projectReference(names, entry.subjectId, "Mate"));
       const kind = entry.subjectLabel === null ? undefined : COMMAND_KINDS[entry.subjectLabel];
       return kind === undefined ? `ran a command on ${mate}` : kind(mate);
     }
@@ -110,22 +147,23 @@ function activitySubject(entry: HqActivityEntry, names: ActivityNames): Activity
       const where = entry.repo ?? "";
       const title = entry.subjectLabel ?? "";
       const text = [where, title].filter((part) => part.length > 0).join(": ");
-      return text.length > 0 ? text : null;
+      return text.length > 0 ? { kind: "named", name: text } : null;
     }
     case "mate_command_run":
       return null;
     case "escalated_read":
-    case "mate_git_credential_issued":
-    case "mate_git_credential_revoked":
     case "project_key_revoked":
     case "value_revealed":
-      return entry.subjectId === null ? null : projectName(names, entry.subjectId);
+      return entry.subjectId === null ? null : projectReference(names, entry.subjectId, "project");
+    case "mate_git_credential_issued":
+    case "mate_git_credential_revoked":
+      return entry.subjectId === null ? null : projectReference(names, entry.subjectId, "Mate");
     default:
-      return entry.subjectLabel;
+      return entry.subjectLabel === null ? null : { kind: "named", name: entry.subjectLabel };
   }
 }
 
-export function activityLine(entry: HqActivityEntry, names: ActivityNames): ActivityLine {
+function activityLine(entry: HqActivityEntry, names: ActivityNames): ActivityLine {
   return {
     key: entry.id,
     at: entry.at,
@@ -134,4 +172,29 @@ export function activityLine(entry: HqActivityEntry, names: ActivityNames): Acti
     subject: activitySubject(entry, names),
     outcome: OUTCOMES[entry.outcome],
   };
+}
+
+/** HQ pages come newest first. Keep the latest routine issuance on each day in the viewer's time
+ * zone, including when that day's entries straddle a cursor. Other outcomes remain individual. */
+export function activityLines(pages: ReadonlyArray<ActivityPage>, names: ActivityNames) {
+  const seen = new Set<string>();
+  return pages.map((page) => {
+    const lines: ActivityLine[] = [];
+    if (page.read.state === "known") {
+      for (const entry of page.read.page.entries) {
+        if (
+          entry.action === "mate_git_credential_issued" &&
+          entry.outcome === "ok" &&
+          entry.actor.kind === "mate" &&
+          entry.actor.forUserId === null
+        ) {
+          const key = `${new Date(entry.at).toDateString()}:${entry.actor.mateProjectId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
+        lines.push(activityLine(entry, names));
+      }
+    }
+    return { ...page, lines };
+  });
 }

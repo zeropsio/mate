@@ -1,8 +1,17 @@
 import type { HqActivityEntry } from "@t3tools/shared/hqActivity";
 import type { ComponentProps } from "react";
-import type { ActivityPageView } from "~/components/settings/ActivitySettings";
+import type { ActivityPagesView } from "~/components/settings/ActivitySettings";
+import type { ActivityPage } from "~/components/settings/activitySettings.logic";
 
 import { minutesAgo } from "./time.fixtures";
+
+function page(
+  entries: ReadonlyArray<HqActivityEntry>,
+  before: string | null = null,
+  next: string | null = null,
+): ActivityPage {
+  return { before, read: { state: "known", stale: false, page: { entries, next } } };
+}
 
 const opened = {
   id: "opened",
@@ -24,26 +33,100 @@ const members = new Map([
 ]);
 
 export const sharedNameActivity = {
-  before: null,
-  names: { person: (id) => members.get(id), project: () => undefined },
-  last: true,
+  names: {
+    person: (id) => members.get(id),
+    mate: () => undefined,
+    project: () => undefined,
+    listedByHq: null,
+  },
   onOlder: () => {},
   again: () => {},
-  read: {
-    state: "known",
-    stale: false,
-    page: {
-      entries: [
-        {
-          ...opened,
-          id: "merged",
-          at: minutesAgo(7),
-          action: "merged",
-          actor: { kind: "person", userId: "avery-b" },
-        },
-        opened,
-      ],
-      next: null,
-    },
+  pages: [
+    page([
+      {
+        ...opened,
+        id: "merged",
+        at: minutesAgo(7),
+        action: "merged",
+        actor: { kind: "person", userId: "avery-b" },
+      },
+      opened,
+    ]),
+  ],
+} satisfies ComponentProps<typeof ActivityPagesView>;
+
+const refresh = {
+  id: "latest-refresh",
+  at: new Date(2026, 10, 29, 8).toISOString(),
+  action: "mate_git_credential_issued",
+  outcome: "ok",
+  actor: { kind: "mate", mateProjectId: "mate-wren", forUserId: null },
+  appId: null,
+  repo: null,
+  number: null,
+  subjectId: null,
+  subjectLabel: null,
+  sha: null,
+} satisfies HqActivityEntry;
+
+const mates = new Map([
+  ["mate-wren", "Wren"],
+  ["mate-mira", "Mira"],
+]);
+const projects = new Map([
+  ["mate-wren", "Sprig - Wren"],
+  ["mate-mira", "Sprig - Mira"],
+]);
+
+const namedActivity = {
+  ...sharedNameActivity,
+  names: {
+    ...sharedNameActivity.names,
+    mate: (id) => mates.get(id),
+    project: (id) => projects.get(id),
+    listedByHq: (id) => mates.has(id),
   },
-} satisfies ComponentProps<typeof ActivityPageView>;
+  pages: [
+    page(
+      [
+        refresh,
+        {
+          ...refresh,
+          id: "revocation",
+          action: "mate_git_credential_revoked",
+          actor: { kind: "core" },
+          subjectId: "b1c2d3e4f5g6h7i8j9k0l1",
+        },
+        {
+          ...refresh,
+          id: "mira-refresh",
+          actor: { kind: "mate", mateProjectId: "mate-mira", forUserId: null },
+        },
+      ],
+      null,
+      "mira-refresh",
+    ),
+    page(
+      [
+        { ...refresh, id: "earlier-refresh", at: new Date(2026, 10, 29, 7).toISOString() },
+        {
+          ...refresh,
+          id: "failed-refresh",
+          at: new Date(2026, 10, 29, 6).toISOString(),
+          outcome: "failed",
+        },
+        { ...refresh, id: "yesterday-refresh", at: new Date(2026, 10, 28, 22).toISOString() },
+      ],
+      "mira-refresh",
+    ),
+  ],
+} satisfies ComponentProps<typeof ActivityPagesView>;
+
+export const productNameActivity = {
+  kind: "arrival",
+  initial: {
+    ...namedActivity,
+    names: { ...sharedNameActivity.names, project: namedActivity.names.project },
+  },
+  props: namedActivity,
+} as const;

@@ -11,7 +11,7 @@ import {
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { useOfficialHq } from "./accountHq";
 import { onAccountLifetimeClose } from "./accountLifetime";
@@ -33,25 +33,52 @@ function hostFor(store: AccountStore, api: HqApi) {
   return host;
 }
 
-const PAGE_UNREAD = Atom.make<ActivityPageRead>({ state: "unread" });
+const UNREAD: ActivityPageRead = { state: "unread" };
 
-/** One page of the activity — the newest for `before` `null` — read while it is drawn. */
-export function useActivityPage(before: string | null) {
+/** The pages requested by this view, newest first, read while it draws them. */
+export function useActivityPages(cursors: ReadonlyArray<string | null>) {
   const hq = useOfficialHq();
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
   const host = hq === null || store === null ? null : hostFor(store, hq.api);
-  const key = useMemo(() => (orgId === null ? null : { orgId, before }), [orgId, before]);
-  const read = useAtomValue(
-    store === null || key === null ? PAGE_UNREAD : store.data.project(activityPage, key),
+  const keys = useMemo(
+    () => (orgId === null ? [] : cursors.map((before) => ({ orgId, before }))),
+    [orgId, cursors],
   );
+  const pages = useAtomValue(
+    useMemo(
+      () =>
+        Atom.make((get) =>
+          store === null || keys.length === 0
+            ? [{ before: null, read: UNREAD }]
+            : keys.map((key) => ({
+                before: key.before,
+                read: get(store.data.project(activityPage, key)),
+              })),
+        ),
+      [store, keys],
+    ),
+  );
+
+  const held = useRef<Array<() => void>>([]);
   useEffect(() => {
-    if (host !== null && key !== null) return host.demand(key);
-  }, [host, key]);
+    // Keep already drawn pages held when an older page is added.
+    const releases = host === null ? [] : keys.map(host.demand);
+    held.current.forEach((release) => release());
+    held.current = releases;
+  }, [host, keys]);
+  useEffect(
+    () => () => {
+      held.current.forEach((release) => release());
+      held.current = [];
+    },
+    [],
+  );
+
   return {
-    read,
-    again: () => {
-      if (host !== null && key !== null) host.again(key);
+    pages,
+    again: (before: string | null) => {
+      if (host !== null && orgId !== null) host.again({ orgId, before });
     },
   };
 }
