@@ -15,7 +15,7 @@ import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
  * `index.html`, and no route imports this module.
  */
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, useState, type ReactNode } from "react";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -850,6 +850,8 @@ interface StopFixture {
   readonly deployAnswer?: HqDeployAnswer;
   readonly notInZerops?: ReadonlyArray<string>;
   readonly tier: EnvironmentRow["tier"];
+  /** Which sections start open to show the named state. */
+  readonly openSections?: ReadonlyArray<"releases" | "services">;
   /** The project's name; Shop unless the fixture is Tea Shop's. */
   readonly group?: string;
   readonly services: ReadonlyArray<EnvironmentServiceState>;
@@ -1043,6 +1045,12 @@ const RUNNING_NOW: ReadonlyArray<RunningLine> = [
 ];
 
 function StopState({ fixture }: { readonly fixture: StopFixture }) {
+  const [releasesOpen, setReleasesOpen] = useState(
+    fixture.openSections?.includes("releases") ?? false,
+  );
+  const [servicesOpen, setServicesOpen] = useState(
+    fixture.openSections?.includes("services") ?? false,
+  );
   const production = fixture.tier === "production";
   const name = production ? "production" : "stage";
   const group = fixture.group ?? "Shop";
@@ -1124,6 +1132,7 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       onOpenCarriedChange={() => {}}
       onRollBack={() => {}}
       pending={new Set()}
+      releaseDisclosure={{ open: releasesOpen, onOpenChange: setReleasesOpen }}
       releases={releases}
       repo={production ? undefined : "appdev"}
       routeTrouble={null}
@@ -1134,6 +1143,7 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
           : undefined
       }
       services={fixture.declared === false ? undefined : rowsRunningAgain(services, askedAgain)}
+      serviceDisclosure={{ open: servicesOpen, onOpenChange: setServicesOpen }}
       servicesRead={fixture.servicesRead}
       releasesRead={fixture.releasesRead}
       releasesNotDeployed={releasesNotDeployed({
@@ -1337,6 +1347,7 @@ function HarnessStates() {
           <StopState
             fixture={{
               tier: "stage",
+              openSections: ["services"],
               services: [service("api", "b21d904c", undefined, state)],
               deployAnswer: {
                 jobs: [
@@ -1365,11 +1376,12 @@ function HarnessStates() {
       ))}
       <State
         label="Deploy answer · Add service"
-        note="A service not yet listed keeps its answer in Services, beside Add."
+        note="A service not yet listed keeps its answer in What runs, beside Add."
       >
         <StopState
           fixture={{
             tier: "stage",
+            openSections: ["services"],
             services: [service("api", "b21d904c", undefined)],
             notInZerops: ["db"],
             deployAnswer: {
@@ -1412,11 +1424,12 @@ function HarnessStates() {
 
       <State
         label="A production nothing was deployed to"
-        note="No release was cut and no tier builds a service here yet: Services says None yet."
+        note="No release was cut. What runs says Nothing runs here yet."
       >
         <StopState
           fixture={{
             tier: "production",
+            openSections: ["releases", "services"],
             services: [],
             deployment: NOTHING_RUNS,
           }}
@@ -1430,6 +1443,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "stage",
+            openSections: ["services"],
             services: [service("api", undefined, undefined), service("app", undefined, undefined)],
             offers: [{ service: "api", serviceId: "svc-api", port: 8080 }],
             deployment: NOTHING_RUNS,
@@ -1445,6 +1459,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "stage",
+            openSections: ["services"],
             services: [
               service("api", "b21d904c", undefined, "building"),
               service("app", "5c3ea18b", undefined),
@@ -1639,6 +1654,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "stage",
+            openSections: ["services"],
             services: [
               service("api", "b21d904c", undefined, "failed"),
               service("app", "b21d904c", undefined, "failed"),
@@ -1657,6 +1673,7 @@ function HarnessStates() {
             <StopState
               fixture={{
                 tier: "production",
+                openSections: ["releases", "services"],
                 group: "Acme",
                 services: ACME_LIVE,
                 deployment: TEASHOP_RUNNING,
@@ -1706,6 +1723,7 @@ function HarnessStates() {
           fixture={{
             fixer: "Juno",
             tier: "production",
+            openSections: ["releases"],
             group: "Tea Shop",
             services: TEASHOP_LIVE,
             deployment: TEASHOP_RUNNING,
@@ -1724,6 +1742,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "production",
+            openSections: ["releases"],
             group: "Relay",
             services: [service("bot", RELAY_COMMITS[0], "v0.1.7", "live", "appdev"), managed("db")],
             deployment: RELAY_RUNNING,
@@ -1750,6 +1769,7 @@ function HarnessStates() {
           fixture={{
             fixer: "Juno",
             tier: "production",
+            openSections: ["releases", "services"],
             group: "Acme",
             services: ACME_WITHOUT_DB,
             deployment: TEASHOP_RUNNING,
@@ -1792,6 +1812,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "production",
+            openSections: ["releases"],
             group: "Acme",
             services: ACME_LIVE,
             deployment: TEASHOP_RUNNING,
@@ -1807,11 +1828,12 @@ function HarnessStates() {
 
       <State
         label="A production whose reads have not answered"
-        note="Releases and What runs say Reading… until their sources answer. Open a row to see its loading state."
+        note="Releases and What runs say Reading… and show their loading rows until their sources answer."
       >
         <StopState
           fixture={{
             tier: "production",
+            openSections: ["releases", "services"],
             group: "Acme",
             services: ACME_LIVE,
             deployment: TEASHOP_RUNNING,
@@ -1866,6 +1888,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "production",
+            openSections: ["releases"],
             group: "Tea Shop",
             services: TEASHOP_LIVE,
             routes: TEASHOP_ROUTES,
@@ -1887,6 +1910,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "production",
+            openSections: ["releases"],
             group: "Tea Shop",
             services: TEASHOP_LIVE,
             routes: TEASHOP_ROUTES,
@@ -1905,6 +1929,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "production",
+            openSections: ["releases"],
             group: "Tea Shop",
             services: TEASHOP_LIVE,
             routes: TEASHOP_ROUTES,
