@@ -7,6 +7,7 @@ import { initialTaskState } from "../crewMachines.ts";
 import type { CrewProposedTask, CrewReportInput, CrewReviewInput } from "../crewSeams.ts";
 import { type CrewToolCall } from "./command.ts";
 import {
+  leadAnswered,
   openTaskOf,
   questionKey,
   runningRun,
@@ -176,6 +177,9 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       b.emit({ _tag: "TaskUpdated", taskId: open.id, set: { report: reported } });
       return replyText(b, "Noted.");
     case "blocked": {
+      // Asked again after the lead's answer, it is the person's: the lead is not woken for it,
+      // and its crewmate gets no turn until an answer comes or someone moves the piece.
+      const answered = leadAnswered(b.state, open);
       const blocked = step(
         b,
         open,
@@ -186,6 +190,12 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
         },
       );
       if (blocked === undefined) return replyError(b, `#${open.number} is ${open.state}.`);
+      if (answered) {
+        b.emit({
+          _tag: "LeadUpdated",
+          set: { escalated: { ...b.state.lead.escalated, [questionKey(blocked)]: true } },
+        });
+      }
       b.arm("question", questionKey(blocked), b.now + QUESTION_TO_PERSON_MS, b.envelope.principal);
       return replyText(
         b,

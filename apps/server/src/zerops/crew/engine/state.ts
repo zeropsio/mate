@@ -793,6 +793,15 @@ export const crewmateConversationId = (crew: string, handle: string, n: number):
 export const questionKey = (task: Pick<TaskRecord, "id" | "askedAt">): string =>
   `question:${task.id}:${task.askedAt ?? 0}`;
 
+/**
+ * The lead was asked the crewmate's last question, did not pass it on, and the crewmate has not
+ * reported since: the lead had its say, so the crewmate still blocked waits on the person.
+ */
+export const leadAnswered = (state: CrewState, task: TaskRecord): boolean =>
+  task.report?.status === "blocked" &&
+  state.lead.woken[questionKey(task)] !== undefined &&
+  state.lead.escalated[questionKey(task)] === undefined;
+
 /** A review's key, once per attempt. */
 export const reviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
   `review:${task.id}:${task.counters.attempt}`;

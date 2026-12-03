@@ -208,7 +208,14 @@ export const questionCard = (task: TaskRecord, question: string): SentCard => ({
 export const answerCard = (task: TaskRecord, from: string | null, answer: string): SentCard => ({
   text: lines(
     `#${task.number} ${task.title} · ${from === null ? "answer" : `answer from @${from}`}`,
-    [answer.trim()],
+    from === null
+      ? [answer.trim()]
+      : [
+          answer.trim(),
+          "",
+          "If this leaves you waiting, report blocked again: your question then goes to the " +
+            "person. Stop there; their answer arrives as a message.",
+        ],
   ),
   card: taskCardOf(task, "answer", answer.trim(), {
     links: from === null ? [] : [{ kind: "crewmate", handle: from }],

@@ -30,6 +30,7 @@ import {
 } from "./command.ts";
 import { crewDomain, type CrewOwnerCommand } from "./CrewOwner.ts";
 import {
+  LEAD_WAKE_SPACING_MS,
   RUN_START_WAIT_MS,
   decidePieceEnd,
   pieceLandings,
@@ -595,6 +596,44 @@ it("CD15: A crewmate's question goes to the lead first; the lead's reply is its 
     // The lead's turn ending is not its crewmate's: the answered task stands open.
     w.task(1).midway,
   ]).toEqual([["question"], ["task", "answer"], "working", null]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | state.lead.woken[questionKey(task)] !== undefined && → state.lead.woken[questionKey(task)] === undefined &&
+it("CD+2: A crewmate that reports blocked again after the lead answered its question waits on the person: its question is on Waiting on you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  newTask(w, "reviewer", "Prices");
+  w.run("reviewer");
+  asks(w, "reviewer", "May I use the Draft's prices?");
+  w.end("reviewer");
+  w.run("lead");
+  w.says("lead", "That waits on the person. Stay on hold.");
+  w.end("lead");
+  w.run("reviewer");
+  w.advance(60_000);
+  asks(w, "reviewer", "May I use the Draft's prices?");
+  w.end("reviewer");
+  w.advance(LEAD_WAKE_SPACING_MS + 1);
+  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const parked = [
+    w.turns("lead"),
+    w.turns("reviewer"),
+    w.task(1).state,
+    crewSnapshotOf(w.state, view).attention.map((row) => row.kind),
+  ];
+  w.press({
+    _tag: "answer",
+    handle: "reviewer",
+    taskId: w.task(1).id,
+    text: "Use them.",
+  });
+  expect([parked, w.turns("reviewer"), w.task(1).state]).toEqual([
+    [["question"], ["task", "answer"], "blocked", ["question"]],
+    ["task", "answer", "answer"],
+    "working",
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | review: task.review?.verdict === "accept" ? null : task.review → review: task.review
