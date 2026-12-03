@@ -45,6 +45,13 @@ const endKindOf = (endJson: string | null): string => {
   }
 };
 
+/** The run a folded run's message went in, from its stored end: none for any other end. */
+const foldedInto = (endJson: string | null): string | null => {
+  if (endKindOf(endJson) !== "folded") return null;
+  const into = (parse(endJson) as { readonly into?: unknown } | null)?.into;
+  return typeof into === "string" ? into : null;
+};
+
 interface RunRow {
   readonly run_id: string;
   readonly conversation_id: string;
@@ -435,7 +442,8 @@ export const makeRecords = Effect.gen(function* () {
    * Run groups, the newest first: a run that joins none roots a group (a person's message, a
    * wake of its own), and every run that joins into it belongs to it. A person's message queued
    * while a run worked belongs to that run's group (`queuedBehind`), as the client draws it on that
-   * run's card: a reload's window holds the card whole.
+   * run's card, and one folded into a later run's turn to that run's: a reload's window holds the
+   * card whole.
    */
   const groups = (conversation: ConversationId) =>
     Effect.gen(function* () {
@@ -447,8 +455,9 @@ export const makeRecords = Effect.gen(function* () {
         readonly queued_at: number;
         readonly started_at: number | null;
         readonly ended_at: number | null;
+        readonly end_json: string | null;
       }>`
-        SELECT run_id, ordinal, joins, trigger_json, queued_at, started_at, ended_at
+        SELECT run_id, ordinal, joins, trigger_json, queued_at, started_at, ended_at, end_json
         FROM engine_run WHERE conversation_id = ${conversation}
         ORDER BY ordinal
       `;
@@ -479,7 +488,9 @@ export const makeRecords = Effect.gen(function* () {
       };
       const parent = new Map<string, string>();
       rows.forEach((row, index) => {
+        const into = foldedInto(row.end_json);
         if (row.joins !== null) parent.set(row.run_id, row.joins);
+        else if (into !== null) parent.set(row.run_id, into);
         else if ((parse(row.trigger_json) as { readonly kind?: string }).kind === "person") {
           const run = behind(index);
           if (run !== undefined) parent.set(row.run_id, run.id);

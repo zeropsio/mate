@@ -151,7 +151,7 @@ it("ED47: A restart puts a message whose send never started back at the head, to
   expect(scene.effects).toMatchObject([{ kind: "session.open" }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.restart.ts | ? resentText(run.text) → ? continueText(run)
+// witness: apps/server/src/engine/domain/decide.restart.ts | ? resentText(toldOf(run)) → ? continueText(run)
 it("ED48: A message whose send a restart cut mid-flight goes again in its own words, marked", () => {
   const scene = play([
     ...running,

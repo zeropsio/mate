@@ -234,7 +234,16 @@ export type RunAdmissionRefusal = typeof RunAdmissionRefusal.Type;
 
 export const RunEnd = forwardCompatibleUnion({
   key: "kind",
-  known: ["completed", "stopped", "failed", "crashed", "usage-limit", "cut-by-restart", "unknown"],
+  known: [
+    "completed",
+    "stopped",
+    "failed",
+    "crashed",
+    "usage-limit",
+    "cut-by-restart",
+    "folded",
+    "unknown",
+  ],
   members: [
     Schema.Struct({ kind: Schema.Literal("completed") }),
     Schema.Struct({ kind: Schema.Literal("stopped"), by: Principal }),
@@ -267,6 +276,11 @@ export const RunEnd = forwardCompatibleUnion({
       /** What the platform said about the restart, shown to the person. */
       words: Schema.optionalKey(Schema.String),
     }),
+    /**
+     * A person's message queued behind a turn went with the messages queued after it, as one turn
+     * of the run `into` (the last of them): it never had a turn of its own.
+     */
+    Schema.Struct({ kind: Schema.Literal("folded"), into: RunId }),
   ],
   fallback: Schema.Struct({ kind: Schema.Literal("unknown"), type: Schema.String }),
   toFallback: (_raw, type) => ({ kind: "unknown" as const, type }),

@@ -1,9 +1,14 @@
 /** The turn presentation of engine evidence. The decider remains the authority for RunEnd. */
 import { isRefusedAttempt, type Run, type RunEnd, type RunTurnState } from "@t3tools/contracts";
 
-/** How a run's end reads as a turn state; null only for an end kind this build does not know. */
+/**
+ * How a run's end reads as a turn state; null for a run folded into another's turn, which had none
+ * of its own, and for an end kind this build does not know.
+ */
 export const turnStateOfEnd = (end: RunEnd) => {
   switch (end.kind) {
+    case "folded":
+      return null;
     case "completed":
       return "completed";
     case "stopped":

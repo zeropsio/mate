@@ -10,7 +10,7 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 
-import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
+import { activeRun, toldOf, type ConversationState, type RunRecord } from "./state.ts";
 import { type StepBuilder, isLive, crewCarriesOn } from "./decide.step.ts";
 import { sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
@@ -121,7 +121,7 @@ export const recovered = (
         // A send cut mid-flight may or may not have arrived: its own words go again, marked.
         text:
           run.state === "sending"
-            ? resentText(run.text)
+            ? resentText(toldOf(run))
             : continueText(
                 run.lastSaid?.kind === "answer" && lastWords?.runId === run.id
                   ? { lastSaid: { kind: "answer", tail: lastWords.tail } }

@@ -147,6 +147,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         preparedFor: null,
         prepareAsks: 0,
         personBody: null,
+        folded: [],
         interactionMode: event.interactionMode ?? "default",
         awaitsMessage: false,
         lastSaid: null,
@@ -230,7 +231,22 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         stopAsked: { by: event.by, at: event.at },
       }));
     case "RunEnded": {
-      const ended = withRun(state, event.runId, (run) => ({
+      const end = event.end;
+      const folded = state.runs[event.runId];
+      const body = folded?.personBody ?? null;
+      const trigger = folded?.trigger;
+      // A message folded into a later run goes in that run's turn, after the ones folded before it.
+      const carried =
+        end.kind === "folded" && folded !== undefined && body !== null && trigger?.kind === "person"
+          ? withRun(state, end.into, (run) => ({
+              ...run,
+              folded: [
+                ...run.folded,
+                { runId: folded.id, itemId: trigger.itemId, text: folded.text, body },
+              ],
+            }))
+          : state;
+      const ended = withRun(carried, event.runId, (run) => ({
         ...run,
         state: "ended",
         end: event.end,
@@ -263,7 +279,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             ? { at: event.at, credentialFingerprint: event.credentialFingerprint ?? null }
             : state.usageLimit,
         pausedUntil: pauseAfter(event.end, state.pausedUntil),
-        usageProbeMs: event.end.kind === "usage-limit" ? state.usageProbeMs : null,
+        // A fold is no turn's end: the probe's delay waits for the turn that carries it.
+        usageProbeMs:
+          event.end.kind === "usage-limit" || event.end.kind === "folded"
+            ? state.usageProbeMs
+            : null,
         // A later run a message started ended: what was asked before it is waited on no more.
         awaits: outlivedBy(state.awaits, state.runs[event.runId]),
       };

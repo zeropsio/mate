@@ -1138,6 +1138,11 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     (left, right) => left.ordinal - right.ordinal,
   );
   const byId = new Map(every.map((run) => [run.id as string, run]));
+  /** The run whose turn a person's message went in: its own, or the one it was folded into. */
+  const turnRunOf = (runId: string | null): string | null => {
+    const end = runId === null ? undefined : byId.get(runId)?.end;
+    return end?.kind === "folded" ? end.into : runId;
+  };
   // The engine compacts a long context itself once a turn ended (`/compact` as a maintenance run
   // joining it): its housekeeping, never a turn of the Mate's. It draws no card, its marker stands
   // in the card it joins, and the conversation is not working on it: an empty "Abel worked 36s"
@@ -1147,7 +1152,8 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     run.joins !== null &&
     run.trigger.kind === "wake" &&
     run.trigger.cause === "compaction";
-  const runs = every.filter((run) => !hidden(run));
+  // A run folded into a later one's turn draws no card either: its message stands with that run's.
+  const runs = every.filter((run) => !hidden(run) && run.end?.kind !== "folded");
   // The run whose card each run draws on, oldest first: the first of the runs it continues. A run
   // that goes on with a card's work — a turn the agent opened itself as a background job ended, a
   // note of work lost, a restart's or a usage limit's continuation — draws its own card once a run
@@ -1202,9 +1208,14 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     const run = byId.get(runId);
     return run === undefined ? runId : rootOf(run).id;
   };
-  /** The card a person's message stands in: the one it was sent into, else its run's. */
-  const messageCardOf: CardOf = (runId) =>
-    (runId === null ? null : sentInto.get(runId)) ?? cardOf(runId);
+  /**
+   * The card a person's message stands in: the one it was sent into, else its run's. A message
+   * folded into a later run's turn stands where that run's message does (`turnRunOf`).
+   */
+  const messageCardOf: CardOf = (runId) => {
+    const turnRun = turnRunOf(runId);
+    return (turnRun === null ? null : sentInto.get(turnRun)) ?? cardOf(turnRun);
+  };
   // The turn is the live run; a queued run is a message waiting its turn (behind a working run, or
   // held by a usage-limit pause), never the work Stop ends.
   const activeRun = header?.activeRunId == null ? null : (byId.get(header.activeRunId) ?? null);
@@ -1226,6 +1237,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     rootOf,
     cardOf,
     messageCardOf,
+    turnRunOf,
     latest,
     turn: compacting ? { ...turn, status: "ready" as const } : turn,
   };
@@ -1287,7 +1299,7 @@ export function engineThreadOf(
   if (conversation.kind !== "known") return null;
   const { header } = conversation.value;
   const conversationKey = engineConversationId(key);
-  const { runs, rootOf, cardOf, messageCardOf, latest, turn } = cardsOf(
+  const { runs, rootOf, cardOf, messageCardOf, turnRunOf, latest, turn } = cardsOf(
     read,
     conversationKey,
     header,
@@ -1301,8 +1313,10 @@ export function engineThreadOf(
   const messages: EngineMessage[] = [];
   const activities: OrchestrationThreadActivity[] = [];
   const runById = new Map(runs.map((run) => [run.id as string, run]));
+  // A message folded into a later run's turn starts, or never starts, with that run.
   const neverStarted: NeverStarted = (runId) => {
-    const run = runId === null ? undefined : runById.get(runId);
+    const turnRun = turnRunOf(runId);
+    const run = turnRun === null ? undefined : runById.get(turnRun);
     return run !== undefined && run.state === "ended" && run.startedAt === null;
   };
   // Not read yet, or none: the row names the Mate as HQ does until the navigation knows its project.
@@ -1321,8 +1335,10 @@ export function engineThreadOf(
     return { mateName: nameUnderApp(whole, appName), projectName: appName };
   };
   // Only admission ends a run failed before anything of it ran.
-  const refusedAtAdmission: NeverStarted = (runId) =>
-    neverStarted(runId) && runById.get(runId!)?.end?.kind === "failed";
+  const refusedAtAdmission: NeverStarted = (runId) => {
+    const turnRun = turnRunOf(runId);
+    return neverStarted(runId) && turnRun !== null && runById.get(turnRun)?.end?.kind === "failed";
+  };
   // A call whose work the person stopped: Stop ends the call failed and the work stopped.
   const stoppedCalls = new Set(
     items.flatMap((item) =>
@@ -1348,7 +1364,7 @@ export function engineThreadOf(
       refusedAtAdmission,
       mateNamesOf,
       (itemId) => answers.get(itemId),
-      (runId) => runById.get(runId)?.startedAt ?? null,
+      (runId) => runById.get(turnRunOf(runId) ?? runId)?.startedAt ?? null,
     );
     if (message !== null) messages.push(message);
     switch (item.kind) {

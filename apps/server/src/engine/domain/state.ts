@@ -12,6 +12,7 @@ import type {
   ItemActor,
   ItemBody,
   ItemId,
+  PersonAttachment,
   Principal,
   ProviderInteractionMode,
   ProviderOptionSelection,
@@ -55,9 +56,10 @@ export const KEPT_ENDED_RUNS = 16;
  * run and the card it reports on (`card.runEnd.run`, `card.runEnd.ask`). 33 keeps a check notice's
  * failing GitHub checks (`about.checks`). 34 takes the lead's message to a crewmate as a crew
  * card (`message`). 35 knows the crew's card asking its lead to describe its run's Draft
- * (`card.kind` "describe").
+ * (`card.kind` "describe"). 36 keeps on a run the person's messages queued before it that go in
+ * its turn (`folded`).
  */
-export const STATE_VERSION = 35;
+export const STATE_VERSION = 36;
 
 export interface RunRecord {
   readonly id: RunId;
@@ -104,6 +106,11 @@ export interface RunRecord {
   readonly preparedTakenTask?: string | null;
   /** The person message that queued it, as the record shows it. */
   readonly personBody: PersonBody | null;
+  /**
+   * The person's messages queued in a row before its own that go in its turn, oldest first: each
+   * one's run ended folded into this one (`RunEnd` "folded").
+   */
+  readonly folded: ReadonlyArray<FoldedMessage>;
   /** The turn's interaction mode: `plan` asks the agent for a plan. */
   readonly interactionMode: ProviderInteractionMode;
   /**
@@ -118,6 +125,30 @@ export interface RunRecord {
    */
   readonly lastSaid: LastSaid | null;
 }
+
+/** A person's message that goes in a later run's turn: its own run, its item, what the agent is told. */
+export interface FoldedMessage {
+  readonly runId: RunId;
+  readonly itemId: ItemId;
+  readonly text: string;
+  readonly body: PersonBody;
+}
+
+/** What the agent is told in a run's turn: the messages folded into it, then its own, in order. */
+export const toldOf = (run: Pick<RunRecord, "folded" | "text">): string =>
+  run.folded.length === 0
+    ? run.text
+    : [...run.folded.map((message) => message.text), run.text]
+        .filter((text) => text.trim() !== "")
+        .join("\n\n");
+
+/** The files a run's turn carries: the folded messages' first, then its own. */
+export const attachmentsOf = (
+  run: Pick<RunRecord, "folded" | "personBody">,
+): ReadonlyArray<PersonAttachment> => [
+  ...run.folded.flatMap((message) => message.body.attachments),
+  ...(run.personBody?.attachments ?? []),
+];
 
 /** Where the agent's words stood: an answer up to its last words, or a thought before any answer. */
 export type LastSaid =

@@ -86,6 +86,46 @@ it("ED32: A message sent while a run is active queues behind it, and that run's 
   expect(finished.state.runs[r(2)]?.state).toBe("admitted");
 });
 
+// witness: apps/server/src/engine/domain/decide.runs.ts | const next = foldQueued(b, head); → const next = head;
+it("ED+1: The person's messages queued behind a running turn go, once it ends, as one run whose turn carries them all in order and reads each delivered, while a task's brief queued among them keeps a run of its own; breaks: the agent answers the first message without the ones after it", () => {
+  const sendOf = (scene: ReturnType<typeof play>) =>
+    scene.effects.find((effect) => effect.kind === "provider.send")?.payload;
+  const admitted = (scene: ReturnType<typeof play>) =>
+    Object.values(scene.state.runs).filter((run) => run.state === "admitted");
+  const three = [...running, send("one"), send("also two"), send("and three"), turnEnded];
+  expect(admitted(play(three)).map((run) => run.id)).toEqual([r(4)]);
+  expect(play(three).state.runs[r(2)]?.end).toEqual({ kind: "folded", into: r(4) });
+  expect(play(three).state.runs[r(3)]?.end).toEqual({ kind: "folded", into: r(4) });
+  expect(sendOf(play([...three, prepared(4)]))).toMatchObject({
+    runId: r(4),
+    text: "one\n\nalso two\n\nand three",
+  });
+  const started = play([...three, prepared(4), settled(r(4), "provider.send", { kind: "ok" })]);
+  expect(
+    started.events.flatMap((event) =>
+      event._tag === "ItemUpdated" && event.body.kind === "person"
+        ? [[event.runId, event.body.delivery.state]]
+        : [],
+    ),
+  ).toEqual([
+    [r(4), "delivered"],
+    [r(2), "delivered"],
+    [r(3), "delivered"],
+  ]);
+
+  const brief = [
+    ...running,
+    send("one"),
+    send("the brief", { taskId: "task-7" }),
+    send("two"),
+    send("three"),
+    turnEnded,
+  ];
+  expect(admitted(play(brief)).map((run) => run.id)).toEqual([r(2)]);
+  expect(play(brief).state.queue).toEqual([r(3), r(4), r(5)]);
+  expect(sendOf(play([...brief, prepared(2)]))).toMatchObject({ runId: r(2), text: "one" });
+});
+
 // witness: apps/server/src/engine/domain/evolve.ts | state: "waiting", → state: "running",
 it("ED33: A request makes its run wait, and an answer, or the provider closing the request, resumes it", () => {
   expect(play([...running, requestOpened()]).state.runs[r(1)]?.state).toBe("waiting");
@@ -540,7 +580,7 @@ it("ED141: A run's send carries the where text its admission read, on each send 
   expect(reread.state.runs[r(1)]?.where).toBeUndefined();
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts |   const next = paused(b) || b.state.heldBy !== null ? undefined : b.state.queue[0]; →   const next = paused(b) ? undefined : b.state.queue[0];
+// witness: apps/server/src/engine/domain/decide.runs.ts |   const head = paused(b) || b.state.heldBy !== null ? undefined : b.state.queue[0]; →   const head = paused(b) ? undefined : b.state.queue[0];
 it("ED176: A message to a Mate whose crew is starting waits in its queue, drawn as waiting, and runs once the crew's start settled; breaks: the Mate's turn plans against a crew whose copies are not there yet", () => {
   const crew = { kind: "engine" } as const;
   const hold = (held: boolean) => ({

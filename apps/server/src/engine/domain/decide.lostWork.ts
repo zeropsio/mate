@@ -6,7 +6,7 @@
  */
 import { wakeId as deriveWakeId, type SessionCloseReason, WORK_ENDED } from "@t3tools/contracts";
 
-import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
+import { activeRun, toldOf, type ConversationState, type RunRecord } from "./state.ts";
 import {
   ENGINE,
   type StepBuilder,
@@ -137,16 +137,16 @@ const noteStoppedWork = (b: StepBuilder, stopped: ReadonlyArray<LostWork>): void
 };
 
 /**
- * The send's words with the lost-work notes waiting for it, which go with them. A note stays held
+ * The send's words (`toldOf`) with the lost-work notes waiting for it, which go with them. A note stays held
  * until the run starts (`spendLostWorkNote`): a send cut or refused goes again with it.
  */
 export const withLostWorkNote = (b: StepBuilder, run: RunRecord): string => {
   const notes = workNotes(b);
-  if (notes.length === 0 || run.maintenance) return run.text;
+  if (notes.length === 0 || run.maintenance) return toldOf(run);
   for (const wake of notes) {
     if (wake.dueAt !== HELD_FOR_SEND) rearmLostWork(b, wake, HELD_FOR_SEND);
   }
-  return `${notes.map((wake) => wake.text).join(" ")}\n\n${run.text}`;
+  return `${notes.map((wake) => wake.text).join(" ")}\n\n${toldOf(run)}`;
 };
 
 export const rearmLostWork = (

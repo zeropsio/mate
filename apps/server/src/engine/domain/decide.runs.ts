@@ -8,6 +8,7 @@ import {
   wakeId as deriveWakeId,
   type ItemActor,
   type ItemBody,
+  type PersonAttachment,
   type Principal,
   type ProviderInteractionMode,
   type RotateSessionReason,
@@ -18,11 +19,13 @@ import {
   type RunTrigger,
   type TurnHandle,
   isCardAsk,
+  getProviderAttachmentLimitError,
 } from "@t3tools/contracts";
+import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import type { EventDraft } from "./command.ts";
 import * as told from "./told.ts";
-import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
+import { activeRun, attachmentsOf, type ConversationState, type RunRecord } from "./state.ts";
 import {
   ENGINE,
   ENGINE_ACTOR,
@@ -117,15 +120,89 @@ export const isAutoCompaction = (run: RunRecord): boolean =>
  */
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
-  const next = paused(b) || b.state.heldBy !== null ? undefined : b.state.queue[0];
-  if (next === undefined) {
+  const head = paused(b) || b.state.heldBy !== null ? undefined : b.state.queue[0];
+  if (head === undefined) {
     releaseLostWork(b);
     return armIdle(b);
   }
   cancelIdle(b);
+  const next = foldQueued(b, head);
   b.emit({ _tag: "RunAdmitted", runId: next });
   dispatch(b, b.run(next));
 };
+
+/**
+ * The person's messages queued in a row at the head of the queue go as one turn: the agent reads
+ * "also…" and "and actually…" before it answers, never answering the first without the rest. Each
+ * run but the last ends folded into the last, whose turn carries their words and files in order;
+ * the run admitted is that last one. A message that is no person's plain words (a task's brief, a
+ * crew's or another Mate's message, a page's, a command), one in another mode or by another
+ * person, one already asked for, one carrying an answer, or files past what one send takes ends
+ * the row: it keeps a run of its own.
+ */
+const foldQueued = (b: StepBuilder, head: RunId): RunId => {
+  const row: Array<RunRecord> = [];
+  for (const id of b.state.queue) {
+    const run = b.state.runs[id];
+    if (run === undefined || !foldable(b.state, run)) break;
+    const first = row[0];
+    if (first !== undefined && !sameTurn(first, run)) break;
+    if (getProviderAttachmentLimitError([...row.flatMap(filesOf), ...filesOf(run)]) !== undefined)
+      break;
+    row.push(run);
+  }
+  const last = row.at(-1);
+  if (last === undefined || last.id === head) return head;
+  for (const run of row.slice(0, -1)) {
+    b.emit({
+      _tag: "RunEnded",
+      runId: run.id,
+      end: { kind: "folded", into: last.id },
+      source: "inferred-from-effect",
+    });
+  }
+  return last.id;
+};
+
+/** A person's own words waiting for a turn of their own, untouched by any send or answer. */
+const foldable = (state: ConversationState, run: RunRecord): boolean => {
+  const body = run.personBody;
+  return (
+    run.trigger.kind === "person" &&
+    run.principal.kind === "person" &&
+    run.joins === null &&
+    !run.maintenance &&
+    run.prepareAsks === 0 &&
+    run.sendAttempts === 0 &&
+    run.folded.length === 0 &&
+    state.answering[run.id] === undefined &&
+    !isSlashCommand(run.text) &&
+    body !== null &&
+    body.mateMessage === undefined &&
+    body.task === undefined &&
+    body.taskAsk === undefined &&
+    body.taskId === undefined &&
+    body.taskMessage === undefined &&
+    body.about === undefined &&
+    body.fromPanel === undefined &&
+    body.forBoard === undefined
+  );
+};
+
+const sameTurn = (first: RunRecord, run: RunRecord): boolean =>
+  first.interactionMode === run.interactionMode &&
+  first.principal.kind === "person" &&
+  run.principal.kind === "person" &&
+  first.principal.subject === run.principal.subject;
+
+/** Pictures and files: what a send carries of a message's attachments. */
+const isSent = (
+  attachment: PersonAttachment,
+): attachment is Extract<PersonAttachment, { readonly type: "image" | "file" }> =>
+  attachment.type === "image" || attachment.type === "file";
+
+/** The files a send carries of a run's own message. */
+const filesOf = (run: RunRecord) => (run.personBody?.attachments ?? []).filter(isSent);
 
 /**
  * Every run is admitted for its principal (D6) on the agent's current instance before the agent
@@ -209,9 +286,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
       sessionId: session.id,
       turn: run.id,
       text,
-      attachments: (run.personBody?.attachments ?? []).filter(
-        (attachment) => attachment.type === "image" || attachment.type === "file",
-      ),
+      attachments: attachmentsOf(run).filter(isSent),
       ...(selection === null ? {} : { modelSelection: selection }),
       ...(run.interactionMode === "default" ? {} : { interactionMode: run.interactionMode }),
     });
@@ -277,10 +352,19 @@ type Delivery = "delivered" | "steered" | "refused" | "unknown";
 const personBody = (run: RunRecord, delivery: Delivery, at: number): ItemBody | null =>
   run.personBody === null ? null : { ...run.personBody, delivery: { state: delivery, at } };
 
+/** A run's message reads as its delivery says, and so does each message folded into its turn. */
 export const updatePerson = (b: StepBuilder, run: RunRecord, delivery: Delivery) => {
   const body = personBody(run, delivery, b.now);
   if (body === null || run.trigger.kind !== "person") return;
   b.emit({ _tag: "ItemUpdated", runId: run.id, itemId: run.trigger.itemId, body });
+  for (const message of run.folded) {
+    b.emit({
+      _tag: "ItemUpdated",
+      runId: message.runId,
+      itemId: message.itemId,
+      body: { ...message.body, delivery: { state: delivery, at: b.now } },
+    });
+  }
 };
 
 /**

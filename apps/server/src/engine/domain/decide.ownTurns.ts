@@ -5,7 +5,7 @@
  */
 import type { Principal, RunId, RunTrigger, TurnHandle } from "@t3tools/contracts";
 
-import { activeRun, type RunRecord } from "./state.ts";
+import { activeRun, attachmentsOf, type RunRecord } from "./state.ts";
 import { steeredWith } from "./told.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
@@ -70,7 +70,7 @@ export const joinOwnTurn = (
 ): void => {
   const session = b.state.session!;
   const item = (run.trigger as Extract<RunTrigger, { kind: "person" }>).itemId;
-  const attachments = run.personBody?.attachments ?? [];
+  const attachments = attachmentsOf(run);
   b.effect("provider.steer", item, 1, run.id, {
     runId: run.id,
     sessionId: session.id,
