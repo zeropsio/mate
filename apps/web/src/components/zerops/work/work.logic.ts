@@ -22,7 +22,10 @@ export interface WorkRowLineModel {
 }
 
 /** Use the row's attribution and age even while its detail is still loading. */
-export function workRowLine(row: AppWorkRow, nowMs?: number): WorkRowLineModel {
+export function workRowLine(
+  row: AppWorkRow,
+  { detail = false, nowMs }: { readonly detail?: boolean; readonly nowMs?: number } = {},
+): WorkRowLineModel {
   const { holder, holderName, holderOwner, holderIsMine, state, ask } = row;
   let owner = holder === null ? undefined : holderName;
   if (owner !== undefined && holder?.kind === "mate") {
@@ -32,10 +35,11 @@ export function workRowLine(row: AppWorkRow, nowMs?: number): WorkRowLineModel {
   const activity = workActivity(row, nowMs);
   if (activity?.elapsed !== undefined) return { owner, activity };
   const at = row.updatedAt ?? row.acceptedAt ?? ask?.since;
+  const words = activity === undefined ? workWords({ state, ask: ask?.kind }) : undefined;
   return {
     owner,
     activity,
-    words: activity === undefined ? workWords({ state, ask: ask?.kind }).row : undefined,
+    words: detail ? (words?.detail ?? words?.row) : words?.row,
     time: at === undefined ? undefined : shortAge(at, nowMs),
   };
 }

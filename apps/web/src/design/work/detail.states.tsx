@@ -103,7 +103,14 @@ const noAction = () => {};
 function scenario(
   change: HqChange,
   mateName: string,
-  { brief, ...props }: Pick<Detail, "tab" | "line" | "links"> & { readonly brief?: string },
+  {
+    brief,
+    reviewRecord = review,
+    ...props
+  }: Pick<Detail, "tab" | "line" | "links"> & {
+    readonly brief?: string;
+    readonly reviewRecord?: typeof review;
+  },
 ) {
   const shown: Detail = {
     ...props,
@@ -120,9 +127,9 @@ function scenario(
     sections: (
       <ChangeReviewView
         brief={brief}
-        commits={{ kind: "read", value: commits }}
+        commits={{ kind: "read", value: reviewRecord.commits }}
         comments={{ state: { kind: "read", comments: change === colleague ? comments : [] } }}
-        detail={{ change, review }}
+        detail={{ change, review: reviewRecord }}
         frame="panel"
         mateName={mateName}
         onClose={noAction}
@@ -244,8 +251,8 @@ const flow = defineFlow(
       },
       "detail-making": scenario(making, "Anya", {
         tab: "draft",
-        line: { owner: "your Anya" },
-
+        line: { owner: "your Anya", words: "Making", time: "40m" },
+        reviewRecord: { ...review, files: [], commits: [] },
         brief: "Keep the weather summary readable on phones.",
         links: { ask: noAction },
       }),

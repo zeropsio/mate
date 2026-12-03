@@ -1,6 +1,7 @@
 import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
 
 export const CHECKING_WORD = "Checking";
+const MAKING_WORD = "Making";
 
 export const PHASE_WORDS = {
   draft: "Working on",
@@ -116,7 +117,12 @@ export function workStepWords(step: number, of: number, batch = false): string {
   return `${batch ? "" : "step "}${step} of ${of}`;
 }
 
-type WorkWords = { readonly row?: string; readonly bar: string; readonly menu: string };
+type WorkWords = {
+  readonly row?: string;
+  readonly detail?: string;
+  readonly bar: string;
+  readonly menu: string;
+};
 
 function sentence(word: string, menu?: string): WorkWords {
   const bar = word.charAt(0).toUpperCase() + word.slice(1);
@@ -172,7 +178,7 @@ export function workWords({
         menu: "",
       };
     case "making":
-      return { bar: WORK_GROUP_WORDS.making, menu: WORK_GROUP_WORDS.making };
+      return { detail: MAKING_WORD, bar: MAKING_WORD, menu: WORK_GROUP_WORDS.making };
     case "checked":
       return actor === undefined
         ? {
@@ -239,7 +245,7 @@ export function workActivityWords(code: string | undefined, failed = false, tag?
   } else {
     switch (code) {
       case "making":
-        return "Making";
+        return MAKING_WORD;
       case "preview":
       case "checking":
         return CHECKING_WORD;

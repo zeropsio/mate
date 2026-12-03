@@ -19,7 +19,7 @@ const states = [
     "Not started · 2 in line",
     "",
   ],
-  [{ state: "making" }, undefined, "In the making", "In the making"],
+  [{ state: "making" }, undefined, "Making", "In the making"],
   [{ state: "making", ask: "accept" }, "ready", "Ready", "Ready"],
   [{ state: "making", ask: "answer" }, "asks you", "Asks you", "Asks you"],
   [

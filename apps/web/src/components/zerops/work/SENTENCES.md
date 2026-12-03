@@ -59,7 +59,7 @@ next: WK86
 - WK70 — The Work moment identifies the day for an older event
 - WK71 — Activity elapsed keeps the seconds from the activity's own start
 - WK72 — A Work row without a holder does not attribute it to a Mate
-- WK73 — A row omits the state already named by its head
+- WK73 — A grouped Work row can omit its state while the Making detail names it
 - WK74 — A Mate's phases, queue, and asks contain only work its own crew holds
 - WK75 — Every reader ask comes first, busy works have their own head, and mine does not change it
 - WK76 — A batch press needs two offered rows

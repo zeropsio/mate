@@ -1239,6 +1239,12 @@ export function ChangeReviewView({
       : (confirmation ?? (initialConfirm ? offeredDrop : undefined));
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
+  const browseCode =
+    repoAt === undefined ? null : (
+      <Text className="mt-2" render={<p />} variant="remark">
+        <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Browse the code</GitBrowserLink>
+      </Text>
+    );
   const pr = change.pullRequest;
   const github =
     pr === undefined ? undefined : (
@@ -1538,34 +1544,33 @@ export function ChangeReviewView({
         reading={false}
         title={props.brief === undefined ? undefined : "Brief"}
       />
-      <ReviewSection
-        title="Files"
-        count={readout.filesKnown ? String(readout.files.length) : undefined}
-        fold={files}
-      >
-        <ReviewFiles
-          failed={props.files?.reason}
-          diffOf={props.diffs?.diffOf ?? DIFF_READING}
-          fileAt={
-            repoAt === undefined ? undefined : (path) => gitFileLink(repoAt, repoAt.sha, path)
-          }
-          files={props.files?.loading === true ? undefined : readout.files}
-          initiallyOpen={props.openFiles}
-          notRecorded={
-            readout.filesKnown || props.files?.loading === true
-              ? undefined
-              : { onShow: props.files?.show }
-          }
-          onOpen={props.diffs?.ask}
-          onRetry={props.files?.retry}
-        />
-        {repoAt === undefined ? null : (
-          // The whole code at this version, under the files it changed.
-          <Text className="mt-2" render={<p />} variant="remark">
-            <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Browse the code</GitBrowserLink>
-          </Text>
-        )}
-      </ReviewSection>
+      {frame === "panel" && readout.filesKnown && readout.files.length === 0 ? (
+        browseCode
+      ) : (
+        <ReviewSection
+          title="Files"
+          count={readout.filesKnown ? String(readout.files.length) : undefined}
+          fold={files}
+        >
+          <ReviewFiles
+            failed={props.files?.reason}
+            diffOf={props.diffs?.diffOf ?? DIFF_READING}
+            fileAt={
+              repoAt === undefined ? undefined : (path) => gitFileLink(repoAt, repoAt.sha, path)
+            }
+            files={props.files?.loading === true ? undefined : readout.files}
+            initiallyOpen={props.openFiles}
+            notRecorded={
+              readout.filesKnown || props.files?.loading === true
+                ? undefined
+                : { onShow: props.files?.show }
+            }
+            onOpen={props.diffs?.ask}
+            onRetry={props.files?.retry}
+          />
+          {browseCode}
+        </ReviewSection>
+      )}
       {frame === "panel" || checkCount === 0 ? null : (
         <ReviewSection count={String(checkCount)} title="Checks" fold={checks}>
           <ReviewChecks parts={checkParts} github={githubCheck} />

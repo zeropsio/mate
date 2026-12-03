@@ -108,7 +108,7 @@ export function WorkDetail({
   });
   const operation = useChangeReviewPress(read, readAgain, groupId);
   const { board } = useAppBoard(groupId);
-  const line = row === undefined ? {} : workRowLine(row);
+  const line = row === undefined ? {} : workRowLine(row, { detail: true });
   const taskId = row?.task ?? undefined;
   const task = taskId === undefined ? null : (boardRows(board).get(taskId) ?? null);
   const workVerdict =
@@ -510,6 +510,7 @@ export function WorkDetailView({
           liveTag: null,
         });
   const title = row?.title ?? look.title;
+  const openMate = links.ask ?? links.conversation;
   const { reason, request, reread } = operation;
   const showNotice = reread !== undefined || (reason !== undefined && request === undefined);
   return (
@@ -523,14 +524,12 @@ export function WorkDetailView({
         </span>
       }
       link={
-        links.ask !== undefined ? (
-          <InlineButton className="justify-self-end" onClick={links.ask}>
-            Ask {mateName} to change it
-          </InlineButton>
-        ) : links.conversation === undefined ? null : (
-          <InlineButton className="justify-self-end" onClick={links.conversation}>
-            Open its conversation
-          </InlineButton>
+        openMate === undefined ? null : (
+          <Text className="justify-self-end" render={<p />} variant="description">
+            <InlineButton onClick={openMate}>
+              {links.ask === undefined ? "Open its conversation" : `Ask ${mateName} to change it`}
+            </InlineButton>
+          </Text>
         )
       }
       number={change.number}

@@ -37,7 +37,8 @@ export function WorkTaskDetail({
   readonly tab: WorkTab;
   readonly onBack: () => void;
 }) {
-  const line = work === undefined ? undefined : <WorkRowLine {...workRowLine(work)} />;
+  const line =
+    work === undefined ? undefined : <WorkRowLine {...workRowLine(work, { detail: true })} />;
   if (row === undefined) {
     const { read } = board;
     return (
