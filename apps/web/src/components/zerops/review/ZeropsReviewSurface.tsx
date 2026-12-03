@@ -480,7 +480,7 @@ export function ZeropsReviewSurface({
         </header>
       )}
       <div
-        className={`${kicker ? BODY_SHEET : BODY_PAGE} ${QUEUE_IN_SLIDES}`}
+        className={`${kicker ? BODY_SHEET : BODY_PAGE} ${!kicker && !(frame === "panel" && panelHeader === null) ? "pt-5" : ""} ${QUEUE_IN_SLIDES}`}
         data-queue-in={queue?.arrived}
         data-review-body=""
       >
@@ -716,8 +716,7 @@ export const WHY =
  */
 const BODY_SHEET =
   "scrollbar-gutter-stable grid min-h-0 flex-auto grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-4.5 pb-5 *:min-w-0 empty:hidden max-sm:px-4";
-const BODY_PAGE =
-  "grid min-h-0 flex-auto grid-cols-1 content-start gap-6 pt-5 *:min-w-0 empty:hidden";
+const BODY_PAGE = "grid min-h-0 flex-auto grid-cols-1 content-start gap-6 *:min-w-0 empty:hidden";
 /**
  * The foot: the quiet words at its start, the ask and the one button together at its end, the one
  * button last, then one line of what happens next — or why the button is held, in its tone. A

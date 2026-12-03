@@ -202,9 +202,7 @@ export function MergedReleaseStepView({
         />
       }
     >
-      <Card size="sm" variant="inset">
-        {body}
-      </Card>
+      {body}
     </MergedStepFrame>
   );
 }
