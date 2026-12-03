@@ -996,13 +996,12 @@ export function BoardLanes({
                 {lane.waits} {lane.waits === 1 ? "of them waits" : "of them wait"} for you above
               </Text>
             )}
-            {lane.groups !== undefined ? (
-              lane.groups.map((group) => (
-                <LaneGroup group={group} key={group.id} renderItem={itemRow} toggle={toggle} />
-              ))
-            ) : lane.items.length === 0 && laneRelease === undefined ? null : (
+            {lane.groups?.map((group) => (
+              <LaneGroup group={group} key={group.id} renderItem={itemRow} toggle={toggle} />
+            ))}
+            {lane.flatItems.length === 0 && laneRelease === undefined ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                {lane.items.map(itemRow)}
+                {lane.flatItems.map(itemRow)}
                 {laneRelease === undefined ? null : (
                   <BoardItemRow
                     end={
@@ -1060,6 +1059,7 @@ function LaneGroup({
       {group.groups?.map((child) => (
         <LaneGroup group={child} key={child.id} renderItem={renderItem} toggle={toggle} />
       ))}
+      {group.note === undefined ? null : <WorkEmptyLine words={group.note} />}
       {group.items.length === 0 ? null : (
         <ul aria-labelledby={id} className={ROWS} role="listbox">
           {group.items.map(renderItem)}

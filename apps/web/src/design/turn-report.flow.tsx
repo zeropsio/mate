@@ -19,6 +19,7 @@ import {
   standupStoppedReport,
   standupWaitsOnSetupReport,
   twoDraftReport,
+  workWithoutVerdictReport,
 } from "./change-rows.fixtures";
 import { defineFlow } from "./mount";
 import states from "./turn-report.states";
@@ -40,6 +41,7 @@ export default defineFlow(states, {
     "merged-automatically": mergedAutomaticallyReport,
     "merged-live": mergedLiveReport,
     "reading-work": readingWorkReport,
+    "work-without-verdict": workWithoutVerdictReport,
     "merged-stage": mergedOnStageReport,
     "merged-live-history": { ...mergedLiveHistoryReport, unfolded: true },
     "preview-building": previewBuildingReport,

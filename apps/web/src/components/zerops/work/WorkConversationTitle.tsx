@@ -4,6 +4,7 @@ import { WORK_CONVERSATION_WORDS, workStateWords } from "@t3tools/client-runtime
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 export function WorkConversationTitle({ row }: { readonly row: AppWorkRow | undefined }) {
+  const stateWords = workStateWords(row?.state, row?.busy, row?.failed);
   return (
     <Tooltip disabled={row === undefined}>
       <TooltipTrigger
@@ -18,10 +19,8 @@ export function WorkConversationTitle({ row }: { readonly row: AppWorkRow | unde
         {row?.change == null ? null : (
           <span className="shrink-0 text-muted-foreground tabular-nums">#{row.change.number}</span>
         )}
-        {row === undefined ? null : (
-          <span className="shrink-0 text-muted-foreground">
-            · {workStateWords(row.state, row.busy, row.failed)}
-          </span>
+        {stateWords === "" ? null : (
+          <span className="shrink-0 text-muted-foreground">· {stateWords}</span>
         )}
       </TooltipTrigger>
       {row === undefined ? null : <TooltipPopup side="bottom">{row.title}</TooltipPopup>}

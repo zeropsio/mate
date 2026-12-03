@@ -106,77 +106,73 @@ export function boardChangeRows(input: {
   readonly mateOf?: BoardChangeMateOf;
   readonly reader: Omit<StandingReader, "mateName">;
 }) {
-  const rows = (input.changes ?? [])
-    .filter(
-      (pull) =>
-        pull.heldBy === undefined ||
-        input.workRows?.has(changeWorkKey(pull.repository, pull.number)) === true ||
-        pull.work !== undefined,
-    )
-    .map((pull): BoardChangeRow => {
-      const work = input.workRows?.get(changeWorkKey(pull.repository, pull.number));
-      const verdict = work ?? pull.work;
-      const failure = (work ?? workStandingActivity(pull.standing)).failed[0];
-      const state = knownWorkState(verdict?.state);
-      const mate = input.mateOf?.(pull.mateProjectId);
-      const reader = { ...input.reader, mateName: mate?.name ?? "Its Mate" };
-      const placement = { previews: mate?.previews };
-      const terminal = state === "merged" || state === "live" || state === "ended";
-      const line = terminal ? undefined : flowStandingLine(pull, reader, placement);
-      const name = workStateWords(state, work?.busy);
-      const status: ChangeStatus =
-        state === "live" || state === "merged" || state === "unknown"
-          ? {
-              kind: state === "live" ? "live" : state === "merged" ? "arrived" : "open",
-              short: name,
-              sentence: `${pull.title} · ${name}`,
-            }
-          : (line?.status ?? changeStatus({ ...pull, repo: pull.repository }, reader, placement));
-      const asks = work?.ask != null;
-      const review = asks && failure === undefined;
-      const author = pull.authorUserId ?? undefined;
-      const who =
-        mate?.automated === true
-          ? mate.name
-          : mate?.mine === true || (author !== undefined && author === reader.userId)
-            ? "You"
-            : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
-      const move = terminal ? undefined : readerMove(pull, reader.userId);
-      const press = review ? standingRow(pull)?.presses[0] : undefined;
-      return {
-        pull,
-        lane: state,
-        taskId: work?.task ?? pull.task?.id ?? null,
-        holder: terminal ? { kind: "nobody" } : changeHolder(pull, reader, asks),
-        mateIsMine: mate?.mine,
-        endsMerged:
-          state === "merged" &&
-          verdict?.stands?.release !== "carried" &&
-          verdict?.stands?.release !== "pending",
-        who,
-        numberLabel: `#${pull.number}`,
-        status,
-        failure,
-        asks,
-        next:
-          terminal || asks || line?.phraseKey === "mergeable"
-            ? undefined
-            : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
-        button: review ? line?.button : undefined,
-        ...(review
-          ? {
-              act: askAct({
-                kind: "change",
-                change: {
-                  press: press === undefined ? line?.button : changePressWords(press).label,
-                },
-              }),
-            }
-          : {}),
-        stuck: line !== undefined && changeLineTone(line) === "attention",
-        ...(move === undefined ? {} : { move: READER_MOVE_WORD[move] }),
-      };
+  const rows: BoardChangeRow[] = [];
+  for (const pull of input.changes ?? []) {
+    const work = input.workRows?.get(changeWorkKey(pull.repository, pull.number));
+    const workState = knownWorkState(work?.state);
+    const verdict = workState === undefined ? pull.work : work;
+    const state = workState ?? knownWorkState(pull.work?.state);
+    if (state === undefined) continue;
+    const failure = (work ?? workStandingActivity(pull.standing)).failed[0];
+    const mate = input.mateOf?.(pull.mateProjectId);
+    const reader = { ...input.reader, mateName: mate?.name ?? "Its Mate" };
+    const placement = { previews: mate?.previews };
+    const terminal = state === "merged" || state === "live" || state === "ended";
+    const line = terminal ? undefined : flowStandingLine(pull, reader, placement);
+    const name = workStateWords(state, work?.busy);
+    const status: ChangeStatus =
+      state === "live" || state === "merged"
+        ? {
+            kind: state === "live" ? "live" : "arrived",
+            short: name,
+            sentence: `${pull.title} · ${name}`,
+          }
+        : (line?.status ?? changeStatus({ ...pull, repo: pull.repository }, reader, placement));
+    const asks = work?.ask != null;
+    const review = asks && failure === undefined;
+    const author = pull.authorUserId ?? undefined;
+    const who =
+      mate?.automated === true
+        ? mate.name
+        : mate?.mine === true || (author !== undefined && author === reader.userId)
+          ? "You"
+          : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
+    const move = terminal ? undefined : readerMove(pull, reader.userId);
+    const press = review ? standingRow(pull)?.presses[0] : undefined;
+    rows.push({
+      pull,
+      lane: state,
+      taskId: work?.task ?? pull.task?.id ?? null,
+      holder: terminal ? { kind: "nobody" } : changeHolder(pull, reader, asks),
+      mateIsMine: mate?.mine,
+      endsMerged:
+        state === "merged" &&
+        verdict?.stands?.release !== "carried" &&
+        verdict?.stands?.release !== "pending",
+      who,
+      numberLabel: `#${pull.number}`,
+      status,
+      failure,
+      asks,
+      next:
+        terminal || asks || line?.phraseKey === "mergeable"
+          ? undefined
+          : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
+      button: review ? line?.button : undefined,
+      ...(review
+        ? {
+            act: askAct({
+              kind: "change",
+              change: {
+                press: press === undefined ? line?.button : changePressWords(press).label,
+              },
+            }),
+          }
+        : {}),
+      stuck: line !== undefined && changeLineTone(line) === "attention",
+      ...(move === undefined ? {} : { move: READER_MOVE_WORD[move] }),
     });
+  }
   rows.sort(
     ({ pull: left }, { pull: right }) =>
       (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,

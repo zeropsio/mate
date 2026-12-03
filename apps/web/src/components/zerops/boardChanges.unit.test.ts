@@ -98,6 +98,7 @@ it("MN401: A task with an open Draft keeps its question and answer field in the 
     detail: "Should the postcard leave room for a stamp?",
     source: { kind: "board", putBy: "dana", title: "Layout" },
     change: { repo: "web", number: 24 },
+    work: { key: changeWorkKey("web", 24), state: "making", stands: null },
     endedAt: null,
   } satisfies HqAppTask;
   const wait = {
@@ -287,18 +288,30 @@ it("MN374: A Board row carries HQ's reason for making a newer revision even when
   }
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | knownWorkState(verdict?.state) → knownWorkState(undefined)
-it("MN202: A Board row awaiting its Work verdict leaves the others readable", () => {
-  const changes = literals.readers.author;
-  const pulls = changes.map((change) => flowChange(change, "https://hq.example"));
-  const workRows = published(changes.slice(0, 1));
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const state = workState ?? knownWorkState(pull.work?.state); → const state = workState ?? knownWorkState(pull.work?.state) ?? "ended";
+it("MN202: The Board skips a change with no Work verdict and still shows changes with a projected or named verdict", () => {
+  const [projected, named] = literals.readers.author;
+  const { work: _work, ...unproved } = {
+    ...named,
+    number: Math.max(projected.number, named.number) + 1,
+  };
+  const pulls = [
+    projected,
+    {
+      ...named,
+      work: { key: changeWorkKey(named.repo, named.number), state: "checked", stands: null },
+    },
+    unproved,
+  ].map((change) => flowChange(change, "https://hq.example"));
+  const workRows = published([projected]);
   const result = boardChangeRows({
     changes: pulls,
     workRows,
     reader: { userId: "dana", person: () => undefined, clock: (at) => at },
   });
-  expect(activeRows(result.rows)).toHaveLength(1);
-  expect(result.rows.map(({ lane }) => lane)).toContain("unknown");
+  expect(numbers(result.rows).toSorted((a, b) => a - b)).toEqual(
+    [projected.number, named.number].toSorted((a, b) => a - b),
+  );
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const items = selected.filter((item) => !boxed.has(item)); → const items = selected;
@@ -576,13 +589,19 @@ it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose 
   expect(read(literals.readers.colleague, "lee").rows.map(({ stuck }) => stuck)).toContain(false);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | pull.heldBy === undefined || → pull.heldBy !== undefined ||
-it("MN299: The Board hides a Draft held by a combination without a Work row and puts each published change in its Work lane", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const state = workState ?? knownWorkState(pull.work?.state); → const state = knownWorkState(pull.work?.state) ?? workState;
+it("MN299: The Board follows a published Work verdict ahead of a stale named verdict and leaves out a combined Draft with no verdict", () => {
   const [draft, change] = literals.author;
   const mergedAt = "2026-12-01T10:00:00Z";
   const merged = [
     { ...change, number: 30, mergedAt, state: "merged" as const },
-    { ...change, number: 31, mergedAt, state: "merged" as const },
+    {
+      ...change,
+      number: 31,
+      mergedAt,
+      state: "merged" as const,
+      work: { key: changeWorkKey(change.repo, 31), state: "merged", stands: null },
+    },
   ];
   const workRows = published([change, ...merged]);
   const liveKey = changeWorkKey(change.repo, 31);

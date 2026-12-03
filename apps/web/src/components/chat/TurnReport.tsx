@@ -255,6 +255,8 @@ function ResultBox({
   );
   const unfolds = history.length > 0;
   const reach = (to: boolean) => (unfolds ? () => setReaching(to) : undefined);
+  const hasState =
+    change !== undefined && (change.activity !== undefined || change.summary?.phase !== "");
   const building = change?.activity?.tone === "busy" || change?.status.kind === "waiting";
   const inView = useReportAskOnScreen(
     changeTarget === undefined ? `box:${row.key}` : changeCardId(changeTarget),
@@ -293,13 +295,26 @@ function ResultBox({
             ) : (
               <>
                 {untitled ? null : <span className="min-w-0 truncate">{change.title}</span>}
-                <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
-                  {change.numberLabel}
-                </span>
+                {unfolds && !hasState ? (
+                  <CollapsibleTrigger
+                    aria-label={`History for ${change.numberLabel}`}
+                    className="shrink-0 rounded-mark font-normal text-muted-foreground tabular-nums decoration-dotted underline-offset-4 hover:underline"
+                    onBlur={reach(false)}
+                    onFocus={reach(true)}
+                    onPointerEnter={reach(true)}
+                    onPointerLeave={reach(false)}
+                  >
+                    {change.numberLabel}
+                  </CollapsibleTrigger>
+                ) : (
+                  <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+                    {change.numberLabel}
+                  </span>
+                )}
               </>
             )}
           </Text>
-          {change !== undefined ? (
+          {change !== undefined && hasState ? (
             <Text
               onBlur={reach(false)}
               onFocus={reach(true)}
@@ -323,7 +338,7 @@ function ResultBox({
                 <ActivityLine activity={change.activity} />
               )}
             </Text>
-          ) : row.words === null || row.words === "" ? null : (
+          ) : change !== undefined || row.words === null || row.words === "" ? null : (
             <Text className={standingInk} render={<p />} variant="remark">
               {row.words}
             </Text>

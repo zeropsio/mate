@@ -5,3 +5,6 @@
 - **Overview cards show their Board asks.** `/design-overview.html?state=waiting` shows Tea with
   one review and Postcards with a question, a review and a failed release. Each card uses its
   Board box's rows and presses. Needs you carries the same asks under the two project names.
+- **Board Live groups work by release.** Open `live-history` in `/design-project-board.html`.
+  The current tag shows its rows, an earlier tag opens its own rows, and a release with unknown
+  membership keeps its tag and explains that its contents are unknown.

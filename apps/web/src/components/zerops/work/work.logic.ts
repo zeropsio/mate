@@ -153,6 +153,7 @@ export interface WorkGroup<Row = WorkRow> {
   readonly fold?: "open" | "closed";
   readonly rows: ReadonlyArray<Row>;
   readonly holders?: ReadonlyArray<WorkGroup<Row>>;
+  readonly note?: string;
 }
 
 type WorkGrouping = Pick<

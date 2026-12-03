@@ -13,23 +13,23 @@ import {
   standupStoppedReport,
   standupWaitsOnSetupReport,
   twoDraftReport,
+  workWithoutVerdictReport,
 } from "../../design/change-rows.fixtures";
 import type { TimelineEntry } from "../../session-logic";
 import { deriveConversationStructure, deriveOutcome } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
 
 // witness: apps/web/src/components/zerops/work/workActivity.logic.ts | if (phase === undefined && reading) return { words: "Reading work status…" }; → if (phase !== undefined && reading) return { words: "Reading work status…" };
-it("MN405: The turn result distinguishes a pending Work read from an unavailable status and keeps its View offer.", () => {
+it("MN405: The turn result distinguishes a pending Work read from a read with no verdict and keeps its View offer.", () => {
   const { facts, outcome } = readingWorkReport;
   const pending = resultRows(outcome, facts)[0];
-  const unavailable = resultRows(outcome, {
-    changes: { ...facts.changes, workReading: false },
-  })[0];
+  const unproved = resultRows(outcome, workWithoutVerdictReport.facts)[0];
   const live = resultRows(outcome, mergedLiveReport.facts)[0];
-  expect(pending?.change?.summary?.phase).toBeDefined();
-  expect(pending?.change?.summary?.phase).not.toBe(unavailable?.change?.summary?.phase);
+  expect(pending?.change?.summary?.phase).toBeTruthy();
+  expect(unproved?.change?.summary?.phase).toBe("");
   expect(pending?.change?.summary?.phase).not.toBe(live?.change?.summary?.phase);
   expect(pending?.action).toMatchObject({ kind: "review", label: "View" });
+  expect(unproved?.action).toEqual(pending?.action);
   expect(live?.action).toEqual(pending?.action);
 });
 

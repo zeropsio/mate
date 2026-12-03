@@ -143,6 +143,7 @@ const paperTask = {
   taker: { kind: "pool", mateProjectId: "finch" },
   change: null,
   endedAt: null,
+  work: { key: "t:choose-paper", state: "making", stands: null },
 } as const satisfies HqAppTask;
 const galleryTask = {
   ...boardStageEvidence.stageTask,
@@ -150,6 +151,7 @@ const galleryTask = {
   title: "Filter postcards by city",
   state: "review",
   change: { repo: "web", number: 7 },
+  work: { key: "c:web:7", state: "checked", stands: null },
 } as const satisfies HqAppTask;
 const askedAt = minutesAgo(5);
 const postcardProduction = boardStageEvidence.environments.find(
@@ -162,8 +164,8 @@ const waiting = {
     {
       ...postcards,
       asks: {
-        [`t:${paperTask.id}`]: { kind: "answer", since: askedAt },
-        "c:web:7": { kind: "review", since: askedAt },
+        [paperTask.work.key]: { kind: "answer", since: askedAt },
+        [galleryTask.work.key]: { kind: "review", since: askedAt },
       },
       asksYou: [{ appId: postcards.id, taskId: paperTask.id, title: paperTask.title, askedAt }],
       environments: [
@@ -193,6 +195,7 @@ const waiting = {
             ...boardPreviewChanges[3]!,
             ...galleryTask.change,
             mateProjectId: "finch",
+            work: galleryTask.work,
             task: {
               id: galleryTask.id,
               title: galleryTask.title,

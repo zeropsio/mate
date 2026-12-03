@@ -17,7 +17,6 @@ export const WORK_STATE_WORDS = {
   merged: PHASE_WORDS.stage,
   live: PHASE_WORDS.production,
   ended: "Ended",
-  unknown: "Work status unavailable",
 } as const;
 
 export type WorkState = keyof typeof WORK_STATE_WORDS;
@@ -34,6 +33,7 @@ export const WORK_GROUP_WORDS = {
   merged: (tag: string | null) => (tag === null ? "Merged so far" : `Merged since ${tag}`),
   live: (tag: string) => `In ${tag}`,
   earlier: "Earlier versions",
+  unknownLive: (tag: string) => `What ${tag} carried is not known`,
   carries: "What goes out",
 } as const;
 
@@ -207,15 +207,17 @@ export function workWords({
         bar: tag == null ? PHASE_WORDS.production : `Live in ${WORK_PLACE_WORDS.live(tag, at)}`,
         menu: tag == null ? PHASE_WORDS.production : `Live · ${tag}`,
       };
-    default:
-      return sentence(workStateWords(state));
+    case "ended":
+      return sentence(WORK_STATE_WORDS.ended);
+    case undefined:
+      return { bar: "", menu: "" };
   }
 }
 
-export function knownWorkState(state: string | undefined): WorkState {
+export function knownWorkState(state: string | undefined): WorkState | undefined {
   return state !== undefined && Object.hasOwn(WORK_STATE_WORDS, state)
     ? (state as WorkState)
-    : "unknown";
+    : undefined;
 }
 
 export function workStateWords(
@@ -225,7 +227,8 @@ export function workStateWords(
 ): string {
   if (failed[0] !== undefined) return workActivityWords(failed[0], true);
   if (state === "checked" && busy.includes("preview")) return CHECKING_WORD;
-  return WORK_STATE_WORDS[knownWorkState(state)];
+  const known = knownWorkState(state);
+  return known === undefined ? "" : WORK_STATE_WORDS[known];
 }
 
 export function workActivityWords(code: string | undefined, failed = false, tag?: string): string {
@@ -266,7 +269,7 @@ export function workActivityWords(code: string | undefined, failed = false, tag?
         return tag === undefined ? "Putting work live" : `Putting ${tag} live`;
     }
   }
-  return WORK_STATE_WORDS.unknown;
+  return "";
 }
 
 /** The activity codes a named HQ change standing can say when the Work row is unavailable. */

@@ -867,6 +867,8 @@ export function hqNavigationLink(options: {
                           message.incarnation,
                           core.build ?? null,
                           core.protocol ?? null,
+                          core.appWork ?? null,
+                          core.appWorkHistory ?? null,
                         ]),
                         revision: message.revision,
                       },

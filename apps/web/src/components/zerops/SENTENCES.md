@@ -176,7 +176,7 @@ next: MN411
 - MN197 — Unsaved files or unpushed commits keep the running Draft in Sites; breaks: a Draft holding only unpushed commits leaves Sites
 - MN198 — Accepting a new version moves the Preview and leaves the Running version row; breaks: the Running version row leaves Sites once a new version is accepted
 - MN201 — Each open change has one Board work row, marked when HQ says it asks the reader
-- MN202 — A Board row awaiting its Work verdict leaves the others readable
+- MN202 — The Board skips a change with no Work verdict and still shows changes with a projected or named verdict
 - MN401 — A task with an open Draft keeps its question and answer field in the Board's waiting box; breaks: its question is replaced by a bare row and its Draft is listed again in a lane
 - MN205 — The Board puts questions before change asks in the box and each lane counts its boxed work once
 - MN337 — Within a Working on or Checked group the Board lists recent change rows first
@@ -198,7 +198,7 @@ next: MN411
 - MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended
 - MN232 — While the Board reads, the merged tasks hold as many rows as navigation says merged, under a heading named only once HQ said where their changes stand, and Done the others it says ended, each up to the few it shows; breaks: the Board jumps when its read lands, a merged task's row moving from Done, or it names a lane the merged tasks then leave
-- MN234 — Live opens work in the current production version and folds the three preceding versions and earlier work
+- MN234 — Live opens the current release and folds earlier work by the tags HQ supplied, keeping the head of a release whose membership is unknown
 - MN235 — A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done
 - MN236 — A task’s chapter and Usage say Live or Merged from its named Work verdict
 - MN237 — With outside production the Board keeps the plain Merged lane and folds earlier merges without offering Live
@@ -257,7 +257,7 @@ next: MN411
 - MN294 — A stand-up zcp stopped before it touched anything offers no fix to its Mate, while what did not go through after it ran still does; breaks: the person is told to ask the Mate to fix a setup it just said only they can unblock
 - MN295 — A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on
 - MN296 — Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty
-- MN299 — The Board hides a Draft held by a combination without a Work row and puts each published change in its Work lane
+- MN299 — The Board follows a published Work verdict ahead of a stale named verdict and leaves out a combined Draft with no verdict
 - MN303 — Production's Sites row keeps the active release's time and distinguishes an outside address
 - MN304 — Each ladder address names its place and the version that runs there
 - MN306 — The result box opens Review for the exact change when HQ offers a merge request and View after it is sent.
@@ -319,7 +319,7 @@ next: MN411
 - MN406 — A release offer alone opens from Merged and leaves the Board waiting box empty
 - MN403 — A project's only Mate exposes the same exact-name button selector as a nested Mate
 - MN404 — Not started keeps HQ queue positions and shows ten rows until the reader opens the fold
-- MN405 — The turn result distinguishes a pending Work read from an unavailable status and keeps its View offer.
+- MN405 — The turn result distinguishes a pending Work read from a read with no verdict and keeps its View offer.
 - MN407 — An unfolded project shows its first five Mates and offers the rest in order
 - MN408 — Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut
 - MN409 — A project row says Release failed when Production and Stage both failed

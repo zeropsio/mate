@@ -229,6 +229,13 @@ export const readingWorkReport = {
   },
 } satisfies ComponentProps<typeof TurnReport>;
 
+export const workWithoutVerdictReport = {
+  ...readingWorkReport,
+  facts: {
+    changes: { ...readingWorkReport.facts.changes, workReading: false },
+  },
+} satisfies ComponentProps<typeof TurnReport>;
+
 /** A change a colleague merged after you accepted it twice: its card's line names them. */
 const { byRule: _byRule, ...personVersion } = automaticChangeRecords.merged.acceptedVersion;
 const kanbanTitle = "Build a simple Bun Kanban board";

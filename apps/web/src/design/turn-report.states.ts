@@ -8,6 +8,7 @@ export default {
     { id: "merged-automatically", label: "The result shows how a change merged" },
     { id: "merged-live", label: "The result shows a merged change live in Production" },
     { id: "reading-work", label: "The result is reading a change's Work status" },
+    { id: "work-without-verdict", label: "The result has no Work state word" },
     { id: "merged-stage", label: "A colleague's merge on Stage names who merged it" },
     {
       id: "merged-live-history",

@@ -211,17 +211,18 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   of the asks.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. HQ's task read names each task's current Work key and can link to a dropped Draft in
-  its history. The client requests versioned Live groups when HQ Core declares `appWorkHistory: 2`.
+  its history. The client selects the version 2 Work scope when HQ Core declares
+  `appWorkHistory: 2`. Landed Live releases retain their tag and time when membership is unknown.
   The client’s `appWork` projection joins those records with names, Mate observations and Zerops’
   release permission. Navigation's current Work arrives independently of the application Work
   baseline. A pending baseline is distinct from an unavailable read. Work rows use the Mate display
   name from its placement. Checked attribution uses HQ’s accepter and next merger IDs and resolves
   them through the roster. A Live bar takes its time from the release named by the Work row.
-  The projection retains the last complete Work answer and the last read
-  roster during rereads. Each Work row decodes independently. A row whose details cannot be read
-  still occupies its place in HQ’s membership and shows an unavailable state. The projection
-  compares row entries as well as phase membership so a change to an ask, activity or offered
-  press reaches subscribers without a key moving between phases.
+  The projection retains the last complete Work answer and roster during rereads. Each admitted
+  Work row decodes independently, including Ended rows outside the phase memberships. Unreadable
+  details preserve the row's place in HQ’s membership. The projection compares row entries as well
+  as phase membership so a change to an ask, activity or offered press reaches subscribers without
+  a key moving between phases.
 - Work rows use the conversation id reported by the Mate's work inventory. The conversation head
   and the Work row marker match that id within the same Mate. If more than one row claims the
   conversation, the client leaves it unassociated until the owning read identifies one work.
@@ -233,8 +234,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   reports application asks. The menu takes the current Work key from Navigation and reads that
   key's failure from application Work. The release row uses the current offer and its carried
   keys to show the reader's work with this Mate.
-  The Board includes boxed work in its lane count and draws its row once, in the box. The Board
-  opens the current Live group from its release keys and groups earlier work by its recorded tag.
+  The Board includes boxed work in its lane count and draws its row once, in the box. Board Live
+  groups follow HQ's release memberships. The current release stays open and earlier releases
+  with known membership start folded. A change without release evidence or a Work verdict has no
+  Board row.
 - The application Work answer owns the release offer independently of a Mate's visible rows.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
   value with the selected row’s title and proved live tag. Earlier Navigation Work can omit the

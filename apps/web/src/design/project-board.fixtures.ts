@@ -29,6 +29,7 @@ type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
 type BoardDelivery = {
   readonly release: Partial<HqWork["release"]>;
   readonly live?: HqWork["live"];
+  readonly history?: HqWork["phases"]["live"];
 };
 
 const appId = "postcards";
@@ -248,7 +249,7 @@ function boardWorkRead(
       making: keys("making"),
       checked: keys("checked"),
       merged: keys("merged"),
-      live: live === null ? [] : [{ ...live, keys: keys("live") }],
+      live: delivery?.history ?? (live === null ? [] : [{ ...live, keys: keys("live") }]),
     },
     notStarted: [],
     release: {
@@ -337,6 +338,22 @@ const deliveredChanges = stageChanges.flatMap((change) => {
   return task?.work === undefined ? [] : [{ ...change, work: task.work }];
 });
 
+const liveReleases = ["v1.2.0", "v1.1.0", "v1.0.0"].map((tag) => ({
+  tag,
+  at: stageTask.endedAt,
+}));
+const liveChanges = stageChanges.slice(0, 2).map((change, index) => {
+  const { tag } = liveReleases[index]!;
+  return {
+    ...change,
+    work: {
+      key: changeWorkKey(change.repo, change.number),
+      state: "live",
+      stands: { stage: true, release: null, reason: null, liveIn: tag },
+    },
+  };
+});
+
 export function boardTaskReads(
   appId: string,
   tasks: ReadonlyArray<HqAppTask>,
@@ -423,6 +440,17 @@ export const projectBoardFixtures = {
     environments: stageEnvironments,
     delivery: {
       release: { candidate: "release-candidate", gate: "open", tag: "v1.2.1", outside: 1 },
+    },
+  }),
+  "live-history": board("dana", liveChanges, {
+    environments: stageEnvironments,
+    delivery: {
+      release: { carries: [] },
+      live: liveReleases[0]!,
+      history: liveReleases.map((release, index) => ({
+        ...release,
+        keys: index < liveChanges.length ? [liveChanges[index]!.work.key] : null,
+      })),
     },
   }),
   "O-stage": board("dana", stageChanges, {

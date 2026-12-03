@@ -59,12 +59,7 @@ const states = [
     "Merged",
   ],
   [{ state: "live", tag: "v2" }, undefined, "Live in v2", "Live · v2"],
-  [
-    { state: "from-a-newer-hq" },
-    "Work status unavailable",
-    "Work status unavailable",
-    "Work status unavailable",
-  ],
+  [{ state: "from-a-newer-hq" }, undefined, "", ""],
 ] as const;
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | ...(actor == null ? {} : { row: `put by ${actor}` }), → ...{},
@@ -94,14 +89,7 @@ it("ZV508: The Work activity words name the action and the target release", () =
     ["making", "preview", "merging", "stage", "release", "future"].map((kind) =>
       workActivityWords(kind, false, "v2"),
     ),
-  ).toEqual([
-    "Making",
-    "Checking",
-    "Merging",
-    "Building Stage",
-    "Putting v2 live",
-    "Work status unavailable",
-  ]);
+  ).toEqual(["Making", "Checking", "Merging", "Building Stage", "Putting v2 live", ""]);
   expect(workStepWords(2, 5)).toBe("step 2 of 5");
   expect(workStepWords(2, 5, true)).toBe("2 of 5");
 });
@@ -109,7 +97,7 @@ it("ZV508: The Work activity words name the action and the target release", () =
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | return tag === undefined ? "Release did not go live" : `${tag} didn’t go live`; → return "Release did not go live";
 it("ZV509: A Work failure names what failed, including the target release", () => {
   expect(
-    ["check", "draft", "merge", "stage", "release", "future"].map((kind) =>
+    ["check", "draft", "merge", "stage", "release", "task", "future"].map((kind) =>
       workActivityWords(kind, true, "v2"),
     ),
   ).toEqual([
@@ -118,7 +106,8 @@ it("ZV509: A Work failure names what failed, including the target release", () =
     "Merge was refused",
     "Stage build did not pass",
     "v2 didn’t go live",
-    "Work status unavailable",
+    "Stopped on an error",
+    "",
   ]);
   expect([WORK_PRESS_WORDS.check, WORK_PRESS_WORDS.fix("Robin"), WORK_PRESS_WORDS.seeWhy]).toEqual([
     "Let it try again",

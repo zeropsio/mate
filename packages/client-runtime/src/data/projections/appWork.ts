@@ -1,7 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { releasePermission } from "@t3tools/shared/zeropsPermissions";
-import { changeWorkKey, workReference, type HqWork, type HqWorkRow } from "@t3tools/shared/hqWork";
 import { APP_WORK_PROTOCOL } from "@t3tools/shared/hqStream";
+import { changeWorkKey, workReference, type HqWork, type HqWorkRow } from "@t3tools/shared/hqWork";
 import { mayCreateProjects } from "@t3tools/shared/zeropsRoles";
 
 import { changePastActor } from "../../zerops/changeStatus.ts";
@@ -39,19 +39,20 @@ export type AppWorkRow = HqWorkRow & {
 
 export { changeWorkKey, workReference };
 
-function unreadRow(key: string): AppWorkRow {
+function unreadRow(key: string, live?: HqWork["live"]): AppWorkRow {
   const ref = workReference(key);
   return {
     key,
     ...ref,
     title: ref.change === null ? "Work details unavailable" : `Change #${ref.change.number}`,
-    state: "unknown",
+    state: live == null ? "unknown" : "live",
     ask: null,
     mine: false,
     holder: null,
     busy: [],
     failed: [],
     stands: null,
+    ...(live?.at == null ? {} : { liveAt: live.at }),
   };
 }
 
@@ -134,13 +135,22 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
       const answer = summary.value.value;
       const liveReleases = answer.phases.live ?? [];
       const landedAt = new Map(liveReleases.map(({ tag, at }) => [tag, at]));
+      const liveByKey = new Map(
+        liveReleases.flatMap((release) =>
+          (release.keys ?? []).map((key) => [key, release] as const),
+        ),
+      );
+      const rowPrefix = appWorkRecordId(appId, "work:");
       const keys = new Set([
         ...answer.notStarted,
         ...answer.phases.making,
         ...answer.phases.checked,
         ...answer.phases.merged,
-        ...liveReleases.flatMap(({ keys }) => keys ?? []),
+        ...liveByKey.keys(),
         ...(answer.release.carries ?? []),
+        ...read
+          .members(scope)
+          .ids.flatMap((id) => (id.startsWith(rowPrefix) ? [id.slice(rowPrefix.length)] : [])),
       ]);
       const app = read.fact("hqApp", appId);
       const detail = read.fact("hqAppDetail", `${appId}/changes`);
@@ -169,14 +179,14 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
       const rows = new Map<string, AppWorkRow>();
       const withdrawn = new Set<string>();
       for (const key of keys) {
-        const fact = read.fact("hqAppWork", appWorkRecordId(appId, `work:${key}`));
+        const fact = read.fact("hqAppWork", `${rowPrefix}${key}`);
         if (fact.kind === "withheld" && fact.reason !== "unverified") {
           withdrawn.add(key);
           continue;
         }
         const row = fact.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
         if (row === null) {
-          rows.set(key, unreadRow(key));
+          rows.set(key, unreadRow(key, liveByKey.get(key)));
           continue;
         }
         const change = details.get(key);

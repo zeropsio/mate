@@ -39,6 +39,7 @@ export function workActivity(
   if (code === undefined) return undefined;
   const fact = typeof code === "string" ? { kind: code } : code;
   const word = workActivityWords(fact.kind, failure !== undefined, fact.tag);
+  if (word === "") return undefined;
   if (failure !== undefined)
     return { tone: "failed", words: word, failure: fact.kind, reason: fact.reason };
   const progress =

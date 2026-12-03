@@ -1,5 +1,7 @@
 import { changeWorkKey, EMPTY_APP_WORK, type AppWorkRow } from "@t3tools/client-runtime/data";
-import type { HqWork, HqWorkVerdict } from "@t3tools/shared/hqWork";
+import { HqWork, type HqWorkVerdict } from "@t3tools/shared/hqWork";
+import { HqScopeDelivery } from "@t3tools/shared/hqStream";
+import * as Schema from "effect/Schema";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { flowChange, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
 import {
@@ -324,7 +326,6 @@ it("MN146: The Board gives each work state one lane heading and keeps the separa
     ["merged", WORK_STATE_WORDS.merged],
     ["live", WORK_STATE_WORDS.live],
     ["ended", "Done"],
-    ["unknown", WORK_STATE_WORDS.unknown],
   ]);
 });
 
@@ -555,7 +556,7 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const lane = knownWorkState(work?.state); → const lane = status === "merged" ? "ended" : knownWorkState(work?.state);
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | lanes[lane].push(row); → lanes[lane === "merged" ? "ended" : lane].push(row);
 it("MN231: A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended", () => {
   const { lanes } = boardOf(
     [
@@ -637,53 +638,73 @@ function deliveryRead(answer: Partial<HqWork>, rows: ReadonlyArray<AppWorkRow> =
   };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | for (const version of earlier.slice(0, 3)) { → for (const version of earlier.slice(0, 2)) {
-it("MN234: Live opens work in the current production version and folds the three preceding versions and earlier work", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ...(tag === current ? {} : { fold: "closed" as const }), → ...(tag === current ? {} : { fold: "open" as const }),
+it("MN234: Live opens the current release and folds earlier work by the tags HQ supplied, keeping the head of a release whose membership is unknown", () => {
   const records = [5, 4, 3, 2, 1].map((version) => {
     const row = mergedTask(`v${version}`, version, NOW_ISO, true);
     return {
       ...row,
       work: {
         ...taskWork(row.id, row.change, "live"),
-        stands: {
-          stage: true,
-          release: "carried",
-          reason: null,
-          liveIn: version === 5 ? null : `v0.1.${version}`,
-        },
+        stands: { stage: true, release: null, reason: null, liveIn: null },
       },
     };
   });
   const board = { state: "known", board: boardOf(records, NOW, { appId: "shop" }) } as const;
-  const current = { tag: "v0.1.5", at: NOW_ISO };
-  const appWork = deliveryRead({
-    phases: {
-      making: [],
-      checked: [],
-      merged: [],
-      live: [
-        { ...current, keys: [changeWorkKey("shop", 5)] },
-        { tag: "v0.1.4", at: NOW_ISO, keys: [changeWorkKey("shop", 4)] },
-      ],
-    },
-    live: current,
+  const scope = { kind: "app-work", appId: "shop", version: 2 };
+  const frame = Schema.decodeUnknownSync(HqScopeDelivery)({
+    type: "scope-reset",
+    scope,
+    incarnation: "board-test",
+    revision: 1,
+    removals: [],
+    values: [
+      {
+        key: "work",
+        value: {
+          phases: {
+            making: [],
+            checked: [],
+            merged: [],
+            live: [
+              ...[5, 4, 3, 2, 1].map((version) => ({
+                tag: `v0.1.${version}`,
+                at: NOW_ISO,
+                keys: [changeWorkKey("shop", version)],
+              })),
+              { tag: "v0.0.9", at: NOW_ISO, keys: null },
+              { tag: "v0.0.8", at: NOW_ISO, keys: [] },
+            ],
+          },
+          notStarted: [],
+          release: RELEASE,
+          live: { tag: "v0.1.5", at: NOW_ISO },
+        },
+      },
+    ],
   });
-  const lanes = boardLanes(board, undefined, new Set(), { appWork, nowMs: NOW }).lanes;
-  const live = lanes.find(({ id }) => id === "live");
+  expect(frame.scope).toEqual(scope);
+  const answer = Schema.decodeUnknownSync(HqWork)(frame.values[0]?.value);
+  const appWork = { ...EMPTY_APP_WORK, answer };
+  const liveLane = (toggled = new Set<string>()) =>
+    boardLanes(board, undefined, toggled, { appWork, nowMs: NOW }).lanes.find(
+      ({ id }) => id === "live",
+    );
+  const live = liveLane();
   expect(live?.liveSince).toContain("v0.1.5");
   expect(live?.groups?.map(({ key, open, count }) => [key, open, count])).toEqual([
     ["v0.1.5", true, 1],
     ["v0.1.4", false, 1],
     ["v0.1.3", false, 1],
     ["v0.1.2", false, 1],
-    ["earlier", false, 1],
+    ["v0.1.1", false, 1],
+    ["v0.0.9", true, 0],
+    ["v0.0.8", false, 0],
   ]);
+  expect(live?.groups?.find(({ key }) => key === "v0.0.9")?.note).toContain("v0.0.9");
+  expect(live?.groups?.find(({ key }) => key === "v0.0.8")?.note).toBeUndefined();
   expect(live?.items.map(({ key }) => key)).toEqual(["v5"]);
-  expect(
-    boardLanes(board, undefined, new Set(["live/v0.1.4"]), { appWork, nowMs: NOW })
-      .lanes.find(({ id }) => id === "live")
-      ?.items.map(({ key }) => key),
-  ).toEqual(["v5", "v4"]);
+  expect(liveLane(new Set(["live/v0.1.1"]))?.items.map(({ key }) => key)).toEqual(["v5", "v1"]);
   expect(taskHeading("live", false)).toEqual({ words: "Live", tone: "finished" });
 });
 

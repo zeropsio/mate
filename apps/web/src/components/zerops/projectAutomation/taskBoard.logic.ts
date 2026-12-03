@@ -13,8 +13,8 @@ import {
   type HqTaskProgress,
 } from "@t3tools/shared/hqIntake";
 import { compareSemverVersions } from "@t3tools/shared/semver";
-import { compareReleaseTags } from "@t3tools/shared/hqRelease";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
+import type { HqWork } from "@t3tools/shared/hqWork";
 import type {
   AppWorkRow,
   AppWorkRead,
@@ -86,7 +86,6 @@ export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> 
   { id: "merged", name: WORK_STATE_WORDS.merged },
   { id: "live", name: WORK_STATE_WORDS.live },
   { id: "ended", name: TASK_STOP_NAMES.ended },
-  { id: "unknown", name: WORK_STATE_WORDS.unknown },
 ];
 
 const isEndedLane = (lane: Lane): lane is "merged" | "live" | "ended" =>
@@ -185,7 +184,6 @@ export interface BoardRow {
   /** The latest moment HQ names for this task, in milliseconds, for ordering it alongside changes. */
   readonly latestAt: number;
   readonly endedAt?: string | undefined;
-  readonly liveIn?: string | undefined;
   /** How long its pool Mate reports it worked ("9m"), which is not how long it has had it; `null`: none. */
   readonly worked: string | null;
   readonly cost: string;
@@ -542,7 +540,6 @@ export function boardOf(
     merged: [],
     live: [],
     ended: [],
-    unknown: [],
   };
   const waitingTasks: BoardRow[] = [];
   const blocked: Array<BlockedMate> = [];
@@ -573,11 +570,13 @@ export function boardOf(
         ? `t:${record.id}`
         : changeWorkKey(record.change.repo, record.change.number));
     const projectedWork = context.workRows?.get(key);
-    const work = projectedWork ?? record.work;
+    const phase = knownWorkState(projectedWork?.state);
+    const work = phase === undefined ? record.work : projectedWork;
+    const lane = phase ?? knownWorkState(work?.state);
+    if (lane === undefined) continue;
     const task = work === undefined ? record : { ...record, work };
     const now = live.get(task.id);
     const status = liveStatus(task, now);
-    const lane = knownWorkState(work?.state);
     const linkedStanding = status === "review" ? lane : undefined;
     const needs = needsOf(task, byId);
     const broken = status === "held" ? needs.filter((need) => need.state === "broken") : [];
@@ -659,7 +658,6 @@ export function boardOf(
       origin: originOf(task, context),
       holder,
       position: lane === "notStarted" && status === "queued" ? (task.position ?? null) : null,
-      liveIn: work?.stands?.liveIn ?? undefined,
       // Its putter drops the need or stops it (an owner or admin may too).
       state:
         broken.length > 0 ? `Waits on ${asks ?? "a person"}` : stateOf(status, holder, task, asks),
@@ -952,6 +950,7 @@ export interface BoardLaneGroup {
   readonly items: ReadonlyArray<BoardItem>;
   readonly groups?: ReadonlyArray<BoardLaneGroup>;
   readonly more?: BoardMore;
+  readonly note?: string;
 }
 
 function boardLaneGroup<Row>(
@@ -975,6 +974,7 @@ function boardLaneGroup<Row>(
     ...(group.fold === undefined ? {} : { fold: group.fold }),
     open,
     count: group.rows.length,
+    ...(group.note === undefined ? {} : { note: group.note }),
     items: open && groups === undefined ? rows.map(itemOf) : [],
     ...(open && groups !== undefined ? { groups } : {}),
     ...(open && groups === undefined && more > 0
@@ -995,45 +995,28 @@ function visibleGroupItems(group: BoardLaneGroup): ReadonlyArray<BoardItem> {
 
 function liveGroups(
   items: ReadonlyArray<BoardItem>,
-  tag: string,
-  work: AppWorkRead,
-): ReadonlyArray<WorkGroup<BoardItem>> {
-  const currentKeys = new Set(
-    work.answer?.phases.live?.find((release) => release.tag === tag)?.keys,
-  );
-  const byVersion = Map.groupBy(items, (item) => {
-    const key = item.workKey;
-    if (currentKeys.has(key)) return tag;
-    return (
-      work.rows.get(key)?.stands?.liveIn ??
-      item.change?.pull.work?.stands?.liveIn ??
-      boardTaskOf(item)?.liveIn ??
-      null
-    );
-  });
-  const earlier = [...byVersion.keys()]
-    .filter((version): version is string => version !== null && version !== tag)
-    .sort((a, b) => compareReleaseTags(b, a));
-  const groups: WorkGroup<BoardItem>[] = [];
-  const current = byVersion.get(tag);
-  if (current !== undefined)
-    groups.push({ key: tag, label: WORK_GROUP_WORDS.live(tag), rows: current });
-  for (const version of earlier.slice(0, 3)) {
-    groups.push({
-      key: version,
-      label: WORK_GROUP_WORDS.live(version),
-      fold: "closed",
-      rows: byVersion.get(version) ?? [],
+  releases: NonNullable<HqWork["phases"]["live"]>,
+  current: string | undefined,
+) {
+  const remaining = new Map(items.map((item) => [item.workKey, item]));
+  const groups = releases.map(({ tag, keys }): WorkGroup<BoardItem> => {
+    const label = WORK_GROUP_WORDS.live(tag);
+    if (keys === null)
+      return { key: tag, label, rows: [], note: WORK_GROUP_WORDS.unknownLive(tag) };
+    const rows = keys.flatMap((key) => {
+      const item = remaining.get(key);
+      if (item === undefined) return [];
+      remaining.delete(key);
+      return [item];
     });
-  }
-  const older = [
-    ...earlier.slice(3).flatMap((version) => byVersion.get(version) ?? []),
-    ...(byVersion.get(null) ?? []),
-  ];
-  if (older.length > 0) {
-    groups.push({ key: "earlier", label: "Earlier versions", fold: "closed", rows: older });
-  }
-  return groups;
+    return {
+      key: tag,
+      label,
+      ...(tag === current ? {} : { fold: "closed" as const }),
+      rows,
+    };
+  });
+  return { groups, ungrouped: [...remaining.values()] };
 }
 
 function outsideMergedGroups(items: ReadonlyArray<BoardItem>, nowMs: number) {
@@ -1145,15 +1128,18 @@ export function boardLanes(
     const count = release ? visibleCarries?.length : selected.length;
     const waits = selected.length - items.length;
     const predicted = read.state === "reading" ? (read.predicted[id] ?? 0) : 0;
+    const history = id === "live" ? answer?.phases.live : undefined;
     if (
       !(merged && showRelease) &&
       selected.length === 0 &&
       !count &&
       predicted === 0 &&
-      (!ready || empty || id === "notStarted" || id === "ended" || id === "unknown")
+      (history?.length ?? 0) === 0 &&
+      (!ready || empty || id === "notStarted" || id === "ended")
     )
       return [];
 
+    const groupedLive = history?.length ? liveGroups(items, history, tag) : undefined;
     const groups =
       id === "making" || id === "checked"
         ? workGroups(
@@ -1161,11 +1147,9 @@ export function boardLanes(
             [],
             count,
           ).map((group) => boardLaneGroup(group, id, toggled, ({ item }) => item, false))
-        : id === "live" && tag !== undefined && appWork !== undefined
-          ? liveGroups(items, tag, appWork).map((group) =>
-              boardLaneGroup(group, id, toggled, (item) => item, true),
-            )
-          : undefined;
+        : groupedLive?.groups.map((group) =>
+            boardLaneGroup(group, id, toggled, (item) => item, true),
+          );
     const expanded = toggled.has(id);
     const limit = id === "notStarted" ? QUEUE_SHOWN : id === "ended" ? RECENT_SHOWN : null;
     const outsideMerged = merged && outside ? outsideMergedGroups(items, nowMs) : undefined;
@@ -1179,7 +1163,7 @@ export function boardLanes(
               more: limit === null ? 0 : Math.max(0, items.length - limit),
             };
     const emptyWords =
-      !ready || items.length > 0 || waits > 0 || (count ?? 0) > 0
+      !ready || items.length > 0 || waits > 0 || (count ?? 0) > 0 || groupedLive !== undefined
         ? undefined
         : id === "making"
           ? WORK_EMPTY_WORDS.draft
@@ -1190,6 +1174,7 @@ export function boardLanes(
                 ? WORK_EMPTY_WORDS.stageUnavailable
                 : WORK_EMPTY_WORDS.stage(tag ?? null)
               : WORK_EMPTY_WORDS.production;
+    const flatItems = groups === undefined ? window.rows : (groupedLive?.ungrouped ?? []);
     return [
       {
         ...lane,
@@ -1201,7 +1186,9 @@ export function boardLanes(
             : undefined,
         count: count || undefined,
         waits,
-        items: groups?.flatMap(visibleGroupItems) ?? window.rows,
+        items:
+          groups === undefined ? flatItems : [...groups.flatMap(visibleGroupItems), ...flatItems],
+        flatItems,
         groups,
         emptyWords,
         otherCarries: release && mine ? (carries?.length ?? 0) - (visibleCarries?.length ?? 0) : 0,
@@ -1654,9 +1641,7 @@ export function historyOf(
 const quoted = (title: string | null) => (title === null ? "a task that ended" : `“${title}”`);
 
 /** How many rows each lane will hold while the Board reads; a lane that will hold none, none. */
-export type PredictedBoard = Readonly<
-  Record<Exclude<Lane, "unknown"> | "box", number> & { unknown?: number }
->;
+export type PredictedBoard = Readonly<Record<Lane | "box", number>>;
 
 /** Placeholder counts from HQ navigation while the Board read is underway. */
 export function predictedBoard(

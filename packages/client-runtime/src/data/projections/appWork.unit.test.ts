@@ -160,11 +160,27 @@ it("PJ193: Work keeps its last complete answer and the reader’s release permis
   expect(projected(store).releaseAction).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/appWork.ts | rows.set(key, unreadRow(key)); → rows.delete(key);
+// witness: packages/client-runtime/src/data/projections/appWork.ts | rows.set(key, unreadRow(key, liveByKey.get(key))); → rows.delete(key);
 it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the readable rows", () => {
   const store = makeAccountStore(AtomRegistry.make());
   start(store, workScope);
-  readWork(store, work, [row, null, { ...row, state: "future-state", title: "Export" }]);
+  const current = { tag: "v1.1.0", at: time };
+  const earlier = { tag: "v1.0.0", at: "2026-12-01T10:00:00Z", keys: [key(4)] };
+  readWork(
+    store,
+    {
+      ...work,
+      phases: { ...work.phases, live: [{ ...current, keys: [] }, earlier] },
+      live: current,
+    },
+    [
+      row,
+      null,
+      { ...row, state: "future-state", title: "Export" },
+      null,
+      { ...row, change: { repo: "api", number: 5 }, state: "ended" },
+    ],
+  );
   const view = projected(store);
   expect(view.rows.get(key(2))?.state).toBe("unknown");
   const merged = appWorkRows(view, view.answer?.phases.merged);
@@ -175,6 +191,8 @@ it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the re
     [key(3), "future-state"],
   ]);
   expect(carried.map((entry) => entry.key)).toEqual([key(1), key(3)]);
+  expect(view.rows.get(key(4))).toMatchObject({ state: "live", liveAt: earlier.at });
+  expect(view.rows.get(key(5))?.state).toBe("ended");
 });
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | ...row, → ...row, mate: row.holder?.id ?? null,
