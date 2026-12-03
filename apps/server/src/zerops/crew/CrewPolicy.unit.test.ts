@@ -292,16 +292,21 @@ it("CM47: Git in a writer's copy only reads: its listings of branches, refs, rem
   }
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | return program === "pkill" || program === "killall"; → return program === "killall";
-it("CM71: A writer's command never kills by pattern: pkill and killall are refused, as the pattern also matches the ssh session they run in, while a kill by PID and a wait on one run", () => {
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | programs.some((program) => PROCESS_FINDERS.has(program)) → programs.every((program) => PROCESS_FINDERS.has(program))
+it("CM71: A writer's command never kills by pattern: pkill, killall and a kill fed by pgrep or pidof, through $( ), backticks or xargs, are refused, as the pattern also matches the ssh session they run in and other people's processes, while a kill by PID and a wait on one run", () => {
   const run = (payload: string) =>
     decision(writer, "Bash", { command: `ssh appdev ${shellQuote(payload)}` }).kind;
   expect([
     run("pkill -f 'nx serve'"),
     run("sleep 1; sudo killall node"),
+    run("kill $(pgrep -f 'nx serve')"),
+    run("kill -9 `pgrep node`"),
+    run("pgrep -f vite | xargs -r kill"),
+    run("kill $(pidof node)"),
     run("nohup npx nx serve web > /tmp/web.log 2>&1 < /dev/null & echo $!"),
     run("kill 4242; timeout 300 sh -c 'while kill -0 4242 2>/dev/null; do sleep 5; done'"),
-  ]).toEqual(["deny", "deny", "allow", "allow"]);
+    run("pgrep -fa 'nx serve'"),
+  ]).toEqual(["deny", "deny", "deny", "deny", "deny", "deny", "allow", "allow", "allow"]);
 });
 
 const devServer = { name: "web", port: 3000, command: "npm run dev -- --host 0.0.0.0", cwd: "." };

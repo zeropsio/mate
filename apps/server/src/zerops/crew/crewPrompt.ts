@@ -85,7 +85,7 @@ const writerRules = (
     `- Where the project guidance says ${lane.mountRoot}/, use ${lane.mountDir}/. Write and edit files only there.`,
     `- Run commands as ssh ${lane.host} "<command>". They already run in your copy: leave out any cd ${lane.remoteRoot}.`,
     `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: ssh ${lane.host} "nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!". Look in on it in later commands, waiting at most five minutes in each: timeout 300 sh -c 'while kill -0 <pid> 2>/dev/null; do sleep 5; done'; tail -n 40 /tmp/<name>.log.`,
-    "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill or killall: a pattern also matches the ssh session it runs in.",
+    "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill, killall or kill $(pgrep …): a pattern also matches the ssh session it runs in, and other people's processes on a shared service.",
     `- Before you ${done}, stop every process you started, each by its PID; only your app on $CREW_PORT may keep running, for whoever reviews it. A process left behind takes the service's process slots, which every piece of work there needs.`,
     ...(ownApp === undefined ? [] : [ownContainerRule(lane, ownApp)]),
     ...(database === "shared" ? [sharedDatabaseRule(done)] : []),

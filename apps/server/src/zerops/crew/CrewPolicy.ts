@@ -612,17 +612,28 @@ const laneEscape = (payload: string, lane: CrewLane): string | undefined => {
   return undefined;
 };
 
+/** Programs that find processes by a pattern or a name. */
+const PROCESS_FINDERS = new Set(["pgrep", "pidof"]);
+
 /**
- * A kill by pattern, if the payload has one: `pkill -f` and `killall` also match the ssh session
- * whose command line holds the pattern, and end it.
+ * A kill by pattern, if the payload has one: `pkill -f` and `killall`, or a `kill` fed by what
+ * `pgrep` finds (`kill $(pgrep …)`, `pgrep … | xargs kill`). A pattern also matches the ssh
+ * session whose command line holds it, and other people's processes on a shared service.
  */
-const killRefusal = (payload: string): string | undefined =>
-  payloadCommands(payload).some((words) => {
-    const program = programOf(words.map((word) => word.text));
-    return program === "pkill" || program === "killall";
-  })
-    ? "pkill and killall match by pattern, and the pattern also matches the ssh session running them. Note a process's PID when you start it (… & echo $!) and stop it with kill <pid>."
+const killRefusal = (payload: string): string | undefined => {
+  const programs = payloadCommands(payload).map((words) => {
+    const texts = words.map((word) => word.text);
+    const program = programOf(texts);
+    return program === "xargs" && texts.includes("kill") ? "kill" : program;
+  });
+  const byPattern =
+    programs.includes("pkill") ||
+    programs.includes("killall") ||
+    (programs.includes("kill") && programs.some((program) => PROCESS_FINDERS.has(program)));
+  return byPattern
+    ? "pkill, killall and a kill of what pgrep finds match by pattern: the pattern also matches the ssh session running them, and other people's processes on a shared service. Note a process's PID when you start it (… & echo $!) and stop it with kill <pid>."
     : undefined;
+};
 
 /** Single-quoted for sh whatever it holds, so a payload has one lane form. */
 const singleQuoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
