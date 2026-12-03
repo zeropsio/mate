@@ -31,6 +31,7 @@ import {
   takenConversationsAtom,
   useBoardOffers,
   useMateFaces,
+  useMatesWorking,
   useTakeTask,
 } from "~/zerops/useBoardTasks";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -449,6 +450,7 @@ function useFollowedTasks(
   const waitsOnViewer = useWaitsOnViewer();
   const takenConversations = useAtomValue(takenConversationsAtom);
   const placements = useAtomValue(hqPlacementsAtom);
+  const working = useMatesWorking(setting.state === "known" ? setting.held : null, faces);
   return useMemo(() => {
     const followed = new Map<
       string,
@@ -475,6 +477,7 @@ function useFollowedTasks(
       viewerId: session?.user?.id,
       personName,
       mateName: (projectId) => faces.get(projectId)?.name,
+      working,
     });
     for (const row of Object.values(lanes).flat()) {
       if (!wanted.has(row.id)) continue;
@@ -502,6 +505,7 @@ function useFollowedTasks(
     waits,
     waitsOnViewer,
     threadRef,
+    working,
   ]);
 }
 
@@ -527,14 +531,22 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   const waits = useBoardWaits();
   const waitsOnViewer = useWaitsOnViewer();
   const takenConversations = useAtomValue(takenConversationsAtom);
+  const working = useMatesWorking(record === undefined ? null : [record], faces);
   const navigate = useNavigate();
   // What navigation says of it now, while a pool Mate is on it: its question, its stop.
   let live: HqNavigationMateTask | undefined;
   if (placements !== null)
     for (const placement of placements.values())
       if (placement.mate?.task?.id === taskId) live = placement.mate.task ?? undefined;
-  if (record === undefined || taskId === null) return null;
-  const row = boardOf([record], nowMs, {
+  if (record === undefined || taskId === null || setting.state !== "known") return null;
+  // With the other tasks its person's Mate holds: which one it has in hand (`taskInHand`).
+  const mate = record.taker?.kind === "person" ? record.taker.mateProjectId : null;
+  const read = setting.held.filter(
+    (each) =>
+      each.id === taskId ||
+      (mate !== null && each.taker?.kind === "person" && each.taker.mateProjectId === mate),
+  );
+  const row = boardOf(read, nowMs, {
     ...(appId === null ? {} : { appId }),
     waits,
     waitsOnViewer,
@@ -545,9 +557,11 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
     viewerId: session?.user?.id,
     personName,
     mateName: (projectId) => faces.get(projectId)?.name,
+    working,
   }).lanes;
-  // Its one record stands in one lane, whichever it is.
-  const shown = Object.values(row).flat()[0];
+  const shown = Object.values(row)
+    .flat()
+    .find((each) => each.id === taskId);
   if (shown === undefined) return null;
   return {
     row: shown,

@@ -28,6 +28,7 @@ import { boardAsksOpen } from "./board/boardAsk.logic.ts";
 import { taskLife } from "./board/taskLife.logic.ts";
 import { workPhases } from "./work/work.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
+import { taskInHand } from "../../zerops/taskStatus.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
 
@@ -709,6 +710,7 @@ const lifeRows = (
   tasks: ReadonlyArray<HqAppTask>,
   released?: "waiting" | "live" | "final",
   waits?: NonNullable<Parameters<typeof boardOf>[2]>["waits"],
+  working?: (projectId: string) => boolean,
 ) =>
   LANES.flatMap(
     (lane) =>
@@ -719,17 +721,14 @@ const lifeRows = (
         mateName: (projectId) => ({ "p-fern": "Fern", "p-moss": "Moss" })[projectId],
         ...(waits === undefined ? {} : { waits }),
         ...(released === undefined ? {} : { released: () => released }),
+        ...(working === undefined ? {} : { working }),
       }).lanes[lane.id],
   );
-const lifeOf = (
-  row: ReturnType<typeof lifeRows>[number],
-  mood: "working" | "needs" | "idle" | null = null,
-) =>
+const lifeOf = (row: ReturnType<typeof lifeRows>[number]) =>
   taskLife({
     proposal: null,
     row,
     holder: row.holder?.kind === "pool" ? row.holder.name : (row.holder?.mate ?? null),
-    mood,
   });
 const stopOf = (life: ReturnType<typeof taskLife>) =>
   life.at === -1 ? "none" : (life.stops[life.at] ?? "none");
@@ -754,7 +753,7 @@ it("MN363: A piece of work's line is the Board's own lanes, lit at the lane it s
   const code = ["notStarted", "making", "checked", "merged", "live"];
   const noCode = ["notStarted", "making", "ended"];
   expect({
-    proposed: stopOf(taskLife({ proposal: "asking", row: null, holder: null, mood: null })),
+    proposed: stopOf(taskLife({ proposal: "asking", row: null, holder: null })),
     queued: at("q"),
     held: at("h"),
     working: at("w"),
@@ -879,20 +878,26 @@ it("MN378: A colleague's Mate asking my colleague is not shown as waiting for me
   expect(board.lanes.making[0]?.act).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood === "working"; →       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood !== "idle";
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           context.working?.(holder.projectId) === true && →           context.working?.(holder.projectId) !== false &&
 it("MN366: A task says its Mate is at work, its stop breathing, only while that is known: a person's Mate while the reader's menu draws it working, a pool Mate while the Board says it works; a taken task whose Mate is at rest or not listed reads as answered, never as under way; breaks: a task reads as under way while its Mate sits idle, or a Mate nobody can see is guessed busy", () => {
-  const [ivos] = lifeRows([taken]);
   const [pool] = lifeRows([task({ id: "w", state: "working", mate: sol })]);
-  const said = (row: typeof ivos, mood: "working" | "needs" | "idle" | null) => {
+  // The menu draws Fern working, at rest, or does not list it (no word of it at all).
+  const said = (working?: boolean) => {
+    const [row] = lifeRows(
+      [taken],
+      undefined,
+      undefined,
+      working === undefined ? undefined : () => working,
+    );
     if (row === undefined) return null;
-    const life = lifeOf(row, mood);
+    const life = lifeOf(row);
     return [life.words, life.pulse];
   };
   expect({
-    working: said(ivos, "working"),
-    resting: said(ivos, "idle"),
-    unlisted: said(ivos, null),
-    pool: said(pool, null),
+    working: said(true),
+    resting: said(false),
+    unlisted: said(),
+    pool: pool === undefined ? null : [lifeOf(pool).words, lifeOf(pool).pulse],
   }).toEqual({
     working: ["Fern is at work", true],
     resting: ["Answered", false],
@@ -977,7 +982,7 @@ it("MN+2: A row says at most one word beside its line, and only where something 
 });
 
 // witness: apps/web/src/zerops/taskStatus.ts |     input.status === "taken" && input.change === null && !input.briefQueued && !input.workingOnIt →     input.status === "taken" && input.change === null && !input.briefQueued
-it("MN+3: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered, its line says Answered short of Done on the shorter line, and Work files it with what waits for them, never In the making; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
+it("MN+3: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered, its line says Answered short of Done on the shorter line, and the Board's box and Work file it with what waits for them, never In the making; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
   const mine = task({
     id: "a",
     state: "taken",
@@ -986,37 +991,43 @@ it("MN+3: A taken task its Mate answered without code — no change linked, its 
     takenAt: "2026-11-27T10:00:00Z",
     startedAt: "2026-11-27T10:00:00Z",
   });
-  const [row] = lifeRows([mine]);
-  if (row === undefined) throw new Error("No row");
   const chapter = (working: boolean) =>
     taskSession({
       source: put,
       taskId: mine.id,
-      // Navigation names the task its Mate is on while it works on it, none once it answered.
-      current: working ? { id: mine.id, title: mine.title, url: null } : null,
+      // Its chapter's run is active while its Mate works on it.
+      current: null,
       working,
       record: mine,
       released: undefined,
       canStop: false,
     }).answered === true;
-  const board = (mood: "working" | "idle") => {
-    const life = lifeOf(row, mood);
+  const board = (working: boolean) => {
+    const [row] = lifeRows([mine], undefined, undefined, () => working);
+    if (row === undefined) return null;
+    const life = lifeOf(row);
     return [life.words, life.yours, life.stops.length, stopOf(life)];
   };
+  const read = (working: boolean) =>
+    ({
+      state: "known",
+      board: boardOf([mine], NOW, { viewerId: "u-mara", working: () => working }),
+    }) as const;
+  const box = (working: boolean) =>
+    boardLanes(read(working), undefined, new Set()).box.items.map((item) =>
+      item.kind === "task" ? item.row.id : item.key,
+    );
   const work = (working: boolean) =>
     workPhases(
-      boardItems(
-        { state: "known", board: boardOf([mine], NOW, { viewerId: "u-mara" }) },
-        undefined,
-        NOW,
-      ),
+      boardItems(read(working), undefined, NOW),
       undefined,
-      { mateOf: () => undefined, working: () => working },
+      { mateOf: () => undefined },
       false,
     ).phases.draft.items.map(({ waits }) => waits);
   expect({
     chapter: [chapter(false), chapter(true)],
-    board: [board("idle"), board("working")],
+    board: [board(false), board(true)],
+    box: [box(false), box(true)],
     work: [work(false), work(true)],
   }).toEqual({
     chapter: [true, false],
@@ -1024,6 +1035,45 @@ it("MN+3: A taken task its Mate answered without code — no change linked, its 
       ["Answered", true, 3, "making"],
       ["Fern is at work", false, 5, "making"],
     ],
+    box: [["a"], []],
     work: [[true], [false]],
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           inHandOf(holder.projectId) === task.id; →           inHandOf(holder.projectId) !== null;
+it("MN+4: A task a person took reads as worked on, on the Board and in Work, only while its Mate works and it is that Mate's task in hand: of the tasks people took into it, the one whose brief reached it last, never one still waiting behind the turn under way nor another Mate's; breaks: a task its Mate answered reads as still being worked on whenever that Mate works on a later one, while its chapter says Answered", () => {
+  const took = (id: string, mateProjectId: string, startedAt: string | null) =>
+    task({
+      id,
+      state: "taken",
+      source: put,
+      taker: { kind: "person", userId: "u-mara", mateProjectId },
+      takenAt: "2026-11-27T09:00:00Z",
+      startedAt,
+    });
+  const first = took("first", "p-fern", "2026-11-27T10:00:00Z");
+  const second = took("second", "p-fern", "2026-11-27T11:00:00Z");
+  const next = took("next", "p-fern", null);
+  const moss = took("moss", "p-moss", "2026-11-27T12:00:00Z");
+  // Fern works now, and Moss does not.
+  const said = (tasks: ReadonlyArray<HqAppTask>) =>
+    Object.fromEntries(
+      lifeRows(tasks, undefined, undefined, (projectId) => projectId === "p-fern").map((row) => [
+        row.id,
+        lifeOf(row).words,
+      ]),
+    );
+  expect({
+    newest: taskInHand([second, first, next, moss], "p-fern"),
+    otherMate: taskInHand([first, second, moss], "p-moss"),
+    onlyWaiting: taskInHand([next, moss], "p-fern"),
+    none: taskInHand([], "p-fern"),
+    board: said([first, second]),
+  }).toEqual({
+    newest: "second",
+    otherMate: "moss",
+    onlyWaiting: null,
+    none: null,
+    board: { first: "Answered", second: "Fern is at work" },
   });
 });

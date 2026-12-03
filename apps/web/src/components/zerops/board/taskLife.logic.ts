@@ -5,7 +5,6 @@
  * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
 import { PHASE_WORDS, WORK_STATE_WORDS, type WorkState } from "@t3tools/client-runtime/zerops";
-import { answeredByItsMate } from "~/zerops/taskStatus";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 
 /** A taken task its Mate answered without code, waiting on its taker's Mark done. */
@@ -64,6 +63,8 @@ export type TaskLifeRow = Pick<
   | "holder"
   | "position"
   | "briefQueued"
+  | "atWork"
+  | "answered"
   | "linkedStanding"
   | "change"
   | "asks"
@@ -83,11 +84,6 @@ export interface TaskLifeInput {
   readonly row: TaskLifeRow | null;
   /** The name the Mate that has it goes by: its face's, else HQ's; `null` where none is known. */
   readonly holder: string | null;
-  /**
-   * What the Mate that has it does, as the reader's menu draws its face; `null` where the menu does
-   * not list it, and nothing is known of it beyond the Board.
-   */
-  readonly mood: "working" | "needs" | "idle" | null;
   /** Merged, where its changes stand on Stage in a line's words (`taskStageWords`); none: not said. */
   readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
 }
@@ -177,7 +173,6 @@ interface Standing {
 function standingOf(
   row: TaskLifeRow,
   holder: string | null,
-  mood: TaskLifeInput["mood"],
   stage: TaskLifeInput["stage"],
 ): Standing {
   const change = row.change?.said ?? null;
@@ -280,18 +275,9 @@ function standingOf(
           tone: "neutral",
           fact: null,
         };
-      // A pool Mate's work is the Board's to say; a person's Mate's, its face's in the menu.
-      const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood === "working";
-      // Answered without code (`answeredByItsMate`): it waits on its taker's Mark done, its line
-      // the one of work that needs no code, short of Done.
-      if (
-        answeredByItsMate({
-          status: row.status,
-          change: row.change,
-          briefQueued: row.briefQueued,
-          workingOnIt: atWork,
-        })
-      ) {
+      // Answered without code: it waits on its taker's Mark done, its line the one of work that
+      // needs no code, short of Done.
+      if (row.answered) {
         const yours = row.holder?.kind === "person" && row.holder.name === "you";
         return {
           words: ANSWERED_WORDS,
@@ -301,7 +287,7 @@ function standingOf(
           answered: true,
         };
       }
-      if (atWork)
+      if (row.atWork)
         return {
           words: `${mate} is at work`,
           tone: "info",
@@ -340,6 +326,14 @@ function standingOf(
   }
 }
 
+/**
+ * A task the Board holds waits on the reader (`TaskLife.yours`): asking them, its need broken on
+ * them, its crew asking them, or answered by the Mate they took it into. The Board's box and Work
+ * file it with what waits for them by this one answer.
+ */
+export const taskWaitsOnReader = (row: TaskLifeRow): boolean =>
+  taskLife({ proposal: null, row, holder: null }).yours;
+
 /** Where a proposal not on the Board stands: before its first stop. */
 const PROPOSAL_WORDS: Readonly<Record<TaskProposal, string>> = {
   asking: "Not on the Board yet",
@@ -366,7 +360,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
       crew: null,
     };
   }
-  const standing = standingOf(row, input.holder, input.mood, input.stage);
+  const standing = standingOf(row, input.holder, input.stage);
   const crew = row.crew;
   return {
     ...(standing.answered === true

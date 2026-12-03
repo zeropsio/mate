@@ -10,6 +10,7 @@ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/e
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { ThreadId, type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
+import type { MateMarkState } from "@t3tools/shared/brand";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
@@ -209,6 +210,24 @@ const mateMenuActivityAtom = Atom.family((projectId: string) =>
     } = activity;
     return { ...facts, subject: undefined, snippet: undefined };
   }).pipe(Atom.withEquality((a, b) => a === b || shareEqual(a, b) === a)),
+);
+
+/** A Mate's face as the reader's menu draws it from its activity: a remembered reading is at rest. */
+export const menuFaceOf = (activity: ZeropsAgentActivity | undefined): MateMarkState =>
+  activity === undefined || activity.remembered === true ? "idle" : activity.face;
+
+/**
+ * Which of the Mates named (project ids joined by ",") work now, as the menu draws their faces
+ * (`menuFaceOf`), joined the same way: whether a person's Mate works, for the Board's rows of the
+ * tasks it holds (`BoardContext.working`). A string, so it changes only as one starts or stops.
+ */
+export const matesWorkingAtom = Atom.family((ids: string) =>
+  Atom.make((get): string =>
+    ids
+      .split(",")
+      .filter((id) => id !== "" && menuFaceOf(get(mateActivityAtom(id))) === "working")
+      .join(","),
+  ),
 );
 
 export const matesMenuActivityAtom = Atom.make(

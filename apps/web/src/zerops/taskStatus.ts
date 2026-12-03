@@ -133,6 +133,26 @@ export function answeredByItsMate(input: {
 }
 
 /**
+ * The task a person's Mate has in hand, by its id: of the tasks people took into it that the Board
+ * holds, the one whose brief reached its agent last (the newest `startedAt`, which HQ sets once the
+ * Mate said so); `null` where none has, each still waiting behind the turn under way. While that
+ * Mate works, it works on this task and on no other it holds. It mirrors `chapterTaskKey`, which
+ * reads the same fact from the Mate's conversation: the task whose brief opened its latest turn.
+ */
+export function taskInHand(
+  tasks: ReadonlyArray<Pick<HqAppTask, "id" | "startedAt" | "taker">>,
+  projectId: string,
+): string | null {
+  let inHand: { readonly id: string; readonly at: number } | null = null;
+  for (const task of tasks) {
+    if (task.taker?.kind !== "person" || task.taker.mateProjectId !== projectId) continue;
+    const at = Date.parse(task.startedAt ?? "");
+    if (!Number.isNaN(at) && (inHand === null || at > inHand.at)) inHand = { id: task.id, at };
+  }
+  return inHand?.id ?? null;
+}
+
+/**
  * Where a task stands by its own record (`HqAppTask`), as HQ's Board says it: `review` is HQ's for a
  * done or taken task while a change linked to it is open (`with=review`).
  */

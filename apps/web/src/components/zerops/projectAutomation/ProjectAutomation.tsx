@@ -44,6 +44,7 @@ import { useMateTaskChangeStanding, useOpenTaskChanges } from "~/zerops/useTaskC
 import {
   useBoardOffers,
   useMateFaces,
+  useMatesWorking,
   strandedTakesAtom,
   useOpenTaskConversation,
   takenConversationsAtom,
@@ -390,6 +391,7 @@ function useTaskBoard(
   const setting = tasks.read.setting;
   const openChanges = useOpenTaskChanges(groupId);
   const held = setting.state === "known" ? setting.held : null;
+  const working = useMatesWorking(held, faces);
   // Whether each Mate a taken task's crew works in opens for the reader, as HQ says it.
   const crewMates = useMemo(
     () =>
@@ -435,6 +437,7 @@ function useTaskBoard(
       mateName: (projectId) => faces.get(projectId)?.name,
       takenConversation: (taskId) => takenConversations.get(taskId),
       mateOpens: (projectId) => crewOpens[projectId] === "open",
+      working,
     });
     landed.set(groupId, {
       merged: Math.min(made.lanes.merged.length, made.shown.merged),
@@ -467,6 +470,7 @@ function useTaskBoard(
     waitsOnViewer,
     matePeople,
     pool.length,
+    working,
   ]);
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
   // The reader's own Takes on this Board whose conversation none of their Mate's carries.

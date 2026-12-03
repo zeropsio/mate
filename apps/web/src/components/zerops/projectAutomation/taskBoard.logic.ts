@@ -39,12 +39,14 @@ import {
   type ReleaseStanding,
 } from "@t3tools/client-runtime/zerops";
 import {
+  answeredByItsMate,
   endedWords,
   linkedTaskStanding,
   recordStatus,
   releasedStatus,
   TASK_STATUS_WORDS,
   taskStatusTone,
+  taskInHand,
   taskStatusWords,
   workedWords,
   type OpenTaskChange,
@@ -55,6 +57,7 @@ import {
 import { lineChangeKey } from "../system/projectLine.logic";
 import {
   TASK_STOP_NAMES,
+  taskWaitsOnReader,
   workLine,
   type TaskLife,
   type TaskLifeTone,
@@ -189,6 +192,16 @@ export interface BoardRow {
    * way, as HQ says it (`nextOnItsMate`): taken, not started (`taskHeading` says Next).
    */
   readonly briefQueued: boolean;
+  /**
+   * Its Mate works on it now: a pool Mate while the Board says it works; a person's Mate while it
+   * works and this is its task in hand (`taskInHand`), never while it works on another it holds.
+   */
+  readonly atWork: boolean;
+  /**
+   * Its Mate answered it without code (`answeredByItsMate`): it waits on its taker's Mark done.
+   * Every surface that files or counts it reads this, never its own working.
+   */
+  readonly answered: boolean;
   /** HQ's identities of the task's linked changes, including where its door links to GitHub. */
   readonly changeKeys?: ReadonlyArray<string> | undefined;
   /** Merged and waiting for production, its changes run on the stage, as HQ's positions say. */
@@ -374,6 +387,11 @@ export interface BoardContext {
   readonly takenConversation?: (taskId: string) => TakenConversationAt | undefined;
   /** Whether a Mate opens for the reader, as HQ says it (`shownMateVisibilityAtom`); none: it does not. */
   readonly mateOpens?: (projectId: string) => boolean;
+  /**
+   * Whether a person's Mate works now, by its project, as the reader's menu draws its face
+   * (`useMatesWorking`); none, or a Mate the menu does not list: at rest.
+   */
+  readonly working?: (projectId: string) => boolean;
 }
 
 /** A conversation in Mate, in the environment of the Mate it is in. */
@@ -543,6 +561,12 @@ export function boardOf(
   const held = context.held ?? (() => false);
   const byId = new Map(tasks.map((task) => [task.id, task] as const));
   const waiters = waitersOf(tasks, byId);
+  // Each person's Mate's task in hand, asked once per Mate.
+  const inHand = new Map<string, string | null>();
+  const inHandOf = (projectId: string) => {
+    if (!inHand.has(projectId)) inHand.set(projectId, taskInHand(tasks, projectId));
+    return inHand.get(projectId);
+  };
   const askByTask = new Map(
     context.waits?.asksYou
       .filter((wait) => wait.appId === context.appId)
@@ -580,6 +604,15 @@ export function boardOf(
             shortAge(startedAt ?? null, nowMs);
     const age = isEndedLane(lane) ? shortAge(task.endedAt, nowMs) : time;
     const holderName = holder?.kind === "person" ? holder.mate : (holder?.name ?? null);
+    const briefQueued = nextOnItsMate(task);
+    // A pool Mate's work is the Board's to say; a person's Mate's, its face's in the menu, and
+    // only on its task in hand.
+    const atWork =
+      holder?.kind === "pool"
+        ? status === "working"
+        : holder?.kind === "person" &&
+          context.working?.(holder.projectId) === true &&
+          inHandOf(holder.projectId) === task.id;
     const carried = context.takenConversation?.(task.id);
     const asked = askByTask.get(task.id);
     const heldAsk = heldByTask.get(task.id);
@@ -657,7 +690,9 @@ export function boardOf(
           ? ""
           : costWords(now?.spentUsd ?? task.spentUsd),
       route: taskConversationRoute(task, carried),
-      briefQueued: nextOnItsMate(task),
+      briefQueued,
+      atWork,
+      answered: answeredByItsMate({ status, change, briefQueued, workingOnIt: atWork }),
       change,
       ...(changeKeys.length === 0 ? {} : { changeKeys }),
       ...(status === "unreleased" && context.onStage?.(task) === true ? { onStage: true } : {}),
@@ -825,9 +860,15 @@ export function boardLanes(
 ) {
   const work = boardItems(read, sections, nowMs, stages);
   const waitingTasks = read.state === "known" ? read.board.waitingTasks : [];
+  const asked = waitingTasks.filter((row) => row.act !== undefined);
+  const boxed = new Set(asked.map((row) => row.id));
   const box = {
     items: [
-      ...waitingTasks.filter((row) => row.act !== undefined).map(taskItem),
+      ...asked.map(taskItem),
+      // What else of a task waits on the reader, as Work files it: an answer to mark done, a crew.
+      ...work.filter(
+        (item) => item.kind === "task" && !boxed.has(item.row.id) && taskWaitsOnReader(item.row),
+      ),
       ...work.filter((item) => item.kind === "change" && item.change.asks),
     ],
     placeholders: read.state === "reading" ? read.predicted.box : 0,

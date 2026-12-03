@@ -57,6 +57,7 @@ import { hqPlacementsAtom } from "../state/zerops";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useMateCommand } from "./accountEnvironments";
+import { matesWorkingAtom } from "./mateActivityAtoms";
 import { useOpenMate } from "./useOpenMate";
 import { useHqPictureSource } from "./useProjectedHqPicture";
 import { useAppTaskSource, useBoardTaskWrites } from "./useTaskSourceSettings";
@@ -632,4 +633,34 @@ export function useMateFaces(): ReadonlyMap<string, BoardFace> {
       }),
     );
   }, [rows]);
+}
+
+/**
+ * Whether each person's Mate that holds one of `tasks` works now, by its project, as the reader's
+ * menu draws its face (`matesWorkingAtom`); a Mate the menu does not list (`faces`) is at rest.
+ */
+export function useMatesWorking(
+  tasks: ReadonlyArray<HqAppTask> | null | undefined,
+  faces: ReadonlyMap<string, BoardFace>,
+): (projectId: string) => boolean {
+  const ids = useMemo(
+    () =>
+      [
+        ...new Set(
+          (tasks ?? []).flatMap((task) =>
+            task.taker?.kind === "person" && faces.has(task.taker.mateProjectId)
+              ? [task.taker.mateProjectId]
+              : [],
+          ),
+        ),
+      ]
+        .sort()
+        .join(","),
+    [tasks, faces],
+  );
+  const working = useAtomValue(matesWorkingAtom(ids));
+  return useMemo(() => {
+    const set = new Set(working.split(","));
+    return (projectId) => set.has(projectId);
+  }, [working]);
 }

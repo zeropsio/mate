@@ -210,7 +210,7 @@ it("MN202: While HQ's standing of any open change is unread, the Board lists non
   expect(activeRows(sections(pulls).rows)).toHaveLength(2);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ...waitingTasks.filter((row) => row.act !== undefined).map(taskItem), → ...waitingTasks.filter((row) => row.act === undefined).map(taskItem),
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | item.kind === "task" && !boxed.has(item.row.id) && taskWaitsOnReader(item.row) → item.kind === "task" && taskWaitsOnReader(item.row)
 it("MN205: The Board's box keeps questions before change asks and each joined work has one state lane", () => {
   const task: HqAppTask = {
     id: "layout-task",

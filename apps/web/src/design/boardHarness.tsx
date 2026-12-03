@@ -110,6 +110,7 @@ function rowOf(
   record: HqAppTask,
   waits: BoardContext["waits"],
   released?: "unreleased" | "live",
+  working?: boolean,
 ): BoardRow {
   const lanes = boardOf([record], NOW, {
     appId: "plant-shop",
@@ -129,6 +130,7 @@ function rowOf(
     viewerId: ME,
     personName: (userId) => PEOPLE[userId],
     mateName: (projectId) => FACES[projectId]?.name,
+    ...(working === undefined ? {} : { working: () => working }),
   }).lanes;
   const row = Object.values(lanes).flat()[0];
   if (row === undefined) throw new Error("no row");
@@ -460,14 +462,13 @@ function Card({ card }: { readonly card: CardState }) {
   const row =
     record === undefined || card.proposal !== undefined
       ? null
-      : rowOf(record, waits, card.released);
+      : rowOf(record, waits, card.released, card.face === "working");
   const face = row?.holder == null ? undefined : FACES[row.holder.projectId];
   const listed = card.face !== undefined;
   const life = taskLife({
     proposal: card.proposal ?? null,
     row,
     holder: face?.name ?? null,
-    mood: listed ? (card.face ?? null) : null,
   });
   const view = (head: { readonly press: ReactNode; readonly menu: ReactNode } | null) => (
     <BoardAskCardView

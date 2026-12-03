@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
+import { mateActivityAtom, menuFaceOf } from "~/zerops/mateActivityAtoms";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { usePersonFace } from "~/zerops/useZeropsMateOwners";
@@ -44,26 +44,17 @@ import {
 const NO_ACTIVITY = Atom.make<ZeropsAgentActivity | undefined>(undefined);
 
 /**
- * The Mate that has a task, as the reader's menu draws it: its face's state and what that says of
- * its work (`TaskLifeInput.mood`); a Mate the menu does not list (`face` absent) is at rest and
- * says nothing beyond the Board.
+ * The Mate that has a task, as the reader's menu draws it: its face's state; a Mate the menu does
+ * not list (`face` absent) is at rest. Whether it works on the task is its row's (`atWork`).
  */
 export function useHolderMood(
   projectId: string | null,
   face: BoardFace | undefined,
-): { readonly state: MateMarkState; readonly mood: TaskLifeInput["mood"] } {
+): { readonly state: MateMarkState } {
   const listed = projectId !== null && face !== undefined;
   // Its face alone: a Mate's every live step changes its activity, never what the task draws.
-  const state = useAtomValue(
-    listed ? mateActivityAtom(projectId) : NO_ACTIVITY,
-    (activity): MateMarkState =>
-      activity === undefined || activity.remembered === true ? "idle" : activity.face,
-  );
-  if (!listed) return { state: "idle", mood: null };
-  return {
-    state,
-    mood: state === "working" ? "working" : state === "needs" ? "needs" : "idle",
-  };
+  const state = useAtomValue(listed ? mateActivityAtom(projectId) : NO_ACTIVITY, menuFaceOf);
+  return { state: listed ? state : "idle" };
 }
 
 /** Who put it, in the words its mark names it by on hover. */
@@ -315,13 +306,13 @@ export function useTaskLife(
   readonly holderWords: string | null;
 } {
   const projectId = row?.holder?.projectId ?? null;
-  const { state, mood } = useHolderMood(projectId, face);
+  const { state } = useHolderMood(projectId, face);
   const holder =
     row?.holder === null || row?.holder === undefined
       ? null
       : (face?.name ?? (row.holder.kind === "pool" ? row.holder.name : row.holder.mate));
   return {
-    life: taskLife({ proposal, row, holder, mood, stage }),
+    life: taskLife({ proposal, row, holder, stage }),
     state,
     holder,
     holderWords: row === null ? null : taskHolderWords(row, face?.name ?? null),

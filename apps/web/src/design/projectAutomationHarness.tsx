@@ -431,6 +431,8 @@ function board(
     readonly queued?: ReadonlyArray<string>;
     /** What goes to production next, which the box's last row offers (the Board's page only). */
     readonly release?: NextReleaseInput;
+    /** The people's Mates the menu draws working; none by default. */
+    readonly working?: ReadonlyArray<string>;
   } = {},
 ): BoardView {
   return {
@@ -457,6 +459,7 @@ function board(
               : undefined,
           waitsOnViewer: (projectId) => projectId === "p-lark",
           mateOpens: (projectId) => OPENS_FOR_ME.has(projectId),
+          working: (projectId) => more.working?.includes(projectId) === true,
         },
       ),
     },
@@ -1661,6 +1664,18 @@ const takenByMe = (mateProjectId: string, minutes: number) => ({
   startedAt: ago(minutes),
   link: null,
 });
+/** A task Mara took into Lark after the repotting guide: what Lark works on while it works. */
+const CARE_REMINDER = task({
+  brief: "E-mail a plant's owner when it is due for watering, from its care sheet.",
+  id: "57",
+  title: "Send a reminder when a plant needs water",
+  state: "taken",
+  createdAt: ago(DAY),
+  ...putFrom(ME, "p-lark", "Send a reminder when a plant needs water"),
+  ...takenByMe("p-lark", 20),
+});
+/** Mara's repotting guide in Lark, Rhea's newsletter task in Moss, a queued task and the pool's. */
+const ANSWERED_TASKS: ReadonlyArray<HqAppTask> = [GIFT_WRAP, REPOT, STALE, DATES, WISHLIST];
 const GRAMMAR_TASKS: ReadonlyArray<HqAppTask> = [
   task({
     id: "g1",
@@ -1881,6 +1896,31 @@ const PAGE_STATES: ReadonlyArray<{
       />
     ),
   },
+  ...(
+    [
+      ["page-answered", "a task Lark answered for you, Lark at rest: Mark done", [], false],
+      ["page-answered-at-work", "the task you took, Lark at work on it", ["p-lark"], false],
+      [
+        "page-answered-working-later",
+        "a task Lark answered while Lark works on one you took after it",
+        ["p-lark"],
+        true,
+      ],
+    ] as const
+  ).map(([id, what, working, later]) => ({
+    id,
+    title: `The Board's page, ${what}`,
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={REPOT.id}
+        view={board(later ? [...ANSWERED_TASKS, CARE_REMINDER] : ANSWERED_TASKS, "$9.12 of $50", {
+          live: new Map(),
+          working,
+        })}
+      />
+    ),
+  })),
   {
     id: "beside",
     title: "A conversation's Board card, its task open beside it",
@@ -2393,7 +2433,7 @@ function BesideAt({ task, open }: { readonly task: string; readonly open: string
           <BoardAskCardView
             brief={GIFT_WRAP.brief ?? ""}
             editable={false}
-            life={taskLife({ proposal: null, row, holder: null, mood: null })}
+            life={taskLife({ proposal: null, row, holder: null })}
             mark={
               <TaskLeadMark
                 board="mark"
