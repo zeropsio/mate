@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   crewAskPlace,
+  crewAskSeats,
   crewAskStanding,
   crewAskState,
   crewDraftLine,
@@ -172,4 +173,37 @@ it("AK21: A crew card whose start its Draft refused says why in place under its 
     crewStartRefused(crew, "card-b"),
     crewStartRefused({ ...crew, starting: { ask: "card-a", draft, waiting: 1 } }, "card-a"),
   ]).toEqual([held, null, null]);
+});
+
+// witness: apps/web/src/components/ask/crewAsk.logic.ts |       check: crewmate.check, →       check: undefined,
+it("AK30: A crew card's builder starts with the check the card named for it, and a reviewer with none; breaks: a builder's work that breaks the build lands with nothing sending it back to fix", () => {
+  const ask = parseCrewAsk(
+    JSON.stringify({
+      title: "Set up a crew to catalogue every component",
+      goal: "Catalogue every component.",
+      crew: [
+        { name: "Lead", role: "lead", part: "Plans the catalogue." },
+        { name: "Wren", role: "builder", part: "Builds the catalogue.", check: "nx build shop" },
+        { name: "Vera", role: "reviewer", part: "Reviews each piece.", check: "nx build shop" },
+      ],
+    }),
+  )!;
+  const places = { devHosts: [], pools: ["shoppool"] };
+  const start = crewCardStart({
+    ask,
+    seats: crewAskSeats(ask, [], undefined, places),
+    places,
+    mateTint: undefined,
+    conversationId: "mate-thread",
+    capabilities: {},
+  });
+  expect(
+    start.kind === "ready"
+      ? start.definition.members.map((member) => [member.displayName, member.check])
+      : start,
+  ).toEqual([
+    ["Lead", undefined],
+    ["Wren", "nx build shop"],
+    ["Vera", undefined],
+  ]);
 });

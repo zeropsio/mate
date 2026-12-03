@@ -1,4 +1,4 @@
-next: AK30
+next: AK31
 
 - AK1 — A schedule ask proposes the schedule its fence names, its weekday and its clock as HQ counts them and its zone the Mate's or else the person's, and a fence with no brief, a cadence HQ has not, a week with no day or a time off the clock proposes none; breaks: the card offers a schedule HQ refuses, or makes one on another day or at another time than the Mate proposed
 - AK2 — A crew card says its crew is set up only once the Mate's own crew names that card as the one it was set up from; a crew set up otherwise, or one only HQ's last word names, says only that the Mate has a crew; breaks: a card nobody pressed says its crew is set up
@@ -26,3 +26,4 @@ next: AK30
 - AK27 — A crew run started again on what a stopped run left draws the pieces it took over — those made before it and still open when it started — and leaves out what was in the Mate's code before it or taken off the plan; breaks: Finish starts a run whose card shows no pieces and nothing left to do
 - AK28 — While something of the crew's current run waits on its reader and the run's card is not in view, the run stands above the composer of the Mate's own conversation, and goes to its card only where that card stands in this conversation; with its card in view, nothing waiting on the reader, a reader who only reads along or in a crewmate's chat it does not; breaks: one screen says the same wait twice, or the dock leads to a card in another conversation
 - AK29 — The crew's run above the composer wears the face of the crewmate what waits is about — whose finished piece waits for review, who asks — and the lead's for the plan; breaks: the lead's face stands over a builder's question, so the person answers the wrong crewmate
+- AK30 — A crew card's builder starts with the check the card named for it, and a reviewer with none; breaks: a builder's work that breaks the build lands with nothing sending it back to fix

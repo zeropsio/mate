@@ -2722,7 +2722,7 @@ const leadPlans = (...plan: ReadonlyArray<{ readonly title: string; dependsOn?: 
 };
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |   if (task.source !== "lead") →   if (task.source === "lead")
-it("CD+1: The lead withdraws pieces it planned that have not landed, as the person's discard takes them, and its builder goes on to the next piece; a call that names the person's piece withdraws nothing; breaks: an obsolete plan holds a builder's queue until the person discards it by hand, or the lead drops the person's own work", () => {
+it("CD136: The lead withdraws pieces it planned that have not landed, as the person's discard takes them, and its builder goes on to the next piece; a call that names the person's piece withdraws nothing; breaks: an obsolete plan holds a builder's queue until the person discards it by hand, or the lead drops the person's own work", () => {
   const w = leadPlans({ title: "Stories" }, { title: "Catalogue" });
   w.tool("lead", { tool: "withdraw", tasks: [1, 2] });
   const refused = [w.reply()?.isError, w.task(1).state, w.task(2).state];
@@ -2741,7 +2741,7 @@ it("CD+1: The lead withdraws pieces it planned that have not landed, as the pers
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |     if (waitsOn(b.state, on.id, task.id)) { →     if (on.id === task.id) {
-it("CD+2: The lead changes what a piece it planned waits for until the piece starts, which changes the order its builder takes them in; a change that has two pieces wait on each other is refused, and a started piece is not changed; breaks: a piece starts before the piece it builds on exists, or two pieces wait on each other and neither ever starts", () => {
+it("CD137: The lead changes what a piece it planned waits for until the piece starts, which changes the order its builder takes them in; a change that has two pieces wait on each other is refused, and a started piece is not changed; breaks: a piece starts before the piece it builds on exists, or two pieces wait on each other and neither ever starts", () => {
   const w = leadPlans({ title: "Fixtures" }, { title: "App" });
   w.tool("lead", { tool: "edit", input: { task: 2, dependsOn: [3] } });
   w.tool("lead", { tool: "edit", input: { task: 3, dependsOn: [2] } });
@@ -2755,7 +2755,7 @@ it("CD+2: The lead changes what a piece it planned waits for until the piece sta
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | sendTurn(b, member, sent, member.active.principal, "message", open.id, [], member.active.runId); → sendTurn(b, member, sent, member.active.principal, "message", open.id, [], undefined);
-it("CD+3: The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a piece in review, which goes back to work; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note", () => {
+it("CD138: The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a piece in review, which goes back to work; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note", () => {
   const w = leadPlans();
   const runId = w.state.members.backend!.active!.runId;
   const fromLead = () =>

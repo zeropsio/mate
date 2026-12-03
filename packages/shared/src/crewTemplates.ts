@@ -75,6 +75,8 @@ interface Seat {
   /** A builder's place, where it was named: a dev service, or a dev pool. */
   readonly host?: string;
   readonly pool?: string;
+  /** A builder's check, where it was named. */
+  readonly check?: string;
 }
 
 const seatsOf = (template: CrewTemplateId): ReadonlyArray<Seat> => {
@@ -123,6 +125,8 @@ export interface CrewAskSeat {
   readonly effort?: string | undefined;
   /** A builder's dev service or dev pool, by its hostname; absent where none was named. */
   readonly place?: string | undefined;
+  /** A builder's check (`CrewMemberSpec.check`): the command that builds its part. */
+  readonly check?: string | undefined;
 }
 
 export interface CrewFromAskInput extends Omit<CrewFromProposalInput, "proposal"> {
@@ -136,7 +140,7 @@ export interface CrewFromAskInput extends Omit<CrewFromProposalInput, "proposal"
  * (once each), its job opening with its part — the line its row says — and going on as the
  * starting crew's lead or builder, or as a reviewer, on the login, model and effort it was set up
  * on, a builder on the place it was set up on (a pool, when one of the project's pools is named;
- * else a dev service). A card's crew names the card, so the card knows the crew is its own.
+ * else a dev service) and with the check it was set up with. A card's crew names the card, so the card knows the crew is its own.
  */
 export const crewFromAsk = ({ ask, ...input }: CrewFromAskInput): CrewDefinition => {
   const taken = new Set<string>();
@@ -166,6 +170,7 @@ export const crewFromAsk = ({ ask, ...input }: CrewFromAskInput): CrewDefinition
         : (input.pools ?? []).includes(seat.place)
           ? { pool: seat.place }
           : { host: seat.place }),
+      ...(seat.kind !== "writer" || seat.check === undefined ? {} : { check: seat.check }),
     })),
     input,
   );
@@ -200,6 +205,7 @@ const crewOf = (
     ...(seat.effort === undefined ? {} : { effort: seat.effort }),
     ...(seat.host === undefined ? {} : { host: seat.host }),
     ...(seat.pool === undefined ? {} : { pool: seat.pool }),
+    ...(seat.check === undefined ? {} : { check: seat.check }),
     env: {},
     migrations: [],
     job: seat.job,
