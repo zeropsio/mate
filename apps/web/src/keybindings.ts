@@ -3,6 +3,7 @@ import {
   type KeybindingShortcut,
   type KeybindingWhenNode,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
+  type ResolvedKeybindingRule,
   type ResolvedKeybindingsConfig,
   THREAD_JUMP_KEYBINDING_COMMANDS,
   type ModelPickerJumpKeybindingCommand,
@@ -142,18 +143,32 @@ function resolveContext(options: ShortcutMatchOptions | undefined): ShortcutMatc
   };
 }
 
-function evaluateWhenNode(node: KeybindingWhenNode, context: ShortcutMatchContext): boolean {
+function evaluateWhenNode(
+  node: KeybindingWhenNode,
+  context: Readonly<Record<string, boolean | undefined>>,
+  fallback?: boolean,
+): boolean | undefined {
   switch (node.type) {
     case "identifier":
       if (node.name === "true") return true;
       if (node.name === "false") return false;
-      return Boolean(context[node.name]);
-    case "not":
-      return !evaluateWhenNode(node.node, context);
-    case "and":
-      return evaluateWhenNode(node.left, context) && evaluateWhenNode(node.right, context);
-    case "or":
-      return evaluateWhenNode(node.left, context) || evaluateWhenNode(node.right, context);
+      return context[node.name] ?? fallback;
+    case "not": {
+      const value = evaluateWhenNode(node.node, context, fallback);
+      return value === undefined ? undefined : !value;
+    }
+    case "and": {
+      const left = evaluateWhenNode(node.left, context, fallback);
+      if (left === false) return false;
+      const right = evaluateWhenNode(node.right, context, fallback);
+      return left === true || right === false ? right : undefined;
+    }
+    case "or": {
+      const left = evaluateWhenNode(node.left, context, fallback);
+      if (left === true) return true;
+      const right = evaluateWhenNode(node.right, context, fallback);
+      return left === false || right === true ? right : undefined;
+    }
   }
 }
 
@@ -162,7 +177,7 @@ function matchesWhenClause(
   context: ShortcutMatchContext,
 ): boolean {
   if (!whenAst) return true;
-  return evaluateWhenNode(whenAst, context);
+  return evaluateWhenNode(whenAst, context, false) === true;
 }
 
 function shortcutConflictKey(shortcut: KeybindingShortcut, platform = navigator.platform): string {
@@ -278,6 +293,27 @@ const BROWSER_KEPT_KEYS = new Set(["n", "t", "w"]);
 function browserKeepsShortcut(shortcut: KeybindingShortcut, platform: string): boolean {
   const mod = shortcut.modKey || (isMacPlatform(platform) ? shortcut.metaKey : shortcut.ctrlKey);
   return mod && !shortcut.altKey && BROWSER_KEPT_KEYS.has(shortcut.key);
+}
+
+// A Mate's workspace belongs to its container. Its conversation has no local
+// workspace strip or editor picker.
+const LOCAL_WORKSPACE_SHORTCUTS: ReadonlySet<KeybindingCommand> = new Set([
+  "composer.host",
+  "composer.workspace",
+  "composer.branch",
+  "composer.previousWorktree",
+  "editor.openFavorite",
+]);
+
+const WEB_WHEN_CONTEXT = { isDesktop: false, isWeb: true };
+
+export function hostedKeybindingAvailable(binding: ResolvedKeybindingRule, platform: string) {
+  if (LOCAL_WORKSPACE_SHORTCUTS.has(binding.command)) return false;
+  if (browserKeepsShortcut(binding.shortcut, platform)) return false;
+  // Keep bindings whose conditions depend on where someone is in the app.
+  return (
+    binding.whenAst === undefined || evaluateWhenNode(binding.whenAst, WEB_WHEN_CONTEXT) !== false
+  );
 }
 
 export function shortcutLabelForCommand(

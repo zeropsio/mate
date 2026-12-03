@@ -33,7 +33,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/account": "Account",
   "/settings/general": "General",
   "/settings/appearance": "Appearance",
-  "/settings/keybindings": "Keybindings",
+  "/settings/keybindings": "Keyboard shortcuts",
   "/settings/providers": "Providers",
   "/settings/team": "Team",
   "/settings/billing": "Billing",
@@ -209,7 +209,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "keybindings",
-    title: "Keybindings",
+    title: SETTINGS_SECTION_LABELS["/settings/keybindings"],
     to: "/settings/keybindings",
   },
   {

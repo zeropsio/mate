@@ -18,6 +18,7 @@ import {
   FileSearchIcon,
   FolderIcon,
   FolderPlusIcon,
+  KeyboardIcon,
   MessageSquareIcon,
   MonitorIcon,
   MoonIcon,
@@ -67,6 +68,7 @@ import { useEnvironmentLinks } from "../routes/-environmentTargets";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { COMMAND_PALETTE_ID, onOpenCommandPalette } from "../commandPaletteBus";
 import { isTerminalFocused } from "../lib/terminalFocus";
+import { SETTINGS_SECTION_LABELS } from "./settings/settingsSearch";
 import { getLatestThreadForProject, sortThreads } from "../lib/threadSort";
 import { cn } from "../lib/utils";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -1113,11 +1115,21 @@ export function OpenCommandPaletteDialog(props: {
   actionItems.push({
     kind: "action",
     value: "action:settings",
-    searchTerms: ["settings", "preferences", "configuration", "keybindings"],
+    searchTerms: ["settings", "preferences", "configuration"],
     title: "Open settings",
     icon: <SettingsIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/settings" });
+    },
+  });
+  actionItems.push({
+    kind: "action",
+    value: "action:keyboard-shortcuts",
+    searchTerms: ["settings", "shortcuts", "keybindings"],
+    title: SETTINGS_SECTION_LABELS["/settings/keybindings"],
+    icon: <KeyboardIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/settings/keybindings" });
     },
   });
 
