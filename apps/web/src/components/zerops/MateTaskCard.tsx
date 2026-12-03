@@ -68,6 +68,7 @@ import { type AskState, askKeyOf } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
 import { LineMark } from "../chat/LineMark";
 import { TaskBrief, type TaskBriefAttached } from "./TaskBrief";
+import { ANSWERED_WORDS } from "./board/taskLife.logic";
 import type { ChatImageAttachment } from "~/types";
 
 /** "acme/tea-shop#12 · opened by nova-dev": where the task came from, and whose it is. */
@@ -210,7 +211,7 @@ export function TaskHeadingEnd({
     status === null
       ? null
       : session.answered === true
-        ? { words: "Answered", tone: "needs" as const }
+        ? { words: ANSWERED_WORDS, tone: "needs" as const }
         : taskHeading(status, session.briefQueued === true, session.linkedStanding);
   const [asking, setAsking] = useState(false);
   const { board, onStop, onDone, onRelease } = acts;

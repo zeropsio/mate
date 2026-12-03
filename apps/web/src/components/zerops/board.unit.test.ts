@@ -26,6 +26,7 @@ import {
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
 import { boardAsksOpen } from "./board/boardAsk.logic.ts";
 import { taskLife } from "./board/taskLife.logic.ts";
+import { workPhases } from "./work/work.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
@@ -773,7 +774,7 @@ it("MN363: A piece of work's line is the Board's own lanes, lit at the lane it s
   });
 });
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |     ...workLine(row.lane, standing.endsMerged === true), →     ...workLine(row.lane, false),
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       : workLine(row.lane, standing.endsMerged === true)), →       : workLine(row.lane, false)),
 it("MN364: A merged task's line ends at Merged where nothing says it goes live — HQ has not answered its release, or its application has no production Mate delivers to — and keeps Live ahead of it while it waits for the next release; breaks: a task whose release nobody reports stands one stop short of Live forever", () => {
   const merged = (released?: "waiting" | "live" | "final") => {
     const [row] = lifeRows([task({ id: "m", state: "merged", mate: sol })], released);
@@ -879,7 +880,7 @@ it("MN378: A colleague's Mate asking my colleague is not shown as waiting for me
 });
 
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood === "working"; →       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood !== "idle";
-it("MN366: A task says its Mate is at work, its stop breathing, only while that is known: a person's Mate while the reader's menu draws it working, a pool Mate while the Board says it works; a person's Mate at rest, or one the menu does not list, says only who has it; breaks: a task reads as under way while its Mate sits idle, or a Mate nobody can see is guessed busy", () => {
+it("MN366: A task says its Mate is at work, its stop breathing, only while that is known: a person's Mate while the reader's menu draws it working, a pool Mate while the Board says it works; a taken task whose Mate is at rest or not listed reads as answered, never as under way; breaks: a task reads as under way while its Mate sits idle, or a Mate nobody can see is guessed busy", () => {
   const [ivos] = lifeRows([taken]);
   const [pool] = lifeRows([task({ id: "w", state: "working", mate: sol })]);
   const said = (row: typeof ivos, mood: "working" | "needs" | "idle" | null) => {
@@ -894,8 +895,8 @@ it("MN366: A task says its Mate is at work, its stop breathing, only while that 
     pool: said(pool, null),
   }).toEqual({
     working: ["Fern is at work", true],
-    resting: ["With Ivo’s Fern", false],
-    unlisted: ["With Ivo’s Fern", false],
+    resting: ["Answered", false],
+    unlisted: ["Answered", false],
     pool: ["Sol is at work", true],
   });
 });
@@ -972,5 +973,57 @@ it("MN+2: A row says at most one word beside its line, and only where something 
     asksNoPress: { text: "Waiting for you", tone: "attention" },
     asksWithPress: null,
     failed: { text: "Failed", tone: "failed" },
+  });
+});
+
+// witness: apps/web/src/zerops/taskStatus.ts |     input.status === "taken" && input.change === null && !input.briefQueued && !input.workingOnIt →     input.status === "taken" && input.change === null && !input.briefQueued
+it("MN+3: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered, its line says Answered short of Done on the shorter line, and Work files it with what waits for them, never In the making; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
+  const mine = task({
+    id: "a",
+    state: "taken",
+    source: put,
+    taker: { ...ivo, userId: "u-mara" },
+    takenAt: "2026-11-27T10:00:00Z",
+    startedAt: "2026-11-27T10:00:00Z",
+  });
+  const [row] = lifeRows([mine]);
+  if (row === undefined) throw new Error("No row");
+  const chapter = (working: boolean) =>
+    taskSession({
+      source: put,
+      taskId: mine.id,
+      // Navigation names the task its Mate is on while it works on it, none once it answered.
+      current: working ? { id: mine.id, title: mine.title, url: null } : null,
+      working,
+      record: mine,
+      released: undefined,
+      canStop: false,
+    }).answered === true;
+  const board = (mood: "working" | "idle") => {
+    const life = lifeOf(row, mood);
+    return [life.words, life.yours, life.stops.length, stopOf(life)];
+  };
+  const work = (working: boolean) =>
+    workPhases(
+      boardItems(
+        { state: "known", board: boardOf([mine], NOW, { viewerId: "u-mara" }) },
+        undefined,
+        NOW,
+      ),
+      undefined,
+      { mateOf: () => undefined, working: () => working },
+      false,
+    ).phases.draft.items.map(({ waits }) => waits);
+  expect({
+    chapter: [chapter(false), chapter(true)],
+    board: [board("idle"), board("working")],
+    work: [work(false), work(true)],
+  }).toEqual({
+    chapter: [true, false],
+    board: [
+      ["Answered", true, 3, "making"],
+      ["Fern is at work", false, 5, "making"],
+    ],
+    work: [[true], [false]],
   });
 });

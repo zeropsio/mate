@@ -56,7 +56,10 @@ export function useWorkPhases(groupId: string, track?: WorkPhaseTrack) {
       workPhases(
         items,
         track,
-        { mateOf },
+        {
+          mateOf,
+          working: (projectId) => running.some((chat) => chat.projectId === projectId),
+        },
         mine,
         release,
         workingChatsWithoutRows(running, items, reports),

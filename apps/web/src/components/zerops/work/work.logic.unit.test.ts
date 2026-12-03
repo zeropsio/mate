@@ -316,7 +316,7 @@ it("WK68: A running conversation counts once until its own draft takes its place
   expect(keys(after.phases.draft.items)).toEqual(["web#8"]);
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | taskLife({ row: item.row, proposal: null, holder: null, mood: null }).yours → item.row.holder?.kind === "person"
+// witness: apps/web/src/components/zerops/work/work.logic.ts | }).yours; → }).yours && item.row.holder?.kind === "person";
 it("WK3: A reader's Mine list keeps a colleague's work that needs the reader's answer", () => {
   const { read, sections, viewer } = readBoard(
     "sam",

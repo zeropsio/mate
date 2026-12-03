@@ -18,6 +18,7 @@ import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
 import { taskChain } from "./automatedMate.logic";
 import {
+  answeredByItsMate,
   isLiveStatus,
   isStoppableStatus,
   linkedTaskStanding,
@@ -174,7 +175,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
     ...(briefQueued ? { briefQueued: true as const } : {}),
     // Answered once its chapter's run ended: its Mate at work on another task, or in another
     // chapter, leaves it so; its own chapter's run, whatever HQ names newest, does not.
-    ...(shown === "taken" && !input.working && change === null && !briefQueued
+    ...(answeredByItsMate({ status: shown, change, briefQueued, workingOnIt: input.working })
       ? { answered: true as const }
       : {}),
     taskId,

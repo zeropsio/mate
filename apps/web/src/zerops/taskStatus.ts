@@ -115,6 +115,24 @@ export const isStoppableStatus = (status: TaskStatus): boolean =>
   isLiveStatus(status) && status !== "stopping";
 
 /**
+ * A taken task its Mate answered: taken by a person, no change linked to it, its brief not waiting
+ * behind another turn, and its Mate not at work on it. HQ ends such a task only on its taker's
+ * Mark done, so it waits on them: its chapter says Answered, the Board and Work file it with what
+ * waits on them, its line short of Done. Every surface reads this one answer.
+ */
+export function answeredByItsMate(input: {
+  readonly status: TaskStatus;
+  readonly change: unknown;
+  readonly briefQueued: boolean;
+  /** Its Mate works on it now, as the surface knows it. */
+  readonly workingOnIt: boolean;
+}): boolean {
+  return (
+    input.status === "taken" && input.change === null && !input.briefQueued && !input.workingOnIt
+  );
+}
+
+/**
  * Where a task stands by its own record (`HqAppTask`), as HQ's Board says it: `review` is HQ's for a
  * done or taken task while a change linked to it is open (`with=review`).
  */

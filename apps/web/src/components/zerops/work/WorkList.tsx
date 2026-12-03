@@ -90,7 +90,12 @@ function WorkTaskRow({ row, onOpen, faceOf, mateOf }: WorkListContext & { readon
       ? [row.why ?? row.origin.words, row.age]
       : [
           whose(row, mate?.name ?? null),
-          lowerFirst(row.state ?? taskStatusWords(row.status, row.linkedStanding)),
+          // What waits on the reader says so in its life's words: its Mate answered, or asks.
+          lowerFirst(
+            life.yours
+              ? life.words
+              : (row.state ?? taskStatusWords(row.status, row.linkedStanding)),
+          ),
           row.age,
         ];
   return (

@@ -24,6 +24,8 @@ import type { ChangeWrite } from "./workBar.logic";
 
 export interface WorkViewer {
   readonly mateOf: BoardChangeMateOf;
+  /** Whether a Mate, by its project, runs a turn now: a taken task's Mate at work on it. */
+  readonly working?: ((projectId: string) => boolean) | undefined;
 }
 
 export type WorkRow = BoardItem & { readonly waits: boolean; readonly mine: boolean };
@@ -69,9 +71,17 @@ export function othersWork(...lists: ReadonlyArray<ReadonlyArray<WorkRow>>): boo
   return lists.some((items) => items.some((item) => !item.mine));
 }
 
-function waitsOnViewer(item: BoardItem): boolean {
-  if (item.kind === "task")
-    return taskLife({ row: item.row, proposal: null, holder: null, mood: null }).yours;
+function waitsOnViewer(item: BoardItem, viewer: WorkViewer): boolean {
+  if (item.kind === "task") {
+    const projectId = item.row.holder?.projectId;
+    const working = projectId !== undefined && viewer.working?.(projectId) === true;
+    return taskLife({
+      row: item.row,
+      proposal: null,
+      holder: null,
+      mood: working ? "working" : null,
+    }).yours;
+  }
   const { repository: repo, standing, may, asks } = item.change.pull;
   return changeWaitsOnViewer({ repo, standing, may, asks });
 }
@@ -244,7 +254,7 @@ export function workPhases(
     const state = item.kind === "task" ? item.row.lane : item.change.status.phase;
     const home = homeOf(state);
     if (home === "ended" || home === "merged") continue;
-    const waits = (home === "working" || home === "checked") && waitsOnViewer(item);
+    const waits = (home === "working" || home === "checked") && waitsOnViewer(item, viewer);
     const row: WorkRow = { ...item, waits, mine: isMine(item, viewer, waits) };
     (state === "notStarted" ? queued : byTab[WORK_TAB_OF_HOME[home]]).push(row);
   }

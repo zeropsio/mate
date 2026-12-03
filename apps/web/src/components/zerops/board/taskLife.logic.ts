@@ -5,7 +5,11 @@
  * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
 import { PHASE_WORDS, WORK_STATE_WORDS, type WorkState } from "@t3tools/client-runtime/zerops";
+import { answeredByItsMate } from "~/zerops/taskStatus";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
+
+/** A taken task its Mate answered without code, waiting on its taker's Mark done. */
+export const ANSWERED_WORDS = "Answered";
 
 /**
  * The stops of a piece of work's line: the Board's own lanes, so a row's lit stop is the lane it
@@ -165,6 +169,8 @@ interface Standing {
   readonly yours?: boolean;
   /** Its line ends at Merged: nothing says whether it went live. */
   readonly endsMerged?: boolean;
+  /** Its Mate answered it without code: its line is the one to Done, Done not reached yet. */
+  readonly answered?: boolean;
 }
 
 /** Where a task the Board holds stands. */
@@ -276,6 +282,25 @@ function standingOf(
         };
       // A pool Mate's work is the Board's to say; a person's Mate's, its face's in the menu.
       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood === "working";
+      // Answered without code (`answeredByItsMate`): it waits on its taker's Mark done, its line
+      // the one of work that needs no code, short of Done.
+      if (
+        answeredByItsMate({
+          status: row.status,
+          change: row.change,
+          briefQueued: row.briefQueued,
+          workingOnIt: atWork,
+        })
+      ) {
+        const yours = row.holder?.kind === "person" && row.holder.name === "you";
+        return {
+          words: ANSWERED_WORDS,
+          tone: yours ? "warning" : "neutral",
+          yours,
+          fact: null,
+          answered: true,
+        };
+      }
       if (atWork)
         return {
           words: `${mate} is at work`,
@@ -344,7 +369,9 @@ export function taskLife(input: TaskLifeInput): TaskLife {
   const standing = standingOf(row, input.holder, input.mood, input.stage);
   const crew = row.crew;
   return {
-    ...workLine(row.lane, standing.endsMerged === true),
+    ...(standing.answered === true
+      ? { stops: NO_CODE_LINE, at: NO_CODE_LINE.indexOf(row.lane) }
+      : workLine(row.lane, standing.endsMerged === true)),
     words: standing.words,
     tone: standing.tone,
     pulse: standing.pulse === true,

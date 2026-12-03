@@ -83,9 +83,10 @@ it("WK64: Working on counts waiting and in-progress work separately and leaves a
     page.querySelectorAll("h2"),
     (heading) => heading.textContent?.match(/ · (\d+)$/u)?.[1],
   );
-  expect(counts).toEqual(["1", "2", undefined]);
+  // The task the reader took and its Mate answered waits on them beside the Draft that asks them.
+  expect(counts).toEqual(["2", "1", undefined]);
   expect(Array.from(page.querySelectorAll("ul"), (list) => list.children.length)).toEqual([
-    1, 2, 2,
+    2, 1, 2,
   ]);
   expect(page.querySelector('[data-slot="work-bar"]')).toBeNull();
 });
