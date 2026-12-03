@@ -233,7 +233,7 @@ it("AK32: A crew run's card read again from a crew that says the same — its fe
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts | (row) => row.kind === "question" && row.taskId === null && row.handle === lead.handle, → (row) => row.kind === "question" && row.taskId === null && row.handle !== lead.handle,
-it("AK+2: A crew run card counts the lead's own question for the person as what waits on its reader, as a builder's is: while the lead plans with no piece yet and while pieces are built, with the lead's face, its words and a press to answer it; breaks: a lead waiting on the person shows nothing above the composer and the header names nobody", () => {
+it("AK35: A crew run card counts the lead's own question for the person as what waits on its reader, as a builder's is: while the lead plans with no piece yet and while pieces are built, with the lead's face, its words and a press to answer it; breaks: a lead waiting on the person shows nothing above the composer and the header names nobody", () => {
   const asked: CrewAttention = {
     id: "question:lead",
     kind: "question",

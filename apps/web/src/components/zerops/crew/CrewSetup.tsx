@@ -35,6 +35,7 @@ import {
   crewJobLine,
   crewLockWords,
   crewNamingTheMate,
+  crewNoCheckWords,
   crewNoDevHostWord,
   crewPortsOfferWords,
   crewProposingWord,
@@ -105,6 +106,7 @@ import {
   crewProposalFailure,
   crewSetupApply,
   crewStartState,
+  crewUncheckedBuilders,
   crewSuggestState,
   type CrewProposeWith,
 } from "./CrewSetup.logic";
@@ -341,6 +343,9 @@ export function CrewSetup(props: CrewSetupProps) {
 
   const startLock = members === null ? null : (props.startLock?.(members) ?? null);
   const writers = members === null ? [] : members.filter((member) => member.kind === "writer");
+  // Builders with no check: said under who's on it, with a way to add one; Start never waits on it.
+  const unchecked = props.applied || members === null ? [] : crewUncheckedBuilders(members);
+  const firstUnchecked = unchecked[0];
   // Each drafted face as every other surface draws it (`crewTints`), a tint it names none of too.
   const tints = crewTints(members ?? [], mate.tint);
   const noDevHost =
@@ -561,6 +566,18 @@ export function CrewSetup(props: CrewSetupProps) {
           {crewNoDevHostWord(mate.name)}
         </p>
       ) : null}
+      {firstUnchecked === undefined ? null : (
+        <p className="mt-3 text-line leading-4.5 text-muted-foreground" data-crew-no-check>
+          {crewNoCheckWords(unchecked.map((member) => member.displayName))}
+          {" — "}
+          <CrewTextButton
+            label={CREW_SETUP_WORDS.addCheck}
+            onPress={() => {
+              void saveGoal().then(() => props.onEditCrewmate(firstUnchecked.handle));
+            }}
+          />
+        </p>
+      )}
       {portless.map((host) => (
         <p className="mt-3 text-line leading-4.5 text-muted-foreground" key={host.host}>
           {crewPortsOfferWords(mate.name)}

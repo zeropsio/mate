@@ -102,7 +102,7 @@ it("AK22: A crew run card in a taken Board task's chapter starts its run for tha
 });
 
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts | const own = [...left].findLast((key) => → const own = [...left].find((key) =>
-it("AK+1: A crew run card that names no Draft builds in its conversation's own — the newest of the Mate's open Drafts its runs left — and on main where none they left is open or HQ has not said, a Draft the card names stands, and Start builds on main where the person picked main over the Draft the card chose; breaks: the crew builds on main, or on an older Draft, beside the Draft the conversation's work lives in, or Start ignores the person's pick", () => {
+it("AK34: A crew run card that names no Draft builds in its conversation's own — the newest of the Mate's open Drafts its runs left — and on main where none they left is open or HQ has not said, a Draft the card names stands, and Start builds on main where the person picked main over the Draft the card chose; breaks: the crew builds on main, or on an older Draft, beside the Draft the conversation's work lives in, or Start ignores the person's pick", () => {
   const open = [
     { repo: "app", number: 3, title: "First page" },
     { repo: "app", number: 5, title: "Opening hours" },

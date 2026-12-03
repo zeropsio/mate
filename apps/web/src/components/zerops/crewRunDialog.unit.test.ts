@@ -7,7 +7,9 @@ import {
   crewRunFromMain,
   crewStartBlocker,
 } from "./crew/CrewRunDialog.logic";
-import { crewSetupApply } from "./crew/CrewSetup.logic";
+import { crewFromTemplate } from "@t3tools/shared/crewTemplates";
+
+import { crewSetupApply, crewUncheckedBuilders } from "./crew/CrewSetup.logic";
 
 const lastRun = (budgetUsd: number | "unlimited") =>
   ({
@@ -49,7 +51,7 @@ it("MN141: The crew's run dialog starts a crew that can't keep a budget on No li
 });
 
 // witness: apps/web/src/components/zerops/crew/CrewSetup.logic.ts |         : { from: main } →         : {}
-it("MN+1: A crew run started anywhere but on a card — the Crew tab's Start, its setup's first run, the lead's plan — comes from the Mate's main conversation, which hears how it ended, and from none while the Mate has no conversation; breaks: a run started from the Crew tab ends and its report is dropped", () => {
+it("MN392: A crew run started anywhere but on a card — the Crew tab's Start, its setup's first run, the lead's plan — comes from the Mate's main conversation, which hears how it ended, and from none while the Mate has no conversation; breaks: a run started from the Crew tab ends and its report is dropped", () => {
   const start = {
     _tag: "start",
     budgetUsd: "unlimited",
@@ -72,4 +74,20 @@ it("MN+1: A crew run started anywhere but on a card — the Crew tab's Start, it
     { _tag: "apply", start: { from: { conversationId: "main-chat" }, options } },
     { _tag: "apply", start: { options } },
   ]);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewSetup.logic.ts |   members.filter((member) => member.kind === "writer" && (member.check ?? "").trim() === ""); →   members.filter((member) => member.kind !== "lead" && (member.check ?? "").trim() === "");
+it("MN393: A crew's setup names each builder drafted with no check, a blank one included, and none that has one, nor a lead or a reviewer, who build nothing; breaks: a crew whose builders break the build lands its work unchecked with nothing said before Start", () => {
+  const [lead, first, second] = crewFromTemplate({
+    template: "lead-and-builders",
+    crew: "crew",
+    devHosts: [],
+  }).members;
+  const members = [
+    lead!,
+    { ...first!, check: "npm run build" },
+    { ...second!, check: "  " },
+    { ...second!, handle: "rev", kind: "reader" as const, readOnly: true },
+  ];
+  expect(crewUncheckedBuilders(members).map((member) => member.handle)).toEqual([second!.handle]);
 });

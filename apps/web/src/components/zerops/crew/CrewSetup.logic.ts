@@ -20,6 +20,7 @@ import {
   EnvironmentAuthorizationError,
   type ModelSelection,
 } from "@t3tools/contracts";
+import type { CrewMemberSpec } from "@t3tools/shared/crewHome";
 import * as Schema from "effect/Schema";
 
 import type { CrewRunSource } from "./CrewRunDialog.logic";
@@ -97,6 +98,15 @@ export function crewStartState(input: {
   if (input.draft !== null) return { disabled: true, reason: input.draft };
   return { disabled: input.blocked, reason: null };
 }
+
+/**
+ * The builders drafted with no check, in the crew's order: nothing would send back work of theirs
+ * that breaks the build, so the setup says so and offers to add one. It never holds Start.
+ */
+export const crewUncheckedBuilders = (
+  members: ReadonlyArray<CrewMemberSpec>,
+): ReadonlyArray<CrewMemberSpec> =>
+  members.filter((member) => member.kind === "writer" && (member.check ?? "").trim() === "");
 
 /**
  * *Start the crew* with its first run, following the card and its Draft when they supplied the goal;

@@ -991,7 +991,22 @@ export const CREW_SETUP_WORDS = {
   stopProposing: "Cancel",
   /** Asks again after a proposal failed. */
   proposeAgain: "Try again",
+  /** Opens the job of the first builder with no check (`crewNoCheckWords`), where it gets one. */
+  addCheck: "Add a check",
 } as const;
+
+/**
+ * The setup's line under who's on it while builders have no check: "Sol has no check, so nothing
+ * tells it when its work breaks the build", "Sol and Theo have…", "Sol and 2 others have…".
+ */
+export function crewNoCheckWords(names: ReadonlyArray<string>): string {
+  const [first, second, ...rest] = names;
+  if (second === undefined)
+    return `${first ?? "A builder"} has no check, so nothing tells it when its work breaks the build`;
+  const who =
+    rest.length === 0 ? `${first} and ${second}` : `${first} and ${names.length - 1} others`;
+  return `${who} have no check, so nothing tells them when their work breaks the build`;
+}
 
 export const crewSuggestWord = (mateName: string): string => `Let ${mateName} suggest a crew`;
 
