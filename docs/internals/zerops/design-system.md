@@ -443,6 +443,8 @@ shows the change the moment it lands.
   including recovery after a failed release. The address groups put each service's domains,
   Zerops addresses and direct access together. Open a Zerops Stage for Deploys and Production
   for Releases. Expand a release to see what it carried.
+  Services built from one repository share a group. Each commit that the release carried
+  from that repository appears once in the group.
   Mates holds each Mate's configuration and workspace. Use the Mate's menu row to stop a run or
   mark its conversation read or unread. Automation holds the pool, its organization's budget status,
   and task sources. Scroll a wide People table within its section, invite from People, and grant read

@@ -52,6 +52,7 @@ export function ZeropsReleaseCarried({
     | ((repository: string, change: HistoryChange, from: HTMLElement) => void)
     | undefined;
 }) {
+  const repositories = Map.groupBy(changed, (read) => read.repository);
   return (
     <div
       className="col-span-full grid min-w-0 grid-cols-subgrid px-3.5 pt-2 pb-3"
@@ -66,19 +67,19 @@ export function ZeropsReleaseCarried({
         ) : changed.length === 0 ? (
           <EmptyState size="line">No commits.</EmptyState>
         ) : (
-          changed.map((read) => (
+          Array.from(repositories, ([repo, reads]) => (
             <Repository
-              at={{ appId, repo: read.repository }}
-              key={read.repository}
+              at={{ appId, repo }}
+              key={repo}
               names={names}
               onOpenChange={
                 onOpenChange === undefined
                   ? undefined
                   : (change, from) => {
-                      onOpenChange(read.repository, change, from);
+                      onOpenChange(repo, change, from);
                     }
               }
-              read={read}
+              reads={reads}
             />
           ))
         )}
@@ -89,23 +90,38 @@ export function ZeropsReleaseCarried({
 
 /** One repository's changes, under the hostname of the service it moved. */
 function Repository({
-  read,
+  reads,
   at,
   names,
   onOpenChange,
 }: {
-  readonly read: Moved;
+  readonly reads: ReadonlyArray<Moved>;
   readonly at: GitRepoAt;
   readonly names: HistoryNames;
   readonly onOpenChange: ((change: HistoryChange, from: HTMLElement) => void) | undefined;
 }) {
-  const entries = groupHistory({ commits: read.commits, deployed: NOWHERE, tags: NO_TAGS });
-  const earlier = historyEarlier(entries.length, read.total);
+  const first = reads[0];
+  // Services of a shared repository can have different baselines and overlapping commits.
+  const commits =
+    reads.length === 1 && first !== undefined
+      ? first.commits
+      : Array.from(
+          new Map(
+            reads.flatMap((read) => read.commits.map((commit) => [commit.sha, commit] as const)),
+          ).values(),
+        ).toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const entries = groupHistory({ commits, deployed: NOWHERE, tags: NO_TAGS });
+  // Where ranges overlap, the largest count is a lower bound for their union.
+  const earlier = historyEarlier(
+    entries.length,
+    Math.max(...reads.map((read) => read.total)),
+    reads.length > 1,
+  );
   return (
     <div className="flex min-w-0 flex-col gap-1" data-zerops-surface="release-repository">
       {/* A service's own name, in the face of names: never the face of the app's labels. */}
       <span className="truncate font-mono text-caption text-muted-foreground">
-        {read.services[0] ?? read.repository}
+        {first?.services[0] ?? at.repo}
       </span>
       <ul className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
         {entries.map((entry) => (

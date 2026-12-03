@@ -27,6 +27,7 @@ import {
   flowVerbKey,
   flowVerbLabel,
   carriedReads,
+  compareReadKey,
   movedCommits,
   movedCount,
   releaseTagsByCommit,
@@ -739,18 +740,24 @@ function useStopCarried(
     );
     const legacy = carriedReads({ releases, repositoryOf });
     return new Map(
-      releases.map((release) => [
-        release.tag,
-        release.history?.ranges === undefined
-          ? (legacy.get(release.tag) ?? [])
-          : release.history.ranges.map((range) => ({
-              repository: range.repo,
-              query: { head: range.head, ...(range.base === null ? {} : { base: range.base }) },
-              services: [...repositoryOf]
-                .filter(([, repo]) => repo === range.repo)
-                .map(([service]) => service),
-            })),
-      ]),
+      releases.map((release) => {
+        const ranges = release.history?.ranges;
+        if (ranges === undefined) return [release.tag, legacy.get(release.tag) ?? []];
+
+        // HQ records a range per service. Services built from the same commits share one read.
+        const comparisons = new Map<string, CompareRead>();
+        for (const { repo, base, head } of ranges) {
+          const read: CompareRead = {
+            repository: repo,
+            query: base === null ? { head } : { base, head },
+            services: [...repositoryOf]
+              .filter(([, repository]) => repository === repo)
+              .map(([service]) => service),
+          };
+          comparisons.set(compareReadKey(read), read);
+        }
+        return [release.tag, [...comparisons.values()]];
+      }),
     );
   }, [releases, services]);
   const asks = useMemo(

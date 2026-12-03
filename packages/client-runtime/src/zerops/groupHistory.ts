@@ -154,13 +154,17 @@ export function historyNote(kind: "reading" | "empty"): string {
 
 /**
  * What a history says under its rows where HQ listed only the newest of them: how many earlier
- * commits it counted, and at least that many where it stopped counting
- * (`COMPARE_COUNT_MAX`); `undefined` where every commit is shown.
+ * commits it counted, or a lower bound where HQ stopped counting (`COMPARE_COUNT_MAX`) or
+ * the caller provides a count from overlapping ranges.
  */
-export function historyEarlier(shown: number, total: number): string | undefined {
+export function historyEarlier(
+  shown: number,
+  total: number,
+  lowerBound = false,
+): string | undefined {
   const earlier = total - shown;
   if (earlier <= 0) return undefined;
-  const atLeast = total >= COMPARE_COUNT_MAX ? "+" : "";
+  const atLeast = lowerBound || total >= COMPARE_COUNT_MAX ? "+" : "";
   return `${String(earlier)}${atLeast} earlier ${earlier === 1 && atLeast === "" ? "commit" : "commits"}`;
 }
 
