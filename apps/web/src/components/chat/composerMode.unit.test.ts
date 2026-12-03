@@ -8,17 +8,18 @@ import { INLINE_PICTURE_PLACEHOLDER } from "../../lib/composerPictures";
 import { taskPutOfDraft } from "../../zerops/boardBrief";
 import { NewBoardTaskView } from "../zerops/projectAutomation/NewBoardTask";
 import { ComposerModeView } from "./ComposerModeView";
-import { composerMode, type ComposerMode } from "./composerMode.logic";
+import { composerMode, composerTaskApplicationId, type ComposerMode } from "./composerMode.logic";
 import { submitComposerDraft } from "./composerSubmission";
 
-// witness: apps/web/src/components/chat/composerMode.logic.ts | : ({ kind: selected, taskOffered: true } as const); → : ({ kind: "chat", taskOffered: true } as const);
-it("CW+1: The application composer's selected mode sends its message or puts its title and brief. Outside an application it offers Chat alone.", async () => {
+// witness: apps/web/src/components/chat/composerMode.logic.ts | return put === true ? appId : null; → return appId;
+it("CW5: The composer offers Task only with an application's Board put offer. Chat sends a message and Task puts its title and brief.", async () => {
   const prompt = "How do we group postcard replies?";
   const title = "Group postcard replies";
   const brief = "Group replies by city.";
   const cases = [
     {
       app: "postcards",
+      put: true,
       choice: "chat",
       fields: ["Message"],
       switchOffered: true,
@@ -26,13 +27,31 @@ it("CW+1: The application composer's selected mode sends its message or puts its
     },
     {
       app: "postcards",
+      put: true,
       choice: "task",
       fields: ["Title", "Brief"],
       switchOffered: true,
       sent: { title, brief },
     },
     {
+      app: "postcards",
+      put: false,
+      choice: "task",
+      fields: ["Message"],
+      switchOffered: false,
+      sent: { message: prompt },
+    },
+    {
+      app: "postcards",
+      put: undefined,
+      choice: "task",
+      fields: ["Message"],
+      switchOffered: false,
+      sent: { message: prompt },
+    },
+    {
       app: null,
+      put: undefined,
       choice: "task",
       fields: ["Message"],
       switchOffered: false,
@@ -40,6 +59,7 @@ it("CW+1: The application composer's selected mode sends its message or puts its
     },
   ] as const satisfies ReadonlyArray<{
     app: string | null;
+    put: boolean | undefined;
     choice: ComposerMode;
     fields: ReadonlyArray<string>;
     switchOffered: boolean;
@@ -55,9 +75,9 @@ it("CW+1: The application composer's selected mode sends its message or puts its
   const root = createRoot(host);
   const nothing = () => {};
   try {
-    for (const { app, choice, fields, switchOffered, sent } of cases) {
+    for (const { app, put, choice, fields, switchOffered, sent } of cases) {
       const actions: unknown[] = [];
-      const mode = composerMode(app, choice);
+      const mode = composerMode(composerTaskApplicationId(app, put), choice);
       await act(() =>
         root.render(
           createElement(
@@ -118,7 +138,7 @@ it("CW+1: The application composer's selected mode sends its message or puts its
 });
 
 // witness: apps/web/src/zerops/boardBrief.ts | const words = { title: title.trim(), brief: briefOfDraft(brief, pictures) }; → const words = { title: title.trim(), brief: briefOfDraft(brief, []) };
-it("CW+2: Task Send puts the trimmed title and brief on the application queue and keeps the brief's picture references in order.", () => {
+it("CW6: Task Send puts the trimmed title and brief on the application queue and keeps the brief's picture references in order.", () => {
   const brief = `  Group by city.\n${INLINE_PICTURE_PLACEHOLDER}\nCompare with this report.\n${INLINE_PICTURE_PLACEHOLDER}\n  `;
   expect(taskPutOfDraft("  Group postcards  ", brief, [{}, {}]).request).toEqual({
     title: "Group postcards",

@@ -7,7 +7,7 @@ import { stateElement } from "../../design/mount";
 import projectBoard from "../../design/project-board.flow";
 
 // witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | {line === null ? null : <span className={LINE_SLOT}>{line}</span>} → <span className={LINE_SLOT}>{line}<span data-slot="stops" aria-hidden="true">● ─ ● ─ ● ─ ● ─ ●</span></span>
-it("MN+1: Board rows show their work in the six phase groups without a phase stepper.", async () => {
+it("MN399: Board rows show their work in the six phase groups without a phase stepper.", async () => {
   const actEnvironment = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,

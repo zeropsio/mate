@@ -1,4 +1,4 @@
-next: MN399
+next: MN400
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A task's progress line in its card or detail shows the phases it can reach and lights its current phase. Work that ends without code reaching main follows the shorter line to Done.
@@ -329,4 +329,4 @@ next: MN399
 - MN394 — Saving who can merge closes the dialog once HQ takes the draft and keeps it open while waiting or after a refusal
 - MN395 — Opening a project from any of its entry points leads to that project's Board
 - MN398 — Upgrading HQ preserves the Mate's Work line and the work and task asks in Needs you
-- MN+1 — Board rows show their work in the six phase groups without a phase stepper.
+- MN399 — Board rows show their work in the six phase groups without a phase stepper.

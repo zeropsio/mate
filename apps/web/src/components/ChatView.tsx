@@ -429,6 +429,7 @@ import {
   type ChatComposerHandle,
   readComposerFileDataUrl,
 } from "./chat/ChatComposer";
+import { composerTaskApplicationId } from "./chat/composerMode.logic";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { useMatePersona } from "./persona/useMatePersonaAsk";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
@@ -2145,9 +2146,10 @@ function ConversationView(props: ChatViewProps) {
     (activeThreadShell?.crew ?? null) === null
       ? mateProjectId
       : undefined;
-  const boardPutFrom = useBoardOffers(boardApp?.id ?? null)?.putFrom;
+  const boardOffers = useBoardOffers(boardApp?.id ?? null);
   const boardOffered =
-    boardMateProjectId !== undefined && boardPutFrom?.includes(boardMateProjectId) === true;
+    boardMateProjectId !== undefined && boardOffers?.putFrom.includes(boardMateProjectId) === true;
+  const taskApplicationId = composerTaskApplicationId(boardApp?.id ?? null, boardOffers?.put);
   const mentionableMates = useMentionableMates(
     mateProjectId,
     (activeThreadShell?.crew ?? null) === null,
@@ -7871,7 +7873,7 @@ function ConversationView(props: ChatViewProps) {
                               }
                               onMcpCommand={addMcpSurface}
                               boardOffered={boardOffered}
-                              taskApplicationId={boardApp?.id ?? null}
+                              taskApplicationId={taskApplicationId}
                               externalDrawerAttached={externalComposerDrawerAttached}
                               environmentUnavailable={activeEnvironmentUnavailable}
                               activePendingApproval={activePendingApproval}
