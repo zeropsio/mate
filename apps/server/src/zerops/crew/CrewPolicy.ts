@@ -841,7 +841,8 @@ const onReviewedApp = (ctx: LiveGateContext, url: unknown): boolean => {
 
 /**
  * The lead describes its run's Draft only on a copy of it the crew brought to its newest head, by
- * that copy alone: a branch would name a change another way.
+ * that copy alone: a branch would name a change another way. Its other arguments go as written,
+ * `shoot` among them: zcp pictures the pages it names there, since the lead has no browser.
  */
 const decideDescribe = (
   copies: ReadonlyArray<string>,

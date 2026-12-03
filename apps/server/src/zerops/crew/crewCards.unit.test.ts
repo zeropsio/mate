@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import type { CrewRunEnd } from "@t3tools/contracts";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import { crewRunReport } from "./crewCards.ts";
-import { carriedCard, taskCard } from "./engine/cards.ts";
+import { carriedCard, describeCard, taskCard } from "./engine/cards.ts";
 import type { TaskRecord } from "./engine/state.ts";
 import { landingMessage } from "./crewTrailers.ts";
 
@@ -144,4 +144,14 @@ it("CM75: A stopped run's report says where each landing is: in its Draft, only 
     [false, true, false],
     [false, false, true],
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/cards.ts |         'landed work in shoot=[{"path":"/…","caption":"what it shows"}]: zcp pictures them where ' + →         "landed work: zcp pictures them where " +
+it("CM77: The lead's turn to describe its run's Draft names the describe-change call on the Mate's copy at the Draft's head with `shoot`, the pages zcp pictures where the Draft runs, since the lead has no browser; breaks: the lead is refused a description for want of a picture it has no way to take", () => {
+  const head = "4f1c2a9e0b7d3c5a8e6f1b2d4c7a9e0f3b5d8c1a";
+  const { text } = describeCard({ title: "Draft #3", head, copy: "apppool-9" }, ["Endpoint"]);
+  expect([
+    text.includes(`action="describe-change" service="apppool-9" expectedHead="${head}"`),
+    text.includes("shoot=[{"),
+  ]).toEqual([true, true]);
 });

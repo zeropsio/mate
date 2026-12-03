@@ -266,6 +266,7 @@ export const landedCard = (
 /**
  * The lead's turn to describe its run's Draft: work reached the Draft, and the Mate's copy of the
  * Draft, its address, stands at that head, so the description is written from the code as it is.
+ * The lead has no browser: it names the pages and zcp's describe-change pictures them there.
  */
 export const describeCard = (
   draft: { readonly title: string; readonly head: string; readonly copy: string },
@@ -279,8 +280,11 @@ export const describeCard = (
       why,
       "Rewrite the Draft's description for the person: what the Draft is now, what landed and " +
         `what is still open. Call zerops_workflow action="describe-change" service="${draft.copy}" ` +
-        `expectedHead="${draft.head}" with that description. Keep the pictures it already shows: ` +
-        "you take none, and a refusal names the ones it can show.",
+        `expectedHead="${draft.head}" with that description, and name the pages that show the ` +
+        'landed work in shoot=[{"path":"/…","caption":"what it shows"}]: zcp pictures them where ' +
+        "the Draft runs and adds them to the description. A refusal names a page that did not " +
+        "answer, or, when nothing serves the Draft, the pictures it already shows, which you may " +
+        "show again as ![what it shows](shot-N).",
     ]),
     card: {
       kind: "describe",
