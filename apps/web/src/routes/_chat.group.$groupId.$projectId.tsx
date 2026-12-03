@@ -1,15 +1,13 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_chat/group/$groupId/$projectId")({
-  component: () => {
-    const { groupId, projectId: environmentId } = Route.useParams();
-    return (
-      <Navigate
-        params={{ groupId }}
-        search={{ setup: "places", place: environmentId }}
-        replace
-        to="/group/$groupId/flow"
-      />
-    );
+  // Resolve the place before rendering so its legacy URL never starts a second transition.
+  beforeLoad: ({ params: { groupId, projectId } }) => {
+    throw redirect({
+      params: { groupId },
+      search: { setup: "places", place: projectId },
+      replace: true,
+      to: "/group/$groupId/flow",
+    });
   },
 });
