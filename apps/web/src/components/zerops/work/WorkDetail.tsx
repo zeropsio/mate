@@ -130,7 +130,7 @@ export function WorkDetail({
 
   if (read.kind !== "read") {
     return (
-      <div className="h-full overflow-y-auto">
+      <div className="h-full min-w-0 overflow-y-auto">
         <WorkHeading
           onBack={onBack}
           tab={tab}
@@ -458,7 +458,7 @@ export function WorkDetailView({
   }
 
   const header = (
-    <div className="grid gap-3">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
       <div className="-mx-4 -mt-3">
         <WorkHeading
           mate={mate}
@@ -510,7 +510,7 @@ export function WorkDetailView({
   );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3">
         <ChangeReviewView
           {...review}
           brief={
