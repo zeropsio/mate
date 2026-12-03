@@ -87,7 +87,7 @@ it("ED32: A message sent while a run is active queues behind it, and that run's 
 });
 
 // witness: apps/server/src/engine/domain/decide.runs.ts | const next = foldQueued(b, head); → const next = head;
-it("ED+1: The person's messages queued behind a running turn go, once it ends, as one run whose turn carries them all in order and reads each delivered, while a task's brief queued among them keeps a run of its own; breaks: the agent answers the first message without the ones after it", () => {
+it("ED184: The person's messages queued behind a running turn go, once it ends, as one run whose turn carries them all in order and reads each delivered, while a task's brief queued among them keeps a run of its own; breaks: the agent answers the first message without the ones after it", () => {
   const sendOf = (scene: ReturnType<typeof play>) =>
     scene.effects.find((effect) => effect.kind === "provider.send")?.payload;
   const admitted = (scene: ReturnType<typeof play>) =>
