@@ -90,7 +90,19 @@ function PreviewRoute() {
       mateOf={(projectId) =>
         [...mates.values()].find((mate) => mate?.projectId === projectId) ?? undefined
       }
-      onPlace={(address) => void router.navigate(previewPlaceLocation(groupId, address, source))}
+      onPlace={(address) => void router.navigate(previewPlaceLocation(groupId, address, search))}
+      width={{
+        choice: search.w ?? "fit",
+        onChoice: (w) =>
+          void router.navigate({
+            to: "/view/$groupId",
+            params: { groupId },
+            search: { ...search, w },
+            state: true,
+            replace: true,
+            resetScroll: false,
+          }),
+      }}
       work={repository === undefined || number === undefined ? undefined : { repository, number }}
       workMateName={mateName}
     />

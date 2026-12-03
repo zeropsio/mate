@@ -13,16 +13,22 @@ export type PreviewLocation = ReturnType<typeof previewWindowLocation> & {
 
 export function PreviewAddressTools({
   address,
+  copyLink,
   fullPage,
   newTabTitle = "New tab",
 }: {
   readonly address: AppAddress | undefined;
+  readonly copyLink?: (() => string) | undefined;
   readonly fullPage?: PreviewLocation | undefined;
   readonly newTabTitle?: string | undefined;
 }) {
   return (
     <>
-      <CopyButton label="the address" title="Copy the address" value={address?.url ?? null} />
+      {copyLink === undefined ? (
+        <CopyButton label="the address" title="Copy the address" value={address?.url ?? null} />
+      ) : (
+        <CopyButton label="link" title="Copy link" value={copyLink} />
+      )}
       <Button
         aria-disabled={address === undefined || undefined}
         aria-label="New tab"

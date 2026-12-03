@@ -8,11 +8,12 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
+import { PREVIEW_WIDTHS, previewWidth, type PreviewWidthChoice } from "~/zerops/previewWidth";
 
 import type { WorkPreviewWindow } from "../previewWindow/previewWindow.logic";
 import { PreviewBar } from "./PreviewBar";
 import { PreviewFoot, type PreviewLocation } from "./PreviewFoot";
-import { pictureState, PREVIEW_WIDTHS, previewWidth, type PictureState } from "./preview.logic";
+import { pictureState, type PictureState } from "./preview.logic";
 import { PreviewStatus } from "./PreviewStatus";
 
 interface PictureProps {
@@ -96,6 +97,7 @@ function PicturePage({
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
+  const width = PREVIEW_WIDTHS.laptop.width;
 
   useLayoutEffect(() => {
     const element = viewport.current;
@@ -119,7 +121,7 @@ function PicturePage({
             "pointer-events-none absolute top-0 left-0 block origin-top-left scale-(--preview-scale) border-0",
             !loaded && "invisible",
           )}
-          height={(PREVIEW_WIDTHS.laptop * 9) / 16}
+          height={(width * 9) / 16}
           inert
           onLoad={() => setLoaded(true)}
           referrerPolicy="no-referrer"
@@ -127,7 +129,7 @@ function PicturePage({
           src={frame.src}
           tabIndex={-1}
           title={`Preview of ${address.host}`}
-          width={PREVIEW_WIDTHS.laptop}
+          width={width}
         />
       </div>
     </PreviewPicture>
@@ -221,15 +223,67 @@ function InteractiveFrame(props: InteractiveProps) {
           view={view}
         />
       ) : (
-        <iframe
-          className="min-h-0 w-full flex-1 border-0"
-          key={frame.key}
-          referrerPolicy="no-referrer"
-          sandbox={previewFrameSandbox(frame.src, "interactive")}
-          src={frame.src}
+        <PreviewViewport
+          choice={full ? props.width.choice : "fit"}
+          frame={frame}
           title={title ?? `Preview of ${address?.host ?? groupName ?? "the application"}`}
         />
       )}
     </Surface>
+  );
+}
+
+function PreviewViewport({
+  choice,
+  frame,
+  title,
+}: {
+  readonly choice: PreviewWidthChoice;
+  readonly frame: ReturnType<typeof previewFrameNavigation>;
+  readonly title: string;
+}) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<number>();
+  const preset = PREVIEW_WIDTHS[choice];
+  const fixed = preset.width !== null;
+  const { width, scale } = previewWidth(choice, room ?? preset.width ?? 0);
+
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!fixed || element === null) return;
+    const measure = () => setRoom(element.getBoundingClientRect().width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fixed]);
+
+  return (
+    <div className={cn("flex min-h-0 flex-1 flex-col", fixed && "bg-muted/40 px-6")}>
+      {fixed ? (
+        <Text className="shrink-0 py-2 text-center" variant="meta">
+          {preset.label} · {width} px wide
+          {scale < 1 ? ` · shown at ${Math.round(scale * 100)}%` : null}
+        </Text>
+      ) : null}
+      <div className="flex min-h-0 flex-1 justify-center overflow-clip" ref={viewport}>
+        <iframe
+          className={cn(
+            "shrink-0 border-0",
+            fixed ? "origin-top outline -outline-offset-1 outline-border" : "w-full",
+          )}
+          key={frame.key}
+          referrerPolicy="no-referrer"
+          sandbox={previewFrameSandbox(frame.src, "interactive")}
+          src={frame.src}
+          style={
+            fixed
+              ? { width, scale: String(scale), height: scale > 0 ? `${100 / scale}%` : undefined }
+              : undefined
+          }
+          title={title}
+        />
+      </div>
+    </div>
   );
 }

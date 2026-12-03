@@ -112,6 +112,7 @@ export function previewWindowFixtures(Page: typeof PreviewWindowPage) {
       groupName: "Nextstore",
       addresses,
       onPlace: () => {},
+      width: { choice: "fit", onChoice: () => {} },
       read,
       from: { kind: "application" },
     };

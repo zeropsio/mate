@@ -1,7 +1,7 @@
 import { addressGroups, offered, type AppAddress } from "@t3tools/client-runtime/zerops";
 
 import type { WorkLook, WorkReference } from "~/rightPanelStore";
-import { previewWindowLocation } from "~/zerops/previewWindowLocation";
+import { previewWindowLocation, type PreviewWindowSearch } from "~/zerops/previewWindowLocation";
 
 import type { WorkPreviewWindow } from "../previewWindow/previewWindow.logic";
 
@@ -17,10 +17,13 @@ export function lookTarget(target: Pick<AppAddress, "host" | "change"> | WorkRef
 export function previewPlaceLocation(
   groupId: string,
   address: AppAddress,
-  source: Parameters<typeof previewWindowLocation>[2],
+  search: PreviewWindowSearch,
 ) {
   const { host, work } = lookTarget(address);
-  return { ...previewWindowLocation(groupId, host, source, work), replace: true } as const;
+  return {
+    ...previewWindowLocation(groupId, host, search, work, search.w),
+    replace: true,
+  } as const;
 }
 
 /** Keep the projection's ladder order and its order of copies within a place. */
@@ -44,19 +47,6 @@ export function previewAddressDetails(address: AppAddress) {
         ? `since ${rest.join(" · ")}`
         : rest.join(" · "),
   };
-}
-
-export const PREVIEW_WIDTHS = {
-  fit: null,
-  phone: 390,
-  tablet: 820,
-  laptop: 1280,
-  desktop: 1920,
-} as const;
-
-export function previewWidth(choice: keyof typeof PREVIEW_WIDTHS, room: number) {
-  const width = PREVIEW_WIDTHS[choice] ?? room;
-  return { width, scale: width === 0 ? 1 : Math.min(room / width, 1) };
 }
 
 export type PictureState =

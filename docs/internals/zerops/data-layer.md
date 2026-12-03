@@ -135,6 +135,7 @@ load it shows no project rows and says so.
   certificate still needs a passing DNS check. Both the address sheet and public access read the
   domain face from `packages/client-runtime/src/data/projections/placeDomains.ts`.
 - The full-page preview's `at` search parameter selects by hostname in the address projection.
+  The selected width belongs to the link's `w` search parameter.
   A conversation site link can carry its full URL, which the preview uses when the matching
   address is offered. Work links carry the repository and change number. The page reads the same
   HQ change and copy facts as the Work detail, so it follows the work from its draft to its accepted

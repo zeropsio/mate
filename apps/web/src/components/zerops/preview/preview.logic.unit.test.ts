@@ -1,7 +1,8 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { expect, it } from "vite-plus/test";
 
-import { previewWindowLocation } from "~/zerops/previewWindowLocation";
+import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
+import { previewWidth } from "~/zerops/previewWidth";
 
 import { lookTarget, pictureState, placeSwitcherView, previewPlaceLocation } from "./preview.logic";
 
@@ -148,23 +149,53 @@ it("PF3: The place switcher keeps the ladder order, shows a label for the only p
   }
 });
 
-// witness: apps/web/src/components/zerops/preview/preview.logic.ts | return { ...previewWindowLocation(groupId, host, source, work), replace: true } as const; → return { ...previewWindowLocation(groupId, host, source, work), replace: false } as const;
-it("PF4: A place switch replaces the preview entry, keeps the opening conversation and takes its work reference from the new place.", () => {
+// witness: apps/web/src/components/zerops/preview/preview.logic.ts | ...previewWindowLocation(groupId, host, search, work, search.w), → ...previewWindowLocation(groupId, host, search, work),
+it("PF4: A place switch replaces the preview entry, keeps the width and opening conversation, and takes its work reference from the new place.", () => {
   const origin = {
     from: "conversation",
     mateProjectId: "shop-mate",
     conversationId: "thread-7",
   } as const;
-  const source = { ...origin, ...work, at: draft.host };
-  expect(previewPlaceLocation("shop", stage, source)).toMatchObject({
+  const search = previewAddressSearch({ ...origin, ...work, at: draft.host, w: "phone" });
+  expect(previewPlaceLocation("shop", stage, search)).toMatchObject({
     to: "/view/$groupId",
     params: { groupId: "shop" },
     replace: true,
   });
-  expect(previewPlaceLocation("shop", stage, source).search).toEqual({ ...origin, at: stage.host });
-  expect(previewPlaceLocation("shop", draft, source).search).toEqual({
+  expect(previewPlaceLocation("shop", stage, search).search).toEqual({
+    ...origin,
+    at: stage.host,
+    w: "phone",
+  });
+  expect(previewPlaceLocation("shop", draft, search).search).toEqual({
     ...origin,
     at: draft.host,
     ...work,
+    w: "phone",
   });
+  expect(
+    previewPlaceLocation("shop", stage, previewAddressSearch({ w: "desktop" })).search,
+  ).toEqual({
+    from: "application",
+    at: stage.host,
+    w: "desktop",
+  });
+  expect(previewAddressSearch({ w: "toString" })).toEqual({ from: "application" });
+});
+
+// witness: apps/web/src/zerops/previewWidth.ts | const width = PREVIEW_WIDTHS[choice].width ?? room; → const width = Math.min(PREVIEW_WIDTHS[choice].width ?? room, room);
+it("PF5: A fixed preview keeps its chosen page width and scales down only when the room is smaller. Fit fills the room.", () => {
+  const cases = [
+    { choice: "fit", room: 820, width: 820, scale: 1 },
+    { choice: "fit", room: 0, width: 0, scale: 1 },
+    { choice: "phone", room: 820, width: 390, scale: 1 },
+    { choice: "phone", room: 195, width: 390, scale: 0.5 },
+    { choice: "tablet", room: 820, width: 820, scale: 1 },
+    { choice: "laptop", room: 1600, width: 1280, scale: 1 },
+    { choice: "desktop", room: 1440, width: 1920, scale: 0.75 },
+    { choice: "desktop", room: 2400, width: 1920, scale: 1 },
+  ] as const;
+  for (const { choice, room, width, scale } of cases) {
+    expect(previewWidth(choice, room)).toEqual({ width, scale });
+  }
 });

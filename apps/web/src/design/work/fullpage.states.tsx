@@ -102,6 +102,7 @@ const base = {
   back: { label: "Anya", go: press },
   groupName: "Delete Me",
   onPlace: press,
+  width: { choice: "fit", onChoice: press },
 } satisfies Omit<Frame, "view">;
 
 export const fullpageRunning = {
@@ -146,6 +147,10 @@ const states = [
   { id: "fullpage-four", label: "fullpage-four", shows: "running" },
   { id: "fullpage-many", label: "fullpage-many", shows: "running" },
   { id: "fullpage-short", label: "fullpage-short", shows: "running" },
+  { id: "fullpage-phone", label: "fullpage-phone", shows: "running" },
+  { id: "fullpage-tablet", label: "fullpage-tablet", shows: "running" },
+  { id: "fullpage-laptop", label: "fullpage-laptop", shows: "running" },
+  { id: "fullpage-desktop-scaled", label: "fullpage-desktop-scaled", shows: "running" },
 ] as const;
 
 const liveFrame = { ...base, view: { kind: "running", target: live } } satisfies Frame;
@@ -209,6 +214,10 @@ const flow = defineFlow<(typeof states)[number], Frame, WorkPreviewWindowView["k
               : { tint: "amber", shape: "hexagon", automated: true },
       },
       "fullpage-short": draftFrame,
+      "fullpage-phone": { ...liveFrame, width: { ...base.width, choice: "phone" } },
+      "fullpage-tablet": { ...liveFrame, width: { ...base.width, choice: "tablet" } },
+      "fullpage-laptop": { ...liveFrame, width: { ...base.width, choice: "laptop" } },
+      "fullpage-desktop-scaled": { ...liveFrame, width: { ...base.width, choice: "desktop" } },
     },
   },
 );

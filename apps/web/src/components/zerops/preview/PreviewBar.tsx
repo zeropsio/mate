@@ -10,6 +10,7 @@ import { ChangeWorkBar } from "../work/WorkBar";
 import { PlaceSwitcher } from "./PlaceSwitcher";
 import { PreviewAddressTools, type PreviewLocation } from "./PreviewFoot";
 import { previewAddressDetails } from "./preview.logic";
+import { WidthControl } from "./WidthControl";
 
 interface PreviewBack {
   readonly label: string;
@@ -30,6 +31,7 @@ type PreviewBarMode =
     }
   | ({
       readonly size: "full";
+      readonly width: ComponentProps<typeof WidthControl>;
       readonly work?:
         | {
             readonly title: string;
@@ -97,6 +99,7 @@ export function PreviewBar(
           Stop
         </Button>
       )}
+      {props.size === "full" ? <WidthControl {...props.width} /> : null}
       <Button
         aria-label="Reload"
         className="ms-auto"
@@ -110,6 +113,7 @@ export function PreviewBar(
       </Button>
       <PreviewAddressTools
         address={address}
+        copyLink={props.size === "full" ? () => window.location.href : undefined}
         fullPage={props.size === "panel" ? props.fullPage : undefined}
         newTabTitle={
           props.size === "panel"

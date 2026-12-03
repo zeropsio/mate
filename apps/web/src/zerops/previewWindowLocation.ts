@@ -1,5 +1,6 @@
 import { useParams } from "@tanstack/react-router";
 import { resolveThreadRouteRef } from "~/threadRoutes";
+import { previewWidthChoice, type PreviewWidthChoice } from "./previewWidth";
 import type { AddressConversation } from "./useAppAddresses";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
 
@@ -18,8 +19,8 @@ export interface PreviewRunRequest {
   readonly builtTree: string;
 }
 
-type PreviewWindowSearch = PreviewWindowSource &
-  Partial<PreviewWorkReference> & { readonly at?: string };
+export type PreviewWindowSearch = PreviewWindowSource &
+  Partial<PreviewWorkReference> & { readonly at?: string; readonly w?: PreviewWidthChoice };
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -40,6 +41,7 @@ export function previewWindowLocation(
   at?: string,
   source: PreviewWindowSource = { from: "application" },
   work?: PreviewWorkReference,
+  width?: PreviewWidthChoice,
 ) {
   const origin =
     source.from === "conversation"
@@ -52,13 +54,20 @@ export function previewWindowLocation(
   return {
     to: "/view/$groupId",
     params: { groupId },
-    search: { ...origin, ...work, ...(at === undefined ? {} : { at }) },
+    search: {
+      ...origin,
+      ...work,
+      ...(at === undefined ? {} : { at }),
+      ...(width === undefined ? {} : { w: width }),
+    },
   } as const;
 }
 
 export function previewAddressSearch(search: Record<string, unknown>): PreviewWindowSearch {
   const { at, mateProjectId, conversationId, repository, number } = search;
   const address = at === undefined ? {} : { at: typeof at === "string" ? at : "" };
+  const w = previewWidthChoice(search.w);
+  const width = w === undefined ? {} : { w };
   const work =
     typeof repository === "string" &&
     repository.trim() !== "" &&
@@ -77,10 +86,11 @@ export function previewAddressSearch(search: Record<string, unknown>): PreviewWi
     return {
       ...address,
       ...work,
+      ...width,
       from: "conversation",
       mateProjectId,
       conversationId,
     };
   }
-  return { ...address, ...work, from: "application" };
+  return { ...address, ...work, ...width, from: "application" };
 }

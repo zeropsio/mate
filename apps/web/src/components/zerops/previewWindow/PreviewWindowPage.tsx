@@ -32,13 +32,13 @@ import {
 import { useWorkVersionRun } from "./useWorkVersionRun";
 
 type FullFrame = Extract<ComponentProps<typeof PreviewFrame>, { size: "full" }>;
-type PreviewPlaces = Pick<FullFrame, "addresses" | "groupName" | "mateOf" | "onPlace">;
+type PreviewBarProps = Pick<FullFrame, "addresses" | "groupName" | "mateOf" | "onPlace" | "width">;
 
 export type PreviewWindowBack = PreviewWindowBackTarget & {
   readonly go: () => void;
 };
 
-interface PreviewProps extends PreviewPlaces {
+interface PreviewProps extends PreviewBarProps {
   readonly groupId: string;
   readonly read: AppAddressesRead;
   readonly from: VersionsFrom;
@@ -58,7 +58,7 @@ function frameBack({ back, from, groupName }: PreviewProps, mateName?: string): 
 
 export function PreviewWindowPage(props: PreviewProps) {
   useClaimWholeWindow();
-  const { addresses, at, read, from, work, groupId, groupName, mateOf, onPlace } = props;
+  const { addresses, at, read, from, work, groupId, groupName, mateOf, onPlace, width } = props;
   const view = previewWindowView(addresses, at, read, from);
   const selection = previewWindowWork(view, at, work);
   if (selection !== undefined) {
@@ -80,6 +80,7 @@ export function PreviewWindowPage(props: PreviewProps) {
       onPlace={onPlace}
       size="full"
       view={view}
+      width={width}
     />
   );
 }
@@ -90,7 +91,7 @@ interface WorkPageProps extends PreviewProps {
 }
 
 function WorkPreview(props: WorkPageProps) {
-  const { address, addresses, groupId, groupName, mateOf, onPlace, work } = props;
+  const { address, addresses, groupId, groupName, mateOf, onPlace, width, work } = props;
   const version = address?.change?.preview;
   const selectedVersion = version?.kind === "version" ? version.number : undefined;
   const { read, readAgain, releases } = useChangeReviewRead(
@@ -130,6 +131,7 @@ function WorkPreview(props: WorkPageProps) {
           ? { kind: "target", target: address }
           : { kind: read.kind === "reading" ? "opening" : "unavailable" }
       }
+      width={width}
       work={{
         title:
           (address === undefined ? undefined : previewAddressDetails(address).title) ??
@@ -161,6 +163,7 @@ function AdmittedWorkPreview(
     read,
     releases,
     selectedVersion,
+    width,
     work,
     workMateName,
   } = props;
@@ -198,6 +201,7 @@ function AdmittedWorkPreview(
       size="full"
       stopping={run.stopping}
       view={preview.view}
+      width={width}
       work={
         preview.work === undefined
           ? undefined

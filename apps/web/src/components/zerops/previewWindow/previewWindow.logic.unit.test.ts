@@ -101,7 +101,7 @@ it("PW7: An explicit link to a known empty Preview does not open a frame or fall
   }
 });
 
-// witness: apps/web/src/zerops/previewWindowLocation.ts | search: { ...origin, ...work, ...(at === undefined ? {} : { at }) }, → search: { ...origin, from: "application", ...work, ...(at === undefined ? {} : { at }) },
+// witness: apps/web/src/zerops/previewWindowLocation.ts | ...origin, → ...origin, from: "application",
 it("PW8: The Versions link carries the conversation it was opened from to the preview window.", () => {
   const selection = previewWindowLocation("sprig", undefined, {
     from: "conversation",
