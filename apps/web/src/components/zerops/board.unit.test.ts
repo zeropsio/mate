@@ -1232,7 +1232,7 @@ it("MN388: A task a person took reads as worked on, on the Board, only while its
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |             offer.done && row.answered →             offer.done
-it("MN389: Mark done is a taken task's one press, on its panel, its row and its box row alike, only once its Mate answered it; while its Mate works on it, or its crew is at it, Mark done stays among its taker's other choices and the row offers no press; breaks: a task its Mate is still working on offers Mark done as the reader's next move", () => {
+it("MN389: A taken task promotes Mark done in its Board lane and panel once its Mate answers. While its Mate or crew is at work on it, the lane row offers no press and Mark done stays among the taker's other panel choices; breaks: a task its Mate is still working on offers Mark done as the reader's next move", () => {
   const mine = task({
     id: "m",
     state: "taken",

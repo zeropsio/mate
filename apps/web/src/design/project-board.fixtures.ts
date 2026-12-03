@@ -34,6 +34,10 @@ const automation = { projectId: "pax", name: "Pax", owner: null };
 const { author, colleague, readers, mates, merger, stuck, empty, legend } =
   overviewStandingLiterals;
 const [, visibleToColleague] = colleague;
+
+const changeAsk = (change: HqChange) =>
+  change.asks ? { kind: change.next?.move ?? "review", since: change.updatedAt } : null;
+
 function board(
   viewerId: string,
   changes: ReadonlyArray<HqChange> | undefined,
@@ -72,12 +76,10 @@ function board(
           projectIds: projects.map(({ id }) => id),
           environments,
           asks: Object.fromEntries(
-            (changes ?? [])
-              .filter(({ asks }) => asks)
-              .map(({ repo, number, next, updatedAt }) => [
-                changeWorkKey(repo, number),
-                { kind: next?.move ?? "review", since: updatedAt },
-              ]),
+            (changes ?? []).flatMap((change) => {
+              const ask = changeAsk(change);
+              return ask === null ? [] : [[changeWorkKey(change.repo, change.number), ask]];
+            }),
           ),
         }),
       ],
@@ -218,7 +220,7 @@ function boardWorkRead(
           change: { repo: change.repo, number: change.number },
           title: change.acceptedVersion?.title ?? change.title,
           state,
-          ask: change.asks ? { kind: "review", since: change.updatedAt } : null,
+          ask: changeAsk(change),
           mine: change.authorUserId === viewerId,
           holder: { kind: "mate", id: change.mateProjectId },
           busy: [],

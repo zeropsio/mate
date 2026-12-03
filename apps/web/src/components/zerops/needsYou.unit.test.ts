@@ -468,7 +468,7 @@ it("MN398: Upgrading HQ preserves the Mate's Work line and the work and task ask
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts | workingOnIt: crewAtIt || (working && inHand === task.id), → workingOnIt: crewAtIt || working,
-it("MN391: Needs you holds each task the viewer took into their own Mate that it answered, as the Board and Work file it: its brief reached the Mate, no change is linked to it, and the Mate is neither at work on it as its task in hand nor has its crew at it; the row names the task by its title with Mark done, and an HQ that does not say a taken task's start adds none; breaks: the menu says nothing waits while the Board and Work ask the person for Mark done", () => {
+it("MN391: Mate tiles and project cards offer Mark done for a task the viewer took that their Mate answered without opening a change. The task has a recorded start, the Mate is at rest or working on another task, and its crew is at rest; breaks: a tile or card offers Mark done on a task still under way or omits it for an answered task", () => {
   const answered = {
     id: "rules",
     title: "Explain the refund rule",

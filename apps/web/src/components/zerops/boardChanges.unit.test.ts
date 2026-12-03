@@ -255,7 +255,7 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; an o
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const asks = work?.ask != null; → const asks = false;
-it("MN201: Each open change has one Board work row and only HQ's asks also appear in the box", () => {
+it("MN201: Each open change has one Board work row, marked when HQ says it asks the reader", () => {
   for (const { id, changes, waiting } of readers) {
     const { rows } = read(changes, id);
     expect(numbers(rows.filter(({ asks }) => asks))).toEqual(waiting);

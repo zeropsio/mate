@@ -153,7 +153,7 @@ export interface WaitingTask {
 
 /**
  * A task the viewer took into their own Mate that it answered without a change
- * (`answeredByItsMate`): it waits on their Mark done, on the Board's box and in Work as here.
+ * (`answeredByItsMate`): its Mark done gives the Mate's tile and project card an attention state.
  */
 export interface WaitingAnswered {
   readonly projectId: string;
