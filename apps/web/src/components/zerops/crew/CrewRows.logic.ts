@@ -239,6 +239,17 @@ export function crewFace(input: {
   return { face, mark: broken ? "failed" : needsYou ? "attention" : null, needsYou };
 }
 
+/** Whose row a need stands on: its crewmate's, or for one naming nobody on the crew the lead's or the first crewmate's. */
+export function crewNeedOwner(
+  row: { readonly handle: string | null },
+  crewmates: ReadonlyArray<{ readonly handle: string; readonly kind: string }>,
+): string | null {
+  if (row.handle !== null && crewmates.some((mate) => mate.handle === row.handle)) {
+    return row.handle;
+  }
+  return crewmates.find((mate) => mate.kind === "lead")?.handle ?? crewmates[0]?.handle ?? null;
+}
+
 /**
  * What the crew needs from you, by whose row says it: a crewmate's own rows
  * in the snapshot's order; a row naming nobody on the crew goes to the lead's,
@@ -248,12 +259,9 @@ export function crewNeedsByHandle<Row extends { readonly handle: string | null }
   attention: ReadonlyArray<Row>,
   crewmates: ReadonlyArray<{ readonly handle: string; readonly kind: string }>,
 ): ReadonlyMap<string, ReadonlyArray<Row>> {
-  const fallback =
-    crewmates.find((mate) => mate.kind === "lead")?.handle ?? crewmates[0]?.handle ?? null;
-  const known = new Set(crewmates.map((mate) => mate.handle));
   const byHandle = new Map<string, Array<Row>>();
   for (const row of attention) {
-    const handle = row.handle !== null && known.has(row.handle) ? row.handle : fallback;
+    const handle = crewNeedOwner(row, crewmates);
     if (handle === null) continue;
     byHandle.set(handle, [...(byHandle.get(handle) ?? []), row]);
   }
@@ -345,6 +353,29 @@ export function crewNeedActions(
               command: { _tag: "operationContinue", handle, operationId: row.id },
             },
           ];
+    case "delivery-failed": {
+      // One the crew sent to no crewmate stands on the lead's row; its presses name that crewmate.
+      const owner = crewNeedOwner(row, crew.crewmates);
+      if (owner === null) return [];
+      const deliveryRow = (tag: "operationContinue" | "operationDiscard") =>
+        ({ _tag: tag, handle: owner, operationId: row.id }) as const;
+      return [
+        ...(row.retry === true
+          ? [
+              {
+                kind: "command" as const,
+                ...labelled("sendAgain", mateName),
+                command: deliveryRow("operationContinue"),
+              },
+            ]
+          : []),
+        {
+          kind: "command",
+          ...labelled("leaveRow", mateName),
+          command: deliveryRow("operationDiscard"),
+        },
+      ];
+    }
     // The Mate's copy follows the Draft again at the next landing; Leave it takes the row away.
     case "draft-copy-behind":
     case "draft-refused":

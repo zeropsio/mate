@@ -8,7 +8,8 @@
  * - a stint's seam line, why its conversation is new (`stintReasonWords`), which the chat shows
  *   verbatim above the stint's first card;
  * - the seam lines no card carries (a landing, a save that reaches the conversation later, a boot
- *   sweep, a piece closed with nothing to land), which are thread activities.
+ *   sweep, a piece closed with nothing to land), which are thread activities;
+ * - the row of a delivery that never reached its conversation (`crewDeliveryFailed`).
  *
  * @module crewCards
  */
@@ -16,6 +17,7 @@ import type { CrewApplyChoice, CrewCard, CrewRunEnd, CrewRunEndReceipt } from "@
 import { CREW_REPORT_OPENER } from "@t3tools/shared/userAsk";
 
 import type { PromptVersions } from "./crewVersions.ts";
+import type { DeliverCommand } from "./engine/command.ts";
 import type { RotationReason } from "./rotationDecision.ts";
 
 /** What changed under a crewmate: its prompt's brief or job, at the new version. */
@@ -181,6 +183,41 @@ export const crewRunReport = (
   };
 };
 
-/** Why a run's report never reached its conversation, for the person's *Waiting on you* row. */
-export const crewRunReportFailed = (reason: string): string =>
-  `The crew couldn't tell the conversation that started its run what it finished: ${reason}`;
+/**
+ * A delivery that never reached its conversation, for the person's *Waiting on you* row: what did
+ * not arrive where, and what they can do. The row names the crewmate it was for, or the lead for
+ * one the crew sent to no crewmate, so a crewmate's line says only what happened. Why it failed
+ * stays with its effect, for diagnosis: a person reads none of it.
+ */
+export const crewDeliveryFailed = (delivery: {
+  readonly handle: string | null;
+  /** `false`: the delivery named no conversation to reach. */
+  readonly named: boolean;
+  readonly command: DeliverCommand;
+}): string => {
+  const { command } = delivery;
+  if (!delivery.named) return "Something the crew sent named no conversation. Nothing waits on it.";
+  switch (command._tag) {
+    case "Hold":
+      return command.held
+        ? "The conversation that set up the crew didn't wait while the crew started. Nothing waits on it."
+        : "The conversation that set up the crew wasn't told the crew is ready, so what you write there waits. Try again to tell it.";
+    case "Send":
+      if (delivery.handle === null) {
+        return "The run's report didn't reach the conversation that started the run. Try again to send it.";
+      }
+      return command.principal.kind === "person"
+        ? "Your message didn't reach it. Write it again in its chat."
+        : "A turn the crew sent it didn't arrive. Write to it to carry its work on.";
+    case "Stop":
+      return "The Stop didn't reach its turn. Stop it again if it still runs.";
+    case "RotateSession":
+      return "Its new session didn't open; it goes on in the one it has.";
+    case "AssignAgent":
+      return "Its new agent didn't take over; it still runs on the one it had.";
+    case "Archive":
+      return "Its chat wasn't archived.";
+    case "Seam":
+      return "A line for its chat didn't arrive. Nothing waits on it.";
+  }
+};

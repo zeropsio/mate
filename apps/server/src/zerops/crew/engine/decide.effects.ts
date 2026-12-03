@@ -3,13 +3,15 @@
  *
  * @module crew/engine/decide.effects
  */
-import { type EffectId } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { ConversationId, type EffectId } from "@t3tools/contracts";
 import { CHECKED_STATES, EDITED_AFTER_CHECK, MOVED_AFTER_CHECK } from "../crewMachines.ts";
-import { crewRunReportFailed } from "../crewCards.ts";
+import { crewDeliveryFailed } from "../crewCards.ts";
 import { taskCard } from "./cards.ts";
 import { type CrewEffectPayload, type CrewEffectValues, type CrewInput } from "./command.ts";
 import {
   openTaskOf,
+  type AttentionRecord,
   type MemberRecord,
   type PendingEffect,
   type StartingRun,
@@ -40,6 +42,8 @@ import {
 } from "./decide.run.ts";
 import { message } from "./decide.presses.ts";
 import { copyAcquired } from "./decide.home.ts";
+
+const isConversationId = Schema.is(ConversationId);
 
 const valueOf = <K extends keyof CrewEffectValues>(_kind: K, value: unknown): CrewEffectValues[K] =>
   value as CrewEffectValues[K];
@@ -533,12 +537,31 @@ const failedForGood = (
       id: effectId,
       handle: pending.handle,
       taskId: pending.taskId,
-      text: isRunReport(pending)
-        ? crewRunReportFailed(reason)
-        : `${pending.kind.replace(/^crew\./u, "")} failed: ${reason}`,
       at: b.now,
+      ...(pending.kind === "crew.deliver"
+        ? deliveryFailed(pending)
+        : { text: `${pending.kind.replace(/^crew\./u, "")} failed: ${reason}` }),
     },
   });
+};
+
+/**
+ * A delivery's row, in words instead of its failure's (`crewDeliveryFailed`), which stay with the
+ * effect. *Try again* sends again only what the crew sent to no crewmate and can go again: a run's
+ * report, a hold's release. A hold is never sent again, as the crew may have started since, and a
+ * crewmate's chat is where its person writes to it.
+ */
+const deliveryFailed = (pending: PendingEffect): Pick<AttentionRecord, "text" | "redeliver"> => {
+  const delivery = pending.payload as Extract<CrewEffectPayload, { kind: "crew.deliver" }>;
+  const named = isConversationId(delivery.conversationId);
+  const again =
+    named &&
+    delivery.handle === null &&
+    (isRunReport(pending) || (delivery.command._tag === "Hold" && !delivery.command.held));
+  return {
+    text: crewDeliveryFailed({ handle: delivery.handle, named, command: delivery.command }),
+    ...(again ? { redeliver: delivery } : {}),
+  };
 };
 
 const landSettled = (

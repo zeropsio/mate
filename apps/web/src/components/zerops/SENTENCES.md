@@ -1,4 +1,4 @@
-next: MN384
+next: MN385
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A Board task's line stands at the stop it reached: before the Board while proposed, On the Board while queued or waiting for other tasks, Taken while a Mate has it and no Draft is linked yet, Draft once one is, Merged once merged and Live once its change runs in production; breaks: a Mate's linked Draft reads as still only taken, or a merged task as still in review
@@ -320,3 +320,4 @@ next: MN384
 - MN381 — Every Board proposal still waiting on the person counts in the one row above the composer, in the order asked, however far back; one put on the Board, put off or closed counts none; breaks: a second open proposal shows nowhere above the composer while the newest one stands there
 - MN382 — A task a person took says it is being worked on in its chapter's heading while the conversation's run in its chapter is active, whichever task HQ names its Mate's newest, and says Answered with Mark done only once that run ended and no change is linked to it; breaks: a chapter its Mate is working in reads Answered because a task taken after it is the newest, or an answered task reads as worked on forever because HQ names it the newest
 - MN383 — The task a conversation's run works on is the one whose brief opened the latest turn that started, never a task whose brief still waits behind that turn, and none where no task came; breaks: while a second task waits up next, the first task's chapter reads Answered though its Mate still works on it
+- MN384 — Something the crew sent a conversation of no crewmate's that never arrived stands on the lead's seat in the line's popover, whose press tries it again where it can go again and else sets it aside, both for that row; breaks: the header says Needs you for good over a row nobody can press

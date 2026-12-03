@@ -536,6 +536,8 @@ export const CrewAttention = Schema.Struct({
   host: Schema.NullOr(TrimmedNonEmptyString),
   /** A start's `draft-refused` row: the card whose press it was, which says it in place. */
   ask: Schema.optionalKey(TrimmedNonEmptyString),
+  /** A `delivery-failed` row whose delivery *Try again* sends once more; absent: it can't go again. */
+  retry: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Since when the row stands; for `stalled`, when the task's last turn ended;
    * for `review-wait`, when the task went into review.

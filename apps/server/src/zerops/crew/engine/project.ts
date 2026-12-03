@@ -42,6 +42,7 @@ import {
   hostFrozen,
   isOpenTask,
   leadAnswers,
+  isDeliveryRow,
   leadOf,
   membersInOrder,
   questionKey,
@@ -337,12 +338,15 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
             ? "draft-refused"
             : isCopyRow(entry.id)
               ? "draft-copy-behind"
-              : "interrupted",
+              : isDeliveryRow(state, entry.id)
+                ? "delivery-failed"
+                : "interrupted",
       ...(entry.operation === undefined ? {} : { operation: operationOf(state, entry)! }),
       handle: entry.handle,
       taskId: entry.taskId,
       text: entry.text,
       ...(entry.ask === undefined ? {} : { ask: entry.ask }),
+      ...(entry.redeliver === undefined ? {} : { retry: true as const }),
       paths: [],
       host: entry.id.startsWith("deploy-unreadable:")
         ? entry.id.slice("deploy-unreadable:".length)

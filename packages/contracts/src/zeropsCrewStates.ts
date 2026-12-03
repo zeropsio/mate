@@ -140,6 +140,11 @@ export const CrewAttentionKind = Schema.Literals([
    * or whose dev server did not restart on it: the address shows older code.
    */
   "draft-copy-behind",
+  /**
+   * Something the crew sent a conversation that never reached it: *Try again* sends it once more
+   * where it can go again (`retry`), *Not now* lets it go.
+   */
+  "delivery-failed",
 ]);
 export type CrewAttentionKind = typeof CrewAttentionKind.Type;
 

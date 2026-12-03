@@ -17,6 +17,7 @@ import { answerCard, fixCard, resolveCard } from "./cards.ts";
 import { type CrewEffectPayload, type HostRead, taskAssignment, type TaskSeen } from "./command.ts";
 import {
   copyWriting,
+  isDeliveryRow,
   isFree,
   isOpenTask,
   isWorking,
@@ -337,6 +338,13 @@ export const pressed = (
       // A tree that can't follow the Draft is tried again the way that can work.
       const host = followRowHost(row.id);
       if (press._tag === "operationContinue" && host !== undefined) return followAgain(b, host);
+      // A failed delivery's row: *Try again* sends it once more; *Not now* only lets it go.
+      if (isDeliveryRow(b.state, row.id)) {
+        if (press._tag === "operationContinue" && row.redeliver !== undefined) {
+          redeliver(b, row.redeliver);
+        }
+        return;
+      }
       if (press._tag === "operationContinue") return continueOperation(b, row, as);
       if (press._tag === "operationDiscard" && row.taskId !== null) {
         const task = b.state.tasks[row.taskId];
@@ -484,6 +492,15 @@ const answer = (
 };
 
 /** *Continue* on an operation: its effect asked again from where it stood, or its turn sent again. */
+/**
+ * A delivery that failed for good, sent once more as it went, under a new effect. A hold's release
+ * is not sent while the crew holds that conversation again: its own release lifts it.
+ */
+const redeliver = (b: Builder, payload: NonNullable<AttentionRecord["redeliver"]>): void => {
+  if (payload.command._tag === "Hold" && b.state.holding === payload.conversationId) return;
+  b.effect(payload, payload.conversationId);
+};
+
 const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): void => {
   const facts = row.operation;
   const task = row.taskId === null ? undefined : b.state.tasks[row.taskId];

@@ -658,6 +658,8 @@ export function crewNeedSentence(
     case "draft-follow-refused":
     case "draft-copy-behind":
       return row.text ?? "";
+    case "delivery-failed":
+      return row.text ?? "Something the crew sent didn't arrive.";
     case "copy-missing":
       return `Its copy of ${mate} code is missing`;
     case "conversation-copy":
@@ -743,6 +745,7 @@ export const CREW_ROW_VERBS = {
   notNow: "Not now",
   leaveRow: "Not now",
   tryAgain: "Try again",
+  sendAgain: "Try again",
   carryOn: "Continue",
   dropIt: "Drop it",
   startAnyway: "Start it anyway",
@@ -791,6 +794,8 @@ export function crewRowVerbLine(
       return "Takes this row away. Nothing else changes.";
     case "tryAgain":
       return "It starts again.";
+    case "sendAgain":
+      return "Sends it once more.";
     case "carryOn":
       return "Carries on where it stopped.";
     case "dropIt":

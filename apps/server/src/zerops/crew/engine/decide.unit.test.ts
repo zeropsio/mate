@@ -2216,7 +2216,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 10; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 11; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2255,7 +2255,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 10; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 11; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2701,7 +2701,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 10; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 11; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>
@@ -2923,9 +2923,89 @@ it("CD146: Once the Mate's copy stands at the head a landing brought the Draft a
     card?._tag === "Send" ? card.card?.links : undefined,
   ]).toEqual([["apppool-9"], ["describe"], [{ kind: "host", host: "apppool-9" }]]);
 });
+const deliveryView = { nowMs: 0, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+/** A delivery the engine could not carry out, settled failed for good in its cause's words. */
+const failDelivery = (
+  w: CrewWorld,
+  which: (payload: Extract<CrewEffectPayload, { kind: "crew.deliver" }>) => boolean,
+) => {
+  const effect = w.effects.find(
+    ({ payload }) => payload.kind === "crew.deliver" && which(payload),
+  )!;
+  w.effects = w.effects.filter((other) => other !== effect);
+  w.tell(
+    {
+      _tag: "EffectSettled",
+      effectId: effect.effectId,
+      outcome: {
+        kind: "failed",
+        reason: "Cause([Die(TypeError: Cannot read properties of undefined)])",
+      },
+    },
+    { kind: "engine" },
+  );
+  return effect.effectId;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |         ? deliveryFailed(pending) →         ? { ...deliveryFailed(pending), text: reason }
+it("CD148: A crew delivery that fails for good stands as a delivery row whose words never carry why it failed, and its Not now only lets it go, leaving the piece it was for as it stands; breaks: the person reads a crash dump as what the crew needs of them, or setting the row aside drops their piece", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"))).quiet();
+  w.press({ _tag: "message", handle: "backend", text: "Add a score counter.", attachments: [] });
+  w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+  const failed = failDelivery(
+    w,
+    (payload) => payload.handle === "backend" && payload.command._tag === "Send",
+  );
+  const rowOf = () =>
+    crewSnapshotOf(w.state, deliveryView).attention.find((entry) => entry.id === failed);
+  const row = rowOf();
+  const piece = row?.taskId == null ? undefined : w.state.tasks[row.taskId]?.state;
+  expect([row?.kind, row?.handle, row?.text?.includes("Cause("), row?.retry]).toEqual([
+    "delivery-failed",
+    "backend",
+    false,
+    undefined,
+  ]);
+  w.press({ _tag: "operationDiscard", handle: "backend", operationId: failed });
+  expect([rowOf(), row?.taskId == null ? undefined : w.state.tasks[row.taskId]?.state]).toEqual([
+    undefined,
+    piece,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |     (isRunReport(pending) || (delivery.command._tag === "Hold" && !delivery.command.held)); →     (isRunReport(pending) || delivery.command._tag === "Hold");
+it("CD149: When the crew's word to the conversation it was set up from that its start is over never arrives, its row's Try again tells it once more, while a hold that never arrived is not sent again; breaks: the conversation stays held for good behind a row with no way out, or a late Try again holds a conversation whose crew started long ago", () => {
+  const w = new CrewWorld();
+  w.press(
+    { _tag: "apply", from: { conversationId: "mate-thread" } },
+    PERSON,
+    home(lead(), comingWriter("backend")),
+  );
+  const hold = failDelivery(w, ({ command }) => command._tag === "Hold" && command.held);
+  w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  const release = failDelivery(w, ({ command }) => command._tag === "Hold" && !command.held);
+  const rows = () =>
+    crewSnapshotOf(w.state, deliveryView)
+      .attention.filter((entry) => entry.kind === "delivery-failed")
+      .map((entry) => [entry.id, entry.retry ?? false]);
+  expect(rows()).toEqual([
+    [hold, false],
+    [release, true],
+  ]);
+  w.press({ _tag: "operationContinue", handle: "lead", operationId: release });
+  const told = w.effects.flatMap(({ payload }) =>
+    payload.kind === "crew.deliver" && payload.command._tag === "Hold"
+      ? [[payload.conversationId, payload.command.held]]
+      : [],
+  );
+  expect([rows(), told]).toEqual([[[hold, false]], [["mate-thread", false]]]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/effects/deliver.ts |         if (!isConversationId(payload.conversationId)) { →         if (payload.conversationId === null) {
 it.effect(
-  "CD+1: A crew delivery whose record names no conversation is refused for good before anything is told, so its row stands at once; breaks: the delivery dies on the missing id, is retried as a crash, and its row shows the crash",
+  "CD147: A crew delivery whose record names no conversation is refused for good before anything is told, so its row stands at once; breaks: the delivery dies on the missing id, is retried as a crash, and its row shows the crash",
   () =>
     Effect.gen(function* () {
       const handler = yield* makeDeliver;

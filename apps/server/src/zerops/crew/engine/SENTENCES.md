@@ -1,4 +1,4 @@
-next: CD147
+next: CD150
 
 - CD108 — A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one
 - CD122 — A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes
@@ -144,4 +144,6 @@ next: CD147
 - CD144 — Each head the crew hands its run's Draft as the run goes is brought to the Mate's own copies of the Draft too, and a copy left behind says so on its row; breaks: the Draft's address serves code hours older than the Draft, and nobody can tell
 - CD145 — The Mate's copy of a Draft follows a head the crew handed there only as a fast-forward of a clean tree: one holding edits or commits the head lacks is left as it is, and one standing at or past the head stays there; breaks: the engine throws away the Mate's own work, or moves the Draft's address back to an older head
 - CD146 — Once the Mate's copy stands at the head a landing brought the Draft as the run goes, the crew's lead is asked to describe the Draft on that copy, never on one left behind; breaks: the Draft goes undescribed through hours of landings, or the lead describes it from older code
-- CD+1 — A crew delivery whose record names no conversation is refused for good before anything is told, so its row stands at once; breaks: the delivery dies on the missing id, is retried as a crash, and its row shows the crash
+- CD147 — A crew delivery whose record names no conversation is refused for good before anything is told, so its row stands at once; breaks: the delivery dies on the missing id, is retried as a crash, and its row shows the crash
+- CD148 — A crew delivery that fails for good stands as a delivery row whose words never carry why it failed, and its Not now only lets it go, leaving the piece it was for as it stands; breaks: the person reads a crash dump as what the crew needs of them, or setting the row aside drops their piece
+- CD149 — When the crew's word to the conversation it was set up from that its start is over never arrives, its row's Try again tells it once more, while a hold that never arrived is not sent again; breaks: the conversation stays held for good behind a row with no way out, or a late Try again holds a conversation whose crew started long ago

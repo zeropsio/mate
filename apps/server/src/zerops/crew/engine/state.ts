@@ -32,7 +32,7 @@ import {
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 
 import type { TaskCounters } from "../crewMachines.ts";
-import type { CrewPieceHead, DeliverCommand } from "./command.ts";
+import type { CrewEffectPayload, CrewPieceHead, DeliverCommand } from "./command.ts";
 import type { DevServerShape } from "../crewShowOnDev.ts";
 import type { PromptVersions } from "../crewVersions.ts";
 import type { RotationReason } from "../rotationDecision.ts";
@@ -440,7 +440,19 @@ export interface AttentionRecord {
   readonly ask?: string;
   /** The work it stands for, as an operation the person can continue or drop. */
   readonly operation?: OperationFacts;
+  /**
+   * A failed delivery's row (`isDeliveryRow`) that *Try again* sends once more: one the crew sent
+   * to a conversation of no crewmate's that can go again (a run's report, a hold's release).
+   */
+  readonly redeliver?: Extract<CrewEffectPayload, { readonly kind: "crew.deliver" }>;
 }
+
+/**
+ * A row a delivery raised as it failed for good: its id is the delivery's effect id
+ * (`<owner>/e/crew.deliver/<n>`).
+ */
+export const isDeliveryRow = (state: Pick<CrewState, "ownerId">, id: string): boolean =>
+  id.startsWith(`${state.ownerId}/e/crew.deliver/`);
 
 /**
  * Work the crew could not finish on its own: a check whose setup failed, a task its restart could
@@ -480,9 +492,10 @@ export interface AppliedCrew {
  * its card's receipt (`runEnd.run`, `runEnd.ask`); 6 the landings a run handed to its Draft
  * (`run.draft.handed`); 7 what the last error is about (`lastError.about`); 8 the lead's
  * message to a crewmate as a card (`message`); 9 the member's pool container (`container`); 10 the
- * Mate's copies standing at the Draft's head (`run.draft.copies`).
+ * Mate's copies standing at the Draft's head (`run.draft.copies`); 11 the delivery a failed
+ * delivery's row sends again (`attention[].redeliver`).
  */
-export const CREW_STATE_VERSION = 10;
+export const CREW_STATE_VERSION = 11;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a
