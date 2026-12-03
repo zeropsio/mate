@@ -1,4 +1,3 @@
-import { displayChangeTitle, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -23,6 +22,7 @@ import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 import { usePutLiveRunActions, type PutLiveRunActions } from "../ProductionRun";
 import { usePutLiveForm } from "../PutLiveHost";
 import { PutLiveBody } from "../PutLiveSheet";
+import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import { ZeropsReleaseReview, type ReleasePanelContent } from "../review/ZeropsReleaseReview";
 import { firstReleaseBar } from "./mergedStep.logic";
 import { OfferedWorkBar, WorkBar } from "./WorkBar";
@@ -93,7 +93,7 @@ function FirstReleaseStep({
   const start = () => void form.start();
   return (
     <MergedStepView
-      changes={form.merged}
+      changes={form.changes}
       mates={mates}
       model={form.sheet}
       onBack={onBack}
@@ -124,9 +124,6 @@ function FirstReleaseStep({
   );
 }
 
-type MergedChange = Pick<FlowPullRequest, "title" | "kind" | "repository" | "number"> &
-  Partial<Pick<FlowPullRequest, "mateProjectId">>;
-
 export function MergedStepView({
   changes,
   fix,
@@ -140,7 +137,7 @@ export function MergedStepView({
   runActions,
   tabs,
 }: MergedStepNavigation & {
-  readonly changes: ReadonlyArray<MergedChange> | undefined;
+  readonly changes: ReadonlyArray<ReleaseChangeRow> | undefined;
   readonly fix?: ComponentProps<typeof PutLiveBody>["fix"];
   readonly mates?: ReadonlyMap<string, ZeropsReviewMate>;
   readonly model: PutLiveSheetModel;
@@ -157,9 +154,9 @@ export function MergedStepView({
         const mate =
           change.mateProjectId === undefined ? undefined : mates?.get(change.mateProjectId);
         return {
-          key: `${change.repository}:${change.number}`,
-          title: displayChangeTitle(change),
-          number: change.number,
+          key: change.key,
+          title: change.title,
+          number: change.change?.number,
           sub: mate?.name,
           ...(mate === undefined ? {} : { face: mate }),
         };
@@ -277,7 +274,7 @@ function WhatGoesOut({
   const summary =
     latest === undefined
       ? undefined
-      : `Everything merged ${since === undefined ? "so far" : `since ${since}`}.` +
+      : (since === undefined ? "Changes going live." : `Changes since ${since}.`) +
         (open || changes.length === 1 ? "" : ` The latest: ${latest.title}`);
   return (
     <Collapsible onOpenChange={setOpen} open={open}>

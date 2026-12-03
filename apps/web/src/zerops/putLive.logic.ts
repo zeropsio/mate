@@ -155,8 +155,7 @@ const SETUP_MISSING =
   "The project has no setup files for production yet: ask the Mate to add them.";
 const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
 
-const NOTHING_MERGED = "Nothing is merged to put live yet.";
-const MERGE_FIRST = "Merge a change first: what is merged goes live.";
+const NO_CHANGES = "No reviewed changes in this release.";
 
 const PUT_LIVE_WHERE = {
   name: "Production",
@@ -164,13 +163,12 @@ const PUT_LIVE_WHERE = {
 };
 
 /**
- * The sheet, from what goes live: the change it was asked from — or, asked from the project, what
- * is merged, newest first: one change in its own words, several by their titles. Painted once in
- * its final shape: while what is merged is read, it stands in for it and says nothing it takes back.
+ * The sheet lists the changes HQ offers for the first release. Its contents stay unknown until
+ * the offer arrives. An offer can carry commits outside reviewed changes.
  */
 export function putLiveSheet(input: {
   readonly project: string;
-  /** `undefined` while what is merged is read. */
+  /** `undefined` while the offer is read. */
   readonly changes:
     | ReadonlyArray<{
         readonly title: string;
@@ -208,7 +206,7 @@ export function putLiveSheet(input: {
   const [first] = changes;
   const what =
     first === undefined
-      ? { title: NOTHING_MERGED, lines: [] }
+      ? { title: NO_CHANGES, lines: [] }
       : changes.length === 1
         ? { title: first.title, lines: putLiveLines(first.description) }
         : {
@@ -222,17 +220,15 @@ export function putLiveSheet(input: {
     later,
     button: "Put it live",
     hold:
-      first === undefined
-        ? MERGE_FIRST
-        : input.recipe === "present"
-          ? shapes !== undefined && shapes.length > 0 && input.shape === undefined
-            ? CHOOSE_SHAPE
-            : undefined
-          : input.recipe === "loading"
-            ? RECIPE_READING
-            : input.recipe === "absent"
-              ? SETUP_MISSING
-              : SETUP_UNREADABLE,
+      input.recipe === "present"
+        ? shapes !== undefined && shapes.length > 0 && input.shape === undefined
+          ? CHOOSE_SHAPE
+          : undefined
+        : input.recipe === "loading"
+          ? RECIPE_READING
+          : input.recipe === "absent"
+            ? SETUP_MISSING
+            : SETUP_UNREADABLE,
   };
 }
 

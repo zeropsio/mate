@@ -11,8 +11,8 @@ import { workFixture } from "./fixtures";
 const noAction = () => {};
 const counts = { draft: 6, preview: 3, stage: 30 };
 const production = new URL("./stage-preview.htm?no-inline", import.meta.url);
-const { app, changes } = workFixture({ stage: counts.stage }, { production: false });
-const latest = changes[0]!;
+const { app, offered } = workFixture({ stage: counts.stage }, { production: false });
+const latest = offered[0]!;
 const tag = "v0.1.0";
 const frame = {
   frame: "panel",
@@ -23,11 +23,13 @@ const phase = (count: number, waits = 0) => ({ count, waits, items: { length: co
 
 const proposal: ComponentProps<typeof MergedStepView> = {
   project: app.name,
-  changes: changes.map(({ title, number, repo }) => ({
+  changes: offered.map(({ repo, number, title }) => ({
+    key: `${repo}#${number}`,
     title,
-    number,
-    repository: repo,
-    kind: "code",
+    change: { repository: repo, number },
+    mateProjectId: undefined,
+    mergedAt: undefined,
+    stage: "none",
   })),
   onBack: noAction,
   onPutLive: noAction,
@@ -46,7 +48,7 @@ const proposal: ComponentProps<typeof MergedStepView> = {
   },
   model: {
     title: `Put ${app.name} live`,
-    what: { title: `${changes.length} changes`, lines: [latest.title] },
+    what: { title: `${offered.length} changes`, lines: [latest.title] },
     where: {
       name: "Production",
       line: "Its own public address, ready in a few minutes.",

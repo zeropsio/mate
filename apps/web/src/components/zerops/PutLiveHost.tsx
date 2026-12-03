@@ -7,7 +7,7 @@
  * device. Where HQ ends it at the release's review, the review opens in every tab that watched it
  * run.
  */
-import { applicationEnvironments, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useAtomValue } from "@effect/atom-react";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
@@ -44,12 +44,14 @@ import {
   applicationOperationsAtom,
 } from "~/zerops/useEnvironmentOperation";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { Dialog } from "../ui/dialog";
 import { PutLiveSheet } from "./PutLiveSheet";
+import { releaseOfferRows, type ReleaseChangeRow } from "./review/ZeropsReview.logic";
 import { useDraftPeople } from "./projects/ProjectPeople";
 import {
   PEOPLE_UNREADABLE,
@@ -169,7 +171,7 @@ type PutLiveIntent = Extract<
 >;
 interface PutLivePlan {
   readonly intent: PutLiveIntent;
-  readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
+  readonly changes: ReadonlyArray<ReleaseChangeRow> | undefined;
 }
 type PutLivePress =
   | { readonly kind: "idle" }
@@ -219,9 +221,20 @@ export function usePutLiveForm(groupId: string) {
   const [shape, setShape] = useState<ProductionShape | undefined>(undefined);
   const orgId = useZeropsSession().activeOrganization?.id;
   const project = entry?.group.name ?? "The project";
-  // Asked from the project: what is merged goes live, newest first — once the flow is read.
-  const current = useMemo(() => flow?.merged.filter((pull) => pull.kind === "code"), [flow]);
-  const merged = "changes" in press ? press.changes : current;
+  const detail = useHqAppDetail(groupId);
+  const current = useMemo(
+    () => releaseOfferRows({ carried: detail.releaseChanges, known: detail.changes }),
+    [detail.releaseChanges, detail.changes],
+  );
+  const changes = "changes" in press ? press.changes : current;
+  const only = changes?.length === 1 ? changes[0] : undefined;
+  const onlyChange = only?.change;
+  const body =
+    onlyChange === undefined
+      ? undefined
+      : detail.changes?.find(
+          ({ repo, number }) => repo === onlyChange.repository && number === onlyChange.number,
+        )?.body;
   const creates = useMemo(
     () => (recipe.tier === undefined ? undefined : putLiveServices(recipe.tier.yaml)),
     [recipe.tier],
@@ -232,7 +245,7 @@ export function usePutLiveForm(groupId: string) {
   );
   const model = putLiveSheet({
     project,
-    changes: merged,
+    changes: only === undefined ? changes : [{ title: only.title, description: body }],
     recipe: recipe.state,
     creates,
     shapes,
@@ -242,8 +255,10 @@ export function usePutLiveForm(groupId: string) {
   });
   const release = flow?.release;
   const waits =
-    flow !== undefined && (release?.groupHead === undefined || release.entries.length === 0)
-      ? NOTHING_ON_MAIN
+    release?.groupHead === undefined || release.entries.length === 0
+      ? flow === undefined
+        ? "Reading what goes live…"
+        : NOTHING_ON_MAIN
       : people.kind === "failed"
         ? PEOPLE_UNREADABLE
         : people.kind === "reading"
@@ -296,7 +311,7 @@ export function usePutLiveForm(groupId: string) {
               approves: model.where.creates?.map((service) => service.hostname) ?? [],
             },
           };
-    const plan = { intent, changes: merged };
+    const plan = { intent, changes };
     setPress({ kind: "sending", ...plan });
     const requestId = intent.start.id;
     try {
@@ -324,7 +339,7 @@ export function usePutLiveForm(groupId: string) {
   return {
     sheet,
     project,
-    merged,
+    changes,
     setShape,
     start,
     attempt,
@@ -343,12 +358,12 @@ function PutLiveSheetContainer({
   /** What runs once the sheet has gone. */
   readonly onLeave: (next: () => void) => void;
 }) {
-  const { sheet, merged, setShape, start } = usePutLiveForm(ask.groupId);
+  const { sheet, changes, setShape, start } = usePutLiveForm(ask.groupId);
   const addEnvironment = useAddEnvironment();
   const close = usePutLive((state) => state.close);
   const navigate = useNavigate();
   const openReview = useOpenReview();
-  const seeCode = merged?.length === 1 ? merged[0] : undefined;
+  const seeCode = changes?.length === 1 ? changes[0]?.change : undefined;
   return (
     <PutLiveSheet
       model={sheet}
