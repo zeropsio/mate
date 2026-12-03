@@ -7,7 +7,7 @@ export function boardProductionTrouble(
   facts: ReturnType<typeof applicationPlaceFacts> | undefined,
 ) {
   if (facts === undefined || facts.prodStop === undefined) return undefined;
-  const { chip, down, prodStop, read, releases, rollsBackTo } = facts;
+  const { chip, down, prodStop, read, releases } = facts;
   const place = read?.environments.find(({ tier }) => tier === "production")?.id;
   if (chip?.state === "down") {
     const services = down.get(prodStop.id) ?? [];
@@ -19,10 +19,11 @@ export function boardProductionTrouble(
           : `${services.length} services are down`;
     return { place, text };
   }
-  if (rollsBackTo !== undefined) return { place, text: `Rolling back to ${rollsBackTo}` };
-  if (chip?.state === "releasing") return undefined;
-  const failure = releases.kind === "answered" ? releases.failure : undefined;
-  if (failure !== undefined || chip?.state === "failed") {
+  if (chip?.state === "releasing" && chip.rollsBackTo !== undefined) {
+    return { place, text: `Rolling back to ${chip.rollsBackTo}` };
+  }
+  if (chip?.state === "failed") {
+    const failure = releases.kind === "answered" ? releases.failure : undefined;
     return { place, text: workActivityWords("release", true, failure?.tag) };
   }
   return undefined;
