@@ -4,9 +4,10 @@ export default {
   states: [
     {
       id: "default",
-      label: "Vault first, with Production, Stage and a Mate",
+      label: "Settings entry with Production waiting for DNS",
       shows: "environment",
     },
+    { id: "places-dns", label: "Production needs attention while DNS waits", shows: "environment" },
     { id: "place-detail", label: "A place's configuration and history", shows: "environment" },
     {
       id: "mate-detail",

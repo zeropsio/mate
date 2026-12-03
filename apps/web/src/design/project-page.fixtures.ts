@@ -105,6 +105,7 @@ export function projectEvidence({
   births = [],
   organization,
   commits = [],
+  arriving,
   viewerId = "studio-viewer",
   roleCode = "OWNER",
   canCreateProjects = roleCode === "OWNER",
@@ -118,6 +119,7 @@ export function projectEvidence({
   readonly births?: ReadonlyArray<Birth>;
   readonly organization?: Organization;
   readonly commits?: ReadonlyArray<Commit>;
+  readonly arriving?: ReadonlyArray<Commit> | undefined;
   readonly viewerId?: string;
   readonly roleCode?: string;
   readonly canCreateProjects?: boolean;
@@ -135,6 +137,7 @@ export function projectEvidence({
     },
     account: {
       orgId,
+      ...(arriving === undefined ? {} : { arriving }),
       commits: [
         baseline(`zerops:${orgId}:organization-user:${orgId}`, [
           {
@@ -264,15 +267,16 @@ function fixture(
 
 function openSettings(
   fixture: EvidenceFixture<ProjectPageProps>,
-  section: ProjectSettingsSection,
+  section?: ProjectSettingsSection,
   target: Pick<ProjectPageProps, "place" | "mate"> = {},
 ): EvidenceFixture<ProjectPageProps> {
   const { groupId } = fixture.props;
-  const search = new URLSearchParams({ setup: section, ...target });
+  const search =
+    section === undefined ? "" : `?${new URLSearchParams({ setup: section, ...target })}`;
   return {
     ...fixture,
-    props: { groupId, section, ...target },
-    route: { path: "/group/$groupId/flow", entry: `/group/${groupId}/flow?${search}` },
+    props: { groupId, ...(section === undefined ? {} : { section }), ...target },
+    route: { path: "/group/$groupId/flow", entry: `/group/${groupId}/flow${search}` },
   };
 }
 
@@ -388,6 +392,7 @@ function page(
     productionJobs = [],
     detail,
     roleCode,
+    arriving,
     commits = [],
   }: {
     readonly stage?: Shown<Deployment> | null;
@@ -407,6 +412,7 @@ function page(
     readonly detail?: ReadonlyArray<DetailRecord>;
     readonly roleCode?: string;
     readonly commits?: ReadonlyArray<Commit>;
+    readonly arriving?: ReadonlyArray<Commit>;
   } = {},
 ) {
   const stageId = `${id}-stage`;
@@ -445,6 +451,7 @@ function page(
     projects,
     routings,
     services,
+    arriving,
     commits: [...(detail === undefined ? [] : [projectDetail(id, detail)]), ...commits],
     ...(roleCode === undefined ? {} : { roleCode }),
     stopServices: {
@@ -739,6 +746,26 @@ const publicAddresses = ["tea-stage", "tea-production", "tea-docs-stage"].map((p
     locations: [{ path: "/", port: 80, serviceStackId: `${projectId}-web` }],
   },
 }));
+const waitingForDns = page("tea", "Tea", {
+  services: [webService("tea-stage"), webService("tea-production")],
+  arriving: [
+    baseline(
+      `zerops:${projectFixtureOrg}:routings`,
+      publicAddresses.slice(0, 2).map(({ id, value }) => ({
+        family: "publicRouting",
+        id,
+        revision: { kind: "zerops", version: 2 },
+        value:
+          value.projectId === "tea-production"
+            ? {
+                ...value,
+                domains: [{ domainName: "tea.example.test", dnsCheckStatus: "FAILED" }],
+              }
+            : value,
+      })),
+    ),
+  ],
+});
 
 const stageMerge = {
   kind: "changes",
@@ -755,8 +782,9 @@ const stageMerge = {
 } satisfies DetailRecord;
 
 export const projectPageFixtures = {
-  default: openSettings(teaPage, "vault"),
-  "place-detail": openSettings(teaPage, "places", { place: "tea-production" }),
+  default: openSettings(waitingForDns),
+  "places-dns": waitingForDns,
+  "place-detail": openSettings(waitingForDns, "places", { place: "tea-production" }),
   "mate-detail": openSettings(
     mateLinesPage([
       fixtureMateAgentAuth(EnvironmentId.make("env-tea-wren"), {

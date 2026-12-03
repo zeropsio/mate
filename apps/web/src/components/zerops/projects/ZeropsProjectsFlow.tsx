@@ -150,12 +150,19 @@ export interface ZeropsProjectsFlowProps<T> {
       /** Shows only the Mate's status and time. The card's Board box carries the asks. */
       readonly quiet?: boolean | undefined;
       /** In Settings the card opens its configuration and the detail holds its verbs. */
-      readonly settings?: { readonly onOpen?: () => void; readonly actions?: ReactNode };
+      readonly settings?: {
+        readonly onOpen?: () => void;
+        readonly actions?: ReactNode;
+        readonly attention?: boolean;
+      };
     },
   ) => ReactNode;
   readonly renderMateSettings: (item: T) => ReactNode;
   readonly workspaceVault: (item: T) => PlaceVault;
-  readonly renderProjectSettings: (entry: ProjectsFlowGroup<T>) => ReactNode;
+  readonly renderProjectSettings: (
+    entry: ProjectsFlowGroup<T>,
+    operation: string | undefined,
+  ) => ReactNode;
   readonly mateIsMine: (projectId: string) => boolean;
   /** A Mate's tint: the colour of its changes on the project's line. */
   readonly mateTint?: ((item: T) => MateTintId | undefined) | undefined;

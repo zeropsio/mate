@@ -1,20 +1,22 @@
 import { hqOperationOf, type PlaceAddresses } from "@t3tools/client-runtime/data";
+import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { MateRowActions } from "../mateActions/mateRowActions";
 import type { ZeropsMenuAction } from "../ZeropsProjectMenu";
 
 const SECTIONS = [
-  { id: "vault", label: "Vault" },
-  { id: "places", label: "Places" },
-  { id: "mates", label: "Mates" },
-  { id: "automation", label: "Automation" },
-  { id: "people", label: "People and access" },
-  { id: "merging", label: "Merging and releasing" },
-  { id: "code", label: "Code" },
-  { id: "project", label: "Project" },
+  { id: "vault", label: "Vault", summary: "Values for places and Mates" },
+  { id: "places", label: "Places", summary: "Production, Stage and their addresses" },
+  { id: "mates", label: "Mates", summary: "Workspaces, agents and sign-ins" },
+  { id: "automation", label: "Automation", summary: "Automated Mates and task sources" },
+  { id: "people", label: "People and access", summary: "Who can reach places and Mates" },
+  { id: "merging", label: "Merging and releasing", summary: "Merge policy and draft mode" },
+  { id: "code", label: "Code", summary: "Repositories and mirrors" },
+  { id: "project", label: "Project", summary: "Name, spend and deletion" },
 ] as const;
 
 export type ProjectSettingsSection = (typeof SECTIONS)[number]["id"];
+export const DEFAULT_PROJECT_SETTINGS_SECTION = SECTIONS[0].id;
 
 export function projectSettingsSection(value: unknown): ProjectSettingsSection | undefined {
   return SECTIONS.find(({ id }) => id === value)?.id;
@@ -66,10 +68,10 @@ export interface SettingsAttention {
   readonly hiddenPlaces?: boolean;
   readonly finishSetup?: boolean;
   readonly placeOperation?: boolean;
-  readonly mateOperation?: boolean;
+  readonly mateOperations?: ReadonlyArray<string>;
   readonly accessRequest?: boolean;
   readonly codeKey?: boolean;
-  readonly projectOperation?: boolean;
+  readonly projectOperation?: string | undefined;
 }
 
 export interface PlaceSettingsRead {
@@ -112,17 +114,50 @@ export function operationNeedsReader(operation: HqOperation | undefined): boolea
 }
 
 /** The section holding an action wears its owner's mark, even while another section is open. */
-export function projectSettingsSections(attention: SettingsAttention) {
+export function projectSettingsSections(
+  attention: SettingsAttention,
+  summary?: {
+    readonly flow: Pick<GroupFlow, "production" | "stages">;
+    readonly mateCount: number;
+  },
+) {
   const marks: Partial<Record<ProjectSettingsSection, boolean>> = {
     places:
       attention.hiddenPlaces === true ||
       attention.finishSetup === true ||
       attention.placeOperation === true ||
       attention.places?.some((place) => place.attention) === true,
-    mates: attention.mateOperation === true,
+    mates: (attention.mateOperations?.length ?? 0) > 0,
     people: attention.accessRequest === true,
     code: attention.codeKey === true,
-    project: attention.projectOperation === true,
+    project: attention.projectOperation !== undefined,
   };
-  return SECTIONS.map((section) => ({ ...section, attention: marks[section.id] === true }));
+  const summaries: Partial<Record<ProjectSettingsSection, string | undefined>> =
+    summary === undefined
+      ? {}
+      : {
+          places:
+            [
+              summary.flow.production.kind === "live"
+                ? "Production live"
+                : summary.flow.production.kind === "outside"
+                  ? "Production outside Mate"
+                  : "stop" in summary.flow.production
+                    ? "Production"
+                    : undefined,
+              summary.flow.stages.length === 0
+                ? undefined
+                : summary.flow.stages.length === 1
+                  ? "Stage"
+                  : `${summary.flow.stages.length} stages`,
+            ]
+              .filter(Boolean)
+              .join(" · ") || undefined,
+          mates: summary.mateCount === 1 ? "1 Mate" : `${summary.mateCount} Mates`,
+        };
+  return SECTIONS.map((section) => ({
+    ...section,
+    summary: summaries[section.id] ?? section.summary,
+    attention: marks[section.id] === true,
+  }));
 }

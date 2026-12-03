@@ -22,7 +22,7 @@ function GroupFlowPage() {
         ? "people"
         : hash === DRAFT_MODE_HASH
           ? "merging"
-          : "vault");
+          : undefined);
   return <SettingsRoute groupId={groupId} key={groupId} section={section} />;
 }
 
@@ -31,7 +31,7 @@ function SettingsRoute({
   section,
 }: {
   readonly groupId: string;
-  readonly section: ProjectSettingsSection;
+  readonly section: ProjectSettingsSection | undefined;
 }) {
   const search = Route.useSearch();
   const [connectReturned] = useState(() => {
@@ -57,7 +57,7 @@ function SettingsRoute({
 }
 
 /**
- * The project's Settings page, with Vault as the default section. The third path segment
+ * Without a section, Settings opens at the responsive entry screen. The third path segment
  * distinguishes it from a conversation's `/$environmentId/$threadId` route.
  */
 export const Route = createFileRoute("/_chat/group/$groupId/flow")({

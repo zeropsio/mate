@@ -57,6 +57,10 @@ export const mirrorDivergedSince = (
   repo: Pick<RepoListEntry, "remote" | "mirror"> | undefined,
 ): string | undefined => repo?.remote?.divergedSince ?? repo?.mirror?.divergedSince ?? undefined;
 
+export function repositoryRemoteNeedsAttention({ remote }: Pick<RepoListEntry, "remote">): boolean {
+  return remote?.invalidSince != null;
+}
+
 /** A remote's host as a line names it: GitHub, GitLab, else its address's host. */
 export function hostWords(url: string): string {
   const host = new URL(url).hostname;

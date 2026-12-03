@@ -24,6 +24,7 @@ import { environmentTitle } from "../place/place.logic";
 
 import { CELL_WORDS, type AccessTableView } from "./accessTable.logic";
 import { CARD_SECTION } from "./ProjectAccessChips";
+import { Badge } from "~/components/ui/badge";
 import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 import { SectionHeader } from "~/components/ui/section";
@@ -99,6 +100,7 @@ export function ReadAccessRequests({
               {place.label}
               {level === undefined || level === "none" ? "." : ` (has ${CELL_WORDS[level]} now).`}
             </span>
+            <Badge aria-label="Needs attention" dot role="img" tone="warning" />
             {name !== undefined && level === "none" ? (
               <Button disabled={granting} onClick={() => asks.grant(request)} size="sm">
                 Grant read access
@@ -199,6 +201,7 @@ function askLines(
         <span className="text-body text-foreground">
           {place.label}: Zerops doesn’t show you this place.
         </span>
+        <Badge aria-label="Needs attention" dot role="img" tone="warning" />
         {asked ? (
           <Text variant="description">Read access asked</Text>
         ) : (

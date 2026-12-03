@@ -17,5 +17,9 @@
   both the list and the detail. Automation holds the pool, its organization's budget status, and task sources.
   Scroll a wide People table within its section, invite from People, and grant read access from a
   pending request. Code lists the application's repositories. In Project, follow Usage to the project
-  report and Delete project to the existing deletion review. A section is marked when an action
-  there needs attention. At 820 px the select is the section switcher. Back to Board returns to work.
+  report and Delete project to the existing deletion review. At 390 px, `project-page` state
+  `default` opens the section list with eight summaries. When the domain read arrives, Places
+  shows a dot. In `places-dns`, the Production row carries the same dot. In `place-detail`, the
+  trail leads through Places and Settings to the project. At 821 px and wider the section column
+  sits beside the open section, with Vault open on entry and Back to Board in the header. In
+  `mate-detail`, the column lists the project's Mates under Mates and highlights the open Mate.

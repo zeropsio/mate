@@ -189,6 +189,7 @@ import {
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ProjectAccessDraft, roleProjectKind, WithDraftPeople } from "./projects/ProjectPeople";
 import { ZeropsRenameProjectDialog } from "./ZeropsRenameProjectDialog";
+import { APP_RENAME } from "./ZeropsRenameProjectDialog.logic";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useMateActions } from "./mateActions/useMateActions";
 import { useMateStates } from "./mateActions/useMateStates";
@@ -1975,7 +1976,11 @@ export function ZeropsProjectsContent({
       readonly parts: ReadonlyArray<MatePart>;
       readonly review?: FlowPullRequest | undefined;
       readonly quiet?: boolean | undefined;
-      readonly settings?: { readonly onOpen?: () => void; readonly actions?: React.ReactNode };
+      readonly settings?: {
+        readonly onOpen?: () => void;
+        readonly actions?: React.ReactNode;
+        readonly attention?: boolean;
+      };
     },
   ): React.ReactNode => {
     const role = roleOf.get(candidate.project.id);
@@ -2035,6 +2040,12 @@ export function ZeropsProjectsContent({
 
     // On its project's card: read as its menu row reads it — one face, one line 2, one time.
     if (layout === "row" || layout === "page-card") {
+      const actions =
+        settings?.actions !== undefined
+          ? settings.actions
+          : mateCardHoldsMenu(input.coming)
+            ? renderEnvironmentMenu(candidate, tags, true)
+            : (startAction ?? removeAction);
       return (
         <OverviewCardMate
           candidate={candidate}
@@ -2044,11 +2055,14 @@ export function ZeropsProjectsContent({
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry, an update under way.
           containerActions={
-            settings?.actions !== undefined
-              ? settings.actions
-              : mateCardHoldsMenu(input.coming)
-                ? renderEnvironmentMenu(candidate, tags, true)
-                : (startAction ?? removeAction)
+            settings?.attention === true ? (
+              <>
+                <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+                {actions}
+              </>
+            ) : (
+              actions
+            )
           }
           containerLine={
             updateStatus !== null ? (
@@ -2166,10 +2180,14 @@ export function ZeropsProjectsContent({
         });
   };
 
-  const renderProjectSettings = ({ group }: ProjectsFlowGroup<ZeropsCandidatePresentation>) => (
+  const renderProjectSettings = (
+    { group }: ProjectsFlowGroup<ZeropsCandidatePresentation>,
+    operation: string | undefined,
+  ) => (
     <ProjectIdentitySettings
       deletion={orgOffer("delete_app").kind}
       group={group}
+      operation={operation}
       rename={orgOffer("rename_app").kind}
     />
   );
@@ -2821,10 +2839,12 @@ function MateSettingsAgents({
 
 function ProjectIdentitySettings({
   group,
+  operation,
   rename,
   deletion,
 }: {
   readonly group: ProjectsFlowGroup<unknown>["group"];
+  readonly operation: string | undefined;
   readonly rename: ReturnType<ReturnType<typeof useOrgOffers>>["kind"];
   readonly deletion: ReturnType<ReturnType<typeof useOrgOffers>>["kind"];
 }) {
@@ -2837,14 +2857,19 @@ function ProjectIdentitySettings({
           {group.name}
         </Text>
         {rename === "refused" ? null : (
-          <Button
-            disabled={rename !== "allowed"}
-            onClick={() => setRenaming(true)}
-            size="sm"
-            variant="secondary"
-          >
-            Rename project
-          </Button>
+          <div className="flex items-center gap-2">
+            {operation === APP_RENAME && (
+              <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+            )}
+            <Button
+              disabled={rename !== "allowed"}
+              onClick={() => setRenaming(true)}
+              size="sm"
+              variant="secondary"
+            >
+              Rename project
+            </Button>
+          </div>
         )}
       </div>
       {renaming ? (
@@ -2853,7 +2878,10 @@ function ProjectIdentitySettings({
       {deletion === "refused" ? null : (
         <div className="grid gap-2 border-t pt-3">
           <SectionHeader title="Danger zone" />
-          <div>
+          <div className="flex items-center gap-2">
+            {operation === "app_deletion" && (
+              <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+            )}
             <Button
               disabled={deletion !== "allowed"}
               onClick={() => {

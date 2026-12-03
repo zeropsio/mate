@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { GlobeIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import {
   ENVIRONMENT_NOT_ADDED,
@@ -8,6 +8,7 @@ import {
   type EnvironmentSlotRow,
   type FirstDeploy,
 } from "@t3tools/client-runtime/zerops";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
@@ -22,6 +23,7 @@ import { environmentDoorLabel } from "~/zerops/putLive.logic";
 import { ZeropsStopDetailPage } from "../PlacePage";
 import { StopLine } from "../ZeropsGroupDetail";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
+import { environmentTitle } from "../place/place.logic";
 import {
   ALREADY_LIVE_ELSEWHERE,
   OutsideProductionForm,
@@ -89,7 +91,7 @@ interface ProjectPageBodyProps<T> {
   readonly addMateHidden: boolean;
   readonly onAddMate: () => void;
   readonly facts: ProjectPageFacts;
-  readonly section: ProjectSettingsSection;
+  readonly section: ProjectSettingsSection | undefined;
   readonly place: string | undefined;
   readonly mate: string | undefined;
   readonly attention: SettingsAttention;
@@ -114,56 +116,62 @@ export function ProjectPageBody<T>({
   placeReads,
 }: ProjectPageBodyProps<T>) {
   const { group } = entry;
-  const content = () => {
-    switch (section) {
+  const { mateIsMine } = props;
+  const roster = useMemo(
+    () =>
+      matesOf(entry).toSorted(
+        (left, right) =>
+          Number(mateIsMine(right.mate.projectId)) - Number(mateIsMine(left.mate.projectId)),
+      ),
+    [entry, mateIsMine],
+  );
+  const selectedMate = roster.find(({ mate: row }) => row.projectId === mate);
+  const selectedPlace = facts.environments.find(({ id }) => id === place);
+  const item =
+    place === undefined
+      ? selectedMate?.mate.name
+      : selectedPlace === undefined
+        ? "Place"
+        : environmentTitle(selectedPlace.tier, selectedPlace.name);
+  const content = (activeSection: ProjectSettingsSection) => {
+    switch (activeSection) {
       case "vault":
         return <ProjectVaults entry={entry} props={props} />;
       case "places":
         return place === undefined ? (
           <ProjectPlaces entry={entry} facts={facts} props={props} placeReads={placeReads} />
         ) : (
-          <>
-            <div>
-              <Button
-                render={
-                  <Link
-                    params={{ groupId: group.groupId }}
-                    search={{ setup: "places" }}
-                    to="/group/$groupId/flow"
-                  />
-                }
-                size="sm"
-                variant="ghost"
-              >
-                Back to Places
-              </Button>
-            </div>
-            <ZeropsStopDetailPage environmentId={place} groupId={group.groupId} key={place} />
-          </>
+          <ZeropsStopDetailPage environmentId={place} groupId={group.groupId} key={place} />
         );
       case "mates":
         return (
           <ProjectMates
             addMateHidden={addMateHidden}
             addMateWhy={addMateWhy}
+            attention={attention.mateOperations}
             entry={entry}
-            mateId={mate}
             onAddMate={onAddMate}
             props={props}
+            roster={roster}
+            selected={selectedMate}
           />
         );
       default:
-        return setup[section];
+        return setup[activeSection];
     }
   };
   return (
     <ProjectSettingsFrame
       attention={attention}
       groupId={group.groupId}
+      item={item}
+      mates={section === "mates" ? roster.map(({ mate: row }) => row) : undefined}
       name={group.name}
       section={section}
+      selectedMate={selectedMate?.mate.projectId}
+      summary={{ flow: entry.flow, mateCount: roster.length }}
     >
-      {content()}
+      {content}
     </ProjectSettingsFrame>
   );
 }
@@ -286,7 +294,7 @@ function ProjectPlaces<T>({
               trouble: false,
               addresses: [],
             }}
-            settings={{}}
+            settings={{ attention: slot.kind === "half-made" && slot.finish }}
             trailing={
               slot.kind === "half-made" && slot.finish ? (
                 <Button
@@ -310,6 +318,7 @@ function ProjectPlaces<T>({
     }
     const environment = environments.find((row) => row.id === slot.id);
     if (environment === undefined) return null;
+    const read = placeReads.find(({ id }) => id === environment.id);
     if (environment.target.kind === "git") {
       const line: PlaceLineData = lineOf(environment.id) ?? {
         projectId: undefined,
@@ -326,20 +335,21 @@ function ProjectPlaces<T>({
             density="row"
             groupId={groupId}
             line={line}
-            settings={{ environmentId: environment.id, kind: "git" }}
+            settings={{ attention: read?.attention, environmentId: environment.id, kind: "git" }}
             sites
           />
         </PlaceCard>
       );
     }
     const { projectId } = environment.target;
-    const count = placeReads.find(({ id }) => id === environment.id)?.addressCount;
+    const count = read?.addressCount;
     const line = lineOf(environment.id) ?? lineOf(projectId);
     const notice = facts.withheldNotice?.(projectId) ?? null;
     return (
       <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
         {line === undefined || notice !== null ? (
           <StopLine
+            attention={read?.attention}
             environment={environment}
             firstDeploy={facts.firstDeployOf?.(projectId)}
             groupId={groupId}
@@ -351,7 +361,11 @@ function ProjectPlaces<T>({
             density="row"
             groupId={groupId}
             line={line}
-            settings={{ environmentId: environment.id, releaseFailure: placeFacts?.releaseFailure }}
+            settings={{
+              attention: read?.attention,
+              environmentId: environment.id,
+              releaseFailure: placeFacts?.releaseFailure,
+            }}
             sites
             trailing={
               count === undefined ? undefined : (
@@ -410,6 +424,13 @@ function ProjectPlaces<T>({
                       groupId={groupId}
                       line={line}
                       settings={{
+                        attention:
+                          line.projectId === undefined
+                            ? undefined
+                            : placeReads.find(
+                                ({ id, projectId }) =>
+                                  line.projectId === id || line.projectId === projectId,
+                              )?.attention,
                         kind:
                           line.kind === "production" && entry.flow.production.kind === "outside"
                             ? "outside"
@@ -556,7 +577,9 @@ function ProjectMates<T>({
   addMateWhy,
   addMateHidden,
   onAddMate,
-  mateId,
+  roster,
+  selected,
+  attention,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
@@ -564,40 +587,21 @@ function ProjectMates<T>({
   readonly addMateWhy: string | null;
   readonly addMateHidden: boolean;
   readonly onAddMate: () => void;
-  readonly mateId: string | undefined;
+  readonly roster: ReadonlyArray<FlowMateEntry<T>>;
+  readonly selected: FlowMateEntry<T> | undefined;
+  readonly attention: ReadonlyArray<string> | undefined;
 }) {
   const groupId = entry.group.groupId;
   const navigate = useNavigate();
-  const roster = matesOf(entry).toSorted(
-    (left, right) =>
-      Number(props.mateIsMine(right.mate.projectId)) -
-      Number(props.mateIsMine(left.mate.projectId)),
-  );
-  const selected = roster.find(({ mate }) => mate.projectId === mateId);
   const [filter, setFilter] = useState("");
-  const mates = roster.filter(({ mate }) => mate.name.toLowerCase().includes(filter.toLowerCase()));
   if (selected !== undefined) {
-    return (
-      <>
-        <div>
-          <Button
-            render={
-              <Link params={{ groupId }} search={{ setup: "mates" }} to="/group/$groupId/flow" />
-            }
-            size="sm"
-            variant="ghost"
-          >
-            Back to Mates
-          </Button>
-        </div>
-        {selected.kind === "coming" ? (
-          <ComingMate birth={props.renderComingBirth?.(selected.mate.projectId)} mate={selected} />
-        ) : (
-          props.renderMateSettings(selected.item)
-        )}
-      </>
+    return selected.kind === "coming" ? (
+      <ComingMate birth={props.renderComingBirth?.(selected.mate.projectId)} mate={selected} />
+    ) : (
+      props.renderMateSettings(selected.item)
     );
   }
+  const mates = roster.filter(({ mate }) => mate.name.toLowerCase().includes(filter.toLowerCase()));
   const setUps = props.setUpMate?.(entry) ?? [];
   return (
     <div className={PAGE_GROUP} data-zerops-step="mates">
@@ -611,6 +615,7 @@ function ProjectMates<T>({
       ) : null}
       <MateCards>
         {mates.map(({ mate, ...entry }) => {
+          const needsAttention = attention?.includes(mate.projectId) === true;
           const route = {
             params: { groupId },
             search: { setup: "mates", mate: mate.projectId },
@@ -626,6 +631,9 @@ function ProjectMates<T>({
                 <ComingMateFace coming={entry.coming} size={24} />
                 <RealName>{mate.name}</RealName>
                 <Text variant="note">{comingMateLine(entry.coming)}</Text>
+                {needsAttention && (
+                  <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+                )}
               </Button>
             </li>
           ) : (
@@ -633,6 +641,7 @@ function ProjectMates<T>({
               layout: "page-card",
               parts: [],
               settings: {
+                attention: needsAttention,
                 onOpen: () => {
                   void navigate(route);
                 },

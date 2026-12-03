@@ -16,6 +16,7 @@ import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+import { repositoryRemoteNeedsAttention } from "../gitMirror.logic";
 import type { SettingsAttention } from "./projectSettings.logic";
 import { projectSettingsReads, type SettingsReads } from "./projectSettingsReads";
 
@@ -92,7 +93,7 @@ export function useProjectSettings(
       ),
     codeKey:
       flow?.repos?.some(
-        ({ name, remote }) => name !== RECIPE_REPO && remote?.invalidSince != null,
+        (repo) => repo.name !== RECIPE_REPO && repositoryRemoteNeedsAttention(repo),
       ) === true,
     finishSetup: slots.some((slot) => slot.kind === "half-made" && slot.finish),
   };

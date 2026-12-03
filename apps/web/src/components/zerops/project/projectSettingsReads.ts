@@ -22,8 +22,8 @@ export interface SettingsReads {
   readonly places: ReadonlyArray<SettingsPlace>;
   readonly hiddenPlaces?: boolean;
   readonly placeOperation?: boolean;
-  readonly mateOperation?: boolean;
-  readonly projectOperation?: boolean;
+  readonly mateOperations?: ReadonlyArray<string>;
+  readonly projectOperation?: string | undefined;
 }
 
 /** Place marks and address counts from the same account reads as the place detail. */
@@ -36,15 +36,19 @@ export const projectSettingsReads: Projection<
   derive: (read, key) => {
     const app = read.fact("hqApp", key.appId);
     if (app.kind !== "known") return { places: [] };
-    const operation = app.value.operation;
+    const operation = operationNeedsReader(app.value.operation) ? app.value.operation : undefined;
     const placeOperation =
       operation?.kind === "environment" ||
       operation?.kind === "deploy_key" ||
       operation?.kind === "put_live" ||
       operation?.kind === "production_removal";
+    const aboutProduction =
+      operation?.kind === "put_live" || operation?.kind === "production_removal";
     const places = (appEnvironments.derive(read, key).environments ?? []).flatMap((environment) => {
+      const targetOperation =
+        environment.tier === "production" && aboutProduction ? operation : environment.operation;
       if (environment.target.kind === "git") {
-        return [{ id: environment.id, ...placeSettingsRead({ operation: environment.operation }) }];
+        return [{ id: environment.id, ...placeSettingsRead({ operation: targetOperation }) }];
       }
       const { projectId } = environment.target;
       const place = { orgId: key.orgId, projectId };
@@ -57,12 +61,12 @@ export const projectSettingsReads: Projection<
             addresses: addresses.derive(read, place),
             keyHeld: environment.keyHeld,
             keyInvalid: environment.keyInvalid,
-            operation: environment.operation,
+            operation: targetOperation,
           }),
         },
       ];
     });
-    const mateOperation = app.value.projectIds?.some((projectId) => {
+    const mateOperations = app.value.projectIds?.filter((projectId) => {
       const placement = read.fact("placement", projectId);
       return (
         placement.kind === "known" &&
@@ -73,9 +77,9 @@ export const projectSettingsReads: Projection<
     return {
       places,
       hiddenPlaces: (app.value.hiddenEnvironments?.length ?? 0) > 0,
-      placeOperation: placeOperation && operationNeedsReader(operation),
-      mateOperation: mateOperation === true,
-      projectOperation: !placeOperation && operationNeedsReader(operation),
+      placeOperation,
+      mateOperations: mateOperations ?? [],
+      projectOperation: placeOperation ? undefined : operation?.kind,
     };
   },
   equals: sameValue,

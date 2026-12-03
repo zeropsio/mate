@@ -6,6 +6,7 @@ import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 import { GitHubIcon } from "~/components/Icons";
+import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
@@ -19,6 +20,7 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { GitBrowserLink, useGitLinkProps } from "../gitBrowser/GitBrowserLink";
 import {
   mirrorAuthorityLine,
+  repositoryRemoteNeedsAttention,
   repoState,
   type RepoPress,
   type RepoStateApps,
@@ -141,21 +143,26 @@ function RepoRow({
   return (
     <Row
       control={
-        <FixButton
-          state={state}
-          writes={writes}
-          admin={admin}
-          firstConnect={offered.includes("connect")}
-          onConnect={() => onConnect(entry.name)}
-          onFix={() => {}}
-          onToken={() => {}}
-          onSetUpGithub={() => {}}
-          otherFix={
-            <Button render={<a {...link} />} size="sm" variant="secondary">
-              Open repository
-            </Button>
-          }
-        />
+        <>
+          {repositoryRemoteNeedsAttention(entry) && (
+            <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+          )}
+          <FixButton
+            state={state}
+            writes={writes}
+            admin={admin}
+            firstConnect={offered.includes("connect")}
+            onConnect={() => onConnect(entry.name)}
+            onFix={() => {}}
+            onToken={() => {}}
+            onSetUpGithub={() => {}}
+            otherFix={
+              <Button render={<a {...link} />} size="sm" variant="secondary">
+                Open repository
+              </Button>
+            }
+          />
+        </>
       }
       lead={onGithub ? <GitHubIcon aria-hidden="true" /> : <GitBranchIcon aria-hidden="true" />}
       line={

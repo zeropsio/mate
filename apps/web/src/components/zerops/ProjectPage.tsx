@@ -68,7 +68,7 @@ interface SettingsTarget {
 /** Project configuration, with the same account reads and writes as the overview's cards. */
 export function ZeropsGroupDetailPage({
   groupId,
-  section = "vault",
+  section,
   place,
   mate,
   connectReturned = null,
@@ -131,7 +131,7 @@ function ProjectSettings<T>({
   readonly props: ZeropsProjectsFlowProps<T>;
   readonly addMateWhy: string | null;
   readonly onAddMate: () => void;
-  readonly section: ProjectSettingsSection;
+  readonly section: ProjectSettingsSection | undefined;
   readonly mate: string | undefined;
   readonly place: string | undefined;
 }) {
@@ -201,7 +201,7 @@ function ProjectSettings<T>({
             {mayReadBilling(role) ? (
               <ProjectSpendRow appId={groupId} parts={spendPartsOf(entry.flow)} />
             ) : null}
-            {props.renderProjectSettings(entry)}
+            {props.renderProjectSettings(entry, settings.attention.projectOperation)}
           </>
         ),
       }}
@@ -311,7 +311,7 @@ function UnreadSettings({
   undrawn,
 }: {
   readonly groupId: string;
-  readonly section: ProjectSettingsSection;
+  readonly section: ProjectSettingsSection | undefined;
   readonly undrawn: boolean;
 }) {
   const groupName = useGroupName(groupId);
@@ -319,32 +319,43 @@ function UnreadSettings({
   const settings = useProjectSettingsReads(groupId);
   const repos = useHqAppDetail(groupId).repos;
   const noPlace = undrawn && hidden.length > 0;
+  const unread = (
+    <UnreadDetail
+      groupId={groupId}
+      standIn={
+        <Loading label="This project">
+          <Skeleton className="h-16 w-full" />
+        </Loading>
+      }
+    />
+  );
   return (
-    <ProjectSettingsFrame attention={settings} groupId={groupId} name={groupName} section={section}>
-      {undrawn ? (
-        section === "places" && noPlace ? (
-          <HiddenEnvironmentAsks hidden={hidden} />
-        ) : section === "people" && noPlace ? (
-          <ProjectPeople groupId={groupId} />
-        ) : section === "code" ? (
-          <ProjectRepositories
-            groupId={groupId}
-            groupName={groupName ?? "This project"}
-            repos={repos}
-          />
+    <ProjectSettingsFrame
+      attention={settings}
+      entryNotice={undrawn ? undefined : unread}
+      groupId={groupId}
+      name={groupName}
+      section={section}
+    >
+      {(activeSection) =>
+        undrawn ? (
+          activeSection === "places" && noPlace ? (
+            <HiddenEnvironmentAsks hidden={hidden} />
+          ) : activeSection === "people" && noPlace ? (
+            <ProjectPeople groupId={groupId} />
+          ) : activeSection === "code" ? (
+            <ProjectRepositories
+              groupId={groupId}
+              groupName={groupName ?? "This project"}
+              repos={repos}
+            />
+          ) : (
+            <UndrawnGroupDetail groupId={groupId} />
+          )
         ) : (
-          <UndrawnGroupDetail groupId={groupId} />
+          unread
         )
-      ) : (
-        <UnreadDetail
-          groupId={groupId}
-          standIn={
-            <Loading label="This project">
-              <Skeleton className="h-16 w-full" />
-            </Loading>
-          }
-        />
-      )}
+      }
     </ProjectSettingsFrame>
   );
 }

@@ -46,6 +46,7 @@ export function PlaceLine({
   readonly trailing?: ReactNode;
   readonly sites?: boolean;
   readonly settings?: {
+    readonly attention?: boolean | undefined;
     readonly environmentId?: string | undefined;
     readonly kind?: "git" | "outside" | undefined;
     readonly releaseFailure?: ReleaseFailure | undefined;
@@ -198,6 +199,9 @@ export function PlaceLine({
             </span>
           </div>
         )}
+        {settings?.attention === true ? (
+          <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+        ) : null}
         {trailing === undefined || trailing === null ? null : (
           <span className="relative z-10 flex shrink-0 items-center">{trailing}</span>
         )}

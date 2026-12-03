@@ -361,6 +361,7 @@ export const UNREAD_DEPLOYMENT: Shown<Deployment> = { state: "unread", waitingFo
 /** A section with nothing in it yet, and the way to put something there. */
 /** A stop's version column shares its page's runtime answer, including a failure or wait. */
 export function StopLine(props: {
+  readonly attention?: boolean | undefined;
   readonly environment: EnvironmentRow;
   readonly groupId: string;
   readonly notice: string | null;
@@ -396,11 +397,13 @@ function GitStopLine({
   );
 }
 function ZeropsStopLine({
+  attention,
   environment,
   firstDeploy,
   groupId,
   notice,
 }: {
+  readonly attention?: boolean | undefined;
   readonly environment: EnvironmentRow;
   readonly groupId: string;
   /**
@@ -433,6 +436,10 @@ function ZeropsStopLine({
         : (STOP_DOT_TONE[says.tone] ?? "off")
       : firstDeployTone(firstDeploy);
   const title = environmentTitle(environment.tier, environment.name);
+  const mark =
+    attention === true ? (
+      <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+    ) : null;
   const open = useCallback(() => {
     void navigate({
       to: "/group/$groupId/$projectId",
@@ -448,6 +455,7 @@ function ZeropsStopLine({
         <Text truncate variant="note">
           {notice}
         </Text>
+        {mark}
         {projectId === undefined ? null : <StopReadAgain projectId={projectId} />}
       </li>
     );
@@ -464,7 +472,7 @@ function ZeropsStopLine({
         size="lg"
         variant="ghost"
       >
-        <span className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_6rem_10.5rem_1rem] items-center gap-3">
+        <span className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_6rem_10.5rem_auto] items-center gap-3">
           <Text className="min-w-0 text-start" truncate variant="heading">
             {title}
           </Text>
@@ -484,10 +492,13 @@ function ZeropsStopLine({
               </Badge>
             </Text>
           )}
-          <ChevronRightIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground/60"
-          />
+          <span className="flex items-center gap-2">
+            {mark}
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground/60"
+            />
+          </span>
         </span>
       </Button>
       {/* An application of several parts: how many, and each that differs from the version. */}
