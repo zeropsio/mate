@@ -3,7 +3,11 @@ import { createContext, use, type ReactNode } from "react";
 import { Seam } from "./ConversationRows";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { TimelineLoadEarlierHeader } from "./TimelineLoadEarlierHeader";
-import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
+import {
+  TimelineChangesLeftCtx,
+  TimelineRowCtx,
+  type TimelineRowSharedState,
+} from "./timelineContext";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { TaskAtWorkContext } from "../../zerops/useTaskSession";
 
@@ -26,9 +30,12 @@ export function TimelineProviders({
   shared,
   earlier,
   taskAtWork,
+  changesLeft,
   children,
 }: {
   readonly shared: TimelineRowSharedState;
+  /** The changes the conversation's runs left (`TimelineChangesLeftCtx`). */
+  readonly changesLeft: ReadonlySet<string>;
   readonly earlier: EarlierTurns | null;
   readonly taskAtWork: string | null;
   readonly children: ReactNode;
@@ -36,7 +43,9 @@ export function TimelineProviders({
   return (
     <TimelineRowCtx value={shared}>
       <EarlierTurnsContext value={earlier}>
-        <TaskAtWorkContext value={taskAtWork}>{children}</TaskAtWorkContext>
+        <TaskAtWorkContext value={taskAtWork}>
+          <TimelineChangesLeftCtx value={changesLeft}>{children}</TimelineChangesLeftCtx>
+        </TaskAtWorkContext>
       </EarlierTurnsContext>
     </TimelineRowCtx>
   );

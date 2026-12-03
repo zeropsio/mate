@@ -47,6 +47,7 @@ import { AskRevealed } from "~/components/ask/AskSecret";
 import { CrewAskCardView, type CrewAskStarted } from "~/components/ask/CrewAsk";
 import type { CrewCardRow } from "~/components/ask/crewCard.logic";
 import { crewRunCardLine } from "~/components/ask/CrewRunAsk";
+import { crewRunDraftOf } from "~/components/ask/crewRunAsk.logic";
 import { type CrewRunCardActions, CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { type CrewRunCardInput, crewRunCard } from "~/components/ask/crewRunCard.logic";
 import {
@@ -1473,7 +1474,8 @@ const CREW_RUN_TASK = "Let shoppers save a cart for later";
 
 /**
  * The crew-run card for work in an open Draft, as HQ lists the Mate's Drafts, and in a taken
- * Board task's chapter.
+ * Board task's chapter; `Q-crew-run-own-draft` names none, and builds in the Draft its
+ * conversation left.
  */
 const CREW_RUN_DRAFT_STATES: Readonly<
   Record<
@@ -1483,6 +1485,8 @@ const CREW_RUN_DRAFT_STATES: Readonly<
       readonly forTask: string | null;
       /** A started run in no Draft: where it lands. */
       readonly lands?: CrewRunRecord["lands"];
+      /** The card names no Draft: it builds in the one its conversation left. */
+      readonly unnamed?: true;
     }
   >
 > = {
@@ -1492,6 +1496,14 @@ const CREW_RUN_DRAFT_STATES: Readonly<
     lands: [{ host: "appdev", branch: "main" }],
   },
   "Q-crew-run-draft": { open: [{ repo: "app", number: 3, title: "First page" }], forTask: null },
+  "Q-crew-run-own-draft": {
+    open: [
+      { repo: "app", number: 3, title: "First page" },
+      { repo: "app", number: 5, title: "Opening hours" },
+    ],
+    forTask: null,
+    unnamed: true,
+  },
   "Q-crew-run-closed": { open: [], forTask: null },
   "Q-crew-run-task": {
     open: [{ repo: "app", number: 3, title: "First page" }],
@@ -1499,18 +1511,26 @@ const CREW_RUN_DRAFT_STATES: Readonly<
   },
 };
 
+/** What the conversation's runs left: Draft #3 and, before it, a change since merged. */
+const CREW_RUN_LEFT: ReadonlySet<string> = new Set(["app#2", "app#3"]);
+
 function CrewRunInDraft({
   open,
   forTask,
   lands,
+  unnamed,
 }: {
   readonly open: ReadonlyArray<MateOpenDraft>;
   readonly forTask: string | null;
   readonly lands?: CrewRunRecord["lands"];
+  readonly unnamed?: true | undefined;
 }) {
   const draft =
     lands === undefined
-      ? crewDraftLine({ number: 3 }, open)
+      ? crewDraftLine(
+          crewRunDraftOf(unnamed ? undefined : { number: 3 }, open, CREW_RUN_LEFT).draft,
+          open,
+        )
       : crewDraftLine(undefined, open, lands);
   return (
     <CrewRunSpecimen
@@ -1643,7 +1663,12 @@ function Harness() {
               />
             )}
             {inDraft === undefined ? null : (
-              <CrewRunInDraft forTask={inDraft.forTask} lands={inDraft.lands} open={inDraft.open} />
+              <CrewRunInDraft
+                forTask={inDraft.forTask}
+                lands={inDraft.lands}
+                open={inDraft.open}
+                unnamed={inDraft.unnamed}
+              />
             )}
           </div>
         </div>

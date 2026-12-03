@@ -450,6 +450,7 @@ import {
 } from "./chat/ConversationOpeningStage";
 import { useFillFact } from "~/lib/loadFills";
 import { useWarmTimelineAsk } from "./chat/warmTimeline";
+import { useChangesLeft } from "./chat/useChangesLeft";
 import { shouldTypeToFocusComposer } from "./chat/typeToFocus";
 import { rememberTimelineInset, rememberedTimelineInset } from "./chat/timelineInsets";
 import { resolveTimelineIsAtEnd, type MateAway } from "./chat/MessagesTimeline.logic";
@@ -1833,6 +1834,7 @@ function ConversationView(props: ChatViewProps) {
     ],
   );
   useRunningBuildDemand(zeropsBuilds.projectId, zeropsThreadModel.running);
+  const changesLeft = useChangesLeft(zeropsThreadModel.entries);
   // The conversation's MCP proposals: the Tools tab lists the ones still waiting on the person.
   const mcpProposals = useMemo(
     () =>
@@ -7530,6 +7532,7 @@ function ConversationView(props: ChatViewProps) {
                     activeTurnStartedAt: activeWorkStartedAt,
                     listRef: legendListRef,
                     timelineEntries: conversationEntries,
+                    changesLeft,
                     releasesEnded,
                     latestTurn: activeLatestTurn,
                     runningTurnId: activeRunningTurnId,

@@ -345,6 +345,11 @@ export const CREW_RUN_WORDS = {
   hoursMore: "hours more",
   usageFurther: "Stop before it uses more than",
   whenDone: "When a piece is done",
+  /** Where a card's run builds, offered where the card chose the conversation's own Draft. */
+  where: "Where it builds",
+  inDraftLine: "Each builder starts from the Draft, and its work goes into it.",
+  onMain: "Builds on main",
+  onMainLine: "New work, apart from the Draft.",
   waitForMe: "Wait for my review",
   leadMayStart: "The lead may start its own pieces without asking",
   start: "Start",

@@ -129,10 +129,12 @@ export function CrewRunDialog({
   // a press the Mate never answered (it restarted, or the connection went) — never dropped silently.
   const [dropped, setDropped] = useState<string | null>(null);
   const failedWords = () => crewPressFailedWords(commands.lastFailure());
-  const submit = (command: CrewCommand) => {
+  const submit = (command: CrewCommand, onMain = false) => {
     const card = command._tag === "start" ? ask?.card : undefined;
     const sent: CrewCommand =
-      command._tag === "start" && card !== undefined ? crewStartFromCard(command, card) : command;
+      command._tag === "start" && card !== undefined
+        ? crewStartFromCard(command, card, onMain)
+        : command;
     setDropped(null);
     void (async () => {
       if (card !== undefined && !(await card.before(commands))) return setDropped(failedWords());
@@ -157,6 +159,7 @@ export function CrewRunDialog({
                   error: dropped ?? commands.error,
                   hasLead,
                   initial: crewRunDraft(run, hasLead),
+                  orMain: ask.card?.orMain ?? null,
                   mateName,
                   meter,
                   plan,
@@ -405,6 +408,8 @@ export function CrewStartFields(props: {
 
 export function CrewStartBody(props: {
   readonly initial: CrewRunDraft;
+  /** Where a card chose the conversation's own Draft, what it says of it: main is offered instead. */
+  readonly orMain?: string | null | undefined;
   readonly spendBlocker: string | null;
   readonly plan: string;
   readonly meter: CrewMeter;
@@ -414,10 +419,13 @@ export function CrewStartBody(props: {
   /** The crew as shown is the crew as it stands: a press acts on it. */
   readonly current: boolean;
   readonly error: string | null;
-  readonly onStart: (command: CrewCommand) => void;
+  /** `onMain`: the person picked main over the Draft the card chose. */
+  readonly onStart: (command: CrewCommand, onMain: boolean) => void;
   readonly onCancel: () => void;
 }) {
   const options = useCrewStartOptions(props.initial, props.spendBlocker, props.meter);
+  const [onMain, setOnMain] = useState(false);
+  const orMain = props.orMain ?? null;
   const command = crewStartCommand(options.draft, props.hasLead, options.noBudget);
   const blocker = crewStartBlocker(options.draft, options.noBudget, props.current);
   return (
@@ -427,6 +435,21 @@ export function CrewStartBody(props: {
         <DialogDescription>{CREW_RUN_LINE}</DialogDescription>
       </DialogHeader>
       <DialogPanel data-crew-run-dialog="start">
+        {orMain === null ? null : (
+          <div className="flex flex-col">
+            <ChoiceGroup
+              onChange={(where) => setOnMain(where === "main")}
+              options={[
+                { value: "draft", label: orMain, line: CREW_RUN_WORDS.inDraftLine },
+                { value: "main", label: CREW_RUN_WORDS.onMain, line: CREW_RUN_WORDS.onMainLine },
+              ]}
+              title={CREW_RUN_WORDS.where}
+              value={onMain ? "main" : "draft"}
+            />
+            {/* The limits' first row is a field's height: the rule sits closer to keep the gaps even. */}
+            <Separator className="mt-4 mb-2" />
+          </div>
+        )}
         <CrewStartFields
           hasLead={props.hasLead}
           mateName={props.mateName}
@@ -453,11 +476,46 @@ export function CrewStartBody(props: {
           disabled={!props.canAct || command === null}
           label={CREW_RUN_WORDS.start}
           onPress={() => {
-            if (command !== null) props.onStart(command);
+            if (command !== null) props.onStart(command, orMain !== null && onMain);
           }}
           size="md"
         />
       </Foot>
+    </>
+  );
+}
+
+/** One of a few, under its title: each a label with its line under it. */
+function ChoiceGroup<V extends string>(props: {
+  readonly title: string;
+  readonly options: ReadonlyArray<{
+    readonly value: V;
+    readonly label: string;
+    readonly line: string;
+  }>;
+  readonly value: V;
+  readonly onChange: (value: V) => void;
+}) {
+  return (
+    <>
+      <span className="font-medium text-body">{props.title}</span>
+      <div className="mt-2.5">
+        <RadioGroup
+          aria-label={props.title}
+          onValueChange={(value) => props.onChange(value as V)}
+          value={props.value}
+        >
+          {props.options.map((option) => (
+            <Choice key={option.value}>
+              <Radio className="mt-0.5" value={option.value} />
+              <span className="flex flex-col">
+                <span className="text-body">{option.label}</span>
+                <span className="text-line leading-4.5 text-muted-foreground">{option.line}</span>
+              </span>
+            </Choice>
+          ))}
+        </RadioGroup>
+      </div>
     </>
   );
 }
@@ -470,26 +528,16 @@ function LandingChoice(props: {
   readonly onChange: (landing: CrewLandingMode) => void;
 }) {
   return (
-    <>
-      <span className="font-medium text-body">{CREW_RUN_WORDS.whenDone}</span>
-      <div className="mt-2.5">
-        <RadioGroup
-          aria-label={CREW_RUN_WORDS.whenDone}
-          onValueChange={(value) => props.onChange(value as CrewLandingMode)}
-          value={props.value}
-        >
-          {crewLandingOptions(props.hasLead, props.mateName).map((option) => (
-            <Choice key={option.mode}>
-              <Radio className="mt-0.5" value={option.mode} />
-              <span className="flex flex-col">
-                <span className="text-body">{option.label}</span>
-                <span className="text-line leading-4.5 text-muted-foreground">{option.line}</span>
-              </span>
-            </Choice>
-          ))}
-        </RadioGroup>
-      </div>
-    </>
+    <ChoiceGroup
+      onChange={props.onChange}
+      options={crewLandingOptions(props.hasLead, props.mateName).map((option) => ({
+        value: option.mode,
+        label: option.label,
+        line: option.line,
+      }))}
+      title={CREW_RUN_WORDS.whenDone}
+      value={props.value}
+    />
   );
 }
 

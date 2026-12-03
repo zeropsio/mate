@@ -5,7 +5,7 @@ import { expect, it } from "vite-plus/test";
 import { crewStartFromCard } from "../zerops/crew/CrewRunDialog.logic";
 import { crewSetupApply, crewStartState } from "../zerops/crew/CrewSetup.logic";
 import { crewDraftLine, parseCrewAsk } from "./crewAsk.logic";
-import { crewReportOf, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
+import { crewReportOf, crewRunDraftOf, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
 
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts | return text.trimStart().slice(CREW_REPORT_OPENER.length).trim(); → return text.trimStart().trim();
 it("AK6: The crew's report on a run a card started reads as the crew's words alone, its opener left out, and a person's message, one that only mentions the opener included, is no report; breaks: the report shows as the person's own message, or with the crew's bookkeeping in front of its words", () => {
@@ -98,5 +98,46 @@ it("AK22: A crew run card in a taken Board task's chapter starts its run for tha
     { from: { conversationId: "conversation-1", task: "task-7" }, forTask: chapter },
     { from: { conversationId: "conversation-1" }, forTask: null },
     { from: { conversationId: "conversation-1" }, forTask: null },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts | const own = [...left].findLast((key) => → const own = [...left].find((key) =>
+it("AK+1: A crew run card that names no Draft builds in its conversation's own — the newest of the Mate's open Drafts its runs left — and on main where none they left is open or HQ has not said, a Draft the card names stands, and Start builds on main where the person picked main over the Draft the card chose; breaks: the crew builds on main, or on an older Draft, beside the Draft the conversation's work lives in, or Start ignores the person's pick", () => {
+  const open = [
+    { repo: "app", number: 3, title: "First page" },
+    { repo: "app", number: 5, title: "Opening hours" },
+  ];
+  const left = new Set(["app#2", "app#3", "app#5"]);
+  expect([
+    crewRunDraftOf(undefined, open, left),
+    crewRunDraftOf(undefined, open, new Set(["app#2"])),
+    crewRunDraftOf(undefined, null, left),
+    crewRunDraftOf({ number: 3 }, open, left),
+  ]).toEqual([
+    { draft: { repo: "app", number: 5 }, chosen: true },
+    { draft: undefined, chosen: false },
+    { draft: undefined, chosen: false },
+    { draft: { number: 3 }, chosen: false },
+  ]);
+
+  const start = {
+    _tag: "start",
+    budgetUsd: "unlimited",
+    timeLimitHours: 8,
+    stopAtUsagePercent: 80,
+    landing: "person",
+    devGrant: false,
+    leadMayStart: false,
+  } as const;
+  const card = { key: "card-a", from: { conversationId: ThreadId.make("chat") } };
+  const draft = { repo: "app", number: 5 };
+  expect([
+    crewStartFromCard(start, { ...card, draft, orMain: "Builds in Draft · Opening hours" }, true),
+    crewStartFromCard(start, { ...card, draft, orMain: "Builds in Draft · Opening hours" }),
+    crewStartFromCard(start, { ...card, draft }, true),
+  ]).toEqual([
+    { ...start, ask: card.key, from: card.from },
+    { ...start, ask: card.key, from: card.from, draft },
+    { ...start, ask: card.key, from: card.from, draft },
   ]);
 });

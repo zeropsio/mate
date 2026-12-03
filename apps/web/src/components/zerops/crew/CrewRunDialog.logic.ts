@@ -193,13 +193,24 @@ export interface CrewRunSource {
   readonly key: string;
   readonly from: CrewRunFrom;
   readonly draft?: CrewRunDraftKey | undefined;
+  /**
+   * Where the card chose its Draft itself, the conversation's own (`crewRunDraftOf`), what it says
+   * of it ("Builds in Draft · First page"): the dialog offers main instead.
+   */
+  readonly orMain?: string | undefined;
 }
 
-/** A card's press: the run names its card and works in the card's Draft. */
+/** A card's press: the run names its card and works in the card's Draft, or on main if picked. */
 export const crewStartFromCard = <C extends Extract<CrewCommand, { readonly _tag: "start" }>>(
   start: C,
-  { key, from, draft }: CrewRunSource,
-) => ({ ...start, ask: key, from, ...(draft === undefined ? {} : { draft }) });
+  { key, from, draft, orMain }: CrewRunSource,
+  onMain = false,
+) => ({
+  ...start,
+  ask: key,
+  from,
+  ...(draft === undefined || (onMain && orMain !== undefined) ? {} : { draft }),
+});
 
 /** The limit that stopped a paused run, which *Keep going* asks more of; `null` for any other stop. */
 type CrewResumeLimit = "budget" | "time" | "usage";

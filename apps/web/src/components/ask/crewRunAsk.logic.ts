@@ -11,6 +11,7 @@ import type {
   CrewRunFrom,
   ExecutionEnvironmentCapabilities,
 } from "@t3tools/contracts";
+import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
 import { CREW_REPORT_OPENER, isCrewReport } from "@t3tools/shared/userAsk";
 
 import type { ChapterTask } from "../chat/chapterTask";
@@ -29,7 +30,7 @@ export interface CrewRunAsk {
   readonly why: string | undefined;
   /** The crew's new brief: what it builds and why, then its binding decisions and when it is done. */
   readonly goal: string;
-  /** The open Draft its run works in. */
+  /** The open Draft its fence names; none leaves it to the conversation's own (`crewRunDraftOf`). */
   readonly draft: CrewRunDraftKey | undefined;
 }
 
@@ -57,6 +58,28 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
   const draft = crewAskDraftOf(fields.draft);
   if (title === undefined || goal === undefined || draft === null) return null;
   return { key: askKeyOf(source.trim()), title, why: text(fields.why, LONGEST_TEXT), goal, draft };
+}
+
+/**
+ * The Draft a card's run works in: the one its fence names, else the conversation's own — the
+ * newest of the Mate's open Drafts its runs left (`changesLeftIn`, as `repo#number`) — so work the
+ * conversation already holds in a Draft goes on there where the Mate forgot to name it; none
+ * builds on main. `chosen`: the card chose it, and the person may build on main instead.
+ */
+export function crewRunDraftOf(
+  named: CrewRunDraftKey | undefined,
+  /** The Mate's open Drafts; `null` while HQ has not said them. */
+  open: ReadonlyArray<MateOpenDraft> | null,
+  left: ReadonlySet<string>,
+): { readonly draft: CrewRunDraftKey | undefined; readonly chosen: boolean } {
+  if (named !== undefined) return { draft: named, chosen: false };
+  const own = [...left].findLast((key) =>
+    open?.some((draft) => `${draft.repo}#${draft.number}` === key),
+  );
+  const draft = open?.find((open) => `${open.repo}#${open.number}` === own);
+  return draft === undefined
+    ? { draft: undefined, chosen: false }
+    : { draft: { repo: draft.repo, number: draft.number }, chosen: true };
 }
 
 /** The brief the press saves: titled, as the goal's editor titles one, by its first sentence. */

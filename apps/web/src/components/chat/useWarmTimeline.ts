@@ -49,6 +49,7 @@ import { deriveDock, foldBackgroundTasks } from "./conversationDock.logic";
 import { readTimelinePosition } from "./timelineScrollAnchoring";
 import { crewChatEntries } from "../zerops/crew/crewChatSeams";
 import type { MessagesTimeline } from "./MessagesTimeline";
+import { useChangesLeft } from "./useChangesLeft";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 
@@ -60,6 +61,7 @@ type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 export type WarmTimelineProps = Pick<
   TimelineProps,
   | "timelineEntries"
+  | "changesLeft"
   | "latestTurn"
   | "runningTurnId"
   | "activeThreadEnvironmentId"
@@ -182,6 +184,7 @@ export function useWarmTimeline(
   useRunningBuildDemand(projectId, zerops.running);
   const zeropsActivityIds = zerops.zeropsActivityIds;
   const zeropsEntries = zerops.entries;
+  const changesLeft = useChangesLeft(zeropsEntries);
   const workLog = useMemo(
     () => keptWorkLogEntries(activities, threadKey, zeropsActivityIds),
     [activities, threadKey, zeropsActivityIds],
@@ -283,6 +286,7 @@ export function useWarmTimeline(
     const detailLoading = syncPhase === "loading";
     return {
       timelineEntries: conversationEntries,
+      changesLeft,
       latestTurn,
       runningTurnId,
       activeThreadEnvironmentId: ref.environmentId,
@@ -308,6 +312,7 @@ export function useWarmTimeline(
     };
   }, [
     activeTurnStartedAt,
+    changesLeft,
     loaded,
     conversationEntries,
     isWorking,

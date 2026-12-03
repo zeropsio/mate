@@ -6,5 +6,6 @@ export default {
     { id: "metered", label: "A crew on an API key" },
     { id: "mixed", label: "A crew on both" },
     { id: "resume", label: "Keep going after its time ran out" },
+    { id: "own-draft", label: "From a card in its conversation's Draft" },
   ],
 } as const;

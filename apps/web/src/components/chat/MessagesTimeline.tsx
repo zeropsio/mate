@@ -166,6 +166,8 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 
 interface MessagesTimelineProps {
   releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
+  /** The changes the conversation's runs left (`TimelineChangesLeftCtx`). */
+  changesLeft?: ReadonlySet<string>;
   agentPanelModel?: AgentPanelModel;
   onOpenAgents?: (() => void) | undefined;
   /** What runs now in the live turn: deploys, helpers, the task list, background tasks. */
@@ -309,6 +311,7 @@ interface MessagesTimelineProps {
 // ---------------------------------------------------------------------------
 
 const ENTRY_NOT_ARRIVED: ArrivalOffer = { write: undefined, ownerName: undefined };
+const NO_CHANGES_LEFT: ReadonlySet<string> = new Set();
 
 export const MessagesTimeline = memo(function MessagesTimeline({
   isWorking,
@@ -331,6 +334,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   listRef,
   timelineEntries,
   releasesEnded,
+  changesLeft = NO_CHANGES_LEFT,
   latestTurn,
   runningTurnId,
   routeThreadKey,
@@ -1177,7 +1181,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       />
     )
   ) : (
-    <TimelineProviders earlier={earlierTurns} shared={sharedState} taskAtWork={taskAtWork}>
+    <TimelineProviders
+      changesLeft={changesLeft}
+      earlier={earlierTurns}
+      shared={sharedState}
+      taskAtWork={taskAtWork}
+    >
       <NewestReleaseAskContext value={newestReleaseAsk}>
         <TimelineNoticesCtx value={noticesById}>
           <TimelineCrewEndsCtx value={crewEnds}>

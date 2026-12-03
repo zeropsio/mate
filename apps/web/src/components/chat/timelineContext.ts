@@ -172,6 +172,12 @@ export const TimelineNoticesCtx = createContext<ReadonlyMap<string, Conversation
  * reads how its run ended from here (`useCrewRunEnds`).
  */
 export const TimelineCrewEndsCtx = createContext<ReadonlyMap<string, CrewRunEndReceipt>>(new Map());
+/**
+ * The changes the conversation's runs left, as `repo#number` in the order they were first left
+ * (`changesLeftIn`): a crew-run card that names no Draft builds in the conversation's own
+ * (`crewRunDraftOf`).
+ */
+export const TimelineChangesLeftCtx = createContext<ReadonlySet<string>>(new Set());
 export const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
 /** What runs now, for the Mate at work: its own context, so a pipeline stepping on re-renders that row alone. */
 export const TimelineWorkingCtx = createContext<DockModel | null>(null);

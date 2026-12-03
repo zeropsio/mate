@@ -1,8 +1,9 @@
 /**
  * The crew's run dialog as Start opens it the first time, for a crew whose logins are all on a
  * Claude plan (no money row: the plan's stop and the hours are its limits), all on an API key
- * (money and hours), and one on each (both); and as Keep going opens it on a run its time limit
- * paused. Literal inputs of `CrewRunDialogView`.
+ * (money and hours), and one on each (both); as Keep going opens it on a run its time limit
+ * paused; and from a crew-run card that chose its conversation's own Draft, which offers main
+ * instead. Literal inputs of `CrewRunDialogView`.
  */
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { ComponentProps } from "react";
@@ -11,7 +12,10 @@ import type { CrewRunDialogView } from "~/components/zerops/crew/CrewRunDialog";
 
 const noop = () => {};
 
-const start = (meter: CrewMeter): ComponentProps<typeof CrewRunDialogView> => ({
+const start = (
+  meter: CrewMeter,
+  orMain: string | null = null,
+): ComponentProps<typeof CrewRunDialogView> => ({
   body: {
     kind: "start",
     props: {
@@ -31,6 +35,7 @@ const start = (meter: CrewMeter): ComponentProps<typeof CrewRunDialogView> => ({
         leadMayStart: false,
       },
       mateName: "Fen",
+      orMain,
       meter,
       plan: "your Claude plan",
       spendBlocker: null,
@@ -83,4 +88,5 @@ export const crewRunDialogFixtures = {
   metered: start("metered"),
   mixed: start("mixed"),
   resume,
+  "own-draft": start("plan", "Builds in Draft · First page"),
 };

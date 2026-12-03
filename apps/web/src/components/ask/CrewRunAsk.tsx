@@ -6,7 +6,8 @@
  * crew from this conversation, which the run reports to when it ends, and tells its lead to plan
  * the goal (`crewRunTell`). The run names this card, so the card follows it (`crewRunCard`). A card
  * in a taken Board task's chapter says the run is for that task, and Start names it, where the Mate
- * keeps it (`crewRunFrom`).
+ * keeps it (`crewRunFrom`). Its run works in the Draft its fence names, else in the conversation's
+ * own open Draft, which its dialog offers main in place of (`crewRunDraftOf`).
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
@@ -18,6 +19,7 @@ import {
 import { type ReactNode, use, useMemo } from "react";
 
 import { type ChapterTask, ChapterTaskContext } from "../chat/chapterTask";
+import { TimelineChangesLeftCtx } from "../chat/timelineContext";
 import { useServerConfigs } from "~/state/entities";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { withBrief } from "~/zerops/crew/crewHome";
@@ -33,6 +35,7 @@ import { type CrewDraftLine, crewDraftLine } from "./crewAsk.logic";
 import {
   type CrewRunAsk,
   crewRunBrief,
+  crewRunDraftOf,
   crewRunFrom,
   crewRunTell,
   parseCrewRunAsk,
@@ -96,11 +99,20 @@ function CrewRunAskCard({
   const opens = taskBeside(useMateAppId(environmentId), forTask?.taskId ?? null);
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
+  const openDrafts = useMateOpenDrafts(mate);
+  const runsIn = crewRunDraftOf(ask.draft, openDrafts, use(TimelineChangesLeftCtx));
+  // Once the card's run is on, the line says where that run works: its Draft, else the branch it
+  // lands on, whatever the card would choose now.
   const run = useCrew(environmentId).snapshot?.run;
+  const ours = run?.ask === ask.key ? run : undefined;
   const draft = crewDraftLine(
-    ask.draft,
-    useMateOpenDrafts(mate),
-    run?.ask === ask.key ? run.lands : undefined,
+    ours === undefined
+      ? runsIn.draft
+      : ours.draft === undefined
+        ? undefined
+        : { repo: ours.draft.repo, number: ours.draft.number },
+    openDrafts,
+    ours?.lands,
   );
   const { card, dialog, ...actions } = useCrewRunCard({
     threadRef,
@@ -110,7 +122,8 @@ function CrewRunAskCard({
     start: {
       key: ask.key,
       from,
-      ...(ask.draft === undefined ? {} : { draft: ask.draft }),
+      ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
+      ...(runsIn.chosen && draft !== null ? { orMain: draft.words } : {}),
       before: saveGoal(ask),
       after: crewRunTell(ask),
     },

@@ -749,11 +749,23 @@ function useCrewRunSurface({
         );
         return;
       case "finish":
-        // A new run on what is left, naming the card, so the card follows it.
+        // A new run on what is left, naming the card, so the card follows it, where the run it
+        // finishes worked: in its Draft, or on main where the person picked main over the card's.
         setDialog(
           named === null
             ? { mode: "start", after: null }
-            : { mode: "start", after: null, card: { ...named.card, before: async () => true } },
+            : {
+                mode: "start",
+                after: null,
+                card: {
+                  key: named.card.key,
+                  from: named.card.from,
+                  ...(run?.draft === undefined
+                    ? {}
+                    : { draft: { repo: run.draft.repo, number: run.draft.number } }),
+                  before: async () => true,
+                },
+              },
         );
         return;
       case "goOn":
