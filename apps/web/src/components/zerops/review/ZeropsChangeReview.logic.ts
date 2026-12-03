@@ -15,7 +15,6 @@ import {
   changeUsesGithub,
   changeStatus,
   changeReference,
-  changeReviewActions,
   changeStandingWords,
   historyAge,
   newerWorkTitle,
@@ -41,6 +40,7 @@ import {
 } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { Release } from "@t3tools/shared/hqRelease";
+import { changeReviewWriteOffers } from "~/zerops/changeReviewOffers";
 import { reconcileMirrorAsk } from "../gitMirror.logic";
 import type { ProcessStep } from "../primitives";
 
@@ -268,35 +268,14 @@ export function changeSheetVerdict(
   const key = look.row?.phraseKey;
   const changeSide = change.standing?.change;
   const mergeableNotes = changeSide?.kind === "mergeable" ? (changeSide.notes ?? []) : [];
-  const mainMoved = key === "mergeable" && mergeableNotes.includes("main moved");
-  const actions = changeReviewActions(change, look).filter(
-    ({ press }) => press !== "rebuild" || mainMoved || key === "rebuild-failed",
-  );
-  const writes = actions.filter((action) => action.press !== "review");
-  const firstAccept = writes.find(
-    ({ press }) => press === "accept" || press === "accept-merge",
-  )?.press;
   const { repo } = change;
   const ladder = delivery?.ladder;
-  const context = {
-    ...ladder,
-    repo,
-    mergeRoute: change.mergeRoute,
+  const context = { ...ladder, repo, mergeRoute: change.mergeRoute };
+  const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
+    ladder,
     mateName,
-  };
-  const offeredWrites = writes.map((action) => ({
-    ...changePressWords(
-      action.press === "accept" && firstAccept === "accept-merge" ? "accept-only" : action.press,
-      {
-        ...context,
-        mergerName:
-          action.write.kind === "ask-version-merge"
-            ? (nameOf(action.write.userId) ?? "a teammate")
-            : undefined,
-      },
-    ),
-    ...action,
-  }));
+    nameOf,
+  });
   const work =
     look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined
       ? "draft"
@@ -354,7 +333,7 @@ export function changeSheetVerdict(
     notes: words.notes ?? [],
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
-    writes: offeredWrites,
+    writes,
     firstAccept,
     draftSite,
     previewLinks,

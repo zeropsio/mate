@@ -1,0 +1,127 @@
+import { EllipsisIcon } from "lucide-react";
+import type { ReactElement } from "react";
+
+import { Button } from "~/components/ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { PanelBar } from "~/components/ui/panel-bar";
+import { Spinner } from "~/components/ui/spinner";
+import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+
+import {
+  changeWorkBar,
+  workBar,
+  type ChangeWorkBarInput,
+  type ChangeWrite,
+  type WorkBarButton,
+  type WorkBarInput,
+  type WorkBarIntent,
+  type WorkBarModel,
+} from "./workBar.logic";
+
+function PressSentence({
+  children,
+  sentence,
+}: {
+  readonly children: ReactElement;
+  readonly sentence: string | undefined;
+}) {
+  return sentence === undefined ? (
+    children
+  ) : (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipPopup>{sentence}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+interface WorkBarProps<Action> {
+  readonly model: WorkBarModel<Action>;
+  readonly onPress: (intent: WorkBarIntent<Action>) => void;
+  readonly edge?: "top" | "bottom" | "none" | undefined;
+}
+
+/** The standing and its presses share one row in the detail and the full page. */
+export function WorkBar<Action>({ model, onPress, edge = "top" }: WorkBarProps<Action>) {
+  const { state, tone, primary, secondary, menu, pending } = model;
+  const click = ({ intent }: WorkBarButton<Action>) =>
+    intent === null ? undefined : () => onPress(intent);
+  const button = (press: WorkBarButton<Action>, variant: "primary" | "secondary") => (
+    <PressSentence key={press.id} sentence={press.sentence}>
+      <Button
+        aria-busy={pending === press.id}
+        disabled={press.intent === null}
+        onClick={click(press)}
+        size="sm"
+        variant={variant}
+      >
+        {pending === press.id ? <Spinner aria-hidden="true" /> : null}
+        {press.label}
+      </Button>
+    </PressSentence>
+  );
+  const menuPending = menu.find(({ id }) => id === pending);
+
+  return (
+    <PanelBar data-slot="work-bar" data-tone={tone} edge={edge}>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {tone === "busy" ? (
+          <Spinner aria-hidden="true" className="shrink-0" size="xs" tone="busy" />
+        ) : null}
+        <Text role="status" title={state} truncate variant={tone === "failed" ? "error" : "meta"}>
+          {state}
+        </Text>
+      </div>
+      {menu.length === 0 ? null : (
+        <Menu>
+          <MenuTrigger
+            aria-busy={menuPending !== undefined}
+            aria-label={menuPending?.label ?? "More actions"}
+            disabled={menu.every(({ intent }) => intent === null)}
+            render={<Button size="icon-sm" variant="ghost" />}
+          >
+            {menuPending === undefined ? (
+              <EllipsisIcon aria-hidden="true" />
+            ) : (
+              <Spinner aria-hidden="true" />
+            )}
+          </MenuTrigger>
+          <MenuPopup align="end">
+            {menu.map((press) => (
+              <PressSentence key={press.id} sentence={press.sentence}>
+                <MenuItem
+                  disabled={press.intent === null}
+                  onClick={click(press)}
+                  variant={press.destructive === true ? "destructive" : "default"}
+                >
+                  {press.label}
+                </MenuItem>
+              </PressSentence>
+            ))}
+          </MenuPopup>
+        </Menu>
+      )}
+      {secondary === undefined ? null : button(secondary, "secondary")}
+      {primary === undefined ? null : button(primary, "primary")}
+    </PanelBar>
+  );
+}
+
+type BarControls<Action> = Omit<WorkBarProps<Action>, "model">;
+
+export function ChangeWorkBar({
+  onPress,
+  edge,
+  ...input
+}: ChangeWorkBarInput & BarControls<ChangeWrite>) {
+  return <WorkBar edge={edge} model={changeWorkBar(input)} onPress={onPress} />;
+}
+
+export function OfferedWorkBar<Action>({
+  onPress,
+  edge,
+  ...input
+}: WorkBarInput<Action> & BarControls<Action>) {
+  return <WorkBar edge={edge} model={workBar(input)} onPress={onPress} />;
+}

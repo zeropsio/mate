@@ -136,7 +136,7 @@ it("RV41: The change sheet counts the comments it read in a folded section and o
   expect(markup).not.toContain("<textarea");
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | mergeRoute: change.mergeRoute, → mergeRoute: undefined,
+// witness: apps/web/src/zerops/changeReviewOffers.ts | mergeRoute: change.mergeRoute, → mergeRoute: undefined,
 it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there is a pull request", () => {
   const { accepted } = changeNoticeLiterals;
   const revision = { state: "ready", head: accepted.head, text: "described-draft" } as const;
@@ -163,7 +163,7 @@ it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there
   expect(automatic.writes[0]?.sentence).toBe(internal[1]?.sentence);
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | nameOf(action.write.userId) → nameOf(action.write.link.repo)
+// witness: apps/web/src/zerops/changeReviewOffers.ts | nameOf(action.write.userId) → nameOf(action.write.link.repo)
 it("RV30: Review names the recipient of each merge ask, including when another person has already been asked", () => {
   const { accepted } = changeNoticeLiterals;
   const sheet = (change: HqChange) =>
@@ -835,7 +835,7 @@ it("RV33: A merged sheet shows the matching Stage result and carries its refusal
   ]);
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | ({ press }) => press !== "rebuild" || mainMoved || key === "rebuild-failed", → () => true,
+// witness: apps/web/src/zerops/changeReviewOffers.ts | ({ press }) => press !== "rebuild" || mainMoved || key === "rebuild-failed", → () => true,
 it("RV34: Try is offered only for an older main or a failed try and only when HQ offers it for the shown version; breaks: an unnecessary build can block Merge or a person cannot retry a failed build", () => {
   const { accepted } = changeNoticeLiterals;
   const mainMoved = { ...accepted, ...standingLiterals.mergeableMainMoved };

@@ -1,4 +1,4 @@
-next: WK10
+next: WK30
 
 - WK1 — The counted phases include all their Board rows for each reader and Live supplies rows without a count
 - WK2 — A waiting task with a change occupies one row in the Work tabs
@@ -9,3 +9,23 @@ next: WK10
 - WK7 — Open uses the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
 - WK9 — The bubble's phase counts include work that does not wait for the reader
+- WK10 — Both Accept choices stay inline in the reader's preferred order
+- WK11 — A bar can offer only a menu while keeping its standing visible
+- WK12 — Checking says whether the change merges afterwards and pins Stop to that build
+- WK13 — A check failure keeps the offered rule restart and uses the failed tone
+- WK14 — A colleague's accepted work names the acceptor from the version and keeps the reader's Merge
+- WK15 — A merge ask keeps the other recipients in the menu and targets only the chosen recipient
+- WK16 — The reader can take back an existing merge ask directly and still ask another recipient
+- WK17 — While a merge is running the bar reports activity and carries no repeat Merge
+- WK18 — The author can ask their Mate to resolve a conflict directly and a reader cannot
+- WK19 — Dropped work displays its closing time and leaves no available press
+- WK20 — An HQ refusal shows its reason and leaves the still offered press available
+- WK21 — Trying on today's main belongs in the menu when the review offers it
+- WK22 — The offered Not now stays behind the menu and stops only the accepted version's automatic merge
+- WK23 — Each Accept choice carries the sentence that describes its own consequence
+- WK24 — Task answers and takes stand beside their state and additional offered presses go in the menu
+- WK25 — A sent press spins in its own place and turns off every press until HQ answers
+- WK26 — Retrying an unsent or uncertain press uses the same slot and original request identity
+- WK27 — An unresolved request keeps the presses off and passes along its reason
+- WK28 — A moved revision keeps the stale presses disabled until the bar receives the newer read
+- WK29 — Acknowledgement keeps the pressed slot waiting for the refreshed standing

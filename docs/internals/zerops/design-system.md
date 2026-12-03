@@ -423,6 +423,10 @@ shows the change the moment it lands.
   with `node scripts/generate-work-harness.mjs`. A state becomes a link and counts as built when its
   card supplies its element in a default-exported map at `apps/web/src/design/work/<part>.states.tsx`.
   Use the existing flow mount for the account and router your element reads.
+- **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press
+  sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
+  the press or retries the original request, and keeps its receipt in the model until the owning
+  read has caught up.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.
