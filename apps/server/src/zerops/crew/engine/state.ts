@@ -468,9 +468,10 @@ export interface AppliedCrew {
  * crew holds (`holding`); 4 the Board task a run is for (`run.from.task`) and the words of
  * progress told of it (`crew.taskProgress` effects); 5 a pending report's run and card keys in
  * its card's receipt (`runEnd.run`, `runEnd.ask`); 6 the landings a run handed to its Draft
- * (`run.draft.handed`); 7 what the last error is about (`lastError.about`).
+ * (`run.draft.handed`); 7 what the last error is about (`lastError.about`); 8 the lead's
+ * message to a crewmate as a card (`message`).
  */
-export const CREW_STATE_VERSION = 7;
+export const CREW_STATE_VERSION = 8;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

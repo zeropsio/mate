@@ -222,6 +222,14 @@ export const answerCard = (task: TaskRecord, from: string | null, answer: string
   }),
 });
 
+/** The lead's message to a crewmate about its open piece. */
+export const messageCard = (task: TaskRecord, from: string, message: string): SentCard => ({
+  text: lines(`#${task.number} ${task.title} · message from @${from}`, [message.trim()]),
+  card: taskCardOf(task, "message", message.trim(), {
+    links: [{ kind: "crewmate", handle: from }],
+  }),
+});
+
 const noticeCard = (
   kind: CrewCard["kind"],
   title: string,

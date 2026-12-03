@@ -84,6 +84,7 @@ const makeHost = (calls: Ref.Ref<ReadonlyArray<HostCall>>) => {
     propose: answer("propose"),
     withdraw: answer("withdraw"),
     edit: answer("edit"),
+    message: answer("message"),
     review: answer("review"),
     finish: answer("finish"),
     memory: answer("memory"),
@@ -250,7 +251,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/crew/CrewTools.ts | ? [...CREW_TOOLS_BY_KIND[crewmate.kind], "crew_memory"] → ? [...CREW_TOOLS_BY_KIND.lead, "crew_memory"]
 it.effect(
-  "CM54: A crewmate's tools follow its kind: a writer's Show on dev, a reader's open app and review, the lead's open app, propose, withdraw, edit, review and finish, and crew_memory only while the crew keeps memory",
+  "CM54: A crewmate's tools follow its kind: a writer's Show on dev, a reader's open app and review, the lead's open app, propose, withdraw, edit, message, review and finish, and crew_memory only while the crew keeps memory",
   () =>
     Effect.gen(function* () {
       const host = makeHost(yield* Ref.make<ReadonlyArray<HostCall>>([]));
@@ -272,6 +273,7 @@ it.effect(
             "crew_propose",
             "crew_withdraw",
             "crew_edit",
+            "crew_message",
             "crew_review",
             "crew_finish",
           ],

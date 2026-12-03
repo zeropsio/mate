@@ -53,9 +53,10 @@ export const KEPT_ENDED_RUNS = 16;
  * joins, so a continuation keeps its task after older runs leave state. 30 holds the queue while the
  * crew the conversation set up starts (`heldBy`). 31 keeps, on a queued crew report's card, the
  * run and the card it reports on (`card.runEnd.run`, `card.runEnd.ask`). 33 keeps a check notice's
- * failing GitHub checks (`about.checks`).
+ * failing GitHub checks (`about.checks`). 34 takes the lead's message to a crewmate as a crew
+ * card (`message`).
  */
-export const STATE_VERSION = 33;
+export const STATE_VERSION = 34;
 
 export interface RunRecord {
   readonly id: RunId;

@@ -89,6 +89,12 @@ export interface CrewEditInput {
   readonly dependsOn?: ReadonlyArray<number>;
 }
 
+/** `crew_message`: the lead's words to a crewmate about its open piece. */
+export interface CrewMessageInput {
+  readonly handle: string;
+  readonly text: string;
+}
+
 export interface CrewReviewInput {
   readonly task: number;
   readonly verdict: "accept" | "reject";
@@ -149,6 +155,11 @@ export class CrewToolHost extends Context.Service<
     ) => Effect.Effect<CrewToolText>;
     /** The lead only: one of its pieces that has not started. */
     readonly edit: (member: CrewThreadMember, input: CrewEditInput) => Effect.Effect<CrewToolText>;
+    /** The lead only: a crewmate's open piece. */
+    readonly message: (
+      member: CrewThreadMember,
+      input: CrewMessageInput,
+    ) => Effect.Effect<CrewToolText>;
     /** Phase C, the lead or a reader. */
     readonly review: (
       member: CrewThreadMember,

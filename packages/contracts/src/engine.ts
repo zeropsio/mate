@@ -409,8 +409,8 @@ export function queuedBehind<
  * What a crew card is for: a task's first turn, carrying it on in a new session, resolving a
  * merge's conflicts, fixing a failed check, reworking after a review, the lead's review or a
  * crewmate's question put to the lead, an answer (the lead's, or how a crewmate's request to show
- * its work on a dev service ended unshown), the one nudge after a turn without a report, and
- * showing work on a dev service or giving it back.
+ * its work on a dev service ended unshown), the lead's message to a crewmate, the one nudge after a
+ * turn without a report, and showing work on a dev service or giving it back.
  */
 export const CREW_CARD_KINDS = [
   "task",
@@ -421,6 +421,7 @@ export const CREW_CARD_KINDS = [
   "review",
   "question",
   "answer",
+  "message",
   "nudge",
   "claim-start",
   "claim-release",

@@ -2,7 +2,7 @@
  * CrewTools — the crew's in-process tools (CONCEPT §5, PRD §5.4): what a
  * crewmate calls to report, read the crew's plan and the crew's changes, open a
  * writer's app, ask for Show on dev, and — the lead — plan, change the plan,
- * review and finish.
+ * message a crewmate, review and finish.
  *
  * Each tool decodes its input with a Schema and hands it to `CrewToolHost`
  * as the calling crewmate. The caller is resolved at every call, not when
@@ -38,12 +38,13 @@ export type CrewToolName =
   | "crew_propose"
   | "crew_withdraw"
   | "crew_edit"
+  | "crew_message"
   | "crew_review"
   | "crew_finish"
   | "crew_memory";
 
 /**
- * Every kind reads the crew's plan; only the lead changes it and finishes.
+ * Every kind reads the crew's plan; only the lead changes it, messages a crewmate and finishes.
  * Those who review open the app a writer runs from its copy.
  */
 export const CREW_TOOLS_BY_KIND: Readonly<Record<CrewMemberKind, ReadonlyArray<CrewToolName>>> = {
@@ -57,6 +58,7 @@ export const CREW_TOOLS_BY_KIND: Readonly<Record<CrewMemberKind, ReadonlyArray<C
     "crew_propose",
     "crew_withdraw",
     "crew_edit",
+    "crew_message",
     "crew_review",
     "crew_finish",
   ],
@@ -240,9 +242,23 @@ const EditInput = Schema.Struct({
 const edit: CrewToolDefinition<typeof EditInput.Type> = {
   name: "crew_edit",
   description:
-    "Change a piece you planned that has not started: its title, brief, Done when, or the pieces it waits for, which is how you change the order pieces start in. What you leave out stays. A piece that has started is its owner's.",
+    "Change a piece you planned that has not started: its title, brief, Done when, or the pieces it waits for, which is how you change the order pieces start in. What you leave out stays. A piece that has started is its owner's: message it with crew_message.",
   input: EditInput,
   run: (host, member, input) => host.edit(member, input),
+};
+
+const MessageInput = Schema.Struct({
+  handle: Schema.String.annotate({
+    description: "The crewmate to message, without the @.",
+  }),
+  text: Schema.String.annotate({ description: "What you tell it." }),
+});
+const message: CrewToolDefinition<typeof MessageInput.Type> = {
+  name: "crew_message",
+  description:
+    "Message a crewmate about its open piece: it reaches its running turn, or carries the piece on with your words. A crewmate with no open piece gets work through crew_propose.",
+  input: MessageInput,
+  run: (host, member, input) => host.message(member, input),
 };
 
 const ReviewInput = Schema.Struct({
@@ -421,6 +437,7 @@ const TOOLS: Readonly<Record<CrewToolName, CrewToolBinding>> = {
   crew_propose: prepare(propose),
   crew_withdraw: prepare(withdraw),
   crew_edit: prepare(edit),
+  crew_message: prepare(message),
   crew_review: prepare(review),
   crew_finish: prepare(finish),
   crew_memory: prepare(memory),

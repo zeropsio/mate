@@ -1,18 +1,21 @@
 /**
- * A crewmate's tool calls: a report, the lead's plan and its changes, a question for the lead, and
- * the replies they get.
+ * A crewmate's tool calls: a report, the lead's plan and its changes, the lead's message to a
+ * crewmate, a question for the lead, and the replies they get.
  *
  * @module crew/engine/decide.tools
  */
 import { initialTaskState } from "../crewMachines.ts";
 import type {
   CrewEditInput,
+  CrewMessageInput,
   CrewProposedTask,
   CrewReportInput,
   CrewReviewInput,
 } from "../crewSeams.ts";
+import { messageCard } from "./cards.ts";
 import { type CrewToolCall } from "./command.ts";
 import {
+  copyWriting,
   leadAnswered,
   openTaskOf,
   questionKey,
@@ -22,11 +25,19 @@ import {
   type MemberRecord,
   type TaskRecord,
 } from "./state.ts";
-import { type Builder, step, createTask, requireApplied } from "./decide.step.ts";
+import {
+  type Builder,
+  busyWords,
+  dispatchPrincipal,
+  step,
+  createTask,
+  requireApplied,
+} from "./decide.step.ts";
 import { reviewTask } from "./decide.land.ts";
 import { finishRun } from "./decide.run.ts";
 import { requestClaim, releaseClaim } from "./decide.claims.ts";
 import { discard, editTask } from "./decide.presses.ts";
+import { continueTask, sendTurn } from "./decide.turns.ts";
 
 /** How long a crewmate's question waits on the lead before the person sees it too. */
 export const QUESTION_TO_PERSON_MS = 15 * 60_000;
@@ -72,6 +83,8 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       return withdraw(b, call.tasks);
     case "edit":
       return edit(b, call.input);
+    case "message":
+      return messageCrewmate(b, member, call.input);
     case "finish": {
       const run = runningRun(b.state);
       if (run === undefined) return replyError(b, "No run is on.");
@@ -393,7 +406,10 @@ const edit = (b: Builder, input: CrewEditInput): void => {
         ? null
         : "starting";
   if (started !== null) {
-    return replyError(b, `#${task.number} has started (${started}): it is @${task.owner}'s now.`);
+    return replyError(
+      b,
+      `#${task.number} has started (${started}): message @${task.owner} with crew_message.`,
+    );
   }
   const dependsOn: Array<string> = [];
   for (const number of new Set(input.dependsOn ?? [])) {
@@ -411,4 +427,32 @@ const edit = (b: Builder, input: CrewEditInput): void => {
     dependsOn: input.dependsOn === undefined ? undefined : dependsOn,
   });
   replyText(b, `#${task.number} is changed.`);
+};
+
+/**
+ * `crew_message`: the lead's words on a crewmate's open piece, as the person's message reaches it:
+ * into its running turn, or carrying the piece on.
+ */
+const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput): void => {
+  const handle = input.handle.replace(/^@/u, "");
+  const member = b.state.members[handle];
+  if (member === undefined) return replyError(b, `There is no @${handle} on the crew.`);
+  if (member.handle === lead.handle) return replyError(b, "You can't message yourself.");
+  if (input.text.trim() === "") return replyError(b, "Say something to send.");
+  const open = openTaskOf(b.state, handle);
+  if (open === undefined) {
+    return replyError(b, `@${handle} has no open piece: give it one with crew_propose.`);
+  }
+  const sent = messageCard(open, lead.handle, input.text);
+  if (member.active !== null) {
+    sendTurn(b, member, sent, member.active.principal, "message", open.id, [], member.active.runId);
+    return replyText(b, `Sent to @${handle} while it works on #${open.number}.`);
+  }
+  if (open.state === "merging" || open.state === "landing" || copyWriting(b.state, handle)) {
+    return replyError(b, busyWords(handle));
+  }
+  continueTask(b, open, dispatchPrincipal(b.state, open), sent, "message");
+  const now = b.state.tasks[open.id]?.state;
+  if (now !== "working") return replyError(b, `#${open.number} is ${now ?? "gone"}.`);
+  replyText(b, `#${open.number} goes on with your message to @${handle}.`);
 };

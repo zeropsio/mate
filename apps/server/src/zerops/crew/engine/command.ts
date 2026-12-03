@@ -5,8 +5,8 @@
  *   admission for the logins {@link "./decide.home.ts".doorLogins} names and hands its answer in, so
  *   `decide` stays pure. A press that applies or saves the crew home carries the home as parsed.
  * - **A crewmate's tool** mid-turn (`crew_report`, `crew_review`, `crew_propose`, `crew_withdraw`,
- *   `crew_edit`, `crew_finish`, `crew_show_on_dev`, `crew_memory`), under the run's principal; a
- *   refusal is an `isError` reply.
+ *   `crew_edit`, `crew_message`, `crew_finish`, `crew_show_on_dev`, `crew_memory`), under the
+ *   run's principal; a refusal is an `isError` reply.
  * - **The engine**: a cursor's batch of an observed conversation's events, a redeploy the Mate's
  *   conversation showed, a usage gauge, a login's sign-in changing, a wake, an effect's settle,
  *   and boot.
@@ -43,6 +43,7 @@ import type { DevServerReading } from "../CrewRuntime.ts";
 import type { MateDraftChange, PlaceDraftAnswer, TreeHandBackAnswer } from "../crewDraft.ts";
 import type {
   CrewEditInput,
+  CrewMessageInput,
   CrewProposedTask,
   CrewReportInput,
   CrewReviewInput,
@@ -78,6 +79,7 @@ export type CrewToolCall =
   | { readonly tool: "propose"; readonly plan: ReadonlyArray<CrewProposedTask> }
   | { readonly tool: "withdraw"; readonly tasks: ReadonlyArray<number> }
   | { readonly tool: "edit"; readonly input: CrewEditInput }
+  | { readonly tool: "message"; readonly input: CrewMessageInput }
   | { readonly tool: "finish" }
   | { readonly tool: "show-on-dev"; readonly reason: string | null }
   | { readonly tool: "memory"; readonly op: unknown };
