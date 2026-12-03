@@ -9,3 +9,4 @@ next: SP10
 - SP7 — A Codex turn counts each of its own responses once, and conflicting retries fail instead of inflating the count
 - SP8 — A provider session whose open turn the engine leaves to the restart holds no update, while another session with a turn open still holds it. Breaks: a question waiting on its person keeps its Mate from every release through its live session.
 - SP9 — A person's Claude thread gets the policy's tools for it as a tool server of its own beside zcp's, and a crewmate's thread only the tools its profile carries
+- SP+1 — A declined ACP call carries the refusal's words its agent was told as a failed result; breaks: a refused call shows as declined with no words

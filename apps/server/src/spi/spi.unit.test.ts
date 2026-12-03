@@ -13,6 +13,7 @@ import { ProviderService } from "../provider/Services/ProviderService.ts";
 import { claudeThreadToolServers } from "./claudeThreadProfile.ts";
 import { ProviderRuntimeEventBus, ProviderRuntimeEventBusLive } from "./ProviderRuntimeEventBus.ts";
 import { makeInstallSlot, type ThreadTool, type ThreadToolPolicy } from "./threadToolPolicy.ts";
+import { readToolCall } from "./toolCall.ts";
 
 // witness: apps/server/src/spi/ProviderRuntimeEventBus.ts | if (result.kind === "toolCall") { → if (result.kind === "notATool") {
 it.effect(
@@ -178,3 +179,31 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/spi/toolCall.ts | if (status !== "completed" && status !== "failed" && status !== "declined") { → if (status !== "completed" && status !== "failed") {
+it("SP+1: A declined ACP call carries the refusal's words its agent was told as a failed result; breaks: a refused call shows as declined with no words", () => {
+  // A Cursor Web Fetch refused, as the adapter publishes it.
+  const declined = {
+    eventId: "evt-1",
+    provider: "cursor",
+    threadId: "thread-1",
+    createdAt: "2026-11-27T13:08:07Z",
+    type: "item.completed",
+    itemId: "fetch-1",
+    payload: {
+      itemType: "web_search",
+      status: "declined",
+      title: "Web fetch",
+      data: {
+        toolCallId: "fetch-1",
+        kind: "fetch",
+        rawOutput: { rejected: true, reason: "User rejected" },
+      },
+    },
+  } as unknown as SpiEvent;
+  const read = readToolCall(declined);
+  expect(read.kind === "toolCall" ? read.call.result : read.kind).toEqual({
+    text: "User rejected",
+    failed: true,
+  });
+});

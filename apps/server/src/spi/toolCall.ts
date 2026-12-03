@@ -501,7 +501,8 @@ const acpContentBlocks = (content: unknown): ReadonlyArray<unknown> | undefined 
  * `rawOutput` (`{content: [...]}`, or the text alone) first — the call's
  * own `content` is cut to its tail at 8 000 characters
  * (`AcpRuntimeModel.ts`), a document cut is no document — else that
- * content's text and pictures.
+ * content's text and pictures. A refused call's output (`{rejected: true,
+ * reason}`) holds only the refusal's words.
  */
 const readAcpResult = (
   data: Record<string, unknown>,
@@ -512,7 +513,9 @@ const readAcpResult = (
   const rawText = isRecord(rawOutput)
     ? Array.isArray(rawBlocks)
       ? readContentText(rawBlocks)
-      : undefined
+      : rawOutput.rejected === true
+        ? readString(rawOutput.reason)
+        : undefined
     : readString(rawOutput);
   const contentBlocks = acpContentBlocks(data.content);
   const images = readResultImageFields(Array.isArray(rawBlocks) ? rawBlocks : contentBlocks);
@@ -568,10 +571,14 @@ const readAcpToolCallData = (
     ...(named.server !== undefined ? { server: named.server } : {}),
     ...(callArguments !== undefined ? { arguments: callArguments } : {}),
   };
-  if (status !== "completed" && status !== "failed") {
+  if (status !== "completed" && status !== "failed" && status !== "declined") {
     return { kind: "toolCall", call: base };
   }
-  return { kind: "toolCall", call: { ...base, result: readAcpResult(data, status === "failed") } };
+  // A declined call's result is the refusal's words, as the agent was told them.
+  return {
+    kind: "toolCall",
+    call: { ...base, result: readAcpResult(data, status !== "completed") },
+  };
 };
 
 const readAcpToolCall = (payload: ItemLifecyclePayload): ToolCallReadResult =>

@@ -584,11 +584,15 @@ function makeToolCallState(
     data.title = title;
   }
   const status = normalizeToolCallStatus(input.status, options?.fallbackStatus);
+  // Cursor reports a call it was refused as completed, its output `{rejected: true}`: the agent's
+  // own word that the call never ran, even where no ask of this session matched it (Web Fetch).
+  const rejected = isRecord(input.rawOutput) && input.rawOutput.rejected === true;
   return {
     toolCallId,
     ...(kind ? { kind } : {}),
     ...(presentation?.summary ? { title: presentation.summary } : {}),
     ...(status ? { status } : {}),
+    ...(rejected ? { declined: true as const } : {}),
     ...(command ? { command } : {}),
     ...(presentation?.detail ? { detail: presentation.detail } : {}),
     data,

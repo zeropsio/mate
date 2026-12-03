@@ -23,3 +23,4 @@ next: AP24
 - AP20 — A read-only thread's Cursor starts with settings of its own that refuse every read beside the way down to its working folder and in that folder's dot-folders, and with project settings off
 - AP21 — Antigravity started with a temporary folder of its own has it as its TMPDIR over the server's, the rest of its environment unchanged
 - AP19 — A call whose permission ask was answered with one of the ask's own reject options ends declined, though its agent then reports it completed or failed; an allow, a cancelled ask and an option the ask never offered leave the call as its agent reports it
+- AP+1 — A call its agent reports completed with an output that says it was rejected ends declined, even when no ask of the session named it; breaks: a refused Web Fetch shows as done
