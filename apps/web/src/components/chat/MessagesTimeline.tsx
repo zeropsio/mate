@@ -1,6 +1,6 @@
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
-import type { ConversationTask } from "../../zerops/automatedMate.logic";
+import { chapterTaskKey, type ConversationTask } from "../../zerops/automatedMate.logic";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
 import { selectedTimelineRowSpan, useSelectedTimelineRowIds } from "./useSelectedTimelineRows";
@@ -981,6 +981,16 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onTurnLands,
     ],
   );
+  // The task whose chapter the run works now: its heading says so while the run lasts.
+  const taskAtWork = useMemo(
+    () =>
+      isWorking
+        ? chapterTaskKey(
+            timelineEntries.flatMap((entry) => (entry.kind === "message" ? [entry.message] : [])),
+          )
+        : null,
+    [isWorking, timelineEntries],
+  );
   const activityState = useMemo<TimelineRowActivityState>(
     () => ({
       isWorking,
@@ -1167,7 +1177,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       />
     )
   ) : (
-    <TimelineProviders earlier={earlierTurns} shared={sharedState}>
+    <TimelineProviders earlier={earlierTurns} shared={sharedState} taskAtWork={taskAtWork}>
       <NewestReleaseAskContext value={newestReleaseAsk}>
         <TimelineNoticesCtx value={noticesById}>
           <TimelineCrewEndsCtx value={crewEnds}>

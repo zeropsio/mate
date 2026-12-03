@@ -34,7 +34,11 @@ export interface TaskSessionInput {
   readonly taskId: string | null;
   /** Its Mate's latest task (`HqNavigationMate.task`): `undefined` while not read. */
   readonly current: HqNavigationMateTask | null | undefined;
-  /** Its Mate is at work now. */
+  /**
+   * Its Mate works on it now: the conversation's run is active in its chapter (`chapterTaskKey`).
+   * Never its Mate at work alone, nor HQ's newest task of its Mate: a task taken after it names
+   * that one while its Mate still works on this.
+   */
   readonly working: boolean;
   /** The task's own record on its application's board, by its id, when read. */
   readonly record: HqAppTask | undefined;
@@ -67,8 +71,9 @@ export interface TaskSession {
    */
   readonly briefQueued?: true;
   /**
-   * A task the person took that its Mate answered without a change: taken, its Mate not at work on
-   * it, no change linked, its brief not waiting. HQ ends such a task only on its taker's Mark done.
+   * A task the person took that its Mate answered without a change: taken, no run active in its
+   * chapter, no change linked, its brief not waiting. HQ ends such a task only on its taker's Mark
+   * done.
    */
   readonly answered?: true;
 }
@@ -114,7 +119,8 @@ function fromNavigation(input: TaskSessionInput): TaskStatus | undefined {
         : chain.pullRequest.state;
     case "at-rest": {
       const recorded = input.record === undefined ? undefined : recordStatus(input.record);
-      if (recorded === "review" || recorded === "starting") return recorded;
+      // A task a person took stays taken between runs: its chapter says whether it was answered.
+      if (recorded === "review" || recorded === "starting" || recorded === "taken") return recorded;
       // Its Mate holds it: never queued, and not over while navigation says it is not.
       return "working";
     }
@@ -166,11 +172,9 @@ export function taskSession(input: TaskSessionInput): TaskSession {
     status: shown,
     ...(linkedStanding === undefined ? {} : { linkedStanding }),
     ...(briefQueued ? { briefQueued: true as const } : {}),
-    // Its Mate at work on another task leaves this one answered: only work on it is progress.
-    ...(shown === "taken" &&
-    !(input.working && input.current?.id === taskId) &&
-    change === null &&
-    !briefQueued
+    // Answered once its chapter's run ended: its Mate at work on another task, or in another
+    // chapter, leaves it so; its own chapter's run, whatever HQ names newest, does not.
+    ...(shown === "taken" && !input.working && change === null && !briefQueued
       ? { answered: true as const }
       : {}),
     taskId,

@@ -2,7 +2,8 @@
  * A task's session (`taskSession`), read for the Mate living in the conversation's environment and
  * the task it is of (`sessionTaskId`: its brief's, else the one an older conversation's id names,
  * else the one its Mate is on): HQ's navigation for its Mate's
- * latest task, its activity for whether it works now, its application's board (`hqAppTasks`,
+ * latest task, the conversation's own run for whether its Mate works on it now (`TaskAtWorkContext`),
+ * its application's board (`hqAppTasks`,
  * read again as navigation says its tasks moved) for the task's own record, or, for a task that
  * ended before the board's latest, that record asked of HQ by its id (`hqAppNamedTasks`) — and the person's
  * stop of it, offered by the Board's one Stop rule (`boardOffers`), the same write and the same
@@ -10,7 +11,7 @@
  */
 import type { EnvironmentId, MateTaskSource } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { useEffect, useRef } from "react";
+import { createContext, use, useEffect, useRef } from "react";
 
 import { toastManager } from "~/lib/toasts";
 
@@ -20,7 +21,6 @@ import { useBoardOffers } from "./useBoardTasks";
 import { useAppTaskStops, useBoardTaskWrites, useTaskRecord } from "./useTaskSourceSettings";
 import { useReleaseStanding } from "./useReleaseStanding";
 import { useOpenTaskChanges } from "./useTaskChangeStanding";
-import { useProjectMateActivity } from "./useZeropsAgentActivity";
 import { useKnownMate } from "./useZeropsMates";
 
 interface TaskSessionView {
@@ -34,6 +34,13 @@ interface TaskSessionView {
   /** A taken task given back to the queue, by its taker or an owner or admin; `null`: not offered. */
   readonly release: (() => void) | null;
 }
+
+/**
+ * The task whose chapter the conversation's run works now (`chapterTaskKey` while the run is
+ * active), given by the conversation around its task's surfaces: its Mate works on that task, and on
+ * no other of the conversation, whatever HQ names as its Mate's newest task. `null`: none at work.
+ */
+export const TaskAtWorkContext = createContext<string | null>(null);
 
 /** HQ's placements, and the project of the Mate living in the environment. */
 function useMatePlacement(environmentId: EnvironmentId) {
@@ -62,7 +69,7 @@ export function useTaskSession(
   announce = false,
 ): TaskSessionView {
   const { projectId, placements } = useMatePlacement(environmentId);
-  const working = useProjectMateActivity(projectId ?? "")?.kind === "working";
+  const working = use(TaskAtWorkContext) === (brief ?? task.title);
   const placement = projectId === undefined ? undefined : placements?.get(projectId);
   // Not known while the Mate, HQ's placements or its record's task (an older HQ) are not read.
   const current =

@@ -231,9 +231,11 @@ import { arrivalOffer } from "../zerops/mateArrival";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import {
   automatedMateEntries,
+  chapterTaskKey,
   conversationTask,
   conversationTasks,
 } from "../zerops/automatedMate.logic";
+import { TaskAtWorkContext } from "../zerops/useTaskSession";
 import { mateVoiceSpeaks } from "@t3tools/client-runtime/zerops/environments";
 import { useMateVoice } from "../zerops/mateVoiceContext";
 import { useZeropsMate, useZeropsMateDirectory } from "../zerops/useZeropsMates";
@@ -7624,12 +7626,16 @@ function ConversationView(props: ChatViewProps) {
                     {activeThreadTasks.length > 0 &&
                     isServerThread &&
                     activeThreadEnvironmentId !== null ? (
-                      <MateTaskBar
-                        conversationId={activeThread.id}
-                        environmentId={activeThreadEnvironmentId}
-                        key={routeThreadKey}
-                        tasks={activeThreadTasks}
-                      />
+                      <TaskAtWorkContext
+                        value={isWorking ? chapterTaskKey(activeThreadMessages ?? []) : null}
+                      >
+                        <MateTaskBar
+                          conversationId={activeThread.id}
+                          environmentId={activeThreadEnvironmentId}
+                          key={routeThreadKey}
+                          tasks={activeThreadTasks}
+                        />
+                      </TaskAtWorkContext>
                     ) : null}
 
                     <ScrollToEndButton

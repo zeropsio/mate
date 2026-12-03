@@ -117,6 +117,26 @@ export function conversationTasks(
 }
 
 /**
+ * The task whose chapter a conversation's latest turn stands in, by its card's key (HQ's id, else
+ * its title: `taskCardKey`): the one the latest brief that reached its Mate brought — a brief still
+ * queued behind the turn under way has not opened its chapter; `null` where no task came. While the
+ * conversation's run is active, it is the task its Mate works on now.
+ */
+export function chapterTaskKey(
+  messages: ReadonlyArray<{
+    readonly role: string;
+    readonly task?: MateTaskSource | undefined;
+    readonly taskId?: string | undefined;
+    readonly queued?: true | undefined;
+  }>,
+): string | null {
+  const brief = messages.findLast(
+    (message) => message.role === "user" && message.task !== undefined && message.queued !== true,
+  );
+  return brief?.task === undefined ? null : (brief.taskId ?? brief.task.title);
+}
+
+/**
  * What a pull request on GitHub is called on every surface: "PR #14", GitHub's own name for it.
  * One place, so the word is changed in one place (design-system.md §2 says "change" for Mate's own).
  */
