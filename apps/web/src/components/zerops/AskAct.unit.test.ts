@@ -45,7 +45,7 @@ const question = {
 };
 
 // witness: apps/web/src/components/zerops/AskAct.tsx | if (!pending && text.trim() !== "") send?.(text.trim()); → if (!pending && text.trim() !== "") { send?.(text.trim()); setText(""); }
-it("MN+1: When a Mate asks me about a task I put on the Board, I answer in the question, wherever I see it, and the Mate goes on", async () => {
+it("MN375: When a Mate asks me about a task I put on the Board, I answer in the question, wherever I see it, and the Mate goes on", async () => {
   const writes: unknown[] = [];
   let nextId = 0;
   const makeId = () => `answer-${++nextId}`;
@@ -156,7 +156,7 @@ it("MN+1: When a Mate asks me about a task I put on the Board, I answer in the q
 });
 
 // witness: apps/web/src/components/zerops/AskAct.tsx | params: buildThreadRouteParams(thread) → params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, "main" as ThreadId))
-it("MN+2: When my own Mate asks me in its conversation, one press takes me to that question", async () => {
+it("MN376: When my own Mate asks me in its conversation, one press takes me to that question", async () => {
   const visited: string[] = [];
   function Place() {
     const pathname = useLocation({ select: (location) => location.pathname });

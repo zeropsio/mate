@@ -368,7 +368,7 @@ it("MN239: A Mate's review wait names Drafts and accepted changes in Needs you, 
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts | return { kind: "door", label: "Sign in" }; → return { kind: "press", label: "Sign in" };
-it("MN+3: Nothing that waits for me is without a press or a field that ends the wait", () => {
+it("MN377: Nothing that waits for me is without a press or a field that ends the wait", () => {
   const at = "2026-11-27T09:00:00Z";
   const table = [
     { kind: "change", act: "press", mates: [mate({ reviewCounts: { drafts: 0, changes: 1 } })] },

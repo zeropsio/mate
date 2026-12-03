@@ -862,7 +862,7 @@ it("MN365: A task waits on the reader, in the attention's ink and words, only wh
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return recipient === null ? TASK_STATUS_WORDS.waiting : `Asks ${recipient}`; → return recipient === null ? TASK_STATUS_WORDS.waiting : "Asks you";
-it("MN+4: A colleague's Mate asking my colleague is not shown as waiting for me", () => {
+it("MN378: A colleague's Mate asking my colleague is not shown as waiting for me", () => {
   const outsideTask = task({
     id: "external-asks",
     state: "waiting",

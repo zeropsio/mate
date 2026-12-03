@@ -1,4 +1,4 @@
-next: MN375
+next: MN379
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A Board task's line stands at the stop it reached: before the Board while proposed, On the Board while queued or waiting for other tasks, Taken while a Mate has it and no Draft is linked yet, Draft once one is, Merged once merged and Live once its change runs in production; breaks: a Mate's linked Draft reads as still only taken, or a merged task as still in review
@@ -312,7 +312,7 @@ next: MN375
 - MN371 — Needs you leaves out a Mate sleeping at a usage limit, whether the client follows its shell or its engine row; breaks: only one device asks the person to act on a pause
 - MN373 — HQ's newer Draft moves one previously checked work to Working on for every Board reader
 - MN374 — A Board row carries HQ's reason for making a newer revision even when it has an accepted version
-- MN+1 — When a Mate asks me about a task I put on the Board, I answer in the question, wherever I see it, and the Mate goes on
-- MN+2 — When my own Mate asks me in its conversation, one press takes me to that question
-- MN+3 — Nothing that waits for me is without a press or a field that ends the wait
-- MN+4 — A colleague's Mate asking my colleague is not shown as waiting for me
+- MN375 — When a Mate asks me about a task I put on the Board, I answer in the question, wherever I see it, and the Mate goes on
+- MN376 — When my own Mate asks me in its conversation, one press takes me to that question
+- MN377 — Nothing that waits for me is without a press or a field that ends the wait
+- MN378 — A colleague's Mate asking my colleague is not shown as waiting for me
