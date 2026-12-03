@@ -56,6 +56,7 @@ export interface SessionOpenedValue {
 /** What a `run.prepare` effect read for the run. */
 export interface RunPreparedValue {
   readonly where?: string;
+  readonly refused?: ReadonlyArray<string>;
   readonly takenTask?: string | null;
 }
 

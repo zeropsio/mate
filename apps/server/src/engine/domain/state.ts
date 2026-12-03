@@ -57,9 +57,10 @@ export const KEPT_ENDED_RUNS = 16;
  * failing GitHub checks (`about.checks`). 34 takes the lead's message to a crewmate as a crew
  * card (`message`). 35 knows the crew's card asking its lead to describe its run's Draft
  * (`card.kind` "describe"). 36 keeps on a run the person's messages queued before it that go in
- * its turn (`folded`).
+ * its turn (`folded`). 37 keeps on a run the gate's refusals its driver could not tell the
+ * agent (`refused`).
  */
-export const STATE_VERSION = 36;
+export const STATE_VERSION = 37;
 
 export interface RunRecord {
   readonly id: RunId;
@@ -102,6 +103,11 @@ export interface RunRecord {
   readonly prepareAsks: number;
   /** What this run's latest admission read for the agent. */
   readonly where?: string;
+  /**
+   * The gate's words on calls of the agent's that its driver refused without them, taken by this
+   * run's latest admission: they go with this run's message.
+   */
+  readonly refused?: ReadonlyArray<string>;
   /** The follow-up's task as HQ answered before admission. Null means HQ no longer holds it here. */
   readonly preparedTakenTask?: string | null;
   /** The person message that queued it, as the record shows it. */

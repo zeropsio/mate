@@ -29,7 +29,7 @@ import {
   type OpenCodeToolInput,
 } from "../../../spi/openCodeThreadProfile.ts";
 import {
-  makeInstallSlot,
+  makeThreadToolPolicies,
   profileModelSelection,
   profiledRuntimeMode,
   type ThreadToolPolicy,
@@ -39,6 +39,9 @@ import {
 } from "../../../spi/threadToolPolicy.ts";
 
 const CWD = "/var/www/.crew/backend";
+
+/** A refusal's words where a case does not read them. */
+const ignoreWords = () => Effect.void;
 
 type ToolCall = Parameters<ThreadToolProfile["decideTool"]>[0];
 
@@ -105,8 +108,9 @@ const acpRequest = (
 
 /** The option an ACP crewmate's request is answered with, or that it was cancelled. */
 const acpAnswer = (profile: ThreadToolProfile, call: AcpCall, options = OPTIONS) =>
-  Effect.map(decideAcpPermission(profile, acpRequest(call, options), CWD), ({ outcome }) =>
-    outcome.outcome === "selected" ? outcome.optionId : "cancelled",
+  Effect.map(
+    decideAcpPermission(profile, acpRequest(call, options), CWD, ignoreWords),
+    ({ outcome }) => (outcome.outcome === "selected" ? outcome.optionId : "cancelled"),
   );
 
 // witness: apps/server/src/spi/acpThreadProfile.ts | ? request.options.find((candidate) => candidate.kind === "allow_once") → ? request.options.find((candidate) => candidate.kind === "allow_always")
@@ -303,7 +307,7 @@ it.effect(
       ];
       for (const [decideTool, expected] of rows) {
         const { calls, profile } = recording(decideTool);
-        const decision = yield* codexThreadSetup(profile)
+        const decision = yield* codexThreadSetup(profile, ignoreWords)
           .decideCommand({ itemId: "call_exec_1", command: "npm test" })
           .pipe(Effect.forkChild);
         yield* TestClock.adjust("15 seconds");
@@ -314,7 +318,10 @@ it.effect(
       }
       const { calls, profile } = recording(() => Effect.succeed({ kind: "allow" }));
       expect(
-        yield* codexThreadSetup(profile).decideCommand({ itemId: "call_exec_1", command: null }),
+        yield* codexThreadSetup(profile, ignoreWords).decideCommand({
+          itemId: "call_exec_1",
+          command: null,
+        }),
       ).toBe("decline");
       expect(calls).toEqual([]);
     }),
@@ -350,7 +357,10 @@ it.effect(
       ];
       for (const [command, gateSees] of rows) {
         const { calls, profile } = recording(() => Effect.succeed({ kind: "allow" }));
-        yield* codexThreadSetup(profile).decideCommand({ itemId: "call_exec_1", command });
+        yield* codexThreadSetup(profile, ignoreWords).decideCommand({
+          itemId: "call_exec_1",
+          command,
+        });
         expect(calls).toEqual([
           { toolName: "Bash", input: { command: gateSees }, toolUseId: "call_exec_1" },
         ]);
@@ -401,7 +411,7 @@ it.effect(
       for (const [changes, expected] of rows) {
         const { calls, profile } = recording(() => Effect.succeed({ kind: "allow" }));
         expect(
-          yield* codexThreadSetup(profile).decideFileChange({
+          yield* codexThreadSetup(profile, ignoreWords).decideFileChange({
             itemId: "call_patch_1",
             cwd: CWD,
             changes,
@@ -424,7 +434,7 @@ it.effect(
         ),
       );
       expect(
-        yield* codexThreadSetup(refused.profile).decideFileChange({
+        yield* codexThreadSetup(refused.profile, ignoreWords).decideFileChange({
           itemId: "call_patch_1",
           cwd: CWD,
           changes: [
@@ -439,7 +449,7 @@ it.effect(
       for (const changes of [undefined, []]) {
         const { calls, profile } = recording(() => Effect.succeed({ kind: "allow" }));
         expect(
-          yield* codexThreadSetup(profile).decideFileChange({
+          yield* codexThreadSetup(profile, ignoreWords).decideFileChange({
             itemId: "call_patch_1",
             cwd: CWD,
             changes,
@@ -452,7 +462,7 @@ it.effect(
 
 // witness: apps/server/src/spi/codexThreadProfile.ts | sandboxPolicy: { type: profile.readOnly ? "readOnly" : "workspaceWrite" }, → sandboxPolicy: { type: "workspaceWrite" },
 it("CD47: A crewmate's Codex thread and every turn run untrusted with the person as reviewer, without zcp's MCP server, with the crew's context window as its compaction limit, and in the read-only sandbox when the profile only reads", () => {
-  const setup = codexThreadSetup(PROFILE);
+  const setup = codexThreadSetup(PROFILE, ignoreWords);
   expect(setup.thread).toEqual({
     approvalPolicy: "untrusted",
     approvalsReviewer: "user",
@@ -474,10 +484,10 @@ it("CD47: A crewmate's Codex thread and every turn run untrusted with the person
     [true, "read-only", "readOnly"],
   ] as const;
   for (const [readOnly, sandbox, sandboxPolicy] of rows) {
-    const readOnlySetup = codexThreadSetup({
-      ...PROFILE,
-      ...(readOnly === undefined ? {} : { readOnly }),
-    });
+    const readOnlySetup = codexThreadSetup(
+      { ...PROFILE, ...(readOnly === undefined ? {} : { readOnly }) },
+      ignoreWords,
+    );
     expect(readOnlySetup.thread.sandbox).toBe(sandbox);
     expect(readOnlySetup.turn.sandboxPolicy).toEqual({ type: sandboxPolicy });
   }
@@ -496,7 +506,7 @@ const CODEX_SELECTION: ModelSelection = {
 const codexStartWith = (profile: ThreadToolProfile | undefined) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const slot = yield* makeInstallSlot<ThreadToolPolicy>();
+      const slot = yield* makeThreadToolPolicies;
       yield* slot.install({
         profileFor: () => Effect.succeed(profile),
         toolsFor: () => Effect.succeed([]),
@@ -530,10 +540,10 @@ it.effect(
         });
         expect(started.setup?.thread.developerInstructions).toBe(expected);
       }
-      const exactCalls = codexThreadSetup({
-        ...PROFILE,
-        exactCallsContext: "# Commands\n\nExactly so.",
-      });
+      const exactCalls = codexThreadSetup(
+        { ...PROFILE, exactCallsContext: "# Commands\n\nExactly so." },
+        ignoreWords,
+      );
       expect(exactCalls.thread.developerInstructions).toBe(
         `${PROFILE.sessionContext}\n\n# Commands\n\nExactly so.`,
       );
@@ -674,7 +684,7 @@ it.effect(
 
       const empty = yield* Effect.scoped(
         Effect.gen(function* () {
-          const slot = yield* makeInstallSlot<ThreadToolPolicy>();
+          const slot = yield* makeThreadToolPolicies;
           yield* slot.install({
             profileFor: () => Effect.succeed(undefined),
             toolsFor: () => Effect.succeed([]),

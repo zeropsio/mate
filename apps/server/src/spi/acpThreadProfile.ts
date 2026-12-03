@@ -21,7 +21,7 @@
 import type { ModelSelection } from "@t3tools/contracts";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as Effect from "effect/Effect";
-import type * as Option from "effect/Option";
+import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 
 import { DECIDE_TOOL_TIMEOUT } from "./claudeThreadProfile.ts";
@@ -31,6 +31,7 @@ import {
   profileModelSelection,
   threadProfileFor,
   threadToolsFor,
+  type ThreadToolPolicies,
   type ThreadToolPolicy,
   ThreadToolPolicyRegistry,
   type ThreadToolProfile,
@@ -313,28 +314,26 @@ const gateRefusal = (
     ),
   );
 
-const allows = (
-  profile: ThreadToolProfile,
-  call: AcpGateCall,
-  toolUseId: string,
-): Effect.Effect<boolean> =>
-  gateRefusal(profile, call, toolUseId).pipe(Effect.map((refusal) => refusal === undefined));
-
 /**
  * The answer to one permission request: its one-time allow when every call
  * passes the gate, else its one-time rejection. Never an "always" option,
- * which would let the agent's later calls past the gate unasked.
+ * which would let the agent's later calls past the gate unasked. A rejection
+ * carries no words, so the gate's go to `unheard`, for the thread's next
+ * prompt.
  */
 export const decideAcpPermission = (
   profile: ThreadToolProfile,
   request: EffectAcpSchema.RequestPermissionRequest,
   cwd: string,
+  unheard: (words: string) => Effect.Effect<void>,
 ): Effect.Effect<EffectAcpSchema.RequestPermissionResponse> =>
   Effect.gen(function* () {
     const calls = acpGateCalls(request.toolCall, cwd);
     let allowed = calls !== undefined;
     for (const call of calls ?? []) {
-      if (!(yield* allows(profile, call, request.toolCall.toolCallId))) {
+      const refusal = yield* gateRefusal(profile, call, request.toolCall.toolCallId);
+      if (refusal !== undefined) {
+        yield* unheard(`${call.toolName}: ${refusal}`);
         allowed = false;
         break;
       }
@@ -399,7 +398,7 @@ export const acpProfileInstructions = (profile: ThreadToolProfile): string =>
  * driver's requirements nor its tests' change: without the registry every
  * thread simply has no profile.
  */
-export const readAcpThreadPolicies: Effect.Effect<Option.Option<InstallSlot<ThreadToolPolicy>>> =
+export const readAcpThreadPolicies: Effect.Effect<Option.Option<ThreadToolPolicies>> =
   Effect.serviceOption(ThreadToolPolicyRegistry);
 
 type ThreadRef = Parameters<ThreadToolPolicy["profileFor"]>[0];
@@ -410,19 +409,23 @@ type ThreadRef = Parameters<ThreadToolPolicy["profileFor"]>[0];
  * it would without this file.
  */
 export const acpThreadSetup = (
-  policies: Option.Option<InstallSlot<ThreadToolPolicy>>,
+  policies: Option.Option<ThreadToolPolicies>,
   thread: ThreadRef & { readonly cwd: string },
 ): Effect.Effect<AcpThreadSetup | undefined, never, Scope.Scope> =>
   Effect.gen(function* () {
     const profile = yield* threadProfileFor(policies, thread);
-    if (profile === undefined) return undefined;
+    if (Option.isNone(policies) || profile === undefined) return undefined;
+    const { unheard } = policies.value;
     const mcpServers =
       profile.tools.length === 0
         ? []
         : [{ ...(yield* serveThreadTools(THREAD_TOOLS_SERVER, profile.tools)) }];
     return {
       mcpServers,
-      decidePermission: (request) => decideAcpPermission(profile, request, thread.cwd),
+      decidePermission: (request) =>
+        decideAcpPermission(profile, request, thread.cwd, (words) =>
+          unheard.note(thread.threadId, words),
+        ),
       refuseRead: (path) =>
         gateRefusal(
           profile,

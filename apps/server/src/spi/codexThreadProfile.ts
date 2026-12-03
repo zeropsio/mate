@@ -19,7 +19,7 @@ import * as NodePath from "node:path";
 
 import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import type * as Option from "effect/Option";
+import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 import type * as EffectCodexSchema from "effect-codex-app-server/schema";
 
@@ -29,6 +29,7 @@ import {
   type InstallSlot,
   threadProfileFor,
   threadToolsFor,
+  type ThreadToolPolicies,
   type ThreadToolPolicy,
   ThreadToolPolicyRegistry,
   type ThreadToolProfile,
@@ -86,10 +87,12 @@ const sameInput = (input: Record<string, unknown>, updated: Record<string, unkno
 /**
  * One call through the gate. A failing or silent gate denies, and so does an
  * allow that rewrites the call: Codex's answer carries a decision only, so
- * it would run what it asked, not what the gate allowed.
+ * it would run what it asked, not what the gate allowed, and a decline's
+ * words go to `unheard`, for the thread's next prompt.
  */
 const gate = (
   profile: ThreadToolProfile,
+  unheard: (words: string) => Effect.Effect<void>,
   call: {
     readonly toolName: string;
     readonly input: Record<string, unknown>;
@@ -102,12 +105,17 @@ const gate = (
       duration: DECIDE_TOOL_TIMEOUT,
       orElse: () => Effect.succeed(deny("The tool gate gave no decision in time.")),
     }),
-    Effect.map((decision) =>
-      decision.kind === "allow" &&
-      (decision.updatedInput === undefined || sameInput(call.input, decision.updatedInput))
-        ? "accept"
-        : "decline",
-    ),
+    Effect.flatMap((decision) => {
+      if (decision.kind === "deny") {
+        return Effect.as(unheard(`${call.toolName}: ${decision.reason}`), "decline" as const);
+      }
+      return decision.updatedInput === undefined || sameInput(call.input, decision.updatedInput)
+        ? Effect.succeed("accept" as const)
+        : Effect.as(
+            unheard(`${call.toolName}: run the call exactly as the crew's instructions give it.`),
+            "decline" as const,
+          );
+    }),
   );
 
 /**
@@ -258,6 +266,7 @@ const unaskedMcpServer = (
  */
 export function codexThreadSetup(
   profile: ThreadToolProfile,
+  unheard: (words: string) => Effect.Effect<void>,
   projectGuidance?: string,
   tools?: ThreadToolsStdioServer,
 ): CodexThreadSetup {
@@ -282,7 +291,7 @@ export function codexThreadSetup(
     },
     decideCommand: ({ itemId, command }) =>
       command
-        ? gate(profile, {
+        ? gate(profile, unheard, {
             toolName: "Bash",
             input: { command: shellCommand(command) },
             toolUseId: itemId,
@@ -293,7 +302,7 @@ export function codexThreadSetup(
         (changes ?? [])
           .flatMap((change) => fileChangeCalls(change, cwd))
           .map(({ toolName, path }) =>
-            gate(profile, { toolName, input: { file_path: path }, toolUseId: itemId }),
+            gate(profile, unheard, { toolName, input: { file_path: path }, toolUseId: itemId }),
           ),
       ),
   };
@@ -304,7 +313,7 @@ export function codexThreadSetup(
  * Codex driver's requirements nor its tests' change: without the registry
  * every thread simply has no profile.
  */
-export const readCodexThreadPolicies: Effect.Effect<Option.Option<InstallSlot<ThreadToolPolicy>>> =
+export const readCodexThreadPolicies: Effect.Effect<Option.Option<ThreadToolPolicies>> =
   Effect.serviceOption(ThreadToolPolicyRegistry);
 
 type ThreadRef = Parameters<ThreadToolPolicy["profileFor"]>[0];
@@ -333,7 +342,7 @@ const readProjectGuidance = (
  * policy's tools for it as `tools`, laid over its thread's start and resume.
  */
 export const codexThreadStart = (
-  policies: Option.Option<InstallSlot<ThreadToolPolicy>>,
+  policies: Option.Option<ThreadToolPolicies>,
   thread: ThreadRef,
   selection: ModelSelection | undefined,
 ): Effect.Effect<
@@ -352,7 +361,15 @@ export const codexThreadStart = (
     const tools =
       served.length === 0 ? undefined : yield* serveThreadTools(THREAD_TOOLS_SERVER, served);
     return {
-      setup: profile ? codexThreadSetup(profile, guidance, tools) : undefined,
+      setup:
+        profile && Option.isSome(policies)
+          ? codexThreadSetup(
+              profile,
+              (words) => policies.value.unheard.note(thread.threadId, words),
+              guidance,
+              tools,
+            )
+          : undefined,
       tools:
         profile === undefined && tools !== undefined
           ? { config: unaskedMcpServer(tools) }

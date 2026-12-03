@@ -39,6 +39,28 @@ export const whereWith = (
 };
 
 /**
+ * The gate's words on calls its driver refused without them (`UnheardRefusals`), in front of the
+ * run's message: the agent learns why, once, instead of retrying blind. Run as `whereWith` is.
+ */
+export const refusedWith = (
+  told: string,
+  run: {
+    readonly maintenance: boolean;
+    readonly text: string;
+    readonly refused?: ReadonlyArray<string>;
+  },
+): string => {
+  if (run.refused === undefined || run.refused.length === 0 || !hearsWhere(run)) return told;
+  const block = [
+    "<zerops-refused>",
+    "Calls of yours refused since your last message, and why:",
+    ...run.refused.map((words) => `- ${words}`),
+    "</zerops-refused>",
+  ].join("\n");
+  return told.trim().length === 0 ? block : `${block}\n\n${told}`;
+};
+
+/**
  * What the agent hears after a person's message that goes into its running turn. A driver
  * surfaces such a message beside its next tool result, and an agent may answer it in its
  * thinking alone, which the person never sees: a compaction's summary then counts it answered

@@ -716,10 +716,13 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                   ? (event.outcome.value as RunPreparedValue | undefined)
                   : undefined;
               const { where: _previous, preparedTakenTask: _previousTask, ...rest } = run;
+              // Taken words are gone from their store: a run asked again keeps the earlier ones.
+              const refused = [...(run.refused ?? []), ...(answer?.refused ?? [])];
               return {
                 ...rest,
                 prepare: "done",
                 ...(answer?.where === undefined ? {} : { where: answer.where }),
+                ...(refused.length === 0 ? {} : { refused }),
                 ...(answer?.takenTask === undefined ? {} : { preparedTakenTask: answer.takenTask }),
               };
             })

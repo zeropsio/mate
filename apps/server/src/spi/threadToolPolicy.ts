@@ -197,12 +197,52 @@ export const threadToolsFor = (
         Option.isNone(policy) ? Effect.succeed([]) : policy.value.toolsFor(thread),
       );
 
+/** The most words a thread keeps waiting: a blind retry loop repeats itself, never news. */
+const UNHEARD_PER_THREAD = 10;
+
+/**
+ * A gate's refusal a driver could not tell its agent: ACP agents and Codex answer a permission
+ * ask with an option or a decision only, so the agent learns that a call was refused, never why.
+ * The words wait here, per thread, until the engine sends that thread's conversation its next
+ * prompt, which carries them once.
+ */
+export interface UnheardRefusals {
+  readonly note: (thread: ThreadId, words: string) => Effect.Effect<void>;
+  /** The words of every thread `owns` claims, in the order noted; each is given once. */
+  readonly take: (owns: (thread: ThreadId) => boolean) => Effect.Effect<ReadonlyArray<string>>;
+}
+
+const makeUnheardRefusals = Effect.map(
+  Ref.make<ReadonlyArray<{ readonly thread: ThreadId; readonly words: string }>>([]),
+  (waiting): UnheardRefusals => ({
+    note: (thread, words) =>
+      Ref.update(waiting, (all) => {
+        const own = all.filter((entry) => entry.thread === thread);
+        if (own.some((entry) => entry.words === words)) return all;
+        const dropped = own.length >= UNHEARD_PER_THREAD ? own[0] : undefined;
+        return [...all.filter((entry) => entry !== dropped), { thread, words }];
+      }),
+    take: (owns) =>
+      Ref.modify(waiting, (all) => [
+        all.filter((entry) => owns(entry.thread)).map((entry) => entry.words),
+        all.filter((entry) => !owns(entry.thread)),
+      ]),
+  }),
+);
+
+/** The installed policy and the refusals its gate gave that a driver could not tell. */
+export interface ThreadToolPolicies extends InstallSlot<ThreadToolPolicy> {
+  readonly unheard: UnheardRefusals;
+}
+
+export const makeThreadToolPolicies: Effect.Effect<ThreadToolPolicies> = Effect.gen(function* () {
+  const slot = yield* makeInstallSlot<ThreadToolPolicy>();
+  return { ...slot, unheard: yield* makeUnheardRefusals };
+});
+
 export class ThreadToolPolicyRegistry extends Context.Service<
   ThreadToolPolicyRegistry,
-  InstallSlot<ThreadToolPolicy>
+  ThreadToolPolicies
 >()("t3/spi/threadToolPolicy/ThreadToolPolicyRegistry") {
-  static readonly layer = Layer.effect(
-    ThreadToolPolicyRegistry,
-    makeInstallSlot<ThreadToolPolicy>(),
-  );
+  static readonly layer = Layer.effect(ThreadToolPolicyRegistry, makeThreadToolPolicies);
 }

@@ -1,4 +1,4 @@
-next: ED185
+next: ED186
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
@@ -169,3 +169,4 @@ next: ED185
 - ED182 — A run whose work two restarts in a row cut is continued again, and one a third cut in a row is not; breaks: work that brings its server down is started again after every restart, for good
 - ED183 — An effect an update holds back holds none of that update's idle proof, while a pending effect it does not hold still does; breaks: the crew's next turn, held for the update, holds the update itself, and a Mate whose crew works never updates
 - ED184 — The person's messages queued behind a running turn go, once it ends, as one run whose turn carries them all in order and reads each delivered, while a task's brief queued among them keeps a run of its own; breaks: the agent answers the first message without the ones after it
+- ED185 — The gate's words on a call its driver refused without them reach the agent once, in front of the next run's whole message, messages folded into it included, on each send of that run and on no later run's; breaks: an agent whose calls are refused wordlessly retries them blind, or hears an old refusal again with every message

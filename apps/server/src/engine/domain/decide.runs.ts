@@ -280,7 +280,11 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   if (lacks !== null) return closeSession(b, lacks);
   if (session !== null) {
     const selection = selectionOf(b.state);
-    const text = withBrief(b, run, told.whereWith(withLostWorkNote(b, run), run));
+    const text = withBrief(
+      b,
+      run,
+      told.whereWith(told.refusedWith(withLostWorkNote(b, run), run), run),
+    );
     const effect = b.effect("provider.send", run.id, run.sendAttempts + 1, run.id, {
       runId: run.id,
       sessionId: session.id,
