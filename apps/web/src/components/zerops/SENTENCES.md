@@ -1,4 +1,4 @@
-next: MN403
+next: MN404
 
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
@@ -328,3 +328,4 @@ next: MN403
 - MN395 — Opening a project from any of its entry points leads to that project's Board
 - MN398 — Upgrading HQ preserves the Mate's Work line and the work and task asks in Needs you
 - MN399 — Board rows show their work in the six phase groups without a phase stepper.
+- MN403 — A project's only Mate exposes the same exact-name button selector as a nested Mate

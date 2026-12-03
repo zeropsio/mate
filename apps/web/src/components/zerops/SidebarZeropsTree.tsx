@@ -3940,6 +3940,7 @@ function MateRowView<T extends RosterCandidate>({
     change,
     landed,
   });
+  const projectPrefix = project !== undefined && !sameName(project, name) ? project : undefined;
   const projectMenu = offered?.setupOnly === true ? undefined : groupMenu;
   // One waiting for its maker's Continue offers that, to its maker (`actionsFor`).
   const actions: MateRowActions | undefined = mateRowMenu({
@@ -4106,7 +4107,7 @@ function MateRowView<T extends RosterCandidate>({
           dotLabel === undefined && standingLine === undefined
             ? undefined
             : [
-                project === undefined || sameName(project, name) ? name : `${project} · ${name}`,
+                projectPrefix === undefined ? name : `${projectPrefix} · ${name}`,
                 standingLine,
                 dotStanding === undefined || dot === "unread" ? dotLabel : undefined,
                 crewWords,
@@ -4214,29 +4215,26 @@ function MateRowView<T extends RosterCandidate>({
         // before it does (`Row`'s badges), the time and dot at its end, and one line under it.
         strong={view.strongName}
         title={
-          <span
-            className={cn("flex min-w-0", renaming && "invisible")}
-            data-zerops-surface="sidebar-mate-name"
-          >
-            {project === undefined || sameName(project, name) ? (
-              <span className="min-w-0 truncate">{name}</span>
-            ) : (
-              // The project's name holds; the Mate's gives way first. The space before the dot is
-              // a fixed one: a flex item drops a leading space.
+          <span className={cn("flex min-w-0", renaming && "invisible")}>
+            {projectPrefix === undefined ? null : (
               <>
-                <span className="min-w-0 truncate">{project}</span>
+                <span className="min-w-0 truncate">{projectPrefix}</span>
                 {kid ? null : <ProjectNameMarks />}
-                <span className={MATE_NAME_AFTER}>{`\u00a0· ${name}`}</span>
               </>
             )}
+            <span className={projectPrefix === undefined ? "min-w-0 truncate" : MATE_NAME_AFTER}>
+              {/* A flex item drops a leading space. Keep the separator outside the name hook. */}
+              {projectPrefix === undefined ? null : "\u00a0· "}
+              <span data-zerops-surface="sidebar-mate-name">
+                <span>{name}</span>
+              </span>
+            </span>
           </span>
         }
         badges={
           renaming ? undefined : (
             <>
-              {kid || (project !== undefined && !sameName(project, name)) ? null : (
-                <ProjectNameMarks />
-              )}
+              {kid || projectPrefix !== undefined ? null : <ProjectNameMarks />}
               {candidate.project.hq?.mate?.automated === true ? <MateAutomatedMark /> : null}
               <MateNameMarks mateProjectId={candidate.project.id} />
               {crewFacts === undefined ? null : <SidebarCrewMinis facts={crewFacts} />}
