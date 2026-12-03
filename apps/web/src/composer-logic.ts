@@ -342,11 +342,6 @@ export function boardCommandWords(text: string): string | null {
   return match === null ? null : (match[1] ?? "").trim();
 }
 
-/** The draft as the composer's Put on board sends it: its words after `/board`, once. */
-export function withBoardCommand(text: string): string {
-  return boardCommandWords(text) === null ? `/board ${text.trimStart()}` : text;
-}
-
 /**
  * What the agent hears in front of the person's words on a Put on board: the person asks to put
  * them on the Board (zcp's rule proposes asked work only then), so it proposes them as one

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, createRef } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
@@ -7,12 +7,12 @@ import { DraftId } from "../../composerDraftStore";
 import { INLINE_PICTURE_PLACEHOLDER } from "../../lib/composerPictures";
 import { taskPutOfDraft } from "../../zerops/boardBrief";
 import { NewBoardTaskView } from "../zerops/projectAutomation/NewBoardTask";
-import { ComposerModeView } from "./ComposerModeView";
+import { ComposerDraftTools, ComposerModeView } from "./ComposerModeView";
 import { composerMode, composerTaskApplicationId, type ComposerMode } from "./composerMode.logic";
 import { submitComposerDraft } from "./composerSubmission";
 
 // witness: apps/web/src/components/chat/composerMode.logic.ts | return put === true ? appId : null; → return appId;
-it("CW5: The composer offers Task only with an application's Board put offer. Chat sends a message and Task puts its title and brief.", async () => {
+it("CW5: The composer offers Chat and Task after the paperclip below the fields only with a Board put offer. Chat sends a message and Task puts its title and brief.", async () => {
   const prompt = "How do we group postcard replies?";
   const title = "Group postcard replies";
   const brief = "Group replies by city.";
@@ -22,7 +22,7 @@ it("CW5: The composer offers Task only with an application's Board put offer. Ch
       put: true,
       choice: "chat",
       fields: ["Message"],
-      switchOffered: true,
+      controls: ["Attach files", "Composer mode", "submit"],
       sent: { message: prompt },
     },
     {
@@ -30,7 +30,7 @@ it("CW5: The composer offers Task only with an application's Board put offer. Ch
       put: true,
       choice: "task",
       fields: ["Title", "Brief"],
-      switchOffered: true,
+      controls: ["Attach pictures", "Composer mode", "submit"],
       sent: { title, brief },
     },
     {
@@ -38,7 +38,7 @@ it("CW5: The composer offers Task only with an application's Board put offer. Ch
       put: false,
       choice: "task",
       fields: ["Message"],
-      switchOffered: false,
+      controls: ["Attach files", "submit"],
       sent: { message: prompt },
     },
     {
@@ -46,7 +46,7 @@ it("CW5: The composer offers Task only with an application's Board put offer. Ch
       put: undefined,
       choice: "task",
       fields: ["Message"],
-      switchOffered: false,
+      controls: ["Attach files", "submit"],
       sent: { message: prompt },
     },
     {
@@ -54,7 +54,7 @@ it("CW5: The composer offers Task only with an application's Board put offer. Ch
       put: undefined,
       choice: "task",
       fields: ["Message"],
-      switchOffered: false,
+      controls: ["Attach files", "submit"],
       sent: { message: prompt },
     },
   ] as const satisfies ReadonlyArray<{
@@ -62,7 +62,7 @@ it("CW5: The composer offers Task only with an application's Board put offer. Ch
     put: boolean | undefined;
     choice: ComposerMode;
     fields: ReadonlyArray<string>;
-    switchOffered: boolean;
+    controls: ReadonlyArray<string>;
     sent: { message: string } | { title: string; brief: string };
   }>;
   const actEnvironment = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -75,7 +75,7 @@ it("CW5: The composer offers Task only with an application's Board put offer. Ch
   const root = createRoot(host);
   const nothing = () => {};
   try {
-    for (const { app, put, choice, fields, switchOffered, sent } of cases) {
+    for (const { app, put, choice, fields, controls, sent } of cases) {
       const actions: unknown[] = [];
       const mode = composerMode(composerTaskApplicationId(app, put), choice);
       await act(() =>
@@ -117,14 +117,35 @@ it("CW5: The composer offers Task only with an application's Board put offer. Ch
                 },
               },
               createElement("textarea", { "aria-label": "Message", defaultValue: prompt }),
-              createElement("button", { type: "submit" }, "Send"),
+              createElement(
+                "div",
+                null,
+                createElement(ComposerDraftTools, {
+                  disabled: false,
+                  onFiles: nothing,
+                  pickerRef: createRef<HTMLInputElement>(),
+                }),
+                createElement("button", { type: "submit" }, "Send"),
+              ),
             ),
           ),
         ),
       );
-      expect(host.querySelector('[aria-label="Composer mode"]') !== null).toBe(switchOffered);
       const inputs = host.querySelectorAll("textarea[aria-label], [contenteditable][aria-label]");
       expect(Array.from(inputs, (input) => input.getAttribute("aria-label"))).toEqual(fields);
+      const tools = host.querySelectorAll(
+        'button:not([aria-pressed]), [aria-label="Composer mode"]',
+      );
+      expect(
+        Array.from(tools, (tool) =>
+          tool.getAttribute("type") === "submit" ? "submit" : tool.getAttribute("aria-label"),
+        ),
+      ).toEqual(controls);
+      expect(inputs.item(inputs.length - 1).compareDocumentPosition(tools.item(0))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const toggle = host.querySelector('[aria-label="Composer mode"]');
+      if (toggle !== null) expect(toggle.parentElement).toBe(tools.item(0).parentElement);
       await act(() => host.querySelector<HTMLButtonElement>('button[type="submit"]')?.click());
       expect(actions).toEqual([sent]);
     }

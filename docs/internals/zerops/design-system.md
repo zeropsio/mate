@@ -443,7 +443,7 @@ shows the change the moment it lands.
   controls. A section is marked when an action there needs attention. At 820 px choose the section
   from the select. Back to Board returns to work.
 - **Compose a task in the conversation.** Open `/design-composer-mode.html` in Chat or Task.
-  The switch appears when the Mate's application offers a direct Board put to the reader.
+  Look beside the paperclip for Chat | Task when the application offers a direct Board put.
   Task mode keeps pictures in the Brief and returns to Chat when HQ's Board read holds the task.
 - **An interactive preview has one bar.** Use the same panel frame for Work and conversation
   site links. Put cookie guidance on New tab. Use `conversation-link` in `/design-browser.html`

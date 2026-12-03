@@ -1,6 +1,6 @@
 /**
- * The Board in a conversation: Send's split with **Put on board**, the board ask card from the
- * proposal to the task it becomes (its row following the task: queued, in progress by the pool or
+ * The Board in a conversation: the board ask card from the proposal to the task it becomes
+ * (its row following the task: queued, in progress by the pool or
  * a person's Mate, asking its putter with the answer field, Draft, merged, stopped), a
  * taken task's own chat — its header with Done and Release, and its card saying where it came from
  * (a conversation, or the Board itself) — and, in the Mate's conversation, a Take whose
@@ -25,8 +25,6 @@ import {
 import { createRoot } from "react-dom/client";
 
 import type { AskState } from "~/components/ask/ask.logic";
-import { ComposerPrimaryActions } from "~/components/chat/ComposerPrimaryActions";
-import { ComposerPutOnBoardButton } from "~/components/chat/ComposerPutOnBoardButton";
 import { NoticeLine } from "~/components/chat/ConversationRows";
 import { BarFrame } from "./taskColumnHarness";
 import { strandedTakeNotice } from "~/components/chat/conversationNotices";
@@ -798,50 +796,11 @@ const TAKEN_IN_REVIEW: TaskSession = {
 /** A task Rhea put on the Board itself (New task): no conversation behind it. */
 const TAKEN_FROM_BOARD: MateTaskSource = { kind: "board", putBy: "u-rhea", title: TITLE };
 
-function Composer({ board, empty = false }: { readonly board: boolean; readonly empty?: boolean }) {
-  return (
-    <div className="flex items-center justify-end gap-2 rounded-card border border-border bg-card px-3 py-2">
-      <span className="me-auto text-body text-muted-foreground">
-        {empty ? "Ask Moss anything" : "Offer gift wrapping at checkout"}
-      </span>
-      {board ? <ComposerPutOnBoardButton disabled={empty} onPress={nothing} /> : null}
-      <ComposerPrimaryActions
-        away={null}
-        compact={false}
-        hasSendableContent={!empty}
-        isConnecting={false}
-        isPreparingWorktree={false}
-        isRunning={false}
-        isSendBusy={false}
-        onImplementPlanInNewThread={nothing}
-        onInterrupt={nothing}
-        onPreviousPendingQuestion={nothing}
-        pendingAction={null}
-        promptHasText={!empty}
-        sendDisabledReason={null}
-        showPlanFollowUpPrompt={false}
-        unavailableAgentName={null}
-      />
-    </div>
-  );
-}
-
 const STATES: ReadonlyArray<{
   readonly id: string;
   readonly title: string;
   readonly view: ReactNode;
 }> = [
-  { id: "composer", title: "Send, with Put on board beside it", view: <Composer board /> },
-  {
-    id: "composer-empty",
-    title: "An empty draft: Put on board held back, its tooltip still there",
-    view: <Composer board empty />,
-  },
-  {
-    id: "composer-plain",
-    title: "Send where the Mate cannot put on a Board",
-    view: <Composer board={false} />,
-  },
   ...CARDS.map((card) => ({
     id: `card-${card.id}`,
     title: `Card: ${card.title}`,

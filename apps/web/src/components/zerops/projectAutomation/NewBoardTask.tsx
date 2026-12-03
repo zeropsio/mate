@@ -21,7 +21,7 @@ import { Button } from "../../ui/button";
 import { Failure } from "../../ui/failure";
 import { Text } from "../../ui/text";
 import { workingWords } from "../../settings/taskSourcesSettings.logic";
-import { ComposerAttachFilesButton } from "../../chat/ComposerAttachFilesButton";
+import { ComposerDraftTools } from "../../chat/ComposerModeView";
 import { PUT_ON_BOARD } from "../board/BoardAskCard";
 import { BoardTaskFields, useBriefPictures } from "../board/BoardTaskFields";
 
@@ -264,13 +264,13 @@ export function NewBoardTaskView({
       />
       {inline ? status : null}
       <div className="flex items-center gap-2">
-        <ComposerAttachFilesButton
+        {inline ? null : status}
+        <ComposerDraftTools
           disabled={locked}
           pictures
           onFiles={(files) => void addFiles(files)}
           pickerRef={pickerRef}
         />
-        {inline ? null : status}
         <div className="ms-auto flex items-center gap-2">
           {inline ? (
             <>

@@ -78,7 +78,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
-  boardCommandWords,
   clampCollapsedComposerCursor,
   type ComposerSubmissionIntent,
   type ComposerTrigger,
@@ -90,7 +89,6 @@ import {
   expandCollapsedComposerCursor,
   isPathSuggestionCurrent,
   replaceTextRange,
-  withBoardCommand,
 } from "../../composer-logic";
 import {
   DEFAULT_CONNECTED_COMPOSER_PLACEHOLDER,
@@ -210,10 +208,9 @@ import { useSyncStateOnChange } from "./composerStateSync";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import { getTraitsSectionVisibility } from "./TraitsPicker";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterPrimaryActions";
-import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
-import { ComposerPutOnBoardButton } from "./ComposerPutOnBoardButton";
 import { composerMode, type ComposerMode } from "./composerMode.logic";
-import { ComposerModeView, ComposerTask } from "./ComposerModeView";
+import { ComposerDraftTools, ComposerModeView } from "./ComposerModeView";
+import { ComposerTask } from "./ComposerTask";
 import type { BoardTaskInputHandle } from "../zerops/projectAutomation/NewBoardTask";
 import { ComposerVaultAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
 import { ComposerFullScreenToggle } from "./ComposerFullScreenToggle";
@@ -423,10 +420,7 @@ interface ChatComposerProps {
   onUsageLimitsCommand?: (() => void) | undefined;
   /** Mate's own /mcp: opens the MCP tab; nothing is sent. */
   onMcpCommand?: (() => void) | undefined;
-  /**
-   * The conversation's Mate may put work on its application's Board: Send's split menu offers Put
-   * on board, and `/board` does the same (`boardCommandWords`).
-   */
+  /** The conversation's Mate may propose work for its application's Board through `/board`. */
   boardOffered?: boolean | undefined;
   /** The conversation's application, as HQ places its Mate. */
   taskApplicationId: string | null;
@@ -2980,16 +2974,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const handleImplementPlanInNewThreadPrimaryAction = useCallback(() => {
     void onImplementPlanInNewThread();
   }, [onImplementPlanInNewThread]);
-  // Send's Put on board: the draft goes as `/board <words>`, the same send `/board` makes.
-  const handlePutOnBoard = useCallback(() => {
-    const draft = promptRef.current;
-    if (boardCommandWords(draft) === null)
-      applyPromptReplacement(0, draft.length, withBoardCommand(draft), {
-        expectedText: draft,
-        focusEditorAfterReplace: false,
-      });
-    submitComposer();
-  }, [applyPromptReplacement, promptRef, submitComposer]);
   const scheduleComposerCollapseCheck = useCallback(() => {
     if (!isMobileViewport) {
       return;
@@ -3282,6 +3266,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (next === "task") {
           if (fullComposer === "on") leaveFullComposer();
           setIsComposerModelPickerOpen(false);
+        } else {
+          scheduleComposerFocus();
         }
         setTaskDraft({ scope: taskScope, mode: next });
       }}
@@ -3703,7 +3689,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       environmentId={environmentId}
                       onAdded={insertVaultKey}
                     />
-                    <ComposerAttachFilesButton
+                    <ComposerDraftTools
                       disabled={composerInputClosed("paperclip", {
                         connecting: isConnecting,
                         projectMissing: projectSelectionRequired,
@@ -3712,12 +3698,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       pickerRef={composerFilePickerRef}
                       onFiles={attachComposerFiles}
                     />
-                    {boardOffered ? (
-                      <ComposerPutOnBoardButton
-                        disabled={!hasSendableContent || isSendBusy || heldSend !== null}
-                        onPress={handlePutOnBoard}
-                      />
-                    ) : null}
                     {showMobilePendingAnswerActions ? null : inlineTasksBadge}
                     {showMobilePendingAnswerActions ? null : inlineStashBadge}
                     <ComposerFooterPrimaryActions

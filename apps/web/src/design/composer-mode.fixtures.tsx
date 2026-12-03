@@ -1,7 +1,7 @@
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { ComponentProps } from "react";
 
-import type { ComposerModeView } from "~/components/chat/ComposerModeView";
+import { ComposerDraftTools, type ComposerModeView } from "~/components/chat/ComposerModeView";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
@@ -12,9 +12,12 @@ const nothing = () => {};
 const chat = (
   <form className="space-y-2 px-4 py-3">
     <Textarea aria-label="Message" defaultValue="Show me how we group postcard replies." />
-    <Button size="sm" type="submit" variant="send">
-      Send
-    </Button>
+    <div className="flex items-center justify-end gap-2">
+      <ComposerDraftTools disabled={false} onFiles={nothing} pickerRef={{ current: null }} />
+      <Button size="sm" type="submit" variant="send">
+        Send
+      </Button>
+    </div>
   </form>
 );
 

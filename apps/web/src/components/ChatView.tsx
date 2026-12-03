@@ -2138,8 +2138,7 @@ function ConversationView(props: ChatViewProps) {
   const ownMate = useZeropsMate(environmentId);
   const mateProjectId = ownMate.kind === "mate" ? ownMate.mate.projectId : undefined;
   const boardApp = useApplicationOfProject(mateProjectId);
-  // Put on board, from Send's menu or `/board`: a person's own Mate's chat (never a crewmate's, nor
-  // an automated Mate's), in an application whose Board the rule lets them put on.
+  // `/board` asks this person's Mate to propose work when the application's Board offers it.
   const boardMateProjectId =
     ownMate.kind === "mate" &&
     ownMate.mate.automated !== true &&
