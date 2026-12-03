@@ -17,6 +17,8 @@ import { useNearViewport } from "../../../hooks/useNearViewport";
 import { ImageIcon } from "lucide-react";
 import { useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { cn } from "~/lib/utils";
+
 import ChatMarkdown, {
   MarkdownFileContext,
   MarkdownPictureContext,
@@ -63,6 +65,7 @@ type ChangeCodeAt = GitRepoAt & { readonly sha: string };
 export function ReviewDescription({
   description,
   code,
+  compact = false,
   reading,
   hqAddress,
   pictures,
@@ -72,6 +75,7 @@ export function ReviewDescription({
 }: {
   /** Where a file it names opens; absent, such a file opens nothing. */
   readonly code?: ChangeCodeAt | undefined;
+  readonly compact?: boolean;
   /** The change's description as its Mate wrote it. */
   readonly description: string | undefined;
   /** The change's record, which may hold its description, is still read. */
@@ -128,7 +132,13 @@ export function ReviewDescription({
     >
       {/* The Mate's words as plain text under the section's name: no box around them. */}
       {shown.kind === "body" ? (
-        <DescriptionBody code={code} hqAddress={hqAddress} pictures={pictures} text={shown.text} />
+        <DescriptionBody
+          code={code}
+          compact={compact}
+          hqAddress={hqAddress}
+          pictures={pictures}
+          text={shown.text}
+        />
       ) : (
         <ReviewSkeleton lines={2} />
       )}
@@ -159,11 +169,13 @@ function DescriptionFile({
 }
 
 function DescriptionBody({
+  compact,
   text,
   code,
   hqAddress,
   pictures,
 }: {
+  readonly compact: boolean;
   readonly text: string;
   readonly code: ChangeCodeAt | undefined;
   readonly hqAddress: string | undefined;
@@ -173,9 +185,15 @@ function DescriptionBody({
   const written = useMemo(() => absoluteDescription(text, hqAddress), [hqAddress, text]);
   const draw = useCallback(
     (picture: MarkdownPicture): ReactNode => (
-      <ReviewPicture hqAddress={hqAddress} onOpen={setView} picture={picture} source={pictures} />
+      <ReviewPicture
+        compact={compact}
+        hqAddress={hqAddress}
+        onOpen={setView}
+        picture={picture}
+        source={pictures}
+      />
     ),
-    [hqAddress, pictures],
+    [compact, hqAddress, pictures],
   );
   const openFile = useCallback(
     (file: MarkdownFileElsewhere): ReactNode =>
@@ -208,11 +226,13 @@ function DescriptionBody({
 
 /** One of the description's pictures: read as the person where it is the HQ's, a link where not. */
 function ReviewPicture({
+  compact,
   picture,
   hqAddress,
   source,
   onOpen,
 }: {
+  readonly compact: boolean;
   readonly picture: MarkdownPicture;
   readonly hqAddress: string | undefined;
   readonly source: HqPictureSource | undefined;
@@ -230,6 +250,7 @@ function ReviewPicture({
   return (
     <HqPicture
       alt={picture.alt}
+      compact={compact}
       height={picture.height}
       onOpen={onOpen}
       source={source}
@@ -240,6 +261,7 @@ function ReviewPicture({
 }
 
 function HqPicture({
+  compact,
   url,
   alt,
   width,
@@ -247,6 +269,7 @@ function HqPicture({
   source,
   onOpen,
 }: {
+  readonly compact: boolean;
   readonly url: string;
   readonly alt: string;
   /** Its size as the description gives it, where it does. */
@@ -259,7 +282,7 @@ function HqPicture({
   const state = useProjectedHqPicture(source, url, near);
   // Only a picture seen arriving fades in: one already read stands as it was.
   const [arriving] = useState(state.kind === "reading");
-  const box = reviewPictureBox(width, height);
+  const box = reviewPictureBox(width, height, compact ? 144 : undefined);
   if (box === null && state.kind !== "read")
     return (
       <span ref={ref}>
@@ -292,15 +315,12 @@ function HqPicture({
               loading="lazy"
               decoding="async"
               alt={alt}
-              className={
-                box === null
-                  ? arriving
-                    ? "block h-auto max-h-[560px] w-auto max-w-full cursor-zoom-in motion-safe:animate-zerops-appear"
-                    : "block h-auto max-h-[560px] w-auto max-w-full cursor-zoom-in"
-                  : arriving
-                    ? "block size-full cursor-zoom-in motion-safe:animate-zerops-appear"
-                    : "block size-full cursor-zoom-in"
-              }
+              className={cn(
+                "block cursor-zoom-in",
+                box === null ? "h-auto w-auto max-w-full" : "size-full",
+                box === null && (compact ? "max-h-36" : "max-h-[560px]"),
+                arriving && "motion-safe:animate-zerops-appear",
+              )}
               data-review-picture=""
               draggable={false}
               height={box === null ? undefined : height}

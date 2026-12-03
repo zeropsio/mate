@@ -182,11 +182,12 @@ const PICTURE_SIZE_MAX = 16384;
 export function reviewPictureBox(
   width: string | number | undefined,
   height: string | number | undefined,
+  maxHeight = REVIEW_PICTURE_MAX_HEIGHT,
 ): { readonly aspectRatio: string; readonly width: string } | null {
   const w = pictureSize(width);
   const h = pictureSize(height);
   if (w === null || h === null) return null;
-  const widest = Math.min(w, Math.floor((REVIEW_PICTURE_MAX_HEIGHT * w) / h));
+  const widest = Math.min(w, Math.floor((maxHeight * w) / h));
   return { aspectRatio: `${String(w)} / ${String(h)}`, width: `min(100%, ${String(widest)}px)` };
 }
 

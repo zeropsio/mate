@@ -1541,6 +1541,7 @@ export function ChangeReviewView({
       )}
       <ReviewDescription
         code={repoAt}
+        compact={frame === "panel"}
         description={props.brief ?? look.body}
         fold={description}
         hqAddress={props.hqAddress}
