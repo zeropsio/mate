@@ -118,7 +118,7 @@ it("WK32: A saved draft or change page remains open when its conversation adopts
 });
 
 // witness: apps/web/src/rightPanelStore.ts | openedWork.add(workPageWorkKey(groupId, work)); → openedWork.delete(workPageWorkKey(groupId, work));
-it("WK+1: Migrating a closed draft page keeps that work closed when its ready result arrives again", async () => {
+it("WK59: Migrating a closed draft page keeps that work closed when its ready result arrives again", async () => {
   const threadKey = scopedThreadKey(thread);
   const draft = { id: "draft:recipes:web:42", kind: "draft", groupId: app, ...change };
   const priorOpenedWork = JSON.stringify([app, "web", 41]);
