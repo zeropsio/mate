@@ -56,8 +56,12 @@ const ASK_TITLE = "text-body font-medium leading-4.5 text-foreground";
 const LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
 
 /** "Bun 1.4, PostgreSQL 18 and Object storage · billed by Zerops". */
-const createsLine = (services: ReadonlyArray<PutLiveService>) =>
-  `${LIST.format(services.map((service) => service.kind))} · billed by Zerops`;
+function createsLine(services: ReadonlyArray<PutLiveService>) {
+  const counts = new Map<string, number>();
+  for (const { kind } of services) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  const kinds = Array.from(counts, ([kind, count]) => (count === 1 ? kind : `${count} × ${kind}`));
+  return `${LIST.format(kinds)} · billed by Zerops`;
+}
 
 export function PutLiveSheet({
   model,
