@@ -626,6 +626,34 @@ it("MN343: A Merged or Live lane that merged nothing this week still shows its l
   });
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | items: more && !opened.has(lane.id) ? items.slice(0, fold) : items, → items: more && !opened.has(lane.id) ? work.filter((item) => (item.kind === "task" ? item.row.lane : item.change.lane) === lane.id).slice(0, fold).filter((item) => !boxed.has(item)) : items,
+it("MN402: A folded Board lane fills its visible slots and counts its rows after moving asks to the waiting box", () => {
+  const board = boardOf(
+    Array.from({ length: 7 }, (_, index) =>
+      mergedTask(`m${String(index + 1)}`, index + 1, `2026-11-0${String(7 - index)}T12:00:00Z`),
+    ),
+    NOW,
+    { appId: "shop" },
+  );
+  // The merged standing can reach the Board before navigation clears the task's ask.
+  const { box, lanes } = boardLanes(
+    { state: "known", board },
+    undefined,
+    new Set(),
+    NOW,
+    undefined,
+    [{ kind: "task", appId: "shop", appName: "Shop", key: "t:m1", taskId: "m1", title: "Task m1" }],
+  );
+  expect(box.entries.map(({ item }) => item?.key)).toEqual(["m1"]);
+  const merged = lanes.find(({ id }) => id === "merged");
+  expect({
+    count: merged?.count,
+    shown: merged?.items.map(({ key }) => key),
+    earlier: merged?.earlier,
+    more: merged?.more,
+  }).toEqual({ count: "6", shown: ["m2", "m3", "m4", "m5", "m6"], earlier: 1, more: true });
+});
+
 // witness: apps/web/src/zerops/taskStatus.ts | merged: WORK_STATE_WORDS.merged, → merged: "Done",
 it("MN235: A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done", () => {
   const { lanes } = boardOf([mergedTask("m", 9, "2026-11-27T11:00:00Z")], NOW, {

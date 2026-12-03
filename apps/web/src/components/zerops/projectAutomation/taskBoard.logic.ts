@@ -884,8 +884,9 @@ export function boardLanes(
     entries,
     placeholders: read.state === "reading" ? Math.max(0, read.predicted.box - asks.length) : 0,
   };
+  const unboxed = work.filter((item) => !boxed.has(item));
   const listed = LANES.flatMap((lane) => {
-    const items = work.filter(
+    const items = unboxed.filter(
       (item) => (item.kind === "task" ? item.row.lane : item.change.lane) === lane.id,
     );
     const placeholders = read.state === "reading" ? (read.predicted[lane.id] ?? 0) : 0;
@@ -921,9 +922,7 @@ export function boardLanes(
             : items.length === 0
               ? undefined
               : String(items.length),
-        items: (more && !opened.has(lane.id) ? items.slice(0, fold) : items).filter(
-          (item) => !boxed.has(item),
-        ),
+        items: more && !opened.has(lane.id) ? items.slice(0, fold) : items,
         earlier: more && fold !== null ? items.length - fold : 0,
         weekly,
         placeholders,

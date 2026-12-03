@@ -84,7 +84,7 @@ const activeRows = (rows: ReadonlyArray<BoardChangeRow>) =>
   rows.filter(({ lane }) => lane === "making" || lane === "checked");
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const source = ask.kind === "task" ? byTask.get(ask.taskId) : byChange.get(ask.key); → const source = byChange.get(ask.key);
-it("MN+1: A task with an open Draft keeps its question and answer field in the Board's waiting box; breaks: its question is replaced by a bare row and its Draft is listed again in a lane", () => {
+it("MN401: A task with an open Draft keeps its question and answer field in the Board's waiting box; breaks: its question is replaced by a bare row and its Draft is listed again in a lane", () => {
   const task = {
     ...boardStageEvidence.stageTask,
     id: "layout-task",
@@ -394,7 +394,6 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
       asks: [question, asksFor(25)],
       box: [["question", "#25"], 0],
       lanes: [
-        ["making", []],
         ["checked", ["#24 layout-task", "other-repo"]],
         ["merged", ["#19"]],
         ["ended", ["#20"]],
@@ -406,7 +405,6 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
       asks: [question, asksFor(24)],
       box: [["question", "#24 layout-task"], 0],
       lanes: [
-        ["making", []],
         ["checked", ["#25", "other-repo"]],
         ["merged", ["#19"]],
         ["ended", ["#20"]],
@@ -417,10 +415,7 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
       changes: read(undefined),
       asks: [question],
       box: [["question"], 0],
-      lanes: [
-        ["making", []],
-        ["checked", ["layout-task", "other-repo"]],
-      ],
+      lanes: [["checked", ["layout-task", "other-repo"]]],
     },
     {
       tasks: reading,
