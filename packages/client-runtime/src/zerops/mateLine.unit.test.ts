@@ -127,7 +127,13 @@ it("ZV366: HQ's quiet merger gets Ready to merge and Review while a reader sees 
     ...standing.mergeableReader,
     next: { who: ["ada"], move: "merge" },
   } as const;
-  expect(mostUrgentStanding([change])).toEqual({ key: "mergeable", asks: false, title: "Colours" });
+  expect(mostUrgentStanding([change])).toEqual({
+    key: "mergeable",
+    asks: false,
+    title: "Colours",
+    repo: "web",
+    number: 1,
+  });
   expect(mostUrgentStanding([readOnly])).toMatchObject({ key: "waits-for-person", userId: "ada" });
   expect(mateStandingRows([change], reader)[0]).toMatchObject({
     asks: false,

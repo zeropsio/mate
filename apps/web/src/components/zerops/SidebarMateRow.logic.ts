@@ -18,7 +18,9 @@ import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
  */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
+  askingStanding,
   matePose,
+  standingBroke,
   WORK_STATE_WORDS,
   type FlowPullRequest,
   type MateLineStanding,
@@ -1694,9 +1696,8 @@ export function mateRowSecond(input: {
     }
   };
   const second = fallbackLine();
-  const waiting = standing?.askedStanding ?? standing;
-  const asksForChange = waiting?.asks === true;
-  if (asksForChange && !startQuestion && second.kind !== "paused") {
+  const waiting = askingStanding(standing);
+  if (waiting !== undefined && !startQuestion && second.kind !== "paused") {
     if (view.state === "working") return { ...second, dotStanding: change };
     return {
       kind: "change",
@@ -1707,14 +1708,6 @@ export function mateRowSecond(input: {
   return second;
 }
 
-/** A Draft or change of the Mate's own that broke: its line outranks its crew's. */
-const CHANGE_FAILURES: ReadonlySet<MateLineStanding["key"]> = new Set([
-  "failed",
-  "rule-stopped",
-  "not-merged",
-  "rebuild-failed",
-]);
-
 /**
  * Whether a crew's need (`crewRowFacts`) may take its Mate's line, in the menu's row and on its
  * card alike. The line says the first that holds:
@@ -1722,7 +1715,7 @@ const CHANGE_FAILURES: ReadonlySet<MateLineStanding["key"]> = new Set([
  * 1. the Mate's life — coming up, going, moving, restarting, stopped, outside HQ, with no
  *    container — its sign-in, or its error;
  * 2. the Mate's own question to the viewer (the caller's check);
- * 3. its own Draft or change broken (`CHANGE_FAILURES`);
+ * 3. its own Draft or change broken (`standingBroke`);
  * 4. its crew waiting on the viewer — something of a crewmate broken, a question, pieces waiting
  *    for review — over "Draft ready" and every other standing of its own change: a crew standing
  *    idle on the viewer is the costlier wait, and the Mate's dot still carries its change;
@@ -1730,7 +1723,7 @@ const CHANGE_FAILURES: ReadonlySet<MateLineStanding["key"]> = new Set([
  *    that ended, or nothing.
  */
 export function crewMayTakeLine(second: MateRowSecond, view: MateRowView): boolean {
-  if (second.kind === "change") return !CHANGE_FAILURES.has(second.standing.key);
+  if (second.kind === "change") return !standingBroke(second.standing);
   if (second.kind === "ask" || second.kind === "none") return true;
   if (second.kind === "moved" || second.kind === "move-failed") return true;
   return second.kind === "reply" && second.tone !== "failed" && view.reply?.kind !== "held";

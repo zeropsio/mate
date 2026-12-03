@@ -32,7 +32,7 @@ import {
   mateAutomatedLine,
 } from "./SidebarMateRow.logic.ts";
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const asksForChange = waiting?.asks === true; → const asksForChange = waiting?.asks === true && input.asks !== true;
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (waiting !== undefined && !startQuestion && second.kind !== "paused") { → if (waiting !== undefined && input.asks !== true && !startQuestion && second.kind !== "paused") {
 it("MN227: A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest", () => {
   const cases = [
     {
@@ -174,7 +174,7 @@ it("MN229: A Draft or change that waits on someone else leaves the Mate's questi
   const onTask = { ...idle, automated: { task: { number: 12, title: "Fix the checkout total" } } };
 
   for (const key of ["failed", "ready", "blocked", "newer-work", "accepting"] as const) {
-    const change = { key, asks: false, title: "Colours" };
+    const change = { key, asks: false, title: "Colours", repo: "web", number: 1 };
     expect(mateRowSecond({ ...needs, change }), key).toEqual({
       kind: "reply",
       tone: "ink",
@@ -203,7 +203,7 @@ it("MN229: A Draft or change that waits on someone else leaves the Mate's questi
     ).toEqual({ kind: "ask", pending: false, dotStanding: change });
   }
 
-  const change = { key: "ready", asks: true, title: "Colours" } as const;
+  const change = { key: "ready", asks: true, title: "Colours", repo: "web", number: 1 } as const;
   for (const input of [needs, onTask]) {
     expect(mateRowSecond({ ...input, change })).toEqual({
       kind: "change",

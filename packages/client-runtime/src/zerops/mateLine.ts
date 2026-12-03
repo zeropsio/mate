@@ -2,9 +2,9 @@ import { CHECKING_WORD, WORK_STATE_WORDS } from "./phaseWords.ts";
 import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
 import { standingRow } from "./standingTable.ts";
 
-/** A change as HQ answers this reader, with what names it (`displayChangeTitle`). */
+/** A change as HQ answers this reader, with what names it (`displayChangeTitle`) and where it is. */
 type MateStanding = Pick<FlowPullRequest, "standing" | "may" | "asks" | "next"> &
-  Parameters<typeof displayChangeTitle>[0];
+  Parameters<typeof displayChangeTitle>[0] & { readonly repo: string; readonly number: number };
 
 const urgency = [
   ["failed", ({ standing }) => standing?.draft?.kind === "failed"],
@@ -30,16 +30,25 @@ const failureUrgency = [
   ["rebuild-failed", ({ standing }) => standing?.change?.kind === "rebuild-failed"],
 ] as const satisfies ReadonlyArray<readonly [string, (change: MateStanding) => boolean]>;
 
+/** The change a standing names: its title, and its repository and number, which open it. */
+interface Named {
+  readonly title: string;
+  readonly repo: string;
+  readonly number: number;
+}
+
+function named(change: MateStanding): Named {
+  return { title: displayChangeTitle(change), repo: change.repo, number: change.number };
+}
+
 type Waiting = (
   | { readonly key: "waits-for-person"; readonly userId: string }
   | { readonly key: "waits-for-checks" | "waits-for-github-review" | "waits-for-merge" }
-) & { readonly title: string };
+) &
+  Named;
 
-type Standing<T> = T & {
-  readonly asks: boolean;
-  /** The first change in this standing, the one its line names. */
-  readonly title: string;
-};
+/** The first change in a standing is the one its line names. */
+type Standing<T> = T & { readonly asks: boolean } & Named;
 
 type MarkedStanding = Standing<{ readonly key: (typeof urgency)[number][0] } | Waiting>;
 
@@ -56,18 +65,17 @@ export type MateLineStanding = (
 
 function waitingFor(item: MateStanding): Waiting | undefined {
   const { standing, next } = item;
-  const title = displayChangeTitle(item);
   const change = standing?.change;
   if (change?.kind === "github-wait") {
     const key = change.reason === "checks" ? "waits-for-checks" : "waits-for-github-review";
-    return { key, title };
+    return { key, ...named(item) };
   }
   if (change?.kind !== "mergeable") return undefined;
   const who = next?.move === "merge" ? next.who : undefined;
   const userId = Array.isArray(who) && who.length === 1 ? who[0] : undefined;
   return userId === undefined
-    ? { key: "waits-for-merge", title }
-    : { key: "waits-for-person", userId, title };
+    ? { key: "waits-for-merge", ...named(item) }
+    : { key: "waits-for-person", userId, ...named(item) };
 }
 
 function firstStanding<Key extends string>(
@@ -79,7 +87,7 @@ function firstStanding<Key extends string>(
     const [first] = selected;
     if (first !== undefined) {
       const asks = selected.some((change) => change.asks === true);
-      return { key, asks, title: displayChangeTitle(first) };
+      return { key, asks, ...named(first) };
     }
   }
 }
@@ -91,7 +99,7 @@ function markedStanding(answers: ReadonlyArray<MateStanding>): MarkedStanding | 
     ({ standing, may }) => standing?.change?.kind === "mergeable" && may?.includes("merge"),
   );
   if (mergeable !== undefined) {
-    return { key: "mergeable", asks: false, title: displayChangeTitle(mergeable) };
+    return { key: "mergeable", asks: false, ...named(mergeable) };
   }
   for (const change of answers) {
     const wait = waitingFor(change);
@@ -116,6 +124,22 @@ export function mostUrgentStanding(
   if (dotStanding.asks) return dotStanding;
   const askedStanding = firstStanding(asking, urgency);
   return askedStanding === undefined ? dotStanding : { ...dotStanding, askedStanding };
+}
+
+/**
+ * The standing a Mate's line says where a change of its asks the reader: the leading one where it
+ * asks, else the highest one HQ asks them to act on; none where nothing asks them.
+ */
+export function askingStanding(line: MateLineStanding | undefined): MateLineStanding | undefined {
+  const waiting = line?.askedStanding ?? line;
+  return waiting?.asks === true ? waiting : undefined;
+}
+
+const broken = new Set<MateLineStanding["key"]>(["failed", ...failureUrgency.map(([key]) => key)]);
+
+/** A standing of a Draft or change that broke: what to do next is decided after seeing why. */
+export function standingBroke(standing: Pick<MateLineStanding, "key">): boolean {
+  return broken.has(standing.key);
 }
 
 const needsADot = new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]);
