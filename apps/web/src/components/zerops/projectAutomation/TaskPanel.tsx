@@ -614,9 +614,9 @@ function Refs({
 }
 
 /**
- * What its Mate asks, in the attention's wash: with the field that answers it where the Board
- * answers it (a task put on the Board itself, to the person who put it), else the way to its
- * conversation, where it is answered.
+ * The Mate's question, with the Board's inline answer field when available. For answers in the
+ * conversation, the `board` frame shows the link in the box. The Work detail puts the link in its
+ * bar for the `work` frame.
  */
 export function TaskPanelQuestion({
   row,

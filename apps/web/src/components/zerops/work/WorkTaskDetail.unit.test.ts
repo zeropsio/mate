@@ -44,7 +44,7 @@ function button(container: ParentNode, name: string) {
 }
 
 // witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | const into = verbs.offerOf(row.id)?.takeInto ?? []; → const into = verbs.offerOf(row.id)?.takeInto.slice(0, 1) ?? [];
-it("WK+1: A queued task offers every compatible Mate the reader can take it into", async () => {
+it("WK54: A queued task offers every compatible Mate the reader can take it into", async () => {
   const detail = await show("task-not-started");
   expect(detail.querySelector("h2")?.textContent).toBe(taskRecords["task-not-started"].title);
   const take = button(detail, "Take it");
@@ -56,7 +56,7 @@ it("WK+1: A queued task offers every compatible Mate the reader can take it into
 });
 
 // witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | if (can.done || can.primary === "done") → if (can.done)
-it("WK+2: A task the reader took offers Mark done, Put back and a Stop confirmation", async () => {
+it("WK55: A task the reader took offers Mark done, Put back and a Stop confirmation", async () => {
   const detail = await show("task-reader-has-it");
   await act(() => button(detail, "More actions")?.click());
   const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
@@ -72,7 +72,7 @@ it("WK+2: A task the reader took offers Mark done, Put back and a Stop confirmat
 });
 
 // witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | askingYou && !can.answerHere && row.route !== null → askingYou && can.conversation && !can.answerHere && row.route !== null
-it("WK+3: Questions answered in a conversation link to the asking Mate's task card", async () => {
+it("WK56: Questions answered in a conversation link to the asking Mate's task card", async () => {
   for (const state of ["task-asks", "task-own-mate-asks"] as const) {
     const task = taskRecords[state];
     const detail = await show(state);
@@ -85,7 +85,7 @@ it("WK+3: Questions answered in a conversation link to the asking Mate's task ca
 });
 
 // witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | answerHere={can.answerHere} → answerHere={can.answerHere && row.route !== null}
-it("WK+4: The reader can answer a Board task's pool Mate without a conversation link", async () => {
+it("WK57: The reader can answer a Board task's pool Mate without a conversation link", async () => {
   const detail = await show("task-board-asks");
   expect(detail.textContent).toContain(taskRecords["task-board-asks"].detail);
   expect(detail.querySelector('textarea[aria-label="Your answer"]')).not.toBeNull();

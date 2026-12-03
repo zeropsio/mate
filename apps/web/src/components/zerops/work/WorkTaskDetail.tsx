@@ -156,7 +156,7 @@ export function WorkTaskDetail({
           title={row.title}
           trail={back}
         />
-        <div className="grid min-w-0 gap-4 px-4 pb-4">
+        <div className="grid min-w-0 gap-4 px-4 pt-3 pb-4">
           {row.question === null ? null : (
             <TaskPanelQuestion
               answerHere={can.answerHere}
