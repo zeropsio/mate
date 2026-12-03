@@ -158,8 +158,6 @@ export interface ZeropsProjectsFlowProps<T> {
        * never lifted and carries no verb of its own.
        */
       readonly quiet?: boolean | undefined;
-      /** An optional spend readout at the end of a Mate's line. */
-      readonly spent?: string | undefined;
       /** In Settings the card opens its configuration and the detail holds its verbs. */
       readonly settings?: { readonly onOpen?: () => void };
     },

@@ -3,11 +3,9 @@
  * Its face stands at its left, carrying its state. Its first line is who and when (its name, when
  * it last moved) and, at the line's end, the two doors every place has, worded as on a place's
  * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut where
- * it meets a change of its that waits for review: a state's label at the line's end, under the
- * doors, never a button; an automated Mate's, after them, what it spent this month. The whole card opens its
- * conversation: what the Mate asks is answered there and on the Board, so the card carries no
- * answer of its own. Only a verb its container needs (Start) takes a
- * line under its words.
+ * it meets a change that waits for review. The change's state label sits under the doors. The
+ * whole card opens its conversation. The Mate's requests can be answered there and on the Board.
+ * A verb its container needs (Start) takes a line under its words.
  *
  * The owner, 2026-11-10: "why not have the sites and vault quick link also … and the review done
  * properly, if its even needed on top of some state indicator"; "dont think the mate card needs
@@ -149,11 +147,9 @@ function changesWaitLine(count: number): string {
 }
 
 /**
- * Props: `MateRowProps` less its previews (they are behind its Sites door); `doors` (its
- * `PlaceDoors`, `look="card"`); `changes` (its changes that wait for review, where its reading
- * does not already say so); `standing` (its change's standing as HQ words it: then its one line,
- * `person` naming whom it waits for); `spent` (an automated Mate's spend this month, held whole at
- * its line's end); `actions` (a verb its container needs, never an answer).
+ * The Sites door holds the previews. `changes` supplies a review label alongside the Mate's
+ * ordinary activity. An HQ `standing` supplies the card's words for a change, with `person`
+ * naming whom it waits for. `actions` holds the verbs its container needs.
  * Its words are one line whatever they say, so no state of the Mate changes the card's height.
  */
 export function MateCard({
@@ -169,13 +165,11 @@ export function MateCard({
   changes,
   standing,
   person,
-  spent,
 }: Omit<MateRowProps, "parts"> & {
   readonly doors?: ReactNode;
   readonly changes?: MateCardChanges | undefined;
   readonly standing?: MateLineStanding | undefined;
   readonly person?: ((userId: string) => string | undefined) | undefined;
-  readonly spent?: string | undefined;
 }) {
   const stands =
     standing === undefined
@@ -229,33 +223,25 @@ export function MateCard({
             </Badge>
           </span>
         )}
-        {spent === undefined ? null : (
-          <MateLine data-zerops-surface="card-mate-spent" held>
-            · {spent}
-          </MateLine>
-        )}
       </CompactCard>
     </li>
   );
 }
 
-/** A compact card's words: one line cut at the card's edge; `held`: whole, the rest gives way. */
+/** A compact card's words fit on one truncated line. */
 function MateLine({
   children,
-  held = false,
   tone,
   ...rest
 }: {
   readonly children: ReactNode;
-  readonly held?: boolean;
   readonly tone?: "muted" | "ink" | "failed" | "attention" | undefined;
 } & Omit<ComponentProps<"span">, "className" | "children">) {
   return (
     <span
       {...rest}
       className={cn(
-        "text-body leading-4.5",
-        held ? "flex-none whitespace-nowrap" : "min-w-0 truncate",
+        "min-w-0 truncate text-body leading-4.5",
         tone === "ink"
           ? "text-foreground"
           : tone === "failed"

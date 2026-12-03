@@ -1986,14 +1986,12 @@ export function ZeropsProjectsContent({
       review,
       quiet,
       settings,
-      spent,
     }: {
       readonly layout: MateLayout;
       readonly parts: ReadonlyArray<MatePart>;
       readonly review?: FlowPullRequest | undefined;
       readonly quiet?: boolean | undefined;
       readonly settings?: { readonly onOpen?: () => void };
-      readonly spent?: string | undefined;
     },
   ): React.ReactNode => {
     const role = roleOf.get(candidate.project.id);
@@ -2098,7 +2096,6 @@ export function ZeropsProjectsContent({
           outsideHq={input.outsideHq === true}
           quiet={settings !== undefined || quiet === true}
           shape={shape}
-          spent={layout === "page-card" ? spent : undefined}
           tint={tint}
         />
       );
