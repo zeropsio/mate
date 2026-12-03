@@ -1,4 +1,3 @@
-import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { ReleaseRollout } from "@t3tools/shared/hqRelease";
 import { expect, it } from "vite-plus/test";
 
@@ -9,7 +8,6 @@ import {
   hqStatusScope,
   placementFamily,
   placementsScope,
-  type HqAppValue,
 } from "../families/hqNavigation.ts";
 import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
@@ -204,26 +202,29 @@ it("PJ198: A failed production release asks the requester even when it created n
     [withoutRequester, false],
   ];
   for (const [release, asksReader] of cases) {
-    const app = {
-      id: "shop",
-      name: "Shop",
-      asks: {},
-      environments: [
-        {
-          id: HqEnvironmentId.make("prod"),
-          tier: "production",
-          name: "Production",
-          target: { kind: "zerops", projectId: ProjectId.make("prod") },
-          sources: ["release"],
-          order: 1,
-          keyHeld: true,
-          keyInvalid: false,
-          jobs: [],
-          release,
-          birth: null,
-        },
-      ],
-    } satisfies HqAppValue;
+    const app = hqAppFamily.hq!.decode(
+      {
+        id: "shop",
+        name: "Shop",
+        asks: {},
+        environments: [
+          {
+            id: "prod",
+            tier: "production",
+            name: "Production",
+            target: { kind: "zerops", projectId: "prod" },
+            sources: ["release"],
+            order: 1,
+            keyHeld: true,
+            keyInvalid: false,
+            jobs: [],
+            release,
+            birth: null,
+          },
+        ],
+      },
+      "app:shop",
+    )!;
     const state = apply(read, [
       ...membershipInputs("BASIC_USER"),
       {
