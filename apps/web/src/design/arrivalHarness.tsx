@@ -234,7 +234,9 @@ const login = (
   extra: Partial<ZeropsAgentLoginState> = {},
 ): ZeropsAgentLoginState => ({
   phase,
-  terminalId: `agent-login-${agentId}`,
+  ...(phase === "starting"
+    ? {}
+    : { terminal: { threadId: `agent-login:${agentId}`, terminalId: "sign-in" } }),
   startedAt: DateTime.makeUnsafe(Date.now() - 20_000),
   ...(phase === "starting" || phase === "menu" ? {} : PRINTED[agentId]),
   ...extra,

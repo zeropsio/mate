@@ -6,7 +6,7 @@ import { currentAttempt } from "./ZeropsAgentSignIn.logic.ts";
 const opened = Date.parse("2026-11-20T10:00:00Z");
 
 function login(phase: ZeropsAgentLoginState["phase"], startedAt: string): ZeropsAgentLoginState {
-  return { phase, terminalId: "login-terminal", startedAt: DateTime.makeUnsafe(startedAt) };
+  return { phase, startedAt: DateTime.makeUnsafe(startedAt) };
 }
 
 // witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | return DateTime.toEpochMillis(login.startedAt) >= since ? login : undefined; → return login;

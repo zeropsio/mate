@@ -24,6 +24,7 @@ import {
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
   type EnvironmentId,
+  type TerminalSessionInput,
   type ThreadId,
 } from "@t3tools/contracts";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
@@ -92,7 +93,7 @@ import { Toolbar } from "~/components/ui/toolbar";
 
 interface TerminalInputTarget {
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
+  readonly threadId: string;
   readonly terminalId: string;
 }
 
@@ -476,13 +477,10 @@ export function shouldHandleTerminalExit(
 
 interface TerminalViewportProps {
   advancedTypography: boolean;
-  threadRef: ScopedThreadRef;
-  threadId: ThreadId;
-  terminalId: string;
+  environmentId: EnvironmentId;
+  terminal: TerminalSessionInput;
+  launch?: TerminalLaunchLocation;
   terminalLabel: string;
-  cwd: string;
-  worktreePath?: string | null;
-  runtimeEnv?: Record<string, string>;
   onSessionExited: () => void;
   onAddTerminalContext: (selection: TerminalContextSelection) => void;
   focusRequestId: number;
@@ -503,13 +501,10 @@ interface TerminalLaunchLocation {
 
 export function TerminalViewport({
   advancedTypography,
-  threadRef,
-  threadId,
-  terminalId,
+  environmentId,
+  terminal,
+  launch,
   terminalLabel,
-  cwd,
-  worktreePath,
-  runtimeEnv,
   onSessionExited,
   onAddTerminalContext,
   focusRequestId,
@@ -520,10 +515,11 @@ export function TerminalViewport({
   keybindings,
   touchScrollback = true,
 }: TerminalViewportProps) {
+  const { threadId, terminalId } = terminal;
+  const { cwd, worktreePath, runtimeEnv } = launch ?? {};
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<GhosttyTerminalSurface | null>(null);
   const visibleRef = useRef(visible);
-  const environmentId = threadRef.environmentId;
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const openInPreferredEditor = useOpenInPreferredEditor(
     environmentId,
@@ -573,9 +569,8 @@ export function TerminalViewport({
   // Keyed by the launch, which also keys the surface setup below, so the
   // subscription there always follows this atom.
   const terminalSessionAtom = attachedTerminalSessionAtom(environmentId, {
-    threadId,
-    terminalId,
-    cwd,
+    ...terminal,
+    ...(cwd !== undefined ? { cwd } : {}),
     ...(worktreePath !== undefined ? { worktreePath } : {}),
     ...(runtimeEnv ? { env: runtimeEnv } : {}),
   });
@@ -1018,7 +1013,9 @@ export function TerminalViewport({
           fallbackToBrowser();
           return;
         }
-        const target = resolveTerminalLinkTarget(text, cwd, readServerHostname());
+        const directory = cwd ?? readTerminalSession().summary?.cwd;
+        if (directory === undefined) return;
+        const target = resolveTerminalLinkTarget(text, directory, readServerHostname());
         if (target === null) {
           writeSystemMessage(latestTerminal, "That link names a file on another machine.");
           return;
@@ -1796,17 +1793,10 @@ export default function ThreadTerminalDrawer({
                       <div className="h-full">
                         <TerminalViewport
                           advancedTypography={advancedTypography}
-                          threadRef={threadRef}
-                          threadId={threadId}
-                          terminalId={terminalId}
+                          environmentId={threadRef.environmentId}
+                          terminal={{ threadId, terminalId }}
+                          launch={terminalLaunchLocation}
                           terminalLabel={terminalLabelById.get(terminalId) ?? "Terminal"}
-                          cwd={terminalLaunchLocation.cwd}
-                          {...(terminalLaunchLocation.worktreePath !== undefined
-                            ? { worktreePath: terminalLaunchLocation.worktreePath }
-                            : {})}
-                          {...(terminalLaunchLocation.runtimeEnv
-                            ? { runtimeEnv: terminalLaunchLocation.runtimeEnv }
-                            : {})}
                           onSessionExited={() => onCloseTerminal(terminalId)}
                           onAddTerminalContext={onAddTerminalContext}
                           focusRequestId={focusRequestId}
@@ -1826,17 +1816,10 @@ export default function ThreadTerminalDrawer({
                 <TerminalViewport
                   advancedTypography={advancedTypography}
                   key={resolvedActiveTerminalId}
-                  threadRef={threadRef}
-                  threadId={threadId}
-                  terminalId={resolvedActiveTerminalId}
+                  environmentId={threadRef.environmentId}
+                  terminal={{ threadId, terminalId: resolvedActiveTerminalId }}
+                  launch={activeTerminalLaunchLocation}
                   terminalLabel={terminalLabelById.get(resolvedActiveTerminalId) ?? "Terminal"}
-                  cwd={activeTerminalLaunchLocation.cwd}
-                  {...(activeTerminalLaunchLocation.worktreePath !== undefined
-                    ? { worktreePath: activeTerminalLaunchLocation.worktreePath }
-                    : {})}
-                  {...(activeTerminalLaunchLocation.runtimeEnv
-                    ? { runtimeEnv: activeTerminalLaunchLocation.runtimeEnv }
-                    : {})}
                   onSessionExited={() => onCloseTerminal(resolvedActiveTerminalId)}
                   onAddTerminalContext={onAddTerminalContext}
                   focusRequestId={focusRequestId}

@@ -522,10 +522,10 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
       admit(
         WS_METHODS.zeropsAgentLoginStart,
         input.loginId === undefined
-          ? zeropsAgentLogin.start(input.agentId, input.threadId, subject, connection)
+          ? zeropsAgentLogin.start(input.agentId, subject, connection)
           : resolveLoginTarget(zeropsLogins, input.agentId, input.loginId).pipe(
               Effect.flatMap((login) =>
-                zeropsAgentLogin.start(input.agentId, input.threadId, subject, connection, login),
+                zeropsAgentLogin.start(input.agentId, subject, connection, login),
               ),
             ),
       ),

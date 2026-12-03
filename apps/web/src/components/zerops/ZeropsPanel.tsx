@@ -74,7 +74,6 @@ export function ZeropsPanel({
     ) ?? false;
   const { agents, dialogs } = useMateAgents({
     environmentId: environmentId ?? null,
-    threadRef,
     mate: mateIdentity,
     crew: crew.snapshot,
     density: hasCurrentControlPlane ? "compact" : "card",

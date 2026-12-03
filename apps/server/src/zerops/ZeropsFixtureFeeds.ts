@@ -343,7 +343,7 @@ const makeAgentLogin = (scene: ShowcaseScene) =>
         }
         yield* setLogin(agentId, {
           phase: "awaiting-browser",
-          terminalId: ZeropsAgentLoginModule.loginTerminalId(agentId),
+          terminal: ZeropsAgentLoginModule.loginTerminal(agentId),
           startedAt,
           startedBy,
           ...awaitingLoginDetails[agentId],
@@ -356,21 +356,21 @@ const makeAgentLogin = (scene: ShowcaseScene) =>
         yield* zeropsAgentAuth.recheckNow(agentId);
         yield* setLogin(agentId, {
           phase: "succeeded",
-          terminalId: ZeropsAgentLoginModule.loginTerminalId(agentId),
+          terminal: ZeropsAgentLoginModule.loginTerminal(agentId),
           startedAt,
           startedBy,
         });
       });
 
-    const start = (agentId: ZeropsAgentId, _threadId: string, subject: SessionSubject) =>
+    const start = (agentId: ZeropsAgentId, subject: SessionSubject) =>
       Effect.gen(function* () {
         if (!scene.agentAuth.available) {
           return yield* unavailable;
         }
 
-        const terminalId = ZeropsAgentLoginModule.loginTerminalId(agentId);
+        const terminal = ZeropsAgentLoginModule.loginTerminal(agentId);
         if ((yield* Ref.get(activeTokens)).has(agentId)) {
-          return { terminalId: (yield* publisher.latest)[agentId]?.terminalId ?? terminalId };
+          return { terminal };
         }
 
         const token = Symbol(agentId);
@@ -379,7 +379,6 @@ const makeAgentLogin = (scene: ShowcaseScene) =>
         yield* Ref.update(activeTokens, (tokens) => new Map(tokens).set(agentId, token));
         yield* setLogin(agentId, {
           phase: "starting",
-          terminalId,
           startedAt,
           ...(startedBy === undefined ? {} : { startedBy }),
         });
@@ -387,7 +386,7 @@ const makeAgentLogin = (scene: ShowcaseScene) =>
           Effect.forkIn(serviceScope),
           Effect.asVoid,
         );
-        return { terminalId };
+        return { terminal };
       });
 
     const cancel = (agentId: ZeropsAgentId) =>
@@ -403,7 +402,7 @@ const makeAgentLogin = (scene: ShowcaseScene) =>
         const current = (yield* publisher.latest)[agentId];
         yield* setLogin(agentId, {
           phase: "cancelled",
-          terminalId: current?.terminalId ?? ZeropsAgentLoginModule.loginTerminalId(agentId),
+          terminal: current?.terminal,
           startedAt: current?.startedAt ?? (yield* DateTime.now),
           ...(current?.startedBy === undefined ? {} : { startedBy: current.startedBy }),
         });

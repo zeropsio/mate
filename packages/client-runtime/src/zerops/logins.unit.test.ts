@@ -127,7 +127,7 @@ it("ZV83: A login beyond an agent's default reads, wherever an agent row is aske
 
   const walking = {
     phase: "menu",
-    terminalId: "agent-login-codex-home",
+    terminal: { threadId: "agent-login:codex-home", terminalId: "sign-in" },
     startedAt: "2026-09-27T10:00:00.000Z",
   } as unknown as NonNullable<ZeropsLogin["login"]>;
   const row = mateLoginAsAgentRow(

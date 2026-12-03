@@ -42,7 +42,7 @@
           "phase": "awaiting-browser",
           "url": "https://auth.openai.com/device",
           "code": "ABCD-EFGH",
-          "terminalId": "agent-login-codex",
+          "terminal": { "threadId": "agent-login:codex", "terminalId": "sign-in" },
           "startedAt": "2026-08-30T12:00:00.000Z",
           "startedBy": "showcase-user"
         }
@@ -54,7 +54,7 @@
       "phase": "awaiting-browser",
       "url": "https://auth.openai.com/device",
       "code": "ABCD-EFGH",
-      "terminalId": "agent-login-codex",
+      "terminal": { "threadId": "agent-login:codex", "terminalId": "sign-in" },
       "startedAt": "2026-08-30T12:00:00.000Z",
       "startedBy": "showcase-user"
     }

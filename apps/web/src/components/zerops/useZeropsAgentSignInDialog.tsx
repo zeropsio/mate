@@ -15,17 +15,14 @@ import { zeropsLoginTitle } from "@t3tools/shared/zeropsAgentAuth";
  *
  * @module useZeropsAgentSignInDialog
  */
-import type { EnvironmentId, ScopedThreadRef, ZeropsAgentId } from "@t3tools/contracts";
+import type { EnvironmentId, ZeropsAgentId } from "@t3tools/contracts";
 import { useCallback, useState, type ReactNode } from "react";
 
 import { ZeropsAgentSignInDialog } from "./ZeropsAgentSignIn";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 
-export function useZeropsAgentSignInDialog(
-  environmentId: EnvironmentId | null,
-  threadRef: ScopedThreadRef | null,
-): {
+export function useZeropsAgentSignInDialog(environmentId: EnvironmentId | null): {
   readonly openFor: (agentId: ZeropsAgentId, loginId?: string) => void;
   readonly dialog: ReactNode;
 } {
@@ -61,7 +58,6 @@ export function useZeropsAgentSignInDialog(
         environmentId={environmentId}
         mateName={whoLivesHere?.kind === "mate" ? whoLivesHere.mate.name : null}
         onClose={close}
-        threadRef={threadRef}
       />
     );
 

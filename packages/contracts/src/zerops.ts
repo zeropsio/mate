@@ -40,6 +40,7 @@ import {
   type ProviderInstanceId,
 } from "./providerInstance.ts";
 import { ServerProviderAuthStatus } from "./server.ts";
+import { TerminalSessionInput } from "./terminal.ts";
 
 // ---------------------------------------------------------------------------
 // StateEnvelope mirror — zcp `internal/workflow/envelope.go`
@@ -806,8 +807,8 @@ export const ZeropsAgentLoginState = Schema.Struct({
   code: Schema.optional(Schema.String),
   /** A human-readable detail for `failed` — never a credential value. */
   message: Schema.optional(Schema.String),
-  /** The dedicated terminal this login session runs in (`terminal.attach`/`terminal.write` target). */
-  terminalId: Schema.String,
+  /** Once opened, the terminal address returned by start, also available when viewing an existing attempt. */
+  terminal: Schema.optional(TerminalSessionInput),
   startedAt: Schema.DateTimeUtc,
   /**
    * The Zerops user id of the person who started this login, from their
@@ -1022,13 +1023,12 @@ const loginTarget = { loginId: Schema.optional(ZeropsLoginId) } as const;
 
 export const ZeropsAgentLoginStartInput = Schema.Struct({
   agentId: ZeropsAgentId,
-  threadId: ThreadId,
   ...loginTarget,
 });
 export type ZeropsAgentLoginStartInput = typeof ZeropsAgentLoginStartInput.Type;
 
 export const ZeropsAgentLoginStartResult = Schema.Struct({
-  terminalId: Schema.String,
+  terminal: TerminalSessionInput,
 });
 export type ZeropsAgentLoginStartResult = typeof ZeropsAgentLoginStartResult.Type;
 

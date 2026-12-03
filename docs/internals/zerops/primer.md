@@ -27,6 +27,7 @@
 - A **release** names a fixed selection of application code and configuration for production.
   A **rollback** is a release selecting earlier work.
 - A **login** is a coding agent's account access; its **signer** is the person who signed in with it.
+  Its sign-in terminal belongs to the login on the Mate, independently of the Mate's conversations.
 - A person is named by their **Zerops user id** (`ZeropsUserId`): what HQ sends, what a signer, an
   owner and a stand-up's requester are recorded as, and what every "is this the same person" question
   compares. A browser session's **session subject** (`SessionSubject`) is that id behind the

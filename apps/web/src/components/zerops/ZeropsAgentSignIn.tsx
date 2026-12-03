@@ -20,7 +20,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import type {
   EnvironmentId,
-  ScopedThreadRef,
+  TerminalSessionInput,
   ZeropsAgentAuth,
   ZeropsAgentId,
   ZeropsAgentLoginState,
@@ -132,7 +132,7 @@ interface AgentSignInViewProps {
   /** Resolves whether the Mate took the code. */
   readonly onSubmitCode: (agentId: ZeropsAgentId, code: string) => Promise<boolean>;
   /** The login's own terminal, for *Show what's happening*; null where there is none to show. */
-  readonly terminal: (agentId: ZeropsAgentId, login: ZeropsAgentLoginState) => ReactNode;
+  readonly terminal: (agentId: ZeropsAgentId, address: TerminalSessionInput) => ReactNode;
   /** Drawn after its place was already on screen: it fades in rather than stand there. */
   readonly arrives?: boolean;
   /** Opens with what the login prints already shown. */
@@ -469,8 +469,9 @@ function OpenCard({
     });
   };
 
+  const terminalAddress = attempt?.terminal;
   const showTerminal =
-    attempt !== undefined &&
+    terminalAddress !== undefined &&
     (watching || (steps.kind === "steps" && steps.second.kind === "terminal"));
   return (
     <div
@@ -529,10 +530,10 @@ function OpenCard({
         data-open={showTerminal ? "" : undefined}
       >
         <div className="min-h-0 overflow-hidden">
-          {attempt === undefined ? null : (
+          {terminalAddress === undefined ? null : (
             <CodeFrame className="mx-3.5 mb-3.5 h-32" data-arrival-terminal>
               <div className="size-full [--terminal-background:var(--color-code)] [--terminal-cursor:var(--color-code-foreground)] [--terminal-foreground:var(--color-code-foreground)] [--terminal-selection-background:color-mix(in_oklab,var(--color-code-foreground)_20%,transparent)]">
-                {showTerminal ? terminal(agentId, attempt) : null}
+                {showTerminal ? terminal(agentId, terminalAddress) : null}
               </div>
             </CodeFrame>
           )}
@@ -878,15 +879,12 @@ interface SignInLogin {
  */
 export function ZeropsAgentSignIn({
   environmentId,
-  threadRef,
   mateName,
   agentId = null,
   login = null,
   onDismiss,
 }: {
   readonly environmentId: EnvironmentId | null;
-  /** The conversation the login's terminal belongs to; nothing starts without one. */
-  readonly threadRef: ScopedThreadRef | null;
   readonly mateName: string | null;
   /** Opened on this agent, with no other offered. */
   readonly agentId?: ZeropsAgentId | null;
@@ -901,9 +899,9 @@ export function ZeropsAgentSignIn({
   const viewerSubject = useZeropsSessionOptional()?.user?.id;
   // Whose sign-in a dialog's login replaces, by name: read only where it is somebody else's.
   const nameOf = useHqPersonNames(project?.orgId);
-  const start = useAgentLogin(threadRef, { terminalSurface: "embedded" });
-  const cancel = useAgentLoginCancel(threadRef?.environmentId ?? null);
-  const submitCode = useAgentLoginSubmitCode(threadRef);
+  const start = useAgentLogin(environmentId);
+  const cancel = useAgentLoginCancel(environmentId);
+  const submitCode = useAgentLoginSubmitCode(environmentId);
   const environment = useEnvironment(environmentId);
   const available =
     environment?.connection.phase === "connected" &&
@@ -931,11 +929,11 @@ export function ZeropsAgentSignIn({
     [available, loginId, submitCode],
   );
   const terminal = useCallback(
-    (id: ZeropsAgentId, attempt: ZeropsAgentLoginState) =>
-      threadRef === null ? null : (
-        <SignInTerminal agentId={id} attempt={attempt} threadRef={threadRef} />
+    (id: ZeropsAgentId, address: TerminalSessionInput) =>
+      environmentId === null ? null : (
+        <SignInTerminal agentId={id} environmentId={environmentId} terminal={address} />
       ),
-    [threadRef],
+    [environmentId],
   );
   if (snapshot === null && login === null) return null;
   const loginRow = snapshot?.logins?.find((row) => row.id === login?.id);
@@ -979,12 +977,12 @@ export function ZeropsAgentSignIn({
 /** What the login prints, in the theme's own colours. */
 function SignInTerminal({
   agentId,
-  attempt,
-  threadRef,
+  environmentId,
+  terminal,
 }: {
   readonly agentId: ZeropsAgentId;
-  readonly attempt: ZeropsAgentLoginState;
-  readonly threadRef: ScopedThreadRef;
+  readonly environmentId: EnvironmentId;
+  readonly terminal: TerminalSessionInput;
 }) {
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   return (
@@ -998,18 +996,16 @@ function SignInTerminal({
       <TerminalViewport
         advancedTypography={false}
         autoFocus={false}
-        cwd="/var/www"
         drawerHeight={128}
+        environmentId={environmentId}
         focusRequestId={0}
-        key={attempt.terminalId}
+        key={`${terminal.threadId}/${terminal.terminalId}`}
         keybindings={keybindings}
         onAddTerminalContext={NOOP}
         onSessionExited={NOOP}
         resizeEpoch={0}
-        terminalId={attempt.terminalId}
+        terminal={terminal}
         terminalLabel={`${AGENT_SIGN_IN_CARDS[agentId].name} sign-in`}
-        threadId={threadRef.threadId}
-        threadRef={threadRef}
         touchScrollback={false}
         visible
       />
@@ -1030,14 +1026,12 @@ const SIGNED_IN_CLOSE_MS = 900;
  */
 export function ZeropsAgentSignInDialog({
   environmentId,
-  threadRef,
   mateName,
   agentId,
   login = null,
   onClose,
 }: {
   readonly environmentId: EnvironmentId | null;
-  readonly threadRef: ScopedThreadRef | null;
   readonly mateName: string | null;
   readonly agentId: ZeropsAgentId | null;
   readonly login?: SignInLogin | null;
@@ -1065,20 +1059,13 @@ export function ZeropsAgentSignInDialog({
       open
     >
       <ZeropsAgentSignInDialogPopup mateName={mateName} title={login?.title}>
-        {threadRef === null ? (
-          <Text render={<p />} variant="description">
-            Sign-in is available once the Mate has a conversation.
-          </Text>
-        ) : (
-          <ZeropsAgentSignIn
-            agentId={login === null ? agentId : null}
-            environmentId={environmentId}
-            login={login}
-            onDismiss={onClose}
-            mateName={mateName}
-            threadRef={threadRef}
-          />
-        )}
+        <ZeropsAgentSignIn
+          agentId={login === null ? agentId : null}
+          environmentId={environmentId}
+          login={login}
+          onDismiss={onClose}
+          mateName={mateName}
+        />
       </ZeropsAgentSignInDialogPopup>
     </Dialog>
   );

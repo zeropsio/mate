@@ -1723,7 +1723,7 @@ function ConversationView(props: ChatViewProps) {
   const zeropsTopology = useZeropsTopology(activeThreadEnvironmentId);
   // The one sign-in dialog, shared with the model picker's per-agent panels
   // and the Crew tab — see `useZeropsAgentSignInDialog`.
-  const zeropsSignInDialog = useZeropsAgentSignInDialog(activeThreadEnvironmentId, activeThreadRef);
+  const zeropsSignInDialog = useZeropsAgentSignInDialog(activeThreadEnvironmentId);
   const zeropsAgentAvailabilityByInstanceId = useMemo(
     () =>
       resolveZeropsProviderAvailability({

@@ -1,11 +1,6 @@
 import { mateLoginRows } from "@t3tools/client-runtime/zerops/logins";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
-import type {
-  CrewSnapshot,
-  EnvironmentId,
-  ScopedThreadRef,
-  ZeropsAgentId,
-} from "@t3tools/contracts";
+import type { CrewSnapshot, EnvironmentId, ZeropsAgentId } from "@t3tools/contracts";
 import { useMemo, useState } from "react";
 
 import { Text } from "~/components/ui/text";
@@ -30,7 +25,6 @@ import { ZeropsAgentSignInDialog } from "./ZeropsAgentSignIn";
  * outside whichever card or tray holds the rows. */
 export function useMateAgents({
   environmentId,
-  threadRef,
   mate,
   crew,
   density,
@@ -38,7 +32,6 @@ export function useMateAgents({
   conversationAgentId,
 }: {
   readonly environmentId: EnvironmentId | null;
-  readonly threadRef: ScopedThreadRef | null;
   readonly mate: { readonly name: string; readonly automated?: boolean | undefined } | undefined;
   readonly crew: CrewSnapshot | null;
   readonly density: "card" | "compact";
@@ -75,7 +68,6 @@ export function useMateAgents({
           environmentId={environmentId}
           mateName={mate?.name ?? null}
           onClose={() => setAuthorizationAgentId(null)}
-          threadRef={threadRef}
         />
       )}
       {authorizationLogin === undefined ? null : (
@@ -90,7 +82,6 @@ export function useMateAgents({
           }}
           mateName={mate?.name ?? null}
           onClose={() => setAuthorizationLoginId(null)}
-          threadRef={threadRef}
         />
       )}
     </>

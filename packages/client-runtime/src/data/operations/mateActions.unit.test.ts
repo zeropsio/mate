@@ -1,5 +1,9 @@
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId, ZeropsAgentLoginError } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ZeropsAgentLoginError,
+  type ZeropsAgentLoginStartResult,
+} from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -60,20 +64,21 @@ it.effect("OP49: A refused agent login is kept without its authorization code", 
 // witness: packages/client-runtime/src/data/operations/executors/mateActions.ts | close: () => { → close: () => { if (observing.size === 0) return;
 it.effect("OP53: Closing the account fences an agent command answer already in flight", () =>
   Effect.gen(function* () {
-    const answer = yield* Deferred.make<{ terminalId: string }>();
+    const answer = yield* Deferred.make<ZeropsAgentLoginStartResult>();
     const started = yield* Deferred.make<void>();
     const r = rig(Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(answer)));
     const running = yield* Effect.forkChild(
       r.actions.execute("agentLoginStart", environmentId, {
         agentId: "codex",
-        threadId: ThreadId.make("thread"),
       }),
     );
     yield* Deferred.await(started);
     expect(r.read()).toMatchObject([{ pending: true }]);
     r.actions.close();
     const prior = r.store.state();
-    yield* Deferred.succeed(answer, { terminalId: "late-terminal" });
+    yield* Deferred.succeed(answer, {
+      terminal: { threadId: "agent-login:codex", terminalId: "sign-in" },
+    });
     yield* Fiber.await(running);
     expect(r.store.state()).toBe(prior);
     r.close();

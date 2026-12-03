@@ -7,14 +7,14 @@
  * Resolves whether the server took the code, so the field can keep what the
  * person pasted when it did not.
  */
-import type { ScopedThreadRef, ZeropsAgentId } from "@t3tools/contracts";
+import type { EnvironmentId, ZeropsAgentId } from "@t3tools/contracts";
 import { useCallback } from "react";
 
 import { zeropsCommands } from "../state/zeropsCommands";
 import { useAtomCommand } from "../state/use-atom-command";
 
 export function useAgentLoginSubmitCode(
-  threadRef: ScopedThreadRef | null,
+  environmentId: EnvironmentId | null,
 ): (agentId: ZeropsAgentId, code: string, loginId?: string) => Promise<boolean> {
   const submitCode = useAtomCommand(
     zeropsCommands.agentLoginSubmitCode,
@@ -23,13 +23,13 @@ export function useAgentLoginSubmitCode(
 
   return useCallback(
     async (agentId: ZeropsAgentId, code: string, loginId?: string) => {
-      if (threadRef === null) return false;
+      if (environmentId === null) return false;
       const result = await submitCode({
-        environmentId: threadRef.environmentId,
+        environmentId,
         input: { agentId, code, ...(loginId === undefined ? {} : { loginId }) },
       });
       return result._tag === "Success";
     },
-    [threadRef, submitCode],
+    [environmentId, submitCode],
   );
 }

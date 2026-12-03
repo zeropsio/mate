@@ -245,11 +245,7 @@ export function useMateEmptyState({
           : { state: waiting ? "starting" : "ready", addedBy: nameOf(stoppedBy) ?? null },
     signIn:
       agentAuth === null || !offersSignIn ? null : (
-        <ZeropsAgentSignIn
-          environmentId={environmentId}
-          mateName={mate.name}
-          threadRef={threadRef}
-        />
+        <ZeropsAgentSignIn environmentId={environmentId} mateName={mate.name} />
       ),
     signInStanding: standing,
     agentReady,

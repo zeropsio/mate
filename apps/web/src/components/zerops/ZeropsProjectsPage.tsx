@@ -165,7 +165,6 @@ import { formatRelativeTimeLabel } from "~/timestampFormat";
 import {
   useMateComingOf,
   useMateConversationsRead,
-  useMatePrimaryThread,
   useMateRowActivity,
   useMatesLinkedInHq,
 } from "~/zerops/useMenuMateReadings";
@@ -2820,11 +2819,9 @@ function MateSettingsAgents({
   readonly environmentId: EnvironmentId | null;
 }) {
   const { project } = candidate;
-  const threadRef = useMatePrimaryThread(environmentId, project.id);
   const { snapshot } = useCrewValue(environmentId);
   const { agents, dialogs } = useMateAgents({
     environmentId,
-    threadRef,
     mate: { name: projectNameInApp(project), automated: project.hq?.mate?.automated },
     crew: snapshot,
     density: "compact",
