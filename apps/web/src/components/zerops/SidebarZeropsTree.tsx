@@ -47,9 +47,8 @@ import { mateStatus } from "../../zerops/mateStatus.logic";
  * folded behind their count; the projects with no work lately fold behind
  * theirs at the list's end.
  *
- * A project collapses to its heading, the usual sidebar gesture, and the menu
- * remembers it; opening one of its Mates' conversations opens it again. A
- * reload paints what the sources say as they answer: nothing of them is kept.
+ * The menu remembers each project's fold. Opening one of its Mates'
+ * conversations unfolds it. A reload paints what the sources say as they answer.
  *
  * Membership is `hasMate` — the project declares a Mate or a container backs
  * one, and never stage or production — not the live connection, so a
@@ -117,7 +116,6 @@ import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/bra
 import {
   BellOffIcon,
   BoxIcon,
-  ChevronDownIcon,
   CloudOffIcon,
   LayoutDashboardIcon,
   PauseIcon,
@@ -1405,11 +1403,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   };
 
   /**
-   * A project as the menu's unit (the owner, 2026-10-12: "the unit would be project, but one mate =
-   * project would look like a mate named with project and name and when more it would be project
-   * and it would expand instead of going to detail"): one Mate is its row, "Project · Mate";
-   * several are one row with their faces together, open under it once pressed; none, the project
-   * alone. Its places, its changes and its release ride its row. Nothing when nobody lives in it.
+   * A solo Mate stands for its project. A group has a heading with its Mates under it when open.
+   * A project with no Mates stands alone. Its places, changes and release ride its row.
    */
   const section = (
     id: string,
@@ -1572,7 +1567,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const shownIds = new Set(mateEntries.map(({ item }) => item.project.id));
     const ordered = everyOrdered.filter(({ projectId }) => shownIds.has(projectId));
     const kind = projectRowKind({ mates: mateCount });
-    // The chevron and the row's keys open or fold the project's Mates.
     const toggle = (opening: boolean) => {
       if (!opening) {
         const scroller = scrollingAncestor(treeRef.current);
@@ -1833,6 +1827,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       onAskToFix,
     });
     // One Mate's row, as its project's (solo), under its open group (kid), or in no project.
+    const openSoloBoard = group !== undefined && kind === "solo" ? refs.openPage : undefined;
     const workLineOf = (item: T) =>
       currentWorkLine(item.project.hq?.mate, changesByMate.get(item.project.id) ?? [], workAsks);
     const mateRow = (item: T, at: "solo" | "kid" | "alone") => {
@@ -1865,7 +1860,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             crewFacts={crewRows.get(item.project.id)}
             groupId={group?.groupId}
             onOpenMatePage={onOpenMatePage}
-            onOpenBoard={group === undefined ? undefined : refs.openPage}
+            onOpenBoard={openSoloBoard}
             keys={mateKeys}
             kid={at === "kid"}
             number={number !== undefined && number <= 9 ? number : undefined}
@@ -1902,7 +1897,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             kid={at === "kid"}
             name={member.name}
             onOpen={onOpenComing}
-            onOpenBoard={group === undefined ? undefined : refs.openPage}
+            onOpenBoard={openSoloBoard}
             placeTrouble={at === "solo" ? placeTrouble : undefined}
             project={group === undefined ? undefined : projectName}
           />
@@ -2882,7 +2877,7 @@ function KeyedGroupRowWords<T extends RosterCandidate>(
   );
 }
 
-/** The project opens its Board. Its chevron opens or folds the list of Mates. */
+/** Press the row to open the Board. Left folds its Mates and Right unfolds them. */
 function ProjectGroupRow<T extends RosterCandidate>({
   groupId,
   name,
@@ -2928,7 +2923,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
   return (
     <MateUnit active={current} projectId={`group:${groupId}`}>
       <div
-        className="relative pe-16"
+        className="relative pe-8"
         data-zerops-project-row={groupId}
         data-zerops-surface="sidebar-project-row"
         {...drag.handlers}
@@ -2936,6 +2931,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
         <Button
           variant="bare"
           aria-current={current ? "true" : undefined}
+          aria-expanded={open}
           aria-label={`Open ${name} Board, ${String(mates)} Mates`}
           className={ROW_PRESS}
           data-zerops-row=""
@@ -2990,18 +2986,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
             timestampFormat={timestampFormat}
           />
         )}
-        <Button
-          aria-expanded={open}
-          aria-label={open ? `Fold ${name} Mates` : `Unfold ${name} Mates`}
-          className="absolute end-9 top-2"
-          data-row-control=""
-          data-zerops-surface="sidebar-project-fold-toggle"
-          onClick={onToggle}
-          size="icon-sm"
-          variant="sidebar"
-        >
-          <ChevronDownIcon aria-hidden="true" className={cn("size-3.5", !open && "-rotate-90")} />
-        </Button>
         <span className={ROW_VERBS}>
           <SidebarBoardPress name={name} onPress={onPress} />
         </span>
