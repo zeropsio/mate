@@ -7076,7 +7076,8 @@ function ConversationView(props: ChatViewProps) {
     return <NoActiveThreadState />;
   }
 
-  const rightPanelCoversHeader = shouldUseRightPanelSheet && isMobileViewport;
+  const workSheet = shouldUseRightPanelSheet && activeRightPanelSurface?.kind === "work";
+  const rightPanelCoversHeader = shouldUseRightPanelSheet && (isMobileViewport || workSheet);
   const panelToggleControls = (
     <PanelLayoutControls
       terminalAvailable={!watching && activeProject !== null}
@@ -8088,7 +8089,7 @@ function ConversationView(props: ChatViewProps) {
         </RightPanelTabs>
       ) : null}
       {shouldUseRightPanelSheet && rightPanelOpen && activeThreadRef ? (
-        <RightPanelSheet open onClose={closePreviewPanel}>
+        <RightPanelSheet fullWidth={workSheet} open onClose={closePreviewPanel}>
           <RightPanelTabs
             addresses={appAddresses}
             mode="sheet"
@@ -8098,9 +8099,8 @@ function ConversationView(props: ChatViewProps) {
             // the sheet opens.
             layoutControls={
               <div className="mr-px flex items-center">
-                {isMobileViewport ? (
-                  // A phone's sheet covers the conversation whole: its way back is a close, where
-                  // the toggle that opened it stood.
+                {rightPanelCoversHeader ? (
+                  // The full-width sheet covers the title bar's toggle, so put its close here.
                   <Button
                     aria-label="Close panel"
                     onClick={closePreviewPanel}
