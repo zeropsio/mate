@@ -32,7 +32,6 @@ export const WORK_GROUP_WORDS = {
   unassigned: "Unassigned",
   merged: (tag: string | null) => (tag === null ? "Merged so far" : `Merged since ${tag}`),
   live: (tag: string) => `In ${tag}`,
-  earlier: "Earlier versions",
   unknownLive: (tag: string) => `What ${tag} carried is not known`,
   carries: "What goes out",
 } as const;
