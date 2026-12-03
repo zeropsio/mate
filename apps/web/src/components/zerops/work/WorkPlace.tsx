@@ -1,6 +1,7 @@
 import { WORK_PLACE_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ComponentProps } from "react";
 
+import { InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import type { WorkLook } from "~/rightPanelStore";
 import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
@@ -45,14 +46,11 @@ export function WorkPlace({
           {choice.address === undefined ? null : (
             <Text render={<p />} variant="remark">
               Not showing?{" "}
-              <a
-                className="underline underline-offset-2"
-                href={choice.address.url}
-                rel="noreferrer"
-                target="_blank"
+              <InlineButton
+                render={<a href={choice.address.url} rel="noreferrer" target="_blank" />}
               >
                 {WORK_PLACE_WORDS.openInNewTab} ↗
-              </a>
+              </InlineButton>
             </Text>
           )}
         </>

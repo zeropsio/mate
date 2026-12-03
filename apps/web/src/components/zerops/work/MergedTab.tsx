@@ -25,7 +25,7 @@ import { WorkEmptyLine } from "./WorkEmptyLine";
 import { WorkGroupSection } from "./WorkList";
 import { ApplicationWorkPlace } from "./WorkPlace";
 import { workPlace, type WorkStageStanding } from "./workPlace.logic";
-import type { WorkPhase } from "./work.logic";
+import type { WorkPhase, WorkRow } from "./work.logic";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedTabProps {
@@ -34,6 +34,7 @@ interface MergedTabProps {
   readonly phase: WorkPhase;
   readonly stageStanding?: WorkStageStanding | undefined;
   readonly mateOf: BoardChangeMateOf;
+  readonly currentWorkKey?: string | undefined;
   readonly mateScoped: boolean;
   readonly otherCarries: number;
   readonly reading: boolean;
@@ -42,7 +43,7 @@ interface MergedTabProps {
   readonly lookHost: string | undefined;
   readonly onLook: (look: WorkLook) => void;
   readonly onLeaveLook: () => void;
-  readonly onOpenChange: (change: WorkReference) => void;
+  readonly onOpenChange: (change: WorkReference, row: WorkRow) => void;
   readonly children: ReactNode;
   readonly mergedStep: MergedWorkStep | undefined;
   readonly onLive: () => void;
@@ -52,6 +53,7 @@ interface MergedTabProps {
 
 export function MergedTab({
   application,
+  currentWorkKey,
   groupId,
   phase,
   stageStanding,
@@ -162,14 +164,15 @@ export function MergedTab({
               />
             ) : (
               <WorkGroupSection
+                currentWorkKey={currentWorkKey}
                 group={{
                   key: "merged",
                   label: WORK_GROUP_WORDS.merged(delivery.liveTag),
                   rows: phase.items,
                 }}
                 mateOf={mateOf}
-                onOpen={(work) => {
-                  if ("repository" in work) onOpenChange(work);
+                onOpen={(work, row) => {
+                  if ("repository" in work) onOpenChange(work, row);
                 }}
                 showAll
               />

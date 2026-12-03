@@ -24,20 +24,23 @@ import { workMoment } from "./workTime";
 function CurrentRelease({
   tag,
   items,
+  currentWorkKey,
   mateOf,
   onSelect,
 }: {
   readonly tag: string;
   readonly items: ReadonlyArray<WorkRow>;
+  readonly currentWorkKey: string | undefined;
   readonly mateOf: BoardChangeMateOf;
-  readonly onSelect: ((change: WorkReference) => void) | undefined;
+  readonly onSelect: ((change: WorkReference, row: WorkRow) => void) | undefined;
 }) {
   return (
     <WorkGroupSection
+      currentWorkKey={currentWorkKey}
       group={{ key: "live", label: WORK_GROUP_WORDS.live(tag), rows: items }}
       mateOf={mateOf}
-      onOpen={(work) => {
-        if ("repository" in work) onSelect?.(work);
+      onOpen={(work, row) => {
+        if ("repository" in work) onSelect?.(work, row);
       }}
       showAll
     />
@@ -49,6 +52,7 @@ export function LiveTab({
   groupId,
   place,
   groupRead,
+  currentWorkKey,
   mateOf,
   items,
   live,
@@ -60,12 +64,13 @@ export function LiveTab({
   readonly groupId: string;
   readonly place: PlaceLine | undefined;
   readonly groupRead: "reading" | "known" | "unavailable";
+  readonly currentWorkKey?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly items: ReadonlyArray<WorkRow>;
   readonly live: { readonly tag: string; readonly at: string | null } | null | undefined;
   readonly liveKnown: boolean;
   readonly onLook: (look: WorkLook) => void;
-  readonly onSelect?: (change: WorkReference) => void;
+  readonly onSelect?: (change: WorkReference, row: WorkRow) => void;
 }) {
   const tag = live?.tag;
   if (live === null) return <WorkEmptyLine words={WORK_EMPTY_WORDS.production} />;
@@ -103,7 +108,14 @@ export function LiveTab({
       {!liveKnown ? (
         <EmptyState size="line">Live work is unavailable</EmptyState>
       ) : tag === undefined || items.length === 0 ? null : (
-        <CurrentRelease items={items} key={tag} mateOf={mateOf} onSelect={onSelect} tag={tag} />
+        <CurrentRelease
+          currentWorkKey={currentWorkKey}
+          items={items}
+          key={tag}
+          mateOf={mateOf}
+          onSelect={onSelect}
+          tag={tag}
+        />
       )}
       {choice?.kind === "quiet" ? placeBlock : null}
     </div>

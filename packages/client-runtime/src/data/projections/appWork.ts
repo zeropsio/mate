@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts";
 import { releasePermission } from "@t3tools/shared/zeropsPermissions";
 import { changeWorkKey, workReference, type HqWork, type HqWorkRow } from "@t3tools/shared/hqWork";
 import { APP_WORK_PROTOCOL } from "@t3tools/shared/hqStream";
@@ -12,6 +13,7 @@ import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { hqAppMateWork } from "./hqNavigation.ts";
+import { hqMateOverview } from "./hqMates.ts";
 import {
   applicationFacts,
   applicationProjects,
@@ -28,6 +30,8 @@ export type AppWorkRow = HqWorkRow & {
   readonly holderOwnerId?: string;
   readonly holderIsMine?: boolean;
   readonly mateProjectId?: string;
+  readonly conversationId?: string;
+  readonly conversationEnvironmentId?: EnvironmentId;
   readonly updatedAt?: string;
   readonly acceptedAt?: string;
   readonly batch?: AppWorkBatchOffer;
@@ -105,6 +109,29 @@ export function appWorkRows(
   return mine ? rows.filter((row) => row.mine) : rows;
 }
 
+/** Use the Mate's reported holder of each work copy. A helper is never the work's conversation. */
+function conversationHolders(observations: AppWorkRead["observations"]) {
+  return new Map(
+    Object.entries(observations).map(([mateId, { work }]) => {
+      const byWork = new Map<string, Set<string>>();
+      for (const { kind, repo, change, holder } of work.lines) {
+        if (kind === "helper" || holder?.conversationId === undefined) continue;
+        const key =
+          change === undefined
+            ? holder.taskId === undefined
+              ? undefined
+              : `t:${holder.taskId}`
+            : changeWorkKey(repo, change);
+        if (key === undefined) continue;
+        const ids = byWork.get(key) ?? new Set<string>();
+        ids.add(holder.conversationId);
+        byWork.set(key, ids);
+      }
+      return [mateId, byWork] as const;
+    }),
+  );
+}
+
 export const appWork: Projection<{ readonly orgId: string; readonly appId: string }, AppWorkRead> =
   {
     name: "appWork",
@@ -137,6 +164,18 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         changes?.map((change) => [changeWorkKey(change.repo, change.number), change]),
       );
       const people = zeropsPeople(read, orgId);
+      const observations = hqAppMateWork.derive(read, { orgId, appId });
+      const holders = conversationHolders(observations);
+      const environments = new Map(
+        Array.from(
+          holders.keys(),
+          (projectId) =>
+            [
+              projectId,
+              hqMateOverview.derive(read, { orgId, projectId })?.identity?.environmentId,
+            ] as const,
+        ),
+      );
       const rows = new Map<string, AppWorkRow>();
       const withdrawn = new Set<string>();
       for (const key of keys) {
@@ -152,6 +191,13 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         }
         const change = details.get(key);
         const mateProjectId = row.holder?.kind === "mate" ? row.holder.id : change?.mateProjectId;
+        const threads =
+          mateProjectId === undefined ? undefined : holders.get(mateProjectId)?.get(key);
+        const conversationId = threads?.size === 1 ? threads.values().next().value : undefined;
+        const conversationEnvironmentId =
+          mateProjectId === undefined || conversationId === undefined
+            ? undefined
+            : environments.get(mateProjectId);
         const mate =
           mateProjectId === undefined ? undefined : read.fact("placement", mateProjectId);
         const holderName =
@@ -171,6 +217,8 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           ...row,
           key,
           ...(mateProjectId === undefined ? {} : { mateProjectId }),
+          ...(conversationId === undefined ? {} : { conversationId }),
+          ...(conversationEnvironmentId === undefined ? {} : { conversationEnvironmentId }),
           ...(holderName === undefined ? {} : { holderName }),
           ...(holderOwner === undefined ? {} : { holderOwner }),
           ...(holderPerson?.ownerUserId == null ? {} : { holderOwnerId: holderPerson.ownerUserId }),
@@ -222,7 +270,7 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
                 },
               },
         rows,
-        observations: hqAppMateWork.derive(read, { orgId, appId }),
+        observations,
         ...(releaseAction === undefined ? {} : { releaseAction }),
         unavailable,
         reconnecting: freshness.reconnecting,

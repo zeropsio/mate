@@ -118,7 +118,7 @@ export function ContextWindowMeter(props: {
         <div className="flex flex-col gap-2 p-(--floating-content-inset)">
           <div className="flex items-center justify-between gap-3">
             <Text render={<div />} variant="label">
-              Context window
+              Context Window
             </Text>
             {usage?.meterWindow != null && usedPercentage ? (
               <div className="text-secondary-label text-caption tabular-nums">

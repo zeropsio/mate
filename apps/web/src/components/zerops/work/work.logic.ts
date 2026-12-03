@@ -9,6 +9,7 @@ import {
 
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 import { workActivity, type WorkActivity } from "./ActivityLine";
+import { workReleaseActivity } from "./mergedStep.logic";
 import { shortAge } from "./workTime";
 
 export type WorkRow = AppWorkRow;
@@ -62,29 +63,51 @@ export function workView(work: AppWorkRead, mateProjectId?: string) {
   }
   const show = (keys: ReadonlyArray<string> | null | undefined) =>
     appWorkRows(work, keys).filter(belongs);
-  const phase = (rows: ReadonlyArray<WorkRow>): WorkPhase => {
+  const phase = (rows: ReadonlyArray<WorkRow>, extra?: WorkActivity): WorkPhase => {
     const report =
       rows.find((row) => row.failed.length > 0) ?? rows.find((row) => row.busy.length > 0);
+    const activity = report === undefined ? undefined : workActivity(report);
     return {
       count: rows.length,
       waits: rows.filter((row) => row.ask !== null).length,
-      activity: report === undefined ? undefined : workActivity(report),
+      activity: activity?.tone === "failed" ? activity : (extra ?? activity),
       items: rows,
     };
   };
   const carries = work.answer?.release.carries;
   const stageRows = (workReleaseRows(work) ?? []).filter(belongs);
+  const releasing = work.answer?.release.inFlight;
+  const release =
+    releasing != null && (mateProjectId === undefined || stageRows.length > 0)
+      ? workReleaseActivity({ tag: releasing, outcome: "releasing" })
+      : undefined;
   return {
     phases: {
       draft: phase(show(work.answer?.phases.making)),
       preview: phase(show(work.answer?.phases.checked)),
-      stage: phase(stageRows),
+      stage: phase(stageRows, release),
       production: phase(workNewestFirst(show(work.answer?.phases.live))),
     },
     notStarted: show(work.answer?.notStarted),
     otherCarries:
       carries == null || mateProjectId === undefined ? 0 : carries.length - stageRows.length,
   };
+}
+
+/** A conversation names a single work that its Mate explicitly reports holding there. */
+export function conversationWork(
+  read: AppWorkRead,
+  mateId: string | undefined,
+  threadId: string | undefined,
+) {
+  if (mateId === undefined || threadId === undefined) return undefined;
+  let bound: AppWorkRow | undefined;
+  for (const row of read.rows.values()) {
+    if (row.mateProjectId !== mateId || row.conversationId !== threadId) continue;
+    if (bound !== undefined) return undefined;
+    bound = row;
+  }
+  return bound;
 }
 
 /** Merged and the release detail list the same offer, in the same order. */

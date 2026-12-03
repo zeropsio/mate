@@ -13,11 +13,17 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { ChevronDownIcon, EllipsisIcon, LayoutDashboardIcon, PanelBottomIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  EllipsisIcon,
+  LayoutDashboardIcon,
+  SquareTerminalIcon,
+} from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import {
@@ -58,6 +64,9 @@ import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ZeropsProjectLink } from "../zerops/ZeropsProjectLink";
 import { ConversationOpeningWaits } from "./ConversationOpeningStage";
 import { WorkBubble } from "../zerops/work/WorkBubble";
+import { WorkConversationTitle } from "../zerops/work/WorkConversationTitle";
+import { conversationWork } from "../zerops/work/work.logic";
+import { useAppWork } from "~/zerops/useAppWork";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { MateFaceAsMark } from "../zerops/primitives";
@@ -291,6 +300,12 @@ export const ChatHeader = memo(function ChatHeader({
   // Whether its project has a page, known from who the Mate is on the first frame: the header's
   // links never wait for the menu to say it, and never show one they would take back.
   const projectPage = mate === undefined || mate.chief === true ? undefined : mateProjectPage(mate);
+  const projectWork = useAppWork(projectPage?.kind === "page" ? projectPage.groupId : null);
+  const boundWork = conversationWork(
+    projectWork,
+    mate?.projectId,
+    isServerThread ? activeThreadId : undefined,
+  );
   const lead = headerLead(whoLivesHere.kind, { chief: mate?.chief });
   const showOpenInPicker =
     !watching &&
@@ -641,8 +656,7 @@ export const ChatHeader = memo(function ChatHeader({
           // the conversation itself.
           <div aria-hidden="true" className="min-w-0 flex-1" />
         ) : lead === "strip" ? (
-          // The line of the Mate's conversations: the Mate, then its crew. What
-          // the chat is about is the Mate's hover, never words on the line.
+          // The Mate's conversations, with the work held by the conversation on screen.
           <>
             <ConversationStrip
               watching={watching}
@@ -663,15 +677,23 @@ export const ChatHeader = memo(function ChatHeader({
                   </div>
                 )
               }
-              subject={crewOrigin === null && spoken ? headline : null}
+              subject={crewOrigin === null && spoken && boundWork === undefined ? headline : null}
               trailing={
-                !workOpen && mate !== undefined && projectPage?.kind === "page" ? (
-                  <ChatWorkBubble
-                    app={projectPage.projectName ?? mate.name}
-                    groupId={projectPage.groupId}
-                    mateProjectId={mate.projectId}
-                    threadRef={activeThreadRef}
-                  />
+                mate !== undefined && projectPage?.kind === "page" ? (
+                  <div className="flex min-w-0 flex-auto items-center gap-2">
+                    {isServerThread && projectWork.answer === undefined ? null : (
+                      <WorkConversationTitle row={boundWork} />
+                    )}
+                    {workOpen ? null : (
+                      <ChatWorkBubble
+                        app={projectPage.projectName ?? mate.name}
+                        groupId={projectPage.groupId}
+                        mateProjectId={mate.projectId}
+                        read={projectWork}
+                        threadRef={activeThreadRef}
+                      />
+                    )}
+                  </div>
                 ) : null
               }
             />
@@ -811,7 +833,7 @@ export const ChatHeader = memo(function ChatHeader({
                   )}
                   {terminalInMenu ? (
                     <MenuItem data-header-terminal onClick={onToggleTerminal}>
-                      <PanelBottomIcon />
+                      <SquareTerminalIcon />
                       {terminalOpen ? "Hide terminal" : "Terminal"}
                     </MenuItem>
                   ) : null}
@@ -850,17 +872,19 @@ function ChatWorkBubble({
   app,
   groupId,
   mateProjectId,
+  read,
   threadRef,
 }: {
   readonly app: string;
   readonly groupId: string;
   readonly mateProjectId: string | undefined;
+  readonly read: AppWorkRead;
   readonly threadRef: ReturnType<typeof scopeThreadRef>;
 }) {
   return (
     <WorkBubble
       app={app}
-      groupId={groupId}
+      read={read}
       mateProjectId={mateProjectId}
       onOpen={(tab, work) =>
         useRightPanelStore.getState().openWork(threadRef, {

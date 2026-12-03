@@ -182,7 +182,7 @@ const narrowFlow = defineFlow(
     view: WorkTabs,
     frame: "panel",
     panel,
-    sheetWidth: 378,
+    sheetWidth: 344,
     states: { "scale-strip-narrow": stripArrival },
   },
 );

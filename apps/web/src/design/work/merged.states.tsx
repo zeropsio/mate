@@ -2,6 +2,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 import { WorkPage } from "~/components/zerops/work/WorkPage";
+import type { WorkStageStanding } from "~/components/zerops/work/workPlace.logic";
 
 import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
@@ -10,11 +11,19 @@ import { workFixture } from "./fixtures";
 const picture = new URL("./stage-preview.htm?no-inline", import.meta.url);
 const environmentId = EnvironmentId.make("work-design");
 
-function MergedWork({ groupId, state }: { readonly groupId: string; readonly state: string }) {
+function MergedWork({
+  groupId,
+  state,
+  standing,
+}: {
+  readonly groupId: string;
+  readonly state: string;
+  readonly standing: WorkStageStanding;
+}) {
   const threadRef = { environmentId, threadId: ThreadId.make(state) };
   return (
     <ZeropsReviewProvider conversation={{ groupId, threadRef }}>
-      <WorkPage target={{ groupId, tab: "stage" }} threadRef={threadRef} />
+      <WorkPage stageStanding={standing} target={{ groupId, tab: "stage" }} threadRef={threadRef} />
     </ZeropsReviewProvider>
   );
 }
@@ -63,6 +72,13 @@ const flow = defineFlow(
             merge: { picture, ...merge },
           },
         );
+        const standing = !stage
+          ? "none"
+          : merge.building === true
+            ? "building"
+            : count === 0
+              ? "same"
+              : "ahead";
         return [
           id,
           {
@@ -70,6 +86,7 @@ const flow = defineFlow(
             props: {
               groupId: app.id,
               state: id,
+              standing,
             },
             evidence,
           } as const,

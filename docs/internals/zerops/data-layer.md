@@ -206,6 +206,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   still occupies its place in HQ’s membership and shows an unavailable state. The projection
   compares row entries as well as phase membership so a change to an ask, activity or offered
   press reaches subscribers without a key moving between phases.
+- Work rows use the conversation id reported by the Mate's work inventory. The conversation head
+  and the Work row marker match that id within the same Mate. If more than one row claims the
+  conversation, the client leaves it unassociated until the owning read identifies one work.
 - The bubble, lists, Work detail, release step, Board and conversation boxes read the Work
   projection or the same HQ verdict on a named read. The menu reads HQ’s selected Work key and
   the application’s Navigation asks. The current release’s carried keys determine the Merged

@@ -1,3 +1,4 @@
+import { changeWorkKey } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import type { ComponentProps } from "react";
 
 import { ReleaseReviewView } from "~/components/zerops/review/ZeropsReleaseReview";
@@ -10,7 +11,26 @@ import { workFixture } from "./fixtures";
 const noAction = () => {};
 const tag = "v0.2.0";
 const previous = "v0.1.3";
-const { app, changes } = workFixture({ stage: 30 });
+const picture = new URL("./stage-preview.htm?no-inline", import.meta.url);
+const { app, changes, offered, work } = workFixture(
+  { stage: 3, production: 1 },
+  { merge: { picture, offerCount: 2 } },
+);
+const carries = offered.map(({ repo, number, title }) => {
+  const key = changeWorkKey(repo, number);
+  const row = work.rows.get(key);
+  const detail = changes.find((change) => change.repo === repo && change.number === number);
+  return {
+    key,
+    title,
+    work: row,
+    change: { repository: repo, number },
+    mateProjectId: detail?.mateProjectId ?? undefined,
+    mergedAt: detail?.mergedAt ?? undefined,
+    stage: "on-stage",
+    sub: "",
+  } as const;
+});
 const now = "2026-12-02T13:03:00Z";
 const reason = "Build commands from zerops.yml failed";
 const tabs: ComponentProps<typeof MergedReleaseStepView>["tabs"] = {
@@ -19,7 +39,7 @@ const tabs: ComponentProps<typeof MergedReleaseStepView>["tabs"] = {
   phases: {
     draft: { count: 6, waits: 1 },
     preview: { count: 3, waits: 1 },
-    stage: { count: changes.length, waits: 0 },
+    stage: { count: carries.length, waits: 0 },
     production: { count: 1, waits: 0 },
   },
   onSelect: noAction,
@@ -31,15 +51,7 @@ const release: ComponentProps<typeof ReleaseReviewView> = {
   tag,
   gate: { allowed: true },
   permission: { allowed: true },
-  rows: changes.map(({ title, number, repo, mergedAt }) => ({
-    key: `${repo}:${number}`,
-    title,
-    change: { repository: repo, number },
-    mateProjectId: undefined,
-    mergedAt: mergedAt ?? undefined,
-    stage: "on-stage",
-    sub: "",
-  })),
+  rows: carries,
   hasStage: true,
   untold: [],
   services: ["app"],

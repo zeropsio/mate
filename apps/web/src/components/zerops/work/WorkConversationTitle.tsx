@@ -1,0 +1,18 @@
+import type { AppWorkRow } from "@t3tools/client-runtime/data";
+import { WORK_CONVERSATION_WORDS, workStateWords } from "@t3tools/client-runtime/zerops";
+
+export function WorkConversationTitle({ row }: { readonly row: AppWorkRow | undefined }) {
+  return (
+    <h2 className="flex min-w-0 items-baseline gap-1.5 text-caption" data-work-conversation-head>
+      <span className="truncate font-medium">{row?.title ?? WORK_CONVERSATION_WORDS.new}</span>
+      {row?.change == null ? null : (
+        <span className="shrink-0 text-muted-foreground tabular-nums">#{row.change.number}</span>
+      )}
+      {row === undefined ? null : (
+        <span className="shrink-0 text-muted-foreground">
+          · {workStateWords(row.state, row.busy)}
+        </span>
+      )}
+    </h2>
+  );
+}

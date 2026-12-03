@@ -22,13 +22,15 @@ const noWorkRows: ReadonlyArray<WorkEntry> = [];
 interface WorkListContext {
   readonly faceOf?: BoardView["faceOf"];
   readonly mateOf: BoardChangeMateOf;
-  readonly onOpen: (work: WorkSelection) => void;
+  readonly currentWorkKey?: string | undefined;
+  readonly onOpen: (work: WorkSelection, row: WorkEntry) => void;
 }
 
 export function WorkRows({
   rows,
   faceOf,
   mateOf,
+  currentWorkKey,
   onOpen,
 }: WorkListContext & { readonly rows: ReadonlyArray<WorkEntry> }) {
   if (rows.length === 0) return null;
@@ -42,13 +44,14 @@ export function WorkRows({
             : (faceOf?.(mateProjectId) ?? mateOf(mateProjectId));
         const open =
           change !== null
-            ? () => onOpen({ repository: change.repo, number: change.number })
+            ? () => onOpen({ repository: change.repo, number: change.number }, row)
             : task === null
               ? undefined
-              : () => onOpen({ taskId: task });
+              : () => onOpen({ taskId: task }, row);
         return (
           <li key={row.key}>
             <WorkRow
+              current={currentWorkKey === row.key}
               line={workRowLine(row)}
               mate={
                 mate === undefined ? undefined : { shape: mate.shape, tint: mate.tint ?? "slate" }

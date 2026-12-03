@@ -90,6 +90,11 @@ export const WORK_COUNT_WORDS = {
   menu: (count: number, word: string) => `${count} ${word.toLowerCase()}`,
 } as const;
 
+export const WORK_CONVERSATION_WORDS = {
+  new: "New work",
+  current: "this conversation",
+} as const;
+
 export const WORK_BATCH_WORDS = {
   accept: { press: "Accept all", completed: "accepted" },
   merge: { press: "Merge all", completed: "merged" },

@@ -136,7 +136,7 @@ export function WorkBar<Action>({
     menuPending !== undefined || primary?.id === pending || secondary?.id === pending;
   const atFoot = layout?.actions === "foot";
   const standing = (
-    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+    <div className="flex min-w-0 flex-1 items-center gap-1.5 py-1">
       {activity === undefined ? (
         <>
           {tone === "busy" && !pressSpins ? <ActivityMark tone="busy" /> : null}
@@ -161,7 +161,7 @@ export function WorkBar<Action>({
   return (
     <>
       <PanelBar
-        className={atFoot ? undefined : "h-auto min-h-10 py-1"}
+        className={atFoot ? undefined : "h-auto min-h-10"}
         data-slot={atFoot ? "panel-bar" : "work-bar"}
         data-tone={atFoot ? undefined : tone}
         edge={edge}
@@ -192,7 +192,7 @@ export function WorkBar<Action>({
       </PanelBar>
       {layout?.body}
       {atFoot ? (
-        <PanelBar className="h-auto min-h-10 py-1" data-slot="work-bar" data-tone={tone} edge="top">
+        <PanelBar className="h-auto min-h-10" data-slot="work-bar" data-tone={tone} edge="top">
           {standing}
           {actions}
         </PanelBar>

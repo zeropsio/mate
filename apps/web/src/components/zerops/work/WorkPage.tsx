@@ -1,5 +1,6 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
 
 import { Failure } from "~/components/ui/failure";
 import {
@@ -9,6 +10,7 @@ import {
   type WorkSelection,
   type WorkTab,
 } from "~/rightPanelStore";
+import { buildThreadRouteParams, resolveThreadRouteRef } from "~/threadRoutes";
 import { boardRows } from "../projectAutomation/TaskPanel";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { CheckedTab } from "./CheckedTab";
@@ -20,7 +22,8 @@ import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import { workForTabPress, workView } from "./work.logic";
+import { conversationWork, workForTabPress, workView } from "./work.logic";
+import type { WorkStageStanding } from "./workPlace.logic";
 import { WorkDetail } from "./WorkDetail";
 import { WorkingOnTab } from "./WorkingOnTab";
 import { WorkTabs } from "./WorkTabs";
@@ -30,9 +33,11 @@ export function WorkPage({
   target,
   threadRef,
   mateProjectId,
+  stageStanding,
 }: {
   readonly target: WorkPageTarget;
   readonly mateProjectId?: string | undefined;
+  readonly stageStanding?: WorkStageStanding | undefined;
   readonly threadRef: ScopedThreadRef;
 }) {
   const { groupId } = target;
@@ -49,9 +54,11 @@ export function WorkPage({
       look={look}
       mateProjectId={mateProjectId}
       mergedStep={mergedStep}
-      selection={work === undefined ? undefined : { threadRef, work }}
       show={(next) => useRightPanelStore.getState().openWork(threadRef, { groupId, ...next })}
+      stageStanding={stageStanding}
       tab={tab}
+      threadRef={threadRef}
+      work={work}
     />
   );
 }
@@ -61,20 +68,23 @@ export function WorkPageView({
   tab,
   look,
   mergedStep,
-  selection,
   show,
   mateProjectId,
+  stageStanding,
+  threadRef,
+  work,
 }: {
   readonly groupId: string;
   readonly tab: WorkTab;
   readonly look?: WorkPageTarget["look"];
   readonly mergedStep?: WorkPageTarget["mergedStep"];
-  readonly selection?:
-    | { readonly threadRef: ScopedThreadRef; readonly work: WorkSelection }
-    | undefined;
   readonly show: (target: Omit<WorkPageTarget, "groupId">) => void;
   readonly mateProjectId?: string | undefined;
+  readonly stageStanding?: WorkStageStanding | undefined;
+  readonly threadRef?: ScopedThreadRef | undefined;
+  readonly work?: WorkSelection | undefined;
 }) {
+  const navigate = useNavigate();
   const appWork = useAppWork(groupId);
   const { phases, notStarted, otherCarries } = workView(appWork, mateProjectId);
   useHqAppDetailHold([groupId]);
@@ -83,7 +93,6 @@ export function WorkPageView({
   const application = useApplicationPlaces(groupId);
   const { places, groupRead } = application;
   const production = places.find(({ kind }) => kind === "production");
-  const work = selection?.work;
   const taskId = work !== undefined && "taskId" in work ? work.taskId : undefined;
   const selected =
     work === undefined
@@ -93,16 +102,37 @@ export function WorkPageView({
         : appWork.rows.get(changeWorkKey(work.repository, work.number));
   const readFailure = appWork.unavailable ? "Work is unavailable" : undefined;
   const reading = appWork.answer === undefined;
+  const currentWorkKey = conversationWork(appWork, mateProjectId, threadRef?.threadId)?.key;
 
   function selectTab(nextTab: WorkTab) {
     const work = workForTabPress(nextTab, phases[nextTab]);
     show(work === undefined ? { tab: nextTab } : { tab: nextTab, work });
   }
 
+  function openRow(work: WorkSelection, row: AppWorkRow) {
+    // The Mate's Work rows belong to the environment already open in this panel.
+    const destination = resolveThreadRouteRef({
+      environmentId:
+        mateProjectId === undefined ? row.conversationEnvironmentId : threadRef?.environmentId,
+      threadId: row.conversationId,
+    });
+    if (
+      destination === null ||
+      (destination.threadId === threadRef?.threadId &&
+        destination.environmentId === threadRef.environmentId)
+    ) {
+      show({ tab, work });
+      return;
+    }
+    useRightPanelStore.getState().openWork(destination, { groupId, tab, work });
+    void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(destination) });
+  }
+
   const list = {
     faceOf: undefined,
     mateOf,
-    onOpen: (work: WorkSelection) => show({ tab, work }),
+    currentWorkKey,
+    onOpen: openRow,
   };
   const tabs = {
     active: tab,
@@ -121,12 +151,12 @@ export function WorkPageView({
         : { repository: selected.change.repo, number: selected.change.number }
       : work;
   let workDetail;
-  if (selection !== undefined && work !== undefined && pull !== undefined) {
+  if (threadRef !== undefined && work !== undefined && pull !== undefined) {
     const { repository, number } = pull;
     workDetail = (
       <WorkDetail
         groupId={groupId}
-        key={JSON.stringify([scopedThreadKey(selection.threadRef), groupId, repository, number])}
+        key={JSON.stringify([scopedThreadKey(threadRef), groupId, repository, number])}
         look={
           look?.work === undefined
             ? undefined
@@ -142,7 +172,7 @@ export function WorkPageView({
         }
         row={selected}
         tab={tab}
-        threadRef={selection.threadRef}
+        threadRef={threadRef}
         work={pull}
       />
     );
@@ -195,6 +225,7 @@ export function WorkPageView({
       ) : tab === "stage" ? (
         <MergedTab
           application={application}
+          currentWorkKey={currentWorkKey}
           delivery={{
             action: appWork.releaseAction,
             liveTag: appWork.answer?.live?.tag ?? null,
@@ -210,11 +241,12 @@ export function WorkPageView({
           onLive={() => show({ tab: "production" })}
           onLook={(look) => show({ tab, look })}
           onMergedStep={(step) => show({ tab: "stage", mergedStep: step })}
-          onOpenChange={(pull) => show({ tab, work: pull })}
+          onOpenChange={openRow}
           otherCarries={otherCarries}
           phase={phases.stage}
           reading={reading}
           readFailed={readFailure !== undefined}
+          stageStanding={stageStanding}
           tabs={tabs}
         >
           {feedback}
@@ -236,6 +268,7 @@ export function WorkPageView({
               <div className="space-y-2 px-4 py-4">
                 {feedback}
                 <LiveTab
+                  currentWorkKey={currentWorkKey}
                   groupId={groupId}
                   groupRead={groupRead}
                   items={phases.production.items}
@@ -243,7 +276,7 @@ export function WorkPageView({
                   liveKnown={appWork.answer?.phases.live != null}
                   mateOf={mateOf}
                   onLook={(look) => show({ tab, look })}
-                  onSelect={(work) => show({ tab, work })}
+                  onSelect={openRow}
                   place={production}
                 />
               </div>

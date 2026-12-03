@@ -69,3 +69,5 @@ next: WK79
 - WK+2 — The release detail carries the same row evidence as Merged
 - WK+3 — The first release plan counts equal kinds together
 - WK+4 — The release bar holds its state and presses through the receipt, then shows activity or the way out
+- WK+5 — One mark per phase takes its highest standing and a closed narrow tab can fold just its word
+- WK+6 — The conversation names its bound work and only that row is marked in the work list

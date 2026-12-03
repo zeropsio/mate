@@ -37,7 +37,6 @@ import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
 import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
-import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import type { PreviewLocation } from "../preview/PreviewFoot";
@@ -237,13 +236,9 @@ function AdmittedWorkDetail({
   const runSource = useRunVersionSource(mateProjectId);
   const conversation = useMateConversationOffers(runSource.environmentId ?? null, person?.entry);
   const askMate = useAskMate();
-  const workLines = useHqAppMateWork(groupId)[mateProjectId]?.work.lines;
-  const conversationId = workLines?.find(
-    (line) => line.repo === change.repo && line.change === change.number && line.kind !== "helper",
-  )?.holder?.conversationId;
   const workThread = resolveThreadRouteRef({
-    environmentId: runSource.environmentId ?? undefined,
-    threadId: conversationId,
+    environmentId: row?.conversationEnvironmentId ?? runSource.environmentId,
+    threadId: row?.conversationId,
   });
   const openConversation = useWorkConversation(change, tab, task?.route ?? null, workThread);
   const application = useApplicationPlaces(groupId);

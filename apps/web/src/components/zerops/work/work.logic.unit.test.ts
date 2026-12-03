@@ -4,6 +4,7 @@ import { runVersionOffer, type AppAddress } from "@t3tools/client-runtime/zerops
 import { runVersionLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { releaseOfferRows } from "../review/ZeropsReview.logic";
 import { mergedBar } from "./mergedTab.logic";
+import { workPhaseHead } from "./phaseLook";
 import { workForTabPress, workGroups, workOpenOffer, workView, type WorkRow } from "./work.logic";
 
 const { acceptedVersion } = runVersionLiterals.change;
@@ -23,7 +24,7 @@ const row = (key: string, patch: Partial<AppWorkRow> = {}): WorkRow => ({
   stands: null,
   ...patch,
 });
-const work = (rows: ReadonlyArray<AppWorkRow>) => {
+const work = (rows: ReadonlyArray<AppWorkRow>, inFlight: string | null = null) => {
   const keys = (state: string) =>
     rows.filter((entry) => entry.state === state).map((entry) => entry.key);
   return {
@@ -43,7 +44,7 @@ const work = (rows: ReadonlyArray<AppWorkRow>) => {
         gate: "open",
         reason: null,
         tag: "v1.0.0",
-        inFlight: null,
+        inFlight,
         outside: 0,
       },
       live: null,
@@ -180,6 +181,45 @@ it("WK6: A reported build or failure marks the phase containing its work", () =>
   expect(preview.activity).toMatchObject({ tone: "busy", words: "Checking" });
   expect(stage.activity).toMatchObject({ tone: "failed" });
   expect(production.activity).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/work/phaseLook.ts | foldWord: !active, → foldWord: false,
+it("WK+5: One mark per phase takes its highest standing and a closed narrow tab can fold just its word", () => {
+  const read = work(
+    [
+      row("waiting", { ask }),
+      row("checking", { state: "checked", busy: ["preview"], ask }),
+      row("broken", { state: "merged", failed: ["stage"] }),
+      row("on-production", { state: "live" }),
+    ],
+    "v2",
+  );
+  const { phases } = workView(read);
+  expect(workPhaseHead("draft", phases.draft, false, true)).toEqual({
+    mark: "holds",
+    count: 1,
+    waits: 1,
+    foldWord: false,
+  });
+  expect(workPhaseHead("preview", phases.preview, false, false)).toEqual({
+    mark: "busy",
+    count: 1,
+    waits: 1,
+    foldWord: true,
+  });
+  expect(workPhaseHead("stage", phases.stage, false, false)).toMatchObject({
+    mark: "failed",
+    count: 1,
+    waits: 0,
+  });
+  expect(workPhaseHead("production", phases.production, false, false)).toMatchObject({
+    mark: "holds",
+    count: null,
+    waits: 0,
+  });
+  const empty = workView(EMPTY_APP_WORK).phases.preview;
+  expect(workPhaseHead("preview", empty, false, false).mark).toBe("empty");
+  expect(workPhaseHead("preview", empty, true, false).mark).toBeNull();
 });
 
 const queue = [row("queued", { state: "notStarted" })];

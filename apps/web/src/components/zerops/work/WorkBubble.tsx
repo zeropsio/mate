@@ -1,9 +1,9 @@
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import { PHASE_WORDS, WORK_COUNT_WORDS } from "@t3tools/client-runtime/zerops";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Dot } from "~/components/ui/dot";
 import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
@@ -11,9 +11,9 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 
 import { ChangeGlyph } from "../board/ChangeGlyph";
-import { ActivityLine, ActivityMark } from "./ActivityLine";
-import { PLACE_COLOR, showsWorkPhaseCount } from "./phaseLook";
-import { useAppWork } from "~/zerops/useAppWork";
+import { ActivityLine } from "./ActivityLine";
+import { workPhaseHead } from "./phaseLook";
+import { WorkPhaseMark } from "./WorkTabs";
 import { workForTabPress, workView, type WorkPhase } from "./work.logic";
 
 type BubbleWork = {
@@ -32,15 +32,14 @@ interface WorkBubbleViewProps {
 /** The app's work phases and their doors into the Work sidebar. */
 export function WorkBubble({
   app,
-  groupId,
+  read,
   mateProjectId,
   onOpen,
 }: Pick<WorkBubbleViewProps, "app"> & {
-  readonly groupId: string;
+  readonly read: AppWorkRead;
   readonly mateProjectId: string | undefined;
   readonly onOpen: (tab: WorkTab, work?: WorkSelection) => void;
 }) {
-  const read = useAppWork(groupId);
   const work = { ...workView(read, mateProjectId), reading: read.answer === undefined };
   return (
     <WorkBubbleView
@@ -71,7 +70,7 @@ export function WorkBubbleView({ app, work, onOpen }: WorkBubbleViewProps) {
 
   const title = app;
   return (
-    <div ref={room} className="grid w-fit min-w-0 max-w-full grid-cols-1" data-work-bubble="">
+    <div ref={room} className="grid min-w-0 flex-1 grid-cols-1" data-work-bubble="">
       {/* Keep the full width measurable when folded, including changes to counts and fonts. */}
       <div aria-hidden="true" className="invisible col-start-1 row-start-1 h-0 overflow-clip" inert>
         <div ref={full} className="w-max">
@@ -99,11 +98,16 @@ function BubbleStrip({
   return (
     <Toolbar aria-label={title} role="group">
       {tabs.map((tab, index) => {
-        const { count, waits, activity } = work.phases[tab];
+        const { activity } = work.phases[tab];
+        const { mark, count, waits } = workPhaseHead(
+          tab,
+          work.phases[tab],
+          work.reading === true,
+          false,
+        );
         const phase = PHASE_WORDS[tab];
-        const showCount = !work.reading && showsWorkPhaseCount(tab) && count > 0;
-        const empty = count === 0 && activity === undefined;
-        const waitLine = waits === 0 ? undefined : WORK_COUNT_WORDS.waits(waits, count);
+        const showCount = count !== null;
+        const waitLine = waits === 0 ? undefined : WORK_COUNT_WORDS.waits(waits, count ?? 0);
         const summary = [showCount ? `${phase} ${count}` : phase, waitLine]
           .filter(Boolean)
           .join(" · ");
@@ -115,15 +119,9 @@ function BubbleStrip({
             size="xs"
             variant="ghost"
           >
-            {work.reading ? null : activity !== undefined ? (
-              <ActivityMark tone={activity.tone} />
-            ) : empty ? (
-              <Dot hollow />
-            ) : (
-              <Dot style={{ color: PLACE_COLOR[tab] }} tone="current" />
-            )}
+            <WorkPhaseMark mark={mark} tab={tab} />
             {(!compact || work.reading) &&
-              (empty && !work.reading ? <Text variant="remark">{phase}</Text> : phase)}
+              (mark === "empty" ? <Text variant="remark">{phase}</Text> : phase)}
             {showCount ? <Badge count>{count}</Badge> : null}
             {waitLine !== undefined &&
               (compact ? (
