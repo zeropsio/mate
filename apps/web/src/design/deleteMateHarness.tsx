@@ -18,7 +18,7 @@ import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { MateRowActions } from "~/components/zerops/SidebarMateMenu";
+import type { MateRowActions } from "~/components/zerops/mateActions/mateRowActions";
 import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
 import { mateDeletionLine } from "~/components/zerops/SidebarMateRow.logic";
 import {
@@ -500,8 +500,6 @@ function actionsOf(candidate: Candidate, live: ZeropsAgentActivity | undefined):
     muted: false,
     toggleMute: () => {},
     toggleUnread: () => {},
-    copyLink: () => {},
-    rename: { initialValue: name, validate: () => undefined, commit: () => {} },
     ...(live?.face === "working" ? { stop: () => {} } : {}),
     entries: [
       { id: "restart", label: "Restart", onSelect: () => {} },
@@ -624,27 +622,6 @@ function Harness() {
       if (refusing !== undefined) window.clearTimeout(refusing);
     };
   }, [dialog]);
-
-  // Fen's menu, opened as a right-click opens it.
-  useEffect(() => {
-    if (STATE !== "menu") return;
-    const opening = window.setTimeout(() => {
-      const row = document.querySelector<HTMLElement>(`[data-zerops-mate-row="${FEN.project.id}"]`);
-      const box = row?.getBoundingClientRect();
-      if (row === null || row === undefined || box === undefined) return;
-      row.dispatchEvent(
-        new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          clientX: box.left + 180,
-          clientY: box.top + 22,
-        }),
-      );
-    }, 300);
-    return () => {
-      window.clearTimeout(opening);
-    };
-  }, []);
 
   const owner = OWNERS.get(QUINN.project.id);
   return (

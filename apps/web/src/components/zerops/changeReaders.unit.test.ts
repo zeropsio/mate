@@ -60,7 +60,7 @@ function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
   );
 }
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | door={draft !== undefined} → door={false}
+// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | render={draft === undefined ? undefined : <Button variant="bare" />} → render={undefined}
 it("MN277: A sidebar mark offers View for one readable Draft while the Mate works", () => {
   const change = navigationStandingLiteral(3, "Add the contact page", L.working);
   const item = menuStandingItem({
@@ -79,8 +79,7 @@ it("MN277: A sidebar mark offers View for one readable Draft while the Mate work
       release: undefined,
     }),
   );
-  expect(html).toMatch(/<span[^>]+aria-label="View Draft #3 Add the contact page"/u);
-  expect(html).toContain("cursor-pointer");
+  expect(html).toMatch(/<button[^>]+aria-label="View Draft #3 Add the contact page"/u);
 });
 
 // witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →

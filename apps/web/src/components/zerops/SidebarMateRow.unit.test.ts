@@ -6,7 +6,7 @@ import { expect, it } from "vite-plus/test";
 import { stateElement } from "~/design/mount";
 import sidebarWaits from "~/design/sidebar-waits.flow";
 
-// witness: apps/web/src/components/zerops/SidebarZeropsTree.tsx | <span>{name}</span> → {name}
+// witness: apps/web/src/components/zerops/SidebarZeropsTree.tsx | <span data-zerops-surface="sidebar-mate-name">{name}</span> → <span data-zerops-surface="sidebar-mate-name">{distinctProject ? `${project} · ${name}` : name}</span>
 it("MN403: A project's only Mate exposes the same exact-name button selector as a nested Mate", async () => {
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -18,7 +18,7 @@ it("MN403: A project's only Mate exposes the same exact-name button selector as 
   try {
     await act(() => root.render(stateElement(sidebarWaits, "answered")));
     const names = host.querySelectorAll(
-      'button[data-zerops-surface="sidebar-mate"] [data-zerops-surface="sidebar-mate-name"] > *',
+      '[data-zerops-surface="sidebar-mate-row"] button[data-row-control] [data-zerops-surface="sidebar-mate-name"]',
     );
     expect(Array.from(names, (name) => name.textContent)).toEqual(["Wren"]);
   } finally {

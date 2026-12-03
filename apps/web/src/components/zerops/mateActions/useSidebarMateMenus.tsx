@@ -1,40 +1,16 @@
-/**
- * What a Mate's own menu in the left menu does, wired to the session.
- *
- * The verbs the projects screen offers too — *Restart* or *Start*, *Hand over…*,
- * *Move to project…*, *Delete {name}…* — are
- * `useMateActions`', one definition with its dialogs; *Check for updates* and
- * *Update to x.y.z* are its update control's, read off its environment once
- * the menu opens (a hook cannot run in a menu-building function); *Rename* is its write
- * too, done where the name stands instead of in a dialog, and *Change face…*
- * its dialog, placed beside *Rename*. The rest is this viewer's own: a mute
- * this browser keeps (`mutedMates.ts`), read or unread (the visit marks the
- * thread rows use), a link to the conversation, and stopping the run it is on
- * — which the server leaves open to every member, a colleague having to be
- * able to stop an agent they may not start.
- *
- * A Mate this page holds no socket to is acted on by HQ's word of it (`mateMenuTarget`): its
- * environment and its main chat's last finished turn. Stopping a run holds the Mate connected
- * until it answers (`useMateCommand`).
- */
+/** Conversation presses in the sidebar and configuration actions in Mate Settings. */
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { projectNameInApp, readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { createSharer, shareEqual } from "@t3tools/shared/structuralSharing";
-import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import type { MateRowActions } from "~/components/zerops/SidebarMateMenu";
-import type { SharedBirthRow } from "~/components/zerops/SidebarComingEnds";
-import { sidebarMateVerbs } from "~/components/zerops/SidebarMateRow.logic";
-import type { ZeropsMenuAction, ZeropsMenuEntry } from "~/components/zerops/ZeropsProjectMenu";
+import type { MateRowActions, SharedBirthRow } from "./mateRowActions";
+import type { ZeropsMenuEntry } from "~/components/zerops/ZeropsProjectMenu";
 import { toastManager } from "~/lib/toasts";
-import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { hqMatesAtom } from "~/state/zerops";
-import { buildThreadRouteParams } from "~/threadRoutes";
 import { useUiStateStore } from "~/uiStateStore";
 
 import { useStopConversation } from "~/zerops/conversationStop";
@@ -248,23 +224,9 @@ export function useSidebarMateMenus(
   const markThreadUnread = useUiStateStore((store) => store.markThreadUnread);
   const markThreadVisited = useUiStateStore((store) => store.markThreadVisited);
   const stopConversation = useStopConversation();
-  const router = useRouter();
   const hq = useAtomValue(hqMatesAtom);
   const [shareTold] = useState(() => createSharer<Readonly<Record<string, MenuTold>>>());
   const told = useMemo(() => shareTold(menuToldOf(hq?.mates)), [hq, shareTold]);
-  const { copyToClipboard } = useCopyToClipboard<{ readonly name: string }>({
-    onCopy: ({ name }) => {
-      toastManager.add({ type: "success", title: `Link to ${name} copied` });
-    },
-    onError: (error) => {
-      toastManager.add({
-        type: "error",
-        title: "Could not copy the link",
-        description: error.message,
-      });
-    },
-  });
-
   // A refused write says so once, where it happened is the row's own business.
   useEffect(() => {
     if (mateActions.trouble !== null) {
@@ -280,7 +242,7 @@ export function useSidebarMateMenus(
     [completedAtOf, input.threads],
   );
 
-  const { actionsFor, renameInPlace, changeFace } = mateActions;
+  const { actionsFor } = mateActions;
   const [readActions] = useState(() => createMateMenuReader<MateRowActions>());
   // A row's menu stands while its Mate and its activity do: a memoised row redraws only when its
   // own menu changes.
@@ -298,14 +260,10 @@ export function useSidebarMateMenus(
             told[candidate.project.id],
             activity === undefined ? undefined : completedAt.get(activity.threadKey),
             actionsFor,
-            changeFace,
-            copyToClipboard,
             stopConversation,
             markThreadUnread,
             markThreadVisited,
             muted,
-            renameInPlace,
-            router,
             toggle,
             updates,
           ],
@@ -319,10 +277,6 @@ export function useSidebarMateMenus(
               completedAt,
             });
             const name = projectNameInApp(candidate.project);
-            const threadRef =
-              environmentId === undefined || activity === undefined
-                ? undefined
-                : scopeThreadRef(environmentId, activity.threadId);
             return {
               muted: environmentId !== undefined && muted.includes(environmentId),
               toggleMute:
@@ -339,18 +293,6 @@ export function useSidebarMateMenus(
                         markThreadVisited(activity.threadKey, new Date().toISOString());
                       else markThreadUnread(activity.threadKey, finished);
                     },
-              copyLink:
-                threadRef === undefined
-                  ? undefined
-                  : () => {
-                      const { href } = router.buildLocation({
-                        to: "/$environmentId/$threadId",
-                        params: buildThreadRouteParams(threadRef),
-                      });
-                      copyToClipboard(new URL(href, window.location.origin).toString(), { name });
-                    },
-              rename: renameInPlace(candidate),
-              changeFace: changeFace(candidate),
               // The one Stop every control sends: the turn and everything it started.
               stop:
                 stop === undefined
@@ -370,30 +312,26 @@ export function useSidebarMateMenus(
                         }
                       });
                     },
-              entries: input.settings === true ? menu.entries : sidebarMateVerbs(menu.entries),
+              entries: input.settings === true ? menu.entries : [],
               environmentId,
             };
           },
         ),
     [
       actionsFor,
-      changeFace,
       completedAt,
-      copyToClipboard,
       stopConversation,
       markThreadUnread,
       markThreadVisited,
       muted,
-      renameInPlace,
       readActions,
-      router,
       toggle,
       told,
       input.settings,
     ],
   );
 
-  const { birthFor, birthActionsFor } = mateActions;
+  const { birthFor } = mateActions;
   const getBirth = useCallback(
     (birthId: string): SharedBirthRow | undefined => {
       const birth = birthFor(birthId);
@@ -403,12 +341,9 @@ export function useSidebarMateMenus(
         line: row,
         attention,
         waitsOnMaker,
-        entries: birthActionsFor(birthId).filter(
-          (entry): entry is ZeropsMenuAction => !("separator" in entry),
-        ),
       };
     },
-    [birthFor, birthActionsFor],
+    [birthFor],
   );
   return { getMateActions, getBirth, dialogs: mateActions.dialogs };
 }

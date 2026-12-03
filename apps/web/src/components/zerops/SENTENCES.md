@@ -25,7 +25,6 @@ next: MN407
 - MN93 — After a Delete that leaves the project standing the person is told where it waits: in the menu when it keeps a Zerops project, a Stage or a Production, listed or hidden, and under Git, Kept code when it holds only its code, and only that one is offered Open in Git; breaks: a person deletes the last Mate and cannot find the project to delete the rest.
 - MN94 — The field that asks a name typed is pressed by 'Type <name> to confirm', and says it matches only for the name spelled the same, spaces around it aside; breaks: a name with a different capital readies Delete, or the journeys find no field.
 - MN81 — A repository's page is loading until HQ has answered, says the repository is gone when its project or the repository is no longer listed or HQ denies its reads, says the person has no access when HQ's offer refuses, and opens otherwise; breaks: a deleted repository reads as access not verified, or a repository HQ has not answered for reads as gone
-- MN1 — A project that cannot move is offered no move
 - MN2 — A Mate whose deletion HQ runs shows deleting on every device until HQ releases it, and cannot be opened
 - MN3 — Direct Git setup with an address other than the application's sole connected repository never overwrites it, and an invalid address or a reserved or malformed branch cannot advance setup
 - MN4 — Adopting existing code is accepted only with fresh tips of every connected repository, and unread repository evidence is never read as an empty application
@@ -48,7 +47,6 @@ next: MN407
 - MN22 — A Mate whose project holds no container says so on its menu row in the words its card says, over anything asked of it before; breaks: its menu row reads Nothing asked yet beside a card that says it has no container (whole check, 2026-11-22)
 - MN24 — A Mate whose deletion stopped on its maker's lapsed sign-in is theirs to continue by HQ's operation id and waits for them to everyone else, and a failed one carries HQ's failure as sent, with who stopped it; breaks: the maker has no way out of a stopped deletion, or a failed one hides who stopped it and why
 - MN25 — A stage or a production this page asked for offers Start again at its own tier once HQ's environment operation of it ended failed, and never while it runs, for a deploy key, or for an operation started elsewhere; breaks: a failed stage's card offers only Dismiss, or a running one offers a second start
-- MN26 — A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, of Put it live, or of none; breaks: a second device's menu shows no stage being added
 - MN27 — A move HQ still runs outranks its Mate's own line, and one that ended is said only at rest, a crew's need taking it; breaks: a colleague's old rename replaces "needs your answer" on the row and card indefinitely
 - MN117 — A failed application rename, whatever its projects' results, still offers a name; breaks: a person cannot rename an application after Zerops refused one project
 - MN29 — A project's move sends its id again only for the same body, and any other body replaces it; breaks: a later move replays an old operation and reports success without moving anything
@@ -89,7 +87,6 @@ next: MN407
 - MN69 — New project offers a Mate name only once every name is read and the refusal would take it; breaks: the form proposes a taken name, refuses it, and Create sends nothing
 - MN70 — New Mate keeps a free proposal while its recipe is read and replaces one read as taken; breaks: the name changes under the person, or Add waits on a name it will refuse
 - MN73 — A Put it live waiting on a lost answer can be ended by whoever HQ offers its End, and by nobody else; breaks: the application stays held with no way out
-- MN74 — A Mate's row menu keeps the Continue and End HQ offers on its waiting restart or move; breaks: an Owner sees no way to end a restart that holds the Mate
 - MN75 — A new Mate HQ says is coming offers no Try now unless its container failed at Zerops, and turns failed with HQ's reason for each refusal code HQ put on its birth, a code this build does not know in its details, its way out its birth's Delete; breaks: Try now on a Mate with no server does nothing, a refused Mate waits as coming forever or offers a Delete HQ does not, or a failed container loses its stop and start
 - MN76 — A new Mate whose hello HQ refused stops its arrival's row on the step that waited for that hello, failed, and nowhere else; breaks: the failed page still spins on Starting under its failed headline
 - MN79 — A repository's row says where its code also lives from its remote on any host, else what it follows, else that it is only in Mate; breaks: a repository on another host than GitHub reads as only in Mate
@@ -270,8 +267,6 @@ next: MN407
 - MN307 — The result names your setting from matching detail and keeps navigation's press while it reads.
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
 - MN311 — The project counts Board-only waits and its Mate counts its own Work waits
-- MN312 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
-- MN313 — Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves
 - MN314 — The turn result says Checking and offers View while the Preview is getting ready.
 - MN315 — The turn result says the check did not pass and offers Review for that change.
 - MN316 — A ready Draft stays neutral in the turn result.
@@ -286,7 +281,6 @@ next: MN407
 - MN333 — Sites opens the same Draft and crew hosts offered by the shared address list
 - MN334 — Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link
 - MN335 — Sites shows every Draft before Preview, Stage and Production, with the reader's Mate first within each place
-- MN336 — The Sites globe has a direct shortcut only for a single offered Production address
 - MN338 — The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor
 - MN339 — A finished task's panel says what its Mate said it did, in the Mate's own closing words; breaks: a task an automated Mate finished leaves everyone on the Board with nothing about what was done
 - MN340 — The Work bubble names a failed deploy of a merged change as Stage did not take it
@@ -332,3 +326,6 @@ next: MN407
 - MN403 — A project's only Mate exposes the same exact-name button selector as a nested Mate
 - MN404 — Not started keeps HQ queue positions and shows ten rows until the reader opens the fold
 - MN405 — The turn result distinguishes a pending Work read from an unavailable status and keeps its View offer.
+- MN+1 — An unfolded project shows its first five Mates and offers the rest in order
+- MN+2 — Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut
+- MN+3 — A project row says Release failed when Production and Stage both failed

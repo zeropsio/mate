@@ -137,7 +137,7 @@ import { Sidebar, SidebarContent, SidebarProvider, useSidebar } from "~/componen
 import { SidebarStage } from "~/components/zerops/SidebarStage";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { setLocalStorageItem } from "~/hooks/useLocalStorage";
-import { writeCollapsedProjects } from "~/zerops/collapsedProjects";
+import { writeCollapsedProjects, writeOpenedProjects } from "~/zerops/collapsedProjects";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { shownInScope, useMateScope } from "~/zerops/mateScope";
 import { isMacPlatform } from "~/lib/utils";
@@ -1538,6 +1538,20 @@ function recentDraftsSet() {
   };
 }
 
+/** An unfolded project with two Mates beyond the first five. */
+function moreMatesSet() {
+  const app = group("docs-team", "Documentation");
+  const names = ["Ada", "Bo", "Cy", "Dee", "Eve", "Fay", "Gil"];
+  return {
+    candidates: names.map((name) => candidate(`docs-${name.toLowerCase()}`, name, app.mate())),
+    activity: new Map<string, ZeropsAgentActivity>(),
+    flows: new Map<string, SidebarProjectFlow>(),
+    owners: new Map<string, ZeropsMateOwner>(),
+    active: "",
+    collapsed: [],
+  };
+}
+
 const FIXTURES: {
   readonly candidates: ReadonlyArray<CandidateRow>;
   readonly activity: ReadonlyMap<string, ZeropsAgentActivity>;
@@ -1581,28 +1595,30 @@ const FIXTURES: {
         active: PLAN_ACTIVE,
         collapsed: PLAN_COLLAPSED,
       }
-    : MENU_STATE === "stage-coming"
-      ? stageComingSet()
-      : MENU_STATE === "waiting-changes"
-        ? waitingChangesSet()
-        : MENU_STATE === "row-quiet-draft"
-          ? quietDraftSet()
-          : MENU_STATE === "crew-waits"
-            ? crewWaitsSet()
-            : MENU_STATE === "review-release-marks"
-              ? reviewReleaseMarksSet()
-              : MENU_STATE === "recent-drafts"
-                ? recentDraftsSet()
-                : MENU_STATE === "mate-lines"
-                  ? mateLinesSet()
-                  : {
-                      candidates: CANDIDATES,
-                      activity: ACTIVITY,
-                      flows: FLOWS,
-                      owners: OWNERS,
-                      active: "links-enzo",
-                      collapsed: [],
-                    };
+    : MENU_STATE === "more-mates"
+      ? moreMatesSet()
+      : MENU_STATE === "stage-coming"
+        ? stageComingSet()
+        : MENU_STATE === "waiting-changes"
+          ? waitingChangesSet()
+          : MENU_STATE === "row-quiet-draft"
+            ? quietDraftSet()
+            : MENU_STATE === "crew-waits"
+              ? crewWaitsSet()
+              : MENU_STATE === "review-release-marks"
+                ? reviewReleaseMarksSet()
+                : MENU_STATE === "recent-drafts"
+                  ? recentDraftsSet()
+                  : MENU_STATE === "mate-lines"
+                    ? mateLinesSet()
+                    : {
+                        candidates: CANDIDATES,
+                        activity: ACTIVITY,
+                        flows: FLOWS,
+                        owners: OWNERS,
+                        active: "links-enzo",
+                        collapsed: [],
+                      };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
@@ -1989,12 +2005,6 @@ function SidebarFrame({
                 muted: item.project.id === "notes-iris",
                 toggleMute: () => {},
                 toggleUnread: () => {},
-                copyLink: () => {},
-                rename: {
-                  initialValue: item.project.name,
-                  validate: (value) => (value.trim() === "" ? "Give the Mate a name." : undefined),
-                  commit: () => {},
-                },
                 ...(live?.face === "working" ? { stop: () => {} } : {}),
                 entries: [
                   { id: "restart", label: "Restart", onSelect: () => {} },
@@ -2003,6 +2013,9 @@ function SidebarFrame({
                 ],
               })}
               onBrowseProjects={() => {}}
+              onOpenGroup={(groupId) => menuActions.push(`board ${groupId}`)}
+              onOpenMatePage={(projectId) => menuActions.push(`settings ${projectId}`)}
+              onAddMate={(groupId) => menuActions.push(`add Mate ${groupId}`)}
               onAskToFix={(mateProjectId, problem) => {
                 menuActions.push(`ask ${mateProjectId}: ${problem.what}`);
               }}
@@ -2010,10 +2023,7 @@ function SidebarFrame({
                 menuActions.push(`open ${item.project.id}`);
                 setOpen(item.project.id);
               }}
-              onOpenCrew={(item, setUp) => {
-                menuActions.push(`${setUp ? "set up a crew" : "crew"} ${item.project.id}`);
-                setOpen(item.project.id);
-              }}
+
               activeProjectId={open}
               shown={shown}
               timestampFormat="24-hour"
@@ -2592,6 +2602,9 @@ writeCollapsedProjects(
         : fold.split(","),
   ),
 );
+if (MENU_STATE === "more-mates") {
+  writeOpenedProjects(new Set(fold === null ? ["docs-team"] : []));
+}
 const order = params.get("order");
 if (order === "custom" || order === "name" || order === "newest" || order === "activity") {
   setLocalStorageItem(PROJECT_ORDER_STORAGE_KEY, order, ProjectOrderSchema);

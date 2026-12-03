@@ -119,14 +119,11 @@ import {
   SidebarOverviewLink,
   sidebarAccountDestinationIcon,
 } from "./sidebar/SidebarChrome";
-import { newMateView, useAddAutomatedMates, useAddMate } from "../zerops/newMate";
+import { newMateView, useAddMate } from "../zerops/newMate";
 import { useNewProjectDoor } from "../zerops/addMateDoor";
-import { useOpenPutLive } from "../zerops/putLive";
 import { projectBoardLocation } from "../zerops/projectBoardLocation";
 import { useOfferedReleases } from "./zerops/useSidebarWaiting";
-import { useSetUpEnvironment } from "../zerops/setUpEnvironment";
 import { useAskNewProject } from "../zerops/newProjectAsk";
-import { useTeamOffers } from "../zerops/usePlatformCapabilities";
 import { useCreations } from "../zerops/creations";
 import { newProjectView } from "../zerops/newProjectBirth";
 import { useSharedBirths } from "../zerops/sharedBirths";
@@ -169,7 +166,6 @@ import {
 } from "../zerops/platformProjects";
 import { SidebarScopeButton } from "./zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "./zerops/SidebarJumpButton";
-import { openCrewTab } from "../zerops/crew/crewTab";
 import { useOpenMate } from "../zerops/useOpenMate";
 import { overviewProjectsOf, useMenuProjects, useOverviewKey } from "./zerops/SidebarOverview";
 import { overviewHeadline } from "./zerops/SidebarOverview.logic";
@@ -243,7 +239,7 @@ function createElementsKeeper<A>(): (next: ReadonlyArray<A>) => ReadonlyArray<A>
 }
 
 /** What one of the Mate tree's verbs is called with. */
-type TreeVerbArgs<K extends "onNoticeAct" | "onSetUp" | "onAskToFix"> = Parameters<
+type TreeVerbArgs<K extends "onNoticeAct" | "onAskToFix"> = Parameters<
   NonNullable<SidebarZeropsTreeProps<never>[K]>
 >;
 
@@ -357,6 +353,21 @@ export default function Sidebar() {
     (groupId: string) => {
       void router.navigate(projectBoardLocation(groupId));
       if (isMobile) setOpenMobile(false);
+    },
+    [isMobile, router, setOpenMobile],
+  );
+  const openMatePage = useCallback(
+    (projectId: string, groupId: string | undefined) => {
+      if (isMobile) setOpenMobile(false);
+      if (groupId === undefined) {
+        void router.navigate({ to: "/projects/$projectKey", params: { projectKey: projectId } });
+        return;
+      }
+      void router.navigate({
+        to: "/group/$groupId/flow",
+        params: { groupId },
+        search: { setup: "mates", mate: projectId },
+      });
     },
     [isMobile, router, setOpenMobile],
   );
@@ -713,12 +724,9 @@ export default function Sidebar() {
     askNewProject();
   }, [askNewProject, isMobile, setOpenMobile]);
 
-  // A project's menu asks for a Mate in that project: the New Mate
+  // An empty project offers its first Mate: the New Mate
   // dialog opens over whatever is on screen (`ZeropsNewMateHost`).
   const addMate = useAddMate();
-  // "Add stage": the projects page's own form, opened there; "Put it live": its sheet, here.
-  const askSetUp = useSetUpEnvironment((state) => state.ask);
-  const openPutLive = useOpenPutLive();
   // A Mate still coming up opens its own view, where it comes up — a New
   // project's first Mate, before the platform has made its project, by the
   // creation's own id.
@@ -745,25 +753,7 @@ export default function Sidebar() {
     void router.navigate({ to: "/zerops" });
   }, [isMobile, router, setOpenMobile]);
   useOverviewKey(zeropsSignedIn ? navigateToZeropsProjects : undefined);
-  // A project's ··· brings people into it: the invitation, the project picked.
-  const teamOffered = useTeamOffers();
-  const inviteToProject = useCallback(
-    (groupId: string) => {
-      if (isMobile) setOpenMobile(false);
-      void router.navigate({ to: "/settings/team/invite", search: { project: groupId } });
-    },
-    [isMobile, router, setOpenMobile],
-  );
-
   const zeropsMenuProjects = useMenuProjects();
-  const addAutomatedMates = useAddAutomatedMates();
-  const onZeropsNewAutomatedMates = useCallback(
-    (groupId: string) => {
-      if (isMobile) setOpenMobile(false);
-      addAutomatedMates(groupId);
-    },
-    [addAutomatedMates, isMobile, setOpenMobile],
-  );
   // The Overview row: lit while the overview is open, its line the organization in one sentence.
   const zeropsOverviewOpen = useLocation({ select: (location) => location.pathname === "/zerops" });
   // While the menu is still reading, the line says nothing rather than "No projects yet".
@@ -898,19 +888,6 @@ export default function Sidebar() {
     },
     [navigateToZeropsProjects, refreshZeropsCandidates],
   );
-  const onZeropsSetUp = useCallback(
-    (...[groupId, tier]: TreeVerbArgs<"onSetUp">) => {
-      if (isMobile) setOpenMobile(false);
-      // Production is put live over what is on screen; a stage is the projects page's form.
-      if (tier === "production") {
-        openPutLive(groupId);
-        return;
-      }
-      askSetUp(groupId, tier);
-      navigateToZeropsProjects();
-    },
-    [askSetUp, isMobile, navigateToZeropsProjects, openPutLive, setOpenMobile],
-  );
   const onZeropsAskToFix = useCallback(
     (...[mateProjectId, problem]: TreeVerbArgs<"onAskToFix">) => {
       if (isMobile) setOpenMobile(false);
@@ -971,20 +948,10 @@ export default function Sidebar() {
     },
     [activeZeropsProjectId, isMobile, openMate, setOpenMobile, zeropsOverviewOpen],
   );
-  const onZeropsOpenCrew = useCallback(
-    (candidate: (typeof zeropsCandidates)[number], setUp: boolean) => {
-      if (isMobile) setOpenMobile(false);
-      openMate(candidate, (conversation) => {
-        openCrewTab(conversation, { setUp });
-      });
-    },
-    [isMobile, openMate, setOpenMobile],
-  );
   // What every row of the list is handed to call: the same functions for the menu's life, so
   // opening another Mate redraws the two rows whose state changed, not each row for a new handler.
   const zeropsRowVerbs = useStableHandlers({
     select: onZeropsSelect,
-    openCrew: onZeropsOpenCrew,
     askToFix: onZeropsAskToFix,
   });
   const zeropsWaiting = useBoardWaits().items;
@@ -1855,9 +1822,6 @@ export default function Sidebar() {
               reading={zeropsMenuReading}
               onNoticeAct={onZeropsNoticeAct}
               onAddMate={addMate}
-              onAddAutomatedMates={onZeropsNewAutomatedMates}
-              onInvite={teamOffered.invite ? inviteToProject : undefined}
-              onSetUp={onZeropsSetUp}
               getComing={zeropsListedComing}
               onOpenComing={openComingMate}
               onBrowseProjects={navigateToZeropsProjects}
@@ -1874,11 +1838,11 @@ export default function Sidebar() {
               onShowPlatformProjects={showZeropsPlatformProjects}
               timestampFormat={timestampFormat}
               onOpenGroup={openGroup}
+              onOpenMatePage={openMatePage}
               getActivity={zeropsRowActivity}
               keyedReadings
               getConversationsRead={zeropsConversationsRead}
               onSelect={zeropsRowVerbs.select}
-              onOpenCrew={zeropsRowVerbs.openCrew}
             />
           ) : null}
           {zeropsFirstRun && !isSearchingThreads ? <SidebarFirstRunHint /> : null}

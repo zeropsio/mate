@@ -10,10 +10,8 @@
   when its setup files are missing. In the detail, check the Mate's state and lifecycle actions
   together, including Continue beside End when an operation waits. Configuration rows show the
   reason for a held action, and Notify me is a switch. Read failures in full on both the list and
-  the detail. Use the Mate's menu row to stop a run or mark its conversation read or unread.
-  Automation holds the pool, its organization's budget status,
-  and task sources. Scroll a wide People table within its section, invite from People, and grant read
-  access from a pending request. Code lists the application's repositories. In Project, follow Usage
-  to the project report and Delete project to the existing deletion review. A section is marked
-  when an action there needs attention. At 820 px the select is the section switcher. Back to Board
-  returns to work.
+  the detail. Automation holds the pool, its organization's budget status, and task sources.
+  Scroll a wide People table within its section, invite from People, and grant read access from a
+  pending request. Code lists the application's repositories. In Project, follow Usage to the project
+  report and Delete project to the existing deletion review. A section is marked when an action
+  there needs attention. At 820 px the select is the section switcher. Back to Board returns to work.

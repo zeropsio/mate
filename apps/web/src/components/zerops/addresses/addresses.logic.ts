@@ -696,13 +696,13 @@ export interface PlaceChoice {
   readonly owner?: string;
 }
 
-/** A place's row as the menu's globe reads it (`ProjectSitesInput`). */
+/** A place listed by the shared project Sites model (`ProjectSitesInput`). */
 interface MenuPlaces {
   readonly stops: ReadonlyArray<{ readonly projectId: string | undefined; readonly name: string }>;
 }
 
 /**
- * The application's places, as the menu's globe lists them: production, each stage, then each
+ * The application's places: production, each stage, then each
  * Mate's own project in the menu's order. A place still being set up has no project yet and is
  * left out; a Mate with no address yet stays, since its addresses are what the sheet adds.
  */

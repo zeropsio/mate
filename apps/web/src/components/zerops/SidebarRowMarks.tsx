@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { appTasksWaitingAtom } from "~/state/zerops";
 import { useAppWork } from "~/zerops/useAppWork";
-import { ProjectReviewMarks, type ProjectReviewTags } from "./SidebarProjectReview";
+import { ProjectReviewMarks } from "./SidebarProjectReview";
 import {
   reviewItemsByRow,
   workWaitsByMate,
@@ -11,8 +11,8 @@ import {
 import { tasksWaitingWords } from "./SidebarMateRow.logic";
 import { Text } from "~/components/ui/text";
 
-/** Its project's changes and release, as the row's tags draw them (`ProjectReviewTags`). */
-export type ProjectReviewData = Parameters<typeof ProjectReviewTags>[0];
+/** Its project's reviews and release offer. */
+export type ProjectReviewData = Omit<Parameters<typeof ProjectReviewMarks>[0], "withRun">;
 
 /**
  * What waits in a project, for its rows' marks: the release and the reviews seated by each name.

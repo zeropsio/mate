@@ -281,30 +281,10 @@ export interface MateActions {
    * refused): `undefined` where HQ does not say this person may hand it over.
    */
   readonly handOver: (candidate: ZeropsCandidatePresentation) => (() => void) | undefined;
-  /**
-   * *Rename Mate* without its dialog, for a surface that renames in place:
-   * the same validation and the same write. `undefined` where this person
-   * may not rename the Mate.
-   */
-  readonly renameInPlace: (candidate: ZeropsCandidatePresentation) => MateRenameInPlace | undefined;
-  /**
-   * Opens the Mate's *Change face…* dialog, for a menu that places the verb itself: `undefined`
-   * where this person may not change it (where they may not rename it).
-   */
-  readonly changeFace: (candidate: ZeropsCandidatePresentation) => (() => void) | undefined;
   /** Which Mate has a write in flight, so its own row says so and takes no second press. */
   readonly busyKey: string | null;
   /** Why the last write failed; `null` when none did. */
   readonly trouble: string | null;
-}
-
-/** One Mate's name, edited where it stands. */
-export interface MateRenameInPlace {
-  readonly initialValue: string;
-  /** Why this name will not do, or `undefined` when it will. */
-  readonly validate: (value: string) => string | undefined;
-  /** Writes the name — trimmed, inner spaces collapsed, as the dialog writes it. */
-  readonly commit: (value: string) => void;
 }
 
 /** The two reads a caller already holds, handed over rather than taken again here. */
@@ -1483,27 +1463,6 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
     ],
   );
 
-  const renameInPlace = useCallback(
-    (candidate: ZeropsCandidatePresentation): MateRenameInPlace | undefined => {
-      const change = mateProjectChangeOf(candidate.project.hq?.operation);
-      if (busyKey === candidate.key || !stateOf(candidate).verbs.rename || change?.open === true)
-        return undefined;
-      const current = projectNameInApp(candidate.project);
-      return {
-        initialValue: current,
-        validate: (value) =>
-          validateBotName(value, taken, {
-            current,
-            appName: readZeropsMembership(candidate.project).label,
-          }),
-        commit: (value) => {
-          rename(candidate, value.replace(/\s+/g, " ").trim());
-        },
-      };
-    },
-    [busyKey, stateOf, rename, taken],
-  );
-
   const close = useCallback(() => {
     choiceRead.current.attempt += 1;
     setDialog(null);
@@ -1834,8 +1793,6 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
     handOver,
     busyKey,
     trouble,
-    renameInPlace,
-    changeFace,
   };
 }
 

@@ -23,7 +23,7 @@ import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { HqMate, HqPlacement } from "@t3tools/client-runtime/zerops/hq";
 import { EnvironmentId, ThreadId, ZeropsUserId } from "@t3tools/contracts";
 
-import type { SharedBirthRow } from "~/components/zerops/SidebarComingEnds";
+import type { SharedBirthRow } from "~/components/zerops/mateActions/mateRowActions";
 import { restingActivity, type ZeropsAgentActivity } from "~/zerops/agentActivity";
 import {
   birthPresentation,
@@ -307,7 +307,6 @@ const quinnStopped = birthPresentation({
 const QUINN_STOPPED: SharedBirthRow = {
   line: quinnStopped.row,
   attention: quinnStopped.attention,
-  entries: [],
 };
 
 /** The menu with Quinn in one of its phases. */

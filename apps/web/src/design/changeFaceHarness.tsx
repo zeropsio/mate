@@ -26,11 +26,9 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { MateRowActions } from "~/components/zerops/SidebarMateMenu";
 import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
 import { ZeropsChangeFaceDialog } from "~/components/zerops/ZeropsChangeFaceDialog";
 import { mateFaceOf } from "~/components/zerops/ZeropsChangeFaceDialog.logic";
-import { deleteMateVerb } from "~/components/zerops/ZeropsDeleteMateDialog.logic";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import "../index.css";
@@ -208,47 +206,11 @@ function Harness() {
     };
   }, []);
 
-  // Fen's menu, opened as a right-click opens it.
-  useEffect(() => {
-    if (STATE !== "menu") return;
-    const opening = window.setTimeout(() => {
-      const row = document.querySelector<HTMLElement>(`[data-zerops-mate-row="${FEN}"]`);
-      const box = row?.getBoundingClientRect();
-      if (row === null || row === undefined || box === undefined) return;
-      row.dispatchEvent(
-        new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          clientX: box.left + 180,
-          clientY: box.top + 22,
-        }),
-      );
-    }, 300);
-    return () => {
-      window.clearTimeout(opening);
-    };
-  }, []);
-
-  const actionsOf = (candidate: CandidateRow): MateRowActions => {
-    const name = candidate.project.name;
-    return {
-      muted: false,
-      toggleMute: () => {},
-      toggleUnread: () => {},
-      copyLink: () => {},
-      rename: { initialValue: name, validate: () => undefined, commit: () => {} },
-      changeFace: () => {
-        setError(null);
-        setPending(false);
-        setDialog("open");
-      },
-      entries: [
-        { id: "restart", label: "Restart", onSelect: () => {} },
-        { id: "assign", label: "Hand over…", onSelect: () => {} },
-        { id: "move", label: "Move to project…", onSelect: () => {} },
-        { id: "delete", label: deleteMateVerb(name), variant: "destructive", onSelect: () => {} },
-      ],
-    };
+  const openSettings = (projectId: string) => {
+    if (projectId !== FEN) return;
+    setError(null);
+    setPending(false);
+    setDialog("open");
   };
 
   return (
@@ -267,7 +229,7 @@ function Harness() {
                 complete
                 getActivity={(item) => ACTIVITY.get(item.project.id)}
                 getCrew={() => NO_CREW}
-                getMateActions={(item) => actionsOf(item)}
+                onOpenMatePage={openSettings}
                 onBrowseProjects={() => {}}
                 onSelect={() => {}}
                 timestampFormat="24-hour"

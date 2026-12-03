@@ -7,7 +7,7 @@
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
-import { CircleIcon, RocketIcon, UsersIcon } from "lucide-react";
+import { CircleIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -255,14 +255,17 @@ export function ProjectReviewMarks({
         <Badge
           aria-label={draft === undefined ? mark.label : `View Draft ${draft.label} ${draft.title}`}
           data-zerops-surface="sidebar-project-review-mark"
-          role="img"
+          data-row-control={draft === undefined ? undefined : ""}
+          className={draft === undefined ? undefined : "pointer-events-auto"}
+          render={draft === undefined ? undefined : <Button variant="bare" />}
+          role={draft === undefined ? "img" : undefined}
           door={draft !== undefined}
           onClick={
             draft === undefined
               ? undefined
               : (event) => {
                   stopPress(event);
-                  openReview(draft.target, { from: event.currentTarget.closest("button") });
+                  openReview(draft.target, { from: event.currentTarget });
                 }
           }
           onPointerDown={draft === undefined ? undefined : stopPress}
@@ -272,46 +275,36 @@ export function ProjectReviewMarks({
           {mark.count > 1 ? <span className="tabular-nums">{mark.count}</span> : null}
         </Badge>
       )}
-      {run === undefined ? null : (
+      {run === undefined && release === undefined ? null : (
         <Tooltip>
           <TooltipTrigger
             render={
               <Badge
-                aria-label={run.tip}
-                data-zerops-surface="sidebar-project-run-mark"
+                aria-label={run?.tip ?? "Review release"}
+                data-row-control=""
+                className="pointer-events-auto"
+                data-zerops-surface={
+                  run === undefined ? "sidebar-project-release-mark" : "sidebar-project-run-mark"
+                }
                 door
                 onClick={(event) => {
-                  event.stopPropagation();
                   openReview({ kind: "release", groupId }, { from: event.currentTarget });
                 }}
-                role="img"
-                tone={run.kind === "failed" ? "danger" : "info"}
+                render={<Button variant="bare" />}
+                tone="neutral"
               >
-                {run.kind === "releasing" ? (
-                  <Spinner aria-hidden="true" role="presentation" size="xs" />
-                ) : (
-                  <RocketIcon aria-hidden="true" />
-                )}
+                {run === undefined
+                  ? "Release"
+                  : run.kind === "failed"
+                    ? "Release failed"
+                    : "Releasing"}
               </Badge>
             }
           />
-          <TooltipPopup side="bottom">{run.tip}</TooltipPopup>
+          <TooltipPopup side="bottom">
+            {run?.tip ?? (release === undefined ? undefined : releaseTagTip(release))}
+          </TooltipPopup>
         </Tooltip>
-      )}
-      {release === undefined || run !== undefined ? null : (
-        <Badge
-          aria-label={`Release: ${releaseTagTip(release)}`}
-          data-zerops-surface="sidebar-project-release-mark"
-          door
-          onClick={(event) => {
-            event.stopPropagation();
-            openReview({ kind: "release", groupId }, { from: event.currentTarget });
-          }}
-          role="img"
-          tone="neutral"
-        >
-          Release
-        </Badge>
       )}
     </span>
   );
@@ -357,11 +350,10 @@ function ReleaseTag({
   );
 }
 
-/** Release's face: its mark, its word, and its count where more than one waits. */
+/** Release and the count of changes it would take live. */
 function ReleaseFace({ count }: { readonly count: number }) {
   return (
     <>
-      <RocketIcon aria-hidden="true" className="block size-3.5 flex-none" />
       <span>Release</span>
       <TagCount count={count > 1 ? count : undefined} />
     </>

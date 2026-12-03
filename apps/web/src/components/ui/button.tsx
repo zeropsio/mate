@@ -103,6 +103,8 @@ const controlVariants = cva(
           "border-transparent bg-status-attention-surface font-semibold text-status-attention-text tabular-nums [:hover,[data-pressed],[data-popup-open]]:bg-[color-mix(in_oklab,var(--color-status-attention)_22%,var(--color-status-attention-surface))]",
         /** Drawn by `bareButtonClassName` instead: none of the control's look applies. */
         bare: "",
+        /** A face is a quiet door to the page of the person or Mate it depicts. */
+        face: "",
       },
     },
     compoundVariants: [
@@ -134,9 +136,17 @@ function buttonVariants({
   className,
   ...props
 }: VariantProps<typeof controlVariants> & { readonly className?: string | undefined }): string {
-  return variant === "bare"
-    ? cn(bareButtonClassName, props.shape === "round" && "rounded-full", className)
-    : controlVariants({ className, variant, ...props });
+  if (variant === "face") {
+    return cn(
+      bareButtonClassName,
+      "rounded-full hover:ring-1 hover:ring-muted-foreground/50 focus-visible:outline-muted-foreground",
+      className,
+    );
+  }
+  if (variant === "bare") {
+    return cn(bareButtonClassName, props.shape === "round" && "rounded-full", className);
+  }
+  return controlVariants({ className, variant, ...props });
 }
 
 interface ButtonProps extends useRender.ComponentProps<"button"> {

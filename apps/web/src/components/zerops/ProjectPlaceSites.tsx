@@ -1,31 +1,11 @@
-import { useAtomValue } from "@effect/atom-react";
 import { ProductionRemoval } from "./GitStopDetail";
 import { runningShort } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
 import { GitDeliveryStatus } from "./GitDeliveryStatus";
 import { RunningClock } from "./system";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
-/**
- * A project's places on its row (the menu by project): one popover of every address the app knows
- * for the project, from Draft through Production, with two doors to it. The globe sits
- * in the row's hover slot; the environment tag sits among the row's tags, only while a place is
- * not calm, and opens the popover at the section it speaks of.
- *
- * A place's section is what its chip's menu said (`ChipMenu`): its state, what went wrong, the fix
- * for the viewer's own Mate, its public access, its links and its way to Zerops. A Mate's sections
- * show its serving Drafts, running versions and Preview in the shared order. A place with nothing
- * deployed is its head alone. Each address is listed once and copies from its row or its link
- * (`c`, ⌘C, or the button an address row's hover shows). Open uses the current conversation's
- * panel or the Mate bar window. The arrow and new-tab gestures open the address directly.
- *
- * What it says is `ProjectPlaceSites.logic.ts`'s; this draws it.
- */
-import {
-  addressOpenTarget,
-  offered,
-  type AppPlaceAddressRead,
-  type ZeropsPublicRoute,
-} from "@t3tools/client-runtime/zerops";
+/** The address popovers opened from a Mate or place. */
+import { addressOpenTarget, offered, type ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
   ArrowUpRightIcon,
@@ -33,7 +13,6 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   GlobeIcon,
-  LayoutDashboardIcon,
   PanelRightIcon,
   PlusIcon,
   SearchIcon,
@@ -42,7 +21,6 @@ import {
 import {
   use,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -54,24 +32,19 @@ import {
 } from "react";
 
 import { toastManager } from "~/lib/toasts";
-import { isMacPlatform } from "~/lib/utils";
 import { workMoment as formatMoment } from "./work/workTime";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import type { FixProblem } from "~/zerops/fixRequest";
 import { usePublicAccess } from "~/zerops/usePublicAccess";
-import { useAppPlaceAddresses } from "~/zerops/useAppAddresses";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useOpenReview } from "~/zerops/review";
 import { useRunVersionCommands } from "~/zerops/useRunVersion";
-import { usePutLiveStanding } from "~/zerops/putLive";
-import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty";
 import { Loading } from "../ui/loading";
@@ -83,25 +56,17 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ZeropsMark } from "../ZeropsMark";
 import { mateAddressOpenTarget } from "./MateAddresses.logic";
 import { MateFace } from "./primitives";
-import { useHeadingLine } from "./SidebarHeadingLine";
-import type { HeadingLineInput } from "./SidebarHeadingLine.logic";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { ownerMark } from "./SidebarMateRow.logic";
 import { AskToFix, EnvDot, OpenInZerops, type ChipMate } from "./SidebarProductionChip";
-import type { ChipMenuModel, ChipMenuStop, ProductionChip } from "./SidebarProductionChip.logic";
+import type { ChipMenuModel, ChipMenuStop } from "./SidebarProductionChip.logic";
 import {
   filterSites,
-  productionShortcut,
-  applicationSetupOf,
-  projectSitesStatus,
   sitesLinkCount,
   sitesRows,
   type MatePreview,
   type SitesLink,
   type SitesMateRow,
-  type SitesStageDeploy,
-  type SitesStatus,
-  type SitesTone,
 } from "./ProjectPlaceSites.logic";
 import { StopPublicAccessStatus } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
@@ -133,299 +98,19 @@ export interface ProjectSitesInput {
   readonly projectName: string;
   /** Production's menu model as of the moment the popover opens (`productionMenu`); undefined where the project has none. */
   readonly production: ((nowMs: number) => ChipMenuModel) | undefined;
-  /** Production facts already held by the menu, for the globe's direct shortcut. */
-  readonly productionAddressRead?: AppPlaceAddressRead | undefined;
   /** The stages' menu model (`stageMenu`), each stage and each being created; undefined where none. */
   readonly stages: ((nowMs: number) => ChipMenuModel) | undefined;
   /** Every Mate of the project, in the menu's kid order (yours first, then colleagues', each by creation). */
   readonly mates: ReadonlyArray<SitesMate>;
-  /** Production's and the stages' chips as drawn (`drawnChip`), for the environment tag. */
-  readonly prodChip: ProductionChip | undefined;
-  readonly stageChip: ProductionChip | undefined;
-  /** The heading line's input (`HeadingLineInput`): what comes up, lands, deploys. */
-  readonly line: HeadingLineInput | undefined;
-  /** The Stage jobs that can speak for a merged change on the project row. */
-  readonly mergeDeploys?: ReadonlyArray<SitesStageDeploy> | undefined;
   readonly onAskToFix: ((mateProjectId: string, problem: FixProblem) => void) | undefined;
   /** A stop's own page, where one opens. */
   readonly onOpenStop: (projectId: string) => (() => void) | undefined;
-  /** The project's own page; absent, no door to it is drawn. */
-  readonly onOpenPage?: (() => void) | undefined;
 }
 
 /** More addresses than this, and a filter sits under the popover's title. */
 const FILTER_FROM = 9;
 /** How long a copied address says so. */
 const COPIED_MS = 1_200;
-/** How long the section the tag spoke of stays lit. */
-const FLASH_MS = 1_200;
-const NO_PLACE_READ: AppPlaceAddressRead = {
-  groupFlow: undefined,
-  flow: undefined,
-  productionSince: undefined,
-};
-const productionAddressReaders = { stageTitle: (name: string) => name, formatMoment };
-
-/** The section a key names, else — for a stage named differently — the first stage's. */
-function sectionIn(root: HTMLElement, key: string): HTMLElement | null {
-  const sections = [...root.querySelectorAll<HTMLElement>("[data-sites-section]")];
-  return (
-    sections.find((section) => section.dataset["sitesSection"] === key) ??
-    (key.startsWith("stage:")
-      ? (sections.find((section) => section.dataset["sitesPlace"] === "stage") ?? null)
-      : null)
-  );
-}
-
-const sameStatus = (left: SitesStatus | undefined, right: SitesStatus | undefined) =>
-  left?.tone === right?.tone &&
-  left?.word === right?.word &&
-  left?.sentence === right?.sentence &&
-  left?.section === right?.section;
-
-/** One popover, two doors: the row places `tag` among its tags and `globe` in its hover slot. */
-export function ProjectSites(
-  props: ProjectSitesInput & {
-    readonly children: (parts: { readonly tag: ReactNode; readonly globe: ReactNode }) => ReactNode;
-  },
-): ReactNode {
-  const { projectName, production, stages, mates, line, mergeDeploys, children } = props;
-  const { landing } = useHeadingLine(line);
-  const { changes } = useHqAppDetail(mergeDeploys?.length ? props.groupId : null);
-  const status = projectSitesStatus({
-    prodChip: props.prodChip,
-    stageChip: props.stageChip,
-    line,
-    landing,
-    mergeDeploys,
-    changes,
-    runUnderWay: usePutLiveStanding(props.groupId).kind === "going",
-    setup: applicationSetupOf(useAtomValue(applicationOperationAtom(props.groupId))),
-  });
-  const [open, setOpen] = useState(false);
-  const [door, setDoor] = useState<"globe" | "tag">("globe");
-  const [query, setQuery] = useState("");
-  // The tag stays while the popover it opened is open, so the popover never loses its anchor.
-  const [held, setHeld] = useState(status);
-  if (status !== undefined && !sameStatus(status, held)) setHeld(status);
-  const shown = status ?? (open && door === "tag" ? held : undefined);
-  const id = useId();
-  const globeId = `${id}-globe`;
-  const tagId = `${id}-tag`;
-  const popup = useRef<HTMLDivElement>(null);
-
-  // What the doors say needs no moment: addresses do not age.
-  const restingProduction = production?.(0);
-  const restingStages = stages?.(0);
-  const noPlaceAddresses = [restingProduction, restingStages].every(
-    (menu) =>
-      menu?.stops.every(({ routes, empty, git }) => routes.length === 0 || empty || git) ?? true,
-  );
-  const none = noPlaceAddresses && mates.every(({ candidate }) => candidate.routes?.length === 0);
-  const { addresses } = useAppPlaceAddresses(
-    props.productionAddressRead ?? NO_PLACE_READ,
-    productionAddressReaders,
-  );
-  const prodUrl = productionShortcut(addresses)?.url;
-  const mac = typeof navigator !== "undefined" && isMacPlatform(navigator.platform);
-  const globeTip = none
-    ? "No addresses yet"
-    : prodUrl === undefined
-      ? "Addresses"
-      : `Addresses · ${mac ? "⌘" : "Ctrl"}-click opens production`;
-  const openProduction = () => {
-    if (prodUrl !== undefined) window.open(prodUrl, "_blank", "noopener,noreferrer");
-  };
-
-  const close = () => {
-    setOpen(false);
-  };
-  const globe = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <PopoverTrigger
-            id={globeId}
-            onAuxClick={(event) => {
-              if (event.button !== 1 || prodUrl === undefined) return;
-              event.preventDefault();
-              openProduction();
-            }}
-            onClick={(event) => {
-              if (!(event.metaKey || event.ctrlKey) || prodUrl === undefined) return;
-              event.preventBaseUIHandler();
-              openProduction();
-            }}
-            render={
-              <Button
-                aria-label={`Addresses of ${projectName}`}
-                // A finger never hovers: the row's ··· holds its addresses ("Addresses").
-                className="group/globe pointer-coarse:hidden"
-                data-empty={none ? "" : undefined}
-                data-zerops-surface="sidebar-project-sites"
-                size="icon-sm"
-                variant="sidebar"
-              />
-            }
-          />
-        }
-      >
-        {/* Dimmed, still pressable, where nothing anywhere has an address yet. */}
-        <GlobeIcon
-          aria-hidden="true"
-          className={
-            none
-              ? "size-3.5 opacity-45 transition-opacity group-hover/globe:opacity-100 group-data-popup-open/globe:opacity-100"
-              : "size-3.5"
-          }
-        />
-      </TooltipTrigger>
-      {open ? null : <TooltipPopup side="bottom">{globeTip}</TooltipPopup>}
-    </Tooltip>
-  );
-  const tag =
-    shown === undefined ? null : (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <PopoverTrigger
-              id={tagId}
-              render={
-                <Button
-                  aria-label={shown.sentence}
-                  className="flex shrink-0"
-                  data-zerops-surface="sidebar-project-env-tag"
-                  variant="bare"
-                />
-              }
-            />
-          }
-        >
-          <Badge door tone={SITES_TONE[shown.tone]}>
-            <span className="flex items-center gap-1.5">
-              <EnvDot dot={shown.dot} label={shown.word} />
-              {/* In a narrow menu the dot alone stands for it; the tooltip and its name say the
-                  rest. */}
-              <span className="@max-[400px]/menu-row:hidden">{shown.word}</span>
-            </span>
-          </Badge>
-        </TooltipTrigger>
-        {open ? null : <TooltipPopup side="bottom">{shown.sentence}</TooltipPopup>}
-      </Tooltip>
-    );
-  const focusSection = door === "tag" ? shown?.section : undefined;
-
-  return (
-    <Popover
-      onOpenChange={(next, details) => {
-        // Esc clears the filter first, then closes.
-        if (!next && details.reason === "escape-key" && query !== "") {
-          details.cancel();
-          setQuery("");
-          return;
-        }
-        if (next) {
-          setDoor(details.trigger?.id === tagId ? "tag" : "globe");
-          setQuery("");
-        }
-        setOpen(next);
-      }}
-      open={open}
-      triggerId={door === "tag" && shown !== undefined ? tagId : globeId}
-    >
-      {children({
-        tag,
-        // The project's own page sits beside its addresses, as a link: a row's press may open a
-        // Mate or fold its group, so the page needs a door of its own (the owner, 2026-10-14).
-        globe: (
-          <>
-            {props.onOpenPage === undefined ? null : (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={`${projectName}'s page`}
-                      // A finger never hovers: the row's ··· holds it ("Open project").
-                      className="pointer-coarse:hidden"
-                      data-zerops-surface="sidebar-project-page"
-                      onClick={props.onOpenPage}
-                      size="icon-sm"
-                      variant="sidebar"
-                    />
-                  }
-                >
-                  <LayoutDashboardIcon aria-hidden="true" className="size-3.5" />
-                </TooltipTrigger>
-                <TooltipPopup side="bottom">Project page</TooltipPopup>
-              </Tooltip>
-            )}
-            {globe}
-          </>
-        ),
-      })}
-      <PopoverPopup
-        align="end"
-        // Kept at the door's end and slid to fit, never flipped to its start, and never out to the
-        // side over the conversation: where neither below nor above holds it whole, it takes the
-        // roomier one and its list scrolls in what it has (`--available-height`).
-        collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
-        collisionPadding={8}
-        padding="none"
-        side="bottom"
-        sideOffset={6}
-        width="lg"
-        aria-label={`Addresses of ${projectName}`}
-        data-zerops-surface="sidebar-project-sites-popover"
-        initialFocus={(openType) => {
-          const root = popup.current;
-          if (root === null) return true;
-          // A press opens it calm, nothing lit as if picked; its keys still land in it.
-          if (openType !== "keyboard") return root;
-          const section = focusSection === undefined ? null : sectionIn(root, focusSection);
-          return (
-            section?.querySelector<HTMLElement>("[data-sites-nav]") ??
-            root.querySelector<HTMLElement>("[data-sites-filter]") ??
-            root.querySelector<HTMLElement>("[data-sites-nav]") ??
-            root
-          );
-        }}
-        ref={popup}
-      >
-        <ApplicationSitesPanel
-          focusSection={focusSection}
-          groupId={props.groupId}
-          line={line}
-          mates={mates}
-          onAskToFix={
-            props.onAskToFix === undefined
-              ? undefined
-              : (mateProjectId, problem) => {
-                  close();
-                  props.onAskToFix?.(mateProjectId, problem);
-                }
-          }
-          onOpenStop={(projectId) => {
-            const opens = props.onOpenStop(projectId);
-            return opens === undefined
-              ? undefined
-              : () => {
-                  close();
-                  opens();
-                };
-          }}
-          onClose={close}
-          onQuery={setQuery}
-          panelMates={mates}
-          production={production}
-          projectName={projectName}
-          query={query}
-          stages={stages}
-        />
-      </PopoverPopup>
-    </Popover>
-  );
-}
-
 /**
  * The popover's content, drawn only while it is open — so its first draw is the moment it opened:
  * the title, the filter where there are many addresses, then the sections in their own scroll.
@@ -435,12 +120,10 @@ export function SitesPanel({
   stages,
   application,
   mates,
-  line,
   projectName,
   groupId,
   query,
   onQuery,
-  focusSection,
   answering = false,
   onAskToFix,
   onOpenStop,
@@ -451,13 +134,10 @@ export function SitesPanel({
   readonly stages: ProjectSitesInput["stages"];
   readonly application: Parameters<typeof useApplicationAddresses>[1];
   readonly mates: ReadonlyArray<SitesMate>;
-  readonly line: HeadingLineInput | undefined;
   readonly projectName: string;
   readonly groupId: string;
   readonly query: string;
   readonly onQuery: (query: string) => void;
-  /** The section the tag spoke of: scrolled into view and lit as the popover opens. */
-  readonly focusSection: string | undefined;
   /** The application's address list, which also names each declared Stage. */
   readonly answering?: boolean | undefined;
   readonly onAskToFix: ProjectSitesInput["onAskToFix"];
@@ -494,9 +174,9 @@ export function SitesPanel({
   const sections = sitesRows({
     answering,
     production: prod,
-    productionUnread: prod === undefined && line?.production !== undefined,
+    productionUnread: false,
     stages: stg,
-    unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
+    unreadStages: [],
     addresses: application.groupRead === "known" ? addresses : undefined,
     placeVersions,
     viewerId: runCommands === undefined ? undefined : viewerId,
@@ -526,25 +206,6 @@ export function SitesPanel({
         };
 
   const scroll = useRef<HTMLDivElement>(null);
-  const [flash, setFlash] = useState<string | undefined>(undefined);
-  useLayoutEffect(() => {
-    const root = scroll.current;
-    if (root === null || focusSection === undefined) return;
-    const section = sectionIn(root, focusSection);
-    if (section === null) return;
-    root.scrollTop = section.offsetTop;
-    setFlash(section.dataset["sitesSection"]);
-  }, [focusSection]);
-  useEffect(() => {
-    if (flash === undefined) return;
-    const timer = setTimeout(() => {
-      setFlash(undefined);
-    }, FLASH_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [flash]);
-
   // More below the fold fades out at the bottom edge, so the list never reads as cut off: read
   // after each draw, as it scrolls and as it resizes.
   useLayoutEffect(() => {
@@ -696,8 +357,7 @@ export function SitesPanel({
               aria-label={section.title}
               // A section: its head sticks while its rows pass under it; a hairline between two
               // shown; lit for a moment as the popover opens on the one the tag spoke of.
-              className="flex flex-col rounded-control data-flash:animate-sites-flash [:not([hidden])~&:not([hidden])]:mt-1.5 [:not([hidden])~&:not([hidden])]:rounded-t-none [:not([hidden])~&:not([hidden])]:border-t [:not([hidden])~&:not([hidden])]:border-border [:not([hidden])~&:not([hidden])]:pt-1.5"
-              data-flash={flash === section.key ? "" : undefined}
+              className="flex flex-col rounded-control [:not([hidden])~&:not([hidden])]:mt-1.5 [:not([hidden])~&:not([hidden])]:rounded-t-none [:not([hidden])~&:not([hidden])]:border-t [:not([hidden])~&:not([hidden])]:border-border [:not([hidden])~&:not([hidden])]:pt-1.5"
               data-sites-place={section.place}
               data-sites-section={section.key}
               hidden={filtering && shown === undefined}
@@ -785,12 +445,6 @@ export function SitesPanel({
  * The environment tag's tone: red and amber on their status grounds, moving on the quiet ground a
  * Review mark wears, landed on the ok ground.
  */
-const SITES_TONE: Readonly<Record<SitesTone, "danger" | "warning" | "neutral" | "success">> = {
-  red: "danger",
-  amber: "warning",
-  busy: "neutral",
-  ok: "success",
-};
 
 /** A place's word under its name, in its tone's ink. */
 const WORD_TONE: Readonly<Record<ChipMenuStop["tone"], string>> = {
@@ -892,7 +546,7 @@ function PlaceSection({
   };
   return (
     <>
-      <div className="sticky top-0 z-1 flex items-center gap-0.5 bg-popover in-data-flash:animate-sites-flash">
+      <div className="sticky top-0 z-1 flex items-center gap-0.5 bg-popover">
         {opens === undefined ? (
           <Row
             {...head}
@@ -1089,7 +743,7 @@ function MateHead({
 }) {
   const mark = mate?.owner === undefined || mate.owner.isViewer ? undefined : ownerMark(mate.owner);
   return (
-    <div className="sticky top-0 z-1 flex items-center gap-0.5 bg-popover in-data-flash:animate-sites-flash">
+    <div className="sticky top-0 z-1 flex items-center gap-0.5 bg-popover">
       <Row
         className="flex-1"
         data-zerops-surface="sidebar-project-sites-mate"
@@ -1585,7 +1239,7 @@ const NO_MATES: ReadonlyArray<SitesMate> = [];
 /**
  * One place's Sites, from a line or a page that names the place: the same panel, narrowed to that
  * place alone — its state, its addresses, and the way to manage them. `sites` is the project as
- * the menu drew it (`useProjectSitesOfGroup`).
+ * the sidebar published it (`useProjectSitesOfGroup`).
  */
 export function PlaceSites({
   sites,
@@ -1608,7 +1262,6 @@ export function PlaceSites({
     (): ProjectSitesInput => ({
       ...sites,
       // The other places are not said here, read or unread.
-      line: undefined,
       production: kind === "production" ? production : undefined,
       stages:
         kind !== "stage" || stages === undefined
@@ -1658,7 +1311,6 @@ export function MateSites({
   const narrowed = useMemo(
     (): ProjectSitesInput => ({
       ...sites,
-      line: undefined,
       production: undefined,
       stages: undefined,
     }),
@@ -1723,9 +1375,7 @@ function SitesPopover({
         data-zerops-surface={surface}
       >
         <ApplicationSitesPanel
-          focusSection={undefined}
           groupId={sites.groupId}
-          line={sites.line}
           mates={mates}
           onAskToFix={
             sites.onAskToFix === undefined

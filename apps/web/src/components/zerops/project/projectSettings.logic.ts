@@ -1,6 +1,6 @@
 import { hqOperationOf, type PlaceAddresses } from "@t3tools/client-runtime/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import type { MateRowActions } from "../SidebarMateMenu";
+import type { MateRowActions } from "../mateActions/mateRowActions";
 import type { ZeropsMenuAction } from "../ZeropsProjectMenu";
 
 const SECTIONS = [

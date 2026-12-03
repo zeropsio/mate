@@ -112,14 +112,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/zerops/SidebarMateWorkingTime.tsx",
-    "kind": "JSXOpeningElement",
-    "fingerprint": "<span> className=\"absolute top-1/2 right-[calc(100%+5px)] -mt-0.75 size-1.5 rounded-full bg-current motion-safe:animate-clock-breathe\"",
-    "owner": "marks pass",
-    "reason": "the menu's working time: a dot in the gap before its words that breathes with the clock, MateDot's sibling (owner's menu look)",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/zerops/SidebarProjectCluster.tsx",
     "kind": "JSXOpeningElement",
     "fingerprint": "<span> className=\"absolute -right-2.75 -bottom-1.5 z-4 grid h-4 min-w-5.5 place-items-center rounded-full bg-sidebar-row-active px-1 text-3xs leading-4 font-semibold text-sidebar-foreground tabular-nums ring-2 ring-(--menu-ground)\"",

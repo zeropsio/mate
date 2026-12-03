@@ -20,6 +20,7 @@ const VARIANTS = variantsOf<ButtonVariant>({
   link: true,
   sidebar: true,
   bare: true,
+  face: true,
   send: true,
   scrim: true,
   warning: true,

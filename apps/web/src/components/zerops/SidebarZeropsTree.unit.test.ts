@@ -6,30 +6,39 @@ import { HqOperation } from "@t3tools/client-runtime/data/fixtures";
 import { ASK_TO_CREATE_PROJECTS } from "../../zerops/addMateDoor.ts";
 import {
   menuEmptyOffer,
-  projectHeadingMenu,
+  projectMateRows,
+  projectMoveKey,
+  projectPlaceTrouble,
   type MenuEmptyOffer,
 } from "./SidebarZeropsTree.logic.ts";
 
 const decodeHqOperation = Schema.decodeUnknownSync(HqOperation);
 
-// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | reorder === undefined || (!reorder.canMoveUp && !reorder.canMoveDown) → reorder === undefined
-it("MN1: A project that cannot move is offered no move", () => {
-  const entries = projectHeadingMenu({
-    collapsed: false,
-    onToggle: () => {},
-    onAddMate: () => {},
-    onOpen: () => {},
-    reorder: { canMoveUp: false, canMoveDown: false, onMove: () => {} },
-    setUp: [],
-    onBrowseProjects: () => {},
+// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | rows.slice(0, 5) → rows.slice(0, 6)
+it("MN+1: An unfolded project shows its first five Mates and offers the rest in order", () => {
+  const mates = ["Finn", "Fay", "Ada", "Bram", "Theo", "Quinn", "Anya"];
+  expect(projectMateRows(mates.slice(0, 5), false)).toEqual({
+    visible: mates.slice(0, 5),
+    overflow: 0,
   });
-  const labels = entries.flatMap((entry) => (entry.kind === "item" ? [entry.label] : []));
-  expect(labels).not.toContain("Move up");
-  expect(labels).not.toContain("Move down");
-  const separatorPairs = entries.filter(
-    (entry, index) => entry.kind === "separator" && entries[index + 1]?.kind === "separator",
-  );
-  expect(separatorPairs).toEqual([]);
+  expect(projectMateRows(mates, false)).toEqual({ visible: mates.slice(0, 5), overflow: 2 });
+  expect(projectMateRows(mates, true)).toEqual({ visible: mates, overflow: 2 });
+});
+
+// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | !input.altKey || !input.shiftKey → !input.altKey
+it("MN+2: Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut", () => {
+  const options = { altKey: true, ctrlKey: false, metaKey: false };
+  expect(projectMoveKey({ ...options, key: "ArrowUp", shiftKey: true })).toBe("up");
+  expect(projectMoveKey({ ...options, key: "ArrowDown", shiftKey: true })).toBe("down");
+  expect(projectMoveKey({ ...options, key: "ArrowDown", shiftKey: false })).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | [production, ...stages] → [...stages, production]
+it("MN+3: A project row says Release failed when Production and Stage both failed", () => {
+  const production = { label: "prod", state: "failed" } as const;
+  const stage = { label: "stage", state: "failed" } as const;
+  expect(projectPlaceTrouble(production, [stage])).toBe("Release failed");
+  expect(projectPlaceTrouble(undefined, [stage])).toBe("Stage · Deploy failed");
 });
 
 // witness: packages/client-runtime/src/data/projections/mateDeletion.ts | if (deletion.kind === "going") return DELETING; → if (deletion.kind === "going") return NONE;
