@@ -112,6 +112,7 @@ export function BoardTaskFields({
   disabled,
   autoFocus = false,
   pictures,
+  onDropFiles,
   onTitle,
   onBrief,
   onSubmit,
@@ -123,6 +124,8 @@ export function BoardTaskFields({
   readonly disabled: boolean;
   readonly autoFocus?: boolean;
   readonly pictures?: BriefPictures | undefined;
+  /** Receives drops when the form has no workspace drop target. */
+  readonly onDropFiles?: ((files: File[]) => void) | undefined;
   readonly onTitle: (title: string) => void;
   readonly onBrief: (brief: string) => void;
   /** ⌘ or Ctrl with Enter in the brief, as the form's own press would. */
@@ -140,7 +143,7 @@ export function BoardTaskFields({
         "grid min-w-0 flex-1 grid-cols-1",
         room === "card" ? "gap-1 py-1 pe-1.75" : "gap-3",
       )}
-      {...(pictures === undefined || disabled
+      {...(onDropFiles === undefined || disabled
         ? {}
         : {
             onDragOver: (event: DragEvent) => {
@@ -149,7 +152,7 @@ export function BoardTaskFields({
             onDrop: (event: DragEvent) => {
               if (!carriesFiles(event)) return;
               event.preventDefault();
-              void pictures.add(Array.from(event.dataTransfer.files));
+              onDropFiles(Array.from(event.dataTransfer.files));
             },
           })}
     >

@@ -35,6 +35,7 @@ import { Row } from "../../ui/row";
 import { SectionHeader } from "../../ui/section";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { AskAct } from "../AskAct";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { askAct } from "~/zerops/waiting.logic";
@@ -440,13 +441,20 @@ function BoardItemRow({
         onFocus={option.onFocus}
         picked={picked}
         pressable={onOpen !== undefined}
-        render={<div title={description} />}
+        render={<div />}
         role="option"
         tabIndex={option.tabIndex}
       >
         <span className={LEAD}>{lead}</span>
         <span className={ONE_LINE}>
-          <span className={TITLE}>{title}</span>
+          {description === undefined ? (
+            <span className={TITLE}>{title}</span>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger render={<span className={TITLE} />}>{title}</TooltipTrigger>
+              <TooltipPopup>{description}</TooltipPopup>
+            </Tooltip>
+          )}
           {line === null ? null : <span className={LINE_SLOT}>{line}</span>}
         </span>
       </Row>
@@ -1015,8 +1023,8 @@ const TITLE =
   "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 /**
- * A piece of work's row: its title, and its line beside it in a slot as wide on every row — its
- * longest line and its one word — so every line starts on one edge; on a phone, under the title.
+ * A piece of work's row: its title and, when there is a status, a line beside it. On a phone the
+ * status sits under the title.
  */
 const ONE_LINE =
   "col-start-2 row-start-1 flex min-w-0 items-center gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";

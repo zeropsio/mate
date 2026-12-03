@@ -17,7 +17,7 @@ export function ComposerModeView({
 }: {
   readonly mode: ReturnType<typeof composerMode>;
   readonly onMode: (mode: ComposerMode) => void;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
   readonly task?: ReactNode;
 }) {
   return (

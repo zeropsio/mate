@@ -205,7 +205,7 @@ export function NewBoardTaskView({
   });
   const { images } = useComposerThreadDraft(pictures);
   const { request, over, preparing } = taskPutOfDraft(title, brief, images);
-  const ready = onPut !== undefined && request !== null && !putting;
+  const ready = onPut !== undefined && request !== null && !putting && put.kind !== "done";
   const submit = () => {
     if (!ready) return;
     const current = useComposerDraftStore.getState().getComposerDraft(pictures)?.images ?? [];
@@ -255,6 +255,7 @@ export function NewBoardTaskView({
         brief={brief}
         disabled={locked}
         onBrief={onBrief}
+        onDropFiles={inline ? (files) => void addFiles(files) : undefined}
         onSubmit={submit}
         onTitle={onTitle}
         pictures={briefPictures}

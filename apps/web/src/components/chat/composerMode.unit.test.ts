@@ -60,10 +60,28 @@ it("CW+1: The application composer's selected mode sends its message or puts its
       const mode = composerMode(app, choice);
       await act(() =>
         root.render(
-          createElement(ComposerModeView, {
-            mode,
-            onMode: nothing,
-            children: createElement(
+          createElement(
+            ComposerModeView,
+            {
+              mode,
+              onMode: nothing,
+              task:
+                mode.kind === "task"
+                  ? createElement(NewBoardTaskView, {
+                      autoFocus: false,
+                      title,
+                      brief,
+                      pictures: DraftId.make("composer-mode-test"),
+                      put: { kind: "idle" },
+                      onTitle: nothing,
+                      onBrief: nothing,
+                      onPut: (words) => {
+                        actions.push(words);
+                      },
+                    })
+                  : null,
+            },
+            createElement(
               "form",
               {
                 onSubmit: (event: { preventDefault(): void }) => {
@@ -81,22 +99,7 @@ it("CW+1: The application composer's selected mode sends its message or puts its
               createElement("textarea", { "aria-label": "Message", defaultValue: prompt }),
               createElement("button", { type: "submit" }, "Send"),
             ),
-            task:
-              mode.kind === "task"
-                ? createElement(NewBoardTaskView, {
-                    autoFocus: false,
-                    title,
-                    brief,
-                    pictures: DraftId.make("composer-mode-test"),
-                    put: { kind: "idle" },
-                    onTitle: nothing,
-                    onBrief: nothing,
-                    onPut: (words) => {
-                      actions.push(words);
-                    },
-                  })
-                : null,
-          }),
+          ),
         ),
       );
       expect(host.querySelector('[aria-label="Composer mode"]') !== null).toBe(switchOffered);

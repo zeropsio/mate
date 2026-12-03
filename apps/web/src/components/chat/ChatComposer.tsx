@@ -1789,7 +1789,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return () => {
       observer.disconnect();
     };
-  }, [activeThreadId, composerFooterActionLayoutKey, composerFooterHasWideActions]);
+  }, [activeThreadId, composerFooterActionLayoutKey, composerFooterHasWideActions, taskActive]);
 
   // ------------------------------------------------------------------
   // Image persist effect

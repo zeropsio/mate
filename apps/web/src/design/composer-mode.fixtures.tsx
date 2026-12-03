@@ -22,7 +22,6 @@ function task(put: TaskWriteAction): ModeProps {
   return {
     mode: { kind: "task", taskOffered: true },
     onMode: nothing,
-    children: chat,
     task: (
       <NewBoardTaskView
         autoFocus={false}
