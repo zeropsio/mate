@@ -87,7 +87,7 @@ it("WK13: A check failure keeps the offered rule restart and uses the failed ton
   });
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | changePastActor(version.acceptedBy, reader) → changePastActor(change.authorUserId ?? undefined, reader)
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | changePastActor(version.acceptedBy, reader) → changePastActor(undefined, reader)
 it("WK14: A colleague's accepted work names the acceptor from the version and keeps the reader's Merge", () => {
   for (const [fixture, acceptor] of [
     [changeBarFixtures["bar-accepted"], "you"],

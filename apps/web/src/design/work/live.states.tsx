@@ -111,7 +111,7 @@ const notYet = defineFlow(
       "live-not-yet": {
         kind: "evidence",
         props: {
-          groupId: empty.app.id,
+          target: { groupId: empty.app.id, tab: "draft" },
           threadRef: {
             environmentId: EnvironmentId.make("work-design"),
             threadId: ThreadId.make("live-not-yet"),

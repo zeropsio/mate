@@ -1,6 +1,7 @@
 import type { OperationProgress } from "@t3tools/client-runtime/data";
 import {
   BUILD_PHASE_WORDS,
+  changeAcceptedWords,
   changePastActor,
   changeReviewReceipt,
   changeStatus,
@@ -146,14 +147,7 @@ function changeBarStanding(
       return { state: `Asked ${name} to merge`, tone: "quiet" };
     }
     if (version !== undefined) {
-      const by = changePastActor(version.acceptedBy, reader);
-      const accepted =
-        version.byRule === true
-          ? "Accepted automatically"
-          : by === undefined
-            ? "Accepted"
-            : `Accepted by ${by}`;
-      return { state: `${accepted} ${reader.clock(version.acceptedAt)}`, tone: "quiet" };
+      return { state: changeAcceptedWords(version, reader), tone: "quiet" };
     }
   }
   if (key === "dropped-in-mate") {

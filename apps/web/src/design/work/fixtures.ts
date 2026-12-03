@@ -56,6 +56,11 @@ const phases = ["draft", "preview", "stage", "production"] as const satisfies Re
 type Counts = Partial<Record<(typeof phases)[number] | "queued", number>>;
 type TaskSource = Extract<NonNullable<HqAppTask["source"]>, { kind: "board" }>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+interface WorkFixtureRows {
+  readonly tasks: ReadonlyArray<HqAppTask>;
+  readonly changes: ReadonlyArray<HqChange>;
+}
+
 interface MergedFixture {
   readonly picture: URL;
   readonly mineCount?: number;
@@ -158,10 +163,12 @@ export function workFixture(
     production = true,
     stage = true,
     merge,
+    arrange,
   }: {
     readonly production?: boolean;
     readonly stage?: boolean;
     readonly merge?: MergedFixture;
+    readonly arrange?: (rows: WorkFixtureRows) => WorkFixtureRows;
   } = {},
 ) {
   const tasks: HqAppTask[] = [];
@@ -345,6 +352,7 @@ export function workFixture(
             : {}),
         }),
   });
+  const rows = arrange?.({ tasks, changes }) ?? { tasks, changes };
   const evidence = projectEvidence({
     apps: [app],
     placements,
@@ -354,7 +362,7 @@ export function workFixture(
     commits: [
       memberNames,
       projectDetail(appId, [
-        { kind: "changes", value: changes },
+        { kind: "changes", value: rows.changes },
         ...(merge === undefined
           ? []
           : (["stage", "production"] as const).map((tier) => ({
@@ -363,8 +371,8 @@ export function workFixture(
               value: { state: "present" as const, mainHead: releaseHead, importYaml },
             }))),
       ]),
-      ...boardTaskReads(appId, tasks, releasePositions),
+      ...boardTaskReads(appId, rows.tasks, releasePositions),
     ],
   });
-  return { app, mates, tasks, changes, releasePositions, evidence };
+  return { app, mates, ...rows, releasePositions, evidence };
 }

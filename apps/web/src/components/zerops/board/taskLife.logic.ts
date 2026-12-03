@@ -107,9 +107,13 @@ export function whose(row: Pick<TaskLifeRow, "holder">, name: string | null): st
   const { holder } = row;
   if (holder === null) return null;
   if (holder.kind === "pool") return name ?? holder.name;
-  const mate = name ?? holder.mate;
-  if (mate === null) return holder.name === "you" ? "you" : holder.name;
-  return holder.name === "you" ? `your ${mate}` : `${holder.name}’s ${mate}`;
+  return mateHolderName(name ?? holder.mate, holder.name);
+}
+
+/** A person's Mate, in a line's words, or the person alone if the Mate's name is unread. */
+export function mateHolderName(mate: string | null, person: string): string {
+  if (mate === null) return person;
+  return person === "you" ? `your ${mate}` : `${person}’s ${mate}`;
 }
 
 /**

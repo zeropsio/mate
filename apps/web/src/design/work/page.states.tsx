@@ -26,7 +26,7 @@ const flow = defineFlow(
       "page-empty": {
         kind: "evidence",
         props: {
-          groupId: empty.app.id,
+          target: { groupId: empty.app.id, tab: "draft" },
           threadRef: { environmentId, threadId: ThreadId.make("page-empty") },
         },
         evidence: empty.evidence,
@@ -34,7 +34,7 @@ const flow = defineFlow(
       "page-counts": {
         kind: "evidence",
         props: {
-          groupId: counts.app.id,
+          target: { groupId: counts.app.id, tab: "draft" },
           threadRef: { environmentId, threadId: ThreadId.make("page-counts") },
         },
         evidence: counts.evidence,

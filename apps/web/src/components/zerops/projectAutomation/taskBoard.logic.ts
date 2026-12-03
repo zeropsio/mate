@@ -798,7 +798,13 @@ export function boardLanes(
   const changeItem = (change: BoardChangeRow): BoardChangeItem => {
     const task = taskOfChange(change, open);
     if (task !== null) absorbed.add(task.id);
-    return { kind: "change", key: lineChangeKey(change.pull), change, task };
+    return {
+      kind: "change",
+      key: lineChangeKey(change.pull),
+      change,
+      task,
+      ...(work ? { age: shortAge(change.pull.updatedAt ?? null, nowMs) } : {}),
+    };
   };
   const asks: BoardChangeItem[] = [];
   const progress = (sections?.inProgress ?? []).map(changeItem);

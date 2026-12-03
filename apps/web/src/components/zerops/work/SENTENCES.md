@@ -35,3 +35,6 @@ next: WK36
 - WK33 — Work is hidden from the panel launcher before the sidebar mounts
 - WK34 — Merged starts with the latest five or two of the reader's, and expands in place
 - WK35 — An acknowledged Accept follows the described revision into Checked
+- WK+1 — Checked shows the reader's waiting changes first and preserves their Board order
+- WK+2 — The Working on heading counts only the rows that wait for the reader
+- WK+3 — The Not started rows have no waiting heading when none waits for the reader

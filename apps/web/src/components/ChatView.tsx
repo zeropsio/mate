@@ -7327,8 +7327,8 @@ function ConversationView(props: ChatViewProps) {
             case "work":
               return (
                 <WorkPage
-                  groupId={activeRightPanelSurface.groupId}
                   key={activeRightPanelSurface.id}
+                  target={activeRightPanelSurface}
                   threadRef={activeThreadRef}
                 />
               );

@@ -146,6 +146,7 @@ export {
 export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
 export { PHASE_WORDS } from "./phaseWords.ts";
 export {
+  changeAcceptedWords,
   changeStatus,
   CHANGE_PLACE_WORDS,
   changeMerger,

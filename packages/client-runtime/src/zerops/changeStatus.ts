@@ -40,6 +40,21 @@ export function changePastActor(
   return userId === reader.userId ? "you" : reader.person(userId);
 }
 
+/** The accepted version's receipt, in the reader's words and clock. */
+export function changeAcceptedWords(
+  version: NonNullable<ChangeFacts["acceptedVersion"]>,
+  reader: StandingReader,
+): string {
+  const by = changePastActor(version.acceptedBy, reader);
+  const accepted =
+    version.byRule === true
+      ? "Accepted automatically"
+      : by === undefined
+        ? "Accepted"
+        : `Accepted by ${by}`;
+  return `${accepted} ${reader.clock(version.acceptedAt)}`;
+}
+
 /** Who merged a change, as HQ recorded it: "you" for that person, none where it named no one. */
 export function changeMerger(
   change: { readonly merge?: HqChange["merge"] | undefined },
@@ -125,6 +140,8 @@ export interface ChangeStatus {
   readonly failureLabel?: string;
   readonly previewNote?: string;
   readonly short: string;
+  /** The version's acceptance receipt while the change is ready to merge. */
+  readonly accepted?: string;
   /**
    * How a merged change was merged, said after its state ("merged by Ada K."), where its state is
    * not that already.
@@ -475,6 +492,9 @@ export function changeStatus(
     ...(place === undefined ? {} : { place }),
     kind,
     short,
+    ...(phrase === "mergeable" && change.acceptedVersion !== undefined
+      ? { accepted: changeAcceptedWords(change.acceptedVersion, reader) }
+      : {}),
     sentence: [`"${title}"`, place === undefined ? undefined : CHANGE_PLACE_WORDS[place], short]
       .filter(Boolean)
       .join(" · "),
