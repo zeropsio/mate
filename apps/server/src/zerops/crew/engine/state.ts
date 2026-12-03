@@ -349,6 +349,11 @@ export interface RunRecord {
      */
     readonly copies?: ReadonlyArray<string>;
   };
+  /**
+   * A run in no Draft: the dev services its builders land into, each with the branch it had
+   * checked out as the run started; absent in a Draft, or with no builder on a dev service.
+   */
+  readonly lands?: ReadonlyArray<{ readonly host: string; readonly branch: string | null }>;
   /** Its finish waits for these hosts' verified heads to be in the Draft's branch. */
   readonly handBack?: {
     readonly hosts: ReadonlyArray<string>;
@@ -392,6 +397,8 @@ export interface LeadRecord {
    * the plan's owner knows each decision the person made beside it.
    */
   readonly heard: ReadonlyArray<HeardAnswer>;
+  /** Where a run in no Draft lands, which the lead's next turn tells once; `null` once told. */
+  readonly landsOn: string | null;
 }
 
 /** A crewmate's question on its piece, as the person answered it. */
@@ -531,7 +538,8 @@ export interface AppliedCrew {
  * delivery's row sends again (`attention[].redeliver`); 12 the attempt a reader's verdict judged
  * (`task.verdict.attempt`), the person's answers the lead's next turn carries (`lead.heard`), and a
  * task that closes with nothing to land ending answered or reviewed; 13 the landings a piece under
- * way hears of with its next turn (`landedMeanwhile`).
+ * way hears of with its next turn (`landedMeanwhile`), where a run in no Draft lands (`run.lands`)
+ * and the lead's next turn telling it (`lead.landsOn`).
  */
 export const CREW_STATE_VERSION = 13;
 
@@ -603,6 +611,7 @@ export const EMPTY_LEAD: LeadRecord = {
   questions: {},
   spokenBy: null,
   heard: [],
+  landsOn: null,
 };
 
 export const initialCrewState = (ownerId: ConversationId = CREW_OWNER_ID): CrewState => ({

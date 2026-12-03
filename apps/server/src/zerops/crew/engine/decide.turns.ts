@@ -162,7 +162,10 @@ export const sendTurn = (
   }
   const fresh = b.state.members[member.handle] ?? member;
   const heard = fresh.kind === "lead" ? b.state.lead.heard : [];
-  if (heard.length > 0) b.emit({ _tag: "LeadUpdated", set: { heard: [] } });
+  const landsOn = fresh.kind === "lead" ? b.state.lead.landsOn : null;
+  if (heard.length > 0 || landsOn !== null) {
+    b.emit({ _tag: "LeadUpdated", set: { heard: [], landsOn: null } });
+  }
   // Landings told to the piece this turn is for; any other piece's are past telling.
   const landed = fresh.landedMeanwhile.filter((piece) => piece.taskId === taskId);
   if (fresh.landedMeanwhile.length > 0) {
@@ -170,6 +173,7 @@ export const sendTurn = (
   }
   const text = [
     sent.text,
+    ...(landsOn === null ? [] : [landsOn]),
     ...(heard.length > 0 ? [heardWords(heard)] : []),
     ...(landed.length > 0 ? [landedWords(landed)] : []),
   ].join("\n\n");

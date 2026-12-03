@@ -437,6 +437,7 @@ const toRun = (state: CrewState, nowMs: number): CrewRun | null => {
       : {
           draft: { repo: run.draft.repo, number: run.draft.number, branch: run.draft.branch },
         }),
+    ...(run.lands === undefined ? {} : { lands: run.lands }),
     elapsedMs: runElapsedMs(run, nowMs),
     countingFrom: run.since === null ? null : iso(nowMs),
     spentUsd: run.spentUsd,

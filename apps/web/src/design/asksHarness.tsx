@@ -17,6 +17,7 @@ import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-run
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import {
+  type CrewRun as CrewRunRecord,
   type OrchestrationThreadActivity,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -1475,8 +1476,21 @@ const CREW_RUN_TASK = "Let shoppers save a cart for later";
  * Board task's chapter.
  */
 const CREW_RUN_DRAFT_STATES: Readonly<
-  Record<string, { readonly open: ReadonlyArray<MateOpenDraft>; readonly forTask: string | null }>
+  Record<
+    string,
+    {
+      readonly open: ReadonlyArray<MateOpenDraft>;
+      readonly forTask: string | null;
+      /** A started run in no Draft: where it lands. */
+      readonly lands?: CrewRunRecord["lands"];
+    }
+  >
 > = {
+  "Q-crew-run-lands": {
+    open: [{ repo: "app", number: 3, title: "First page" }],
+    forTask: null,
+    lands: [{ host: "appdev", branch: "main" }],
+  },
   "Q-crew-run-draft": { open: [{ repo: "app", number: 3, title: "First page" }], forTask: null },
   "Q-crew-run-closed": { open: [], forTask: null },
   "Q-crew-run-task": {
@@ -1488,11 +1502,16 @@ const CREW_RUN_DRAFT_STATES: Readonly<
 function CrewRunInDraft({
   open,
   forTask,
+  lands,
 }: {
   readonly open: ReadonlyArray<MateOpenDraft>;
   readonly forTask: string | null;
+  readonly lands?: CrewRunRecord["lands"];
 }) {
-  const draft = crewDraftLine({ number: 3 }, open);
+  const draft =
+    lands === undefined
+      ? crewDraftLine({ number: 3 }, open)
+      : crewDraftLine(undefined, open, lands);
   return (
     <CrewRunSpecimen
       input={{ ...CREW_RUN_CARD_STATES.proposed.input, draftClosed: draft?.closed === true }}
@@ -1624,7 +1643,7 @@ function Harness() {
               />
             )}
             {inDraft === undefined ? null : (
-              <CrewRunInDraft forTask={inDraft.forTask} open={inDraft.open} />
+              <CrewRunInDraft forTask={inDraft.forTask} lands={inDraft.lands} open={inDraft.open} />
             )}
           </div>
         </div>

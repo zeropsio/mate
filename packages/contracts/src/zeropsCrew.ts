@@ -454,6 +454,16 @@ export const CrewRun = Schema.Struct({
     }),
   ),
   /**
+   * A run in no Draft: each dev service its builders land into and the branch it had checked out
+   * as the run started (`null` where none was read). Absent for a run in a Draft, and
+   * from a Mate that does not say.
+   */
+  lands: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ host: TrimmedNonEmptyString, branch: Schema.NullOr(TrimmedNonEmptyString) }),
+    ),
+  ),
+  /**
    * The time the crew has worked in the run — running with a crew turn
    * running — which its time limit counts; paused time and time the crew sat
    * idle are left out. An older server counts wall time running, idle time

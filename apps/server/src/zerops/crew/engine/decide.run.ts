@@ -377,6 +377,7 @@ export const startRun = (
   if (decided.kind === "not-open" || decided.kind === "no-link-state") {
     throw wrongState(startRefusalWords(decided));
   }
+  const lands = decided.kind === "no-draft" ? landsOf(b) : [];
   clearDraftRows(b);
   const run: RunRecord = {
     id: runIdOf(b.envelope.commandId),
@@ -401,7 +402,11 @@ export const startRun = (
         }),
   };
   const as = b.envelope.principal;
-  if (decided.kind === "no-draft") return beginRun(b, run, as);
+  if (decided.kind === "no-draft") {
+    if (lands.length === 0) return beginRun(b, run, as);
+    b.emit({ _tag: "LeadUpdated", set: { landsOn: landsWords(lands) } });
+    return beginRun(b, { ...run, lands }, as);
+  }
   const { title: _title, ...draft } = decided.draft;
   const starting: StartingRun = {
     run: { ...run, draft },
@@ -413,6 +418,48 @@ export const startRun = (
   b.arm(RUN_START_WAKE, run.id, b.now + RUN_START_WAIT_MS, as);
   for (const [host, member] of builderHosts(b.state)) startTree(b, starting, host, member);
 };
+
+/**
+ * Where a run in no Draft lands: each builder's dev service and the branch it has checked out, as
+ * the start read it. One standing on an open Draft's branch refuses the start: what the run lands
+ * would go into that Draft, though the run works in none.
+ */
+const landsOf = (
+  b: Builder,
+): ReadonlyArray<{ readonly host: string; readonly branch: string | null }> => {
+  const input = b.envelope.input;
+  const read = input._tag === "Press" ? input.branches : undefined;
+  const lands = [...builderHosts(b.state)]
+    .filter(([, member]) => member.pool === null)
+    .map(([host]) => ({
+      host,
+      branch:
+        read !== undefined && host in read
+          ? (read[host] ?? null)
+          : (b.state.hosts[host]?.integration?.branch ?? null),
+    }));
+  const changes = changesRead(b);
+  for (const { host, branch } of lands) {
+    const draft = changes?.find((change) => change.state === "open" && change.branch === branch);
+    if (branch === null || draft === undefined) continue;
+    throw wrongState(
+      `${host} has ${draftTitle(draft, changes)}'s branch ${branch} checked out, and this run works in no Draft: what it lands would go into that Draft. Start the run in that Draft, or check out another branch on ${host}`,
+    );
+  }
+  return lands;
+};
+
+/** Where a run in no Draft lands, as its lead is told. */
+const landsWords = (
+  lands: ReadonlyArray<{ readonly host: string; readonly branch: string | null }>,
+): string =>
+  `This run works in no Draft: what it lands goes into ${lands
+    .map(({ host, branch }) =>
+      branch === null
+        ? `${host}'s tree, on the branch it has checked out`
+        : `${host}'s tree on branch ${branch}`,
+    )
+    .join(", and ")}.`;
 
 /**
  * A builder's tree brought to the Draft the starting run works in. Where pool trees share the

@@ -16,6 +16,7 @@ import {
   CrewRunDraftKey,
   isZeropsAgentId,
   type CrewMemberKind,
+  type CrewRun,
   type CrewStatus,
   type ProviderInstanceId,
   type ServerProvider,
@@ -82,7 +83,8 @@ export const crewAskDraftOf = (value: unknown): CrewRunDraftKey | undefined | nu
 
 /**
  * Where a run's work goes, as its card and its header say it: HQ's title now, the number unread;
- * with no Draft named, that it builds on main while the Mate has open Drafts.
+ * with no Draft named, the branch its run lands on once it started (`CrewRun.lands`), else that it
+ * builds on main while the Mate has open Drafts.
  */
 export interface CrewDraftLine {
   readonly words: string;
@@ -94,16 +96,26 @@ export function crewDraftLine(
   draft: CrewRunDraftKey | undefined,
   /** The Mate's open Drafts; `null` while HQ has not said them. */
   open: ReadonlyArray<MateOpenDraft> | null,
+  /** Where the card's run in no Draft lands, once it started. */
+  lands?: CrewRun["lands"],
 ): CrewDraftLine | null {
   if (draft === undefined) {
-    // Work with none starts from main: said whenever the Mate has a Draft its work may live on.
+    const read = (lands ?? []).filter((land) => land.branch !== null);
+    // A started run names the branch its dev services had checked out; before it, work with no
+    // Draft starts from main, said whenever the Mate has a Draft its work may live on.
+    const on =
+      read.length === 0
+        ? "Builds on main"
+        : read.length === 1
+          ? `Lands on branch ${read[0]!.branch}`
+          : `Lands on ${read.map((land) => `${land.branch} in ${land.host}`).join(", ")}`;
     const [only, ...more] = open ?? [];
-    if (only === undefined) return null;
+    if (only === undefined) return read.length === 0 ? null : { words: on, closed: false };
     return {
       words:
         more.length === 0
-          ? `Builds on main, not on Draft · ${only.title}`
-          : `Builds on main, not on your ${more.length + 1} open Drafts`,
+          ? `${on}, not on Draft · ${only.title}`
+          : `${on}, not on your ${more.length + 1} open Drafts`,
       closed: false,
     };
   }

@@ -48,7 +48,7 @@ it("AK3: A crew card's builder works on the place the card named only where the 
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewAsk.logic.ts |     if (only === undefined) return null; →     return null;
+// witness: apps/web/src/components/ask/crewAsk.logic.ts |     if (only === undefined) return read.length === 0 ? null : { words: on, closed: false }; →     return null;
 it("AK16: A crew card that names no Draft says, while its Start can still be pressed, that its crew builds on main whenever the Mate has an open Draft, by that Draft's title or by how many there are, and says nothing where it has none or once its crew is set up; breaks: a crew starts from main while the Mate's work lives on a Draft and nobody sees it, or a set-up crew's card says it builds on main while its run builds in a Draft", () => {
   const draft = (number: number, title: string) => ({ repo: "app", number, title });
   const waiting: AskState = { kind: "waiting" };

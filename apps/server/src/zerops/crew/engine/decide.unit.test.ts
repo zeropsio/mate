@@ -1817,7 +1817,7 @@ const unusedStore = CrewStore.of(
 
 const rows = (w: CrewWorld) => w.state.attention.map(({ id, text }) => [id, text]);
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (decided.kind === "no-draft") return beginRun(b, run, as); → if (decided.kind === "no-draft" || source.goal !== undefined) return beginRun(b, run, as);
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (decided.kind === "no-draft") { → if (decided.kind === "no-draft" || source.goal !== undefined) {
 it.effect(
   "CD101: A run that names a Draft starts each pool builder's tree at that Draft's head before its first task",
   () =>
@@ -3228,4 +3228,30 @@ it("CD+2: Resuming a run with another landing mode changes how it lands from the
     ["ready", false],
     true,
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (branch === null || draft === undefined) continue; →     if (branch === null || draft !== undefined) continue;
+it("CD+3: A run started in no Draft names the branch each builder's dev service has checked out, on the run and in its lead's next turn, and one whose dev service stands on an open Draft's branch is refused; breaks: the run lands into a Draft nobody chose, or into a branch nobody named", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  const start = (branch: string) =>
+    w.tell(
+      {
+        _tag: "Press",
+        press: { _tag: "start", ...OPTIONS },
+        door: { refusal: null },
+        changes: [DRAFT],
+        branches: { appdev: branch },
+      },
+      OTHER,
+    );
+  start("first-page");
+  const refused = [w.rejection(), w.state.run];
+  start("main");
+  goOn(w, "lead");
+  expect([
+    refused,
+    w.state.run?.lands,
+    leadTurnWords(w).map((text) => text.includes("appdev's tree on branch main")),
+  ]).toEqual([["wrong-state", null], [{ host: "appdev", branch: "main" }], [true]]);
 });

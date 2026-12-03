@@ -19,6 +19,7 @@ import { type ReactNode, use, useMemo } from "react";
 
 import { type ChapterTask, ChapterTaskContext } from "../chat/chapterTask";
 import { useServerConfigs } from "~/state/entities";
+import { useCrew } from "~/zerops/crew/useCrew";
 import { withBrief } from "~/zerops/crew/crewHome";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
@@ -95,7 +96,12 @@ function CrewRunAskCard({
   const opens = taskBeside(useMateAppId(environmentId), forTask?.taskId ?? null);
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
-  const draft = crewDraftLine(ask.draft, useMateOpenDrafts(mate));
+  const run = useCrew(environmentId).snapshot?.run;
+  const draft = crewDraftLine(
+    ask.draft,
+    useMateOpenDrafts(mate),
+    run?.ask === ask.key ? run.lands : undefined,
+  );
   const { card, dialog, ...actions } = useCrewRunCard({
     threadRef,
     ask: ask.key,

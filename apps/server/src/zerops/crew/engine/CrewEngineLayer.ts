@@ -1257,6 +1257,38 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         }
       });
 
+    /**
+     * A start in no Draft, a crew's first run included: the branch each builder's dev service has
+     * checked out now, and HQ's link state, which the crew judges where the run lands by.
+     */
+    const startReads = (
+      current: CrewState,
+      press: CrewCommand,
+      definition: CrewDefinition | undefined,
+    ) =>
+      Effect.gen(function* () {
+        const inNoDraft =
+          (press._tag === "start" && press.draft === undefined) ||
+          (press._tag === "apply" && press.start !== undefined && press.start.draft === undefined);
+        if (!inNoDraft) return {};
+        const writers =
+          press._tag === "apply"
+            ? (definition?.members ?? []).map((spec) => ({
+                kind: spec.kind,
+                host: spec.host ?? null,
+                pool: spec.pool ?? null,
+              }))
+            : membersInOrder(current);
+        // A dev service whose tree could not be read now is judged by its last read (Apply's).
+        const branches: Record<string, string | null> = {};
+        for (const { kind, host, pool } of writers) {
+          if (kind !== "writer" || host === null || pool !== null || host in branches) continue;
+          const read = yield* Effect.option(reads.integration(host));
+          if (Option.isSome(read)) branches[host] = read.value.branch;
+        }
+        return { branches, changes: yield* mateChanges.current };
+      });
+
     /** Each writer's service as *Apply* reads it: its declared crew ports, your tree there. */
     const hostReads = (definition: CrewDefinition) =>
       Effect.gen(function* () {
@@ -1364,6 +1396,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ...(press._tag === "apply" && definition !== undefined
               ? { hosts: yield* hostReads(definition) }
               : {}),
+            ...(yield* startReads(current, press, definition)),
           },
           principalOf(principal),
           id,

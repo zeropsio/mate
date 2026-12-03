@@ -122,6 +122,11 @@ export type CrewInput =
       readonly hosts?: Readonly<Record<string, HostRead>>;
       readonly finishRead?: FinishRead;
       readonly changes?: MateChangesRead;
+      /**
+       * For a start in no Draft: the branch each builder's dev service has checked out, as read
+       * now (`null`: none, its head detached); a service that could not be read is left out.
+       */
+      readonly branches?: Readonly<Record<string, string | null>>;
     }
   | {
       readonly _tag: "Tool";
