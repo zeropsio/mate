@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 
 import { Button } from "~/components/ui/button";
 import { PageHeader } from "~/components/ui/page-header";
+import { Text } from "~/components/ui/text";
 
 import type { HarnessSelection } from "./harnessPage";
 
@@ -17,30 +18,41 @@ export function renderState({ state, links }: HarnessSelection): ReactElement {
   const element = elements.get(state);
   if (element !== undefined) return element;
 
+  const listed = links.map(({ id, href }) => ({
+    id,
+    href: elements.has(id) ? href : undefined,
+  }));
+  const builtCount = listed.filter(({ href }) => href !== undefined).length;
+
   return (
     <main className="mx-auto max-w-6xl px-6 py-8" data-kit-state={state}>
       <PageHeader
         title="Work states"
-        count={links.length || undefined}
+        count={listed.length > 0 ? `${builtCount} of ${listed.length} built` : undefined}
         line={`not built yet: ${state}`}
       />
-      {links.length > 0 && (
-        <nav className="mt-4" aria-label="Planned states">
-          <ul className="grid gap-x-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {links.map(({ id, href }) => (
-              <li key={id}>
-                <Button
-                  render={<a href={href} />}
-                  aria-current={id === state ? "page" : undefined}
-                  variant="link"
-                  size="sm"
-                >
+      {listed.length > 0 && (
+        <ul
+          aria-label="Planned states"
+          className="mt-4 grid gap-x-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+        >
+          {listed.map(({ id, href }) => (
+            <li key={id}>
+              {href === undefined ? (
+                <Text variant="heading" className="block wrap-anywhere px-2.5 py-1">
+                  {id}{" "}
+                  <Text variant="meta" className="whitespace-nowrap">
+                    not built yet
+                  </Text>
+                </Text>
+              ) : (
+                <Button render={<a href={href} />} variant="link" size="sm">
                   {id}
                 </Button>
-              </li>
-            ))}
-          </ul>
-        </nav>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </main>
   );

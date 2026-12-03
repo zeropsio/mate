@@ -420,9 +420,9 @@ shows the change the moment it lands.
   What a press records is evidence. A place a person returns to belongs in the route's search.
 - **The Work sidebar shares one harness.** `work.states.ts` reserves the Look addresses for the kit
   and board review. If the planned addresses change, regenerate `design-work.html` and its `kit-states`
-  with `node scripts/generate-work-harness.mjs`. Each card supplies the elements for its planned
-  states with a default-exported map in `apps/web/src/design/work/<part>.states.tsx`. Use the
-  existing flow mount for the account and router your element reads.
+  with `node scripts/generate-work-harness.mjs`. A state becomes a link and counts as built when its
+  card supplies its element in a default-exported map at `apps/web/src/design/work/<part>.states.tsx`.
+  Use the existing flow mount for the account and router your element reads.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.
