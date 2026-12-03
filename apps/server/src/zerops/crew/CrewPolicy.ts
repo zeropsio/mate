@@ -12,7 +12,8 @@
  *   (`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`), the crew's own tools
  *   (`mcp__crew__*`), `Read` — and `Glob`/`Grep` with an explicit root — by
  *   realpath inside the code (`codeRoot`), and zcp's read-only tools.
- *   `zerops_workflow` for `status` only; `zerops_verify` and
+ *   `zerops_workflow` for `status` only, and the lead's `describe-change` of
+ *   its run's Draft on the Mate's copy of it; `zerops_verify` and
  *   `zerops_browser` only while this crewmate's work is shown on dev, or at
  *   any time on a pool container of the writer's own, and a reader's browser
  *   on the own app of the writer whose task it reviews.
@@ -79,6 +80,11 @@ export interface CrewGateMember {
   readonly reviewsApp?: string;
   /** A reader's: the copy of the writer whose task it reviews, where that work not landed yet is. */
   readonly reviewsCopy?: string;
+  /**
+   * The lead's, in a run in a Draft: the Mate's copies of the Draft (lease aliases) the crew brought
+   * to its head, the one place the lead describes it.
+   */
+  readonly describes?: ReadonlyArray<string>;
   readonly env: Readonly<Record<string, string>>;
 }
 
@@ -807,6 +813,27 @@ const onReviewedApp = (ctx: LiveGateContext, url: unknown): boolean => {
   }
 };
 
+/**
+ * The lead describes its run's Draft only on a copy of it the crew brought to its newest head, by
+ * that copy alone: a branch would name a change another way.
+ */
+const decideDescribe = (
+  copies: ReadonlyArray<string>,
+  args: Record<string, unknown>,
+): GateDecision => {
+  const [copy] = copies;
+  if (copy === undefined) {
+    return deny(
+      "The Draft is described once a card says its newest code reached the Mate's copy of it.",
+    );
+  }
+  return args.branch === undefined &&
+    typeof args.service === "string" &&
+    copies.includes(args.service)
+    ? allow
+    : deny(`Describe the Draft on the Mate's copy of it, by service="${copy}" alone.`);
+};
+
 const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateDecision => {
   if (ZEROPS_READ_ONLY.has(tool)) return allow;
   const args = isRecord(input) ? input : {};
@@ -827,6 +854,9 @@ const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateD
       }
       return ownHost ? deny(ownContainerWay(ctx)) : notShowingOnDev(ctx, "The browser");
     case "zerops_workflow":
+      if (args.action === "describe-change" && ctx.member.kind === "lead") {
+        return decideDescribe(ctx.member.describes ?? [], args);
+      }
       return args.action === "status"
         ? allow
         : deny(

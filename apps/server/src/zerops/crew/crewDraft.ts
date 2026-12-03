@@ -379,6 +379,10 @@ export interface MateCopyFollow {
   readonly devServers?: string;
 }
 
+/** The copy stands at the head the crew handed its Draft, moved there now or before. */
+export const copyAtHead = (follow: MateCopyFollow): boolean =>
+  follow.copy.kind === "already-there" || follow.copy.kind === "fast-forwarded";
+
 /** The row for the Mate's copy that does not show its Draft's newest code; `undefined` where it does. */
 export const mateCopyWords = (follow: MateCopyFollow, title: string): string | undefined => {
   const behind = `${title}'s address still shows older code: the Mate's copy on ${follow.alias}`;

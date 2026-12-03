@@ -2210,7 +2210,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 9; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 10; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2249,7 +2249,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 9; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 10; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2695,7 +2695,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 9; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 10; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>
@@ -2817,7 +2817,7 @@ it("CD138: The lead's message reaches a crewmate on its open piece, into the tur
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (pending || draftHold(b, member, "merge") !== undefined) return; → if (pending) return;
-it("CD+1: In a Draft two builders' pool trees share, a piece reported done is merged into its copy only once its tree holds the Draft's newest code, so its check, and any turn the check or the review sends back, runs on what other pieces landed meanwhile; breaks: a builder checks and reworks on a copy without a fix another piece landed, and redoes it", () => {
+it("CD143: In a Draft two builders' pool trees share, a piece reported done is merged into its copy only once its tree holds the Draft's newest code, so its check, and any turn the check or the review sends back, runs on what other pieces landed meanwhile; breaks: a builder checks and reworks on a copy without a fix another piece landed, and redoes it", () => {
   const w = new CrewWorld();
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
   w.tell({
@@ -2859,8 +2859,8 @@ const MATE_COPIES = {
   ],
 } as const;
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | followMateCopy(b, { ...run.draft, head }); → followMateCopy(b, run.draft);
-it("CD+2: Each head the crew hands its run's Draft as the run goes is brought to the Mate's own copies of the Draft too, and a copy left behind says so on its row; breaks: the Draft's address serves code hours older than the Draft, and nobody can tell", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | followMateCopy(b, run.id, { ...draft, head }, → followMateCopy(b, run.id, draft,
+it("CD144: Each head the crew hands its run's Draft as the run goes is brought to the Mate's own copies of the Draft too, and a copy left behind says so on its row; breaks: the Draft's address serves code hours older than the Draft, and nobody can tell", () => {
   const w = landingHandedBack();
   const landed = "c".repeat(40);
   w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
@@ -2874,7 +2874,7 @@ it("CD+2: Each head the crew hands its run's Draft as the run goes is brought to
 });
 
 // witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.dirty || read.outside.length > 0) { → if (read.dirty) {
-it("CD+3: The Mate's copy of a Draft follows a head the crew handed there only as a fast-forward of a clean tree: one holding edits or commits the head lacks is left as it is, and one standing at or past the head stays there; breaks: the engine throws away the Mate's own work, or moves the Draft's address back to an older head", () => {
+it("CD145: The Mate's copy of a Draft follows a head the crew handed there only as a fast-forward of a clean tree: one holding edits or commits the head lacks is left as it is, and one standing at or past the head stays there; breaks: the engine throws away the Mate's own work, or moves the Draft's address back to an older head", () => {
   const copy = (read: Parameters<typeof decideDraft<"copy">>[1]) => decideDraft("copy", read);
   expect([
     copy(poolTree()),
@@ -2889,4 +2889,31 @@ it("CD+3: The Mate's copy of a Draft follows a head the crew handed there only a
     { kind: "holds-work", commits: [], dirty: true },
     { kind: "fetch-refused", detail: "HQ refused the read." },
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const copies = answer.copies.filter(copyAtHead).map((follow) => follow.alias); → const copies = answer.copies.map((follow) => follow.alias);
+it("CD146: Once the Mate's copy stands at the head a landing brought the Draft as the run goes, the crew's lead is asked to describe the Draft on that copy, never on one left behind; breaks: the Draft goes undescribed through hours of landings, or the lead describes it from older code", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+    door: { refusal: null },
+    changes: [DRAFT],
+  });
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  expect(w.turns("lead")).toEqual([]);
+  w.settle("crew.draft.copy", undefined, MATE_COPIES);
+  const card = w.delivered.findLast(({ handle }) => handle === "lead")?.command;
+  expect([
+    w.state.run?.draft?.copies,
+    w.turns("lead"),
+    card?._tag === "Send" ? card.card?.links : undefined,
+  ]).toEqual([["apppool-9"], ["describe"], [{ kind: "host", host: "apppool-9" }]]);
 });

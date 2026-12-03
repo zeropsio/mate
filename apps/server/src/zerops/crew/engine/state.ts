@@ -321,6 +321,11 @@ export interface RunRecord {
     readonly head: string;
     /** The run's landings the crew handed to the Draft; absent until the first. */
     readonly handed?: ReadonlyArray<string>;
+    /**
+     * The Mate's own copies of the Draft (lease aliases) the crew brought to `head`, where its lead
+     * describes the Draft; absent until the first, and none once the head moves on.
+     */
+    readonly copies?: ReadonlyArray<string>;
   };
   /** Its finish waits for these hosts' verified heads to be in the Draft's branch. */
   readonly handBack?: {
@@ -474,9 +479,10 @@ export interface AppliedCrew {
  * progress told of it (`crew.taskProgress` effects); 5 a pending report's run and card keys in
  * its card's receipt (`runEnd.run`, `runEnd.ask`); 6 the landings a run handed to its Draft
  * (`run.draft.handed`); 7 what the last error is about (`lastError.about`); 8 the lead's
- * message to a crewmate as a card (`message`).
+ * message to a crewmate as a card (`message`); 9 the member's pool container (`container`); 10 the
+ * Mate's copies standing at the Draft's head (`run.draft.copies`).
  */
-export const CREW_STATE_VERSION = 9;
+export const CREW_STATE_VERSION = 10;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

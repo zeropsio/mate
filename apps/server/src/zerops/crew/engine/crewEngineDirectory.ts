@@ -49,6 +49,7 @@ import {
   membersInOrder,
   openTaskOf,
   reviewedWorkOf,
+  runOn,
   sessionBudgetUsd,
   tasksInOrder,
   type CrewState,
@@ -151,6 +152,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         const reviewedHost = reviewed?.owner.host ?? null;
         const reviewedRepository =
           reviewedHost === null ? Option.none() : yield* inputs.repositoryOf(reviewedHost);
+        const describes = member.kind === "lead" ? (runOn(state)?.draft?.copies ?? []) : [];
         return {
           gate: {
             kind: "live",
@@ -163,6 +165,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
                 : {
                     reviewsCopy: crewLane(reviewedRepository.value, reviewed.owner.handle).mountDir,
                   }),
+              ...(describes.length === 0 ? {} : { describes }),
               env: spec.env,
             },
             ...base,

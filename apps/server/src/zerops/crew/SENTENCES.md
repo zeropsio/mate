@@ -1,4 +1,4 @@
-next: CM72
+next: CM73
 
 - CM1 — A task the lead plans waits as a proposal for the person's Start unless the run lets the lead start tasks; a task from the person or from a message is queued at once, and Start queues a proposal
 - CM2 — A crewmate's turn that fails for infrastructure queues its task again once, as its next attempt; a second such ending parks the task
@@ -71,3 +71,4 @@ next: CM72
 - CM69 — A Mate's verb is the asking person's own press: telling the lead is Tell the crew with no mentions carrying the person's words, and stop and finish name the run the crew is on and are refused while it has none
 - CM70 — A writer's command reads anywhere but changes only its copy or /tmp: a path in the service's tree outside the copy, absolute or climbing with .., is refused unless a reading program only reads it, a cd goes only within the copy or /tmp, a here-document's content is not taken for paths unless a shell reads it, and Git's internals stay refused
 - CM71 — A writer's command never kills by pattern: pkill and killall are refused, as the pattern also matches the ssh session they run in, while a kill by PID and a wait on one run
+- CM72 — The lead describes its run's Draft only on a copy of it the crew brought to the Draft's newest head, named by that copy alone; a describe on another copy or by a branch, one before any copy stands there, and a describe by any other crewmate are refused; breaks: the lead writes a description onto another change, or from code the Draft no longer holds

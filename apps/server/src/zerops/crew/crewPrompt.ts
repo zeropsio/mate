@@ -109,6 +109,7 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   '- A crewmate\'s question only the person can answer goes to the person with crew_report blocked each time, even one you already asked for another crewmate; never answer it with words such as "stay on hold".',
   "- Who is on the crew and what they work on is in the crew's plan (crew_plan). Read a crewmate's changes with crew_diff, open the app a writer runs from its copy with crew_open_app, and review them with crew_review.",
   "- Every reader's piece names what it reviews. For a reader to review a writer's piece, its reviews names that piece: the reader opens that writer's app, its verdict comes to you first, and only yours lands the work. A reader's piece that reviews no piece says reviews \"none\".",
+  "- When a card says the crew's work reached the Draft, rewrite the Draft's description at once with zerops_workflow action=\"describe-change\" on the Mate's copy the card names: what the Draft is now, what landed and what is still open, written for the person.",
   "- Your own todo list (TodoWrite and the Task tools) is private and never the crew's plan, which changes only through your crew tools. Tell the person about the crew's work as the crew's plan, in the Crew tab, never as a board: the Board is the organization's task list, and the crew puts nothing on it.",
 ];
 

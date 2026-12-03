@@ -54,9 +54,10 @@ export const KEPT_ENDED_RUNS = 16;
  * crew the conversation set up starts (`heldBy`). 31 keeps, on a queued crew report's card, the
  * run and the card it reports on (`card.runEnd.run`, `card.runEnd.ask`). 33 keeps a check notice's
  * failing GitHub checks (`about.checks`). 34 takes the lead's message to a crewmate as a crew
- * card (`message`).
+ * card (`message`). 35 knows the crew's card asking its lead to describe its run's Draft
+ * (`card.kind` "describe").
  */
-export const STATE_VERSION = 34;
+export const STATE_VERSION = 35;
 
 export interface RunRecord {
   readonly id: RunId;

@@ -230,6 +230,37 @@ export const messageCard = (task: TaskRecord, from: string, message: string): Se
   }),
 });
 
+/**
+ * The lead's turn to describe its run's Draft: work reached the Draft, and the Mate's copy of the
+ * Draft, its address, stands at that head, so the description is written from the code as it is.
+ */
+export const describeCard = (
+  draft: { readonly title: string; readonly head: string; readonly copy: string },
+  landed: ReadonlyArray<string>,
+): SentCard => {
+  const why =
+    `${landed.length === 0 ? "New work" : landed.map((title) => `“${title}”`).join(", ")} ` +
+    `reached ${draft.title}, now at ${short(draft.head)}; the Mate's copy on ${draft.copy} stands there.`;
+  return {
+    text: lines(`${draft.title} · describe it`, [
+      why,
+      "Rewrite the Draft's description for the person: what the Draft is now, what landed and " +
+        `what is still open. Call zerops_workflow action="describe-change" service="${draft.copy}" ` +
+        `expectedHead="${draft.head}" with that description. Keep the pictures it already shows: ` +
+        "you take none, and a refusal names the ones it can show.",
+    ]),
+    card: {
+      kind: "describe",
+      taskId: null,
+      number: null,
+      title: draft.title,
+      why,
+      doneWhen: null,
+      links: [{ kind: "host", host: draft.copy }],
+    },
+  };
+};
+
 const noticeCard = (
   kind: CrewCard["kind"],
   title: string,

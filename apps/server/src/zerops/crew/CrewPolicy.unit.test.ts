@@ -415,3 +415,22 @@ it("CM62: A reader's browser opens only the own app of the writer whose task it 
     browse(reader, "http://appdev:3001/"),
   ]).toEqual(["allow", "deny", "deny", "deny", "deny"]);
 });
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | copies.includes(args.service) → copies.length > 0
+it("CM72: The lead describes its run's Draft only on a copy of it the crew brought to the Draft's newest head, named by that copy alone; a describe on another copy or by a branch, one before any copy stands there, and a describe by any other crewmate are refused; breaks: the lead writes a description onto another change, or from code the Draft no longer holds", () => {
+  const describing: LiveGateContext = {
+    ...lead,
+    member: { ...lead.member, describes: ["apppool-9"] },
+  };
+  const describe = (ctx: LiveGateContext, args: Record<string, unknown>) =>
+    decision(ctx, "mcp__zerops__zerops_workflow", { action: "describe-change", ...args }).kind;
+  expect([
+    describe(describing, { service: "apppool-9", description: "The Draft now…" }),
+    describe(describing, { service: "webpool-9", description: "The Draft now…" }),
+    describe(describing, { service: "apppool-9", branch: "main", description: "…" }),
+    describe(describing, { branch: "first-page", description: "…" }),
+    describe(lead, { service: "apppool-9", description: "…" }),
+    describe(reader, { service: "apppool-9", description: "…" }),
+    describe(writer, { service: "apppool-9", description: "…" }),
+  ]).toEqual(["allow", "deny", "deny", "deny", "deny", "deny", "deny"]);
+});
