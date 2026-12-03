@@ -140,17 +140,58 @@ const workDescription = (end: CrewRunEnd): string => {
   }
 };
 
+/**
+ * Where a landed piece of a run that did not finish stands: in the run's Draft, on a builder's own
+ * copy the Draft does not hold it from yet (the next run in the Draft takes it there), or in a dev
+ * service's tree, on the branch it has checked out.
+ */
+export type CrewLandedPlace =
+  | { readonly kind: "draft"; readonly number: number; readonly branch: string }
+  | { readonly kind: "copy"; readonly copy: string; readonly number: number }
+  | { readonly kind: "tree"; readonly host: string | null; readonly branch: string | null };
+
+const placeWords = (place: CrewLandedPlace): string => {
+  switch (place.kind) {
+    case "draft":
+      return `in Draft #${place.number} (branch ${place.branch})`;
+    case "copy":
+      return `only on ${place.copy}'s copy, not in Draft #${place.number} yet (the crew's next run in it takes it there)`;
+    case "tree":
+      return place.host === null
+        ? "in the Mate's code"
+        : `in ${place.host}'s tree${place.branch === null ? "" : ` on branch ${place.branch}`}`;
+  }
+};
+
+/** A run that did not finish says where each landing is, grouped by place in the order met. */
+const landedWhere = (
+  landed: ReadonlyArray<{ readonly task: string; readonly place: CrewLandedPlace }>,
+): ReadonlyArray<string> => {
+  const groups = new Map<string, Array<string>>();
+  for (const { task, place } of landed) {
+    const where = placeWords(place);
+    groups.set(where, [...(groups.get(where) ?? []), task]);
+  }
+  return [...groups].map(([where, tasks]) => `Landed ${where}: ${quoted(tasks)}.`);
+};
+
 export const crewRunReport = (
   run: CrewRunEndReceipt & {
     readonly run: string;
     readonly ended: "finished" | "stopped";
+    /** Where each landing stands, for a run that did not finish. */
+    readonly places?: ReadonlyArray<{ readonly task: string; readonly place: CrewLandedPlace }>;
   },
 ): { readonly text: string; readonly card: CrewCard } => {
   const { end, landed } = run;
   const holding = end.kind === "draft" || end.kind === "not-finished" ? end.holding : [];
   const summary = [
     run.ended === "finished" ? "The crew's run finished." : "The crew's run was stopped.",
-    run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(run.landed)}.`,
+    ...(run.landed.length === 0
+      ? ["Nothing landed."]
+      : end.kind === "not-finished" && run.places !== undefined && run.places.length > 0
+        ? landedWhere(run.places)
+        : [`Landed: ${quoted(run.landed)}.`]),
     ...(holding.length === 0
       ? []
       : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),

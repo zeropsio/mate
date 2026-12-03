@@ -17,7 +17,7 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
-import { crewRunReport } from "../crewCards.ts";
+import { crewRunReport, type CrewLandedPlace } from "../crewCards.ts";
 import {
   copyAtHead,
   decideDraft,
@@ -1391,6 +1391,29 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
   return "handing-back";
 };
 
+/**
+ * Where a run's landing stands now: in the run's Draft once handed there; on a pool builder's own
+ * tree the Draft lacks it from (its next run in the Draft hands it there, `owedAtStart`); else in
+ * the dev service's tree it landed in.
+ */
+const landedPlace = (
+  state: CrewState,
+  run: RunRecord,
+  piece: Extract<PieceTask, { readonly kind: "landed" }>,
+): CrewLandedPlace => {
+  const { draft } = run;
+  if (draft?.handed?.includes(piece.commit) === true) {
+    return { kind: "draft", number: draft.number, branch: draft.branch };
+  }
+  const builder = piece.host === null ? undefined : builderHosts(state).get(piece.host);
+  if (draft !== undefined && builder !== undefined && builder.pool !== null) {
+    return { kind: "copy", copy: builder.displayName, number: draft.number };
+  }
+  const branch =
+    piece.host === null ? null : (state.hosts[piece.host]?.integration?.branch ?? null);
+  return { kind: "tree", host: piece.host, branch };
+};
+
 /** A pending effect that is a run's report: the one turn the crew sends to no crewmate. */
 export const isRunReport = (pending: PendingEffect): boolean => {
   const payload = pending.payload as CrewEffectPayload;
@@ -1421,12 +1444,16 @@ const reportRun = (
     return;
   }
   const landed = tasks.flatMap((task) => (task.kind === "landed" ? [task.task] : []));
+  const places = tasks.flatMap((task) =>
+    task.kind === "landed" ? [{ task: task.task, place: landedPlace(b.state, run, task) }] : [],
+  );
   const { text, card } = crewRunReport({
     run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
     ended,
     end,
     landed,
+    places,
   });
   const principal = crewAs(run.startedBy);
   b.effect(

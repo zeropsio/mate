@@ -52,7 +52,7 @@ it("CM59: A task's card and a task carried into a new conversation reach the cre
   expect(carried).toContain(text);
 });
 
-// witness: apps/server/src/zerops/crew/crewCards.ts | run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(run.landed)}.`, → run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(holding.map((entry) => entry.task))}.`,
+// witness: apps/server/src/zerops/crew/crewCards.ts | : [`Landed: ${quoted(run.landed)}.`]), → : [`Landed: ${quoted(holding.map((entry) => entry.task))}.`]),
 it("CM63: A run's report names every task that landed together, and every task that did not apart from them; breaks: the Mate ships, or reports as shipped, work that never landed", () => {
   const report = crewRunReport({
     run: "run-1",
@@ -113,4 +113,35 @@ it("CM65: The landing's final paragraph carries both crew trailers in the form H
       "Crew-Assignment: task-4-k1",
     ]);
   }
+});
+
+// witness: apps/server/src/zerops/crew/crewCards.ts |         ? landedWhere(run.places) →         ? [`Landed: ${quoted(run.landed)}.`]
+it("CM+1: A stopped run's report says where each landing is: in its Draft, only on a builder's copy the Draft does not hold it from yet, or in a dev service's tree on its branch; breaks: the Mate tells the person stopped work is in the Draft while it sits on a builder's copy", () => {
+  const report = crewRunReport({
+    run: "run-1",
+    ended: "stopped",
+    end: { kind: "not-finished", holding: [] },
+    landed: ["Sign-in form", "Footer links", "Search"],
+    places: [
+      { task: "Sign-in form", place: { kind: "draft", number: 3, branch: "first-page" } },
+      { task: "Footer links", place: { kind: "copy", copy: "Sol", number: 3 } },
+      { task: "Search", place: { kind: "tree", host: "appdev", branch: "main" } },
+    ],
+  }).text;
+  const sentenceNaming = (title: string) =>
+    report.split(/(?<=\.)\s/u).find((sentence) => sentence.includes(title)) ?? "";
+  expect(
+    ["Sign-in form", "Footer links", "Search"].map((title) => {
+      const sentence = sentenceNaming(title);
+      return [
+        sentence.includes("Draft #3 (branch"),
+        sentence.includes("Sol's copy"),
+        sentence.includes("appdev"),
+      ];
+    }),
+  ).toEqual([
+    [true, false, false],
+    [false, true, false],
+    [false, false, true],
+  ]);
 });
