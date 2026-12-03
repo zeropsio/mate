@@ -236,7 +236,7 @@ function StagePicture({
           title={`${title} preview`}
         />
         <Button
-          className="absolute end-2 top-2"
+          className="absolute end-2 bottom-2"
           render={<Link {...previewWindowLocation(groupId, address.host, source)} />}
           size="sm"
           variant="secondary"
