@@ -426,81 +426,14 @@ shows the change the moment it lands.
   at `apps/web/src/design/work/<part>.states.tsx` as they are built.
   Use the existing flow mount for the account and router your element reads. An arrival fixture
   supplies the initial props and the props the view receives after its first paint.
-- **The conversation opens Work.** Use `mount-closed` to see the phase bubble after the Mate's
-  name. Press Checked to see its single work and use its back button to reach the list.
-  In `mount-open`, follow the draft link in the conversation to see the result and its ready
-  draft side by side. Work is the only panel tab. The result's View or Review opens the change in
-  the Work phase that lists it. Press its screenshot to open that change's Preview in the panel.
-  Use the Turn Report `merged-live` state to see a live change keep its View press. Opening a
-  work in its conversation brings the result box into view once.
-- **The project opens on its Board.** Press a project in the menu, on the Projects page, in the
-  Mate bar or in a breadcrumb. The conversation's Board press shows an outward arrow. Use
-  `page-production-trouble` in `/design-project-automation.html` to check the project title,
-  Settings count and Places link under the pool line.
-- **Project configuration opens in Settings.** From the Board, open Settings and check that
-  Vault is first. Open a named vault from its row. In Places check the standing and known address
-  count. Open a Zerops or Git-delivered environment to see its title, verdict and actions inline,
-  including recovery after a failed release. The address groups put each service's domains,
-  Zerops addresses and direct access together. Open a Zerops Stage for Deploys and Production
-  for Releases. Expand a release to see what it carried.
-  Services built from one repository share a group. Each commit that the release carried
-  from that repository appears once in the group.
-  Mates holds each Mate's configuration and workspace. Read the full Add a Mate reason on the list
-  when its setup files are missing. In the detail, check the Mate's state and lifecycle actions
-  together, including Continue beside End when an operation waits. Configuration rows show the
-  reason for a held action, and Notify me is a switch. Read failures in full on both the list and
-  the detail. Use the Mate's menu row to stop a run or mark its conversation read or unread.
-  Automation holds the pool, its organization's budget status,
-  and task sources. Scroll a wide People table within its section, invite from People, and grant read
-  access from a pending request. Code lists the application's repositories. In Project, follow Usage
-  to the project report and Delete project to the existing deletion review. A section is marked
-  when an action there needs attention. At 820 px the select is the section switcher. Back to Board
-  returns to work.
-- **Compose a task in the conversation.** Open `/design-composer-mode.html` in Chat or Task.
-  Look beside the paperclip for Chat | Task when the application offers a direct Board put.
-  Task mode keeps pictures in the Brief and returns to Chat when HQ's Board read holds the task.
-- **An interactive preview has one bar.** Use the same panel frame for Work and conversation
-  site links. Put cookie guidance on New tab. Use `conversation-link` in `/design-browser.html`
-  to open a site from its link as the version arrives.
-- **See work before a draft opens.** In `list-working-turn`, the Mate's live conversation supplies
-  the title and the running row. Once the draft and its holder reach Work, the draft occupies that row's count.
-- **Check Not started and New task at the foot of Working on.** Open `list-working-on` and
-  `scale-working-12` at 435 px. When the rows arrive, the queue is open under twelve active works
-  and folded with its count at twelve. The section heads use the Work row inset. Open
-  `newtask-form` to check the form stays below the queue.
-- **Look at Accept all in Working on.** Open `list-working-on` for the offer,
-  `acceptall-running` for Stop, `acceptall-stopping` while the last Accept settles and
-  `acceptall-done` for the refusal at the head of the list.
 - **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press
   sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
   the press or retries the original request, and keeps its receipt in the model until the owning
   read has caught up.
-- **The preview uses the right-panel sheet breakpoint.** At that width a picture opens straight
-  to the full page and the preview uses the viewport width. At 390 px, look at `picture-narrow`,
-  `fullpage-narrow`, `fullpage-narrow-places` (press the current place), and `fullpage-running`.
-- **Look at a release with unrecorded membership.** Open `live-membership-unknown` in the Work
-  harness and read the release's place line once its evidence arrives.
-- **Look at Stage with an empty release offer.** Open `merged-stage-different` and
-  `merged-stage-unknown` in the Work harness. Read the Stage line against its release evidence.
-- **Work detail shares the review read.** Its panel frame opens Description or Brief, and reads
-  Files, Commits and Comments through the same review sections as the sheet. The picture's
-  address belongs to the displayed Draft, accepted version, or the active production release
-  that contains this work. Accept and Merge follow the pressing reader's open work once HQ
-  acknowledges the press and the application's read confirms the version named by the press.
-  Compare `detail-making` with `detail-colleague` to see an empty and a populated review read.
-  Open `detail-reread` in a short window to see the reason and Read again below the scrolling body.
-- **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
-  the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
-  and `task-own-mate-asks` for the press to the reader's own Mate's question.
-- **An ask names how the reader acts.** Needs you, Board and Work draw the act through `AskAct`.
-  Look at `ask-acts` for the Needs you list with a change review, a task answer and a failed release.
-  Task answers read the recipient’s Navigation Work asks and the task names in `asksYou`.
-  All surfaces share the in-memory draft for that
-  question. A refusal keeps the draft with the receipt's words. HQ's next recipient list ends the
-  ask and clears its draft. Steer lives in the reader's own conversation composer. A direct put
-  starts in the composer's Task mode.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.
+- **Keep look instructions with the surface.** Update the changed surface's `LOOK.md` in the
+  [design harness folder](../../../apps/web/src/design/).
 - **Check the look at its key state's address** in the light appearance before landing and repeat it
   in the dark appearance only when the change touches a colour, a token or a theme-sensitive style.
