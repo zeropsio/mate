@@ -145,6 +145,8 @@ export {
 } from "./changeLinks.ts";
 export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
 export { PHASE_WORDS } from "./phaseWords.ts";
+export { homeOf, workState, type WorkHome, type WorkState } from "./work/workState.ts";
+export { workChangeKey, works } from "./work/works.ts";
 export {
   changeAcceptedWords,
   changeStatus,
