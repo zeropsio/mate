@@ -19,7 +19,6 @@ import type { WorkReference } from "~/rightPanelStore";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
 import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
-import { addressTime } from "../browserSites.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import {
@@ -31,6 +30,7 @@ import {
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { WorkRow } from "./work.logic";
 import { WorkListRow } from "./WorkList";
+import { shortAge } from "./workTime";
 
 const PREVIEW_ROWS = 5;
 
@@ -103,7 +103,8 @@ function LiveChanges({
             const key = changeKey(change.repository, change.number);
             const mate = change.pull === undefined ? undefined : mateOf(change.pull.mateProjectId);
             const name = mate?.mine === true ? `your ${mate.name}` : mate?.name;
-            const line = [name, addressTime(change.pull?.mergedAt, "merged ")]
+            const mergedAt = change.pull?.mergedAt;
+            const line = [name, mergedAt == null ? null : shortAge(mergedAt)]
               .filter(Boolean)
               .join(" · ");
             const select =

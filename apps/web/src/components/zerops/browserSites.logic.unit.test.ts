@@ -52,7 +52,7 @@ function addressVersionLine(version: AddressVersion) {
       },
     ],
     services: {},
-    addressTime,
+    addressTime: (at, prefix) => addressTime(at, prefix, new Date(2026, 10, 28, 12).getTime()),
   })[0]?.line.join(" · ");
 }
 

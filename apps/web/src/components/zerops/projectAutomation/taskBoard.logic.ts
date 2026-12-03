@@ -2,6 +2,7 @@
  * The application's Board shows the work in its HQ state. The box above it lists questions and
  * the changes that ask the reader, with the next release underneath.
  */
+import { shortAge } from "../work/workTime";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import {
@@ -243,18 +244,6 @@ export interface Board {
   readonly blocked: ReadonlyArray<BlockedMate>;
   /** The task read's last sizes, used to predict placeholders while the Board reloads. */
   readonly shown: Readonly<Record<"merged" | "live" | "ended", number>>;
-}
-
-/** "4m", "3h", "2d": an age as the board's numbers column shows it. */
-function shortAge(fromIso: string | null, nowMs: number): string {
-  const from = fromIso === null ? Number.NaN : Date.parse(fromIso);
-  if (!Number.isFinite(from)) return "—";
-  const minutes = Math.max(0, Math.floor((nowMs - from) / 60_000));
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${String(minutes)}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${String(hours)}h`;
-  return `${String(Math.floor(hours / 24))}d`;
 }
 
 const DOLLARS = new Intl.NumberFormat("en-US", {
