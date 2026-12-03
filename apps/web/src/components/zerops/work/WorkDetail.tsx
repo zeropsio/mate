@@ -496,9 +496,9 @@ export function WorkDetailView({
             </Text>
           ) : null}
           {links.ask !== undefined ? (
-            <InlineButton className="ms-auto" onClick={links.ask}>
-              Ask {mateName} to change it…
-            </InlineButton>
+            <Text className="ms-auto" variant="label">
+              <InlineButton onClick={links.ask}>Ask {mateName} to change it</InlineButton>
+            </Text>
           ) : links.conversation === undefined ? null : (
             <InlineButton className="ms-auto" onClick={links.conversation}>
               Open its conversation
