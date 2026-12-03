@@ -57,9 +57,7 @@ function PreviewRoute() {
     source !== undefined && !canGoBack && conversation === null
       ? undefined
       : {
-          label:
-            sourceMate?.[1]?.name ??
-            (source === undefined ? (addresses.groupName ?? "Back") : "Conversation"),
+          sourceMateName: sourceMate?.[1]?.name,
           go: () => {
             if (canGoBack) router.history.back();
             else if (conversation !== null)

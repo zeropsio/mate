@@ -25,6 +25,16 @@ export type PreviewWindowView =
   | { readonly kind: "closed-address"; readonly message: string }
   | { readonly kind: "reading" | "unknown-host" | "empty" | "unavailable" };
 
+export function previewWindowBackLabel(
+  sourceMateName: string | undefined,
+  workMateName: string | undefined,
+  groupName: string | undefined,
+  addressFrom: VersionsFrom | undefined,
+): string {
+  const addressLabel = addressFrom?.kind === "conversation" ? "Conversation" : groupName;
+  return sourceMateName ?? (addressFrom === undefined ? workMateName : addressLabel) ?? "Back";
+}
+
 function closedAddressMessage(address: AppAddress): string {
   if (address.answers === "stopped") return `${address.tab} is stopped.`;
   if (address.kind === "preview" && address.mate !== undefined) {

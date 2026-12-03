@@ -27,8 +27,9 @@ const draft: AppAddress = {
   versionKey: "weather-3",
 };
 
-const running = {
-  back: { label: "Amos", go: press },
+export const fullpageRunning = {
+  back: { go: press },
+  groupName: "Weather Wizard",
   phase: "draft",
   title,
   number: 3,
@@ -41,7 +42,7 @@ const running = {
 } satisfies Omit<Frame, "view">;
 
 const checked = {
-  back: { label: "Anya", go: press },
+  back: { sourceMateName: "Anya", go: press },
   phase: "preview",
   title: acceptedTitle,
   number: 8,
@@ -93,10 +94,10 @@ const flow = defineFlow<(typeof states)[number], Frame, WorkPreviewWindowView["k
     states: {
       "fullpage-running": {
         kind: "arrival",
-        initial: { ...running, view: { kind: "opening" } },
-        props: { ...running, view: { kind: "running", target: draft } },
+        initial: { ...fullpageRunning, bar: undefined, view: { kind: "opening" } },
+        props: { ...fullpageRunning, view: { kind: "running", target: draft } },
       },
-      "fullpage-opening": { ...running, view: { kind: "opening" } },
+      "fullpage-opening": { ...fullpageRunning, view: { kind: "opening" } },
       "fullpage-starting": {
         kind: "arrival",
         initial: { ...checked, view: { kind: "starting" } },

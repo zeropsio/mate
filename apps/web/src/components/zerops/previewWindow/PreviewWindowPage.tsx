@@ -26,6 +26,7 @@ import { useChangeReviewRead } from "../review/reviewReads";
 import { ChangeWorkBar, OfferedWorkBar } from "../work/WorkBar";
 import { PLACE_COLOR } from "../work/phaseLook";
 import {
+  previewWindowBackLabel,
   previewWindowView,
   workPreviewWindow,
   type PreviewWindowView,
@@ -44,7 +45,7 @@ interface PreviewAddresses {
 }
 
 interface PreviewBack {
-  readonly label: string;
+  readonly sourceMateName?: string | undefined;
   readonly go: () => void;
 }
 
@@ -70,7 +71,14 @@ export function PreviewWindowPage({
         ? (liveVersion ?? "Production")
         : address?.tab;
   return (
-    <PreviewWindowFrame back={back} groupName={groupName} phase={phase} title={title} view={view} />
+    <PreviewWindowFrame
+      addressFrom={from}
+      back={back}
+      groupName={groupName}
+      phase={phase}
+      title={title}
+      view={view}
+    />
   );
 }
 
@@ -169,6 +177,7 @@ function AdmittedWorkPreview({
 }
 
 export function PreviewWindowFrame({
+  addressFrom,
   groupName,
   title,
   number,
@@ -182,6 +191,7 @@ export function PreviewWindowFrame({
   onStop,
   stopping = false,
 }: {
+  readonly addressFrom?: VersionsFrom | undefined;
   readonly groupName?: string | undefined;
   readonly title?: string | undefined;
   readonly number?: number | undefined;
@@ -207,7 +217,12 @@ export function PreviewWindowFrame({
       ) : (
         <Button className="shrink-0" onClick={back.go} size="sm" variant="ghost-muted">
           <ChevronLeft aria-hidden="true" />
-          {back.label}
+          {previewWindowBackLabel(
+            back.sourceMateName,
+            bar?.reader.mateName,
+            groupName,
+            addressFrom,
+          )}
         </Button>
       )}
       {phase === undefined ? null : (
