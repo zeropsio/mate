@@ -37,10 +37,12 @@ export interface WorkReference {
   readonly number: number;
 }
 
+export type WorkSelection = WorkReference | { readonly taskId: string };
+
 export interface WorkPageTarget {
   readonly groupId: string;
   readonly tab: WorkTab;
-  readonly work?: WorkReference;
+  readonly work?: WorkSelection;
   readonly followed?: boolean;
 }
 
@@ -495,11 +497,16 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               ...(followed === undefined ? {} : { followed }),
               ...(work === undefined
                 ? {}
-                : { work: { repository: work.repository, number: work.number } }),
+                : {
+                    work:
+                      "taskId" in work
+                        ? { taskId: work.taskId }
+                        : { repository: work.repository, number: work.number },
+                  }),
             };
             return upsertSurface(current, surface, { replace: true });
           });
-          if (work === undefined) return { byThreadKey };
+          if (work === undefined || "taskId" in work) return { byThreadKey };
           const key = workPageWorkKey(groupId, work);
           const opened = state.openedWorkByThreadKey[threadKey] ?? [];
           return opened.includes(key)

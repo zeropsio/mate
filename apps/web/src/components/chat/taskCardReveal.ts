@@ -61,8 +61,13 @@ export function useWorkCardReveal(
     const panel = selectThreadRightPanelState(state.byThreadKey, thread);
     if (!panel.isOpen) return undefined;
     const surface = panel.surfaces.find(({ id }) => id === panel.activeSurfaceId);
-    return surface?.kind === "work" && surface.groupId === appId && surface.followed !== true
-      ? surface.work
+    const target = surface?.kind === "work" ? surface.work : undefined;
+    return surface?.kind === "work" &&
+      surface.groupId === appId &&
+      surface.followed !== true &&
+      target !== undefined &&
+      !("taskId" in target)
+      ? target
       : undefined;
   });
   const revealed = useRef<WorkReference | undefined>(undefined);

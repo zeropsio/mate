@@ -2189,7 +2189,7 @@ function BesideAt({ task, open }: { readonly task: string; readonly open: string
           <div className="min-h-0 flex-1">
             <TaskBesideView
               board={{ ...view, selected: shown, onPick: setShown }}
-              groupId="plant-shop"
+              onOpenWork={nothing}
               taskId={shown}
             />
           </div>

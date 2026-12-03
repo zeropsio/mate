@@ -10,6 +10,7 @@ export function WorkingOnTab({
   active,
   children,
   defaultNewTaskOpen,
+  groupId,
   notStarted,
   reading,
   readFailed,
@@ -18,6 +19,7 @@ export function WorkingOnTab({
   readonly active: boolean;
   readonly children: ReactNode;
   readonly defaultNewTaskOpen: boolean;
+  readonly groupId: string;
   readonly notStarted: NonNullable<ComponentProps<typeof WorkList>["notStarted"]>;
   readonly reading: boolean;
   readonly readFailed: boolean;
@@ -40,12 +42,7 @@ export function WorkingOnTab({
           )}
         </div>
       ) : null}
-      <WorkNewTask
-        active={active}
-        appId={list.groupId}
-        defaultOpen={defaultNewTaskOpen}
-        key={list.groupId}
-      />
+      <WorkNewTask active={active} appId={groupId} defaultOpen={defaultNewTaskOpen} key={groupId} />
     </>
   );
 }

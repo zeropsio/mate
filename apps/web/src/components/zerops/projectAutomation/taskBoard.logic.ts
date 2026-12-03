@@ -179,6 +179,7 @@ export interface BoardTaskRef {
 
 /** One moment of a task, as its history says it: what happened, and how long ago. */
 export interface BoardEvent {
+  readonly key: string;
   readonly kind: "put" | "taken" | "handed" | "asked" | "answered" | "ready" | "edited" | "ended";
   readonly words: string;
   /** "4m ago", "2d ago". */
@@ -1155,8 +1156,10 @@ export function taskVerbs(input: {
   readonly done: boolean;
   readonly stop: boolean;
   readonly conversation: boolean;
+  readonly answerHere: boolean;
 } {
   const { row, offer, press, stranded } = input;
+  const answerHere = row.answeredHere && row.question !== null && offer?.answer === true;
   if (offer === undefined || press.kind === "working")
     return {
       primary: null,
@@ -1164,8 +1167,8 @@ export function taskVerbs(input: {
       done: false,
       stop: false,
       conversation: row.route !== null,
+      answerHere,
     };
-  const answersHere = row.answeredHere && row.question !== null && offer.answer;
   const primary: TaskVerb | null = stranded
     ? "open"
     : offer.dropNeed && row.broken.length > 0
@@ -1176,7 +1179,7 @@ export function taskVerbs(input: {
           ? "review"
           : offer.done
             ? "done"
-            : answersHere ||
+            : answerHere ||
                 (row.lane === "waiting" && row.broken.length === 0 && row.route !== null)
               ? "answer"
               : null;
@@ -1186,7 +1189,8 @@ export function taskVerbs(input: {
     done: offer.done && primary !== "done",
     stop: offer.stop && row.status !== "stopping",
     // Answer opens its conversation already where its Mate is answered there.
-    conversation: row.route !== null && !(primary === "answer" && !answersHere),
+    conversation: row.route !== null && !(primary === "answer" && !answerHere),
+    answerHere,
   };
 }
 
@@ -1249,10 +1253,17 @@ export function historyOf(
   context: BoardContext,
 ): ReadonlyArray<BoardEvent> {
   const events: Array<{ readonly event: BoardEvent; readonly ms: number }> = [];
+  const occurrences = new Map<string, number>();
   const add = (kind: BoardEvent["kind"], words: string, iso: string | null | undefined) => {
     const at = endedWords(iso ?? null, nowMs);
     if (at === null || iso == null) return;
-    events.push({ event: { kind, words, at }, ms: Date.parse(iso) });
+    const moment = `${kind}:${iso}`;
+    const occurrence = occurrences.get(moment) ?? 0;
+    occurrences.set(moment, occurrence + 1);
+    events.push({
+      event: { key: `${moment}:${occurrence}`, kind, words, at },
+      ms: Date.parse(iso),
+    });
   };
   const source = task.source;
   add(

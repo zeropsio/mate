@@ -58,10 +58,8 @@ it("WK38: Not started is folded below active work and opens to its queued rows",
   expect(trigger?.textContent?.match(/\d+$/u)?.[0]).toBe("2");
 
   await act(() => trigger?.click());
-  expect(
-    Array.from(queue?.querySelectorAll("li a") ?? [], (row) => row.getAttribute("href")),
-  ).toEqual([
-    "/group/delete-me/board?task=task-queued-1",
-    "/group/delete-me/board?task=task-queued-2",
-  ]);
+  const rows = queue?.querySelectorAll<HTMLButtonElement>("li button");
+  expect(rows).toHaveLength(2);
+  await act(() => rows?.[0]?.click());
+  expect(page.querySelector("h2")?.textContent).toBe("Restore from a saved list 1");
 });

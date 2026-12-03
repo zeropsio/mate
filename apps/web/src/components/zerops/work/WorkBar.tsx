@@ -40,10 +40,17 @@ interface WorkBarProps<Action> {
   readonly model: WorkBarModel<Action>;
   readonly onPress: (intent: WorkBarIntent<Action>, from: HTMLElement) => void;
   readonly edge?: "top" | "bottom" | "none" | undefined;
+  /** A primary control that owns its own interaction, such as a destination menu. */
+  readonly primaryControl?: ReactElement | undefined;
 }
 
 /** The standing and its presses share one row in the detail and the full page. */
-export function WorkBar<Action>({ model, onPress, edge = "top" }: WorkBarProps<Action>) {
+export function WorkBar<Action>({
+  model,
+  onPress,
+  edge = "top",
+  primaryControl,
+}: WorkBarProps<Action>) {
   const { state, tone, primary, secondary, menu, pending } = model;
   const click = ({ intent }: WorkBarButton<Action>) =>
     intent === null
@@ -105,12 +112,12 @@ export function WorkBar<Action>({ model, onPress, edge = "top" }: WorkBarProps<A
         </Menu>
       )}
       {secondary === undefined ? null : button(secondary, "secondary")}
-      {primary === undefined ? null : button(primary, "primary")}
+      {primaryControl ?? (primary === undefined ? null : button(primary, "primary"))}
     </PanelBar>
   );
 }
 
-type BarControls<Action> = Omit<WorkBarProps<Action>, "model">;
+type BarControls<Action> = Omit<WorkBarProps<Action>, "model" | "primaryControl">;
 
 export function ChangeWorkBar({
   onPress,

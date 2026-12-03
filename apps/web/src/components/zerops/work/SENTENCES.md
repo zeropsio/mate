@@ -53,3 +53,7 @@ next: WK54
 - WK51 — Ready work from another conversation leaves this conversation's sidebar alone
 - WK52 — Ready work waits while the reader is typing in that conversation
 - WK53 — A second ready work changes what the existing Work page shows
+- WK+1 — A queued task offers every compatible Mate the reader can take it into
+- WK+2 — A task the reader took offers Mark done, Put back and a Stop confirmation
+- WK+3 — Questions answered in a conversation link to the asking Mate's task card
+- WK+4 — The reader can answer a Board task's pool Mate without a conversation link

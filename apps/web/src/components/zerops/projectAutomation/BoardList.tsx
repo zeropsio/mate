@@ -137,16 +137,18 @@ function Age({ age }: { readonly age: string }) {
  * **Take**: into the reader's one Mate in the application at once; where they have several, a
  * choice of which, each by its name.
  */
-function TakePress({
+export function TakePress({
   verbs,
   row,
   size,
   variant,
+  label = "Take",
 }: {
   readonly verbs: BoardVerbs;
   readonly row: BoardRow;
   readonly size: "sm" | "md";
   readonly variant: "primary" | "secondary";
+  readonly label?: string;
 }) {
   const into = verbs.offerOf(row.id)?.takeInto ?? [];
   const mates = into.map((projectId) => ({ projectId, name: verbs.mateName(projectId) }));
@@ -161,7 +163,7 @@ function TakePress({
         size={size}
         variant={variant}
       >
-        Take
+        {label}
       </Button>
     );
   return (
@@ -169,7 +171,7 @@ function TakePress({
       <MenuTrigger
         render={<Button aria-label={`Take “${row.title}” into…`} size={size} variant={variant} />}
       >
-        Take
+        {label}
         <ChevronDownIcon aria-hidden="true" />
       </MenuTrigger>
       <MenuPopup align="end" width="sm">
@@ -749,7 +751,7 @@ export function BoardLanes({
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [keys]);
   const optionOf = (key: string): RowOption => ({
     tabIndex: key === stop ? 0 : -1,
     onFocus: () => {

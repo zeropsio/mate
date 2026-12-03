@@ -70,7 +70,6 @@ function shown(
   merged: ReadonlyArray<WorkRow> = [],
 ) {
   const props: ComponentProps<typeof CheckedTabView> = {
-    groupId: appId,
     faceOf: undefined,
     mateOf: (id) => mates[id as keyof typeof mates],
     onOpen: noAction,

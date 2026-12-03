@@ -439,6 +439,9 @@ shows the change the moment it lands.
   Files, Commits and Comments through the same review sections as the sheet. The address
   belongs to the displayed Draft or accepted version. Accept and Merge follow the pressing
   reader's open work when the refreshed HQ record confirms the version named by the press.
+- **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
+  the queue and the Take destination menu, `task-asks` for a question answered in a conversation
+  and `task-board-asks` for the Board's own answer field. Brief and needs edits stay on the Board.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.

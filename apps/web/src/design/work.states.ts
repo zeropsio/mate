@@ -97,6 +97,7 @@ export default {
     { id: "step-release-failed", label: "step-release-failed" },
     { id: "step-release-going", label: "step-release-going" },
     { id: "task-asks", label: "task-asks" },
+    { id: "task-board-asks", label: "task-board-asks" },
     { id: "task-not-started", label: "task-not-started" },
     { id: "task-own-mate-asks", label: "task-own-mate-asks" },
     { id: "task-reader-has-it", label: "task-reader-has-it" },

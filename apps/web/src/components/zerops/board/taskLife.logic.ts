@@ -88,10 +88,10 @@ const LIVE_STOPS = TASK_STOPS;
 const MERGED_STOPS = TASK_STOPS.slice(0, 4);
 
 /** "2nd", "3rd", "11th", "21st". */
-function ordinal(place: number): string {
+export function queuePositionWords(place: number): string {
   const tens = place % 100;
   const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
-  return `${String(place)}${suffix}`;
+  return `${String(place)}${suffix} in line`;
 }
 
 const quoted = (title: string | null) => (title === null ? "a task that ended" : `“${title}”`);
@@ -198,7 +198,7 @@ function standingOf(
             ? "On the Board"
             : row.position === 1
               ? "Next in line"
-              : `${ordinal(row.position)} in line`,
+              : queuePositionWords(row.position),
         tone: "neutral",
         fact: row.origin.full === "" ? null : row.origin.full,
       };

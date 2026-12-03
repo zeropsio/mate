@@ -100,6 +100,7 @@ export function WorkDetail({
     number: work.number,
   });
   const operation = useChangeReviewPress(read, readAgain);
+  const taskId = row?.task?.id;
   useEffect(() => {
     if (read.kind !== "read" || read.unavailable) return;
     const change = read.detail.change;
@@ -113,9 +114,16 @@ export function WorkDetail({
       !panel.isOpen ||
       active?.kind !== "work" ||
       active.groupId !== groupId ||
-      active.tab !== tab ||
-      active.work?.repository !== change.repo ||
-      active.work.number !== change.number
+      active.work === undefined
+    )
+      return;
+    const selected = active.work;
+    if (
+      "taskId" in selected
+        ? selected.taskId !== taskId
+        : active.tab !== tab ||
+          selected.repository !== change.repo ||
+          selected.number !== change.number
     )
       return;
 
@@ -125,7 +133,7 @@ export function WorkDetail({
       ...(next === "preview" && next !== tab ? { work } : {}),
       followed: true,
     });
-  }, [groupId, operation.acknowledged, read, tab, threadRef, work]);
+  }, [groupId, operation.acknowledged, read, tab, taskId, threadRef, work]);
 
   if (read.kind !== "read") {
     return (

@@ -16,13 +16,14 @@
  * opens the message box under its presses.
  */
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
-import { ArrowUpRightIcon, EllipsisIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon, EllipsisIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { takeAnswerOnArrival } from "~/zerops/useBoardTasks";
 
 import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { Fact, Facts } from "../../ui/facts";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
@@ -75,7 +76,7 @@ export function TaskPanel({
   readonly rows: ReadonlyMap<string, BoardRow>;
   /** Its head's Close; absent where its holder closes it (a side panel's tab). */
   readonly onClose?: (() => void) | undefined;
-  /** At its head's end, before Close: beside a conversation, the way to the Board. */
+  /** At its head's end, before Close. */
   readonly headEnd?: ReactNode;
   /** Its title, which takes the focus as a sheet opens it, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
@@ -89,8 +90,6 @@ export function TaskPanel({
   const can = taskVerbs({ row, offer, press, stranded: verbs?.strandedOf(row.id) === true });
   const { life, state: faceState, holder, holderWords } = useTaskLife(row, face, null);
   const asker = holder ?? "Its Mate";
-  const answersHere =
-    verbs !== undefined && row.answeredHere && row.question !== null && offer?.answer === true;
   const route = row.route;
   const openCrew = crewPress(row, board);
   const asking = row.question !== null && row.lane === "waiting";
@@ -207,11 +206,11 @@ export function TaskPanel({
             </div>
             {asking ? (
               // What waits on the reader comes first, before any other way to act.
-              <Question
+              <TaskPanelQuestion
                 asker={asker}
                 board={board}
                 row={row}
-                verbs={answersHere ? verbs : undefined}
+                answerHere={can.answerHere}
               />
             ) : row.status === "failed" && row.why !== null ? (
               // Why it failed, in its Mate's words; its line already says it failed.
@@ -282,99 +281,138 @@ export function TaskPanel({
               />
             ) : null}
           </div>
-          {row.result === null ? null : (
-            // What its Mate said it did, for everyone: what a reader opens a finished task for.
-            <Part title="Result">
-              <TaskBrief surface={false} text={row.result} />
-            </Part>
-          )}
-          {row.needs.length === 0 && row.waiters.length === 0 && row.change === null ? null : (
-            <Facts>
-              {row.needs.length === 0 ? null : (
-                <Fact label="Needs">
-                  <Refs board={board} refs={row.needs} rows={rows} />
-                </Fact>
-              )}
-              {row.waiters.length === 0 ? null : (
-                <Fact label="Waiting on it">
-                  <Refs board={board} refs={row.waiters} rows={rows} />
-                </Fact>
-              )}
-              {row.change === null ? null : (
-                <Fact label="Change">
-                  <ChangeLink board={board} change={row.change} />
-                </Fact>
-              )}
-            </Facts>
-          )}
-          {editing ? (
-            <Part title="Brief">
-              <Textarea
-                aria-label="Brief"
-                disabled={words.saving}
-                onChange={(event) => draft.setBrief(event.target.value)}
-                onKeyDown={(event) => {
-                  draft.keys(event, () => verbs.onWordsClose(), save);
-                }}
-                value={draft.brief}
-              />
-              {draft.over === null ? null : (
-                <Text render={<p />} variant="error">
-                  {draft.over}
-                </Text>
-              )}
-              {words.refused === null ? null : (
-                <Failure cause={words.refused} role="alert" size="line" />
-              )}
-              <div className="flex items-center justify-end gap-2">
-                <Text className="me-auto" render={<p />} variant="remark">
-                  ⌘Enter saves · Esc cancels
-                </Text>
-                <Button
-                  disabled={words.saving}
-                  onClick={verbs.onWordsClose}
-                  size="sm"
-                  variant="ghost"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  disabled={words.saving || !draft.ready}
-                  onClick={save}
-                  size="sm"
-                  variant="primary"
-                >
-                  {words.saving ? <Spinner size="xs" /> : null}
-                  Save
-                </Button>
-              </div>
-            </Part>
-          ) : row.brief === null ? null : (
-            <Part title="Brief">
-              {/* Markdown, as it was written for whoever takes it, as a change's description is. */}
-              <TaskBrief surface={false} text={row.brief} />
-            </Part>
-          )}
-          {row.history.length === 0 ? null : (
-            <Part title="History">
-              <ol className="m-0 grid list-none gap-1.5 p-0">
-                {row.history.map((event, index) => (
-                  <li
-                    className="flex min-w-0 items-baseline justify-between gap-4 text-line leading-5"
-                    key={`${event.kind}:${index}`}
-                  >
-                    <span className="min-w-0 truncate text-foreground">{event.words}</span>
-                    <Text className="shrink-0" render={<span />} variant="meta">
-                      {event.at}
+          <TaskPanelBody
+            board={board}
+            row={row}
+            rows={rows}
+            briefEditor={
+              editing ? (
+                <>
+                  <Textarea
+                    aria-label="Brief"
+                    disabled={words.saving}
+                    onChange={(event) => draft.setBrief(event.target.value)}
+                    onKeyDown={(event) => {
+                      draft.keys(event, () => verbs.onWordsClose(), save);
+                    }}
+                    value={draft.brief}
+                  />
+                  {draft.over === null ? null : (
+                    <Text render={<p />} variant="error">
+                      {draft.over}
                     </Text>
-                  </li>
-                ))}
-              </ol>
-            </Part>
-          )}
+                  )}
+                  {words.refused === null ? null : (
+                    <Failure cause={words.refused} role="alert" size="line" />
+                  )}
+                  <div className="flex items-center justify-end gap-2">
+                    <Text className="me-auto" render={<p />} variant="remark">
+                      ⌘Enter saves · Esc cancels
+                    </Text>
+                    <Button
+                      disabled={words.saving}
+                      onClick={verbs.onWordsClose}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      disabled={words.saving || !draft.ready}
+                      onClick={save}
+                      size="sm"
+                      variant="primary"
+                    >
+                      {words.saving ? <Spinner size="xs" /> : null}
+                      Save
+                    </Button>
+                  </div>
+                </>
+              ) : undefined
+            }
+          />
         </div>
       </ScrollArea>
     </div>
+  );
+}
+
+/** The task's recorded result, links, brief and history, shared by both details. */
+export function TaskPanelBody({
+  row,
+  board,
+  rows,
+  briefEditor,
+  foldHistory = false,
+}: {
+  readonly row: BoardRow;
+  readonly board: BoardView;
+  readonly rows: ReadonlyMap<string, BoardRow>;
+  readonly briefEditor?: ReactNode;
+  readonly foldHistory?: boolean;
+}) {
+  const history =
+    row.history.length === 0 ? null : (
+      <ol className="m-0 grid list-none gap-1.5 p-0">
+        {row.history.map((event) => (
+          <li
+            className="flex min-w-0 items-baseline justify-between gap-4 text-line leading-5"
+            key={event.key}
+          >
+            <span className="min-w-0 truncate text-foreground">{event.words}</span>
+            <Text className="shrink-0" render={<span />} variant="meta">
+              {event.at}
+            </Text>
+          </li>
+        ))}
+      </ol>
+    );
+  return (
+    <>
+      {row.result === null ? null : (
+        <Part title="Result">
+          <TaskBrief surface={false} text={row.result} />
+        </Part>
+      )}
+      {row.needs.length === 0 && row.waiters.length === 0 && row.change === null ? null : (
+        <Facts>
+          {row.needs.length === 0 ? null : (
+            <Fact label="Needs">
+              <Refs board={board} refs={row.needs} rows={rows} />
+            </Fact>
+          )}
+          {row.waiters.length === 0 ? null : (
+            <Fact label="Waiting on it">
+              <Refs board={board} refs={row.waiters} rows={rows} />
+            </Fact>
+          )}
+          {row.change === null ? null : (
+            <Fact label="Change">
+              <ChangeLink board={board} change={row.change} />
+            </Fact>
+          )}
+        </Facts>
+      )}
+      {briefEditor !== undefined || row.brief !== null ? (
+        <Part title="Brief">
+          {briefEditor ??
+            (row.brief === null ? null : <TaskBrief surface={false} text={row.brief} />)}
+        </Part>
+      ) : null}
+      {history === null ? null : foldHistory ? (
+        <Collapsible>
+          <CollapsibleTrigger
+            render={<Button className="group -ms-1.5" size="sm" variant="ghost" />}
+          >
+            <ChevronRightIcon aria-hidden="true" className="group-aria-expanded:rotate-90" />
+            History
+          </CollapsibleTrigger>
+          <CollapsiblePanel>{history}</CollapsiblePanel>
+        </Collapsible>
+      ) : (
+        <Part title="History">{history}</Part>
+      )}
+    </>
   );
 }
 
@@ -580,18 +618,20 @@ function Refs({
  * answers it (a task put on the Board itself, to the person who put it), else the way to its
  * conversation, where it is answered.
  */
-function Question({
+export function TaskPanelQuestion({
   row,
   board,
-  verbs,
+  answerHere,
   asker,
+  frame = "board",
 }: {
   readonly row: BoardRow;
   readonly board: BoardView;
-  /** The reader's presses, where they answer it here; absent: answered in its conversation. */
-  readonly verbs: BoardVerbs | undefined;
+  readonly answerHere: boolean;
   readonly asker: string;
+  readonly frame?: "board" | "work";
 }) {
+  const verbs = answerHere ? board.verbs : undefined;
   const field = useRef<HTMLTextAreaElement | null>(null);
   // The press that opened this task to answer it asked for the field once: it is taken only once
   // the field stands (the Board read may draw the question a moment after the panel), and given
@@ -617,12 +657,12 @@ function Question({
             }
       }
       asker={asker}
-      asks={row.asks === null || row.asks === "you" ? undefined : row.asks}
+      asks={frame === "board" && row.asks === "you" ? undefined : (row.asks ?? undefined)}
       fieldRef={field}
       question={row.question}
       wash
     >
-      {verbs !== undefined || row.route === null ? null : (
+      {frame === "work" || verbs !== undefined || row.route === null ? null : (
         <div>
           <OpenPress
             href={row.route}
@@ -667,25 +707,7 @@ function Presses({
   readonly tell: ReactNode;
 }) {
   if (press.kind === "asking" && verbs !== undefined)
-    return (
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Text className="me-auto min-w-0" render={<p />} variant="description">
-          {stopQuestion(row, holderName(row, faceOfRow(row, board)))}
-        </Text>
-        <Button onClick={verbs.onKeep} size="sm" variant="ghost">
-          Keep
-        </Button>
-        <Button
-          onClick={() => {
-            verbs.onStop(row.id);
-          }}
-          size="sm"
-          variant="destructive"
-        >
-          Stop
-        </Button>
-      </div>
-    );
+    return <TaskStopConfirmation board={board} row={row} verbs={verbs} />;
   if (verbs === undefined || (primary === null && edit === null && tell === null && !quiet))
     return press.kind === "idle" ? null : <PressWords press={press} />;
   return (
@@ -735,6 +757,30 @@ function Presses({
         ) : null}
       </div>
       <PressWords press={press} />
+    </div>
+  );
+}
+
+export function TaskStopConfirmation({
+  row,
+  board,
+  verbs,
+}: {
+  readonly row: BoardRow;
+  readonly board: BoardView;
+  readonly verbs: BoardVerbs;
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <Text className="me-auto min-w-0" render={<p />} variant="description">
+        {stopQuestion(row, holderName(row, faceOfRow(row, board)))}
+      </Text>
+      <Button onClick={verbs.onKeep} size="sm" variant="ghost">
+        Keep
+      </Button>
+      <Button onClick={() => verbs.onStop(row.id)} size="sm" variant="destructive">
+        Stop
+      </Button>
     </div>
   );
 }

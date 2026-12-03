@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import { ChevronRightIcon } from "lucide-react";
 import { Fragment, useState, type ReactElement } from "react";
@@ -10,7 +9,7 @@ import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import type { WorkReference } from "~/rightPanelStore";
+import type { WorkSelection } from "~/rightPanelStore";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { taskStatusWords } from "~/zerops/taskStatus";
 
@@ -26,12 +25,12 @@ import { workGroups, workTaskHolder, type WorkGroup, type WorkRow } from "./work
 
 type Task = Extract<WorkRow, { kind: "task" }>["row"];
 type Change = Extract<WorkRow, { kind: "change" }>;
+const noWorkRows: ReadonlyArray<WorkRow> = [];
 
 interface WorkListContext {
-  readonly groupId: string;
   readonly faceOf: BoardView["faceOf"];
   readonly mateOf: BoardChangeMateOf;
-  readonly onOpen: (work: WorkReference) => void;
+  readonly onOpen: (work: WorkSelection) => void;
   readonly notes?: ReadonlyMap<string, MergeAllRowNote> | undefined;
 }
 
@@ -84,7 +83,7 @@ function WorkListRow({
   );
 }
 
-function WorkTaskRow({ row, groupId, faceOf, mateOf }: WorkListContext & { readonly row: Task }) {
+function WorkTaskRow({ row, onOpen, faceOf, mateOf }: WorkListContext & { readonly row: Task }) {
   const projectId = row.holder?.projectId;
   const face = projectId === undefined ? undefined : faceOf?.(projectId);
   const mate = projectId === undefined ? undefined : mateOf(projectId);
@@ -105,7 +104,7 @@ function WorkTaskRow({ row, groupId, faceOf, mateOf }: WorkListContext & { reado
           : { shape: face?.shape ?? mate?.shape, tint: face?.tint ?? mate?.tint ?? "slate" }
       }
       number={row.change?.said}
-      render={<Link params={{ groupId }} search={{ task: row.id }} to="/group/$groupId/board" />}
+      render={<button onClick={() => onOpen({ taskId: row.id })} type="button" />}
       title={row.title}
       words={parts.filter(Boolean).join(" · ")}
       working={life.pulse}
@@ -214,7 +213,7 @@ function FoldedWorkGroup({ group, ...context }: WorkListContext & { readonly gro
 
 export function WorkList({
   rows,
-  notStarted = [],
+  notStarted = noWorkRows,
   leading,
   ...context
 }: WorkListContext & {

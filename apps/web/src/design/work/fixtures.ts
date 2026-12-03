@@ -156,6 +156,7 @@ const placements = mates.map(({ projectId, name, owner }) => {
   const placement = matePlacement(appId, projectId, projectName(name), {
     mine,
     entry: mine ? "operates" : "read_only",
+    ...(owner === null ? {} : { ownerUserId: owner }),
   });
   return { ...placement, mate: { ...placement.mate, madeBy: owner, automated: owner === null } };
 });

@@ -6,10 +6,12 @@ import {
   selectThreadRightPanelState,
   useRightPanelStore,
   type WorkPageTarget,
-  type WorkReference,
+  type WorkSelection,
   type WorkTab,
 } from "~/rightPanelStore";
 
+import type { BoardChangeItem } from "../projectAutomation/taskBoard.logic";
+import { boardRows } from "../projectAutomation/TaskPanel";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { CheckedTab } from "./CheckedTab";
 import { LiveTab } from "./LiveTab";
@@ -18,7 +20,9 @@ import { useWorkPhases } from "./useWorkPhases";
 import { WorkDetail } from "./WorkDetail";
 import { WorkFilter } from "./WorkFilter";
 import { WorkingOnTab } from "./WorkingOnTab";
+import { workTabForChange } from "./work.logic";
 import { WorkTabs } from "./WorkTabs";
+import { WorkTaskDetail } from "./WorkTaskDetail";
 
 export function WorkPage({
   target,
@@ -35,7 +39,7 @@ export function WorkPage({
   );
   const { tab, work } = surface?.kind === "work" ? surface : target;
 
-  function show(nextTab: WorkTab, nextWork?: WorkReference) {
+  function show(nextTab: WorkTab, nextWork?: WorkSelection) {
     useRightPanelStore.getState().openWork(threadRef, {
       groupId,
       tab: nextTab,
@@ -55,7 +59,7 @@ export function WorkPage({
 
 export function WorkPageView({
   groupId,
-  tab,
+  tab: targetTab,
   selection,
   show,
   defaultNewTaskOpen = false,
@@ -63,9 +67,9 @@ export function WorkPageView({
   readonly groupId: string;
   readonly tab: WorkTab;
   readonly selection?:
-    | { readonly threadRef: ScopedThreadRef; readonly work: WorkReference }
+    | { readonly threadRef: ScopedThreadRef; readonly work: WorkSelection }
     | undefined;
-  readonly show: (tab: WorkTab, work?: WorkReference) => void;
+  readonly show: (tab: WorkTab, work?: WorkSelection) => void;
   readonly defaultNewTaskOpen?: boolean;
 }) {
   const { phases, notStarted, board, detail, lanes, mateOf, hasOthers, mine, mergedOthers } =
@@ -73,28 +77,41 @@ export function WorkPageView({
   const application = useApplicationPlaces(groupId);
   const { places, groupRead, flow } = application;
   const production = places.find(({ kind }) => kind === "production");
+  const work = selection?.work;
+  const taskId = work !== undefined && "taskId" in work ? work.taskId : undefined;
+  const selected =
+    work === undefined
+      ? undefined
+      : [lanes.box, ...lanes.lanes]
+          .flatMap(({ items }) => items)
+          .find(
+            (row): row is BoardChangeItem =>
+              row.kind === "change" &&
+              ("taskId" in work
+                ? row.task?.id === work.taskId
+                : row.change.pull.repository === work.repository &&
+                  row.change.pull.number === work.number),
+          );
+  const tab =
+    taskId !== undefined && selected !== undefined
+      ? workTabForChange(selected.change.pull, selected.change.release)
+      : targetTab;
   const phase = phases[tab];
   const readFailure = board.read.state === "failed" ? board.read.words : detail.failure?.message;
   const reading = board.read.state === "reading" || detail.changes === undefined;
-  const work = selection?.work;
 
   function selectTab(nextTab: WorkTab) {
     const nextPhase = phases[nextTab];
     const first = nextPhase.items[0];
-    show(
-      nextTab,
-      nextTab !== "stage" && nextPhase.count === 1 && first?.kind === "change"
-        ? first.change.pull
-        : undefined,
-    );
+    const only = nextTab !== "stage" && nextPhase.count === 1 ? first : undefined;
+    show(nextTab, only?.kind === "task" ? { taskId: only.row.id } : only?.change.pull);
   }
 
   const list = {
-    groupId,
     rows: phase.items,
     faceOf: board.faceOf,
     mateOf,
-    onOpen: (work: WorkReference) => show(tab, work),
+    onOpen: (work: WorkSelection) => show(tab, work),
   };
   const tabs = {
     active: tab,
@@ -103,42 +120,47 @@ export function WorkPageView({
     onSelect: selectTab,
   };
 
-  const selected =
-    work === undefined
-      ? undefined
-      : [lanes.box, ...lanes.lanes]
-          .flatMap(({ items }) => items)
-          .find(
-            (row) =>
-              row.kind === "change" &&
-              row.change.pull.repository === work.repository &&
-              row.change.pull.number === work.number,
-          );
   const feedback = (
     <>
       <WorkFilter groupId={groupId} hasOthers={hasOthers} mine={mine} />
       {readFailure === undefined ? null : <Failure cause={readFailure} role="alert" size="line" />}
     </>
   );
-  const workDetail =
-    selection === undefined ? undefined : (
+  const pull = work !== undefined && "taskId" in work ? selected?.change.pull : work;
+  let workDetail;
+  if (selection !== undefined && pull !== undefined) {
+    workDetail = (
       <WorkDetail
         faceOf={board.faceOf}
         groupId={groupId}
         key={JSON.stringify([
           scopedThreadKey(selection.threadRef),
           groupId,
-          selection.work.repository,
-          selection.work.number,
+          pull.repository,
+          pull.number,
         ])}
         mateOf={mateOf}
         onBack={() => show(tab)}
-        row={selected?.kind === "change" ? selected : undefined}
+        row={selected}
         tab={tab}
         threadRef={selection.threadRef}
-        work={selection.work}
+        work={pull}
       />
     );
+  } else if (taskId !== undefined) {
+    const rows = boardRows(board);
+    workDetail = (
+      <WorkTaskDetail
+        board={{ ...board, onPick: (id) => show("draft", { taskId: id }) }}
+        key={taskId}
+        onBack={() => show(tab)}
+        row={rows.get(taskId)}
+        rows={rows}
+        tab={tab}
+      />
+    );
+  }
+
   return (
     <section aria-label="Work" className="flex h-full min-h-0 min-w-0 flex-col">
       {tab === "preview" ? (
@@ -199,6 +221,7 @@ export function WorkPageView({
         {...list}
         active={tab === "draft" && selection === undefined}
         defaultNewTaskOpen={defaultNewTaskOpen}
+        groupId={groupId}
         notStarted={notStarted}
         reading={reading}
         readFailed={readFailure !== undefined}
