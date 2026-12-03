@@ -1,4 +1,8 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import {
+  overviewStandingLiterals,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
 
 import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
@@ -52,6 +56,24 @@ const thirdDraft = {
   host: "team.example",
   change: { ...draft.change, number: 23 },
 };
+
+// witness: apps/web/src/components/zerops/preview/preview.logic.ts | ? phase → ? (phase === "draft" ? undefined : phase)
+it("PF+1: The Mate bar marks an accepted copy as Working on when its change has newer work and as Checked when it has none.", () => {
+  const [, accepted] = overviewStandingLiterals.author;
+  const copy = { ...preview, change: { repo: accepted.repo, number: accepted.number } };
+  for (const [standing, phase] of [
+    [standingLiterals.newerWorkReader, "draft"],
+    [standingLiterals.mergeableReader, "preview"],
+  ] as const) {
+    const mark = placeSwitcherView([draft, copy], copy.host, false, {
+      change: { ...accepted, ...standing },
+    });
+    expect(mark).toMatchObject({
+      kind: "segments",
+      places: expect.arrayContaining([expect.objectContaining({ place: phase, selected: copy })]),
+    });
+  }
+});
 
 // witness: apps/web/src/components/zerops/preview/preview.logic.ts | : { host, work: { repository: change.repo, number: change.number } }; → : { host, work: { repository: change.repo, number: change.number + 1 } };
 it("PF1: A look keeps the selected host and the change reference when the address belongs to work", () => {

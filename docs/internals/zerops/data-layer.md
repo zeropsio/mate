@@ -212,8 +212,8 @@ whether a Mate notice is waiting or taken. The notice comes from standing and a 
 `may`.
 `acceptedBy` belongs to the selected Accepted version and `stoppedBy` to the selected Preview
 build. These IDs supply the names in past-action copy, including after a hand-over.
-HQ's unselected list evidence owns where work stands. `workState` reads it for the Board and
-Work so a newer Draft takes precedence over an earlier Accepted version for every reader.
+HQ's unselected list evidence owns where work stands. The Board, Work and the Mate bar read
+`workState` so a newer Draft takes precedence over an earlier Accepted version for every reader.
 `standingTable` supplies the finer standing and the offered presses.
 `changeStatus` owns a change's current place and build status. It matches the accepted version
 to HQ's per-part Preview observations for that Mate by repository, change number and version.

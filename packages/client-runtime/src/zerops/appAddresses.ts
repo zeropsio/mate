@@ -505,11 +505,14 @@ export function addressMatesInOrder<Mate extends { readonly mine?: boolean | und
   return [...mates].sort((left, right) => Number(right.mine === true) - Number(left.mine === true));
 }
 
-export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
+export function addressGroups(
+  addresses: ReadonlyArray<AppAddress>,
+  placeOf?: (address: AppAddress) => AddressPlace | undefined,
+) {
   const rowsByPlace = new Map<AddressPlace, Array<AppAddress>>();
   for (const address of addresses) {
     if (!offered(address)) continue;
-    const place = address.place;
+    const place = placeOf?.(address) ?? address.place;
     const rows = rowsByPlace.get(place);
     if (rows === undefined) rowsByPlace.set(place, [address]);
     else rows.push(address);

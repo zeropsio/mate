@@ -39,7 +39,7 @@ type PreviewBarMode =
             readonly bar?: PreviewWorkBar | undefined;
           }
         | undefined;
-    } & Omit<ComponentProps<typeof PlaceSwitcher>, "currentHost" | "narrow">);
+    } & Omit<ComponentProps<typeof PlaceSwitcher>, "currentHost" | "narrow" | "work">);
 
 export function PreviewBar(
   props: PreviewBarMode & {
@@ -79,6 +79,7 @@ export function PreviewBar(
           mateOf={props.mateOf}
           narrow={narrow}
           onPlace={props.onPlace}
+          work={work?.bar}
         />
       ) : null}
       {work === undefined ? null : (
