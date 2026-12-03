@@ -169,13 +169,13 @@ function standingOf(
   switch (row.status) {
     case "held": {
       if (row.broken.length > 0) {
-        const yours = row.origin.putBy === "you";
+        const waitsOnReader = row.asks === "you";
         const broke = row.broken.map((need) => quoted(need.title));
         return {
           stop: "board",
-          words: yours ? "Waiting for you" : `Waits on ${row.origin.putBy ?? "a person"}`,
-          tone: yours ? "warning" : "neutral",
-          yours,
+          words: waitsOnReader ? "Waiting for you" : `Waits on ${row.asks ?? "a person"}`,
+          tone: waitsOnReader ? "warning" : "neutral",
+          yours: waitsOnReader,
           fact: `${capital(listed(broke))} ended before it`,
         };
       }
@@ -206,7 +206,11 @@ function standingOf(
       const yours = row.asks === "you";
       return {
         stop: reached,
-        words: yours ? "Waiting for you" : `Waits on ${row.asks ?? "a person"}`,
+        words: yours
+          ? "Waiting for you"
+          : row.asks === null
+            ? "Waits on a person"
+            : `Asks ${row.asks}`,
         tone: yours ? "warning" : "neutral",
         yours,
         fact: row.question === null ? null : `${mate} asks: ${row.question}`,

@@ -6,6 +6,9 @@ import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import { legacyStateElement } from "~/design/mount";
 import { taskRecords, workTaskFixture } from "~/design/work/task.states";
 
+import { BoardLanes } from "../projectAutomation/BoardList";
+import { useAppBoard } from "../projectAutomation/ProjectAutomation";
+import { boardRows, TaskPanel } from "../projectAutomation/TaskPanel";
 import { WorkPage } from "./WorkPage";
 
 let host: HTMLDivElement;
@@ -30,9 +33,47 @@ afterEach(async () => {
   else Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 });
 
-async function show(state: keyof typeof taskRecords) {
+function BoardTask({
+  groupId,
+  taskId,
+  picked,
+}: {
+  groupId: string;
+  taskId: string;
+  picked: boolean;
+}) {
+  const { board } = useAppBoard(groupId);
+  const rows = boardRows(board);
+  const row = rows.get(taskId);
+  return createElement(
+    "section",
+    { "data-board-task-fixture": picked ? "detail" : "list" },
+    picked && row !== undefined
+      ? createElement(TaskPanel, { row, rows, board })
+      : createElement(BoardLanes, { board }),
+  );
+}
+
+async function show(state: keyof typeof taskRecords, withBoard = false) {
   const { props, evidence } = workTaskFixture(state);
-  const element = legacyStateElement(createElement(WorkPage, props), evidence);
+  const element = legacyStateElement(
+    createElement(
+      Fragment,
+      null,
+      createElement(WorkPage, props),
+      ...(withBoard
+        ? [false, true].map((picked) =>
+            createElement(BoardTask, {
+              key: String(picked),
+              groupId: props.target.groupId,
+              taskId: props.target.work.taskId,
+              picked,
+            }),
+          )
+        : []),
+    ),
+    evidence,
+  );
   await act(() => root.render(createElement(Fragment, { key: state }, element)));
   return host.querySelector('[data-zerops-surface="work-task-detail"]')!;
 }
@@ -71,23 +112,41 @@ it("WK55: A task the reader took offers Mark done, Put back and a Stop confirmat
   expect(button(detail, "More actions")).toBeDefined();
 });
 
-// witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | askingYou && !can.answerHere && row.route !== null → askingYou && can.conversation && !can.answerHere && row.route !== null
-it("WK56: Questions answered in a conversation link to the asking Mate's task card", async () => {
-  for (const state of ["task-asks", "task-own-mate-asks"] as const) {
-    const task = taskRecords[state];
-    const detail = await show(state);
-    expect(detail.textContent).toContain(task.detail);
-    expect(detail.querySelector("textarea")).toBeNull();
-    expect(detail.querySelector('[data-slot="work-bar"] a')?.getAttribute("href")).toBe(
-      `${new URL(task.link).pathname}?task=${task.id}`,
-    );
+function taskSurfaces(detail: Element) {
+  return [
+    detail,
+    host.querySelector('[data-board-task-fixture="list"]')!,
+    host.querySelector('[data-board-task-fixture="detail"]')!,
+  ];
+}
+
+// witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | act={row.act} → act={row.act?.kind === "conversation" ? undefined : row.act}
+it("WK56: The reader's own Mate's question has one press to the question in each task surface", async () => {
+  const detail = await show("task-own-mate-asks", true);
+  for (const pane of taskSurfaces(detail)) {
+    expect(pane.textContent).toContain(taskRecords["task-own-mate-asks"].detail);
+    expect(pane.querySelectorAll("textarea")).toHaveLength(0);
+    expect(pane.querySelectorAll('button[aria-label="Open the question"]')).toHaveLength(1);
   }
 });
 
-// witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | answerHere={can.answerHere} → answerHere={can.answerHere && row.route !== null}
-it("WK57: The reader can answer a Board task's pool Mate without a conversation link", async () => {
-  const detail = await show("task-board-asks");
-  expect(detail.textContent).toContain(taskRecords["task-board-asks"].detail);
-  expect(detail.querySelector('textarea[aria-label="Your answer"]')).not.toBeNull();
-  expect(detail.querySelector('[data-slot="work-bar"] a')).toBeNull();
+// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | act={row.act} → act={row.act?.kind === "answer" ? undefined : row.act}
+it("WK57: Board and Work draw an answer only while HQ names the reader to answer a task", async () => {
+  for (const [state, expected] of [
+    ["task-not-started", 0],
+    ["task-reader-has-it", 0],
+    ["task-colleague-asks", 0],
+    ["task-asks", 1],
+    ["task-board-asks", 1],
+  ] as const) {
+    const detail = await show(state, true);
+    for (const pane of taskSurfaces(detail)) {
+      expect(pane.textContent, state).toContain(taskRecords[state].title);
+      expect(pane.querySelectorAll("textarea"), state).toHaveLength(expected);
+      expect(pane.querySelectorAll('textarea[aria-label="Your answer"]'), state).toHaveLength(
+        expected,
+      );
+      expect(button(pane, "Open the question"), state).toBeUndefined();
+    }
+  }
 });

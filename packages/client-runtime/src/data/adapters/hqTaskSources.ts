@@ -25,6 +25,8 @@ import {
   settingRequestId,
   settingRequestScope,
   settingScope,
+  taskAnswerRequestId,
+  taskAnswerRequestScope,
   taskPutRequestId,
   taskPutRequestScope,
   taskWriteRequestId,
@@ -82,6 +84,11 @@ function requestRecordOf(
   family: TaskSourceSetting,
 ): { readonly id: string; readonly scope: ScopeKey } {
   if ("appId" in key) {
+    if (change.kind === "task-message")
+      return {
+        id: taskAnswerRequestId(key, change.taskId),
+        scope: taskAnswerRequestScope(key, change.taskId),
+      };
     if (change.kind === "task-put" || change.kind === "task-plan")
       return {
         id: taskPutRequestId(key, change.card),
@@ -93,8 +100,7 @@ function requestRecordOf(
       change.kind === "task-edit" ||
       change.kind === "task-take" ||
       change.kind === "task-release" ||
-      change.kind === "task-done" ||
-      change.kind === "task-message"
+      change.kind === "task-done"
     )
       return {
         id: taskWriteRequestId(key, change.taskId),
@@ -367,11 +373,28 @@ export function makeTaskSourceSettings(options: {
     change: TaskSourceWrite,
     typed?: TypedSecrets,
   ): Promise<string> => {
-    const requestId = options.makeId();
     const family = taskSourceWriteSetting(change);
     // A write to one task is recorded by its task, a put by its card; every other write by the
     // setting it changes.
     const { id, scope } = requestRecordOf(key, change, family);
+    if (change.kind === "task-message") {
+      const read = readsOfState(store.state());
+      const latest = read.fact("hqTaskSourceRequest", id);
+      if (latest.kind === "known") {
+        const record = read.operation(latest.value.requestId);
+        const previous = record?.intent.kind === "task-source" ? record.intent.write : undefined;
+        // The request is published before its operation starts. After it starts, its own state
+        // admits another send only after a refusal or a lost answer, or for a newer question.
+        if (
+          record === undefined ||
+          (previous?.kind === "task-message" &&
+            previous.askedAt === change.askedAt &&
+            (record.submission === "recorded" || record.receipt?.acceptance.kind === "accepted"))
+        )
+          return latest.value.requestId;
+      }
+    }
+    const requestId = options.makeId();
     const spec = specOf(family, key as never);
     if (typed !== undefined) secrets.set(requestId, typed);
     commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId, after: null });
@@ -395,7 +418,7 @@ export function makeTaskSourceSettings(options: {
     } finally {
       secrets.delete(requestId);
       revealedFor.delete(requestId);
-      if (!closed) {
+      if (!closed && change.kind !== "task-message") {
         if (change.kind !== "task-take") {
           // Other writes wait for their read. This is the last one started before the answer.
           const latest = store.state().facts.get(`hqTaskSourceRequest:${id}`);

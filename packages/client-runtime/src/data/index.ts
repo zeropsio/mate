@@ -446,6 +446,7 @@ export type { AppSetting, OrgSetting } from "./families/hqTaskSources.ts";
 export type { TaskSourceWrite } from "./operations/hqTaskSources.ts";
 export {
   appTaskPut,
+  appTaskAnswer,
   appTaskWrites,
   taskSourceSetting,
   type TaskWriteAction,
@@ -715,7 +716,6 @@ export { projectOperator } from "./projections/permissionFacts.ts";
 export {
   boardOffers,
   boardTaskOffer,
-  putChatOf,
   type BoardOffers,
   type BoardTaskOffer,
 } from "./projections/boardOffers.ts";

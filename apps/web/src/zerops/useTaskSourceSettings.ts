@@ -7,7 +7,11 @@
  */
 import {
   appTaskPut,
+  appTaskAnswer,
   appTaskWrites,
+  boardWaits,
+  NO_BOARD_WAITS,
+  type BoardWait,
   makeTaskSourceSettings,
   taskSourceSetting,
   type AccountStore,
@@ -32,7 +36,7 @@ import type {
 } from "@t3tools/shared/hqIntake";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo } from "react";
 
 import { randomUUID } from "../lib/utils";
 import { useOfficialHq } from "./accountHq";
@@ -44,6 +48,10 @@ const hosts = new WeakMap<
   AccountStore,
   WeakMap<HqApi, ReturnType<typeof makeTaskSourceSettings>>
 >();
+export const TaskSourceSettingsContext = createContext<ReturnType<
+  typeof makeTaskSourceSettings
+> | null>(null);
+
 function hostFor(store: AccountStore, api: HqApi) {
   let byApi = hosts.get(store);
   if (byApi === undefined) {
@@ -59,6 +67,12 @@ function hostFor(store: AccountStore, api: HqApi) {
   return host;
 }
 
+/** The account mount gives reads and presses the same task-source adapter. */
+export function useAccountTaskSources(store: AccountStore) {
+  const hq = useOfficialHq();
+  return hq === null ? null : hostFor(store, hq.api);
+}
+
 const UNREAD = Atom.make<TaskSourceSettingRead<never>>({
   setting: { state: "unread" },
   action: { kind: "idle" },
@@ -66,10 +80,9 @@ const UNREAD = Atom.make<TaskSourceSettingRead<never>>({
 });
 
 function useHost() {
-  const hq = useOfficialHq();
+  const host = useContext(TaskSourceSettingsContext);
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
-  const host = hq === null || store === null ? null : hostFor(store, hq.api);
   return { host, store, orgId };
 }
 
@@ -107,8 +120,8 @@ export function useOrgTaskSource<F extends OrgSetting>(
 }
 
 function useAppHost(appId: string | null) {
-  const { api, store, key: target } = useHqDetailTarget("app", appId);
-  const host = api === null || store === null ? null : hostFor(store, api);
+  const { store, key: target } = useHqDetailTarget("app", appId);
+  const host = useContext(TaskSourceSettingsContext);
   const key = useMemo(
     () => (target === null ? null : { orgId: target.orgId, appId: target.id }),
     [target],
@@ -193,6 +206,13 @@ export function useTaskRecord(appId: string | null, taskId: string | null) {
     record: listed ?? named?.find((task) => task.id === taskId),
     boardKnown: setting.state === "known",
   };
+}
+
+const NO_WAITS = Atom.make(NO_BOARD_WAITS);
+
+/** The tasks HQ names for this reader, shared by the Board and Needs you. */
+export function useBoardWaits() {
+  return useProjection(boardWaits, useAccountOrgId(), NO_WAITS);
 }
 
 const NO_STOPS = Atom.make<Readonly<Record<string, TaskWriteAction>>>({});
@@ -286,8 +306,7 @@ export interface BoardTaskWrites {
   readonly take: (taskId: string, mateProjectId: string) => Promise<HqAppTask | null>;
   readonly release: (taskId: string) => Promise<HqAppTask | null>;
   readonly done: (taskId: string) => Promise<HqAppTask | null>;
-  /** Its putter's answer or steer on a conversation's task a pool Mate holds. */
-  readonly answer: (taskId: string, text: string) => void;
+  /** The putter's answer to an open question from an automated Mate. */
 }
 
 /**
@@ -307,9 +326,30 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
       take: (taskId, mateProjectId) => host.takeTask(key, taskId, mateProjectId),
       release: (taskId) => host.releaseTask(key, taskId),
       done: (taskId) => host.doneTask(key, taskId),
-      answer: (taskId, text) => void host.write(key, { kind: "task-message", taskId, text }),
     };
   }, [host, key]);
+}
+
+const IDLE_WRITE = Atom.make<TaskWriteAction>({ kind: "idle" });
+
+/** Every surface writes and reads the same answer receipt for this task. */
+export function useTaskAnswer(wait: BoardWait) {
+  const { host, store, key: app } = useAppHost(wait.appId);
+  const key = app === null ? null : { ...app, taskId: wait.taskId };
+  const action = useAtomValue(
+    store === null || key === null ? IDLE_WRITE : store.data.project(appTaskAnswer, key),
+  );
+  const send =
+    host === null || app === null
+      ? null
+      : (text: string) =>
+          void host.write(app, {
+            kind: "task-message",
+            taskId: wait.taskId,
+            askedAt: wait.at,
+            text,
+          });
+  return { action, send };
 }
 
 /** Where the Put on board pressed on `card` stands (`appTaskPut`): idle where none was pressed. */

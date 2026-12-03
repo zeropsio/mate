@@ -8,6 +8,7 @@
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
+import { AskAct } from "../AskAct";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { environmentDoorLabel, PUT_LIVE_AFTER_CREATION } from "~/zerops/putLive.logic";
@@ -827,7 +828,14 @@ function ProjectCard<T>({
       key: wait.wait.key,
       face: wait.face,
       text: words.text,
-      verb: verb(projectWaitLabel(wait.wait, group.name), words.verb, wait.onVerb),
+      verb: (
+        <AskAct
+          act={wait.wait.act}
+          ariaLabel={projectWaitLabel(wait.wait, group.name)}
+          onPress={wait.onVerb}
+          variant="secondary"
+        />
+      ),
     };
   });
   const releaseWait = {

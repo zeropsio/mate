@@ -45,6 +45,7 @@ import {
 import { hqProjectIdOf, hqWritesOf } from "./hqWrites";
 import { useMateResultsSeen, useOpenMatesAttention } from "./mateAttentionLinks";
 import { useZeropsSession, type ZeropsSessionValue } from "./ZeropsSessionProvider";
+import { TaskSourceSettingsContext, useAccountTaskSources } from "./useTaskSourceSettings";
 
 import { AccountDataContext, AccountStoreContext } from "./accountData";
 export * from "./accountData";
@@ -61,6 +62,7 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
     useZeropsSession();
   const registry = useContext(RegistryContext);
   const store = useMemo(() => makeAccountStore(registry), [registry]);
+  const taskSources = useAccountTaskSources(store);
   useEffect(() => {
     registry.set(mateConversationStoreAtom, store);
     let closed = false;
@@ -241,7 +243,11 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
         <AccountDataContext value={value}>
           <MateBrowserFrames store={store}>
             <MateMacViews store={store}>
-              <AccountOperationsContext value={operations}>{children}</AccountOperationsContext>
+              <AccountOperationsContext value={operations}>
+                <TaskSourceSettingsContext value={taskSources}>
+                  {children}
+                </TaskSourceSettingsContext>
+              </AccountOperationsContext>
             </MateMacViews>
           </MateBrowserFrames>
         </AccountDataContext>

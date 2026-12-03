@@ -21,7 +21,8 @@ import {
 } from "../project-page.fixtures";
 import { minutesAgo } from "../time.fixtures";
 
-const appId = "delete-me";
+export const workFixtureAppId = "delete-me";
+const appId = workFixtureAppId;
 const appName = "Delete me";
 const viewerId = "work-reader";
 const people = [
@@ -151,16 +152,6 @@ const memberNames = {
 } satisfies Commit;
 
 const projectName = (name: string) => `${appName} - ${name}`;
-const placements = mates.map(({ projectId, name, owner }) => {
-  const mine = owner === viewerId;
-  const placement = matePlacement(appId, projectId, projectName(name), {
-    mine,
-    entry: mine ? "operates" : "read_only",
-    ...(owner === null ? {} : { ownerUserId: owner }),
-  });
-  return { ...placement, mate: { ...placement.mate, madeBy: owner, automated: owner === null } };
-});
-
 /** Counts are for the Board's four phases. Queued tasks sit below Working on. */
 export function workFixture(
   counts: Counts = {},
@@ -170,12 +161,16 @@ export function workFixture(
     shared = false,
     merge,
     arrange,
+    asksYou,
+    members = mates,
   }: {
     readonly production?: boolean;
     readonly stage?: boolean;
     readonly shared?: boolean;
     readonly merge?: MergedFixture;
     readonly arrange?: (rows: WorkFixtureRows) => WorkFixtureRows;
+    readonly asksYou?: NonNullable<Parameters<typeof projectApp>[2]>["asksYou"];
+    readonly members?: ReadonlyArray<(typeof mates)[number]>;
   } = {},
 ) {
   const tasks: HqAppTask[] = [];
@@ -334,12 +329,13 @@ export function workFixture(
     positions,
   } satisfies ReleaseAnswer;
   const projects = [
-    ...mates.map(({ projectId, name }) => zeropsProject(projectId, projectName(name), ["mate"])),
+    ...members.map(({ projectId, name }) => zeropsProject(projectId, projectName(name), ["mate"])),
     ...environments.map(({ target, name }) => zeropsProject(target.projectId, projectName(name))),
   ];
   const app = projectApp(appId, appName, {
     projectIds: projects.map(({ id }) => id),
     environments,
+    ...(asksYou === undefined ? {} : { asksYou }),
     ...(merge === undefined
       ? {}
       : {
@@ -391,6 +387,17 @@ export function workFixture(
     merge === undefined || !stage
       ? undefined
       : mergedPlaceEvidence(merge.picture, production && release === undefined);
+  const placements = members.map(({ projectId, name, owner }) => {
+    const mine = owner === viewerId;
+    const placement = matePlacement(appId, projectId, projectName(name), {
+      mine,
+      waitsOnViewer: mine,
+      entry: mine ? "operates" : "read_only",
+      ...(owner === null ? {} : { ownerUserId: owner }),
+    });
+    return { ...placement, mate: { ...placement.mate, madeBy: owner, automated: owner === null } };
+  });
+
   const evidence = projectEvidence({
     apps: [app],
     placements,
@@ -441,7 +448,7 @@ export function workFixture(
           },
         }),
   });
-  return { app, mates, ...rows, releasePositions, evidence };
+  return { app, mates: members, ...rows, releasePositions, evidence };
 }
 
 export const mineWorkFixture = workFixture(

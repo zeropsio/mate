@@ -3,6 +3,7 @@ export default {
   area: "Conversation",
   states: [
     { id: "harness-empty", label: "harness-empty" },
+    { id: "ask-acts", label: "ask-acts" },
     { id: "ask-chip", label: "ask-chip" },
     { id: "ask-sent", label: "ask-sent" },
     { id: "bar-accepted", label: "bar-accepted" },
@@ -97,6 +98,7 @@ export default {
     { id: "step-release-failed", label: "step-release-failed" },
     { id: "step-release-going", label: "step-release-going" },
     { id: "task-asks", label: "task-asks" },
+    { id: "task-colleague-asks", label: "task-colleague-asks" },
     { id: "task-board-asks", label: "task-board-asks" },
     { id: "task-not-started", label: "task-not-started" },
     { id: "task-own-mate-asks", label: "task-own-mate-asks" },

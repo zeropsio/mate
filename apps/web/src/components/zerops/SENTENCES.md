@@ -312,3 +312,7 @@ next: MN375
 - MN371 — Needs you leaves out a Mate sleeping at a usage limit, whether the client follows its shell or its engine row; breaks: only one device asks the person to act on a pause
 - MN373 — HQ's newer Draft moves one previously checked work to Working on for every Board reader
 - MN374 — A Board row carries HQ's reason for making a newer revision even when it has an accepted version
+- MN+1 — When a Mate asks me about a task I put on the Board, I answer in the question, wherever I see it, and the Mate goes on
+- MN+2 — When my own Mate asks me in its conversation, one press takes me to that question
+- MN+3 — Nothing that waits for me is without a press or a field that ends the wait
+- MN+4 — A colleague's Mate asking my colleague is not shown as waiting for me

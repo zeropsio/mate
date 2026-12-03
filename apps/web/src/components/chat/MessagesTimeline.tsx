@@ -689,7 +689,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         : { loading: earlierLoading, from: loadEarlier.from, onLoadEarlier },
     [earlierLoading, loadEarlier, onLoadEarlier],
   );
-  useAskReveal(rows, revealRow, earlierRead, kept?.shown ?? true);
+  useAskReveal(rows, revealRow, earlierRead, listPlaced && (kept?.shown ?? true), routeThreadKey);
 
   useOpenedIntoView(
     timelineViewportElement,

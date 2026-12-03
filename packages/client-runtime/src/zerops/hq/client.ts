@@ -2831,6 +2831,8 @@ export function makeHqApi(input: {
         `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/messages`,
         { method: "POST", body: JSON.stringify(request satisfies HqTaskMessageRequest) },
         true,
+        false,
+        "no-retry",
       );
     },
     snoozes: async () => (await readSnoozes(await authorized("/api/me/snoozes"))).snoozes,

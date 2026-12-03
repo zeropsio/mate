@@ -8,7 +8,7 @@ import { boardStageEvidence } from "../project-board.fixtures";
 import { projectFixtureOrg } from "../project-page.fixtures";
 import { minutesAgo } from "../time.fixtures";
 import workStates from "../work.states";
-import { workFixture } from "./fixtures";
+import { workFixture, workFixtureAppId } from "./fixtures";
 
 const reader = "work-reader";
 const title = "Restore from the keyboard";
@@ -57,6 +57,22 @@ export const taskRecords = {
   "task-reader-has-it": taken,
   "task-asks": {
     ...waiting,
+    takenAt: null,
+    startedAt: minutesAgo(20),
+    mate: { projectId: "pool-vira", name: "Vira" },
+    taker: { kind: "pool", mateProjectId: "pool-vira" },
+    link: null,
+  },
+  "task-colleague-asks": {
+    ...waiting,
+    source: {
+      kind: "github-issue",
+      repo: "example/app",
+      number: 42,
+      url: "https://github.com/example/app/issues/42",
+      title: restore,
+      author: null,
+    },
     taker: { kind: "person", userId: "theo", mateProjectId: "vira" },
     link: "https://mate.zerops.io/mate/vira",
   },
@@ -75,11 +91,26 @@ export const taskRecords = {
 
 const environmentId = EnvironmentId.make("work-design");
 
+export const taskAskedAt = minutesAgo(12);
+
 export function workTaskFixture(id: keyof typeof taskRecords) {
   const task = taskRecords[id];
+  const answer = id === "task-asks" || id === "task-board-asks";
   const { app, evidence, mates } = workFixture(
     {},
-    { arrange: () => ({ tasks: [task], changes: [] }) },
+    {
+      arrange: () => ({ tasks: [task], changes: [] }),
+      ...(id === "task-asks"
+        ? { members: [{ projectId: "pool-vira", name: "Theo’s Vira", owner: null }] }
+        : {}),
+      ...(answer
+        ? {
+            asksYou: [
+              { appId: workFixtureAppId, taskId: task.id, title: task.title, askedAt: taskAskedAt },
+            ],
+          }
+        : {}),
+    },
   );
   const account = evidence.account;
   const protocols = mates
@@ -119,6 +150,7 @@ export function workTaskFixture(id: keyof typeof taskRecords) {
         }) as const satisfies NonNullable<FlowEvidence["account"]>["commits"][number],
     );
   return {
+    app,
     props: {
       target: { groupId: app.id, tab: "draft", work: { taskId: task.id } },
       threadRef: { environmentId, threadId: ThreadId.make(id) },
@@ -151,6 +183,7 @@ const flow = defineFlow(
       { id: "task-not-started", label: "task-not-started" },
       { id: "task-reader-has-it", label: "task-reader-has-it" },
       { id: "task-asks", label: "task-asks" },
+      { id: "task-colleague-asks", label: "task-colleague-asks" },
       { id: "task-own-mate-asks", label: "task-own-mate-asks" },
       { id: "task-board-asks", label: "task-board-asks" },
     ],
@@ -164,6 +197,7 @@ const flow = defineFlow(
       "task-not-started": arrivingTask("task-not-started"),
       "task-reader-has-it": arrivingTask("task-reader-has-it"),
       "task-asks": arrivingTask("task-asks"),
+      "task-colleague-asks": arrivingTask("task-colleague-asks"),
       "task-own-mate-asks": arrivingTask("task-own-mate-asks"),
       "task-board-asks": arrivingTask("task-board-asks"),
     },
@@ -174,6 +208,7 @@ export default {
   "task-not-started": stateElement(flow, "task-not-started"),
   "task-reader-has-it": stateElement(flow, "task-reader-has-it"),
   "task-asks": stateElement(flow, "task-asks"),
+  "task-colleague-asks": stateElement(flow, "task-colleague-asks"),
   "task-own-mate-asks": stateElement(flow, "task-own-mate-asks"),
   "task-board-asks": stateElement(flow, "task-board-asks"),
 };

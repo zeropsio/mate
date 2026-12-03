@@ -1,3 +1,4 @@
+import { waitingItem } from "~/zerops/waiting.logic";
 import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 /**
  * The sidebar, in every state it has, at the width it really gets — the thing
@@ -1889,18 +1890,9 @@ function SidebarFrame({
                     menuActions.push(`open ${projectId}`);
                     setOpen(projectId);
                   },
-                  onAnswerPut: (task: { readonly taskId: string }) => {
-                    menuActions.push(`answer ${task.taskId}`);
-                  },
-                  onOpenBoard: (appId: string, taskId: string) => {
-                    menuActions.push(`board ${appId} ${taskId}`);
-                  },
                   onOpenCrew: (projectId: string) => {
                     menuActions.push(`crew ${projectId}`);
                     setOpen(projectId);
-                  },
-                  onAskToFix: (projectId: string, problem: { readonly what: string }) => {
-                    menuActions.push(`ask ${projectId}: ${problem.what}`);
                   },
                 }}
               />
@@ -2032,36 +2024,48 @@ function harnessWaits(input: {
   readonly releases: ReadonlyArray<WaitingRelease>;
 }): ReadonlyArray<WaitingItem> {
   return [
-    ...input.mates.map((mate): WaitingItem => ({
-      kind: mate.kind,
-      key: `m:${mate.projectId}`,
-      mate,
-    })),
-    ...(input.crews ?? []).map((crew): WaitingItem => ({
-      kind: "crew",
-      key: `c:${crew.projectId}:${crew.crewmate.handle}:${crew.need.kind}`,
-      crew,
-    })),
-    ...(input.tasks ?? []).map((task): WaitingItem => ({
-      kind: "task",
-      key: `t:${task.projectId}:${task.taskId}`,
-      task,
-    })),
-    ...(input.asked ?? []).map((board): WaitingItem => ({
-      kind: "asked",
-      key: `a:${board.appId}:${board.taskId}`,
-      board,
-    })),
-    ...(input.broken ?? []).map((board): WaitingItem => ({
-      kind: "held",
-      key: `b:${board.appId}:${board.taskId}`,
-      board,
-    })),
-    ...input.releases.map((release): WaitingItem => ({
-      kind: "release",
-      key: `r:${release.groupId}`,
-      release,
-    })),
+    ...input.mates.map((mate) =>
+      waitingItem({
+        kind: mate.kind,
+        key: `m:${mate.projectId}`,
+        mate,
+      }),
+    ),
+    ...(input.crews ?? []).map((crew) =>
+      waitingItem({
+        kind: "crew",
+        key: `c:${crew.projectId}:${crew.crewmate.handle}:${crew.need.kind}`,
+        crew,
+      }),
+    ),
+    ...(input.tasks ?? []).map((task) =>
+      waitingItem({
+        kind: "task",
+        key: `t:${task.projectId}:${task.taskId}`,
+        task,
+      }),
+    ),
+    ...(input.asked ?? []).map((board) =>
+      waitingItem({
+        kind: "asked",
+        key: `a:${board.appId}:${board.taskId}`,
+        board,
+      }),
+    ),
+    ...(input.broken ?? []).map((board) =>
+      waitingItem({
+        kind: "held",
+        key: `b:${board.appId}:${board.taskId}`,
+        board,
+      }),
+    ),
+    ...input.releases.map((release) =>
+      waitingItem({
+        kind: "release",
+        key: `r:${release.groupId}`,
+        release,
+      }),
+    ),
   ];
 }
 
@@ -2415,17 +2419,8 @@ function RailFrame({
     onOpenMate: (projectId: string) => {
       setOpen(projectId);
     },
-    onAnswerPut: (task: { readonly taskId: string }) => {
-      menuActions.push(`answer ${task.taskId}`);
-    },
-    onOpenBoard: (appId: string, taskId: string) => {
-      menuActions.push(`board ${appId} ${taskId}`);
-    },
     onOpenCrew: (projectId: string) => {
       setOpen(projectId);
-    },
-    onAskToFix: (projectId: string) => {
-      menuActions.push(`ask ${projectId}`);
     },
   };
   const menu = useSidebar();

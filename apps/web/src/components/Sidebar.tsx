@@ -1,6 +1,5 @@
 import { useOpenReview } from "~/zerops/review";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
-import { useAnswerPutTask } from "../zerops/useBoardTasks";
 import {
   shownHqMateDirectoryAtom,
   isListedMateEnvironment,
@@ -1012,8 +1011,7 @@ export default function Sidebar() {
     notice: zeropsNotice,
   });
   const zeropsListHeld = useZeropsListHeld({ zeropsListLoading });
-  // What the Waiting on you list asks of the menu: a Mate's conversation, and its fix request.
-  const answerPutTask = useAnswerPutTask();
+  // The menu opens the Mate and Crew doors from Needs you.
   const zeropsWaitingVerbs = useMemo(
     () => ({
       onOpenMate: (projectId: string) => {
@@ -1024,27 +1022,8 @@ export default function Sidebar() {
         const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
         if (candidate !== undefined) onZeropsOpenCrew(candidate, false);
       },
-      onAnswerPut: answerPutTask,
-      onOpenBoard: (appId: string, taskId: string) => {
-        if (isMobile) setOpenMobile(false);
-        void router.navigate({
-          to: "/group/$groupId/board",
-          params: { groupId: appId },
-          search: { task: taskId },
-        });
-      },
-      onAskToFix: onZeropsAskToFix,
     }),
-    [
-      answerPutTask,
-      isMobile,
-      onZeropsAskToFix,
-      onZeropsOpenCrew,
-      onZeropsSelect,
-      router,
-      setOpenMobile,
-      zeropsCandidates,
-    ],
+    [onZeropsOpenCrew, onZeropsSelect, zeropsCandidates],
   );
   // Closed on a desktop, the menu is a rail of tiles: the same projects, in the menu's order.
   const zeropsProjectName = useCallback(

@@ -15,6 +15,7 @@
  */
 import {
   assignCandidateMateTints,
+  changePressWords,
   hasMate,
   mateShapeOf,
   projectNameInApp,
@@ -25,7 +26,7 @@ import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
-import { useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
+import { useBoardWaits, useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useMenuProjects } from "~/components/zerops/SidebarOverview";
 import {
   needsYou,
@@ -39,10 +40,8 @@ import {
 } from "~/zerops/waiting.logic";
 
 import {
-  boardWaits,
   matesAttention,
   shownHqAppChangesAtom,
-  NO_BOARD_WAITS,
   type MateAttentionRead,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
@@ -67,7 +66,6 @@ import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
 
 const NO_ATTENTION_READ: Readonly<Record<string, MateAttentionRead>> = {};
 const NO_ATTENTION = Atom.make(NO_ATTENTION_READ);
-const NOTHING_ON_BOARDS = Atom.make(NO_BOARD_WAITS);
 
 /** The start of the viewer's day, in epoch milliseconds: what "done today" counts from. */
 function startOfToday(): number {
@@ -103,7 +101,7 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
   const orgId = useAccountOrgId();
   const attention = useProjection(matesAttention, orgId, NO_ATTENTION);
   // The Board tasks HQ says wait on the viewer, whether or not their Mate is listed here.
-  const boards = useProjection(boardWaits, orgId, NOTHING_ON_BOARDS);
+  const boards = useBoardWaits();
   const changesWaiting = useCallback(
     (candidate: T) => {
       const groupId = readZeropsMembership(candidate.project).groupId;
@@ -157,6 +155,9 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
                 repository: first.repository,
                 number: first.number,
                 title: primary.title,
+                press: standingRow(primary)?.presses.map(
+                  (press) => changePressWords(press).label,
+                )[0],
                 ...(targets.length > 1 ? { queue: targets } : {}),
               };
         const task = candidate.project.hq?.mate?.task;
@@ -221,12 +222,11 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
         order,
         releases,
         dayStart: startOfToday(),
-        viewer: viewerSubject,
         asked: boards.asksYou,
         broken: boards.heldBroken,
         snoozes,
       }),
-    [boards, mates, order, releases, snoozes, viewerSubject],
+    [boards, mates, order, releases, snoozes],
   );
 }
 

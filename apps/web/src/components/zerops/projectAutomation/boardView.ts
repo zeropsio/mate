@@ -8,7 +8,6 @@ import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
-import type { BoardAnswerState } from "../board/BoardTaskRow";
 import type { NextReleaseInput } from "../system/NextRelease";
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
@@ -41,16 +40,12 @@ export interface BoardVerbs {
   readonly onTake: (taskId: string, mateProjectId: string) => void;
   readonly onRelease: (taskId: string) => void;
   readonly onDone: (taskId: string) => void;
-  /** Where its putter's answer stands (`boardAnswerState`), for a task answered on the Board. */
-  readonly answerOf: (taskId: string) => BoardAnswerState;
-  /** Its putter's answer, for a task answered on the Board (`BoardRow.answeredHere`). */
-  readonly onAnswer: (taskId: string, text: string) => void;
   /** Drops one of a held task's needs that broke (`dropNeed`). */
   readonly onDropNeed: (taskId: string, neededId: string) => void;
-  /** Where the task's words stand in its panel: read, edited in place, or told (`taskWordsPress`). */
+  /** Where the task's words stand in its panel: read or edited in place (`taskWordsPress`). */
   readonly wordsOf: (taskId: string) => WordsPress;
-  /** Opens its words for an edit in place, or its message box to tell its Mate. */
-  readonly onWords: (taskId: string, kind: "editing" | "telling") => void;
+  /** Opens its words for an edit in place. */
+  readonly onWords: (taskId: string) => void;
   /** Closes them again, the words as they were. */
   readonly onWordsClose: () => void;
   /** Saves its edited words (`edit`): they close once HQ answers with them. */
@@ -87,9 +82,9 @@ export interface BoardView {
   readonly verbs?: BoardVerbs | undefined;
   /**
    * Picks a task: on the Board's page its panel opens beside the list; on the project page the
-   * Board's page opens with it picked. `answer`: its answer field takes the focus as it opens.
+   * Board's page opens with it picked.
    */
-  readonly onPick?: ((taskId: string, answer?: boolean) => void) | undefined;
+  readonly onPick?: ((taskId: string) => void) | undefined;
   /** The task whose panel stands open, on the Board's page; absent or `null`: none. */
   readonly selected?: string | null | undefined;
   /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */

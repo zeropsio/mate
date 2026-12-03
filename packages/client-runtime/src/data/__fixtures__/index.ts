@@ -30,4 +30,5 @@ export {
   ORG,
 } from "./account.ts";
 export { membershipInputs } from "./membership.ts";
+export { taskAnswerInputs } from "./operations.ts";
 export { hqFixtureWire } from "./hqWire.ts";

@@ -62,6 +62,7 @@ function readBoard(
   userId: string,
   tasks: ReadonlyArray<HqAppTask>,
   changes: ReadonlyArray<HqChange> = [],
+  asksYou: ReadonlyArray<string> = [],
 ) {
   const mateOf = (projectId: string) => {
     const mate = overviewStandingLiterals.mates.find(
@@ -70,7 +71,19 @@ function readBoard(
     return mate === undefined ? undefined : { name: mate.name, mine: mate.owner === userId };
   };
   const board = boardOf(tasks, NOW, {
+    appId: "postcards",
     viewerId: userId,
+    waits: {
+      asksYou: asksYou.map((taskId) => ({
+        appId: "postcards",
+        appName: "Postcards",
+        taskId,
+        title: taskId,
+        at: "2026-02-19T10:00:00Z",
+      })),
+      heldBroken: [],
+    },
+    waitsOnViewer: (projectId) => mateOf(projectId)?.mine === true,
     released: (row) => (row.id.startsWith("live-") ? "live" : "waiting"),
   });
   const read = { state: "known", board } as const;
@@ -227,12 +240,21 @@ it("WK2: Work counts the newer Draft once in Working on for each reader and leav
   }
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | taskLife({ row: item.row, proposal: null, holder: null, mood: null }).yours → item.row.origin.putBy === "you"
+// witness: apps/web/src/components/zerops/work/work.logic.ts | taskLife({ row: item.row, proposal: null, holder: null, mood: null }).yours → item.row.holder?.kind === "person"
 it("WK3: A reader's Mine list keeps a colleague's work that needs the reader's answer", () => {
-  const { read, sections, viewer } = readBoard("sam", [
-    task("a-question-to-me", "waiting", { detail: "Which format?" }),
-    task("a-question-to-dana", "waiting", { source: boardSource("dana") }),
-  ]);
+  const { read, sections, viewer } = readBoard(
+    "sam",
+    [
+      task("a-question-to-me", "waiting", {
+        mate: { projectId: "sol", name: "Sol" },
+        source: boardSource("sam"),
+        detail: "Which format?",
+      }),
+      task("a-question-to-dana", "waiting", { source: boardSource("dana") }),
+    ],
+    [],
+    ["a-question-to-me"],
+  );
   const lanes = boardItems(read, sections, NOW);
   const mine = workPhases(lanes, undefined, viewer, true).phases.draft;
   expect(mine.items.map(({ key, waits, mine }) => ({ key, waits, mine }))).toEqual([
@@ -271,6 +293,7 @@ it("WK4: Working on sorts waits, the reader's and others' work newest first with
         updatedAt: "2026-02-19T13:00:00Z",
       }),
     ],
+    ["wait-task"],
   );
   const { phases } = workPhases(boardItems(read, sections, NOW), undefined, viewer, false);
   expect(keys(phases.draft.items)).toEqual([
@@ -292,9 +315,9 @@ function groupsForReader(reader: string, count: number, leadingCount = 0) {
   const tasks = [
     task("handed-over", "review", { taker: dana, change: { repo: "web", number: 901 } }),
     task("sam-work", "working", { taker: sam }),
-    task("wait-dana", "waiting", { taker: sam, source: boardSource("dana") }),
-    task("wait-sam", "waiting", { taker: dana, source: boardSource("sam") }),
-    task("wait-reader", "waiting", { mate: sol }),
+    task("wait-dana", "waiting", { taker: dana, source: boardSource("dana") }),
+    task("wait-sam", "waiting", { taker: sam, source: boardSource("sam") }),
+    task("wait-reader", "waiting", { mate: sol, source: boardSource(reader) }),
     task("pool-sol", "working", { mate: sol, startedAt: "2026-02-18T12:00:00Z" }),
     task("pool-pim", "working", { mate: pim, startedAt: "2026-02-17T12:00:00Z" }),
     ...Array.from({ length: count - 8 }, (_, index) =>
@@ -316,7 +339,7 @@ function groupsForReader(reader: string, count: number, leadingCount = 0) {
       updatedAt: "2026-02-19T12:00:00Z",
     }),
   ];
-  const { read, sections, viewer } = readBoard(reader, tasks, changes);
+  const { read, sections, viewer } = readBoard(reader, tasks, changes, ["wait-reader"]);
   const { phases, notStarted } = workPhases(
     boardItems(read, sections, NOW),
     undefined,
@@ -369,8 +392,8 @@ it("WK42: A hundred works put waits and yours first and keep each holder and the
       id: "dana",
       opening: [
         ["waits", "open", 2],
-        ["yours", "open", 2],
-        ["person:sam", "closed", 2],
+        ["yours", "open", 1],
+        ["person:sam", "closed", 3],
       ],
       handover: "yours",
     },
@@ -378,8 +401,8 @@ it("WK42: A hundred works put waits and yours first and keep each holder and the
       id: "sam",
       opening: [
         ["waits", "open", 2],
-        ["yours", "open", 3],
-        ["person:dana", "closed", 1],
+        ["yours", "open", 2],
+        ["person:dana", "closed", 2],
       ],
       handover: "person:dana",
     },

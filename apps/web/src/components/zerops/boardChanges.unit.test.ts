@@ -204,7 +204,7 @@ it("MN202: While HQ's standing of any open change is unread, the Board lists non
   expect(activeRows(sections(pulls).rows)).toHaveLength(2);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ...waitingTasks.map(taskItem), → ...waitingTasks.filter(() => false).map(taskItem),
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ...waitingTasks.filter((row) => row.act !== undefined).map(taskItem), → ...waitingTasks.filter((row) => row.act === undefined).map(taskItem),
 it("MN205: The Board's box keeps questions before change asks and each joined work has one state lane", () => {
   const task: HqAppTask = {
     id: "layout-task",
@@ -241,7 +241,20 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
     ],
     0,
     {
+      appId: "postcards",
       viewerId: "dana",
+      waits: {
+        asksYou: [
+          {
+            appId: "postcards",
+            appName: "Postcards",
+            taskId: "question",
+            title: "Pick a colour",
+            at: "2026-01-15T08:01:00Z",
+          },
+        ],
+        heldBroken: [],
+      },
       openChanges: [literals.readers.author[1], { ...literals.readers.author[1], repo: "docs" }],
     },
   );

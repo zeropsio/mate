@@ -34,6 +34,7 @@ import { useAppIntake, useAutomatedKey } from "~/zerops/useAutomationSettings";
 import {
   useAppTaskSource,
   useAppTaskStops,
+  useBoardWaits,
   useBoardTaskWrites,
   useGithubApp,
   useOrgTaskSource,
@@ -49,7 +50,7 @@ import {
   useTakeOpenings,
   useTakeTask,
 } from "~/zerops/useBoardTasks";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useHqPersonNames, useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
@@ -74,7 +75,7 @@ import { appReaching } from "../../settings/automationSettings.logic";
 import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
-import { boardAnswerState } from "../board/boardAsk.logic";
+import { shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { BoardLanes } from "./BoardList";
 import { BoardSources } from "./BoardSources";
 import type { BoardChangesView, BoardView, Predicted, SourceControls } from "./boardView";
@@ -370,6 +371,9 @@ function useTaskBoard(
   const { activeOrganization } = useZeropsSession();
   const personName = useHqPersonNames(activeOrganization?.id);
   const faces = useMateFaces();
+  const waits = useBoardWaits();
+  const waitsOnViewer = useWaitsOnViewer();
+  const matePeople = useAtomValue(shownHqProjectPeopleAtom);
   const offers = useBoardOffers(groupId);
   const writes = useBoardTaskWrites(groupId);
   const take = useTakeTask(groupId);
@@ -378,10 +382,9 @@ function useTaskBoard(
   const openConversation = useOpenTaskConversation();
   const takenConversations = useAtomValue(takenConversationsAtom);
   const [asking, setAsking] = useState<string | null>(null);
-  // The task whose words stand open in its panel, edited or told, and whether a save went since.
+  // The task whose words stand open in its panel, edited, and whether a save went since.
   const [words, setWords] = useState<{
     readonly taskId: string;
-    readonly kind: "editing" | "telling";
     readonly sent: boolean;
   } | null>(null);
   const setting = tasks.read.setting;
@@ -418,6 +421,9 @@ function useTaskBoard(
     const made = boardOf(held, nowMs, {
       appId: groupId,
       inLine: pool.length > 0,
+      waits,
+      waitsOnViewer,
+      mateOwner: (projectId) => matePeople[projectId]?.owner?.userId,
       live,
       openChanges,
       changeLabels,
@@ -457,6 +463,9 @@ function useTaskBoard(
     faces,
     takenConversations,
     crewOpens,
+    waits,
+    waitsOnViewer,
+    matePeople,
     pool.length,
   ]);
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
@@ -541,29 +550,22 @@ function useTaskBoard(
             onDone: (taskId) => {
               void writes?.done(taskId);
             },
-            answerOf: (taskId) => boardAnswerState(stops.stops[taskId]),
-            onAnswer: (taskId, text) => {
-              writes?.answer(taskId, text);
-            },
             onDropNeed: (taskId, neededId) => {
               void writes?.dropNeed(taskId, neededId);
             },
             wordsOf: (taskId) =>
               taskWordsPress({ taskId, open: words, action: stops.stops[taskId] }),
-            onWords: (taskId, kind) => {
-              setWords({ taskId, kind, sent: false });
+            onWords: (taskId) => {
+              setWords({ taskId, sent: false });
             },
             onWordsClose: () => {
               setWords(null);
             },
             onSaveWords: (taskId, request) => {
-              setWords({ taskId, kind: "editing", sent: true });
+              setWords({ taskId, sent: true });
               void writes?.edit(taskId, request).then((task) => {
                 // Saved: its words stand in the Board's row already; the fields close.
-                if (task !== null)
-                  setWords((now) =>
-                    now?.taskId === taskId && now.kind === "editing" ? null : now,
-                  );
+                if (task !== null) setWords((now) => (now?.taskId === taskId ? null : now));
               });
             },
           },

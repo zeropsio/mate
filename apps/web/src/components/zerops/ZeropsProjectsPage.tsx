@@ -2548,12 +2548,6 @@ export function ZeropsProjectsContent({
                   },
                   { from },
                 );
-              } else if (wait.ask === "failed") {
-                askToFix(wait.mate.projectId, {
-                  what: `${wait.mate.name} stopped on an error`,
-                  error: wait.mate.text,
-                  ask: "Find out why, fix it, and carry on.",
-                });
               } else openMateById(wait.mate.projectId);
             },
           }))

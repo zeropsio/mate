@@ -10,6 +10,7 @@ import {
   settingId,
   settingRequestId,
   settingScope,
+  taskAnswerRequestId,
   taskPutRequestId,
   taskWriteRequestId,
   type TaskSourceSetting,
@@ -57,25 +58,28 @@ function writeAction(
   fact: ReturnType<Reads["fact"]>,
   stream: ReturnType<Reads["stream"]>,
   taskMoved = false,
-): AutomationAction<TaskSourceWrite["kind"]> {
+): TaskWriteAction {
   const request = read.fact("hqTaskSourceRequest", requestId);
   if (request.kind !== "known") return { kind: "idle" };
   const record = read.operation(request.value.requestId);
-  const verb = record?.intent.kind === "task-source" ? record.intent.write.kind : null;
-  if (verb === null) return { kind: "idle" };
+  if (record?.intent.kind !== "task-source") return { kind: "idle" };
+  const write = record.intent.write;
+  const verb = write.kind;
   const action = actionOf(
     record,
     () => verb,
-    "HQ may have taken this change. What it holds shows here once it is read again.",
+    (verb === "task-message" ? record.uncertainBecause : undefined) ??
+      "HQ may have taken this change. What it holds shows here once it is read again.",
   );
   if (verb === "task-take") return taskMoved ? { kind: "idle" } : action;
+  if (write.kind === "task-message") return { ...action, askedAt: write.askedAt };
   const shown =
     request.value.after !== null &&
     (stream.fault !== null ||
       (fact.kind === "known" &&
         fact.revision.kind === "mate-link" &&
         fact.revision.sequence > request.value.after));
-  return action.kind === "done" && !shown ? { kind: "working", verb: action.verb } : action;
+  return action.kind === "done" && !shown ? { kind: "working", verb } : action;
 }
 
 const keyOfSetting = (key: TaskSourceSettingKey) =>
@@ -122,10 +126,12 @@ interface AppTaskWritesKey {
 }
 
 /**
- * Where this account's latest write to a task stands (a take, release, done, stop or answer), by
- * the task; `verb` names which write it is.
+ * Where this account's write stands; `verb` names which write it is.
  */
-export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]>;
+export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]> & {
+  /** Which HQ question the task-message was written for, even after a refusal. */
+  readonly askedAt?: string;
+};
 
 /**
  * Where this account's latest write to each of an application's tasks stands, by the task, one
@@ -162,6 +168,22 @@ export const appTaskWrites: Projection<
     }
     return writes;
   },
+  equals: sameValue,
+};
+
+type AppTaskAnswerKey = Omit<AppTaskWritesKey, "taskIds"> & { readonly taskId: string };
+
+/** The task-message receipt. HQ navigation says when the question itself ends. */
+export const appTaskAnswer: Projection<AppTaskAnswerKey, TaskWriteAction> = {
+  name: "appTaskAnswer",
+  keyOf: (key) => JSON.stringify([key.orgId, key.appId, key.taskId]),
+  derive: (read, key) =>
+    writeAction(
+      read,
+      taskAnswerRequestId(key, key.taskId),
+      read.fact("hqAppTasks", settingId(key)),
+      read.stream(settingScope("hqAppTasks", key)),
+    ),
   equals: sameValue,
 };
 

@@ -190,7 +190,16 @@ it("MN136: A task that waits for others stands under Not started after the tasks
       }),
     ],
     NOW,
-    { appId: "shop", viewerId: "u-mara" },
+    {
+      appId: "shop",
+      viewerId: "u-mara",
+      waits: {
+        asksYou: [],
+        heldBroken: [
+          { appId: "shop", appName: "Shop", taskId: "c", title: "Redeem cards", at: NOW_ISO },
+        ],
+      },
+    },
   );
   const ids = (rows: typeof lanes.notStarted) => rows.map((row) => row.id);
   expect({
@@ -713,7 +722,11 @@ it("MN356: A Board proposal still waiting on the person docks above the composer
 });
 
 // Mara reads her Board: Sol is the pool's, Ivo took tasks into his Fern, Rhea put some from Moss.
-const lifeRows = (tasks: ReadonlyArray<HqAppTask>, released?: "waiting" | "live" | "final") =>
+const lifeRows = (
+  tasks: ReadonlyArray<HqAppTask>,
+  released?: "waiting" | "live" | "final",
+  waits?: NonNullable<Parameters<typeof boardOf>[2]>["waits"],
+) =>
   LANES.flatMap(
     (lane) =>
       boardOf(tasks, NOW, {
@@ -721,6 +734,7 @@ const lifeRows = (tasks: ReadonlyArray<HqAppTask>, released?: "waiting" | "live"
         viewerId: "u-mara",
         personName: (userId) => ({ "u-rhea": "Rhea", "u-ivo": "Ivo" })[userId],
         mateName: (projectId) => ({ "p-fern": "Fern", "p-moss": "Moss" })[projectId],
+        ...(waits === undefined ? {} : { waits }),
         ...(released === undefined ? {} : { released: () => released }),
       }).lanes[lane.id],
   );
@@ -795,26 +809,37 @@ it("MN364: A merged task's line ends at Merged where nothing says it goes live �
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       const yours = row.asks === "you"; →       const yours = row.asks !== null;
 it("MN365: A task waits on the reader, in the attention's ink and words, only where it asks them: its Mate's question to the person who put it, their crew's question to its taker, the need they put that broke; the same wait on someone else says whom, quietly; breaks: a reader is called to answer a colleague's question, or misses their own", () => {
   const mine = { ...put, putBy: "u-mara" };
-  const rows = lifeRows([
-    task({ id: "a", state: "waiting", mate: sol, detail: "Paid at checkout?", source: mine }),
-    task({ id: "b", state: "waiting", mate: sol, detail: "Paid at checkout?", source: put }),
-    task({ id: "s", state: "stopped", title: "Store balances" }),
-    task({ id: "n", state: "held", source: mine, needs: [{ taskId: "s", state: "broken" }] }),
-    task({
-      id: "c",
-      state: "taken",
-      source: put,
-      taker: { ...ivo, userId: "u-mara" },
-      progress: { state: "waiting", done: 3, total: 17, at: NOW_ISO },
-    }),
-    task({
-      id: "i",
-      state: "taken",
-      source: put,
-      taker: ivo,
-      progress: { state: "waiting", done: 3, total: 17, at: NOW_ISO },
-    }),
-  ]);
+  const wait = (taskId: string) => ({
+    appId: "shop",
+    appName: "Shop",
+    taskId,
+    title: `Task ${taskId}`,
+    at: NOW_ISO,
+  });
+  const rows = lifeRows(
+    [
+      task({ id: "a", state: "waiting", mate: sol, detail: "Paid at checkout?", source: mine }),
+      task({ id: "b", state: "waiting", mate: sol, detail: "Paid at checkout?", source: put }),
+      task({ id: "s", state: "stopped", title: "Store balances" }),
+      task({ id: "n", state: "held", source: mine, needs: [{ taskId: "s", state: "broken" }] }),
+      task({
+        id: "c",
+        state: "taken",
+        source: put,
+        taker: { ...ivo, userId: "u-mara" },
+        progress: { state: "waiting", done: 3, total: 17, at: NOW_ISO },
+      }),
+      task({
+        id: "i",
+        state: "taken",
+        source: put,
+        taker: ivo,
+        progress: { state: "waiting", done: 3, total: 17, at: NOW_ISO },
+      }),
+    ],
+    undefined,
+    { asksYou: [wait("a")], heldBroken: [wait("n")] },
+  );
   const said = (id: string) => {
     const row = rows.find((each) => each.id === id);
     if (row === undefined) return null;
@@ -829,11 +854,42 @@ it("MN365: A task waits on the reader, in the attention's ink and words, only wh
     ivosCrew: said("i"),
   }).toEqual({
     asksYou: [true, "warning", "Waiting for you"],
-    asksRhea: [false, "neutral", "Waits on Rhea"],
+    asksRhea: [false, "neutral", "Asks Rhea"],
     yourNeed: [true, "warning", "Waiting for you"],
     yourCrew: [true, "warning", "Waiting for you"],
     ivosCrew: [false, "neutral", "Waits on Ivo"],
   });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return recipient === null ? TASK_STATUS_WORDS.waiting : `Asks ${recipient}`; → return recipient === null ? TASK_STATUS_WORDS.waiting : "Asks you";
+it("MN+4: A colleague's Mate asking my colleague is not shown as waiting for me", () => {
+  const outsideTask = task({
+    id: "external-asks",
+    state: "waiting",
+    taker: { kind: "person", userId: "theo", mateProjectId: "vira" },
+    detail: "Do the tags come back?",
+    source: {
+      kind: "github-issue",
+      repo: "example/app",
+      number: 42,
+      url: "https://github.com/example/app/issues/42",
+      title: "Restore tags",
+      author: null,
+    },
+  });
+  const board = boardOf([outsideTask], NOW, {
+    appId: "shop",
+    viewerId: "reader",
+    personName: (id) => (id === "theo" ? "Theo" : undefined),
+    waits: { asksYou: [], heldBroken: [] },
+    waitsOnViewer: () => false,
+  });
+  const { box, lanes } = boardLanes({ state: "known", board }, undefined, new Set(), NOW);
+  expect(box.items).toEqual([]);
+  expect(lanes.find((lane) => lane.id === "making")?.items).toMatchObject([
+    { row: { id: outsideTask.id, asks: "Theo", state: "Asks Theo" } },
+  ]);
+  expect(board.lanes.making[0]?.act).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood === "working"; →       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood !== "idle";

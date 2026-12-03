@@ -13,6 +13,12 @@ const workingOn = workFixture(
     arrange: ({ tasks, changes }) => ({
       tasks: tasks.map((task) => {
         if (task.id === "task-21") return { ...task, state: "working", detail: null };
+        if (task.id === "task-9") {
+          return {
+            ...task,
+            taker: { kind: "person", userId: "work-reader", mateProjectId: "anya" },
+          };
+        }
         if (task.id === "task-queued-1") {
           return { ...task, source: { kind: "board", title: task.title, putBy: "theo" } };
         }

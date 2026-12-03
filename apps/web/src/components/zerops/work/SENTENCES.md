@@ -23,7 +23,7 @@ next: WK60
 - WK21 — Trying on today's main belongs in the menu when the review offers it
 - WK22 — The offered Not now stays behind the menu and stops only the accepted version's automatic merge
 - WK23 — Each Accept choice carries the sentence that describes its own consequence
-- WK24 — Task answers and takes stand beside their state and additional offered presses go in the menu
+- WK24 — Takes stand beside the task's state and additional offered presses go in the menu
 - WK25 — A sent press spins in its own place and turns off every press until HQ answers
 - WK26 — Retrying an unsent or uncertain press uses the same slot and original request identity
 - WK27 — An unresolved request keeps the presses off and passes along its reason
@@ -55,7 +55,7 @@ next: WK60
 - WK53 — A second ready work changes what the existing Work page shows
 - WK54 — A queued task offers every compatible Mate the reader can take it into
 - WK55 — A task the reader took offers Mark done, Put back and a Stop confirmation
-- WK56 — Questions answered in a conversation link to the asking Mate's task card
-- WK57 — The reader can answer a Board task's pool Mate without a conversation link
+- WK56 — The reader's own Mate's question has one press to the question in each task surface
+- WK57 — Board and Work draw an answer only while HQ names the reader to answer a task
 - WK58 — The release bar uses the review's own submit and keeps it disabled until the reviewed plan allows release
 - WK59 — Migrating a closed draft page keeps that work closed when its ready result arrives again

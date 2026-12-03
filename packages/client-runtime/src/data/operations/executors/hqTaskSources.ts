@@ -104,6 +104,7 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
     return "Only the person who put this task on the Board, or an owner or admin, drops what it waits for.";
   // The permission's own words (`hq/refusals`), before a conflict's general ones.
   if (cause.reason === "task_started" || cause.reason === "not_editor") return cause.message;
+  if (write === "task-message") return cause.message;
   // An HQ older than the edit answers its route as an unknown path.
   if (write === "task-edit" && cause.status === 404 && cause.reason === undefined)
     return "HQ can't edit tasks yet. Try again once it is updated.";
@@ -356,7 +357,10 @@ export function makeTaskSourceExecutor(options: {
                   )
                 : {
                     outcome: "uncertain-acceptance" as const,
-                    message: "HQ may have taken this change. Check it before trying again.",
+                    message:
+                      write.kind === "task-message" && cause instanceof HqError
+                        ? cause.message
+                        : "HQ may have taken this change. Check it before trying again.",
                   },
         });
         if (!options.current())

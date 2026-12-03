@@ -13,6 +13,7 @@
  * this module.
  */
 import type { ConversationSource, MateTaskSource } from "@t3tools/contracts";
+import { taskAnswerInputs } from "@t3tools/client-runtime/data/fixtures";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { StrictMode, type ReactNode } from "react";
 import {
@@ -39,17 +40,23 @@ import {
 } from "~/components/zerops/board/taskLife.logic";
 import { Button } from "~/components/ui/button";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
-import type { BoardAnswerState } from "~/components/zerops/board/BoardTaskRow";
+import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import {
   boardAskState,
   boardPlanState,
   planNeedsWords,
 } from "~/components/zerops/board/boardAsk.logic";
-import { boardOf, type BoardRow } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import {
+  boardOf,
+  type BoardContext,
+  type BoardRow,
+} from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import "../index.css";
 import { minutesAgo as ago, NOW } from "./time.fixtures";
+import { legacyStateElement } from "./mount";
+import { projectApp, projectEvidence, projectFixtureOrg } from "./project-page.fixtures";
 
 const params = new URLSearchParams(location.search);
 const STATE = params.get("state");
@@ -99,8 +106,14 @@ const task = (patch: Partial<HqAppTask>): HqAppTask => ({
 });
 
 /** The task's row as the card reads it from the Board, in Mara's words. */
-function rowOf(record: HqAppTask, waiting = false, released?: "unreleased" | "live"): BoardRow {
+function rowOf(
+  record: HqAppTask,
+  waits: BoardContext["waits"],
+  released?: "unreleased" | "live",
+): BoardRow {
   const lanes = boardOf([record], NOW, {
+    appId: "plant-shop",
+    ...(waits === undefined ? {} : { waits }),
     ...(released === undefined
       ? {}
       : { released: () => (released === "live" ? ("live" as const) : ("waiting" as const)) }),
@@ -113,9 +126,6 @@ function rowOf(record: HqAppTask, waiting = false, released?: "unreleased" | "li
         acceptedVersion: { number: 2, head: "4be1c0d", title: TITLE, acceptedAt: ago(20) },
       },
     ],
-    live: waiting
-      ? new Map([[record.id, { id: record.id, title: TITLE, url: null, waiting: true as const }]])
-      : new Map(),
     viewerId: ME,
     personName: (userId) => PEOPLE[userId],
     mateName: (projectId) => FACES[projectId]?.name,
@@ -249,12 +259,11 @@ interface CardState {
   readonly proposal?: TaskProposal;
   readonly editable?: boolean;
   readonly record?: HqAppTask;
-  readonly waiting?: boolean;
+  readonly question?: "open" | "sent" | "refused";
   /** Where its change stands in production, for a merged task. */
   readonly released?: "unreleased" | "live";
   /** How the reader's menu draws the Mate that has it; absent: the menu does not list it. */
   readonly face?: "working" | "needs" | "idle";
-  readonly answer?: BoardAnswerState;
   /** The Board offers Take into this conversation's Mate: the card's one press. */
   readonly takeable?: boolean;
   /** Taken into this conversation's Mate: the card heads the task here, its presses the head's. */
@@ -311,27 +320,24 @@ const CARDS: ReadonlyArray<CardState> = [
     title: "Wren asks you: the answer field",
     state: PUT,
     record: ASKING,
-    waiting: true,
+    question: "open",
     face: "needs",
-    answer: { kind: "idle" },
   },
   {
     id: "answered",
     title: "Answer sent",
     state: PUT,
     record: ASKING,
-    waiting: true,
+    question: "sent",
     face: "needs",
-    answer: { kind: "sent" },
   },
   {
     id: "answer-refused",
     title: "Answer refused",
     state: PUT,
     record: ASKING,
-    waiting: true,
+    question: "refused",
     face: "needs",
-    answer: { kind: "refused", words: "That task moved meanwhile. Look at the Board again." },
   },
   {
     id: "taken",
@@ -430,10 +436,11 @@ const CARDS: ReadonlyArray<CardState> = [
 
 function Card({ card }: { readonly card: CardState }) {
   const record = card.record;
+  const waits = useBoardWaits();
   const row =
     record === undefined || card.proposal !== undefined
       ? null
-      : rowOf(record, card.waiting === true, card.released);
+      : rowOf(record, waits, card.released);
   const face = row?.holder == null ? undefined : FACES[row.holder.projectId];
   const listed = card.face !== undefined;
   const life = taskLife({
@@ -484,13 +491,12 @@ function Card({ card }: { readonly card: CardState }) {
           : { kind: "origin", origin: row.origin }
       }
       question={
-        row === null || row.question === null
+        row === null || row.question === null || row.act === undefined
           ? null
           : {
               asker: face?.name ?? "Its Mate",
               question: row.question,
-              answer:
-                card.answer === undefined ? undefined : { state: card.answer, onSend: nothing },
+              act: row.act,
             }
       }
       ready
@@ -509,6 +515,35 @@ function Card({ card }: { readonly card: CardState }) {
       session={card.head}
       task={SOURCE}
     />
+  );
+}
+
+function cardView(card: CardState) {
+  const view = <Card card={card} />;
+  if (card.question === undefined || card.record === undefined) return view;
+  const appId = "plant-shop";
+  const taskId = card.record.id;
+  const askedAt = ago(6);
+  const commits =
+    card.question === "open"
+      ? []
+      : taskAnswerInputs(
+          { orgId: projectFixtureOrg, appId },
+          taskId,
+          askedAt,
+          card.question === "sent"
+            ? { kind: "sent" }
+            : { kind: "refused", words: "That task moved meanwhile. Look at the Board again." },
+        );
+  return legacyStateElement(
+    view,
+    projectEvidence({
+      apps: [
+        projectApp(appId, "Plant Shop", { asksYou: [{ appId, taskId, title: TITLE, askedAt }] }),
+      ],
+      commits,
+      viewerId: ME,
+    }),
   );
 }
 
@@ -786,7 +821,7 @@ const STATES: ReadonlyArray<{
   ...CARDS.map((card) => ({
     id: `card-${card.id}`,
     title: `Card: ${card.title}`,
-    view: <Card card={card} />,
+    view: cardView(card),
   })),
   ...PLAN_STATES,
   {

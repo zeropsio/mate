@@ -12,8 +12,6 @@ import {
   hqMateOverviewAtom,
   pictureOwner,
   mateTakenTasksAtom,
-  putChatOf,
-  readsOfState,
   type BoardOffers,
 } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
@@ -57,7 +55,7 @@ import { environmentShell } from "../state/shell";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { hqPlacementsAtom } from "../state/zerops";
 import { buildThreadRouteParams } from "../threadRoutes";
-import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
+import { useAccountOrgId, useProjection } from "./accountData";
 import { useMateCommand } from "./accountEnvironments";
 import { useOpenMate } from "./useOpenMate";
 import { useHqPictureSource } from "./useProjectedHqPicture";
@@ -634,59 +632,4 @@ export function useMateFaces(): ReadonlyMap<string, BoardFace> {
       }),
     );
   }, [rows]);
-}
-
-/**
- * The task whose answer field the Board focuses as its panel opens: asked by a press that opens
- * the task to answer it, taken by the first panel that draws it. The tab's own, never kept.
- */
-let answerOnArrival: string | null = null;
-
-/** Asks the panel of `taskId`, opened next, to focus its answer field. */
-export function askAnswerOnArrival(taskId: string): void {
-  answerOnArrival = taskId;
-}
-
-/** Whether the Board's panel of `taskId` takes the focus an opening press asked for it, once. */
-export function takeAnswerOnArrival(taskId: string): boolean {
-  if (answerOnArrival !== taskId) return false;
-  answerOnArrival = null;
-  return true;
-}
-
-/**
- * Where the person who put a task on the Board answers its question: their own card in the chat they
- * put it from, where the Board read says which; else the application's Board, on its page, that
- * task's panel open with its answer field focused (a task put on the Board itself is answered there).
- * The task is named with the Mate that holds it, or with its application where no listed Mate does.
- */
-export function useAnswerPutTask() {
-  const store = useAccountStoreForAdapters();
-  const orgId = useAccountOrgId();
-  const placements = useAtomValue(hqPlacementsAtom);
-  const openConversation = useOpenTaskConversation();
-  const router = useRouter();
-  return useCallback(
-    (
-      task: { readonly taskId: string } & (
-        | { readonly projectId: string }
-        | { readonly appId: string }
-      ),
-    ) => {
-      const appId = "appId" in task ? task.appId : (placements?.get(task.projectId)?.appId ?? null);
-      if (appId === null || orgId === null) return;
-      const chat =
-        store === null
-          ? null
-          : putChatOf(readsOfState(store.state()), { orgId, appId }, task.taskId);
-      if (chat !== null) return openConversation(chat);
-      askAnswerOnArrival(task.taskId);
-      void router.navigate({
-        to: "/group/$groupId/board",
-        params: { groupId: appId },
-        search: { task: task.taskId },
-      });
-    },
-    [openConversation, orgId, placements, router, store],
-  );
 }

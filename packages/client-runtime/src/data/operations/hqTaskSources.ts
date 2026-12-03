@@ -74,7 +74,12 @@ export type TaskSourceWrite =
   /** A taken task marked done by its taker. */
   | { readonly kind: "task-done"; readonly taskId: string }
   /** Its putter's answer or steer on a conversation's task a pool Mate holds. */
-  | { readonly kind: "task-message"; readonly taskId: string; readonly text: string }
+  | {
+      readonly kind: "task-message";
+      readonly taskId: string;
+      readonly askedAt: string;
+      readonly text: string;
+    }
   /** HQ's manifest for the app goes to the screen that asked, never into the record. */
   | {
       readonly kind: "github-manifest";

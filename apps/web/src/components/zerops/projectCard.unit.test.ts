@@ -15,6 +15,7 @@ it("MN228: The Overview card calls a Draft a draft", () => {
       projectWaitWords({
         kind: "review",
         key: "m:raya",
+        act: { kind: "press", label: "Review" },
         mate: {
           projectId: "raya",
           name: "Raya",

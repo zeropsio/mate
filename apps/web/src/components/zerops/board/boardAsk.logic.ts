@@ -13,14 +13,24 @@ import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
-import type { BoardAnswerState } from "./BoardTaskRow";
+
+/** Where the answer to this question stands, as its task-message receipt says. */
+export type BoardAnswerState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "sending" }
+  | { readonly kind: "sent" }
+  | { readonly kind: "refused"; readonly words: string };
 
 /**
- * Where its putter's answer to a task stands, from this account's latest write to the task
- * (`appTaskWrites`): another write (a stop, a take) says nothing of the answer.
+ * Where its putter's answer to this question stands, from the task-message receipt
+ * (`appTaskAnswer`).
  */
-export function boardAnswerState(write: TaskWriteAction | undefined): BoardAnswerState {
-  if (write === undefined || write.kind === "idle") return { kind: "idle" };
+export function boardAnswerState(
+  write: TaskWriteAction | undefined,
+  askedAt: string,
+): BoardAnswerState {
+  if (write === undefined || write.askedAt !== askedAt || write.kind === "idle")
+    return { kind: "idle" };
   if (write.kind === "working")
     return write.verb === "task-message" ? { kind: "sending" } : { kind: "idle" };
   if (write.kind === "done")

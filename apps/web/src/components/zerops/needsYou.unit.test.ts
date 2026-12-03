@@ -9,9 +9,10 @@ import {
   needsYou,
   reviewWork,
   waitingPhrase,
+  waitingItem,
   type NeedsYouActivity,
   type NeedsYouMate,
-  type WaitingMateItem,
+  type WaitingItem,
 } from "../../zerops/waiting.logic.ts";
 
 const DAY = Date.parse("2026-11-27T00:00:00Z");
@@ -191,16 +192,19 @@ const POOL_TASK = {
   url: null,
   waiting: true,
   askedAt: "2026-11-27T09:00:00Z",
-  putBy: "ana",
 } as const;
 
-// witness: apps/web/src/zerops/waiting.logic.ts | (mate.mine || (input.viewer !== undefined && task.putBy === input.viewer)) → mate.mine
+// witness: apps/web/src/zerops/waiting.logic.ts | (mate.mine || answer !== undefined); → mate.mine;
 it("MN127: A task the viewer put on the Board that a colleague's automated Mate holds waits on the viewer while it asks, and on nobody else who did not put it; breaks: the person who put the task never hears its question", () => {
   const pool = mate({ projectId: "pool-1", name: "Pool", mine: false, task: POOL_TASK });
   const keysFor = (viewer: string) =>
-    needsYou({ mates: [pool], order: [], releases: [], dayStart: DAY, viewer }).items.map(
-      (item) => item.key,
-    );
+    needsYou({
+      mates: [pool],
+      order: [],
+      releases: [],
+      dayStart: DAY,
+      asked: viewer === "ana" ? [ASKED(POOL_TASK.id, POOL_TASK.askedAt)] : [],
+    }).items.map((item) => item.key);
   expect({ ana: keysFor("ana"), ben: keysFor("ben") }).toEqual({
     ana: ["t:pool-1:task-9"],
     ben: [],
@@ -218,7 +222,7 @@ it("MN128: What the viewer set aside stays out of Needs you while its revision i
       order: [],
       releases: [],
       dayStart: DAY,
-      viewer: "ana",
+      asked: [ASKED(POOL_TASK.id, askedAt)],
       snoozes,
     }).items.map((item) => item.key);
   expect({
@@ -276,7 +280,6 @@ it("MN143: A task the viewer put whose automated Mate asks them, as HQ says it, 
       order: [],
       releases: [{ groupId: "shop", name: "Shop", ahead: 2 }],
       dayStart: DAY,
-      viewer: "ana",
       asked: [ASKED("task-9", "2026-11-27T09:00:00Z"), ASKED("task-7", "2026-11-27T08:00:00Z")],
     }).items.map((item) => item.key),
   ).toEqual(["t:pool-1:task-9", "a:shop:task-7", "r:shop"]);
@@ -290,7 +293,6 @@ it("MN144: A task asking the viewer that only HQ says is set aside under the tas
       order: [],
       releases: [],
       dayStart: DAY,
-      viewer: "ana",
       asked: [ASKED("task-9", at)],
       snoozes: [{ item: "task:task-9", revision: "2026-11-27T09:00:00Z" }],
     }).items.map((item) => item.key);
@@ -308,7 +310,6 @@ it("MN145: A held task the viewer put whose need broke stands in Needs you, set 
       order: [],
       releases: [],
       dayStart: DAY,
-      viewer: "ana",
       broken: [ASKED("task-4", at)],
       snoozes: [{ item: "held:task-4", revision: "2026-11-27T09:00:00Z" }],
     }).items.map((item) => item.key);
@@ -318,7 +319,7 @@ it("MN145: A held task the viewer put whose need broke stands in Needs you, set 
   }).toEqual({ same: [], brokeAgain: ["b:shop:task-4"] });
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts | return `${waitingVerb(item)} ${name}'s ${reviewWork(reviewCounts).words}`; → return `${waitingVerb(item)} ${name}'s ${reviewWork(undefined).words}`;
+// witness: apps/web/src/zerops/waiting.logic.ts | return `${item.act.label} ${name}'s ${reviewWork(reviewCounts).words}`; → return `${item.act.label} ${name}'s ${reviewWork(undefined).words}`;
 it("MN239: A Mate's review wait names Drafts and accepted changes in Needs you, uses the Mate's text under its name for one, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu", () => {
   const title = "Save a search";
   for (const [reviewCounts, work, phrase, line] of [
@@ -344,7 +345,7 @@ it("MN239: A Mate's review wait names Drafts and accepted changes in Needs you, 
     ],
     [undefined, { words: "change", single: true }, "Review Wren's change", title],
   ] as const) {
-    const item: WaitingMateItem = {
+    const item = waitingItem({
       kind: "change",
       key: "m:wren",
       mate: {
@@ -357,11 +358,88 @@ it("MN239: A Mate's review wait names Drafts and accepted changes in Needs you, 
         reviewCounts,
         text: title,
       },
-    };
+    });
     expect({
       work: reviewWork(reviewCounts),
       phrase: waitingPhrase(item),
       line: mateWaitLine(item),
     }).toEqual({ work, phrase, line });
+  }
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts | return { kind: "door", label: "Sign in" }; → return { kind: "press", label: "Sign in" };
+it("MN+3: Nothing that waits for me is without a press or a field that ends the wait", () => {
+  const at = "2026-11-27T09:00:00Z";
+  const table = [
+    { kind: "change", act: "press", mates: [mate({ reviewCounts: { drafts: 0, changes: 1 } })] },
+    { kind: "question", act: "conversation", mates: [mate({ activity: asking })] },
+    {
+      kind: "plan",
+      act: "conversation",
+      mates: [mate({ activity: { ...asking, kind: "planReady" } })],
+    },
+    {
+      kind: "failed",
+      act: "conversation",
+      mates: [mate({ activity: { ...asking, kind: "failed" } })],
+    },
+    { kind: "sign-in", act: "door", mates: [mate({ signIn: "Sign in to Codex" })] },
+    {
+      kind: "crew",
+      act: "door",
+      mates: [
+        mate({
+          crew: {
+            digest: crew({ attention: [{ id: "a1", kind: "question", handle: "fable" }] }),
+            current: true,
+            reviewable: () => true,
+          },
+        }),
+      ],
+    },
+    {
+      kind: "task",
+      act: "answer",
+      mates: [mate({ mine: false, task: POOL_TASK })],
+      asked: [ASKED(POOL_TASK.id, at)],
+    },
+    { kind: "task", act: "conversation", mates: [mate({ task: POOL_TASK })] },
+    { kind: "asked", act: "answer", asked: [ASKED("task-1", at)] },
+    { kind: "held", act: "press", broken: [ASKED("task-2", at)] },
+    { kind: "release", act: "press", releases: [{ groupId: "shop", name: "Shop", ahead: 2 }] },
+  ] as const satisfies ReadonlyArray<
+    Partial<Parameters<typeof needsYou>[0]> & {
+      readonly kind: WaitingItem["kind"];
+      readonly act: WaitingItem["act"]["kind"];
+    }
+  >;
+  for (const { kind, act, ...evidence } of table) {
+    for (const role of ["addressed", "merger", "reader"] as const) {
+      const asked = role === "addressed";
+      const items = needsYou({
+        order: [],
+        dayStart: DAY,
+        releases: [],
+        ...(asked
+          ? { mates: [], ...evidence }
+          : {
+              mates:
+                "mates" in evidence
+                  ? evidence.mates.map((candidate) =>
+                      mate({
+                        ...candidate,
+                        mine: false,
+                        reviewCounts: undefined,
+                        signIn: undefined,
+                      }),
+                    )
+                  : [],
+            }),
+      }).items;
+      expect(
+        items.map((item) => [item.kind, item.act.kind]),
+        `${kind} for ${role}`,
+      ).toEqual(asked ? [[kind, act]] : []);
+    }
   }
 });

@@ -2,8 +2,8 @@
  * A task opened on the Board's page, its head first: its title whole, its life with every stop
  * named under its mark (`TaskStopsNamed`), who has it — the face of its Mate — and who put it,
  * its crew's count (its Mate's Crew tab for a reader that Mate opens for); then what waits on the
- * reader — its Mate's question, answered here where the Board answers it, or a need that broke —
- * or why it failed; then the reader's next act in the primary ink, Edit or Tell beside it and ···
+ * reader — its Mate's question, or a need that broke —
+ * or why it failed; then the reader's next act in the primary ink, Edit beside it and ···
  * with the rest. Under the head: what its Mate said it did, what it needs and what waits on it,
  * its change, its brief in full and its history. It reads the Board's row and nothing more:
  * nothing here is fetched or kept. The Board's page draws it beside its list; a conversation, in
@@ -12,14 +12,11 @@
  * Its words — the title and the brief — are edited in place by whoever may (`taskEditable`) while no
  * Mate works on it: _Edit_ turns the title into a field and the brief into the field it is written
  * in, each where it stood, Save and Cancel under the brief (⌘Enter saves, Esc cancels), a refusal
- * in HQ's words over them. Once a Mate has it, its putter tells that Mate instead: _Tell ‹Mate›…_
- * opens the message box under its presses.
+ * in HQ's words over them.
  */
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import { ArrowUpRightIcon, ChevronRightIcon, EllipsisIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
-
-import { takeAnswerOnArrival } from "~/zerops/useBoardTasks";
+import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
@@ -33,10 +30,10 @@ import { ScrollArea } from "../../ui/scroll-area";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
-import { BoardTaskQuestion, TaskMessageBox } from "../board/BoardTaskRow";
+import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { CrewMeter, PutByMark, TaskLeadMark, TaskStopsNamed, useTaskLife } from "../board/TaskLine";
 import type { BoardVerbs, BoardView } from "./boardView";
-import { crewPress, faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardList";
+import { crewPress, faceOfRow, holderName, TaskLead, VerbPress } from "./BoardList";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   brokenWords,
@@ -92,10 +89,7 @@ export function TaskPanel({
   const asker = holder ?? "Its Mate";
   const route = row.route;
   const openCrew = crewPress(row, board);
-  const asking = row.question !== null && row.status === "waiting";
   const editing = words.kind === "editing" && verbs !== undefined && offer?.words === "edit";
-  // Its putter tells its Mate where no question already holds a box for them.
-  const tells = offer?.words === "tell" && !asking;
   const draft = useWordsDraft(row, editing);
   const save = () => {
     if (!editing || words.saving || !draft.ready) return;
@@ -119,10 +113,9 @@ export function TaskPanel({
       </InlineButton>
     ) : null;
   // Its next act and the rest the rules let the reader do, at its head under where it stands.
-  const primary = can.primary === "answer" ? null : can.primary;
+  const primary = can.primary;
   const quiet = verbs !== undefined && (can.release || can.done || can.stop);
   const editable = verbs !== undefined && offer?.words === "edit";
-  const tellable = verbs !== undefined && tells && words.kind !== "telling";
   return (
     <div
       aria-label={row.title}
@@ -204,15 +197,15 @@ export function TaskPanel({
                 </InlineButton>
               )}
             </div>
-            {asking ? (
-              // What waits on the reader comes first, before any other way to act.
-              <TaskPanelQuestion
+            {row.act !== undefined ? (
+              <BoardTaskQuestion
+                act={row.act}
                 asker={asker}
-                board={board}
-                row={row}
-                answerHere={can.answerHere}
+                asks={row.asks}
+                question={row.question}
               />
-            ) : row.status === "failed" && row.why !== null ? (
+            ) : null}
+            {row.status === "failed" && row.why !== null ? (
               // Why it failed, in its Mate's words; its line already says it failed.
               <Card size="sm" tone="failed" variant="wash">
                 <Text className="text-foreground" render={<p />} role="alert" variant="description">
@@ -238,7 +231,7 @@ export function TaskPanel({
                 editable && !editing ? (
                   <Button
                     onClick={() => {
-                      verbs.onWords(row.id, "editing");
+                      verbs.onWords(row.id);
                     }}
                     size="sm"
                     variant="secondary"
@@ -251,35 +244,8 @@ export function TaskPanel({
               primary={primary}
               quiet={quiet}
               row={row}
-              tell={
-                tellable ? (
-                  <Button
-                    onClick={() => {
-                      verbs.onWords(row.id, "telling");
-                    }}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {`Tell ${asker}…`}
-                  </Button>
-                ) : null
-              }
               verbs={verbs}
             />
-            {verbs !== undefined && tells && words.kind === "telling" ? (
-              <TaskMessageBox
-                autoFocus
-                label={`Tell ${asker}`}
-                onEscape={verbs.onWordsClose}
-                onSend={(text) => {
-                  verbs.onAnswer(row.id, text);
-                }}
-                placeholder={`Tell ${asker}…`}
-                sendLabel={`Send it to ${asker}`}
-                sent={`Sent. ${asker} reads it next.`}
-                state={verbs.answerOf(row.id)}
-              />
-            ) : null}
           </div>
           <TaskPanelBody
             board={board}
@@ -614,73 +580,9 @@ function Refs({
 }
 
 /**
- * The Mate's question, with the Board's inline answer field when available. For answers in the
- * conversation, the `board` frame shows the link in the box. The Work detail puts the link in its
- * bar for the `work` frame.
- */
-export function TaskPanelQuestion({
-  row,
-  board,
-  answerHere,
-  asker,
-  frame = "board",
-}: {
-  readonly row: BoardRow;
-  readonly board: BoardView;
-  readonly answerHere: boolean;
-  readonly asker: string;
-  readonly frame?: "board" | "work";
-}) {
-  const verbs = answerHere ? board.verbs : undefined;
-  const field = useRef<HTMLTextAreaElement | null>(null);
-  // The press that opened this task to answer it asked for the field once: it is taken only once
-  // the field stands (the Board read may draw the question a moment after the panel), and given
-  // after the frame, so the panel's own opening focus never takes it back.
-  useEffect(() => {
-    const answerField = field.current;
-    if (verbs === undefined || row.question === null || answerField === null) return;
-    if (!takeAnswerOnArrival(row.id)) return;
-    // Never cancelled: the request is spent, and focusing a field that left is harmless.
-    requestAnimationFrame(() => answerField.focus());
-  }, [verbs, row.id, row.question]);
-  if (row.question === null) return null;
-  return (
-    <BoardTaskQuestion
-      answer={
-        verbs === undefined
-          ? undefined
-          : {
-              state: verbs.answerOf(row.id),
-              onSend: (text) => {
-                verbs.onAnswer(row.id, text);
-              },
-            }
-      }
-      asker={asker}
-      asks={frame === "board" && row.asks === "you" ? undefined : (row.asks ?? undefined)}
-      fieldRef={field}
-      question={row.question}
-      wash
-    >
-      {frame === "work" || verbs !== undefined || row.route === null ? null : (
-        <div>
-          <OpenPress
-            href={row.route}
-            label="Answer in its conversation"
-            onOpen={board.onOpen}
-            size="sm"
-            variant="secondary"
-          />
-        </div>
-      )}
-    </BoardTaskQuestion>
-  );
-}
-
-/**
  * Its presses, at its head under where it stands: the reader's next act in the primary ink where
  * the head holds it (Take, Review, Mark done, Drop the need, a stranded Take's conversation; an
- * answer is the question's own), Edit or Tell beside it, and ··· with the rest the rules let them
+ * answer is the question's own), Edit beside it, and ··· with the rest the rules let them
  * — Put back, Mark done, Stop, which asks first, in place: Keep or Stop. A refusal is said under
  * them in HQ's words; a write under way, in its own.
  */
@@ -693,7 +595,6 @@ function Presses({
   primary,
   quiet,
   edit,
-  tell,
 }: {
   readonly row: BoardRow;
   readonly board: BoardView;
@@ -704,11 +605,10 @@ function Presses({
   /** Put back, Mark done or Stop is the reader's: ··· holds them. */
   readonly quiet: boolean;
   readonly edit: ReactNode;
-  readonly tell: ReactNode;
 }) {
   if (press.kind === "asking" && verbs !== undefined)
     return <TaskStopConfirmation board={board} row={row} verbs={verbs} />;
-  if (verbs === undefined || (primary === null && edit === null && tell === null && !quiet))
+  if (verbs === undefined || (primary === null && edit === null && !quiet))
     return press.kind === "idle" ? null : <PressWords press={press} />;
   return (
     <div className="grid min-w-0 gap-2">
@@ -717,7 +617,6 @@ function Presses({
           <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
         )}
         {edit}
-        {tell}
         {quiet ? (
           <Menu>
             <MenuTrigger render={<Button aria-label="More" size="icon-sm" variant="ghost" />}>

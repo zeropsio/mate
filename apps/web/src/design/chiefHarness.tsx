@@ -10,6 +10,7 @@
  * Served by the dev server at `/design-chief.html`. Fixtures only: nothing here ships, and no route
  * imports this module.
  */
+import { waitingItem } from "~/zerops/waiting.logic";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import {
   createMemoryHistory,
@@ -68,7 +69,7 @@ function setupOf(name: string): ChiefSetup {
 }
 
 const ITEMS: ReadonlyArray<WaitingItem> = [
-  {
+  waitingItem({
     kind: "question",
     key: "m:rhea",
     mate: {
@@ -82,8 +83,12 @@ const ITEMS: ReadonlyArray<WaitingItem> = [
       threadId: "thread",
       text: "Stripe or Adyen?",
     },
-  },
-  { kind: "release", key: "r:tea", release: { groupId: "tea", name: "Tea Shop", ahead: 3 } },
+  }),
+  waitingItem({
+    kind: "release",
+    key: "r:tea",
+    release: { groupId: "tea", name: "Tea Shop", ahead: 3 },
+  }),
 ];
 
 const line = (words: ReactNode, ink: "muted" | "ink") => (
@@ -129,10 +134,7 @@ function pageViewOf(setup: ChiefSetup): Exclude<ChiefPageView, { kind: "reading"
 
 const VERBS = {
   onOpenMate: () => {},
-  onAnswerPut: () => {},
-  onOpenBoard: () => {},
   onOpenCrew: () => {},
-  onAskToFix: () => {},
 };
 const COUNTS = { running: 2, doneToday: 5 };
 

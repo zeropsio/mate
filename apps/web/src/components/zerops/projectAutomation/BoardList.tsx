@@ -34,6 +34,9 @@ import { Row } from "../../ui/row";
 import { SectionHeader } from "../../ui/section";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
+import { AskAct } from "../AskAct";
+import { BoardTaskQuestion } from "../board/BoardTaskRow";
+import { askAct } from "~/zerops/waiting.logic";
 import { MateFace } from "../primitives";
 import { TaskGlyph } from "../board/TaskGlyph";
 import { TaskLeadMark, TaskLine, useTaskLife } from "../board/TaskLine";
@@ -351,27 +354,6 @@ export function VerbPress({
         />
       );
     }
-    case "answer":
-      // Answered on the Board: its panel, its field focused; else in its conversation.
-      return row.answeredHere && board.onPick !== undefined ? (
-        <Button
-          onClick={() => {
-            board.onPick?.(row.id, true);
-          }}
-          size={size}
-          variant={variant}
-        >
-          Answer
-        </Button>
-      ) : row.route === null ? null : (
-        <OpenPress
-          href={row.route}
-          label="Answer"
-          onOpen={board.onOpen}
-          size={size}
-          variant={variant}
-        />
-      );
   }
 }
 
@@ -392,6 +374,7 @@ function BoardItemRow({
   title,
   line,
   end,
+  children,
   onOpen,
   picked = false,
   option,
@@ -404,6 +387,7 @@ function BoardItemRow({
   readonly title: string;
   readonly line: ReactNode;
   readonly end: ReactNode;
+  readonly children?: ReactNode;
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
   readonly picked?: boolean;
   readonly option: RowOption;
@@ -446,6 +430,9 @@ function BoardItemRow({
         </span>
       </Row>
       {end === null ? null : <span className={SEAT}>{end}</span>}
+      {children == null ? null : (
+        <div className="col-start-2 col-end-4 row-start-2 me-3 mb-2">{children}</div>
+      )}
     </li>
   );
 }
@@ -538,7 +525,16 @@ function TaskItem({
       state={`${row.lane}:${row.status}`}
       task={row.id}
       title={row.title}
-    />
+    >
+      {inBox && !picked && row.act !== undefined ? (
+        <BoardTaskQuestion
+          act={row.act}
+          asker={holderName(row, face) ?? "Its Mate"}
+          asks={row.asks}
+          question={row.question}
+        />
+      ) : null}
+    </BoardItemRow>
   );
 }
 
@@ -571,9 +567,12 @@ function ChangeItem({
   };
   return (
     <BoardItemRow
-      // In the box, where it asks the reader, the row is the press: its chevron says so.
       end={
-        inBox && change.button !== undefined ? CHEVRON : <Age age={task?.age ?? item.age ?? ""} />
+        inBox && change.act !== undefined ? (
+          <AskAct act={change.act} onPress={open} />
+        ) : (
+          <Age age={task?.age ?? item.age ?? ""} />
+        )
       }
       lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}
       line={<LineWords parts={changeLine(change, item.stage)} />}
@@ -600,7 +599,7 @@ function ReleaseItem({
   if (row === null) return null;
   return (
     <BoardItemRow
-      end={CHEVRON}
+      end={<AskAct act={askAct({ kind: "release" })} onPress={release.release.onReview} />}
       lead={<TaskGlyph glyph="release" />}
       line={<LineWords parts={row.line} />}
       onOpen={release.release.onReview}
@@ -809,7 +808,6 @@ export function BoardLanes({
     })),
     ...(release === undefined ? [] : [{ kind: "other" as const, asks: true, busy: false }]),
   ]);
-  const [onlyChange] = reviewed;
   const boxPress =
     head.press === "review-all" && onReviewAll !== undefined ? (
       <Button
@@ -820,16 +818,6 @@ export function BoardLanes({
         variant="primary"
       >
         {REVIEW_ALL_LABEL}
-      </Button>
-    ) : head.press === "review" && onlyChange !== undefined && changes !== undefined ? (
-      <Button
-        onClick={(event) => {
-          changes.onOpenChange(onlyChange, event.currentTarget);
-        }}
-        size="sm"
-        variant="primary"
-      >
-        Review
       </Button>
     ) : null;
   if (waits === 0 && box.placeholders === 0 && lanes.length === 0) {

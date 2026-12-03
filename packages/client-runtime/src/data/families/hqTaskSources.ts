@@ -71,8 +71,8 @@ declare module "../model.ts" {
     };
     /**
      * The latest write of this account's to one of them (to one task — a take, release, done,
-     * stop, answer or a need dropped: `taskWriteRequestId`; a put or a plan, by the card it came
-     * from: `taskPutRequestId`),
+     * stop or a need dropped: `taskWriteRequestId`; an answer: `taskAnswerRequestId`; a put or
+     * a plan, by the card it came from: `taskPutRequestId`),
      * by its request. For writes that await a read, `after` is the last read started before
      * HQ answered. A Take settles from its receipt or task state.
      */
@@ -151,7 +151,7 @@ export const settingRequestScope = (
   key: OrgSettingKey | AppSettingKey,
 ): ScopeKey => `hq:${key.orgId}:task-source-request:${settingRequestId(family, key)}`;
 /**
- * A write to one of an application's tasks (a take, release, done, stop or answer) has a request
+ * A write to one of an application's tasks (a take, release, done or stop) has a request
  * record of its own, by the task: every surface showing the task reads the same one, and a write to
  * another task never hides where this one stands.
  */
@@ -159,6 +159,11 @@ export const taskWriteRequestId = (key: AppSettingKey, taskId: string): string =
   JSON.stringify(["hqAppTasks", settingId(key), "task", taskId]);
 export const taskWriteRequestScope = (key: AppSettingKey, taskId: string): ScopeKey =>
   `hq:${key.orgId}:task-source-request:${taskWriteRequestId(key, taskId)}`;
+/** The answer's receipt survives other actions on the task. */
+export const taskAnswerRequestId = (key: AppSettingKey, taskId: string): string =>
+  JSON.stringify(["hqAppTasks", settingId(key), "answer", taskId]);
+export const taskAnswerRequestScope = (key: AppSettingKey, taskId: string): ScopeKey =>
+  `hq:${key.orgId}:task-source-request:${taskAnswerRequestId(key, taskId)}`;
 /**
  * A Put on board, a single task's or a plan's, has a request record by the card it was pressed on
  * (`card`: the board ask's request id, or the composer's own): the card reads where its put

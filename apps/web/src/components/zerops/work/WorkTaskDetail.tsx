@@ -12,21 +12,12 @@ import type { WorkTab } from "~/rightPanelStore";
 import { taskStatusWords } from "~/zerops/taskStatus";
 
 import { queuePositionWords, whose } from "../board/taskLife.logic";
+import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { MateFace } from "../primitives";
-import {
-  faceOfRow,
-  holderName,
-  OpenPress,
-  TakePress,
-  VerbPress,
-} from "../projectAutomation/BoardList";
+import { faceOfRow, holderName, TakePress, VerbPress } from "../projectAutomation/BoardList";
 import type { BoardView } from "../projectAutomation/boardView";
 import { TAKEN_TASK_PRESSES, taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
-import {
-  TaskPanelBody,
-  TaskPanelQuestion,
-  TaskStopConfirmation,
-} from "../projectAutomation/TaskPanel";
+import { TaskPanelBody, TaskStopConfirmation } from "../projectAutomation/TaskPanel";
 import { WorkBar } from "./WorkBar";
 import { workBar, type WorkBarPress } from "./workBar.logic";
 
@@ -85,8 +76,8 @@ export function WorkTaskDetail({
   });
   const face = faceOfRow(row, board);
   const mate = holderName(row, face);
+  const asker = row.holder?.kind === "pool" ? (row.holder.name ?? mate) : mate;
   const holder = whose(row, mate);
-  const askingYou = row.asks === "you" && row.question !== null;
   const origin = [row.origin.words, row.age].filter(Boolean).join(" · ");
   const standing =
     row.lane === "notStarted"
@@ -96,9 +87,7 @@ export function WorkTaskDetail({
         ]
           .filter(Boolean)
           .join(" · ")
-      : askingYou
-        ? "Asks you"
-        : (row.state ?? taskStatusWords(row.status, row.linkedStanding));
+      : (row.state ?? taskStatusWords(row.status, row.linkedStanding));
   const presses: Array<WorkBarPress<() => void>> = [];
   if (verbs !== undefined) {
     if (can.done || can.primary === "done")
@@ -129,14 +118,6 @@ export function WorkTaskDetail({
       <TakePress label="Take it" row={row} size="sm" variant="primary" verbs={verbs} />
     ) : can.primary === "open" && verbs !== undefined ? (
       <VerbPress board={board} row={row} variant="primary" verb="open" verbs={verbs} />
-    ) : askingYou && !can.answerHere && row.route !== null ? (
-      <OpenPress
-        href={row.route}
-        label="Answer in its conversation"
-        onOpen={board.onOpen}
-        size="sm"
-        variant="primary"
-      />
     ) : undefined;
 
   return (
@@ -160,15 +141,12 @@ export function WorkTaskDetail({
           trail={back}
         />
         <div className="grid min-w-0 gap-4 px-4 pt-3 pb-4">
-          {row.question === null ? null : (
-            <TaskPanelQuestion
-              answerHere={can.answerHere}
-              asker={mate ?? "Its Mate"}
-              board={board}
-              frame="work"
-              row={row}
-            />
-          )}
+          <BoardTaskQuestion
+            act={row.act}
+            asker={asker ?? "Its Mate"}
+            asks={row.asks}
+            question={row.question}
+          />
           {row.status === "failed" && row.why !== null ? (
             <Failure cause={row.why} size="line" />
           ) : null}

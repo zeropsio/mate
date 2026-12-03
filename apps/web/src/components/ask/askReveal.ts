@@ -7,6 +7,8 @@
  * meanwhile; a card in none of its turns is said to be gone.
  */
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -16,6 +18,7 @@ import { revealStep } from "./askReveal.logic";
 
 interface AskRevealTarget {
   readonly askId: string;
+  readonly threadKey?: string;
   /** Whether a conversation row holds the ask's card; the last row that does is the one shown. */
   readonly holds: (row: MessagesTimelineRow) => boolean;
 }
@@ -75,6 +78,16 @@ export function showWaitingAskAnywhere(requestIds: ReadonlyArray<string>): void 
   });
 }
 
+/** A door from outside the conversation reveals its ask after that conversation opens. */
+export function showWaitingAskInThread(thread: ScopedThreadRef, turnId: string | undefined): void {
+  showAskInConversation({
+    askId: WAITING_ASK,
+    threadKey: scopedThreadKey(thread),
+    holds:
+      turnId === undefined ? () => true : (row) => row.kind === "record" && row.turnId === turnId,
+  });
+}
+
 /** How long a page of earlier turns asked for may take before the reveal says it did not come. */
 const EARLIER_PAGE_DEADLINE_MS = 20_000;
 
@@ -104,6 +117,7 @@ export function useAskReveal(
   scrollTo: (index: number) => Promise<void> | undefined,
   earlier: EarlierTurns | null,
   shown: boolean,
+  threadKey: string,
 ): void {
   const target = useReveal((state) => state.target);
   // The reveal this list holds, and the page of earlier turns it asked for.
@@ -115,7 +129,12 @@ export function useAskReveal(
   const from = earlier === null ? null : (earlier.from ?? `rows:${String(rows.length)}`);
   const onLoadEarlier = earlier?.onLoadEarlier;
   useEffect(() => {
-    if (target === null || !shown) return;
+    if (
+      target === null ||
+      !shown ||
+      (target.threadKey !== undefined && target.threadKey !== threadKey)
+    )
+      return;
     const before = held.current;
     // A press for another ask takes over: the one before says nothing any more.
     if (before !== null && before.target !== target) standWith(before.target.askId, null);
@@ -175,7 +194,7 @@ export function useAskReveal(
         standWith(target.askId, "finding");
         return;
     }
-  }, [from, loading, onLoadEarlier, rows, scrollTo, setDeadline, shown, target, woke]);
+  }, [from, loading, onLoadEarlier, rows, scrollTo, setDeadline, shown, target, threadKey, woke]);
   // A list that stops showing ends the reveal it holds, and says nothing of it any more.
   useEffect(() => {
     if (!shown) return;

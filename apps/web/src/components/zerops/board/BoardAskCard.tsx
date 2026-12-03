@@ -26,7 +26,8 @@ import { Button } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Text } from "../../ui/text";
 import { BoardTaskFields } from "./BoardTaskFields";
-import { BoardTaskQuestion, type BoardAnswerState } from "./BoardTaskRow";
+import type { AskAction } from "~/zerops/waiting.logic";
+import { BoardTaskQuestion } from "./BoardTaskRow";
 import { TaskLine, type TaskPutBy } from "./TaskLine";
 import type { TaskLife } from "./taskLife.logic";
 
@@ -36,10 +37,8 @@ export const PUT_ON_BOARD = "Put on board";
 /** What a Mate asks of the task's putter, with the field that answers it where it is theirs. */
 export interface BoardCardQuestion {
   readonly asker: string;
-  readonly question: string;
-  readonly answer?:
-    | { readonly state: BoardAnswerState; readonly onSend: (text: string) => void }
-    | undefined;
+  readonly question: string | null;
+  readonly act: AskAction;
 }
 
 export function BoardAskCardView({
@@ -264,8 +263,9 @@ export function BoardAskCardView({
         ) : null}
         {question === null ? null : (
           <BoardTaskQuestion
-            answer={question.answer}
+            act={question.act}
             asker={question.asker}
+            asks="you"
             question={question.question}
           />
         )}

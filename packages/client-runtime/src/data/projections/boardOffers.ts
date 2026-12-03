@@ -13,7 +13,6 @@
  */
 import { boardTaskOf } from "@t3tools/shared/hqIntake";
 import {
-  answerTaskPermission,
   doneTaskPermission,
   dropNeedPermission,
   putTaskPermission,
@@ -43,7 +42,6 @@ export interface BoardTaskOffer {
   readonly release: boolean;
   readonly done: boolean;
   readonly stop: boolean;
-  readonly answer: boolean;
   /** Drop one of its needs: it is held, and the reader put it or is an owner or admin. */
   readonly dropNeed: boolean;
   /** Its words: edited in place while no Mate works on it, else told to its Mate (`taskEditable`). */
@@ -63,7 +61,6 @@ export function boardTaskOffer(
     release: releaseTaskPermission(facts, task).allow,
     done: doneTaskPermission(facts, task).allow,
     stop: stopTaskPermission(facts, task).allow,
-    answer: answerTaskPermission(facts, task).allow,
     dropNeed: dropNeedPermission(facts, task).allow,
     words: taskEditable(facts, task),
   };
@@ -139,21 +136,3 @@ export const boardOffers: Projection<
   },
   equals: sameValue,
 };
-
-/**
- * The chat a task was put from, by its id, as the application's Board was last read: where its
- * putter answers its question (their own card there). `null` where the Board was not read, or the
- * task came from elsewhere.
- */
-export function putChatOf(
-  read: ProjectionReads,
-  key: { readonly orgId: string; readonly appId: string },
-  taskId: string,
-): { readonly mateProjectId: string; readonly conversationId: string } | null {
-  const tasks = read.fact("hqAppTasks", settingId(key));
-  if (tasks.kind !== "known") return null;
-  const source = tasks.value.find((task) => task.id === taskId)?.source;
-  return source?.kind === "conversation"
-    ? { mateProjectId: source.mateProjectId, conversationId: source.conversationId }
-    : null;
-}

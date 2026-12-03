@@ -15,6 +15,7 @@ import { compareSemverVersions } from "@t3tools/shared/semver";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import type {
   BoardTaskOffer,
+  BoardWaitsRead,
   TaskSourceWrite,
   TaskWriteAction,
 } from "@t3tools/client-runtime/data";
@@ -22,6 +23,7 @@ import { SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
 import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
 
+import { askAct, type AskAction } from "~/zerops/waiting.logic";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
   BUILD_SUMMARY_WORDS,
@@ -195,11 +197,8 @@ export interface BoardRow {
   readonly why: string | null;
   /** What its Mate asks, while it waits on a person's answer; `null`: it asks nothing. */
   readonly question: string | null;
-  /**
-   * Its putter answers it here, in its row: a task put on the Board itself, which has no chat. A
-   * task put from a conversation is answered on its card in that chat, never here.
-   */
-  readonly answeredHere: boolean;
+  /** The way to act on a wait HQ addresses to the reader. */
+  readonly act?: AskAction | undefined;
   /** The tasks it needs, each with where that need stands; none for most. */
   readonly needs: ReadonlyArray<BoardNeed>;
   /** Its needs that broke: what Drop the need offers to drop. */
@@ -344,6 +343,9 @@ function liveStatus(
 /** What the Board reads besides HQ's tasks: the names it says and what HQ's navigation says now. */
 export interface BoardContext {
   readonly appId?: string;
+  readonly waits?: BoardWaitsRead;
+  readonly waitsOnViewer?: (projectId: string) => boolean;
+  readonly mateOwner?: (projectId: string) => string | undefined;
   /** What navigation says of the tasks the pool is on now, by id. */
   readonly live?: ReadonlyMap<string, HqNavigationMateTask>;
   readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
@@ -493,7 +495,7 @@ function stateOf(
   status: TaskStatus,
   holder: BoardHolder | null,
   task: HqAppTask,
-  context: BoardContext,
+  recipient: string | null,
 ): string | null {
   switch (status) {
     case "taken":
@@ -502,7 +504,7 @@ function stateOf(
     case "stopping":
       return TASK_STATUS_WORDS[status];
     case "waiting":
-      return `Asks ${askedOf(task, context)}`;
+      return recipient === null ? TASK_STATUS_WORDS.waiting : `Asks ${recipient}`;
     case "review":
       return holder?.kind === "person" ? takenWords(holder) : null;
     case "merged":
@@ -519,13 +521,6 @@ function stateOf(
     case "working":
       return null;
   }
-}
-
-/** Whom a waiting task's Mate asks: the person who put it, else the reader. */
-function askedOf(task: HqAppTask, context: BoardContext): string {
-  return task.source?.kind === "conversation" || task.source?.kind === "board"
-    ? personWords(task.source.putBy, context)
-    : "you";
 }
 
 /**
@@ -552,6 +547,16 @@ export function boardOf(
   const held = context.held ?? (() => false);
   const byId = new Map(tasks.map((task) => [task.id, task] as const));
   const waiters = waitersOf(tasks, byId);
+  const askByTask = new Map(
+    context.waits?.asksYou
+      .filter((wait) => wait.appId === context.appId)
+      .map((wait) => [wait.taskId, wait]),
+  );
+  const heldByTask = new Map(
+    context.waits?.heldBroken
+      .filter((wait) => wait.appId === context.appId)
+      .map((wait) => [wait.taskId, wait]),
+  );
   for (const task of tasks) {
     const now = live.get(task.id);
     const release = task.state === "merged" ? context.released?.(task) : undefined;
@@ -580,6 +585,40 @@ export function boardOf(
     const age = isEndedLane(lane) ? shortAge(task.endedAt, nowMs) : time;
     const holderName = holder?.kind === "person" ? holder.mate : (holder?.name ?? null);
     const carried = context.takenConversation?.(task.id);
+    const asked = askByTask.get(task.id);
+    const heldAsk = heldByTask.get(task.id);
+    const act =
+      asked !== undefined
+        ? askAct({ kind: "asked", board: asked })
+        : heldAsk !== undefined
+          ? askAct({ kind: "held", board: heldAsk })
+          : status === "waiting" &&
+              holder?.kind === "person" &&
+              context.waitsOnViewer?.(holder.projectId) === true
+            ? askAct({
+                kind: "question",
+                mate: {
+                  projectId: holder.projectId,
+                  environmentId: carried?.environmentId,
+                  threadId: carried?.conversationId,
+                },
+              })
+            : undefined;
+    const source = task.source;
+    const putter =
+      source?.kind === "board" || source?.kind === "conversation" ? source.putBy : undefined;
+    const recipient =
+      broken.length > 0
+        ? putter
+        : holder?.kind === "person"
+          ? holder.userId
+          : (putter ?? (holder === null ? undefined : context.mateOwner?.(holder.projectId)));
+    const asks =
+      act !== undefined
+        ? "you"
+        : (asking || broken.length > 0) && recipient !== undefined && recipient !== context.viewerId
+          ? ((context.personName ?? nobody)(recipient) ?? "someone")
+          : null;
     // Done with its change open: a Mate HQ holds waits for it while navigation still names it.
     if (status === "review" && holder?.kind === "pool" && change !== null) {
       if (held(holder.projectId) && now !== undefined)
@@ -599,12 +638,8 @@ export function boardOf(
           : null,
       // Its putter drops the need or stops it (an owner or admin may too).
       state:
-        broken.length > 0
-          ? task.source?.kind === "conversation"
-            ? `Waits on ${personWords(task.source.putBy, context)}`
-            : "Waits on a person"
-          : stateOf(status, holder, task, context),
-      asks: asking && broken.length === 0 ? askedOf(task, context) : null,
+        broken.length > 0 ? `Waits on ${asks ?? "a person"}` : stateOf(status, holder, task, asks),
+      asks,
       who: whoWords(holderName, time),
       time: time === "—" ? "" : time,
       age: age === "—" ? "" : age,
@@ -633,7 +668,7 @@ export function boardOf(
       why: task.state === "failed" || task.state === "stopped" ? task.detail : null,
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
       question: asking && broken.length === 0 ? task.detail : null,
-      answeredHere: task.source?.kind === "board",
+      act,
       needs,
       broken,
       waiters: waiters.get(task.id) ?? [],
@@ -777,7 +812,7 @@ export function boardLanes(
   const waitingTasks = read.state === "known" ? read.board.waitingTasks : [];
   const box = {
     items: [
-      ...waitingTasks.map(taskItem),
+      ...waitingTasks.filter((row) => row.act !== undefined).map(taskItem),
       ...work.filter((item) => item.kind === "change" && item.change.asks),
     ],
     placeholders: read.state === "reading" ? read.predicted.box : 0,
@@ -1043,7 +1078,7 @@ export const TAKEN_TASK_PRESSES = {
 } as const;
 
 /** A press the reader makes on a task. */
-export type TaskVerb = "open" | "drop" | "take" | "review" | "done" | "answer";
+export type TaskVerb = "open" | "drop" | "take" | "review" | "done";
 
 /**
  * What the reader may do with a task, as its row and its panel offer it: the one press that is
@@ -1065,18 +1100,15 @@ export function taskVerbs(input: {
   readonly done: boolean;
   readonly stop: boolean;
   readonly conversation: boolean;
-  readonly answerHere: boolean;
 } {
   const { row, offer, press, stranded } = input;
-  const answerHere = row.answeredHere && row.question !== null && offer?.answer === true;
   if (offer === undefined || press.kind === "working")
     return {
       primary: null,
       release: false,
       done: false,
       stop: false,
-      conversation: row.route !== null,
-      answerHere,
+      conversation: row.route !== null && row.act?.kind !== "conversation",
     };
   const primary: TaskVerb | null = stranded
     ? "open"
@@ -1088,18 +1120,16 @@ export function taskVerbs(input: {
           ? "review"
           : offer.done
             ? "done"
-            : answerHere ||
-                (row.status === "waiting" && row.broken.length === 0 && row.route !== null)
-              ? "answer"
-              : null;
+            : null;
   return {
     primary,
     release: offer.release,
     done: offer.done && primary !== "done",
-    stop: offer.stop && row.status !== "stopping",
-    // Answer opens its conversation already where its Mate is answered there.
-    conversation: row.route !== null && !(primary === "answer" && !answerHere),
-    answerHere,
+    stop:
+      offer.stop &&
+      row.status !== "stopping" &&
+      !(row.act?.kind === "press" && row.act.held !== undefined),
+    conversation: row.route !== null && row.act?.kind !== "conversation",
   };
 }
 
@@ -1269,7 +1299,8 @@ export function taskRowPress(input: {
   const { opening } = input;
   // An edit's save stands in its own fields (`taskWordsPress`).
   const action =
-    input.action?.kind === "working" && input.action.verb === "task-edit"
+    input.action?.askedAt !== undefined ||
+    (input.action?.kind === "working" && input.action.verb === "task-edit")
       ? undefined
       : input.action;
   if (opening?.kind === "opening") return { kind: "working", words: SENDING_TAKEN_WORDS };
@@ -1334,15 +1365,14 @@ export function spendLine(limits: HqTaskLimitsView): string {
 
 /**
  * Where a task's words stand in its panel: read; edited in place (`editing`, its save under way or
- * refused in HQ's words since it was sent); or its message box open to tell its Mate (`telling`).
+ * refused in HQ's words since it was sent).
  */
 export type WordsPress =
   | { readonly kind: "reading" }
-  | { readonly kind: "editing"; readonly saving: boolean; readonly refused: string | null }
-  | { readonly kind: "telling" };
+  | { readonly kind: "editing"; readonly saving: boolean; readonly refused: string | null };
 
 /**
- * A task's words as its panel draws them: the reader's open edit or message box (`open`, this
+ * A task's words as its panel draws them: the reader's open edit (`open`, this
  * tab's own, the task it is on and whether a save was sent since it opened) over this account's
  * latest write to the task (`appTaskWrites`).
  */
@@ -1350,14 +1380,12 @@ export function taskWordsPress(input: {
   readonly taskId: string;
   readonly open: {
     readonly taskId: string;
-    readonly kind: "editing" | "telling";
     readonly sent: boolean;
   } | null;
   readonly action: TaskWriteAction | undefined;
 }): WordsPress {
   const { open, action } = input;
   if (open === null || open.taskId !== input.taskId) return { kind: "reading" };
-  if (open.kind === "telling") return { kind: "telling" };
   // Since its save was sent, the task's latest write is that save.
   const edit = open.sent ? action : undefined;
   return {

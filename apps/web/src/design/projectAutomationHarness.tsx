@@ -65,6 +65,7 @@ import { boardAskState } from "~/components/zerops/board/boardAsk.logic";
 import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
 import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { askAct } from "~/zerops/waiting.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import {
@@ -400,8 +401,6 @@ const VERBS: BoardVerbs = {
   onTake: nothing,
   onRelease: nothing,
   onDone: nothing,
-  answerOf: () => ({ kind: "idle" }),
-  onAnswer: nothing,
   onDropNeed: nothing,
   wordsOf: () => ({ kind: "reading" }),
   onWords: nothing,
@@ -416,6 +415,7 @@ function board(
     /** Where each task's words stand in its panel: read by default. */
     readonly wordsOf?: BoardVerbs["wordsOf"];
     readonly live?: BoardContext["live"];
+    readonly waits?: BoardContext["waits"];
     readonly held?: BoardContext["held"];
     /** Where a merged task's change stands in production; the shop's standings by default. */
     readonly released?: BoardContext["released"];
@@ -443,6 +443,7 @@ function board(
         {
           appId: "plant-shop",
           live: more.live ?? LIVE,
+          ...(more.waits === undefined ? {} : { waits: more.waits }),
           released: more.released ?? standingOf(),
           ...(more.held === undefined ? {} : { held: more.held }),
           viewerId: ME,
@@ -452,6 +453,7 @@ function board(
             more.queued?.includes(taskId) === true
               ? { environmentId: "env-lark", conversationId: "c-main" }
               : undefined,
+          waitsOnViewer: (projectId) => projectId === "p-lark",
           mateOpens: (projectId) => OPENS_FOR_ME.has(projectId),
         },
       ),
@@ -525,13 +527,14 @@ const FERTILISER = task({
   id: "53",
   title: "Explain which fertiliser suits each plant",
   state: "waiting",
-  mate: by(WREN),
+  mate: { projectId: "p-lark", name: "Lark" },
   startedAt: ago(30),
   spentUsd: 0.64,
   workedMs: 18 * 60_000,
   detail: "Should I name brands, or only the kind of fertiliser?",
   ...putFrom(ME, "p-lark", "Explain which fertiliser suits each plant"),
-  taker: { kind: "pool", mateProjectId: WREN.projectId },
+  taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
+  takenAt: ago(30),
 });
 const WISHLIST = task({
   id: "54",
@@ -620,13 +623,6 @@ const LABELS_EDITED: HqAppTask = {
   },
   history: [{ kind: "edited", at: ago(1), by: ME }],
 };
-/** The greenhouse pick-up while Sol works on it, no question asked: its putter tells Sol. */
-const PICKUP_WORKING: HqAppTask = {
-  ...PICKUP,
-  state: "working",
-  detail: null,
-  history: [],
-};
 /** A Board holding tasks put on it directly beside one put from a conversation. */
 const DIRECT_TASKS: ReadonlyArray<HqAppTask> = [
   LABELS,
@@ -638,6 +634,18 @@ const DIRECT_TASKS: ReadonlyArray<HqAppTask> = [
 const DIRECT_LIVE = new Map([
   ["61", { id: "61", title: PICKUP.title, url: null, waiting: true as const }],
 ]);
+const DIRECT_WAITS = {
+  asksYou: [
+    {
+      appId: "plant-shop",
+      appName: "Plant Shop",
+      taskId: PICKUP.id,
+      title: PICKUP.title,
+      at: ago(4),
+    },
+  ],
+  heldBroken: [],
+};
 
 /** The whole Board: a task in every lane, put from conversations and taken by people. */
 const BOARD_TASKS: ReadonlyArray<HqAppTask> = [
@@ -1158,7 +1166,7 @@ const STATES: ReadonlyArray<{
     view: (
       <Automation
         admin={ADMIN}
-        board={board(DIRECT_TASKS, "$4.20 of $50", { live: DIRECT_LIVE })}
+        board={board(DIRECT_TASKS, "$4.20 of $50", { live: DIRECT_LIVE, waits: DIRECT_WAITS })}
         sources={SOURCES(0)}
       />
     ),
@@ -1181,7 +1189,7 @@ const STATES: ReadonlyArray<{
     view: (
       <Automation
         admin={ADMIN}
-        board={board([LABELS, PICKUP], "$4.20 of $50", { live: DIRECT_LIVE })}
+        board={board([LABELS, PICKUP], "$4.20 of $50", { live: DIRECT_LIVE, waits: DIRECT_WAITS })}
         sources={SOURCES(0)}
       />
     ),
@@ -1525,6 +1533,12 @@ const waitingChange = (
   next: undefined,
   asks: true,
   button: "Review",
+  act: askAct({
+    kind: "change",
+    change: {
+      press: place === "preview" && !stuck ? "Merge" : place === "draft" ? "Accept" : "Review",
+    },
+  }),
   stuck,
   ...(move === undefined ? {} : { move }),
 });
@@ -1693,7 +1707,7 @@ const PAGE_STATES: ReadonlyArray<{
       <BoardPageAt
         admin={ADMIN}
         open={PICKUP.id}
-        view={board(DIRECT_TASKS, "$4.20 of $50", { live: DIRECT_LIVE })}
+        view={board(DIRECT_TASKS, "$4.20 of $50", { live: DIRECT_LIVE, waits: DIRECT_WAITS })}
       />
     ),
   },
@@ -1780,33 +1794,9 @@ const PAGE_STATES: ReadonlyArray<{
                     saving: false,
                     refused:
                       words === "refused"
-                        ? "A Mate has this task now, so its words stay as they are. Tell it what changed instead."
+                        ? "A Mate has this task now, so its words stay as they are."
                         : null,
                   },
-          },
-        )}
-      />
-    ),
-  })),
-  ...(
-    [
-      ["page-tell", "your task a pool Mate works: Tell Sol… beside its title", false],
-      ["page-tell-open", "Tell Sol… pressed: the message box under the title", true],
-    ] as const
-  ).map(([id, what, open]) => ({
-    id,
-    title: `The Board's page, ${what}`,
-    view: (
-      <BoardPageAt
-        admin={ADMIN}
-        open={PICKUP.id}
-        view={board(
-          DIRECT_TASKS.map((each) => (each.id === PICKUP.id ? PICKUP_WORKING : each)),
-          "$4.20 of $50",
-          {
-            live: new Map(),
-            wordsOf: (taskId) =>
-              open && taskId === PICKUP.id ? { kind: "telling" } : { kind: "reading" },
           },
         )}
       />

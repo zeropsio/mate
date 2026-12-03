@@ -158,7 +158,7 @@ export const offeredBarFixtures = {
   "bar-asks": {
     state: "Asks you",
     tone: "quiet",
-    presses: [{ id: "answer", label: "Answer in its conversation", action: "answer" }],
+    presses: [],
   },
   "bar-not-started": {
     state: "Not started · 1st in line",

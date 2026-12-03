@@ -49,13 +49,12 @@ import {
   isMateWait,
   reviewWork,
   waitingKindOf,
-  waitingVerb,
+  type AskAction,
   type WaitingChange,
   type WaitingItem,
   type WaitingKind,
   type WaitingMate,
   type WaitingRelease,
-  type WaitingVerb,
 } from "~/zerops/waiting.logic";
 import {
   mergedChangeWords,
@@ -69,7 +68,7 @@ import { releaseOfLanding, type HistoryReleaseInput } from "./projectHistory.log
  * (a question, a plan, a run stopped on an error, its agent's sign-in), or its changes waiting for
  * their review.
  */
-export type ProjectWait =
+export type ProjectWait = (
   | {
       readonly kind: "ask";
       readonly key: string;
@@ -82,7 +81,8 @@ export type ProjectWait =
       readonly mate: WaitingMate;
       /** The newest of its changes waiting, which *Review* opens. */
       readonly change: WaitingChange | undefined;
-    };
+    }
+) & { readonly act: AskAction };
 
 /**
  * What waits on the viewer in one project, read off the one list (`useViewerWaits`) so the menu,
@@ -102,8 +102,14 @@ export function projectWaits(input: {
     // A project's card says what its Mates' conversations wait for; their crews say their own.
     if (!isMateWait(item) || !mates.has(item.mate.projectId)) continue;
     if (item.kind === "change")
-      reviews.push({ kind: "review", key: item.key, mate: item.mate, change: item.mate.change });
-    else asks.push({ kind: "ask", key: item.key, ask: item.kind, mate: item.mate });
+      reviews.push({
+        kind: "review",
+        key: item.key,
+        mate: item.mate,
+        act: item.act,
+        change: item.mate.change,
+      });
+    else asks.push({ kind: "ask", key: item.key, ask: item.kind, mate: item.mate, act: item.act });
   }
   return [...asks, ...reviews];
 }
@@ -118,25 +124,12 @@ export function projectReleaseWait(
   return undefined;
 }
 
-/** A project wait as the one list's item, for its words (`waitingPhrase`, `waitingVerb`). */
-function waitingItemOf(wait: ProjectWait): WaitingItem {
-  return wait.kind === "review"
-    ? { kind: "change", key: wait.key, mate: wait.mate }
-    : { kind: wait.ask, key: wait.key, mate: wait.mate };
-}
-
-/**
- * A wait in words, beside its verb: what waits, said from the Mate — "Juno asks: …", "Tess has a
- * plan for you to approve". The menu leads with the verb ("Answer Juno") because its rows carry no
- * button; here the button says it (`waitingVerb`, the one table), so the line does not repeat it.
- */
 export function projectWaitWords(wait: ProjectWait): {
   readonly text: string;
-  readonly verb: WaitingVerb;
+  readonly verb: string;
 } {
-  const item = waitingItemOf(wait);
   const { name, text } = wait.mate;
-  const verb = waitingVerb(item);
+  const verb = wait.act.label;
   if (wait.kind === "review") {
     const work = reviewWork(wait.mate.reviewCounts);
     // To a person who cannot merge there it is ready for their ask, never theirs to review.
@@ -173,15 +166,15 @@ export function projectWaitLabel(wait: ProjectWait, project: string): string {
   if (wait.kind === "review") {
     const work = reviewWork(wait.mate.reviewCounts);
     const who = work.single ? `${name}'s ${work.words}` : `${work.words} from ${name}`;
-    return `${waitingVerb(waitingItemOf(wait))} ${who} in ${project}`;
+    return `${wait.act.label} ${who} in ${project}`;
   }
   switch (wait.ask) {
     case "question":
-      return `Answer ${name} in ${project}`;
+      return `Open ${name}’s question in ${project}`;
     case "plan":
       return `See ${name}'s plan in ${project}`;
     case "failed":
-      return `Ask ${name} to fix it in ${project}`;
+      return `Open ${name}’s error in ${project}`;
     case "sign-in":
       return `Sign ${name} in, in ${project}`;
   }

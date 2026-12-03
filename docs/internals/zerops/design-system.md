@@ -440,8 +440,14 @@ shows the change the moment it lands.
   belongs to the displayed Draft or accepted version. Accept and Merge follow the pressing
   reader's open work when the refreshed HQ record confirms the version named by the press.
 - **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
-  the queue and the Take destination menu, `task-asks` for a question answered in a conversation
-  and `task-board-asks` for the Board's own answer field. Brief and needs edits stay on the Board.
+  the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
+  and `task-own-mate-asks` for the press to the reader's own Mate's question.
+- **An ask names how the reader acts.** Needs you, Board and Work draw the act through `AskAct`.
+  Look at `ask-acts` for a change press, a task answer, a conversation question and a sign-in door.
+  HQ names task-answer recipients in `asksYou`. All surfaces share the in-memory draft for that
+  question. A refusal keeps the draft with the receipt's words. HQ's next recipient list ends the
+  ask and clears its draft. Steer lives in the reader's own conversation composer. Put lives in
+  New task.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.

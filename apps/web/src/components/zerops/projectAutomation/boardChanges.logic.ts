@@ -1,6 +1,7 @@
 import {
   changeLineTone,
   changeNextWords,
+  changePressWords,
   changeStatus,
   flowStandingLine,
   readerMoveWords,
@@ -12,9 +13,10 @@ import {
   type ReleaseStanding,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
-import { readerMove } from "@t3tools/client-runtime/zerops/standingTable";
+import { readerMove, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { askAct, type AskAction } from "~/zerops/waiting.logic";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
@@ -29,6 +31,7 @@ export interface BoardChangeRow {
   readonly asks: boolean;
   /** The reader's one press, in the box only: outside it the move is someone else's. */
   readonly button: ChangeStandingLine["button"];
+  readonly act?: AskAction;
   /**
    * Where it stands needs attention, as the words it says do (`changeLineTone`): a conflict, a
    * failed build or checks, a dropped base; never a quiet state the reader is asked about.
@@ -108,6 +111,7 @@ export function overviewSections(input: {
             ? "You"
             : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
       const move = readerMove(pull, reader.userId);
+      const press = asks ? standingRow(pull)?.presses[0] : undefined;
       rows.push({
         pull,
         who,
@@ -122,6 +126,16 @@ export function overviewSections(input: {
             ? undefined
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
+        ...(asks
+          ? {
+              act: askAct({
+                kind: "change",
+                change: {
+                  press: press === undefined ? line.button : changePressWords(press).label,
+                },
+              }),
+            }
+          : {}),
         stuck: changeLineTone(line) === "attention",
         // Mid-sentence, a Mate not read yet is "its Mate": "Ask its Mate to merge main into it".
         ...(move === undefined ? {} : { move: readerMoveWords(move, mate?.name ?? "its Mate") }),

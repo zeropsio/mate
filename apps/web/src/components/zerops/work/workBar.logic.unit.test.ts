@@ -243,7 +243,7 @@ it("WK23: Each Accept choice carries the sentence that describes its own consequ
 });
 
 // witness: apps/web/src/components/zerops/work/workBar.logic.ts | .slice(0, 2) → .slice(0, 3)
-it("WK24: Task answers and takes stand beside their state and additional offered presses go in the menu", () => {
+it("WK24: Takes stand beside the task's state and additional offered presses go in the menu", () => {
   for (const fixture of [offeredBarFixtures["bar-asks"], offeredBarFixtures["bar-not-started"]]) {
     const bar = workBar(fixture);
     expect(bar.state).toBe(fixture.state);

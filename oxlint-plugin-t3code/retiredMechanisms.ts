@@ -233,6 +233,88 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
     paths: ["apps/web/src/components/zerops/work/work.logic.ts"],
   },
   {
+    token: "answeredHere",
+    family: "ask acts",
+    reason: "HQ's recipient sets the act where the ask is built",
+  },
+  {
+    token: "answersHere",
+    family: "ask acts",
+    reason: "HQ's recipient sets the act where the ask is built",
+  },
+  {
+    token: "answerHere",
+    family: "ask acts",
+    reason: "each task surface reads the same ask act",
+  },
+  {
+    token: "askedOf",
+    family: "ask acts",
+    reason: "the Board reads HQ's recipient instead of assigning outside puts to the reader",
+    paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
+  },
+  {
+    token: "WAITING_VERBS",
+    family: "ask acts",
+    reason: "the act names the press",
+  },
+  {
+    token: "WaitingVerb",
+    family: "ask acts",
+    reason: "the act names the press",
+  },
+  {
+    token: "waitingVerb",
+    family: "ask acts",
+    reason: "the act names the press",
+  },
+  {
+    token: "Answer in its conversation",
+    family: "ask acts",
+    reason: "the conversation act opens the reader's own Mate at its question",
+  },
+  {
+    token: "needsYouTellLabel",
+    family: "ask acts",
+    reason: "Steer lives in the reader's own conversation composer",
+  },
+  {
+    token: "TaskMessageBox",
+    family: "ask acts",
+    reason: "AskAct owns the answer field for an open task question",
+  },
+  {
+    token: "onAnswerPut",
+    family: "ask acts",
+    reason: "AskAct sends the answer from HQ's open ask",
+  },
+  {
+    token: "useAnswerPutTask",
+    family: "ask acts",
+    reason: "AskAct sends one task-message through the task source adapter",
+  },
+  {
+    token: "putChatOf",
+    family: "ask acts",
+    reason: "the task answer uses HQ's recipient without guessing its conversation",
+  },
+  {
+    token: "askAnswerOnArrival",
+    family: "ask acts",
+    reason: "the open ask holds its own answer field and draft",
+  },
+  {
+    token: "takeAnswerOnArrival",
+    family: "ask acts",
+    reason: "the open ask holds its own answer field and draft",
+  },
+  {
+    token: "Replying",
+    family: "ask acts",
+    reason: "AskAct renders the state of the task-message receipt",
+    paths: ["apps/web/src/components/zerops/SidebarWaiting.tsx"],
+  },
+  {
     token: "organizationProjectsRead",
     family: "services",
     reason:
