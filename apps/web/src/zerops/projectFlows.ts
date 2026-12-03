@@ -29,7 +29,6 @@ import {
   releaseCandidate,
   releaseReads,
   summarizeEnvironmentServices,
-  type ChangePlacement,
   type GroupStopProject,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -151,7 +150,7 @@ export function useMatePreview(appId: string | undefined, projectId: string | un
 }
 
 /** The placement facts already delivered by HQ for a change's application and Mate. */
-export function useChangePlacement(appId: string | undefined, projectId?: string): ChangePlacement {
+export function useChangePlacement(appId: string | undefined, projectId?: string) {
   const orgId = useAccountOrgId();
   const read = useProjection(
     appEnvironments,

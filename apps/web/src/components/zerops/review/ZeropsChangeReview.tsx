@@ -82,11 +82,9 @@ import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
+import type { HqPictureSource } from "~/zerops/useProjectedHqPicture";
 import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
-import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
-import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { useZeropsChangeRun } from "~/zerops/useZeropsChangeRun";
@@ -108,7 +106,7 @@ import { ProcessSteps } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
-import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
+import { useChangeReviewRead, useChangeReviewSections, type useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewComments } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
@@ -262,7 +260,7 @@ function AdmittedChangeReview({
   readonly releases: HqAppDetailRead["releases"];
   readonly mirrorPaused: boolean;
 }) {
-  const { change, review } = detail;
+  const { change } = detail;
   const look = changeReviewLook(change, version);
   const link = { appId: change.appId, repo: change.repo, number: change.number };
   const router = useRouter();
@@ -335,7 +333,6 @@ function AdmittedChangeReview({
     ),
   };
 
-  const commitsFold = useReviewFold();
   // HQ chooses the working discussion until the reader explicitly selects a version.
   const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
   const offers = useChangeOffers()(change.appId);
@@ -346,28 +343,7 @@ function AdmittedChangeReview({
     }
   }, [change.appId, change.number, change.repo, lastCommentAt]);
 
-  const ref = look.version?.headRef ?? look.head ?? undefined;
-  const files = useReviewFiles(detail, look);
-  const readout = files.readout;
-  const diffs = useZeropsChangeFileDiffs({
-    ...link,
-    base: readout.diffBase,
-    head: look.head ?? undefined,
-  });
-  const commits = useZeropsChangeCommits(
-    commitsFold.open && review.commits === null
-      ? { link, head: look.head ?? undefined, version: look.version?.number, main: undefined }
-      : null,
-  );
-  const shownCommits =
-    review.commits === null
-      ? commits.readout.kind === "read"
-        ? { kind: "read" as const, value: commits.readout.value.commits }
-        : commits.readout
-      : { kind: "read" as const, value: readout.commits };
-  const at: GitRepoAt = { appId: change.appId, repo: change.repo };
-  const code = ref === undefined ? undefined : { ...at, sha: ref };
-  const pictures = useHqPictureSource();
+  const sections = useChangeReviewSections(detail, look);
   const run = useZeropsChangeRun(look.draft ? change : null);
   const runRef = run.threadRef;
   const reviewQueue = useReviewQueue();
@@ -422,13 +398,10 @@ function AdmittedChangeReview({
   const reviewView = (
     <ChangeReviewView
       {...props}
+      {...sections}
       comments={comments}
-      commits={shownCommits}
-      commitsFold={commitsFold}
       detail={detail}
       delivery={delivery}
-      diffs={diffs}
-      files={files}
       face={mate}
       frame={frame}
       hqAddress={hqAddress}
@@ -545,10 +518,8 @@ function AdmittedChangeReview({
       onPress={operation.press}
       onReadAgain={operation.reread}
       onRetry={operation.retry}
-      onRetryCommits={commits.retry}
       onSelect={onSelect}
       operation={operation}
-      pictures={pictures}
       previews={previews}
       previewVersions={previewVersions}
       addresses={addresses}
@@ -583,7 +554,6 @@ function AdmittedChangeReview({
       }
       viewerId={viewerId}
       watching={watching}
-      code={code}
     />
   );
   return (
@@ -1081,6 +1051,8 @@ export interface ChangeReviewViewProps {
   readonly frame?: ReviewFrame | undefined;
   /** The Work panel supplies its own preview. */
   readonly picture?: ReactNode;
+  readonly panelHeader?: ReactNode;
+  readonly brief?: string | undefined;
   readonly trail?: ReactNode;
   readonly reading?: boolean | undefined;
   readonly titleId?: string | undefined;
@@ -1298,6 +1270,7 @@ export function ChangeReviewView({
       : () => props.onSelect?.(reviewChangeVersion(undefined));
   return (
     <ZeropsReviewSurface
+      panelHeader={props.panelHeader}
       back={props.back}
       // Where no Accept stands to press — the sheet moved, a Drop being confirmed — it says nothing.
       consequence={moved || drop !== undefined ? "" : (copy.chatWorking ?? "")}
@@ -1563,17 +1536,21 @@ export function ChangeReviewView({
           {null}
         </ReviewSection>
       )}
-      {moved || drop !== undefined || copy.previewProgress === undefined ? null : (
+      {frame === "panel" ||
+      moved ||
+      drop !== undefined ||
+      copy.previewProgress === undefined ? null : (
         <ReviewPreviewProgress {...copy.previewProgress} />
       )}
       <ReviewDescription
         code={repoAt}
-        description={look.body}
+        description={props.brief ?? look.body}
         fold={description}
         hqAddress={props.hqAddress}
         onOpenRun={props.onOpenRun}
         pictures={props.pictures}
         reading={false}
+        title={props.brief === undefined ? undefined : "Brief"}
       />
       <ReviewSection
         title="Files"
@@ -1603,7 +1580,7 @@ export function ChangeReviewView({
           </Text>
         )}
       </ReviewSection>
-      {checkCount === 0 ? null : (
+      {frame === "panel" || checkCount === 0 ? null : (
         <ReviewSection count={String(checkCount)} title="Checks" fold={checks}>
           <ReviewChecks parts={checkParts} github={githubCheck} />
         </ReviewSection>
@@ -1629,7 +1606,8 @@ export function ChangeReviewView({
           }}
         />
       )}
-      {look.versions.length === 0 && props.versionsPager === undefined ? null : (
+      {frame === "panel" ||
+      (look.versions.length === 0 && props.versionsPager === undefined) ? null : (
         <ReviewSection title="Versions" count={String(look.versions.length)} fold={versions}>
           {props.versionsPager ?? (
             <>

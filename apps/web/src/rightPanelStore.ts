@@ -41,6 +41,7 @@ export interface WorkPageTarget {
   readonly groupId: string;
   readonly tab: WorkTab;
   readonly work?: WorkReference;
+  readonly followed?: boolean;
 }
 
 export type RightPanelSurface =
@@ -81,7 +82,7 @@ export type RightPanelSurface =
   /** The organization's project cards, in a Chief's conversation. */
   | { id: "overview"; kind: "overview" }
   /** One application page, with the reader's tab and in-place detail. */
-  | (WorkPageTarget & { id: `work:${string}`; kind: "work"; followed?: boolean })
+  | (WorkPageTarget & { id: `work:${string}`; kind: "work" })
   /**
    * One change, drawn where the reader already is.
    *
@@ -473,7 +474,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             upsertSurface(current, singletonSurface(kind)),
           ),
         })),
-      openWork: (ref, { groupId, tab, work }) =>
+      openWork: (ref, { groupId, tab, work, followed }) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
             const surface: RightPanelSurface = {
@@ -481,6 +482,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               kind: "work",
               groupId,
               tab,
+              ...(followed === undefined ? {} : { followed }),
               ...(work === undefined
                 ? {}
                 : { work: { repository: work.repository, number: work.number } }),

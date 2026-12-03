@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
@@ -50,24 +51,32 @@ export function WorkPage({
   }
 
   return (
-    <WorkPageView filterMine={filterMine} groupId={groupId} show={show} tab={tab} work={work} />
+    <WorkPageView
+      filterMine={filterMine}
+      groupId={groupId}
+      selection={work === undefined ? undefined : { threadRef, work }}
+      show={show}
+      tab={tab}
+    />
   );
 }
 
 export function WorkPageView({
   groupId,
   tab,
-  work,
+  selection,
   filterMine,
   show,
 }: {
   readonly groupId: string;
   readonly tab: WorkTab;
-  readonly work?: WorkReference | undefined;
+  readonly selection?:
+    | { readonly threadRef: ScopedThreadRef; readonly work: WorkReference }
+    | undefined;
   readonly filterMine: boolean;
   readonly show: (tab: WorkTab, work?: WorkReference) => void;
 }) {
-  const { phases, board, detail, mateOf, mine, mergedOthers } = useWorkPhases(
+  const { phases, board, detail, lanes, mateOf, mine, mergedOthers } = useWorkPhases(
     groupId,
     undefined,
     filterMine,
@@ -78,6 +87,7 @@ export function WorkPageView({
   const phase = phases[tab];
   const readFailure = board.read.state === "failed" ? board.read.words : detail.failure?.message;
   const reading = board.read.state === "reading" || detail.changes === undefined;
+  const work = selection?.work;
 
   function selectTab(nextTab: WorkTab) {
     const nextPhase = phases[nextTab];
@@ -93,7 +103,7 @@ export function WorkPageView({
   const selected =
     work === undefined
       ? undefined
-      : Object.values(phases)
+      : [lanes.box, ...lanes.lanes]
           .flatMap(({ items }) => items)
           .find(
             (row) =>
@@ -116,7 +126,7 @@ export function WorkPageView({
         notLiveYet={production?.nothingDeployed === true}
         onSelect={selectTab}
       />
-      {work === undefined && tab === "stage" ? (
+      {selection === undefined && tab === "stage" ? (
         <MergedTab
           application={application}
           changes={detail.changes}
@@ -133,13 +143,22 @@ export function WorkPageView({
         </MergedTab>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {work !== undefined ? (
+          {selection !== undefined ? (
             <WorkDetail
+              faceOf={board.faceOf}
+              groupId={groupId}
+              key={JSON.stringify([
+                scopedThreadKey(selection.threadRef),
+                groupId,
+                selection.work.repository,
+                selection.work.number,
+              ])}
               mateOf={mateOf}
               onBack={() => show(tab)}
               row={selected?.kind === "change" ? selected : undefined}
               tab={tab}
-              work={work}
+              threadRef={selection.threadRef}
+              work={selection.work}
             />
           ) : (
             <div className="space-y-2 px-4 py-4">

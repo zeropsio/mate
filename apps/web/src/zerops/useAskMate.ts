@@ -28,7 +28,7 @@
  * conversation it hands over to. Only an ask that names no Mate goes to the
  * projects screen.
  */
-import type { EnvironmentId, MessageAbout } from "@t3tools/contracts";
+import type { EnvironmentId, MessageAbout, ScopedThreadRef } from "@t3tools/contracts";
 import {
   leaseOfRepository,
   resolvePrimaryConversation,
@@ -71,6 +71,8 @@ export type AskMate = (
      * names it while it works on it, sent now or once the person sends their draft.
      */
     readonly about?: MessageAbout | undefined;
+    /** Opens the caller's panel beside the conversation that received the ask. */
+    readonly onOpenThread?: ((ref: ScopedThreadRef) => void) | undefined;
   },
 ) => void;
 
@@ -149,16 +151,18 @@ export function useAskMate(
               options?.branch,
               options?.repositoryUrl,
             );
+      const askThere = (threadRef: ScopedThreadRef) => {
+        askInComposer(threadRef, ask, send, options?.ids, options?.about);
+        options?.onOpenThread?.(threadRef);
+      };
       onNavigate?.();
       if (target.kind === "mate" || chat === undefined) {
         // Its door: the conversation it opens — now, or once its own view hands over — is asked.
-        openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, (opened) => {
-          askInComposer(opened, ask, send, options?.ids, options?.about);
-        });
+        openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, askThere);
         return;
       }
       const threadRef = scopeThreadRef(target.environmentId, chat.id);
-      askInComposer(threadRef, ask, send, options?.ids, options?.about);
+      askThere(threadRef);
       const view = {
         to: "/$environmentId/$threadId" as const,
         params: buildThreadRouteParams(threadRef),

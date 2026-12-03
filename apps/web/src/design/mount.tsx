@@ -312,7 +312,17 @@ interface RouteFixture<Props extends object> {
   readonly route: FlowRoute;
 }
 
-type MountFixture<Props extends object> = EvidenceFixture<Props> | RouteFixture<Props>;
+interface ArrivalFixture<Props extends object> {
+  readonly kind: "arrival";
+  readonly initial: Props;
+  readonly props: Props;
+  readonly route?: FlowRoute;
+}
+
+type MountFixture<Props extends object> =
+  | EvidenceFixture<Props>
+  | RouteFixture<Props>
+  | ArrivalFixture<Props>;
 type Fixture<Props extends object> = Props | MountFixture<Props>;
 
 function isMountFixture<Props extends object>(
@@ -322,7 +332,8 @@ function isMountFixture<Props extends object>(
     "kind" in fixture &&
     "props" in fixture &&
     ((fixture.kind === "evidence" && "evidence" in fixture) ||
-      (fixture.kind === "route" && "route" in fixture))
+      (fixture.kind === "route" && "route" in fixture) ||
+      (fixture.kind === "arrival" && "initial" in fixture))
   );
 }
 
@@ -553,6 +564,30 @@ type FlowFrame =
       readonly panel: Omit<ComponentProps<typeof RightPanelPage>, "children">;
     };
 
+/** Deliver the fixture's second set of inputs after the browser paints the first. */
+function FixtureArrival<Props extends object>({
+  view: View,
+  initial,
+  props,
+}: {
+  readonly view: ComponentType<Props>;
+  readonly initial: Props;
+  readonly props: Props;
+}) {
+  const [arrived, setArrived] = useState(false);
+  useEffect(() => {
+    let delivery: number | undefined;
+    const first = requestAnimationFrame(() => {
+      delivery = requestAnimationFrame(() => setArrived(true));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      if (delivery !== undefined) cancelAnimationFrame(delivery);
+    };
+  }, []);
+  return <View {...(arrived ? props : initial)} />;
+}
+
 export type DesignFlow = FlowFrame & {
   readonly defaultState: string;
   readonly viewFor: (
@@ -589,7 +624,12 @@ export function defineFlow<
       const fixture = fixtures.get(id);
       if (fixture === undefined) return undefined;
       if (!isMountFixture(fixture)) return { element: <View {...fixture} />, route: undefined };
-      const view = <View {...fixture.props} />;
+      const view =
+        fixture.kind === "arrival" ? (
+          <FixtureArrival key={id} view={View} initial={fixture.initial} props={fixture.props} />
+        ) : (
+          <View {...fixture.props} />
+        );
       return {
         element: fixture.kind === "evidence" ? withEvidence(fixture.evidence, view) : view,
         route: fixture.route,

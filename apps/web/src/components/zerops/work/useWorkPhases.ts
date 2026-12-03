@@ -20,5 +20,5 @@ export function useWorkPhases(groupId: string, track: WorkPhaseTrack | undefined
     () => workPhases(lanes, track, { mateOf }, mine),
     [lanes, track, mateOf, mine],
   );
-  return { ...work, board, detail, stages, mateOf };
+  return { ...work, board, detail, lanes, stages, mateOf };
 }

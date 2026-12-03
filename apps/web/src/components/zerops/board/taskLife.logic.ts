@@ -103,7 +103,7 @@ function listed(said: ReadonlyArray<string>): string {
 }
 
 /** Who has it, in a line's words: "your Lark", "Rhea’s Moss", "Sol"; `null`: nobody. */
-function whose(row: Pick<TaskLifeRow, "holder">, name: string | null): string | null {
+export function whose(row: Pick<TaskLifeRow, "holder">, name: string | null): string | null {
   const { holder } = row;
   if (holder === null) return null;
   if (holder.kind === "pool") return name ?? holder.name;

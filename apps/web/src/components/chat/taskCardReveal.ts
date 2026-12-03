@@ -8,7 +8,14 @@
  * row; nothing moves meanwhile.
  */
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect } from "react";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useEffect, useRef } from "react";
+
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+  type WorkReference,
+} from "~/rightPanelStore";
 
 import { headedTask, type MessagesTimelineRow } from "./MessagesTimeline.logic";
 
@@ -39,4 +46,42 @@ export function useTaskCardReveal(
     void navigate({ to: ".", replace: true, search: ({ task: _shown, ...rest }) => rest });
     scrollTo(index);
   }, [navigate, placed, rows, scrollTo, taskId]);
+}
+
+/** When the reader opens a work from this conversation, reveal the turn that left it. */
+export function useWorkCardReveal(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  placed: boolean,
+  thread: ScopedThreadRef | null,
+  appId: string | null,
+  scrollTo: (index: number) => void,
+): void {
+  const work = useRightPanelStore((state) => {
+    if (thread === null || appId === null) return undefined;
+    const panel = selectThreadRightPanelState(state.byThreadKey, thread);
+    if (!panel.isOpen) return undefined;
+    const surface = panel.surfaces.find(({ id }) => id === panel.activeSurfaceId);
+    return surface?.kind === "work" && surface.groupId === appId && surface.followed !== true
+      ? surface.work
+      : undefined;
+  });
+  const revealed = useRef<WorkReference | undefined>(undefined);
+  useEffect(() => {
+    if (work === undefined) {
+      revealed.current = undefined;
+      return;
+    }
+    const matches = (entry: WorkReference | undefined) =>
+      entry?.repository === work.repository && entry.number === work.number;
+    if (!placed || matches(revealed.current)) return;
+    const index = rows.findLastIndex((row) => {
+      if (row.kind === "message") {
+        return row.report?.changes.some(matches) === true || matches(row.change);
+      }
+      return row.kind === "outcome" && row.outcome.changes.some(matches);
+    });
+    if (index === -1) return;
+    revealed.current = work;
+    scrollTo(index);
+  }, [placed, rows, scrollTo, work]);
 }

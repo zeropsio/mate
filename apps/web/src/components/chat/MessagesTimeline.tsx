@@ -93,7 +93,8 @@ import { useTimelineProposals } from "./useTimelineProposals";
 import { useCrewRunEnds } from "./useCrewRunEnds";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpenedIntoView } from "./useOpenedIntoView";
-import { useTaskCardReveal } from "./taskCardReveal";
+import { useTaskCardReveal, useWorkCardReveal } from "./taskCardReveal";
+import { useMateAppId } from "~/zerops/useTaskSession";
 import { useAskReveal } from "../ask/askReveal";
 import { setTaskBarCard, taskBarScope, taskCardKey } from "../zerops/taskCardSight";
 import { useRememberPosition } from "./useRememberPosition";
@@ -679,6 +680,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     [letEarlierAnchorGo, listRef, notePersonSession, onManualNavigation],
   );
   useTaskCardReveal(rows, listPlaced, revealRow);
+  const appId = useMateAppId(activeThreadEnvironmentId);
+  useWorkCardReveal(rows, listPlaced && (kept?.shown ?? true), timelineThread, appId, revealRow);
   const earlierRead = useMemo(
     () =>
       loadEarlier === null || loadEarlier === undefined

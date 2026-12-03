@@ -31,8 +31,13 @@ import { useHqAppDetail, useHqAppReleases } from "~/zerops/useHqAppDetail";
 import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 
 import { useHqAddress } from "~/zerops/projectFlows";
+import { useHqPictureSource } from "~/zerops/useProjectedHqPicture";
 import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChange";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
+import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
+import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
+
+import { useReviewFold } from "./ZeropsReviewSurface";
 
 const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 
@@ -111,6 +116,42 @@ export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeRevie
     reason:
       compared?.state === "failed" || compared?.state === "refused" ? compared.words : undefined,
     retry: again,
+  };
+}
+
+/** The sheet and panel open the same on-demand files, diffs and commits for the version shown. */
+export function useChangeReviewSections(detail: ChangeMetadataResponse, look: ChangeReviewLook) {
+  const { appId, repo, number } = detail.change;
+  const link = { appId, repo, number };
+  const files = useReviewFiles(detail, look);
+  const diffs = useZeropsChangeFileDiffs({
+    ...link,
+    base: files.readout.diffBase,
+    head: look.head ?? undefined,
+  });
+  const commitsFold = useReviewFold();
+  const recorded = detail.review.commits !== null;
+  const commits = useZeropsChangeCommits(
+    commitsFold.open && !recorded
+      ? { link, head: look.head ?? undefined, version: look.version?.number, main: undefined }
+      : null,
+  );
+  const readout = commits.readout;
+  const shown = recorded
+    ? { kind: "read" as const, value: files.readout.commits }
+    : readout.kind === "read"
+      ? { kind: "read" as const, value: readout.value.commits }
+      : readout;
+  const sha = look.version?.headRef ?? look.head;
+  const pictures = useHqPictureSource();
+  return {
+    code: sha === null ? undefined : { appId, repo, sha },
+    files,
+    diffs,
+    commits: shown,
+    commitsFold,
+    onRetryCommits: commits.retry,
+    pictures,
   };
 }
 

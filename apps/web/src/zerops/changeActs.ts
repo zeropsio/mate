@@ -104,6 +104,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
   return {
     acknowledged,
     press,
+    request: request === null ? undefined : { ...request, progress },
     blocked:
       starting ||
       request !== null ||

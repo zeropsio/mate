@@ -60,6 +60,7 @@ export interface WorkBarInput<Action> extends WorkBarStanding {
   readonly presses: ReadonlyArray<WorkBarPress<Action>>;
   /** The caller supplies the current request until its owning read has caught up. */
   readonly request?: WorkBarRequest | undefined;
+  readonly blocked?: boolean | undefined;
 }
 
 const UNCONFIRMED = "HQ did not confirm the request.";
@@ -70,11 +71,12 @@ export function workBar<Action>({
   tone,
   presses,
   request,
+  blocked: blockedByRead = false,
 }: WorkBarInput<Action>): WorkBarModel<Action> {
   const receipt = request === undefined ? undefined : changeReviewReceipt(request.progress);
   const pending =
     receipt?.kind === "pending" || receipt?.kind === "read" ? (request?.pressId ?? null) : null;
-  const blocked = receipt !== undefined && receipt.kind !== "refused";
+  const blocked = blockedByRead || (receipt !== undefined && receipt.kind !== "refused");
   const inline = presses.filter((press) => !press.inMenu).slice(0, 2);
   const button = ({
     id,
@@ -121,6 +123,7 @@ export interface ChangeWorkBarInput {
   readonly request?:
     | (Omit<WorkBarRequest, "pressId"> & { readonly action: ChangeWrite })
     | undefined;
+  readonly blocked?: boolean | undefined;
 }
 
 function pressId(action: ChangeWrite): string {
@@ -189,6 +192,7 @@ export function changeWorkBar({
   selectedVersion,
   placement,
   request,
+  blocked,
 }: ChangeWorkBarInput) {
   const look = changeReviewLook(change, selectedVersion);
   const { writes } = changeReviewWriteOffers(change, look, {
@@ -213,5 +217,6 @@ export function changeWorkBar({
       destructive: action.press === "drop",
     })),
     request: request === undefined ? undefined : { ...request, pressId: pressId(request.action) },
+    blocked,
   });
 }

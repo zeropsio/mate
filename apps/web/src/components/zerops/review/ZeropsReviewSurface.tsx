@@ -166,6 +166,7 @@ export interface ZeropsReviewSurfaceProps {
   readonly headerActions?: ReactNode;
   /** The Work panel's preview, above the review sections. */
   readonly picture?: ReactNode;
+  readonly panelHeader?: ReactNode;
   /**
    * The one line under the title, where the review says where it stands itself: it takes the
    * place of the verdict's line and its why, and never wraps, so the head keeps its height.
@@ -261,6 +262,7 @@ export function ZeropsReviewSurface({
   titleId,
   headerActions,
   picture,
+  panelHeader,
   subtitle,
   meta,
   code,
@@ -394,84 +396,89 @@ export function ZeropsReviewSurface({
           </Button>
         </div>
       ) : null}
-      <header
-        className={`${kicker ? HEAD_SHEET : HEAD_PAGE} ${QUEUE_IN_SLIDES}`}
-        data-queue-in={queue?.arrived}
-        data-review-kind={kind}
-      >
-        {frame !== "page" || trail === undefined ? null : (
-          <InPhoneBar>
-            <div className="mb-1 flex min-w-0">{trail}</div>
-          </InPhoneBar>
-        )}
-        <Title className={frame === "page" ? TITLE_PAGE : TITLE_SHEET} id={titleId} title={title}>
-          {titleWords ?? title}
-        </Title>
-        {frame === "panel" ? picture : null}
-        {!statusLine ? null : subtitle === undefined ? (
-          <p aria-live="polite" className={LINE} data-review-state={verdict.state}>
-            {line.map((part, index) => (
-              <Fragment key={part.key}>
-                {index === 0 ? null : (
-                  <span aria-hidden="true" className="text-muted-foreground max-sm:hidden">
-                    ·
-                  </span>
-                )}
-                <span className={index === 0 ? LINE_PART : LINE_PART_AFTER_DOT}>{part.node}</span>
-              </Fragment>
-            ))}
-          </p>
-        ) : (
-          // A release's one line, what is known of it as it stands: it never wraps, so the head
-          // keeps its height from reading to done.
-          <p
-            aria-live="polite"
-            className="truncate text-body leading-4.5 text-muted-foreground tabular-nums"
-            data-review-state={verdict.state}
-          >
-            {subtitle}
-          </p>
-        )}
-        {subtitle === undefined ? notice : null}
-        {subtitle === undefined && (whySaid || linkedFix !== undefined || fixNote !== undefined) ? (
-          verdict.tone === "attention" || verdict.tone === "failed" ? (
-            // Trouble: a tinted callout, its fix the callout's action.
-            <Alert
-              className="mt-2.5"
-              controlAlignment="first-line"
-              data-review-why={verdict.tone}
-              surface="tint"
-              variant={verdict.tone === "failed" ? "error" : "warning"}
+      {frame === "panel" && panelHeader !== undefined ? (
+        panelHeader
+      ) : (
+        <header
+          className={`${kicker ? HEAD_SHEET : HEAD_PAGE} ${QUEUE_IN_SLIDES}`}
+          data-queue-in={queue?.arrived}
+          data-review-kind={kind}
+        >
+          {frame !== "page" || trail === undefined ? null : (
+            <InPhoneBar>
+              <div className="mb-1 flex min-w-0">{trail}</div>
+            </InPhoneBar>
+          )}
+          <Title className={frame === "page" ? TITLE_PAGE : TITLE_SHEET} id={titleId} title={title}>
+            {titleWords ?? title}
+          </Title>
+          {frame === "panel" ? picture : null}
+          {!statusLine ? null : subtitle === undefined ? (
+            <p aria-live="polite" className={LINE} data-review-state={verdict.state}>
+              {line.map((part, index) => (
+                <Fragment key={part.key}>
+                  {index === 0 ? null : (
+                    <span aria-hidden="true" className="text-muted-foreground max-sm:hidden">
+                      ·
+                    </span>
+                  )}
+                  <span className={index === 0 ? LINE_PART : LINE_PART_AFTER_DOT}>{part.node}</span>
+                </Fragment>
+              ))}
+            </p>
+          ) : (
+            // A release's one line, what is known of it as it stands: it never wraps, so the head
+            // keeps its height from reading to done.
+            <p
+              aria-live="polite"
+              className="truncate text-body leading-4.5 text-muted-foreground tabular-nums"
+              data-review-state={verdict.state}
             >
-              {whySaid ? <AlertTitle>{verdict.why}</AlertTitle> : null}
-              {fix !== undefined || fixNote === undefined ? null : (
-                <AlertDescription>{fixNote}</AlertDescription>
-              )}
-              {linkedFix === undefined ? null : (
-                <AlertAction>
+              {subtitle}
+            </p>
+          )}
+          {subtitle === undefined ? notice : null}
+          {subtitle === undefined &&
+          (whySaid || linkedFix !== undefined || fixNote !== undefined) ? (
+            verdict.tone === "attention" || verdict.tone === "failed" ? (
+              // Trouble: a tinted callout, its fix the callout's action.
+              <Alert
+                className="mt-2.5"
+                controlAlignment="first-line"
+                data-review-why={verdict.tone}
+                surface="tint"
+                variant={verdict.tone === "failed" ? "error" : "warning"}
+              >
+                {whySaid ? <AlertTitle>{verdict.why}</AlertTitle> : null}
+                {fix !== undefined || fixNote === undefined ? null : (
+                  <AlertDescription>{fixNote}</AlertDescription>
+                )}
+                {linkedFix === undefined ? null : (
+                  <AlertAction>
+                    <Button onClick={linkedFix.onPress} size="sm" variant="link">
+                      {linkedFix.label}
+                    </Button>
+                  </AlertAction>
+                )}
+              </Alert>
+            ) : (
+              // All is well: the why is a quiet line under the title.
+              <div className={WHY}>
+                {whySaid ? <span>{verdict.why}</span> : null}
+                {linkedFix === undefined ? null : (
                   <Button onClick={linkedFix.onPress} size="sm" variant="link">
                     {linkedFix.label}
                   </Button>
-                </AlertAction>
-              )}
-            </Alert>
-          ) : (
-            // All is well: the why is a quiet line under the title.
-            <div className={WHY}>
-              {whySaid ? <span>{verdict.why}</span> : null}
-              {linkedFix === undefined ? null : (
-                <Button onClick={linkedFix.onPress} size="sm" variant="link">
-                  {linkedFix.label}
-                </Button>
-              )}
-              {fix !== undefined || fixNote === undefined ? null : <span>{fixNote}</span>}
-            </div>
-          )
-        ) : null}
-        {headerActions === undefined ? null : (
-          <div className="mt-2 flex flex-wrap items-center gap-2">{headerActions}</div>
-        )}
-      </header>
+                )}
+                {fix !== undefined || fixNote === undefined ? null : <span>{fixNote}</span>}
+              </div>
+            )
+          ) : null}
+          {headerActions === undefined ? null : (
+            <div className="mt-2 flex flex-wrap items-center gap-2">{headerActions}</div>
+          )}
+        </header>
+      )}
       <div
         className={`${kicker ? BODY_SHEET : BODY_PAGE} ${QUEUE_IN_SLIDES}`}
         data-queue-in={queue?.arrived}

@@ -423,11 +423,16 @@ shows the change the moment it lands.
   with `node scripts/generate-work-harness.mjs`. A state becomes a link and counts as built when its
   card supplies its element in a default-exported map at `apps/web/src/design/work/<part>.states.tsx`.
   Open an unbuilt state's address directly to check the full list and its built count.
-  Use the existing flow mount for the account and router your element reads.
+  Use the existing flow mount for the account and router your element reads. An arrival fixture
+  supplies the initial props and the props the view receives after its first paint.
 - **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press
   sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
   the press or retries the original request, and keeps its receipt in the model until the owning
   read has caught up.
+- **Work detail shares the review read.** Its panel frame opens Description or Brief, and reads
+  Files, Commits and Comments through the same review sections as the sheet. The address
+  belongs to the displayed Draft or accepted version. Accept and Merge follow the pressing
+  reader's open work when the refreshed HQ record confirms the version named by the press.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.

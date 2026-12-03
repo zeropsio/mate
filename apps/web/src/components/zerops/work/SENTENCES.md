@@ -1,4 +1,4 @@
-next: WK35
+next: WK36
 
 - WK1 — The counted phases include all their Board rows for each reader and Live supplies rows without a count
 - WK2 — A waiting task with a change occupies one row in the Work tabs
@@ -34,3 +34,4 @@ next: WK35
 - WK32 — A saved draft or change page remains open when its conversation adopts the Work page
 - WK33 — Work is hidden from the panel launcher before the sidebar mounts
 - WK34 — Merged starts with the latest five or two of the reader's, and expands in place
+- WK35 — An acknowledged Accept follows the described revision into Checked

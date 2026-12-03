@@ -4,11 +4,16 @@ import {
   type AppAddress,
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import type { HqChange } from "@t3tools/shared/hqChanges";
+
+import type { WorkTab } from "~/rightPanelStore";
 
 import { taskLife } from "../board/taskLife.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { boardLanes, BoardItem, Lane } from "../projectAutomation/taskBoard.logic";
 import type { TrackStopId, WorkTrack } from "../workTrack/workTrack.logic";
+import type { ChangeWrite } from "./workBar.logic";
 
 export interface WorkViewer {
   readonly mateOf: BoardChangeMateOf;
@@ -126,4 +131,37 @@ export function workOpenOffer(
   const address = draft ?? previews[0] ?? (run?.kind === "active" ? run.addresses[0] : undefined);
   if (address !== undefined) return { kind: "open", address };
   return run?.kind === "start" ? { kind: "start-and-open" } : { kind: "none" };
+}
+
+/** Follow only the version named by this detail's acknowledged press. */
+export function workTabAfterPress(
+  action: ChangeWrite | undefined,
+  change: HqChange,
+  tab: WorkTab,
+): WorkTab | undefined {
+  const write = action?.write;
+  if (write === undefined) return undefined;
+  const { open, row } = changeReviewLook(change, undefined);
+  const standing = row?.phraseKey;
+  const merged = standing === "merged-in-mate" || standing === "merged-on-github";
+  const accepted = change.acceptedVersion;
+  if (write.kind === "accept-revision") {
+    if (accepted?.head !== write.expectedHead || accepted.text !== write.expectedText) return;
+    if (merged && write.wish === "merge") return "stage";
+    if (open && tab === "draft") return "preview";
+  }
+  if (write.kind === "merge-reviewed-change" && merged) {
+    const matches =
+      "expectedVersion" in write
+        ? accepted?.number === write.expectedVersion
+        : change.landedHead === write.expectedHead;
+    if (matches) return "stage";
+  }
+  if (
+    write.kind === "close-reviewed-change" &&
+    (standing === "dropped-in-mate" || standing === "dropped-on-github")
+  ) {
+    return tab;
+  }
+  return undefined;
 }

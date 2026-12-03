@@ -68,6 +68,7 @@ export function ReviewDescription({
   pictures,
   onOpenRun,
   fold,
+  title = fold === undefined ? WHAT_IT_DOES : "Description",
 }: {
   /** Where a file it names opens; absent, such a file opens nothing. */
   readonly code?: ChangeCodeAt | undefined;
@@ -82,6 +83,7 @@ export function ReviewDescription({
   /** Opens the run that made it, where one is known. */
   readonly onOpenRun: (() => void) | undefined;
   readonly fold?: ReviewFoldState | undefined;
+  readonly title?: string | undefined;
 }) {
   // Words once shown stay while the change is read again (a merge reads it anew): the description
   // never gives its place back to a skeleton.
@@ -109,7 +111,7 @@ export function ReviewDescription({
           setLeaving(false);
         }}
       >
-        <ReviewSection fold={fold} title={fold === undefined ? WHAT_IT_DOES : "Description"}>
+        <ReviewSection fold={fold} title={title}>
           <ReviewSkeleton lines={2} />
         </ReviewSection>
       </div>
@@ -118,7 +120,7 @@ export function ReviewDescription({
   return (
     <ReviewSection
       fold={fold}
-      title={fold === undefined ? WHAT_IT_DOES : "Description"}
+      title={title}
       // Its own heading says it: the label does not say it twice.
       titleShown={
         fold !== undefined || shown.kind !== "body" || !descriptionHeads(shown.text, WHAT_IT_DOES)
