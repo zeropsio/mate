@@ -167,6 +167,7 @@ export function workFixture(
     stage = true,
     shared = false,
     arriveAfterPaint = false,
+    liveMembershipUnknown = false,
     livePicture,
     merge,
     arrange,
@@ -177,6 +178,7 @@ export function workFixture(
     readonly stage?: boolean;
     readonly shared?: boolean;
     readonly arriveAfterPaint?: boolean;
+    readonly liveMembershipUnknown?: boolean;
     readonly livePicture?: { readonly url: URL; readonly stopped?: boolean };
     readonly merge?: MergedFixture;
     readonly arrange?: (rows: WorkFixtureRows) => WorkFixtureRows;
@@ -467,12 +469,13 @@ export function workFixture(
   }
   const workKeys = (state: string) =>
     [...workRows].flatMap(([key, row]) => (row.state === state ? [key] : []));
+  const liveKeys = workKeys("live");
   const answer: HqWork = {
     phases: {
       making: workKeys("making"),
       checked: workKeys("checked"),
       merged: workKeys("merged"),
-      live: workKeys("live"),
+      live: liveMembershipUnknown ? null : liveKeys,
     },
     notStarted: workKeys("notStarted"),
     release: {
@@ -484,7 +487,7 @@ export function workFixture(
       inFlight: null,
       outside: 0,
     },
-    live: workKeys("live").length === 0 ? null : { tag: productionTag, at: releasedAt },
+    live: liveKeys.length === 0 ? null : { tag: productionTag, at: releasedAt },
   };
   const workCommit: Commit = {
     kind: "baseline-commit",

@@ -1,5 +1,6 @@
-next: MN400
+next: MN401
 
+- MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A task's progress line in its card or detail shows the phases it can reach and lights its current phase. Work that ends without code reaching main follows the shorter line to Done.
 - MN364 — A merged task's line ends at Merged where nothing says it goes live — HQ has not answered its release, or its application has no production Mate delivers to — and keeps Live ahead of it while it waits for the next release; breaks: a task whose release nobody reports stands one stop short of Live forever

@@ -76,6 +76,7 @@ export default {
     { id: "list-working-on", label: "list-working-on" },
     { id: "live", label: "live" },
     { id: "live-look", label: "live-look" },
+    { id: "live-membership-unknown", label: "live-membership-unknown" },
     { id: "live-not-yet", label: "live-not-yet" },
     { id: "mergeall-done", label: "mergeall-done" },
     { id: "mergeall-idle", label: "mergeall-idle" },

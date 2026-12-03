@@ -10,6 +10,10 @@ import { workFixture } from "./fixtures";
 
 const url = new URL("./live-preview.htm?no-inline", import.meta.url);
 const live = workFixture({ production: 30 }, { arriveAfterPaint: true, livePicture: { url } });
+const unknownMembership = workFixture(
+  { production: 1 },
+  { arriveAfterPaint: true, liveMembershipUnknown: true, shared: true },
+);
 const stopped = workFixture({ production: 1 }, { livePicture: { url, stopped: true } });
 const empty = workFixture({ draft: 1, stage: 2 }, { production: false });
 const environmentId = EnvironmentId.make("work-design");
@@ -23,6 +27,7 @@ const page = defineFlow(
     states: [
       { id: "live", label: "live" },
       { id: "live-look", label: "live-look" },
+      { id: "live-membership-unknown", label: "live-membership-unknown" },
       { id: "live-not-yet", label: "live-not-yet" },
       { id: "picture-stopped", label: "picture-stopped" },
     ],
@@ -46,6 +51,14 @@ const page = defineFlow(
           threadRef: thread("live-look"),
         },
         evidence: live.evidence,
+      },
+      "live-membership-unknown": {
+        kind: "evidence",
+        props: {
+          target: { groupId: unknownMembership.app.id, tab: "production" },
+          threadRef: thread("live-membership-unknown"),
+        },
+        evidence: unknownMembership.evidence,
       },
       "live-not-yet": {
         kind: "evidence",
@@ -103,6 +116,7 @@ const loading = defineFlow(
 export default {
   live: stateElement(page, "live"),
   "live-look": stateElement(page, "live-look"),
+  "live-membership-unknown": stateElement(page, "live-membership-unknown"),
   "live-not-yet": stateElement(page, "live-not-yet"),
   "picture-loading": stateElement(loading, "picture-loading"),
   "picture-stopped": stateElement(page, "picture-stopped"),

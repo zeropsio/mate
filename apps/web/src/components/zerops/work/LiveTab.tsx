@@ -56,7 +56,6 @@ export function LiveTab({
   mateOf,
   items,
   live,
-  liveKnown,
   onLook,
   onSelect,
 }: {
@@ -68,7 +67,6 @@ export function LiveTab({
   readonly mateOf: BoardChangeMateOf;
   readonly items: ReadonlyArray<WorkRow>;
   readonly live: { readonly tag: string; readonly at: string | null } | null | undefined;
-  readonly liveKnown: boolean;
   readonly onLook: (look: WorkLook) => void;
   readonly onSelect?: (change: WorkReference, row: WorkRow) => void;
 }) {
@@ -105,9 +103,7 @@ export function LiveTab({
   return (
     <div className={cn("space-y-2", className)}>
       {choice?.kind === "picture" ? placeBlock : null}
-      {!liveKnown ? (
-        <EmptyState size="line">Live work is unavailable</EmptyState>
-      ) : tag === undefined || items.length === 0 ? null : (
+      {tag === undefined || items.length === 0 ? null : (
         <CurrentRelease
           currentWorkKey={currentWorkKey}
           items={items}

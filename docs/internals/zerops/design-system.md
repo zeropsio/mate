@@ -464,6 +464,8 @@ shows the change the moment it lands.
 - **The preview uses the right-panel sheet breakpoint.** At that width a picture opens straight
   to the full page and the preview uses the viewport width. At 390 px, look at `picture-narrow`,
   `fullpage-narrow`, `fullpage-narrow-places` (press the current place), and `fullpage-running`.
+- **Look at a release with unrecorded membership.** Open `live-membership-unknown` in the Work
+  harness and read the release's place line once its evidence arrives.
 - **Work detail shares the review read.** Its panel frame opens Description or Brief, and reads
   Files, Commits and Comments through the same review sections as the sheet. The picture's
   address belongs to the displayed Draft, accepted version, or the active production release

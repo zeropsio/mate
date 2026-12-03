@@ -32,11 +32,13 @@ interface PlaceLineView {
   readonly address: AppAddress | undefined;
 }
 
-/** The address a place's line stands for: production's own domain first, a stage's subdomain. */
+/** Production represents its web service when offered. Each tier keeps its domain preference. */
 export function placeLineAddress(
   line: Pick<PlaceLine, "kind" | "addresses">,
 ): PlaceLineView["address"] {
-  return placeAddress(line.kind, line.addresses.filter(offered));
+  const addresses = line.addresses.filter(offered);
+  const web = line.kind === "production" ? addresses.filter(({ part }) => part === "web") : [];
+  return placeAddress(line.kind, web.length > 0 ? web : addresses);
 }
 
 /** A place's line, split into what each density draws (`PlaceLine` component). */

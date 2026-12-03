@@ -266,7 +266,6 @@ export function WorkPageView({
                   groupRead={groupRead}
                   items={phases.production.items}
                   live={appWork.answer?.live}
-                  liveKnown={appWork.answer?.phases.live != null}
                   mateOf={mateOf}
                   onLook={(look) => show({ tab, look })}
                   onSelect={openRow}
