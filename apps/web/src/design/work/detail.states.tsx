@@ -6,8 +6,10 @@ import type { ComponentProps } from "react";
 
 import { ChangeReviewView } from "~/components/zerops/review/ZeropsChangeReview";
 import { WorkDetailView } from "~/components/zerops/work/WorkDetail";
+import { WorkDropStep } from "~/components/zerops/work/WorkDropStep";
 
 import { defineFlow, stateElement } from "../mount";
+import { minutesAgo } from "../time.fixtures";
 import workStates from "../work.states";
 import type { WorkStates } from "../workHarness";
 import { changeBarFixtures } from "./bar.states";
@@ -170,6 +172,31 @@ const readyScenario = scenario(ready, "Amos", {
 
   links: { ask: noAction },
 });
+const dropped = {
+  ...ready,
+  ...standingLiterals.droppedInMate,
+  state: "closed",
+  closedBy: "theo",
+  closedAt: minutesAgo(0),
+} as const;
+const droppedScenario = scenario(dropped, "Amos", {
+  line: readyScenario.props.line,
+  links: readyScenario.props.links,
+});
+const mergedScenario = scenario(
+  {
+    ...colleague,
+    ...standingLiterals.mergedInMate,
+    mateProjectId: "amos",
+    state: "merged",
+    work: { key: `c:${colleague.repo}:${colleague.number}`, state: "merged", stands: null },
+  },
+  "Amos",
+  {
+    line: { owner: "your Amos", words: "Merged" },
+    links: { ask: noAction },
+  },
+);
 const rereadScenario = scenario(
   {
     ...ready,
@@ -224,6 +251,9 @@ const flow = defineFlow(
       { id: "detail-colleague", label: "detail-colleague" },
       { id: "detail-failed", label: "detail-failed" },
       { id: "detail-start-and-open", label: "detail-start-and-open" },
+      { id: "detail-dropped", label: "detail-dropped" },
+      { id: "detail-dropped-by", label: "detail-dropped-by" },
+      { id: "detail-merged", label: "detail-merged" },
       { id: "detail-look", label: "detail-look" },
       { id: "detail-look-starting", label: "detail-look-starting" },
     ],
@@ -232,8 +262,18 @@ const flow = defineFlow(
     view: WorkDetailView,
     frame: "panel",
     panel: { kind: "work", mate: undefined },
+    sheetWidth: 435,
     states: {
       "detail-ready": readyScenario,
+      "detail-dropped": {
+        ...droppedScenario,
+        props: {
+          ...droppedScenario.props,
+          reader: { ...droppedScenario.props.reader, userId: "theo" },
+        },
+      },
+      "detail-dropped-by": scenario(dropped, "Amos", { line: {}, links: {} }),
+      "detail-merged": mergedScenario,
       "detail-reread": {
         ...rereadScenario,
         props: {
@@ -304,6 +344,43 @@ const flow = defineFlow(
   },
 );
 
+const dropStepFlow = defineFlow(
+  {
+    title: workStates.title,
+    area: workStates.area,
+    states: [
+      { id: "detail-confirm-drop", label: "detail-confirm-drop" },
+      { id: "detail-confirm-task-drop", label: "detail-confirm-task-drop" },
+    ],
+  },
+  {
+    view: WorkDropStep,
+    frame: "panel",
+    panel: { kind: "work", mate: undefined },
+    sheetWidth: 435,
+    states: {
+      "detail-confirm-drop": {
+        number: ready.number,
+        work: {
+          title: ready.title,
+          mateName: "Amos",
+          pullRequest: { state: "open", url: "https://github.com/acme/weather/pull/9", number: 9 },
+          waitingTitle: "Hourly rainfall",
+          task: false,
+        },
+        onDrop: noAction,
+        onKeep: noAction,
+      },
+      "detail-confirm-task-drop": {
+        number: ready.number,
+        work: { title: ready.title, mateName: "Amos", task: true },
+        onDrop: noAction,
+        onKeep: noAction,
+      },
+    },
+  },
+);
+
 export default {
   "detail-ready": stateElement(flow, "detail-ready"),
   "detail-reread": stateElement(flow, "detail-reread"),
@@ -311,6 +388,11 @@ export default {
   "detail-colleague": stateElement(flow, "detail-colleague"),
   "detail-failed": stateElement(flow, "detail-failed"),
   "detail-start-and-open": stateElement(flow, "detail-start-and-open"),
+  "detail-dropped": stateElement(flow, "detail-dropped"),
+  "detail-dropped-by": stateElement(flow, "detail-dropped-by"),
+  "detail-merged": stateElement(flow, "detail-merged"),
+  "detail-confirm-drop": stateElement(dropStepFlow, "detail-confirm-drop"),
+  "detail-confirm-task-drop": stateElement(dropStepFlow, "detail-confirm-task-drop"),
   "detail-look": stateElement(flow, "detail-look"),
   "detail-look-starting": stateElement(flow, "detail-look-starting"),
 } satisfies WorkStates;

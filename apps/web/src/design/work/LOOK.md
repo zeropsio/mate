@@ -18,9 +18,17 @@
   acknowledges the press and the application's read confirms the version named by the press.
   Compare `detail-making` with `detail-colleague` to see an empty and a populated review read.
   Open `detail-reread` in a short window to see the reason and Read again below the scrolling body.
+- **Drop confirms one work.** Open ⋯ in `detail-ready`, choose Drop it…, then Keep it to return
+  to the same draft. In `detail-confirm-drop`, the linked GitHub pull request and the next open
+  confirmed by zcp each get a line. `detail-confirm-task-drop` says the task keeps going. In
+  `detail-dropped`, the quiet ending offers a new request to bring the work back. Compare with
+  `detail-dropped-by`, which names the person who dropped it, and `detail-merged`, whose menu
+  offers a new request to take the work out of main. `status-dropped` shows the receipt that
+  lasts until the next message in the conversation.
 - **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
   the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
-  and `task-own-mate-asks` for the press to the reader's own Mate's question.
+  and `task-own-mate-asks` for the press to the reader's own Mate's question. Use `task-removable`
+  for the Remove action on a queued task put from chat. `status-removed` shows its Board receipt.
 - **An ask names how the reader acts.** Needs you, Board and Work draw the act through `AskAct`.
   Look at `ask-acts` for the Needs you list with a change review, a task answer and a failed release.
   Task answers read the recipient’s Navigation Work asks and the task names in `asksYou`.

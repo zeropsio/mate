@@ -1,13 +1,22 @@
 import type { ComponentProps } from "react";
 
+import { WorkReceiptLine } from "~/components/zerops/work/StatusPanel";
+import type { WorkReceipt } from "~/zerops/workReceipts";
+
 import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
 import { StatusExample } from "./status.fixtures";
 
-function StatusState(props: ComponentProps<typeof StatusExample>) {
+function StatusState({
+  receipt,
+  ...props
+}: ComponentProps<typeof StatusExample> & {
+  readonly receipt?: WorkReceipt;
+}) {
   return (
     <div className="mx-auto mt-12 w-full max-w-3xl overflow-hidden rounded-sheet border border-rule bg-card">
       <StatusExample {...props} />
+      {receipt === undefined ? null : <WorkReceiptLine groupId="guestbook" receipt={receipt} />}
       <p className="px-4 pt-3 pb-12 text-body text-placeholder">Ask anything...</p>
     </div>
   );
@@ -22,6 +31,8 @@ const flow = defineFlow(
       { id: "status-waiting", label: "A work waits for you" },
       { id: "status-many", label: "Four works and an expansion" },
       { id: "status-release", label: "A release carries your work" },
+      { id: "status-dropped", label: "A dropped work leaves a receipt" },
+      { id: "status-removed", label: "A removed task leaves a receipt" },
     ],
   },
   {
@@ -32,6 +43,11 @@ const flow = defineFlow(
       "status-waiting": { count: 2 },
       "status-many": { count: 6 },
       "status-release": { count: 3, release: true },
+      "status-dropped": { count: 0, receipt: { kind: "dropped", title: "Three-day forecast" } },
+      "status-removed": {
+        count: 0,
+        receipt: { kind: "removed", title: "Restore from the keyboard" },
+      },
     },
   },
 );
@@ -41,4 +57,6 @@ export default {
   "status-waiting": stateElement(flow, "status-waiting"),
   "status-many": stateElement(flow, "status-many"),
   "status-release": stateElement(flow, "status-release"),
+  "status-dropped": stateElement(flow, "status-dropped"),
+  "status-removed": stateElement(flow, "status-removed"),
 };

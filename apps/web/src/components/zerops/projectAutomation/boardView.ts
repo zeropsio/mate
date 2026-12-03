@@ -12,7 +12,14 @@ import type { NextReleaseInput } from "../system/NextRelease";
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
-import type { Board, BoardRow, BoardStages, PredictedBoard, WordsPress } from "./taskBoard.logic";
+import type {
+  Board,
+  BoardRow,
+  BoardStages,
+  PredictedBoard,
+  QueuedTaskRemoval,
+  WordsPress,
+} from "./taskBoard.logic";
 
 /** How many rows each lane will hold while the Board reads (`predictedBoard`); none, no lane. */
 export interface Predicted extends PredictedBoard {
@@ -36,7 +43,7 @@ export interface BoardVerbs {
   readonly onOpenTaken: (taskId: string) => void;
   readonly onAsk: (taskId: string) => void;
   readonly onKeep: () => void;
-  readonly onStop: (taskId: string) => void;
+  readonly onStop: (taskId: string, removal?: QueuedTaskRemoval) => void;
   readonly onTake: (taskId: string, mateProjectId: string) => void;
   readonly onRelease: (taskId: string) => void;
   readonly onDone: (taskId: string) => void;

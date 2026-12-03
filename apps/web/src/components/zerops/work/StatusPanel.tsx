@@ -15,6 +15,7 @@ import { useChangePlacement } from "~/zerops/projectFlows";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useWorkReceipt, type WorkReceipt } from "~/zerops/workReceipts";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import { AskAct } from "../AskAct";
@@ -40,16 +41,60 @@ interface StatusTarget {
   readonly threadRef: ScopedThreadRef;
 }
 
-export function StatusPanel(target: StatusTarget) {
+export function StatusPanel({
+  lastMessageAt,
+  ...target
+}: StatusTarget & {
+  readonly lastMessageAt?: string | undefined;
+}) {
   const read = useAppWork(target.groupId);
   const view = workView(read, target.mateProjectId);
-  if (view.rows.length === 0 && view.release === undefined) return null;
-  return view.rows.some(
-    (row) => row.task !== null && (row.change === null || row.state === "notStarted"),
-  ) ? (
-    <StatusWithTasks {...target} read={read} />
-  ) : (
-    <StatusReading {...target} read={read} view={view} />
+  const receipt = useWorkReceipt(
+    { ...target, conversationId: target.threadRef.threadId },
+    lastMessageAt,
+  );
+  const panel =
+    view.rows.length === 0 && view.release === undefined ? null : view.rows.some(
+        (row) => row.task !== null && (row.change === null || row.state === "notStarted"),
+      ) ? (
+      <StatusWithTasks {...target} read={read} />
+    ) : (
+      <StatusReading {...target} read={read} view={view} />
+    );
+  return (
+    <>
+      {panel}
+      {receipt === undefined ? null : (
+        <WorkReceiptLine groupId={target.groupId} receipt={receipt} />
+      )}
+    </>
+  );
+}
+
+export function WorkReceiptLine({
+  groupId,
+  receipt,
+}: {
+  readonly groupId: string;
+  readonly receipt: WorkReceipt;
+}) {
+  return (
+    <div className="min-w-0 border-b border-rule px-4 py-1.5" role="status">
+      <Text className="wrap-anywhere" data-slot="work-receipt" variant="meta">
+        {receipt.kind === "dropped"
+          ? `Dropped “${receipt.title}” · Undo isn’t possible · `
+          : `Removed “${receipt.title}” · it’s in `}
+        <InlineButton render={<Link {...projectBoardLocation(groupId)} />}>
+          {receipt.kind === "dropped" ? (
+            <>
+              Board <ArrowUpRightIcon aria-hidden="true" />
+            </>
+          ) : (
+            "Board › Done"
+          )}
+        </InlineButton>
+      </Text>
+    </div>
   );
 }
 

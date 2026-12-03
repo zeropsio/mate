@@ -9,11 +9,12 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { repoUrl, type ChangeMetadataResponse, type HqChange } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
+import { MenuItem } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
 import { useRightPanelStore, type WorkReference } from "~/rightPanelStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "~/threadRoutes";
@@ -30,8 +31,10 @@ import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
+import { useNowMs } from "~/zerops/useNowMs";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
 import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
+import { receiveWork } from "~/zerops/workReceipts";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import type { PreviewLocation } from "../preview/PreviewFoot";
@@ -53,6 +56,7 @@ import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
 import { WorkDetailFrame } from "./WorkDetailFrame";
+import { WorkDropStep } from "./WorkDropStep";
 import { workRowLine, type WorkRowLineModel } from "./work.logic";
 import { WorkRowLine } from "./WorkRow";
 import { WorkPlace } from "./WorkPlace";
@@ -60,6 +64,7 @@ import { workPlace } from "./workPlace.logic";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardRows } from "../projectAutomation/TaskPanel";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
+import { workAftermath } from "./workDrop.logic";
 import { useChangeWorkRecovery } from "./useWorkRecovery";
 
 type Mate = ReturnType<BoardChangeMateOf>;
@@ -84,6 +89,8 @@ export function WorkDetail({
   work,
   row,
   mateOf,
+  threadRef,
+  onConfirmDrop,
   onLook,
   look,
   ...target
@@ -92,6 +99,8 @@ export function WorkDetail({
     readonly work: WorkReference;
     readonly row: AppWorkRow | undefined;
     readonly mateOf: BoardChangeMateOf;
+    readonly threadRef: ScopedThreadRef;
+    readonly onConfirmDrop?: (() => void) | undefined;
   }) {
   const { groupId, onBack } = target;
   const { read, readAgain, changes } = useChangeReviewRead({
@@ -99,7 +108,6 @@ export function WorkDetail({
     repo: work.repository,
     number: work.number,
   });
-  const operation = useChangeReviewPress(read, readAgain, groupId);
   const { board } = useAppBoard(groupId);
   const line = row === undefined ? {} : workRowLine(row, { detail: true });
   const taskId = row?.task ?? undefined;
@@ -128,6 +136,13 @@ export function WorkDetail({
       />
     );
   const change = read.kind === "read" ? read.detail.change : published;
+  const operation = useChangeReviewPress(read, readAgain, groupId, ({ press }) => {
+    if (press !== "drop" || change === undefined) return;
+    receiveWork(
+      { groupId, mateProjectId: change.mateProjectId, conversationId: threadRef.threadId },
+      { kind: "dropped", title: row?.title ?? changeReviewLook(change, undefined).title },
+    );
+  });
   if (change === undefined || read.kind === "gone") {
     return (
       <WorkDetailFrame
@@ -149,7 +164,14 @@ export function WorkDetail({
       look={look}
       mate={change.mateGone ? undefined : mateOf(change.mateProjectId)}
       onLook={onLook}
-      operation={operation}
+      operation={{
+        ...operation,
+        press: (action) => {
+          // A task can move on to another change. Keep the one the reader dropped in view.
+          if (action.press === "drop") onConfirmDrop?.();
+          return operation.press(action);
+        },
+      }}
       row={row}
       status={status}
       task={task}
@@ -208,7 +230,7 @@ function AdmittedWorkDetail({
         );
   const mateName = mate?.name ?? "the Mate";
   const mine = person?.mine === true;
-  const canAskMate = mine && conversation.write && mate !== undefined && look.open;
+  const canAskMate = mine && conversation.write && mate !== undefined && change.mateGone !== true;
   const previewSource = usePreviewWindowSource();
   const run = useWorkVersionRun(change, runSource, session?.user?.id, panelLook?.runRequest);
   const stage =
@@ -230,8 +252,8 @@ function AdmittedWorkDetail({
       onRecover={recover}
       links={{
         ask: canAskMate
-          ? () =>
-              askMate(mateProjectId, "", {
+          ? (prompt) =>
+              askMate(mateProjectId, prompt, {
                 branch: change.branch,
                 repositoryUrl:
                   hqAddress === undefined ? undefined : repoUrl(hqAddress, groupId, change.repo),
@@ -412,7 +434,7 @@ interface WorkDetailViewProps {
     readonly stopping?: boolean | undefined;
   };
   readonly links: {
-    readonly ask?: (() => void) | undefined;
+    readonly ask?: ((prompt: string) => void) | undefined;
     readonly conversation?: (() => void) | undefined;
   };
   readonly operation: Pick<Press, "blocked" | "press" | "reason" | "request" | "reread" | "retry">;
@@ -438,6 +460,8 @@ export function WorkDetailView({
   onRecover,
 }: WorkDetailViewProps) {
   const look = changeReviewLook(change, undefined);
+  const [drop, setDrop] = useState<ChangeWrite | null>(null);
+  const now = useNowMs(look.row?.phraseKey === "dropped-in-mate");
   const deployed = change.work?.state === "merged" || change.work?.state === "live";
   const view: WorkPreviewWindow["view"] = deployed
     ? deployedAddress === undefined
@@ -455,7 +479,45 @@ export function WorkDetailView({
 
   const place = stage === undefined ? workPlace(view) : ({ kind: "quiet" } as const);
   const title = row?.title ?? look.title;
-  const openMate = links.ask ?? links.conversation;
+  const aftermath = workAftermath(change, look, title, reader, links.ask !== undefined, now);
+  const ask = links.ask;
+  if (aftermath.kind === "dropped") {
+    const bringBack = aftermath.ask;
+    return (
+      <WorkDetailFrame line={aftermath.meta} number={change.number} onBack={onBack} title={title}>
+        <Text render={<p />} variant="description">
+          {aftermath.line}
+        </Text>
+        {bringBack === undefined || ask === undefined ? null : (
+          <Text render={<p />} variant="description">
+            <InlineButton onClick={() => ask(bringBack.prompt)}>{bringBack.label}</InlineButton>
+          </Text>
+        )}
+      </WorkDetailFrame>
+    );
+  }
+  if (drop !== null) {
+    return (
+      <WorkDropStep
+        blocked={operation.blocked || !change.may.includes("drop")}
+        number={change.number}
+        onDrop={() => {
+          setDrop(null);
+          void operation.press(drop);
+        }}
+        onKeep={() => setDrop(null)}
+        work={{
+          title,
+          mateName,
+          pullRequest: change.pullRequest,
+          task: change.task !== undefined || row?.task != null,
+        }}
+      />
+    );
+  }
+  const takeOut = aftermath.kind === "landed" ? aftermath.ask : undefined;
+  const askToChange = look.open && ask !== undefined;
+  const openMate = askToChange ? () => ask("") : links.conversation;
   const { reason, request, reread } = operation;
   const showNotice = reread !== undefined || (reason !== undefined && request === undefined);
   return (
@@ -472,7 +534,7 @@ export function WorkDetailView({
         openMate === undefined ? null : (
           <Text className="justify-self-end" render={<p />} variant="description">
             <InlineButton onClick={openMate}>
-              {links.ask === undefined ? "Open its conversation" : `Ask ${mateName} to change it`}
+              {askToChange ? `Ask ${mateName} to change it` : "Open its conversation"}
             </InlineButton>
           </Text>
         )
@@ -523,8 +585,14 @@ export function WorkDetailView({
           <ChangeWorkBar
             blocked={operation.blocked}
             change={change}
+            onDrop={setDrop}
             onPress={press}
             onRecover={onRecover}
+            overflowItems={
+              takeOut === undefined || ask === undefined ? undefined : (
+                <MenuItem onClick={() => ask(takeOut.prompt)}>{takeOut.label}</MenuItem>
+              )
+            }
             placement={placement}
             reader={reader}
             row={row}

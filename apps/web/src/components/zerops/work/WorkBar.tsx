@@ -31,6 +31,7 @@ import {
   type WorkBarModel,
   type WorkRecovery,
 } from "./workBar.logic";
+import { DROP_WORK, workDropConfirmation } from "./workDrop.logic";
 
 function PressSentence({
   children,
@@ -230,6 +231,7 @@ type BarControls<Action> = Omit<WorkBarProps<Action>, "model" | "primaryControl"
 
 export function ChangeWorkBar({
   onPress,
+  onDrop,
   onRecover,
   edge,
   leading,
@@ -239,9 +241,19 @@ export function ChangeWorkBar({
   ...input
 }: Omit<ChangeWorkBarInput, "canRecover"> &
   BarControls<ChangeWrite> & {
+    readonly onDrop?: ((action: ChangeWrite) => void) | undefined;
     readonly onRecover?: ((recovery: WorkRecovery) => void) | undefined;
   }) {
   const [drop, setDrop] = useState<{ action: ChangeWrite; from: HTMLElement } | null>(null);
+  const confirmation =
+    drop === null
+      ? undefined
+      : workDropConfirmation({
+          title: input.row?.title ?? changeReviewLook(input.change, input.selectedVersion).title,
+          mateName: input.reader.mateName,
+          pullRequest: input.change.pullRequest,
+          task: input.change.task !== undefined || input.row?.task != null,
+        });
   return (
     <>
       <WorkBar
@@ -257,7 +269,8 @@ export function ChangeWorkBar({
           } else if ("kind" in intent.action) {
             onRecover?.(intent.action);
           } else if (intent.action.press === "drop") {
-            setDrop({ action: intent.action, from });
+            if (onDrop === undefined) setDrop({ action: intent.action, from });
+            else onDrop(intent.action);
           } else {
             onPress({ kind: "press", action: intent.action }, from);
           }
@@ -271,15 +284,13 @@ export function ChangeWorkBar({
       >
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Drop “{changeReviewLook(input.change, input.selectedVersion).title}”?
-            </AlertDialogTitle>
+            <AlertDialogTitle>{confirmation?.question}</AlertDialogTitle>
           </AlertDialogHeader>
-          <AlertDialogDescription>Its code is kept.</AlertDialogDescription>
+          <AlertDialogDescription>{confirmation?.consequences.join(" ")}</AlertDialogDescription>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="ghost" />}>Keep it</AlertDialogClose>
             <Button
-              disabled={input.blocked}
+              disabled={input.blocked || !input.change.may.includes("drop")}
               variant="destructive"
               onClick={() => {
                 if (drop === null) return;
@@ -287,7 +298,7 @@ export function ChangeWorkBar({
                 setDrop(null);
               }}
             >
-              Drop it
+              {DROP_WORK}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>

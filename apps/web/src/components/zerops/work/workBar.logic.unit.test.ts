@@ -27,6 +27,41 @@ function intents<Action>(bar: WorkBarModel<Action>) {
   return [...inline(bar), ...bar.menu].map(({ intent }) => intent);
 }
 
+// witness: apps/web/src/components/zerops/work/workBar.logic.ts | const look = changeReviewLook(change, selectedVersion); → const look = changeReviewLook(reader.userId === change.authorUserId && change.may.length === 0 ? { ...change, may: ["drop"] } : change, selectedVersion);
+it("WK91: The Work menu offers a pinned Drop only where HQ offered it for the reader, even on the reader's own work", () => {
+  for (const fixture of [
+    changeBarFixtures["bar-ready"],
+    changeBarFixtures["bar-checking"],
+    changeBarFixtures["bar-did-not-pass"],
+    changeBarFixtures["bar-accepted"],
+    changeBarFixtures["bar-conflict"],
+    {
+      ...changeBarFixtures["bar-accepted"],
+      change: { ...changeBarFixtures["bar-accepted"].change, ...standingLiterals.notMergedCheck },
+    },
+  ]) {
+    const change = { ...fixture.change, authorUserId: fixture.reader.userId };
+    const bar = changeWorkBar({ ...fixture, change });
+    expect(inline(bar).map(({ id }) => id)).not.toContain("drop");
+    expect(bar.menu.find(({ id }) => id === "drop")?.intent).toMatchObject({
+      kind: "press",
+      action: {
+        press: "drop",
+        write: {
+          kind: "close-reviewed-change",
+          ...(change.acceptedVersion === undefined
+            ? { expectedHead: change.revision?.head, expectedText: change.revision?.text }
+            : { expectedVersion: change.acceptedVersion.number }),
+        },
+      },
+    });
+    for (const may of [[], change.may.filter((press) => press !== "drop")]) {
+      const readOnly = changeWorkBar({ ...fixture, change: { ...change, may } });
+      expect([...inline(readOnly), ...readOnly.menu].map(({ id }) => id)).not.toContain("drop");
+    }
+  }
+});
+
 // witness: apps/web/src/components/zerops/work/workBar.logic.ts | .slice(0, 2) → .slice(0, 1)
 it("WK10: Both Accept choices stay inline in the reader's preferred order", () => {
   for (const [fixture, order] of [

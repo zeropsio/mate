@@ -46,6 +46,7 @@ import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { hqMateVersionsAtom, hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
+import { receiveWork } from "~/zerops/workReceipts";
 import { useAtomValue } from "@effect/atom-react";
 
 import { Button } from "../../ui/button";
@@ -478,9 +479,20 @@ function useTaskBoard(
             onKeep: () => {
               setAsking(null);
             },
-            onStop: (taskId) => {
+            onStop: (taskId, removal) => {
               setAsking(null);
-              stops.stop(taskId);
+              stops.stop(
+                taskId,
+                undefined,
+                removal === undefined
+                  ? undefined
+                  : () => {
+                      receiveWork(
+                        { groupId, ...removal.conversation },
+                        { kind: "removed", title: removal.title },
+                      );
+                    },
+              );
             },
             onTake: (taskId, mateProjectId) => {
               void take.take(taskId, mateProjectId);

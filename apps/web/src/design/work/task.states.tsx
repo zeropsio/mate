@@ -56,6 +56,16 @@ const waiting = {
 
 export const taskRecords = {
   "task-not-started": queued,
+  "task-removable": {
+    ...queued,
+    source: {
+      kind: "conversation",
+      title,
+      putBy: reader,
+      mateProjectId: "anya",
+      conversationId: "task-removable",
+    },
+  },
   "task-reader-has-it": taken,
   "task-asks": {
     ...waiting,
@@ -183,6 +193,7 @@ const flow = defineFlow(
     area: workStates.area,
     states: [
       { id: "task-not-started", label: "task-not-started" },
+      { id: "task-removable", label: "task-removable" },
       { id: "task-reader-has-it", label: "task-reader-has-it" },
       { id: "task-asks", label: "task-asks" },
       { id: "task-colleague-asks", label: "task-colleague-asks" },
@@ -197,6 +208,7 @@ const flow = defineFlow(
     sheetWidth: 435,
     states: {
       "task-not-started": arrivingTask("task-not-started"),
+      "task-removable": arrivingTask("task-removable"),
       "task-reader-has-it": arrivingTask("task-reader-has-it"),
       "task-asks": arrivingTask("task-asks"),
       "task-colleague-asks": arrivingTask("task-colleague-asks"),
@@ -208,6 +220,7 @@ const flow = defineFlow(
 
 export default {
   "task-not-started": stateElement(flow, "task-not-started"),
+  "task-removable": stateElement(flow, "task-removable"),
   "task-reader-has-it": stateElement(flow, "task-reader-has-it"),
   "task-asks": stateElement(flow, "task-asks"),
   "task-colleague-asks": stateElement(flow, "task-colleague-asks"),

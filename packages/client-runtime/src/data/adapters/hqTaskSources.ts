@@ -547,11 +547,10 @@ export function makeTaskSourceSettings(options: {
     releaseTask: (key: AppSettingKey, taskId: string) =>
       taskWrite(key, { kind: "task-release", taskId }),
     doneTask: (key: AppSettingKey, taskId: string) => taskWrite(key, { kind: "task-done", taskId }),
-    /** Stops a task and returns this stop's refusal or uncertain answer, if any. */
+    /** Stops a task and returns this stop's receipt. */
     stopTask: async (key: AppSettingKey, taskId: string) => {
       const requestId = await write(key, { kind: "task-stop", taskId });
-      const action = taskSourceWriteAction(readsOfState(store.state()).operation(requestId));
-      if (action.kind === "failed" || action.kind === "unresolved") return action.words;
+      return taskSourceWriteAction(readsOfState(store.state()).operation(requestId));
     },
     /** Reads an organization's setting while a screen shows it. */
     demandOrg: (family: OrgSetting, key: OrgSettingKey) => demandFollowed(specOf(family, key), key),

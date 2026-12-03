@@ -221,7 +221,11 @@ export interface TaskStops {
   /** Where this account's stop of each task stands, by the task; a task with none is absent. */
   readonly stops: Readonly<Record<string, TaskWriteAction>>;
   /** Asks HQ to stop the task; its answer is `stops[taskId]`. */
-  readonly stop: (taskId: string, onFailure?: (words: string) => void) => void;
+  readonly stop: (
+    taskId: string,
+    onFailure?: (words: string) => void,
+    onStopped?: () => void,
+  ) => void;
 }
 
 /**
@@ -240,10 +244,12 @@ export function useAppTaskStops(appId: string | null, taskIds: ReadonlyArray<str
   );
   return {
     stops,
-    stop: (taskId, onFailure) => {
+    stop: (taskId, onFailure, onStopped) => {
       if (host !== null && key !== null)
-        void host.stopTask({ orgId: key.orgId, appId: key.appId }, taskId).then((words) => {
-          if (words !== undefined) onFailure?.(words);
+        void host.stopTask({ orgId: key.orgId, appId: key.appId }, taskId).then((receipt) => {
+          if (receipt.kind === "done") onStopped?.();
+          if (receipt.kind === "failed" || receipt.kind === "unresolved")
+            onFailure?.(receipt.words);
         });
     },
   };

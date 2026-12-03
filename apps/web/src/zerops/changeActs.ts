@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { changeReviewReceipt, type ReviewAction } from "@t3tools/client-runtime/zerops";
 import { Atom } from "effect/reactivity";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useAccountDataOptional, useProjection } from "./accountData";
@@ -19,6 +19,7 @@ export function useChangeReviewPress(
   read: HqChangeMetadata,
   readAgain: () => void,
   appId: string | null,
+  onAcknowledged?: (action: ReviewWriteAction) => void,
 ) {
   const operations = useAccountOperationsOptional();
   const account = useAccountDataOptional();
@@ -36,6 +37,10 @@ export function useChangeReviewPress(
   const [answered, setAnswered] = useState<string>();
   const [workReadAttempt, setWorkReadAttempt] = useState(0);
   const [workReadFailed, setWorkReadFailed] = useState(false);
+  const acknowledge = useEffectEvent((action: ReviewWriteAction) => {
+    setAcknowledged(action);
+    onAcknowledged?.(action);
+  });
   const progress = useProjection(operationProgress, request?.id ?? null, UNPRESSED);
   const receipt = request === null ? null : changeReviewReceipt(progress);
   const outcome = receipt?.kind;
@@ -84,7 +89,7 @@ export function useChangeReviewPress(
 
   useEffect(() => {
     if (!refreshed || (acceptedId !== undefined && answered !== acceptedId)) return;
-    if (acceptedId !== undefined && request !== null) setAcknowledged(request.action);
+    if (acceptedId !== undefined && request !== null) acknowledge(request.action);
     sending.current = false;
     setRefreshFrom(null);
     setRequest(null);

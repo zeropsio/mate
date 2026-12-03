@@ -556,6 +556,8 @@ const HqChangeRecord = Schema.Struct({
    * other's. Absent where a person or HQ closed it.
    */
   closedByMate: Schema.optionalKey(Schema.Literal(true)),
+  /** The Zerops user who dropped this change in Mate, when HQ recorded a person. */
+  closedBy: Schema.optionalKey(Schema.String),
   /**
    * On a closed change: another change of its repository was built on it and landed first, so
    * that landing's squash carried every commit of this one onto `main`, and HQ closed it by

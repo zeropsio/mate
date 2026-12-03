@@ -1476,6 +1476,11 @@ export const TAKEN_TASK_PRESSES = {
 /** A press the reader makes on a task. */
 export type TaskVerb = "open" | "drop" | "take" | "review" | "done";
 
+export interface QueuedTaskRemoval {
+  readonly title: string;
+  readonly conversation: NonNullable<BoardOrigin["conversation"]>;
+}
+
 /**
  * What the reader may do with a task, as its row and its panel offer it: the one press that is
  * their next act (`primary`, the row's only press) — open a Take whose conversation did not open,
@@ -1495,6 +1500,7 @@ export function taskVerbs(input: {
   readonly release: boolean;
   readonly done: boolean;
   readonly stop: boolean;
+  readonly remove: QueuedTaskRemoval | undefined;
   readonly conversation: boolean;
 } {
   const { row, offer, press, stranded } = input;
@@ -1504,6 +1510,7 @@ export function taskVerbs(input: {
       release: false,
       done: false,
       stop: false,
+      remove: undefined,
       conversation: row.route !== null && row.act?.kind !== "conversation",
     };
   const primary: TaskVerb | null = stranded
@@ -1519,14 +1526,22 @@ export function taskVerbs(input: {
             offer.done && row.answered
             ? "done"
             : null;
+  const canStop =
+    offer.stop &&
+    row.status !== "stopping" &&
+    !(row.act?.kind === "press" && row.act.held !== undefined);
+  const remove =
+    canStop &&
+    (row.status === "queued" || row.status === "held") &&
+    row.origin.conversation !== null
+      ? { title: row.title, conversation: row.origin.conversation }
+      : undefined;
   return {
     primary,
     release: offer.release,
     done: offer.done && primary !== "done",
-    stop:
-      offer.stop &&
-      row.status !== "stopping" &&
-      !(row.act?.kind === "press" && row.act.held !== undefined),
+    stop: canStop && remove === undefined,
+    remove,
     conversation: row.route !== null && row.act?.kind !== "conversation",
   };
 }

@@ -90,6 +90,7 @@ export function WorkTaskDetail({
         : (row.state ?? taskStatusWords(row.status, row.linkedStanding));
   const presses: Array<WorkBarPress<() => void>> = [];
   if (recovery !== undefined) presses.push(recovery);
+  const { remove } = can;
   if (verbs !== undefined) {
     if (can.done || can.primary === "done")
       presses.push({
@@ -112,6 +113,14 @@ export function WorkTaskDetail({
         inMenu: true,
         destructive: true,
         action: () => verbs.onAsk(row.id),
+      });
+    if (remove !== undefined)
+      presses.push({
+        id: "remove",
+        label: "Remove",
+        inMenu: true,
+        destructive: true,
+        action: () => verbs.onStop(row.id, remove),
       });
   }
   const primaryControl = presses.some(({ inMenu }) => !inMenu) ? undefined : can.primary ===

@@ -115,7 +115,8 @@ export function TaskPanel({
     ) : null;
   // Its next act and the rest the rules let the reader do, at its head under where it stands.
   const primary = can.primary;
-  const quiet = verbs !== undefined && (can.release || can.done || can.stop);
+  const quiet =
+    verbs !== undefined && (can.release || can.done || can.stop || can.remove !== undefined);
   const editable = verbs !== undefined && offer?.words === "edit";
   return (
     <div
@@ -610,7 +611,7 @@ function Presses({
   readonly press: RowPress;
   readonly can: ReturnType<typeof taskVerbs>;
   readonly primary: TaskVerb | null;
-  /** Put back, Mark done or Stop is the reader's: ··· holds them. */
+  /** Put back, Mark done, Stop or Remove is the reader's: ··· holds them. */
   readonly quiet: boolean;
   readonly edit: ReactNode;
 }) {
@@ -618,6 +619,7 @@ function Presses({
     return <TaskStopConfirmation board={board} row={row} verbs={verbs} />;
   if (verbs === undefined || (primary === null && edit === null && !quiet))
     return press.kind === "idle" ? null : <PressWords press={press} />;
+  const { remove } = can;
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -659,6 +661,11 @@ function Presses({
                   Stop…
                 </MenuItem>
               ) : null}
+              {remove === undefined ? null : (
+                <MenuItem onClick={() => verbs.onStop(row.id, remove)} variant="destructive">
+                  Remove
+                </MenuItem>
+              )}
             </MenuPopup>
           </Menu>
         ) : null}

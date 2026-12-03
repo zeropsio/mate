@@ -14,6 +14,7 @@ import { changeReviewWriteOffers } from "~/zerops/changeReviewOffers";
 
 import { workActivity, type WorkActivity } from "./ActivityLine";
 import { workChangeStanding } from "./workActivity.logic";
+import { DROP_WORK } from "./workDrop.logic";
 
 type WorkBarTone = "quiet" | "busy" | "failed";
 
@@ -176,6 +177,7 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
       ...(input.canRecover && recovery !== undefined ? [recovery] : []),
       ...writes.map((action) => ({
         ...action,
+        label: action.press === "drop" ? `${DROP_WORK}…` : action.label,
         id: pressId(action),
         action,
         inMenu:

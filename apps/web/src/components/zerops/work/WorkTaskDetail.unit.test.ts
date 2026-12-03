@@ -96,6 +96,24 @@ it("WK54: A queued task offers every compatible Mate the reader can take it into
   ).toEqual(["Anya", "Lark"]);
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/TaskPanel.tsx | (can.release || can.done || can.stop || can.remove !== undefined); → (can.release || can.done || can.stop);
+it("WK93: A not-started task from the reader's conversation gets a Remove choice in Work and Board", async () => {
+  const detail = await show("task-removable", true);
+  const panel = host.querySelector('[data-zerops-surface="board-task-panel"]')!;
+  for (const [container, label] of [
+    [detail, "More actions"],
+    [panel, "More"],
+  ] as const) {
+    const trigger = button(container, label);
+    expect(trigger).toBeDefined();
+    await act(() => trigger?.click());
+    expect(
+      Array.from(document.querySelectorAll('[role="menuitem"]'), (item) => item.textContent),
+    ).toEqual(["Remove"]);
+    await act(() => trigger?.click());
+  }
+});
+
 // witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | if (can.done || can.primary === "done") → if (can.done)
 it("WK55: A task the reader took offers Mark done, Put back and a Stop confirmation", async () => {
   const detail = await show("task-reader-has-it");

@@ -13,7 +13,7 @@
  * into an agent, but actually send it").
  *
  * Left unsent (`send: false`) where the person still writes. A change reference
- * goes beside their words. A request without a reference follows those words.
+ * goes beside their words. A supplied request follows those words.
  *
  * One seam for every surface that hands work over — a change's page, the
  * crew, the review — so each asks the same way.
@@ -51,8 +51,8 @@ import { useZeropsDetailCandidates } from "./useZeropsCandidates";
  * Writes `ask` into the Mate's composer and goes there: the person chat
  * `options.threadId` names (*Deliver* asks in the chat you are in), else the one
  * bound to a lease of `options.branch` (a change's), else its main chat.
- * Sent at once, unless `options.send` is false: then it leaves `about` beside
- * the person's words, or appends the request's words when it has no reference.
+ * Sent at once, unless `options.send` is false: then it appends the request's words and leaves
+ * any `about` reference beside them.
  */
 export type AskMate = (
   mateProjectId: string | undefined,

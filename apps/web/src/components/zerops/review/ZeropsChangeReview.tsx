@@ -4,6 +4,7 @@ import {
   draftModeHintWrite,
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
+  type AppWorkRow,
   type HqAppDetailRead,
 } from "@t3tools/client-runtime/data";
 import {
@@ -54,6 +55,7 @@ import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type ReactN
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
+import { MenuItem } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
 import { PressWithSentence } from "../PressWithSentence";
 import { toastManager } from "~/lib/toasts";
@@ -90,6 +92,10 @@ import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { useZeropsChangeRun } from "~/zerops/useZeropsChangeRun";
 import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+import { receiveWork } from "~/zerops/workReceipts";
+
+import { WorkBarMenu } from "../work/WorkBar";
+import { DROP_WORK, workAftermath, workDropConfirmation } from "../work/workDrop.logic";
 
 import {
   GitBrowserLink,
@@ -169,7 +175,18 @@ function LinkedChangeReview({
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
   const { read, readAgain, openChanges, changes, repos } = useChangeReviewRead(link, version);
-  const operation = useChangeReviewPress(read, readAgain, target.groupId);
+  const work = useWorkChange(target.groupId, link);
+  const operation = useChangeReviewPress(read, readAgain, target.groupId, ({ press }) => {
+    if (press !== "drop" || read.kind !== "read" || work?.conversationId === undefined) return;
+    receiveWork(
+      {
+        groupId: target.groupId,
+        mateProjectId: read.detail.change.mateProjectId,
+        conversationId: work.conversationId,
+      },
+      { kind: "dropped", title: work.title },
+    );
+  });
   useReviewHold(read.kind === "reading");
   const select = (action: Extract<ReviewAction, { press: "review" }>) => {
     if (operation.changing) return;
@@ -221,6 +238,7 @@ function LinkedChangeReview({
       }
       target={target}
       version={version}
+      work={work}
     />
   );
 }
@@ -238,6 +256,7 @@ function AdmittedChangeReview({
   mirrorPaused,
   target,
   version,
+  work,
   ...props
 }: ChangeReviewProps & {
   readonly changes: HqAppDetailRead["changes"];
@@ -251,8 +270,8 @@ function AdmittedChangeReview({
   readonly onOpenPage: (() => void) | undefined;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
   readonly mirrorPaused: boolean;
+  readonly work: AppWorkRow | undefined;
 }) {
-  const work = useWorkChange(detail.change.appId, detail.change);
   const change = work === undefined ? detail.change : { ...detail.change, work };
   const look = changeReviewLook(change, version);
   const link = { appId: change.appId, repo: change.repo, number: change.number };
@@ -446,9 +465,9 @@ function AdmittedChangeReview({
           : undefined
       }
       onAskForChanges={
-        frame === "dialog" && canAskMate && look.open
-          ? () =>
-              askMate(change.mateProjectId, `About ${look.title} #${String(change.number)}\n\n`, {
+        frame !== "panel" && canAskMate
+          ? (prompt) =>
+              askMate(change.mateProjectId, prompt, {
                 branch: change.branch,
                 repositoryUrl:
                   hqAddress === undefined
@@ -1085,7 +1104,7 @@ export interface ChangeReviewViewProps {
   readonly onOlderVersions?: (() => void) | undefined;
   readonly onOpenRun?: (() => void) | undefined;
   readonly onOpenPage?: (() => void) | undefined;
-  readonly onAskForChanges?: (() => void) | undefined;
+  readonly onAskForChanges?: ((prompt: string) => void) | undefined;
   /** Returns the refusal if the base repair cannot be handed to the Mate. */
   readonly onAskMate?:
     | ((
@@ -1222,6 +1241,18 @@ export function ChangeReviewView({
   const stage = moved ? undefined : copy.stage;
   const movedPress = props.operation?.movedPress;
   const offeredDrop = writes.find((action) => action.press === "drop");
+  const ask = props.onAskForChanges;
+  const aftermath = workAftermath(
+    change,
+    look,
+    look.title,
+    { mateName, person: nameOf, userId: props.viewerId },
+    ask !== undefined,
+    now,
+  );
+  const bringBack = aftermath.kind === "dropped" ? aftermath.ask : undefined;
+  const takeOut = aftermath.kind === "landed" ? aftermath.ask : undefined;
+  const askToChange = frame === "dialog" && look.open && ask !== undefined;
   /** The foot's one press: the first Accept, Merge, Not now, or Try again. */
   const leads = (action: WriteAction) =>
     action.press === firstAccept ||
@@ -1232,11 +1263,19 @@ export function ChangeReviewView({
     writes.length > 0 ||
     basePresses.length > 0 ||
     githubRecovery !== undefined ||
-    props.onAskForChanges !== undefined;
+    askToChange ||
+    bringBack !== undefined ||
+    takeOut !== undefined;
   const drop =
     offeredDrop === undefined
       ? undefined
       : (confirmation ?? (initialConfirm ? offeredDrop : undefined));
+  const dropCopy = workDropConfirmation({
+    title: look.title,
+    mateName,
+    pullRequest: change.pullRequest,
+    task: change.task !== undefined || change.work?.key.startsWith("t:") === true,
+  });
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
   const browseCode =
@@ -1266,7 +1305,9 @@ export function ChangeReviewView({
       // Where no Accept stands to press — the sheet moved, a Drop being confirmed — it says nothing.
       consequence={moved || drop !== undefined ? "" : (copy.chatWorking ?? "")}
       status={github}
-      statusDetail={moved ? undefined : copy.statusDetail}
+      statusDetail={
+        moved ? undefined : aftermath.kind === "dropped" ? aftermath.meta : copy.statusDetail
+      }
       face={props.face}
       frame={frame}
       kind="change"
@@ -1329,7 +1370,9 @@ export function ChangeReviewView({
           ? movedPress === undefined || movedPress === "accept" || movedPress === "accept-merge"
             ? "Nothing was accepted."
             : "The request did not change it."
-          : copy.body,
+          : aftermath.kind === "dropped"
+            ? aftermath.line
+            : copy.body,
         fix: undefined,
       }}
       whySaid={
@@ -1377,12 +1420,9 @@ export function ChangeReviewView({
           <Button onClick={props.onReadAgain}>Show the new version</Button>
         ) : drop != null ? (
           <Alert surface="tint" variant="warning">
-            <AlertTitle>Drop “{look.title}”?</AlertTitle>
+            <AlertTitle>{dropCopy.question}</AlertTitle>
             <AlertDescription>
-              <p>
-                {drop.sentence}
-                {pr?.state === "open" ? <> {github} closes.</> : null}
-              </p>
+              <p>{dropCopy.consequences.join(" ")}</p>
             </AlertDescription>
             <AlertAction>
               <Button
@@ -1394,7 +1434,7 @@ export function ChangeReviewView({
                   pressWrite(drop);
                 }}
               >
-                {drop.label}
+                {DROP_WORK}
               </Button>
               <Button
                 variant="ghost"
@@ -1403,7 +1443,7 @@ export function ChangeReviewView({
                   setInitialConfirm(false);
                 }}
               >
-                Cancel
+                Keep it
               </Button>
             </AlertAction>
           </Alert>
@@ -1412,14 +1452,20 @@ export function ChangeReviewView({
             {hasFooterPresses ? (
               <div className="flex w-full flex-wrap-reverse items-center gap-x-4 gap-y-2">
                 <div className="flex max-w-full flex-auto flex-wrap items-center justify-end gap-2">
-                  {offeredDrop === undefined ? null : (
-                    <PressWithSentence
-                      disabled={writeDisabled}
-                      label={offeredDrop.label}
-                      onClick={() => setConfirmation(offeredDrop)}
-                      sentence={offeredDrop.sentence}
-                      variant="ghost"
-                    />
+                  {offeredDrop === undefined && takeOut === undefined ? null : (
+                    <WorkBarMenu disabled={writeDisabled}>
+                      {takeOut === undefined || ask === undefined ? null : (
+                        <MenuItem onClick={() => ask(takeOut.prompt)}>{takeOut.label}</MenuItem>
+                      )}
+                      {offeredDrop === undefined ? null : (
+                        <MenuItem
+                          onClick={() => setConfirmation(offeredDrop)}
+                          variant="destructive"
+                        >
+                          {DROP_WORK}…
+                        </MenuItem>
+                      )}
+                    </WorkBarMenu>
                   )}
                   {githubRecovery === undefined ? null : (
                     <Button
@@ -1438,10 +1484,15 @@ export function ChangeReviewView({
                       Ask {mateName} to {githubRecovery.label}
                     </Button>
                   )}
-                  {props.onAskForChanges === undefined ? null : (
-                    <Button data-review-ask="" onClick={props.onAskForChanges} variant="secondary">
+                  {!askToChange ? null : (
+                    <Button data-review-ask="" onClick={() => ask("")} variant="secondary">
                       Ask {mateName} to change it…
                     </Button>
+                  )}
+                  {bringBack === undefined || ask === undefined ? null : (
+                    <InlineButton onClick={() => ask(bringBack.prompt)}>
+                      {bringBack.label}
+                    </InlineButton>
                   )}
                   {basePresses
                     .map((offered, index) => ({ ...offered, index }))

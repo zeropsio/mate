@@ -43,8 +43,8 @@ it("CW2: A draft holds a work reference even with empty words, keeps it through 
   expect(store.getState().getComposerDraft(thread)?.prompt).toBe("Changed first line\nKeep this");
 });
 
-// witness: apps/web/src/zerops/askMateComposer.ts | if (about !== undefined) { → if (about !== undefined && ask !== "") {
-it("CW3: An unsent Ask about a change leaves its reference and a focus request, keeps the person's words and creates no send request.", () => {
+// witness: apps/web/src/zerops/askMateComposer.ts | if (ask !== "") { → if (ask !== "" && about === undefined) {
+it("CW3: An unsent Ask about a change leaves its reference and focus request, adds any suggested request after the person's words and creates no send request.", () => {
   askInComposer(thread, "", false, undefined, about);
   expect(store.getState().getComposerDraft(thread)).toMatchObject({ about, prompt: "" });
   expect(store.getState().takeFocusRequest(thread)).toBe(true);
@@ -54,7 +54,7 @@ it("CW3: An unsent Ask about a change leaves its reference and a focus request, 
   askInComposer(thread, "A page's suggested words", false, undefined, otherChange);
   expect(store.getState().getComposerDraft(thread)).toMatchObject({
     about: otherChange,
-    prompt: "The person's request",
+    prompt: "The person's request\n\nA page's suggested words",
   });
   expect(store.getState().takeFocusRequest(thread)).toBe(true);
   expect(store.getState().takeFocusRequest(thread)).toBe(false);

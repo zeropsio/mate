@@ -72,8 +72,10 @@ function WorkSelectionDetail({
         }
         mateOf={(id) => mates.get(id)}
         onBack={onClose}
+        onConfirmDrop={"taskId" in work ? () => show({ groupId, work: pull }) : undefined}
         onLook={(runRequest) => show({ groupId, work, look: { runRequest } })}
         row={selected}
+        threadRef={threadRef}
         work={pull}
       />
     );

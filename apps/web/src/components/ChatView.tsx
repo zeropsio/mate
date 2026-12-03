@@ -4360,6 +4360,10 @@ function ConversationView(props: ChatViewProps) {
       <StatusPanel
         groupId={viewGroupId}
         key={activeThreadKey}
+        lastMessageAt={
+          activeThreadMessages?.findLast(({ role }) => role === "user" || role === "assistant")
+            ?.createdAt
+        }
         mate={chromeMate.mate}
         mateProjectId={chromeMate.mate.projectId}
         threadRef={activeThreadRef}
