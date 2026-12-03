@@ -162,6 +162,7 @@ export interface ZeropsReviewSurfaceProps {
   readonly title: string;
   /** The title as it is drawn, where it sets a name apart; `title` is its text. */
   readonly titleWords?: ReactNode;
+  readonly titleAction?: ReactNode;
   readonly titleId?: string | undefined;
   readonly headerActions?: ReactNode;
   /** The Work panel's preview, above the review sections. */
@@ -259,6 +260,7 @@ export function ZeropsReviewSurface({
   trail,
   title,
   titleWords,
+  titleAction,
   titleId,
   headerActions,
   picture,
@@ -297,6 +299,11 @@ export function ZeropsReviewSurface({
 }: ZeropsReviewSurfaceProps) {
   const { kicker, statusLine, foot } = reviewFrameParts(frame);
   const Title = frame === "page" ? "h1" : "h2";
+  const heading = (
+    <Title className={frame === "page" ? TITLE_PAGE : TITLE_SHEET} id={titleId} title={title}>
+      {titleWords ?? title}
+    </Title>
+  );
   const buttonsRow = useRef<HTMLDivElement | null>(null);
   const pressed = useHeldButtons(held, buttonsRow);
   // Where the foot's words stood as the review opened: only what replaces them eases in.
@@ -409,9 +416,14 @@ export function ZeropsReviewSurface({
               <div className="mb-1 flex min-w-0">{trail}</div>
             </InPhoneBar>
           )}
-          <Title className={frame === "page" ? TITLE_PAGE : TITLE_SHEET} id={titleId} title={title}>
-            {titleWords ?? title}
-          </Title>
+          {titleAction === undefined ? (
+            heading
+          ) : (
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              {heading}
+              {titleAction}
+            </div>
+          )}
           {frame === "panel" ? picture : null}
           {!statusLine ? null : subtitle === undefined ? (
             <p aria-live="polite" className={LINE} data-review-state={verdict.state}>

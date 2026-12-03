@@ -540,6 +540,10 @@
       "types": "./src/zerops/partLook.ts",
       "default": "./src/zerops/partLook.ts"
     },
+    "./zerops/phaseWords": {
+      "types": "./src/zerops/phaseWords.ts",
+      "default": "./src/zerops/phaseWords.ts"
+    },
     "./zerops/reviewVerdict": {
       "types": "./src/zerops/reviewVerdict.ts",
       "default": "./src/zerops/reviewVerdict.ts"

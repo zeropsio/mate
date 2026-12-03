@@ -1,5 +1,5 @@
 /**
- * "What happens in production": a release's steps in one card, in the order HQ runs them
+ * "What happens in production": a release's steps in one list, in the order HQ runs them
  * (`releaseSheetSteps`). Before the press they are the plan — a creation says what it is, that it
  * is billed, and shows its import on request; after it the same rows tick in place: the busy mark
  * and its clock on the step under way, how long each took once done, the words of whatever
@@ -12,7 +12,6 @@ import { MOTION } from "@t3tools/shared/brand";
 import { Fragment, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
@@ -51,9 +50,8 @@ export function WordsOf({ words }: { readonly words: Words }) {
   );
 }
 
-/** Each part keyed by where it starts in the sentence: the same name said twice is two parts. */
 /**
- * What happens in production: one card set into the sheet (the kit's inset), the steps in HQ's order — a mark, a title and one line
+ * What happens in production: the steps in HQ's order — a mark, a title and one line
  * each, joined down their marks; the hairline between two steps starts at their words. Before
  * the press they are the plan; after it they tick in place.
  */
@@ -204,56 +202,52 @@ export function ReleasePlan({
     }
   }, [keys]);
   return (
-    <Card variant="inset">
-      <div className={PLAN}>
-        <List
-          aria-busy={unread === "reading" ? true : undefined}
-          className="grid"
-          data-zerops-surface="release-plan"
-          render={<ol ref={list} />}
-          rule="inset"
-        >
-          {items.map((item, index) => {
-            if (item.kind === "room") return <ValueStepRoom key="value-room" />;
-            if (item.kind === "value")
-              return (
-                <ValueStep
-                  index={index}
-                  key={item.value.id}
-                  onSave={values?.onSave}
-                  step={item.value}
-                  titleId={item.value.id === firstLacking ? values?.heldBy : undefined}
-                />
-              );
-            const { step } = item;
+    <div className={PLAN}>
+      <List
+        aria-busy={unread === "reading" ? true : undefined}
+        className="grid"
+        data-zerops-surface="release-plan"
+        render={<ol ref={list} />}
+        rule="inset"
+      >
+        {items.map((item, index) => {
+          if (item.kind === "room") return <ValueStepRoom key="value-room" />;
+          if (item.kind === "value")
             return (
-              <PlanStep
+              <ValueStep
                 index={index}
-                key={step.key}
-                // What a deploy does to its service is the plan's to say; the rest is known without it.
-                unread={step.kind === "deploy" ? unread : undefined}
-                live={step.kind === "live" && step.mark === "done" ? live : undefined}
-                log={
-                  step.kind === "deploy" && step.service !== undefined
-                    ? logOf?.(step.service)
-                    : undefined
-                }
-                onRenew={onRenew}
-                renewing={renewing}
-                renewWord={renewWord}
-                // A deploy under way says where its build stands; a creation's title and clock say all.
-                running={
-                  step.kind === "deploy" && step.mark === "busy"
-                    ? running?.get(step.key)
-                    : undefined
-                }
-                step={step}
+                key={item.value.id}
+                onSave={values?.onSave}
+                step={item.value}
+                titleId={item.value.id === firstLacking ? values?.heldBy : undefined}
               />
             );
-          })}
-        </List>
-      </div>
-    </Card>
+          const { step } = item;
+          return (
+            <PlanStep
+              index={index}
+              key={step.key}
+              // What a deploy does to its service is the plan's to say; the rest is known without it.
+              unread={step.kind === "deploy" ? unread : undefined}
+              live={step.kind === "live" && step.mark === "done" ? live : undefined}
+              log={
+                step.kind === "deploy" && step.service !== undefined
+                  ? logOf?.(step.service)
+                  : undefined
+              }
+              onRenew={onRenew}
+              renewing={renewing}
+              renewWord={renewWord}
+              // A deploy under way says where its build stands; a creation's title and clock say all.
+              running={
+                step.kind === "deploy" && step.mark === "busy" ? running?.get(step.key) : undefined
+              }
+              step={step}
+            />
+          );
+        })}
+      </List>
+    </div>
   );
 }
 
@@ -554,45 +548,43 @@ function PlanStepLine({
  */
 export function ReleasePlanSkeleton({ steps }: { readonly steps: number }) {
   return (
-    <Card variant="inset">
-      <div className={PLAN}>
-        <List
-          aria-busy="true"
-          className="grid"
-          data-zerops-surface="release-plan"
-          render={<ol />}
-          rule="inset"
-        >
-          {Array.from({ length: Math.max(2, steps) }, (_, index) => index % 3).map((index, at) => (
-            // oxlint-disable-next-line react/no-array-index-key -- Places, alike and never reordered.
-            <li className={STEP} key={at}>
-              <MarkRoom />
-              <span aria-hidden="true" className={TITLE}>
-                <Skeleton
-                  className={
-                    index === 0
-                      ? "my-1.25 h-2.5 w-36"
-                      : index === 1
-                        ? "my-1.25 h-2.5 w-44"
-                        : "my-1.25 h-2.5 w-52"
-                  }
-                  shape="pill"
-                  surface="card"
-                />
-              </span>
-              <span aria-hidden="true" className={LINE}>
-                <Skeleton
-                  className={
-                    index === 0 ? "my-1 h-2 w-60" : index === 1 ? "my-1 h-2 w-56" : "my-1 h-2 w-48"
-                  }
-                  shape="pill"
-                  surface="card"
-                />
-              </span>
-            </li>
-          ))}
-        </List>
-      </div>
-    </Card>
+    <div className={PLAN}>
+      <List
+        aria-busy="true"
+        className="grid"
+        data-zerops-surface="release-plan"
+        render={<ol />}
+        rule="inset"
+      >
+        {Array.from({ length: Math.max(2, steps) }, (_, index) => index % 3).map((index, at) => (
+          // oxlint-disable-next-line react/no-array-index-key -- Places, alike and never reordered.
+          <li className={STEP} key={at}>
+            <MarkRoom />
+            <span aria-hidden="true" className={TITLE}>
+              <Skeleton
+                className={
+                  index === 0
+                    ? "my-1.25 h-2.5 w-36"
+                    : index === 1
+                      ? "my-1.25 h-2.5 w-44"
+                      : "my-1.25 h-2.5 w-52"
+                }
+                shape="pill"
+                surface="card"
+              />
+            </span>
+            <span aria-hidden="true" className={LINE}>
+              <Skeleton
+                className={
+                  index === 0 ? "my-1 h-2 w-60" : index === 1 ? "my-1 h-2 w-56" : "my-1 h-2 w-48"
+                }
+                shape="pill"
+                surface="card"
+              />
+            </span>
+          </li>
+        ))}
+      </List>
+    </div>
   );
 }

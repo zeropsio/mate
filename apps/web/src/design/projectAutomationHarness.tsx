@@ -51,8 +51,6 @@ import type {
   BoardVerbs,
   BoardView,
 } from "~/components/zerops/projectAutomation/boardView";
-import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
-import type { NextReleaseInput } from "~/components/zerops/system/NextRelease";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { TaskBesideView } from "~/components/zerops/projectAutomation/TaskBeside";
@@ -430,7 +428,7 @@ function board(
     /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn: HQ has heard no start. */
     readonly queued?: ReadonlyArray<string>;
     /** What goes to production next, which the box's last row offers (the Board's page only). */
-    readonly release?: NextReleaseInput;
+    readonly release?: ReleaseOffer;
     /** The people's Mates the menu draws working; none by default. */
     readonly working?: ReadonlyArray<string>;
   } = {},
@@ -827,7 +825,7 @@ const DISCONNECTED = sourceRows({
 
 const BUSY_POOL = [on(SOL, DATES.title), on(PIM, ROUNDING.title, true)];
 
-/** The next release as the Board's page reads it (`useReleaseOffer`, `readyOfFlow`). */
+/** The next release as the Board's page reads it (`useReleaseOffer`). */
 const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
   offered: true,
   releasing: false,
@@ -836,18 +834,8 @@ const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
   onReview: nothing,
   ...patch,
 });
-const READY: CardReady = {
-  count: 3,
-  atLeast: false,
-  stage: "Stage",
-  from: "v0.4.1",
-  failed: false,
-};
-const RELEASE_READY: NextReleaseInput = { release: offer({}), ready: READY, onStage: true };
-const RELEASE_GOING: NextReleaseInput = {
-  release: offer({ offered: false, releasing: true, inFlight: "v0.4.2" }),
-  ready: READY,
-};
+const RELEASE_READY = offer({});
+const RELEASE_GOING = offer({ offered: false, releasing: true, inFlight: "v0.4.2" });
 const BUSY_TASKS = [...QUEUE, DATES, ROUNDING, SORT, IMAGES, GUIDES];
 const working = (...mates: ReadonlyArray<PoolMate>) => {
   const ids = new Set(mates.map((mate) => mate.projectId));
@@ -1525,7 +1513,6 @@ const WAITING_CHANGES: BoardChangesView = {
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
   },
   onOpenChange: nothing,
-  onReviewAll: nothing,
 };
 
 /** One change waiting for the reader, the first of `WAITING_CHANGES`, beside the Mates' questions. */
@@ -1772,7 +1759,6 @@ const GRAMMAR_CHANGES: BoardChangesView = {
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
   },
   onOpenChange: nothing,
-  onReviewAll: nothing,
 };
 /** The shop's one source: a webhook. */
 const ONE_WEBHOOK = sourceRows({

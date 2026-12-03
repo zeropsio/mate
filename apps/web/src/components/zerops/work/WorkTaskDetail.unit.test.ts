@@ -148,7 +148,7 @@ it("WK56: The reader's own Mate's question has one press to the question in each
   }
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | act={row.act} → act={row.act?.kind === "answer" ? undefined : row.act}
+// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | act={item.row.act} → act={item.row.act?.kind === "answer" ? undefined : item.row.act}
 it("WK57: Board and Work draw an answer only while HQ names the reader to answer a task", async () => {
   for (const [state, expected] of [
     ["task-not-started", 0],

@@ -437,6 +437,7 @@ export const projectBoardFixtures = {
     },
   }),
   "release-offered": board("dana", [], {
+    commits: boardTaskReads(appId, []),
     environments: stageEnvironments,
     delivery: {
       release: { candidate: "release-candidate", gate: "open", tag: "v1.2.1", outside: 1 },

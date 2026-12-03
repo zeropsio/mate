@@ -1814,6 +1814,10 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         {cannotTellWhatRuns(untold)}.
       </Text>
     );
+  const versionAction =
+    version !== undefined && !changing && checkedVersion?.error === undefined ? (
+      <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
+    ) : undefined;
   const body = (
     <ZeropsReviewSurface
       consequence={note.words}
@@ -1845,6 +1849,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         </>
       }
       title={model.verdict.title}
+      titleAction={renderPanel === undefined ? versionAction : undefined}
       titleId={props.titleId}
       titleWords={<WordsOf words={wordsNaming(model.verdict.title)} />}
       verdict={model.verdict}
@@ -1952,7 +1957,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           )}
         </ReviewSection>
       )}
-      {version === undefined ? null : changing || checkedVersion?.error !== undefined ? (
+      {version !== undefined && (changing || checkedVersion?.error !== undefined) ? (
         <ReviewSection title="Version">
           <ReleaseVersionField
             disabled={press.kind === "running"}
@@ -1960,20 +1965,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             version={version}
           />
         </ReviewSection>
-      ) : renderPanel !== undefined ? null : (
-        // A section as its field is: the sheet's last, the one its buttons follow.
-        <section
-          className="flex items-center gap-1.5 text-caption leading-4.5 text-muted-foreground"
-          data-zerops-surface="release-version"
-        >
-          Version
-          <span className="font-mono text-foreground">
-            {checkedVersion?.tag ?? `v${version.value}`}
-          </span>
-          <span aria-hidden="true">·</span>
-          <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
-        </section>
-      )}
+      ) : null}
     </ZeropsReviewSurface>
   );
   if (renderPanel === undefined) return body;
@@ -1986,10 +1978,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const barNote = offered && primary?.enabled === true && refused === undefined ? "" : note.words;
   return renderPanel({
     title: `Release ${tag}`,
-    titleAction:
-      version !== undefined && !changing && checkedVersion?.error === undefined ? (
-        <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
-      ) : undefined,
+    titleAction: versionAction,
     changes:
       props.changesPending === true
         ? undefined
@@ -2124,6 +2113,10 @@ function GitReleaseView(
     props.outside === undefined ? undefined : (
       <OutsideCommitsList appId={props.appId} onOpen={props.onOpenChange} outside={props.outside} />
     );
+  const versionAction =
+    version !== undefined && inWords && offered ? (
+      <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
+    ) : undefined;
   const body = (
     <ZeropsReviewSurface
       consequence={refused ?? model.consequence}
@@ -2137,6 +2130,7 @@ function GitReleaseView(
       panelHeader={renderPanel === undefined ? undefined : null}
       primary={primary}
       title={`Release ${tag}`}
+      titleAction={renderPanel === undefined ? versionAction : undefined}
       titleId={props.titleId}
       titleWords={<WordsOf words={wordsNaming(`Release ${tag}`)} />}
       verdict={model.verdict}
@@ -2190,23 +2184,7 @@ function GitReleaseView(
           {outsideList}
         </ReviewSection>
       )}
-      {version === undefined || (inWords && renderPanel !== undefined) ? null : inWords ? (
-        <p
-          className="flex items-center gap-1.5 text-caption leading-4.5 text-muted-foreground"
-          data-zerops-surface="release-version"
-        >
-          Version
-          <span className="font-mono text-foreground">
-            {checkedVersion?.tag ?? `v${version.value}`}
-          </span>
-          {offered ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
-            </>
-          ) : null}
-        </p>
-      ) : (
+      {version !== undefined && !inWords ? (
         <ReviewSection title="Version">
           <ReleaseVersionField
             disabled={press.kind === "running" || !offered}
@@ -2214,16 +2192,13 @@ function GitReleaseView(
             version={version}
           />
         </ReviewSection>
-      )}
+      ) : null}
     </ZeropsReviewSurface>
   );
   if (renderPanel === undefined) return body;
   return renderPanel({
     title: `Release ${tag}`,
-    titleAction:
-      version !== undefined && inWords ? (
-        <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
-      ) : undefined,
+    titleAction: versionAction,
     changes:
       props.changesPending === true
         ? undefined

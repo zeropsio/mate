@@ -34,10 +34,9 @@ import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { projectSettingsSections } from "../project/projectSettings.logic";
 import { useProjectSettings } from "../project/useProjectSettings";
-import { PageTrail, readyOfFlow, usePageTrail } from "../system";
+import { PageTrail, usePageTrail } from "../system";
 import { useApplicationPlaceRead } from "../system/useApplicationPlaces";
 import { useGroupName } from "../ZeropsGroupDetail";
-import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import { boardProductionTrouble } from "./boardPage.logic";
 import type { BoardView } from "./boardView";
 import { ProjectAutomationView, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
@@ -74,17 +73,21 @@ export function BoardPage({
   const trail = usePageTrail({ project: { groupId, name } });
   const { flow, facts } = useApplicationPlaceRead(groupId);
   const { board, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
-  const release = useReleaseOffer(groupId);
+  const releaseFailure = facts?.releases.kind === "answered" ? facts.releases.failure : undefined;
+  const { changes, release, fixRelease, onOpenAsk, hasMate } = useBoardRows(
+    groupId,
+    board,
+    onTask,
+    releaseFailure,
+  );
   const { attention } = useProjectSettings(groupId, flow, release.offered);
   const settingsCount = projectSettingsSections(attention).filter(
     (section) => section.attention,
   ).length;
   const trouble = boardProductionTrouble(facts);
-  const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
   const [person, setPerson] = useState<BoardPersonFilter>("everyone");
   const addMate = useAddMate();
   const addDoor = useAddMateDoor()(groupId);
-  const { changes, onOpenAsk, hasMate } = useBoardRows(groupId, board.faceOf, onTask);
   const emptyProject =
     hasMate === false && name !== undefined
       ? {
@@ -98,7 +101,8 @@ export function BoardPage({
     selected: task,
     onPick: onTask,
     emptyProject,
-    release: next,
+    release,
+    fixRelease,
     onOpenAsk,
   };
   return (

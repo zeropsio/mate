@@ -18,6 +18,7 @@ import type { HqWork } from "@t3tools/shared/hqWork";
 import type {
   AppWorkRow,
   AppWorkRead,
+  BoardAsk,
   BoardTaskOffer,
   BoardWaitsRead,
   TaskSourceWrite,
@@ -31,6 +32,7 @@ import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/c
 import { askAct, type AskAction } from "~/zerops/waiting.logic";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
+  BUILD_SUMMARY_WORDS,
   knownWorkState,
   stageBuildStatus,
   WORK_EMPTY_WORDS,
@@ -60,13 +62,14 @@ import {
 } from "~/zerops/taskStatus";
 
 import { lineChangeKey } from "../system/projectLine.logic";
+import { queuePositionWords, taskHandoffWords, TASK_STOP_NAMES } from "../board/taskLife.logic";
 import {
-  queuePositionWords,
-  taskHandoffWords,
-  TASK_STOP_NAMES,
-  type TaskLife,
-} from "../board/taskLife.logic";
-import { workGroups, workReleaseRows, workRowWindow, type WorkGroup } from "../work/work.logic";
+  workGroups,
+  workReleaseRows,
+  workRowLine,
+  workRowWindow,
+  type WorkGroup,
+} from "../work/work.logic";
 import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
@@ -780,7 +783,7 @@ export type BoardItem =
     }
   | BoardChangeItem;
 
-const taskItem = (row: BoardRow): BoardItem => ({
+const taskItem = (row: BoardRow): Extract<BoardItem, { kind: "task" }> => ({
   kind: "task",
   key: row.id,
   workKey: row.workKey ?? `t:${row.id}`,
@@ -863,7 +866,7 @@ function laneRows(
   return [...open, ...taskOnly, ...terminal];
 }
 
-const boardTaskOf = (item: BoardItem) => (item.kind === "task" ? item.row : item.task);
+export const boardTaskOf = (item: BoardItem) => (item.kind === "task" ? item.row : item.task);
 
 function boardLaneOf(item: BoardItem): Lane {
   if (item.kind === "change") {
@@ -890,7 +893,7 @@ export function boardQueueWords(row: BoardRow, mate: string | undefined): string
 
 export type BoardPersonFilter = "everyone" | "mine";
 
-function boardItemIsMine(item: BoardItem, work: AppWorkRow | undefined): boolean {
+export function boardItemIsMine(item: BoardItem, work: AppWorkRow | undefined): boolean {
   if (work !== undefined) return work.mine;
   const task = boardTaskOf(item);
   // Named reads for older work carry attribution even when they have no app-work row.
@@ -932,6 +935,159 @@ function boardGroupRow(item: BoardItem, work: AppWorkRow | undefined) {
       pull?.updatedAt ??
       (task?.latestAt ? new Date(task.latestAt).toISOString() : undefined),
   };
+}
+
+function namedBoardHolder(item: BoardItem | undefined, ask: BoardAsk | undefined) {
+  const task = item === undefined ? null : boardTaskOf(item);
+  const taskHolder = task?.holder;
+  const change = item?.change;
+  if (taskHolder?.kind === "person")
+    return { kind: "person", id: taskHolder.userId, name: taskHolder.name };
+  if (taskHolder?.kind === "pool")
+    return { kind: "mate", id: taskHolder.projectId, name: taskHolder.name ?? undefined };
+  if (change?.holder.kind === "person")
+    return { kind: "person", id: change.holder.userId, name: change.holder.name };
+  if (change !== undefined && (change.holder.kind === "mate" || isEndedLane(change.lane)))
+    return { kind: "mate", id: change.pull.mateProjectId, name: undefined };
+  return ask?.kind === "change" && ask.mateProjectId !== undefined
+    ? { kind: "mate", id: ask.mateProjectId, name: undefined }
+    : null;
+}
+
+/** Work owns the row evidence. An older named Board item can supply the same facts. */
+export function boardWorkRow(
+  item: BoardItem | undefined,
+  work: AppWorkRow | undefined,
+  {
+    ask,
+    stages,
+    mateName,
+    nowMs,
+  }: {
+    readonly ask?: BoardAsk | undefined;
+    readonly stages?: BoardStages | undefined;
+    readonly mateName: (id: string) => string | undefined;
+    readonly nowMs?: number;
+  },
+) {
+  const task = item === undefined ? null : boardTaskOf(item);
+  const pull = item?.change?.pull;
+  const named = namedBoardHolder(item, ask);
+  const holder = work === undefined ? named : work.holder;
+  const holderName =
+    work?.holderName ??
+    (holder?.id === named?.id ? named?.name : undefined) ??
+    (holder?.kind === "mate" ? mateName(holder.id) : undefined);
+  const state = work?.state ?? (item === undefined ? undefined : boardLaneOf(item));
+  const when = task?.latestAt ? new Date(task.latestAt).toISOString() : pull?.updatedAt;
+  const move =
+    ask?.kind === "task"
+      ? ask.answer === undefined
+        ? "broken-need"
+        : "answer"
+      : ask?.kind === "change"
+        ? pull?.next?.move
+        : task?.asks
+          ? "asks-other"
+          : undefined;
+  const stage = item?.stage?.build?.kind ?? (task === null ? undefined : taskStage(task, stages));
+  const activity = work ?? workStandingActivity(pull?.standing);
+  const failure = work === undefined ? (item?.change?.failure ?? task?.failure) : undefined;
+  const failed =
+    activity.failed.length > 0
+      ? activity.failed
+      : failure !== undefined
+        ? [failure]
+        : stage === "failed"
+          ? ["check"]
+          : task?.status === "failed"
+            ? ["task"]
+            : [];
+  const busy = stage === "building" ? ["stage"] : activity.busy;
+  const crew = task?.crew;
+  const line = workRowLine(
+    {
+      ...work,
+      holder,
+      holderName,
+      state: state ?? "unknown",
+      ask: work?.ask ?? (move === undefined ? null : { kind: move, since: when ?? "" }),
+      busy: busy.length === 0 && crew?.state === "working" ? ["making"] : busy,
+      failed,
+      updatedAt: work?.updatedAt ?? when ?? (ask?.kind === "task" ? ask.answer?.at : undefined),
+    },
+    {
+      nowMs,
+      actor:
+        state === "notStarted"
+          ? task?.origin.putBy
+          : move === "asks-other"
+            ? task?.asks
+            : undefined,
+    },
+  );
+  const queue =
+    task === null || ask !== undefined
+      ? null
+      : boardQueueWords(
+          task,
+          task.holder?.projectId === undefined ? undefined : mateName(task.holder.projectId),
+        );
+  const taskWord =
+    task === null
+      ? undefined
+      : task.status === "done" || task.status === "stopped" || task.status === "closed"
+        ? taskStatusWords(task.status)
+        : crew?.state === "waiting"
+          ? TASK_STATUS_WORDS.waiting
+          : task.atWork
+            ? TASK_STATUS_WORDS.working
+            : undefined;
+  const words =
+    (queue === null ? line.words : [queue, line.words].filter(Boolean).join(" · ")) ??
+    (stage === "waiting" || stage === "live" ? BUILD_SUMMARY_WORDS.stage[stage] : undefined) ??
+    (pull?.standing?.change?.kind === "newer-work" ? item?.change?.status.short : undefined) ??
+    taskWord;
+  const number =
+    pull?.number ??
+    work?.change?.number ??
+    (ask?.kind === "change" ? ask.change.number : undefined);
+  return {
+    holder,
+    holderName,
+    number: number === undefined ? undefined : changeNumberLabel(number, undefined),
+    line: {
+      ...line,
+      words,
+      note: crew == null ? undefined : `crew · ${crew.done} of ${crew.total}`,
+      noteTitle:
+        crew != null && !crew.opens
+          ? `Its pieces show to people who can open ${mateName(crew.projectId) ?? "its Mate"}`
+          : undefined,
+    },
+  };
+}
+
+export const BOARD_WAIT_GROUPS = [
+  { key: "asks", label: "Asks you" },
+  { key: "ready", label: "Ready" },
+  { key: "checked", label: "Checked" },
+  { key: "failed", label: "Didn't pass" },
+  { key: "release", label: "Release" },
+] as const;
+
+export function boardWaitGroup(
+  ask: BoardAsk,
+  item: BoardItem | undefined,
+  row: AppWorkRow | undefined,
+): (typeof BOARD_WAIT_GROUPS)[number]["key"] {
+  if (ask.kind === "release-failed") return "release";
+  if (ask.kind === "task") return ask.answer === undefined ? "failed" : "asks";
+  const move = row?.ask?.kind ?? item?.change?.pull.next?.move;
+  if (row?.failed.length || item?.change?.stuck === true) return "failed";
+  if (move === "accept" || move === "accept-merge") return "ready";
+  if (move === "merge") return "checked";
+  return "asks";
 }
 
 interface BoardMore {
@@ -1056,7 +1212,7 @@ export function boardWorkWithAsks(
     // A linked Draft lends its lane row to the box. A task ask needs the task's answer control.
     const item =
       ask.kind === "task" && source?.kind === "change" && source.task !== null
-        ? taskItem(source.task)
+        ? { ...taskItem(source.task), change: source.change, stage: source.stage }
         : source;
     return { ask, item };
   });
@@ -1228,8 +1384,7 @@ export type TaskGlyph =
   | "done"
   | "failed"
   | "stopped"
-  | "closed"
-  | "release";
+  | "closed";
 
 /**
  * What leads a row: who holds the work now. The Mate that has it, wearing the task's state — at
@@ -1310,7 +1465,7 @@ export interface LinePart {
 }
 
 /** A task can carry several changes. Its row shows trouble or work underway before success. */
-export function taskStage(
+function taskStage(
   row: Pick<BoardRow, "changeKeys" | "onStage">,
   stages: BoardStages | undefined,
 ): ChangeStageState["kind"] | undefined {
@@ -1321,101 +1476,6 @@ export function taskStage(
   if (row.onStage === true || (linked.length > 0 && linked.every((state) => state === "live")))
     return "live";
   return undefined;
-}
-
-/** A row's visible status: wrong, waiting on the reader, or a press under way. */
-export interface RowWord {
-  readonly text: string;
-  readonly tone: "attention" | "failed" | "quiet";
-}
-
-/**
- * The row's visible status and its description: whose, its number, where it stands, what comes
- * next and how long.
- */
-export interface RowLook {
-  readonly word: RowWord | null;
-  readonly said: string;
-}
-
-const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
-
-/**
- * A row's look (`RowLook`): a task's from its life (`taskLife`), a change's — a Draft with no task,
- * or a task's Draft standing in for it in the lane the change stands in — from where the change
- * stands. Its one word only where something is wrong (a failure, a conflict, a refused press) or
- * waits on the reader with no press of theirs on the row, and a press of theirs under way.
- */
-export function rowLook(input: {
-  readonly item:
-    | { readonly kind: "task"; readonly life: TaskLife; readonly change?: BoardChangeRow }
-    | { readonly kind: "change"; readonly change: BoardChangeRow; readonly status: ChangeStatus };
-  readonly press: RowPress;
-  /** The row ends with a press of the reader's: it says what waits on them. */
-  readonly pressed: boolean;
-  readonly age: string;
-}): RowLook {
-  const { item, press } = input;
-  const said = (parts: ReadonlyArray<string | null | undefined>, stop: string) =>
-    [stop, ...parts]
-      .filter((part): part is string => part != null && part !== "")
-      .filter((part, at, all) => all.indexOf(part) === at)
-      .join(" · ");
-  const pressWord: RowWord | null =
-    press.kind === "refused"
-      ? { text: press.words, tone: "failed" }
-      : press.kind === "working"
-        ? { text: press.words ?? "…", tone: "quiet" }
-        : null;
-  if (item.kind === "change") {
-    const { change, status } = item;
-    const stop = TASK_STOP_NAMES[change.lane];
-    const ongoing = status.kind === "building" || status.kind === "waiting";
-    const failure =
-      change.failure ??
-      (status.place === "stage" && status.kind === "failed" ? "stage" : undefined);
-    const failed = failure === undefined ? undefined : workActivityWords(failure, true);
-    return {
-      word:
-        pressWord ??
-        (failed !== undefined
-          ? { text: failed, tone: "failed" }
-          : status.kind === "failed"
-            ? { text: capitalized(status.short), tone: "failed" }
-            : change.stuck
-              ? { text: capitalized(status.short), tone: "attention" }
-              : null),
-      said: said(
-        [
-          change.who,
-          change.numberLabel,
-          failed,
-          failed === undefined
-            ? status.short
-            : status.build?.kind === "failed"
-              ? status.build.reason
-              : null,
-          ongoing || failed !== undefined ? null : change.next,
-          input.age,
-        ],
-        stop,
-      ),
-    };
-  }
-  const { life, change } = item;
-  const stop = TASK_STOP_NAMES[life.stops[life.at] ?? "notStarted"];
-  const word: RowWord | null =
-    pressWord ??
-    (life.tone === "danger"
-      ? { text: life.words, tone: "failed" }
-      : life.yours && !input.pressed
-        ? { text: life.words, tone: "attention" }
-        : null);
-  return {
-    word,
-    // Its fact names its change's number where it made one.
-    said: said([change?.who, life.words, life.fact, input.age], stop),
-  };
 }
 
 /**

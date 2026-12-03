@@ -27,6 +27,7 @@ import {
 } from "react";
 
 import { Link, useNavigate } from "@tanstack/react-router";
+import type { ReleaseFailure } from "@t3tools/client-runtime/zerops/releaseFacts";
 import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useHqAppDetailHold, useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
@@ -618,18 +619,35 @@ function CardMates<T>({
 }
 
 /** The Board's box is held only on cards that have an ask for the viewer. */
-function OverviewBoardWaiting({ groupId }: { readonly groupId: string }) {
+function OverviewBoardWaiting({
+  groupId,
+  releaseFailure,
+}: {
+  readonly groupId: string;
+  readonly releaseFailure: ReleaseFailure | undefined;
+}) {
   const navigate = useNavigate();
   const { board } = useAppBoard(groupId);
   const onPick = (taskId: string) => {
     void navigate({ ...projectBoardLocation(groupId), search: { task: taskId } });
   };
-  const { changes, onOpenAsk } = useBoardRows(groupId, board.faceOf, onPick);
+  const { changes, release, fixRelease, onOpenAsk } = useBoardRows(
+    groupId,
+    board,
+    onPick,
+    releaseFailure,
+  );
   const { box } = boardWorkWithAsks(board.read, changes.sections, {
     asks: board.asks,
     stages: changes.stages,
   });
-  return <BoardWaitingBox board={{ ...board, onPick, onOpenAsk }} box={box} changes={changes} />;
+  return (
+    <BoardWaitingBox
+      board={{ ...board, release, fixRelease, onPick, onOpenAsk }}
+      box={box}
+      changes={changes}
+    />
+  );
 }
 
 function ReadyForProduction({ title, door }: { readonly title: string; readonly door: ReactNode }) {
@@ -861,7 +879,10 @@ function ProjectCard<T>({
           </div>
           <CardBody>
             {props.waitingProjects.has(group.groupId) ? (
-              <OverviewBoardWaiting groupId={group.groupId} />
+              <OverviewBoardWaiting
+                groupId={group.groupId}
+                releaseFailure={placeFacts?.releaseFailure}
+              />
             ) : null}
             {releaseShown ? (
               <ReadyForProduction title={nextReleaseTitle(ready)} door={releaseDoor} />

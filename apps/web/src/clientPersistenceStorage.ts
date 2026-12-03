@@ -1,9 +1,16 @@
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 
-import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
+import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "./hooks/useLocalStorage";
 import { accountStorageKey } from "./zerops/accountLifetime";
 
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
+const CREW_PIECES_FOLD = Schema.NullOr(Schema.Boolean);
+
+/** The reader's Board disclosure choice for this crew run, scoped to their account. */
+export function useCrewPiecesFold(projectId: string, runId: string) {
+  return useLocalStorage(`zerops.board.crew.${projectId}.${runId}`, null, CREW_PIECES_FOLD);
+}
 
 function hasWindow(): boolean {
   return typeof window !== "undefined";

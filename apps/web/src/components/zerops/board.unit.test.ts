@@ -23,7 +23,7 @@ import {
   taskHeading,
   predictedBoard,
   rowLead,
-  rowLook,
+  boardWorkRow,
   taskConversationRoute,
   taskVerbs,
 } from "./projectAutomation/taskBoard.logic.ts";
@@ -202,16 +202,9 @@ it("MN373: HQ's newer Draft moves one previously checked work to Working on for 
       reader,
     ).toEqual([[WORK_STATE_WORDS.making, 1]]);
     const row = lanes[0]?.items[0];
-    const said =
-      row?.kind === "change"
-        ? rowLook({
-            item: { kind: "change", change: row.change, status: row.change.status },
-            press: { kind: "idle" },
-            pressed: false,
-            age: "",
-          }).said
-        : "";
-    expect(said.split(" · ")).toContain("has newer work");
+    expect(boardWorkRow(row, undefined, { mateName: () => undefined }).line.words).toBe(
+      "has newer work",
+    );
   }
 });
 
@@ -1164,39 +1157,33 @@ it("MN385: The Board keeps a taken task in Working on under its own Work key aft
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | : life.yours && !input.pressed → : life.yours
-it("MN386: A Board row shows an exceptional status when work fails or waits for the reader, and leaves the action to say what is needed when the row offers that action. The row describes its work on hover.", () => {
-  const life = (patch: Partial<ReturnType<typeof taskLife>>) => ({
-    stops: ["notStarted", "making", "checked", "merged", "live"] as const,
-    at: 1,
-    words: "Sol is at work",
-    tone: "info" as const,
-    pulse: true,
-    yours: false,
-    fact: "$0.40 spent so far",
-    crew: null,
-    ...patch,
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   const holder = work === undefined ? named : work.holder; →   const holder = null;
+it("MN386: The Board keeps a held task's holder, ask and age together in its Work row", () => {
+  const asking = task({ ...taken, state: "waiting", detail: "Which date?" });
+  const reader = "u-rhea";
+  const answer = {
+    appId: "shop",
+    appName: "Shop",
+    taskId: asking.id,
+    at: NOW_ISO,
+    title: asking.title,
+  };
+  const board = boardOf([asking], NOW, {
+    appId: answer.appId,
+    viewerId: reader,
+    personName: () => "Ivo",
+    waits: { asksYou: [answer], heldBroken: [] },
   });
-  const look = (patch: Partial<ReturnType<typeof taskLife>>, pressed: boolean) =>
-    rowLook({
-      item: { kind: "task", life: life(patch) },
-      press: { kind: "idle" },
-      pressed,
-      age: "14m",
-    });
-  const asks = { words: "Waiting for you", tone: "warning" as const, yours: true, pulse: false };
-  expect({
-    atWork: look({}, false).word,
-    said: look({}, false).said,
-    asksNoPress: look(asks, false).word,
-    asksWithPress: look(asks, true).word,
-    failed: look({ words: "Failed", tone: "danger", pulse: false, at: 2 }, false).word,
-  }).toEqual({
-    atWork: null,
-    said: "Working on · Sol is at work · $0.40 spent so far · 14m",
-    asksNoPress: { text: "Waiting for you", tone: "attention" },
-    asksWithPress: null,
-    failed: { text: "Failed", tone: "failed" },
+  const ask = { ...answer, kind: "task", key: `t:${asking.id}`, answer } as const;
+  const { box } = boardLanes({ state: "known", board }, undefined, new Set(), {
+    asks: [ask],
+    nowMs: NOW,
+  });
+  expect(
+    boardWorkRow(box.entries[0]?.item, undefined, { ask, mateName: () => undefined, nowMs: NOW }),
+  ).toMatchObject({
+    holder: { kind: "person", id: ivo.userId },
+    line: { owner: "Ivo", words: "asks you", time: "2h" },
   });
 });
 

@@ -1,9 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { flowChange, nameUnderApp } from "@t3tools/client-runtime/zerops";
+import type { ReleaseFailure } from "@t3tools/client-runtime/zerops/releaseFacts";
 import { useCallback, useMemo } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatShortTimestamp } from "~/timestampFormat";
+import { useFixMates } from "~/zerops/fixMates";
+import { useAskMateToFix } from "~/zerops/fixRequest";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
@@ -12,7 +15,9 @@ import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 
+import { fixProblemOf } from "../SidebarProductionChip.logic";
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";
+import { useReleaseOfferFromWork } from "../ZeropsReleaseVerb";
 import { boardChangeRows } from "./boardChanges.logic";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
@@ -22,8 +27,9 @@ import { boardStagesOf } from "./taskBoard.logic";
  */
 export function useBoardRows(
   groupId: string,
-  faceOf: BoardView["faceOf"],
+  { faceOf, asks }: Pick<BoardView, "faceOf" | "asks">,
   onPick: (taskId: string) => void,
+  failure: ReleaseFailure | undefined,
 ) {
   const detail = useHqAppDetail(groupId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -34,6 +40,38 @@ export function useBoardRows(
   const openReview = useOpenReview();
   const address = useHqAddress();
   const work = useAppWork(groupId);
+  const release = useReleaseOfferFromWork(groupId, work);
+  const failedTag = release.releasing
+    ? undefined
+    : asks?.find((ask) => ask.kind === "release-failed")?.tag;
+  const [fixer] = useFixMates(
+    failedTag === undefined ? undefined : { projectId: groupId, groupId },
+  );
+  const askToFix = useAskMateToFix();
+  const fixRelease: BoardView["fixRelease"] =
+    failedTag === undefined || fixer === undefined
+      ? undefined
+      : {
+          name: fixer.name,
+          press: () => {
+            const problem =
+              failure !== undefined && failure.tag === failedTag
+                ? fixProblemOf({
+                    chip: { label: "prod", state: "failed" },
+                    serving: work.answer?.live?.tag ?? undefined,
+                    failure,
+                    down: [],
+                  })
+                : undefined;
+            askToFix(
+              fixer.mateProjectId,
+              problem ?? {
+                what: `Production's release ${failedTag} did not go live`,
+                ask: "Find out why, fix it, and release again.",
+              },
+            );
+          },
+        };
   const workRows = work.rows;
   const placement = useChangePlacement(groupId);
   const { user, activeOrganization } = useZeropsSession();
@@ -99,21 +137,11 @@ export function useBoardRows(
     work,
     failure: detail.failure?.message,
     onOpenChange: ({ repository, number }, from) => openChange(repository, number, from),
-    onReviewAll: (pulls, from) => {
-      const queue = pulls.map(({ repository, number }) => ({
-        kind: "change" as const,
-        groupId,
-        repository,
-        number,
-      }));
-      const [first] = queue;
-      if (first !== undefined) openReview(first, { from, queue });
-    },
   };
   const onOpenAsk: NonNullable<BoardView["onOpenAsk"]> = (ask, from) => {
     switch (ask.kind) {
       case "release-failed":
-        openReview({ kind: "release", groupId }, { from });
+        release.onReview(from);
         break;
       case "task":
         onPick(ask.taskId);
@@ -123,5 +151,11 @@ export function useBoardRows(
         break;
     }
   };
-  return { changes: changesView, onOpenAsk, hasMate: members?.some(({ kind }) => kind === "mate") };
+  return {
+    changes: changesView,
+    release,
+    fixRelease,
+    onOpenAsk,
+    hasMate: members?.some(({ kind }) => kind === "mate"),
+  };
 }

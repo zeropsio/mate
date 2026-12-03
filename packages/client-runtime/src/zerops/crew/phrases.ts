@@ -599,6 +599,46 @@ export const crewAskedLeadWord = (question: string | null): string =>
 export const crewSentBackWord = (reason: string | null): string =>
   reason === null || reason.trim() === "" ? "Sent back" : `Sent back: ${reason.trim()}`;
 
+/** A piece standing under its work on the Board. */
+export function crewPieceWords(
+  state: CrewTask["state"],
+  waitsForYou: boolean,
+  mateName: string,
+  hasLead: boolean,
+): string {
+  switch (state) {
+    case "working":
+      return "working";
+    case "rework":
+      return crewSentBackWord(null);
+    case "blocked":
+      return waitsForYou ? "asks you a question" : crewAskedLeadWord(null);
+    case "checking":
+    case "merging":
+      return CREW_CHECKING_ITS_WORK;
+    case "review":
+      return crewDoneCheckedWord(hasLead);
+    case "ready":
+      return waitsForYou ? "waits for your review" : "waiting for review";
+    case "landing":
+      return crewGoingInWord(mateName);
+    case "waiting-on-you":
+      return waitsForYou ? "waits for you" : "waiting to go in";
+    case "landed":
+      return "in the work";
+    case "answered":
+      return "answered";
+    case "reviewed":
+      return "reviewed";
+    case "parked":
+    case "discarded":
+      return "set aside";
+    case "queued":
+    case "proposed":
+      return "in line";
+  }
+}
+
 /** The lead's second line while it works: what it is on. */
 export const crewLeadCheckingWord = (title: string): string => `Checking ${title}`;
 export const crewLeadAnsweringWord = (name: string): string =>

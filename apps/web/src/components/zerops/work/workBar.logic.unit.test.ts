@@ -1,4 +1,4 @@
-import type { AppWorkRow } from "@t3tools/client-runtime/data";
+import { appWorkBatchOffer, type AppWorkRow } from "@t3tools/client-runtime/data";
 import {
   changePressWords,
   flowChange,
@@ -14,7 +14,12 @@ import { taskRecords } from "~/design/work/task.states";
 import { chatStandingRow } from "../../chat/runResult.logic";
 import { taskLife } from "../board/taskLife.logic";
 import { boardChangeRows } from "../projectAutomation/boardChanges.logic";
-import { boardOf, rowLook, taskHeading } from "../projectAutomation/taskBoard.logic";
+import {
+  boardLanes,
+  boardOf,
+  boardWorkRow,
+  taskHeading,
+} from "../projectAutomation/taskBoard.logic";
 import { workActivity } from "./ActivityLine";
 import { changeWorkBar, workBar, workRecoveryPress, type WorkBarModel } from "./workBar.logic";
 import { formatWorkTime } from "./workTime";
@@ -152,23 +157,24 @@ it("WK89: Failed Preview, Stage and task work share a status and a first recover
       { key: "ready", state: row.state, asks: true, title: row.title },
       row.failed[0],
     );
-    const [board] = boardChangeRows({
+    const sections = boardChangeRows({
       changes: [flowChange(change, "https://hq.example")],
       workRows: new Map([[row.key, row]]),
       reader: standingReader,
-    }).rows;
+    });
+    const board = boardLanes({ state: "known", board: boardOf([], 0, {}) }, sections, new Set(), {
+      nowMs: 0,
+    })
+      .lanes.flatMap(({ items }) => items)
+      .find((item) => item.workKey === row.key);
+    expect(board).toBeDefined();
     const chat = chatStandingRow(change, change.appId, standingReader, undefined, { row });
     const bar = changeWorkBar({ ...fixture, canRecover: true });
     expect(mateLineWords(menu!)).toBe(`${words} · ${row.title}`);
     expect(workStateWords(row.state, ["preview"], row.failed)).toBe(words);
     expect(
-      rowLook({
-        item: { kind: "change", change: board!, status: board!.status },
-        press: { kind: "idle" },
-        pressed: false,
-        age: "",
-      }).word,
-    ).toEqual({ text: words, tone: "failed" });
+      boardWorkRow(board, row, { mateName: () => undefined, nowMs: 0 }).line.activity,
+    ).toMatchObject({ words, tone: "failed" });
     expect(chat?.change?.summary?.phase).toBe(words);
     expect(bar).toMatchObject({
       state: words,
@@ -182,7 +188,13 @@ it("WK89: Failed Preview, Stage and task work share a status and a first recover
     if (failure === "preview") {
       expect(bar.menu.map(({ id }) => id)).toEqual(["accept", "accept-merge", "drop"]);
       expect(changeWorkBar(fixture).primary).toBeUndefined();
-      expect(board?.act).toBeUndefined();
+      expect(board?.change?.act).toBeUndefined();
+      expect(appWorkBatchOffer(row, change)).toBeUndefined();
+      for (const kind of ["fix", "retry"]) {
+        expect(
+          appWorkBatchOffer({ ...row, failed: [], ask: { kind, since: change.updatedAt } }, change),
+        ).toBeUndefined();
+      }
     }
   }
 

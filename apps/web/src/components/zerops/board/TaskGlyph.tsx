@@ -3,7 +3,7 @@
  * in 1.5 px strokes of the ink around them — queued a hollow circle, waiting for others a dashed
  * one, merged a circle with a check (a change's own merged mark, `ChangeGlyph`), live a circle with
  * a filled dot at its heart, done a filled check, failed a circle crossed out, stopped a circle struck through,
- * closed a hollow circle crossed out, and the next release an arrow up from a line. Each says
+ * closed a hollow circle crossed out. Each says
  * its state to a screen reader by its row's words, so the mark itself is hidden from it.
  */
 import { useId } from "react";
@@ -21,7 +21,6 @@ const INK: Readonly<Record<Glyph, string>> = {
   failed: "text-status-failed",
   stopped: "text-muted-foreground",
   closed: "text-muted-foreground",
-  release: "text-muted-foreground",
 };
 
 export function TaskGlyph({
@@ -44,9 +43,7 @@ export function TaskGlyph({
       strokeWidth={1.5}
       viewBox="0 0 16 16"
     >
-      {glyph === "release" ? (
-        <path d="M8 10.75v-7.5M5 6.25l3-3 3 3M3.5 13h9" />
-      ) : glyph === "done" ? (
+      {glyph === "done" ? (
         <>
           <mask id={cut}>
             <rect fill="white" height="16" width="16" />

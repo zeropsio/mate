@@ -8,3 +8,6 @@
 - **Board Live groups work by release.** Open `live-history` in `/design-project-board.html`.
   The current tag shows its rows, an earlier tag opens its own rows, and a release with unknown
   membership keeps its tag and explains that its contents are unknown.
+- **Board rows share the Work layout.** Use `tea-reading` in `/design-project-board.html` for the
+  held rows. In `all-phases`, compare the inset of the faces and the line below each title. Use
+  `release-offered` to see the release row under Merged and the empty Waits for you box.

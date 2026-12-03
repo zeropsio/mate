@@ -97,6 +97,11 @@ export const WORK_CONVERSATION_WORDS = {
   current: "this conversation",
 } as const;
 
+export const WORK_BATCH_WORDS = {
+  accept: { press: "Accept all", completed: "accepted" },
+  merge: { press: "Merge all", completed: "merged" },
+} as const;
+
 export const WORK_PRESS_WORDS = {
   stop: "Stop",
   check: "Let it try again",
@@ -155,6 +160,8 @@ export function workWords({
       return sentence("ready");
     case "answer":
       return sentence("asks you");
+    case "broken-need":
+      return sentence("a needed task didn’t pass");
     case "asks-other":
       if (actor != null) return sentence(`asks ${actor}`);
       break;

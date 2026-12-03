@@ -270,8 +270,8 @@ next: MN414
 - MN319 — A delivered repair notice reads failure details only from the build it names.
 - MN320 — The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs
 - MN321 — The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway
-- MN322 — The Board marks a failed Stage deploy on its own merged change with its reported reason
-- MN323 — The Board shows the Preview underway for both Accept and a rebuild without adding who builds it
+- MN322 — The Board says a merged change's Stage check failed in Work's words
+- MN323 — The Board uses Work's checking activity for Accept and for rebuilds
 - MN333 — Sites opens the same Draft and crew hosts offered by the shared address list
 - MN334 — Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link
 - MN335 — Sites shows every Draft before Preview, Stage and Production, with the reader's Mate first within each place
@@ -304,7 +304,7 @@ next: MN414
 - MN383 — The task a conversation's run works on is the one whose brief opened the latest turn that started, never a task whose brief still waits behind that turn, and none where no task came; breaks: while a second task waits up next, the first task's chapter reads Answered though its Mate still works on it
 - MN384 — Something the crew sent a conversation of no crewmate's that never arrived stands on the lead's seat in the line's popover, whose press tries it again where it can go again and else sets it aside, both for that row; breaks: the header says Needs you for good over a row nobody can press
 - MN385 — The Board keeps a taken task in Working on under its own Work key after its only Draft is dropped. An open change and its task share one row under the change's Work key. A Draft without a task has its own row.
-- MN386 — A Board row shows an exceptional status when work fails or waits for the reader, and leaves the action to say what is needed when the row offers that action. The row describes its work on hover.
+- MN386 — The Board keeps a held task's holder, ask and age together in its Work row
 - MN387 — A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered, its line says Answered short of Done on the shorter line, and the Board's task keeps its Mark done action; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made
 - MN388 — A task a person took reads as worked on, on the Board, only while its Mate works and it is that Mate's task in hand: of the tasks people took into it, the one whose brief reached it last, never one still waiting behind the turn under way nor another Mate's; breaks: a task its Mate answered reads as still being worked on whenever that Mate works on a later one, while its chapter says Answered
 - MN389 — A taken task promotes Mark done in its Board lane and panel once its Mate answers. While its Mate or crew is at work on it, the lane row offers no press and Mark done stays among the taker's other panel choices; breaks: a task its Mate is still working on offers Mark done as the reader's next move

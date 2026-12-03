@@ -4,11 +4,10 @@
  */
 import type { AppWorkRead, BoardAsk, BoardTaskOffer } from "@t3tools/client-runtime/data";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
-import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
-import type { NextReleaseInput } from "../system/NextRelease";
+import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
@@ -106,7 +105,9 @@ export interface BoardView {
   readonly pickHref?: ((taskId: string) => string) | undefined;
   readonly asks?: ReadonlyArray<BoardAsk> | undefined;
   /** What goes to production next, offered in the Merged lane. */
-  readonly release?: NextReleaseInput | undefined;
+  readonly release?: ReleaseOffer | undefined;
+  /** The reader's Mate that can fix the release in their asks. */
+  readonly fixRelease?: { readonly name: string; readonly press: () => void } | undefined;
   readonly onOpenAsk?: ((ask: BoardAsk, from: HTMLElement) => void) | undefined;
 }
 
@@ -133,8 +134,4 @@ export interface BoardChangesView {
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
-  /** Reviews the box's changes one after another, in the box's order; absent: no such press. */
-  readonly onReviewAll?:
-    | ((pulls: ReadonlyArray<FlowPullRequest>, from: HTMLElement) => void)
-    | undefined;
 }

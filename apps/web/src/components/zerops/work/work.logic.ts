@@ -22,16 +22,28 @@ export interface WorkRowLineModel {
   readonly words?: string | undefined;
   readonly time?: string | undefined;
   readonly activity?: WorkActivity | undefined;
+  readonly note?: string | undefined;
+  readonly noteTitle?: string | undefined;
 }
 
-function workRowAge(row: AppWorkRow, nowMs?: number): string | undefined {
+type WorkRowLineEvidence = Pick<AppWorkRow, "holder" | "state" | "ask" | "busy" | "failed"> & {
+  readonly holderName?: string | undefined;
+  readonly holderOwner?: string | undefined;
+  readonly holderIsMine?: boolean | undefined;
+  readonly updatedAt?: string | undefined;
+  readonly acceptedAt?: string | undefined;
+  readonly acceptedByName?: string | undefined;
+  readonly askedOfName?: string | undefined;
+};
+
+function workRowAge(row: WorkRowLineEvidence, nowMs?: number): string | undefined {
   const at = row.updatedAt ?? row.acceptedAt ?? row.ask?.since;
   return at === undefined ? undefined : shortAge(at, nowMs);
 }
 
 /** A Checked row and its bar use the same actors and moment. */
-export function workRowStanding(row: AppWorkRow, nowMs?: number) {
-  const { state, ask, acceptedAt, acceptedByName, askedOfName } = row;
+export function workRowStanding(row: WorkRowLineEvidence, nowMs?: number, actor?: string | null) {
+  const { state, ask, acceptedAt, askedOfName } = row;
   const waitsForMerge = ask?.kind === "merge";
   const time = waitsForMerge
     ? workMoment(acceptedAt ?? ask.since, "", nowMs)
@@ -40,7 +52,7 @@ export function workRowStanding(row: AppWorkRow, nowMs?: number) {
     ...workWords({
       state,
       ask: ask?.kind,
-      actor: acceptedByName,
+      actor: actor ?? row.acceptedByName,
       askedOf: askedOfName,
       at: waitsForMerge || askedOfName !== undefined ? time : undefined,
     }),
@@ -50,8 +62,16 @@ export function workRowStanding(row: AppWorkRow, nowMs?: number) {
 
 /** Use the row's attribution and age even while its detail is still loading. */
 export function workRowLine(
-  row: AppWorkRow,
-  { detail = false, nowMs }: { readonly detail?: boolean; readonly nowMs?: number } = {},
+  row: WorkRowLineEvidence,
+  {
+    detail = false,
+    nowMs,
+    actor,
+  }: {
+    readonly detail?: boolean;
+    readonly nowMs?: number | undefined;
+    readonly actor?: string | null | undefined;
+  } = {},
 ): WorkRowLineModel {
   const { holder, holderName, holderOwner, holderIsMine } = row;
   let owner = holder === null ? undefined : holderName;
@@ -66,7 +86,7 @@ export function workRowLine(
       activity,
       time: activity.elapsed === undefined ? workRowAge(row, nowMs) : undefined,
     };
-  const words = workRowStanding(row, nowMs);
+  const words = workRowStanding(row, nowMs, actor);
   return {
     owner,
     words: detail ? (words.detail ?? words.row) : words.row,

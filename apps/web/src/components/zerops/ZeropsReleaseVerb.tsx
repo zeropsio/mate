@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -7,6 +8,11 @@ import { Button } from "../ui/button";
 
 /** The release the flow offers on a group, read the way the menu row reads it. */
 export function useReleaseOffer(groupId: string): ReleaseOffer {
+  const work = useAppWork(groupId);
+  return useReleaseOfferFromWork(groupId, work);
+}
+
+export function useReleaseOfferFromWork(groupId: string, work: AppWorkRead): ReleaseOffer {
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
   const onReview = useCallback(
@@ -15,7 +21,6 @@ export function useReleaseOffer(groupId: string): ReleaseOffer {
     },
     [groupId, openReview],
   );
-  const work = useAppWork(groupId);
   const answer = work.answer?.release;
   return {
     offered: work.releaseAction === "release",

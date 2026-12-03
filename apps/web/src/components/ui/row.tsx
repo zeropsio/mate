@@ -136,6 +136,7 @@ interface RowSlotsProps
   readonly line?: ReactNode;
   /** A setting's description: its whole sentence, wrapped. */
   readonly lineWraps?: boolean;
+  readonly titleWraps?: boolean;
   /** A control at the row's end, centred on it: a switch, a select, a menu. */
   readonly control?: ReactNode;
   /**
@@ -166,6 +167,7 @@ function RowSlots({
   meta,
   line,
   lineWraps = false,
+  titleWraps = false,
   control,
   fieldUnder = false,
   controlStays = false,
@@ -203,11 +205,18 @@ function RowSlots({
           className={cn("flex min-w-0 flex-1 flex-col", hasControl && !controlStays && "basis-48")}
           data-slot="row-body"
         >
-          <span className={cn("flex min-w-0 items-center gap-2", HEAD_CLASS[rowSize])}>
+          <span
+            className={cn(
+              "flex min-w-0 items-center gap-2",
+              HEAD_CLASS[rowSize],
+              titleWraps && "h-auto min-h-5",
+            )}
+          >
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               <span
                 className={cn(
-                  "block min-w-0 max-w-full flex-none truncate text-foreground",
+                  "block min-w-0 max-w-full flex-none text-foreground",
+                  titleWraps ? "wrap-anywhere whitespace-normal" : "truncate",
                   // A bar's title is a line of words in their own inks and weights.
                   strong ? "font-semibold" : rowSize === "bar" ? "" : "font-medium",
                 )}

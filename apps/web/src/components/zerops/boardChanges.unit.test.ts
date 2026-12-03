@@ -2,7 +2,7 @@ import type { BoardAsk } from "@t3tools/client-runtime/data";
 import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import {
   applicationLadder,
-  WORK_STATE_WORDS,
+  BUILD_SUMMARY_WORDS,
   flowChange,
   workActivityWords,
 } from "@t3tools/client-runtime/zerops";
@@ -20,7 +20,7 @@ import {
   boardLanes,
   boardOf,
   boardStagesOf,
-  rowLook,
+  boardWorkRow,
   type BoardItem,
 } from "./projectAutomation/taskBoard.logic";
 import { boardPreviewChanges, boardStageEvidence } from "../../design/project-board.fixtures";
@@ -74,16 +74,6 @@ const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
     },
     reader: { userId, person: () => undefined, clock: (at) => at },
   });
-/** A change's row as the Board draws it (`rowLook`): its one word, and what its line says on hover. */
-const lookOf = (change: BoardChangeRow, status = change.status) => {
-  const look = rowLook({
-    item: { kind: "change", change, status },
-    press: { kind: "idle" },
-    pressed: change.act !== undefined,
-    age: "",
-  });
-  return { word: look.word, said: look.said };
-};
 const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => pull.number);
 const activeRows = (rows: ReadonlyArray<BoardChangeRow>) =>
   rows.filter(({ lane }) => lane === "making" || lane === "checked");
@@ -149,8 +139,15 @@ function stageLines(environments: typeof boardStageEvidence.environments | undef
   });
   const items = lanes.find(({ id }) => id === "merged")?.items ?? [];
   const lines = new Map(
-    items.flatMap(({ change, stage }) =>
-      change === undefined ? [] : [[change.pull.number, lookOf(change, stage)] as const],
+    items.flatMap((item) =>
+      item.change === undefined
+        ? []
+        : [
+            [
+              item.change.pull.number,
+              boardWorkRow(item, undefined, { mateName: () => undefined, nowMs: now }).line,
+            ] as const,
+          ],
     ),
   );
   return { lines, stages };
@@ -163,12 +160,11 @@ it("MN320: The Board gives a queued or building Stage deploy to its merged chang
   expect([...unread.keys()]).toEqual([...read.keys()]);
   const queued = stages.get("web#31");
   expect(queued?.kind).toBe("waiting");
-  expect(read.get(31)?.said.startsWith(WORK_STATE_WORDS.merged)).toBe(true);
-  expect(read.get(31)?.said).toContain(queued?.short);
+  expect(read.get(31)?.words).toBe(BUILD_SUMMARY_WORDS.stage.waiting);
   const building = stages.get("web#32");
   expect(building?.kind).toBe("building");
-  expect(unread.get(32)?.said).not.toContain(building?.short);
-  expect(read.get(32)?.said).toContain(building?.short);
+  expect(unread.get(32)?.activity).toBeUndefined();
+  expect(read.get(32)?.activity).toMatchObject({ tone: "busy", words: workActivityWords("stage") });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (stage !== undefined) stages.set(lineChangeKey(key), stage); → if (stage !== undefined && stage.kind !== "arrived") stages.set(lineChangeKey(key), stage);
@@ -176,35 +172,34 @@ it("MN321: The Board marks the merged change whose Stage deploy went live while 
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const live = stages.get("web#33");
   expect(live?.build?.kind).toBe("live");
-  expect(lines.get(33)?.said).toContain(live?.short);
+  expect(lines.get(33)?.words).toBe(BUILD_SUMMARY_WORDS.stage.live);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ? { text: failed, tone: "failed" } → ? { text: failed, tone: "attention" }
-it("MN322: The Board marks a failed Stage deploy on its own merged change with its reported reason", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ? ["check"] → ? ["stage"]
+it("MN322: The Board says a merged change's Stage check failed in Work's words", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const failure = stages.get("web#34")?.build;
   expect(failure?.kind).toBe("failed");
-  if (failure?.kind !== "failed") throw new Error("Missing failed Stage job");
-  expect(lines.get(34)?.word?.text).toBe(workActivityWords("stage", true));
-  expect(lines.get(34)?.said).toContain(failure.reason);
-  expect(lines.get(34)?.word?.tone).toBe("failed");
+  expect(lines.get(34)?.activity).toEqual({
+    tone: "failed",
+    words: workActivityWords("check", true),
+    failure: "check",
+    reason: undefined,
+  });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ongoing || failed !== undefined ? null : change.next → failed !== undefined ? null : change.next
-it("MN323: The Board shows the Preview underway for both Accept and a rebuild without adding who builds it", () => {
-  const { rows } = read(boardPreviewChanges);
-  for (const [phase, number] of [
-    ["making", 41],
-    ["checked", 42],
-  ] as const) {
-    const row = rows.find(({ pull }) => pull.number === number);
-    if (row === undefined) throw new Error(`Missing change ${number}`);
-    expect(row.status.place).toBe("preview");
-    expect(row.status.kind).toBe("building");
-    if (number === 41) expect(row.next).toBeDefined();
-    expect(lookOf(row).said).toBe(
-      [WORK_STATE_WORDS[phase], row.who, `#${number}`, row.status.short].join(" · "),
-    );
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const busy = stage === "building" ? ["stage"] : activity.busy; → const busy = stage === "building" ? ["stage"] : [];
+it("MN323: The Board uses Work's checking activity for Accept and for rebuilds", () => {
+  const sections = read(boardPreviewChanges);
+  const items = boardLanes(
+    { state: "known", board: boardOf([], 0, {}) },
+    sections,
+    new Set(),
+  ).lanes.flatMap(({ items }) => items);
+  for (const number of [41, 42]) {
+    const item = items.find(({ change }) => change?.pull.number === number);
+    const line = boardWorkRow(item, undefined, { mateName: () => undefined }).line;
+    expect(line.activity).toMatchObject({ tone: "busy", words: workActivityWords("preview") });
   }
 });
 

@@ -40,7 +40,7 @@ async function lookAt(view: ReactElement, inspect: (host: HTMLElement) => void) 
   }
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | {line === null ? null : <span className={LINE_SLOT}>{line}</span>} → <span className={LINE_SLOT}>{line}<span data-slot="stops" aria-hidden="true">● ─ ● ─ ● ─ ● ─ ●</span></span>
+// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | <WorkRow {...row} option={option === undefined ? undefined : { ...option, picked }} /> → <><WorkRow {...row} option={option === undefined ? undefined : { ...option, picked }} /><span data-slot="stops" aria-hidden="true">● ─ ● ─ ● ─ ● ─ ●</span></>
 it("MN399: Board rows show their work in the six phase groups without a phase stepper.", async () => {
   await lookAt(stateElement(projectBoard, "all-phases"), (host) => {
     const lanes = Array.from(host.querySelectorAll("section[data-zerops-board]")).filter((lane) =>
@@ -59,10 +59,12 @@ it("MN399: Board rows show their work in the six phase groups without a phase st
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | <BoardWaitingBox board={board} box={box} changes={changes} optionOf={optionOf} /> → <BoardWaitingBox board={board} box={{ ...box, placeholders: box.placeholders + Number(next?.view.kind === "ready") }} changes={changes} optionOf={optionOf} />
+// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | const placeholders = overview ? 0 : box.placeholders; → const placeholders = overview ? 0 : box.placeholders + Number(board.release?.offered === true);
 it("MN406: A release offer alone opens from Merged and leaves the Board waiting box empty", async () => {
   await lookAt(stateElement(projectBoard, "release-offered"), (host) => {
-    expect(host.querySelector('[data-zerops-surface="board-box"]')).toBeNull();
+    const box = host.querySelector('[data-zerops-surface="board-box"]');
+    expect(box?.querySelector('[data-slot="empty"]')?.textContent).toBe("Nothing waits for you");
+    expect(box?.querySelectorAll("[data-zerops-row]")).toHaveLength(0);
     const press = host.querySelector<HTMLButtonElement>(
       '[data-zerops-board="Merged"] [data-zerops-row="release"] button[data-zerops-primary-action]',
     );
@@ -123,7 +125,13 @@ it("MN410: An Overview card lists every ask in its application's Board box and N
       group.forEach((row, index) => {
         const title = row.querySelector('[data-slot="row-title"]')?.textContent;
         expect(title).toBeTruthy();
-        expect(cards.get(app)?.[index]?.words).toContain(title);
+        const words = cards.get(app)?.[index]?.words;
+        if (row.getAttribute("data-waiting-kind") === "release-failed") {
+          expect(row.textContent).toContain("v1.2.0");
+          expect(words).toContain("v1.2.0 didn’t go live");
+        } else {
+          expect(words).toContain(title);
+        }
         expect(row.querySelector("textarea") !== null).toBe(cards.get(app)?.[index]?.answer);
       });
     }

@@ -7,12 +7,12 @@
  * Read from the release the flow offers (`useReleaseOffer`) and the card's reading of it
  * (`cardReady`). Pure: no React.
  */
-import { changeTitle, flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
-import { releaseFailureOf } from "@t3tools/client-runtime/zerops/releaseFacts";
+import { flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
+import { workActivityWords, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
-import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import type { CardReady } from "../projects/projectCard.logic";
+import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 
 export type NextReleaseView =
   | { readonly kind: "none" }
@@ -30,9 +30,6 @@ export type NextReleaseView =
       readonly facts: ReadonlyArray<string>;
       readonly verb: string;
     };
-
-/** The words for a release that didn't go through, as design-system.md names it. */
-const DIDNT_GO_LIVE = "Didn't go live";
 
 const plural = (count: number, atLeast: boolean, one: string, many: string) =>
   `${atLeast ? "At least " : ""}${String(count)} ${count === 1 && !atLeast ? one : many}`;
@@ -91,10 +88,10 @@ export function nextReleaseView(input: {
   if (ready?.failed === true)
     return {
       kind: "failed",
-      pill: DIDNT_GO_LIVE,
+      pill: "Didn't go live",
       title: nextReleaseTitle(ready),
       facts: ready.from === undefined ? [] : [`${ready.from} still runs`],
-      verb: "See why",
+      verb: WORK_PRESS_WORDS.seeWhy,
     };
   return {
     kind: "ready",
@@ -104,32 +101,36 @@ export function nextReleaseView(input: {
   };
 }
 
-/**
- * The release waiting for production as an application's flow reads it (`flow.release.summary`),
- * in the card's shape (`CardReady`), so a page holding a `ZeropsProjectFlow` builds `NextRelease`
- * as a page holding a `GroupFlow` does (`cardReady`). `undefined` while HQ has not read what a
- * release would carry, and where it carries nothing.
- */
-export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
-  const { summary, summaryRead } = flow.release;
-  if (summary === undefined || summaryRead === "pending") return undefined;
-  if (summary.total === 0 && (summary.changeCount ?? 0) === 0) return undefined;
+/** The reader's failed release is a wait on the Board and Overview. */
+export function failedBoardRelease(tag: string) {
   return {
-    count: summary.total,
-    ...(summary.changeCount === undefined ? {} : { changeCount: summary.changeCount }),
-    atLeast: summary.atLeast,
-    stage: flow.ladder.mainStages[0]?.name,
-    from: flow.releases.find((release) => release.standing === "live")?.tag,
-    failed:
-      releaseFailureOf({
-        releases: flow.releases,
-        environmentInputs: flow.environmentInputs,
-        stalled: flow.release.stalled,
-      }) !== undefined,
-    // HQ names a release's changes by their titles, or (an older answer) by their squash subjects,
-    // whose "(#n)" the title drops.
-    ...(summary.subjects.length === 0
-      ? {}
-      : { names: { subjects: summary.subjects.map(changeTitle), more: summary.more } }),
-  };
+    kind: "failed",
+    title: workActivityWords("release", true, tag),
+    verb: WORK_PRESS_WORDS.seeWhy,
+  } as const;
+}
+
+/** The Merged lane's release offer names its tag and carries. */
+export function boardReleaseView(
+  release: ReleaseOffer | undefined,
+  carries: ReadonlyArray<string> | null | undefined,
+) {
+  if (release?.releasing === true)
+    return {
+      kind: "releasing",
+      title: workActivityWords("release", false, release.inFlight),
+      verb: "See progress",
+    } as const;
+  if (release?.offered !== true) return undefined;
+  const count = carries?.length;
+  return {
+    kind: "ready",
+    title:
+      release.tag === undefined ? "Release to production" : WORK_PRESS_WORDS.release(release.tag),
+    verb: WORK_PRESS_WORDS.review,
+    words:
+      count === undefined
+        ? undefined
+        : `takes ${plural(count, false, "merged work", "merged works")}`,
+  } as const;
 }

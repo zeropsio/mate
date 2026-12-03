@@ -152,6 +152,7 @@ export {
   WORK_PLACE_WORDS,
   WORK_COUNT_WORDS,
   WORK_CONVERSATION_WORDS,
+  WORK_BATCH_WORDS,
   WORK_PRESS_WORDS,
   workStateWords,
   workActivityWords,
