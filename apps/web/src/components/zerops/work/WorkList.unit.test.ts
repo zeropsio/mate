@@ -30,7 +30,7 @@ async function show(state: keyof typeof listStates) {
   return host.querySelector('section[aria-label="Work"]')!;
 }
 
-// witness: apps/web/src/components/zerops/work/WorkList.tsx | rows.slice(0, waits) → rows.slice(0, waits).toReversed()
+// witness: apps/web/src/components/zerops/work/work.logic.ts | const waiting = rows.filter(({ waits }) => waits); → const waiting = rows.filter(({ waits }) => waits).toReversed();
 it("WK36: Checked shows the reader's waiting changes first and preserves their Board order", async () => {
   const page = await show("list-checked");
   const groups = Array.from(page.querySelectorAll("ul"), (list) =>
@@ -39,7 +39,7 @@ it("WK36: Checked shows the reader's waiting changes first and preserves their B
   expect(groups).toEqual([["#2", "#6"], ["#10"]]);
 });
 
-// witness: apps/web/src/components/zerops/work/WorkList.tsx | <span>Waits for you · {waits}</span> → <span>Waits for you · {rows.length}</span>
+// witness: apps/web/src/components/zerops/work/WorkList.tsx | {group.label} · {group.rows.length} → {group.label} · {group.rows.length + 1}
 it("WK37: The Working on heading counts only the rows that wait for the reader", async () => {
   const page = await show("list-working-on");
   const waiting = page.querySelector("ul");
@@ -49,10 +49,19 @@ it("WK37: The Working on heading counts only the rows that wait for the reader",
   expect(waiting?.children).toHaveLength(2);
 });
 
-// witness: apps/web/src/components/zerops/work/WorkList.tsx | {waits > 0 ? ( → {waits >= 0 ? (
-it("WK38: The Not started rows have no waiting heading when none waits for the reader", async () => {
+// witness: apps/web/src/components/zerops/work/work.logic.ts | label: "Not started", fold: "closed" → label: "Not started", fold: "open"
+it("WK38: Not started is folded below active work and opens to its queued rows", async () => {
   const page = await show("list-working-on");
   const queue = page.querySelector("section section");
-  expect(queue?.querySelectorAll("li")).toHaveLength(2);
-  expect(queue?.querySelectorAll("h2")).toHaveLength(1);
+  const trigger = queue?.querySelector<HTMLButtonElement>("h2 button");
+  expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+  expect(trigger?.textContent?.match(/\d+$/u)?.[0]).toBe("2");
+
+  await act(() => trigger?.click());
+  expect(
+    Array.from(queue?.querySelectorAll("li a") ?? [], (row) => row.getAttribute("href")),
+  ).toEqual([
+    "/group/delete-me/board?task=task-queued-1",
+    "/group/delete-me/board?task=task-queued-2",
+  ]);
 });

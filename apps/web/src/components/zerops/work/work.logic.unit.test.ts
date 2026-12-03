@@ -11,7 +11,7 @@ import { expect, it } from "vite-plus/test";
 
 import { overviewSections } from "../projectAutomation/boardChanges.logic";
 import { boardLanes, boardOf, type BoardItem } from "../projectAutomation/taskBoard.logic";
-import { workOpenOffer, workPhases, type WorkPhaseTrack } from "./work.logic";
+import { workGroups, workOpenOffer, workPhases, type WorkPhaseTrack } from "./work.logic";
 
 const NOW = Date.parse("2026-02-20T12:00:00Z");
 const MERGED_AT = "2026-01-20T12:00:00Z";
@@ -230,6 +230,122 @@ it("WK4: Working on sorts waits, the reader's and others' work newest first with
     "web#3",
     "other-task",
   ]);
+});
+
+function groupsForReader(reader: string, count: number) {
+  const dana = { kind: "person", userId: "dana", mateProjectId: "wren" } as const;
+  const sam = { kind: "person", userId: "sam", mateProjectId: "lark" } as const;
+  const sol = { projectId: "sol", name: "Sol" };
+  const pim = { projectId: "pim", name: "Sol" };
+  const tasks = [
+    task("handed-over", "review", { taker: dana, change: { repo: "web", number: 901 } }),
+    task("sam-work", "working", { taker: sam }),
+    task("wait-dana", "waiting", { taker: sam, source: boardSource("dana") }),
+    task("wait-sam", "waiting", { taker: dana, source: boardSource("sam") }),
+    task("wait-reader", "waiting", { mate: sol }),
+    task("pool-sol", "working", { mate: sol, startedAt: "2026-02-18T12:00:00Z" }),
+    task("pool-pim", "working", { mate: pim, startedAt: "2026-02-17T12:00:00Z" }),
+    ...Array.from({ length: count - 8 }, (_, index) =>
+      task(`pool-${index}`, "working", { mate: sol }),
+    ),
+    task("queue-2", "queued", { position: 2 }),
+    task("queue-1", "queued", { position: 1 }),
+  ];
+  const changes = [
+    change(901, {
+      ...standingLiterals.working,
+      authorUserId: "sam",
+      updatedAt: "2026-02-19T13:00:00Z",
+    }),
+    change(902, {
+      ...standingLiterals.working,
+      authorUserId: "sam",
+      mateProjectId: "lark",
+      updatedAt: "2026-02-19T12:00:00Z",
+    }),
+  ];
+  const { read, sections, viewer } = readBoard(reader, tasks, changes);
+  const { phases, notStarted } = workPhases(
+    boardLanes(read, sections, "work", NOW),
+    undefined,
+    viewer,
+    false,
+  );
+  return workGroups(phases.draft.items, notStarted, viewer.mateOf);
+}
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | rows.length > FLAT_WORK_LIMIT → rows.length >= FLAT_WORK_LIMIT
+it("WK+1: Twelve active works stay flat and the thirteenth groups the list by holder", () => {
+  for (const { id } of readers) {
+    const flat = groupsForReader(id, 12);
+    expect(
+      flat.map(({ key, fold }) => [key, fold]),
+      id,
+    ).toEqual([
+      ["waits", undefined],
+      ["flat", undefined],
+      ["queued", "closed"],
+    ]);
+    expect(flat[0]!.rows.length + flat[1]!.rows.length, id).toBe(12);
+
+    const grouped = groupsForReader(id, 13);
+    expect(
+      grouped.find(({ key }) => key === "flat"),
+      id,
+    ).toBeUndefined();
+    expect(grouped.find(({ key }) => key === "mate:sol")?.fold, id).toBe("closed");
+    expect(
+      grouped.slice(0, -1).flatMap(({ rows }) => rows),
+      id,
+    ).toHaveLength(13);
+  }
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | holder?.kind === "person") → holder?.kind === "person" && row.kind === "task")
+it("WK+2: A hundred works put waits and yours first and keep each holder and the queue separate", () => {
+  const roles = [
+    {
+      id: "dana",
+      opening: [
+        ["waits", "open", 2],
+        ["yours", "open", 2],
+        ["person:sam", "closed", 2],
+      ],
+      handover: "yours",
+    },
+    {
+      id: "sam",
+      opening: [
+        ["waits", "open", 2],
+        ["yours", "open", 3],
+        ["person:dana", "closed", 1],
+      ],
+      handover: "person:dana",
+    },
+    {
+      id: "lee",
+      opening: [
+        ["waits", "open", 1],
+        ["person:dana", "closed", 2],
+        ["person:sam", "closed", 3],
+      ],
+      handover: "person:dana",
+    },
+  ];
+  for (const { id, opening, handover } of roles) {
+    const groups = groupsForReader(id, 100);
+    expect(
+      groups.map(({ key, fold, rows }) => [key, fold, rows.length]),
+      id,
+    ).toEqual([
+      ...opening,
+      ["mate:sol", "closed", 93],
+      ["mate:pim", "closed", 1],
+      ["queued", "closed", 2],
+    ]);
+    expect(keys(groups.find(({ key }) => key === handover)!.rows), id).toContain("web#901");
+    expect(keys(groups.at(-1)!.rows), id).toEqual(["queue-1", "queue-2"]);
+  }
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | othersWork(draft, preview, stage, production, queued) → othersWork(draft, preview, stage, production)

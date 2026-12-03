@@ -43,7 +43,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
 import {
@@ -134,6 +134,8 @@ export interface FlowEvidence {
   readonly account?: {
     readonly orgId: string;
     readonly commits: ReadonlyArray<StoreCommit>;
+    /** Reads that reach the same account after the surface's first paint. */
+    readonly arriving?: ReadonlyArray<StoreCommit>;
     readonly usageReport?: Omit<UsageReport, "query">;
   };
   readonly atomSeeds?: {
@@ -425,6 +427,21 @@ export const kitExecutors: AccountOperationExecutors = {
   zerops: { submit: refuseKitWrite },
 };
 
+function FixtureAccountArrival({
+  store,
+  commits,
+  children,
+}: {
+  readonly store: AccountStore;
+  readonly commits: ReadonlyArray<StoreCommit>;
+  readonly children: ReactElement;
+}) {
+  useAfterPaint(() => {
+    for (const commit of commits) store.dispatch(commit);
+  });
+  return children;
+}
+
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
   const { addMateTo, atomSeeds, viewer, running, workMine } = evidence;
   if (addMateTo !== undefined) useNewMateDialog.getState().ask(addMateTo);
@@ -522,6 +539,13 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     signOut: noSessionChange,
     ...viewer,
   };
+  const arriving = evidence.account?.arriving;
+  const surface =
+    workMine === undefined ? (
+      view
+    ) : (
+      <FixtureWorkPreference preference={workMine}>{view}</FixtureWorkPreference>
+    );
   return (
     <RegistryContext value={registry}>
       {/* The fixture supplies the viewer's facts. It has no session to change. */}
@@ -531,10 +555,12 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
             <OpenInMatePanelContext value={ignore}>
               <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
                 <FixtureStopServices seeds={atomSeeds?.stopServices}>
-                  {workMine === undefined ? (
-                    view
+                  {arriving === undefined ? (
+                    surface
                   ) : (
-                    <FixtureWorkPreference preference={workMine}>{view}</FixtureWorkPreference>
+                    <FixtureAccountArrival commits={arriving} store={store}>
+                      {surface}
+                    </FixtureAccountArrival>
                   )}
                 </FixtureStopServices>
               </RunningNowFixture>
@@ -587,7 +613,23 @@ type FlowFrame =
   | {
       readonly frame: "panel";
       readonly panel: Omit<ComponentProps<typeof RightPanelPage>, "children">;
+      /** The width when the panel stands in its sheet. */
+      readonly sheetWidth?: number;
     };
+
+function useAfterPaint(callback: () => void) {
+  const arrive = useEffectEvent(callback);
+  useEffect(() => {
+    let delivery: number | undefined;
+    const first = requestAnimationFrame(() => {
+      delivery = requestAnimationFrame(() => arrive());
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      if (delivery !== undefined) cancelAnimationFrame(delivery);
+    };
+  }, []);
+}
 
 /** Deliver the fixture's second set of inputs after the browser paints the first. */
 function FixtureArrival<Props extends object>({
@@ -600,16 +642,7 @@ function FixtureArrival<Props extends object>({
   readonly props: Props;
 }) {
   const [arrived, setArrived] = useState(false);
-  useEffect(() => {
-    let delivery: number | undefined;
-    const first = requestAnimationFrame(() => {
-      delivery = requestAnimationFrame(() => setArrived(true));
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      if (delivery !== undefined) cancelAnimationFrame(delivery);
-    };
-  }, []);
+  useAfterPaint(() => setArrived(true));
   return <View {...(arrived ? props : initial)} />;
 }
 
@@ -674,10 +707,22 @@ function ToastFrame({ children }: { readonly children: ReactElement }) {
 export function stateElement(flow: DesignFlow, id: string): ReactElement {
   const state = flow.viewFor(id);
   const content = state?.element ?? <StatusPage title={`no state ${id}`} />;
+  const sheetWidth = flow.frame === "panel" ? flow.sheetWidth : undefined;
   const frame = (
-    <div className={FRAMES[flow.frame]} data-kit-state={id}>
+    <div
+      className={FRAMES[flow.frame]}
+      data-kit-state={id}
+      style={
+        sheetWidth === undefined
+          ? undefined
+          : { width: sheetWidth, maxWidth: "100%", marginInlineStart: "auto" }
+      }
+    >
       {flow.frame === "panel" ? (
-        <PreviewPanelShell mode="inline" widthStorageKey="mate:design:panel-width">
+        <PreviewPanelShell
+          mode={sheetWidth === undefined ? "inline" : "sheet"}
+          widthStorageKey="mate:design:panel-width"
+        >
           <RightPanelPage {...flow.panel}>{content}</RightPanelPage>
         </PreviewPanelShell>
       ) : flow.frame === "menu" ? (

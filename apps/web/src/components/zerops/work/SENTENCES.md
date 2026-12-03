@@ -37,6 +37,8 @@ next: WK41
 - WK35 — An acknowledged Accept follows the described revision into Checked
 - WK36 — Checked shows the reader's waiting changes first and preserves their Board order
 - WK37 — The Working on heading counts only the rows that wait for the reader
-- WK38 — The Not started rows have no waiting heading when none waits for the reader
+- WK38 — Not started is folded below active work and opens to its queued rows
 - WK39 — The Work filter is absent when the application only lists the reader's work
 - WK40 — Choosing Mine scopes all four Work tabs and the bubble to the same application preference
+- WK+1 — Twelve active works stay flat and the thirteenth groups the list by holder
+- WK+2 — A hundred works put waits and yours first and keep each holder and the queue separate

@@ -2,7 +2,7 @@ import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 
 import { Badge } from "~/components/ui/badge";
 import { Dot } from "~/components/ui/dot";
-import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
+import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
 import type { WorkTab } from "~/rightPanelStore";
 
 import { ChangeGlyph } from "../board/ChangeGlyph";
@@ -11,13 +11,18 @@ import type { WorkPhase } from "./work.logic";
 
 const TABS: readonly WorkTab[] = ["draft", "preview", "stage", "production"];
 
-function WorkTabMarks({ phase }: { readonly phase: WorkPhase }) {
+type WorkTabPhase = Pick<WorkPhase, "count" | "waits"> & {
+  readonly items: Pick<WorkPhase["items"], "length">;
+};
+
+function WorkTabMarks({ phase }: { readonly phase: WorkTabPhase }) {
+  const folded = useTabFolded();
   return (
     <>
       {phase.count > 0 ? <Badge count>{phase.count}</Badge> : null}
       {phase.waits > 0 ? (
         <>
-          <ChangeGlyph className="size-3 text-primary" />
+          {folded ? null : <ChangeGlyph className="size-3 text-primary" />}
           <span className="sr-only">Waits for you</span>
         </>
       ) : null}
@@ -32,7 +37,7 @@ export function WorkTabs({
   onSelect,
 }: {
   readonly active: WorkTab;
-  readonly phases: Readonly<Record<WorkTab, WorkPhase>>;
+  readonly phases: Readonly<Record<WorkTab, WorkTabPhase>>;
   readonly notLiveYet: boolean;
   readonly onSelect: (tab: WorkTab) => void;
 }) {
@@ -58,6 +63,7 @@ export function WorkTabs({
     >
       <TabStrip
         activeId={active}
+        fit
         items={tabs.map(({ id, icon, label, phase, suffix }) => ({
           id,
           icon,
@@ -75,7 +81,7 @@ export function WorkTabs({
         }}
       >
         {tabs.map(({ id, color, label, icon, phase, suffix }) => (
-          <Tab key={id} active={id === active} size="md" tabId={id} underline={color}>
+          <Tab key={id} active={id === active} tabId={id} underline={color}>
             <TabPress aria-pressed={id === active} onClick={() => onSelect(id)} title={label}>
               {icon}
               <TabLabel>{label}</TabLabel>

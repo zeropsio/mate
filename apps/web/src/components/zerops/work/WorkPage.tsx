@@ -98,7 +98,6 @@ export function WorkPageView({
     const list = {
       groupId,
       rows: phase.items,
-      waits: phase.waits,
       faceOf: board.faceOf,
       mateOf,
       onOpen: (work: WorkReference) => show(tab, work),

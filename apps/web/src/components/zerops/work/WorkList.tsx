@@ -1,7 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
-import type { ReactElement } from "react";
+import { ChevronRightIcon } from "lucide-react";
+import { Fragment, useState, type ReactElement } from "react";
 
+import { Button } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Dot } from "~/components/ui/dot";
 import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
@@ -16,8 +19,9 @@ import { useTaskLife } from "../board/TaskLine";
 import { mateHolderName, whose } from "../board/taskLife.logic";
 import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
+import { RECENT_SHOWN } from "../projectAutomation/taskBoard.logic";
 import type { BoardView } from "../projectAutomation/boardView";
-import type { WorkRow } from "./work.logic";
+import { workGroups, workTaskHolder, type WorkGroup, type WorkRow } from "./work.logic";
 
 type Task = Extract<WorkRow, { kind: "task" }>["row"];
 type Change = Extract<WorkRow, { kind: "change" }>;
@@ -104,10 +108,9 @@ function WorkChangeRow({ row, mateOf, onOpen }: WorkListContext & { readonly row
   const { pull, numberLabel, status, who } = row.change;
   const mate = mateOf(pull.mateProjectId);
   const name = mate?.name ?? null;
-  const taskHolder = row.task?.holder?.projectId === pull.mateProjectId ? row.task : null;
   const holder = pull.mateGone
     ? null
-    : ((taskHolder === null ? null : whose(taskHolder, name)) ??
+    : (whose({ holder: workTaskHolder(row) }, name) ??
       (mate?.automated || who === name ? name : mateHolderName(name, who === "You" ? "you" : who)));
   const parts = [
     holder,
@@ -146,28 +149,75 @@ function WorkRows({
   );
 }
 
-export function WorkList({
-  rows,
-  waits = 0,
-  ...context
-}: WorkListContext & { readonly rows: ReadonlyArray<WorkRow>; readonly waits?: number }) {
+function WorkGroupTitle({ group }: { readonly group: WorkGroup }) {
   return (
     <>
-      {waits > 0 ? (
-        <>
+      {group.key === "waits" ? <ChangeGlyph className="size-3 text-primary" /> : null}
+      <span className={group.key === "waits" ? "text-primary" : undefined}>
+        {group.label} · {group.rows.length}
+      </span>
+    </>
+  );
+}
+
+function FoldedWorkGroup({ group, ...context }: WorkListContext & { readonly group: WorkGroup }) {
+  const [expanded, setExpanded] = useState(false);
+  const more = group.rows.length - RECENT_SHOWN;
+  return (
+    <section className="mt-1">
+      <Collapsible defaultOpen={group.fold === "open"}>
+        <Text render={<h2 />} variant="label">
+          <CollapsibleTrigger
+            render={<Button className="group w-full justify-start" size="sm" variant="ghost" />}
+          >
+            <ChevronRightIcon aria-hidden="true" className="group-aria-expanded:rotate-90" />
+            <WorkGroupTitle group={group} />
+          </CollapsibleTrigger>
+        </Text>
+        <CollapsiblePanel>
+          <WorkRows {...context} rows={expanded ? group.rows : group.rows.slice(0, RECENT_SHOWN)} />
+          {more > 0 ? (
+            <Button
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+              size="sm"
+              variant="link"
+            >
+              {expanded ? "Show less" : `Show ${more} more`}
+            </Button>
+          ) : null}
+        </CollapsiblePanel>
+      </Collapsible>
+    </section>
+  );
+}
+
+export function WorkList({
+  rows,
+  notStarted = [],
+  ...context
+}: WorkListContext & {
+  readonly rows: ReadonlyArray<WorkRow>;
+  readonly notStarted?: ReadonlyArray<WorkRow>;
+}) {
+  const groups = workGroups(rows, notStarted, context.mateOf);
+  return groups.map((group, index) =>
+    group.fold === undefined ? (
+      <Fragment key={group.key}>
+        {group.label === undefined ? null : (
           <Text
             className="flex items-center gap-1.5 px-2.5 py-1 text-primary"
             render={<h2 />}
             variant="label"
           >
-            <ChangeGlyph className="size-3" />
-            <span>Waits for you · {waits}</span>
+            <WorkGroupTitle group={group} />
           </Text>
-          <WorkRows {...context} rows={rows.slice(0, waits)} />
-          {waits < rows.length ? <Separator className="my-2" /> : null}
-        </>
-      ) : null}
-      <WorkRows {...context} rows={rows.slice(waits)} />
-    </>
+        )}
+        <WorkRows {...context} rows={group.rows} />
+        {group.key === "waits" && index + 1 < groups.length ? <Separator className="my-2" /> : null}
+      </Fragment>
+    ) : (
+      <FoldedWorkGroup {...context} group={group} key={group.key} />
+    ),
   );
 }

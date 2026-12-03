@@ -67,6 +67,85 @@ export function workRowOrder(rows: ReadonlyArray<WorkRow>): ReadonlyArray<WorkRo
   );
 }
 
+const FLAT_WORK_LIMIT = 12;
+
+export interface WorkGroup {
+  readonly key: string;
+  readonly label?: string;
+  readonly fold?: "open" | "closed";
+  readonly rows: ReadonlyArray<WorkRow>;
+}
+
+/** A linked task supplies the change's holder while they share the same Mate. */
+export function workTaskHolder(row: WorkRow) {
+  if (row.kind === "task") return row.row.holder;
+  const holder = row.task?.holder;
+  return holder?.projectId === row.change.pull.mateProjectId ? holder : null;
+}
+
+function groupOwner(row: WorkRow, mateOf: BoardChangeMateOf) {
+  const holder = workTaskHolder(row);
+  if (holder?.kind === "person")
+    return { person: true, key: `person:${holder.userId}`, label: holder.name };
+  if (holder?.kind === "pool")
+    return {
+      person: false,
+      key: `mate:${holder.projectId}`,
+      label: mateOf(holder.projectId)?.name ?? holder.name ?? "Its Mate",
+    };
+  if (row.kind === "task") return { person: false, key: "unassigned", label: "Unassigned" };
+  const { pull, who } = row.change;
+  const mate = mateOf(pull.mateProjectId);
+  return mate?.automated !== true && pull.authorUserId != null
+    ? { person: true, key: `person:${pull.authorUserId}`, label: who }
+    : { person: false, key: `mate:${pull.mateProjectId}`, label: mate?.name ?? who };
+}
+
+/** Shape the ordered phase read for the list. The queue stays folded below the active work. */
+export function workGroups(
+  rows: ReadonlyArray<WorkRow>,
+  notStarted: ReadonlyArray<WorkRow>,
+  mateOf: BoardChangeMateOf,
+): ReadonlyArray<WorkGroup> {
+  const grouped = rows.length > FLAT_WORK_LIMIT;
+  const waiting = rows.filter(({ waits }) => waits);
+  const remaining = rows.filter(({ waits }) => !waits);
+  const groups: WorkGroup[] = [];
+  if (waiting.length > 0)
+    groups.push({
+      key: "waits",
+      label: "Waits for you",
+      rows: waiting,
+      ...(grouped ? { fold: "open" } : {}),
+    });
+
+  if (grouped) {
+    const yours: WorkRow[] = [];
+    type HolderGroup = Omit<WorkGroup, "rows"> & { rows: WorkRow[] };
+    const people = new Map<string, HolderGroup>();
+    const mates = new Map<string, HolderGroup>();
+    for (const row of remaining) {
+      if (row.mine) {
+        yours.push(row);
+        continue;
+      }
+      const { person, key, label } = groupOwner(row, mateOf);
+      const holders = person ? people : mates;
+      const group = holders.get(key);
+      if (group === undefined) holders.set(key, { key, label, fold: "closed", rows: [row] });
+      else group.rows.push(row);
+    }
+    if (yours.length > 0) groups.push({ key: "yours", label: "Yours", fold: "open", rows: yours });
+    groups.push(...people.values(), ...mates.values());
+  } else if (remaining.length > 0) {
+    groups.push({ key: "flat", rows: remaining });
+  }
+
+  if (notStarted.length > 0)
+    groups.push({ key: "queued", label: "Not started", fold: "closed", rows: notStarted });
+  return groups;
+}
+
 /** The bubble and the tabs read one count and the same rows for the app. */
 export function workPhases(
   board: ReturnType<typeof boardLanes>,
