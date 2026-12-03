@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { applicationEnvironments, buildStepWords } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -7,12 +6,9 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
-import { PictureFrame } from "~/components/ui/picture-frame";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import type { MergedWorkStep, WorkReference } from "~/rightPanelStore";
-import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
-import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
@@ -26,6 +22,7 @@ import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
 import { WorkChangeRow, WorkListHead, WorkListRow } from "./WorkList";
 import { WorkPlaceAddress } from "./WorkPlaceAddress";
+import { WorkPlacePicture } from "./WorkPlacePicture";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedRowsProps {
@@ -188,7 +185,6 @@ function StagePicture({
   readonly read: MergedTabViewProps["placesRead"];
 }) {
   const view = stage === undefined ? undefined : placeLineView(stage);
-  const source = usePreviewWindowSource();
   const title = view?.title ?? "Stage";
   const address = view?.address;
   if (building !== undefined) {
@@ -220,29 +216,9 @@ function StagePicture({
       </div>
     );
   }
-  const frame = previewFrameNavigation(address, 0);
   return (
     <div className="space-y-1" data-slot="merged-stage">
-      <PictureFrame className="h-32" render={<div />}>
-        <iframe
-          aria-hidden="true"
-          className="pointer-events-none block size-full border-0"
-          key={frame.key}
-          referrerPolicy="no-referrer"
-          sandbox={previewFrameSandbox(frame.src)}
-          src={frame.src}
-          tabIndex={-1}
-          title={`${title} preview`}
-        />
-        <Button
-          className="absolute end-2 bottom-2"
-          render={<Link {...previewWindowLocation(groupId, address.host, source)} />}
-          size="sm"
-          variant="secondary"
-        >
-          Open
-        </Button>
-      </PictureFrame>
+      <WorkPlacePicture address={address} groupId={groupId} />
       <WorkPlaceAddress address={address} label={title} mark={<PlaceDot dot={stage.dot} />} />
     </div>
   );

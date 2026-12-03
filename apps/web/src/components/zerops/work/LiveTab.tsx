@@ -1,21 +1,13 @@
-import {
-  WORK_STATE_WORDS,
-  type AppAddress,
-  type FlowPullRequest,
-} from "@t3tools/client-runtime/zerops";
-import { Link } from "@tanstack/react-router";
+import { WORK_STATE_WORDS, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
-import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { WorkReference } from "~/rightPanelStore";
-import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
-import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
@@ -29,38 +21,13 @@ import { placeLineView } from "../system/PlaceLine.logic";
 import type { WorkRow } from "./work.logic";
 import { WorkListHead, WorkListRow } from "./WorkList";
 import { WorkPlaceAddress } from "./WorkPlaceAddress";
+import { WorkPlacePicture } from "./WorkPlacePicture";
 import { shortAge } from "./workTime";
 
 const PREVIEW_ROWS = 5;
 
 function changeKey(repository: string, number: number): string {
   return `${repository}:${String(number)}`;
-}
-
-function LivePreview({ address, groupId }: { address: AppAddress; groupId: string }) {
-  const source = usePreviewWindowSource();
-  const { host } = address;
-  const frame = previewFrameNavigation(address, 0);
-  return (
-    <PictureFrame className="h-32" render={<div />}>
-      <iframe
-        className="pointer-events-none block size-full border-0"
-        key={frame.key}
-        sandbox={previewFrameSandbox(frame.src)}
-        src={frame.src}
-        tabIndex={-1}
-        title={`Preview of ${host}`}
-      />
-      <Button
-        className="absolute right-2 bottom-2"
-        render={<Link {...previewWindowLocation(groupId, host, source)} />}
-        size="sm"
-        variant="secondary"
-      >
-        Open
-      </Button>
-    </PictureFrame>
-  );
 }
 
 function LiveChanges({
@@ -189,7 +156,7 @@ export function LiveTab({
   const placeWords = place.words.join(" · ") || view.addressLine.slice(1).join(" · ");
   return (
     <div className={cn("space-y-2", className)}>
-      {address === undefined ? null : <LivePreview address={address} groupId={groupId} />}
+      {address === undefined ? null : <WorkPlacePicture address={address} groupId={groupId} />}
       {address === undefined && tag === undefined ? (
         placeWords.length === 0 ? null : (
           <Text variant="remark">{placeWords}</Text>
