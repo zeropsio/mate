@@ -165,3 +165,4 @@ next: ED181
 - ED178 — An old release receipt leaves a new holding under the same alias bound; breaks: another Draft loses its binding when the pool reuses its alias
 - ED179 — A failed release effect records the requested holding even after its binding ended; breaks: a second Draft gets another Draft's release failure
 - ED180 — A newly acquired holding that arrives after archive gets a release request, and the archive adopts no replacement for a holding that ended
+- ED+1 — A restart arms the continuation of a crew's report the Mate's conversation was answering, as the crew's, while a run in a crewmate's own conversation is left to its crew; breaks: a crew's end report a restart cut is never answered and its Draft never described

@@ -61,7 +61,7 @@ export const recovered = (
     if (effect?.kind === "provider.send" && effect.runId !== null) neverSent.add(effect.runId);
   }
   const run = activeRun(b.state);
-  const crewRun = run !== undefined && crewCarriesOn(b.state, run);
+  const crewRun = run !== undefined && crewCarriesOn(b.state);
   if (run !== undefined && run.state === "sending" && neverSent.has(run.id) && !crewRun) {
     // Its send never started: nothing reached the agent, so it goes again, as it was.
     b.emit({
@@ -70,7 +70,7 @@ export const recovered = (
       reason: "the server restarted before it was sent",
     });
   } else if (run !== undefined && isLive(run)) {
-    // A crew run ends cut with no continuation: its crew sends it again, or holds.
+    // A crewmate's run ends cut with no continuation: its crew sends it again, or holds.
     const refusal = crewRun ? null : continuationRefusal(b.state, run);
     endRun(
       b,

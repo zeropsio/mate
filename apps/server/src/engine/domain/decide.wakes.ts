@@ -113,7 +113,7 @@ export const wakeFired = (
     case "lost-work": {
       // The note of a person's Stop only ever goes with a message.
       if (id === stoppedWorkWakeId(b)) return;
-      if (b.state.archived || crewCarriesOn(b.state, wake)) return;
+      if (b.state.archived || crewCarriesOn(b.state)) return;
       // A message waiting to go carries the note: held for it, never a run of its own.
       if (runPending(b.state)) return rearmLostWork(b, wake, HELD_FOR_SEND);
       startFromWake(b, wake.kind, id, wake);
@@ -121,12 +121,8 @@ export const wakeFired = (
     }
     case "usage-resume":
     case "usage-probe":
-      // A crew run's limit only held the queue: its crew decides how it goes on.
-      if (
-        !b.state.archived &&
-        !newerPersonMessage(b.state, wake) &&
-        !crewCarriesOn(b.state, wake)
-      ) {
+      // A crewmate's limit only held the queue: its crew decides how it goes on.
+      if (!b.state.archived && !newerPersonMessage(b.state, wake) && !crewCarriesOn(b.state)) {
         startFromWake(b, wake.kind, id, wake);
       }
       admitNext(b);

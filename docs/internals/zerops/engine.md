@@ -29,9 +29,10 @@ outside action before executing it; reconcile uncertain work by its identity rat
 repeating it. A receipt lives as long as its sender can tell its command again: the boot deletes
 the receipts of commands that only a sender living in the previous process could tell.
 
-Every run names its principal. A run whose principal is the crew, or any run in a crewmate's
-conversation, is the crew's to carry on: the engine arms no continuation, usage resume or
-lost-work turn for it. Server sequences order the record; client clocks are for display.
+Every run names its principal. Any run in a crewmate's conversation is the crew's to carry on: the
+engine arms no continuation, usage resume or lost-work turn for it. A crew's report to any other
+conversation is carried on there like any run: the crew tells it once and tracks no run there.
+Server sequences order the record; client clocks are for display.
 Only evidence ends work. A timer may schedule observation or mark unresponsiveness, but cannot
 settle an outcome. Store the context given to the agent without storing vault secrets.
 

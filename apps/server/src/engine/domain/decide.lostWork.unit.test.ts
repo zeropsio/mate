@@ -56,7 +56,7 @@ const dueLostWork = (
   wakes: ReadonlyArray<{ readonly kind: string; readonly dueAt: number | null }>,
 ) => wakes.filter((wake) => wake.kind === "lost-work" && wake.dueAt !== Number.MAX_SAFE_INTEGER);
 
-// witness: apps/server/src/engine/domain/decide.lostWork.ts | if (crewCarriesOn(b.state, { principal: latest?.principal ?? ENGINE })) return; → if (crewCarriesOn(b.state, { principal: ENGINE })) return;
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | if (crewCarriesOn(b.state)) return; → if (crewCarriesOn(b.state) && latest?.principal.kind === "crew") return;
 it("ED83: Work its session lost wakes the Mate once, naming the work, and wakes no turn where its crew carries the task on", () => {
   const rows = [
     { steps: [...backgrounded, recovered()], text: lostNote(`“${SLEEP}”`) },
@@ -79,40 +79,26 @@ it("ED83: Work its session lost wakes the Mate once, naming the work, and wakes 
     expect(state.runs[r(2)]).toBeUndefined();
   }
 
-  const crewRows = [
-    [
-      {
-        command: {
-          _tag: "AssignAgent",
-          agent: {
-            instanceId: "claudeAgent",
-            driver: "claudeAgent",
-            model: null,
-            profile: { kind: "crewmate", id: "backend", name: "Backend" },
-          },
-        } as Command,
-        by: crew,
-      },
-      ...backgrounded,
-      recovered(),
-    ],
-    [
-      { command: send(), by: crew },
-      prepared(1),
-      opened(1),
-      sent(1),
-      work("w1", SLEEP),
-      ended(1),
-      recovered(),
-    ],
-  ];
-  for (const steps of crewRows) {
-    const { log, state } = play(steps);
-    expect(log.filter((event) => event._tag === "WakeArmed" && event.kind === "lost-work")).toEqual(
-      [],
-    );
-    expect(Object.values(state.wakes).map((wake) => wake.kind)).not.toContain("lost-work");
-  }
+  const crewmate = play([
+    {
+      command: {
+        _tag: "AssignAgent",
+        agent: {
+          instanceId: "claudeAgent",
+          driver: "claudeAgent",
+          model: null,
+          profile: { kind: "crewmate", id: "backend", name: "Backend" },
+        },
+      } as Command,
+      by: crew,
+    },
+    ...backgrounded,
+    recovered(),
+  ]);
+  expect(
+    crewmate.log.filter((event) => event._tag === "WakeArmed" && event.kind === "lost-work"),
+  ).toEqual([]);
+  expect(Object.values(crewmate.state.wakes).map((wake) => wake.kind)).not.toContain("lost-work");
 });
 
 // witness: apps/server/src/engine/domain/decide.lostWork.ts | if (notes.length === 0 || run.maintenance) return run.text; → if (notes.length === 0 || !run.maintenance) return run.text;

@@ -79,6 +79,38 @@ it("ED46: A restart does not continue a run when a newer person message waits, a
   ).toBe(true);
 });
 
+// witness: apps/server/src/engine/domain/decide.restart.ts | const crewRun = run !== undefined && crewCarriesOn(b.state); → const crewRun = run !== undefined && (crewCarriesOn(b.state) || run.principal.kind === "crew");
+it("ED+1: A restart arms the continuation of a crew's report the Mate's conversation was answering, as the crew's, while a run in a crewmate's own conversation is left to its crew; breaks: a crew's end report a restart cut is never answered and its Draft never described", () => {
+  const crew = { kind: "crew", startedBy: "ana" } as const;
+  const report = [{ command: send("Run 4 ended: 3 landed."), by: crew }, prepared(1), opened(1)];
+  const answered = play([...report, settled(r(1), "provider.send", { kind: "ok" }), recovered()]);
+  expect(answered.events.find((e) => e._tag === "WakeArmed")).toMatchObject({
+    kind: "restart-continuation",
+    joins: r(1),
+    principal: crew,
+  });
+  const crewmate = {
+    command: {
+      _tag: "AssignAgent",
+      agent: {
+        instanceId: "claudeAgent",
+        driver: "claudeAgent",
+        model: null,
+        profile: { kind: "crewmate", id: "rhea", name: "Rhea" },
+      },
+    } as const,
+    by: crew,
+  };
+  const own = play([
+    crewmate,
+    ...report,
+    settled(r(1), "provider.send", { kind: "ok" }),
+    recovered(),
+  ]);
+  expect(own.state.runs[r(1)]?.end).toMatchObject({ kind: "cut-by-restart" });
+  expect(own.events.some((e) => e._tag === "WakeArmed")).toBe(false);
+});
+
 // witness: apps/server/src/engine/domain/decide.restart.ts | if (run !== undefined && run.state === "sending" && neverSent.has(run.id) && !crewRun) { → if (run !== undefined && run.state === "admitted" && neverSent.has(run.id) && !crewRun) {
 it("ED47: A restart puts a message whose send never started back at the head, to go as it was", () => {
   const scene = play([

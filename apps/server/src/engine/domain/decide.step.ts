@@ -132,12 +132,11 @@ export const isLive = (run: RunRecord) =>
   run.state === "sending" || run.state === "running" || run.state === "waiting";
 
 /**
- * A run its crew started is its crew's to carry on (CREW-DESIGN §2.2): the engine arms no
- * continuation and no usage resume for it. So is every run in a crewmate's chat, whoever it ran
- * for: a person's message reaches it through its crew, which holds it while the crew is paused or
- * its copy frozen.
+ * Every run in a crewmate's chat, whoever it ran for, is its crew's to carry on: the engine arms no
+ * continuation, usage resume or lost-work turn for it. A person's message reaches it through its
+ * crew, which holds it while the crew is paused or its copy frozen. A crew's report to another
+ * conversation is not: the crew tells it once and tracks no run there, so that conversation's
+ * engine carries it on as any other.
  */
-export const crewCarriesOn = (
-  state: ConversationState,
-  run: { readonly principal: Principal },
-): boolean => run.principal.kind === "crew" || state.agent?.profile.kind === "crewmate";
+export const crewCarriesOn = (state: ConversationState): boolean =>
+  state.agent?.profile.kind === "crewmate";
