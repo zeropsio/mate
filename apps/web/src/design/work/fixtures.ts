@@ -92,7 +92,14 @@ function mergedPlaceEvidence(picture: URL, production: boolean) {
   const service = `${stageId}-web`;
   return {
     services: [
-      { id: service, projectId: stageId, name: "web", status: "ACTIVE", base: "nodejs@22" },
+      {
+        id: service,
+        projectId: stageId,
+        name: "web",
+        status: "ACTIVE",
+        base: "nodejs@22",
+        activeAppVersion: { id: "delete-me-stage-version", source: "CLI", status: "ACTIVE" },
+      },
     ],
     routings: [
       {
