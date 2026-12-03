@@ -1,4 +1,4 @@
-next: MN407
+next: MN410
 
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
@@ -326,6 +326,6 @@ next: MN407
 - MN403 — A project's only Mate exposes the same exact-name button selector as a nested Mate
 - MN404 — Not started keeps HQ queue positions and shows ten rows until the reader opens the fold
 - MN405 — The turn result distinguishes a pending Work read from an unavailable status and keeps its View offer.
-- MN+1 — An unfolded project shows its first five Mates and offers the rest in order
-- MN+2 — Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut
-- MN+3 — A project row says Release failed when Production and Stage both failed
+- MN407 — An unfolded project shows its first five Mates and offers the rest in order
+- MN408 — Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut
+- MN409 — A project row says Release failed when Production and Stage both failed

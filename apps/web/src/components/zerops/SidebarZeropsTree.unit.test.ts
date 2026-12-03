@@ -15,7 +15,7 @@ import {
 const decodeHqOperation = Schema.decodeUnknownSync(HqOperation);
 
 // witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | rows.slice(0, 5) → rows.slice(0, 6)
-it("MN+1: An unfolded project shows its first five Mates and offers the rest in order", () => {
+it("MN407: An unfolded project shows its first five Mates and offers the rest in order", () => {
   const mates = ["Finn", "Fay", "Ada", "Bram", "Theo", "Quinn", "Anya"];
   expect(projectMateRows(mates.slice(0, 5), false)).toEqual({
     visible: mates.slice(0, 5),
@@ -26,7 +26,7 @@ it("MN+1: An unfolded project shows its first five Mates and offers the rest in 
 });
 
 // witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | !input.altKey || !input.shiftKey → !input.altKey
-it("MN+2: Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut", () => {
+it("MN408: Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut", () => {
   const options = { altKey: true, ctrlKey: false, metaKey: false };
   expect(projectMoveKey({ ...options, key: "ArrowUp", shiftKey: true })).toBe("up");
   expect(projectMoveKey({ ...options, key: "ArrowDown", shiftKey: true })).toBe("down");
@@ -34,7 +34,7 @@ it("MN+2: Option Shift arrows move a focused project, leaving Option Down to the
 });
 
 // witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | [production, ...stages] → [...stages, production]
-it("MN+3: A project row says Release failed when Production and Stage both failed", () => {
+it("MN409: A project row says Release failed when Production and Stage both failed", () => {
   const production = { label: "prod", state: "failed" } as const;
   const stage = { label: "stage", state: "failed" } as const;
   expect(projectPlaceTrouble(production, [stage])).toBe("Release failed");

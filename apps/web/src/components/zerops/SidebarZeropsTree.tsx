@@ -28,21 +28,16 @@ import { mateStatus } from "../../zerops/mateStatus.logic";
  * The left menu's projects: each a heading, then its Mates, each with its
  * crew and its open changes.
  *
- * A project's heading is its name and its chips — one for its stage or
- * stages, one for production, each its word alone, turning amber or red when
- * something is wrong — and, while the project is folded, the faces of its
- * Mates, each in its state.
- * Folding or unfolding it never moves the heading.
+ * A project's heading shows its name and any place trouble in words. When
+ * folded, it also shows its Mates' faces. Folding or unfolding it never
+ * moves the heading.
  *
- * Under it, its Mates: the menu's own kind of row, the way a messenger lists
- * people. The face in its colour wears the conversation's state on the name's
- * line; the owner's picture comes before the name; at the right edge, when
- * the Mate last did something, or the run's clock; under the name, what the
- * person last asked, then the Mate's last words — or the step it is on, the
- * question it waits on, the error it stopped on (`mateRowView`). No word says
- * the state: the face and the words do. One band, the list's own,
- * lights the open Mate and slides to the next one opened
- * (`SidebarSelectedBand`).
+ * Each Mate row shows its face and name and says its standing in words. The
+ * owner's picture, when shown, sits at the corner of the face. The right edge
+ * shows the time of its last activity or the run's clock. Below the name,
+ * the row shows the last ask and reply, or the current step, question or
+ * error (`MateRowView`). One band lights the open Mate and slides to the
+ * next one opened (`SidebarSelectedBand`).
  *
  * A Mate's crew stands one line under it (`SidebarCrewMinis`), lit with it as
  * one (`MateUnit`). Its open change rides its own row: the change's mark and
@@ -62,10 +57,8 @@ import { mateStatus } from "../../zerops/mateStatus.logic";
  * Grouping is `buildCanonicalGroupTree`, the same derivation the projects screen
  * uses, so the two surfaces can never disagree about which project an
  * environment is in; the colours are `assignCandidateMateTints`, likewise
- * shared. Which pull requests are a Mate's to answer for, and what the
- * chips say, are read from `groupFlow` — the same derivation the projects
- * page draws from, including recipe changes, so a chip never says what the
- * page would not.
+ * shared. The menu and project page read the same `groupFlow` facts for
+ * changes and places.
  *
  * Everything else about the account lives on the projects screen. This is
  * where you work; that is where you manage.
@@ -658,8 +651,6 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
  */
 /** Without a door the empty place offers no New project. */
 const NO_DOOR: AddMateDoor = { kind: "none" };
-/** A Mate without an app: one list, so its row keeps its identity across renders. */
-/** A project whose ··· has nothing of its own yet. */
 /** A place's menu where the project has lost the place since its row was drawn. */
 const NO_PLACES: ChipMenuModel = { stops: [] };
 
