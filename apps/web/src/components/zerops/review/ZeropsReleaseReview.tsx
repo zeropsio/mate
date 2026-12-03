@@ -92,7 +92,6 @@ import {
 import type { ReleaseVaultGap } from "@t3tools/shared/hqRelease";
 import { vaultOutcome } from "../vault/vaultOutcome.logic";
 import { keyRenewPress, NOT_RENEWING } from "~/zerops/renewDeployKey.logic";
-import { releasePressKey, useReleasePresses } from "~/zerops/releasePresses";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
@@ -735,12 +734,6 @@ function ReleaseData({
             : undefined,
         };
 
-  // The press's own time, and this tab's first sight of the release live (`releasePresses`).
-  const pressRecord = useReleasePresses((state) =>
-    follows.tag === undefined
-      ? undefined
-      : state.presses[releasePressKey(flow.groupId, follows.tag)],
-  );
   const release = async () => {
     if (chosen.tag === undefined || chosen.error !== undefined) return;
     if (plan.required && reviewedPlan === undefined) return;
@@ -748,8 +741,6 @@ function ReleaseData({
     setHeldPlan(reviewedPlan);
     setHeld({ ...facts, tag: chosen.tag });
     setMade(chosen.tag);
-    const presses = useReleasePresses.getState();
-    presses.pressed(flow.groupId, chosen.tag, new Date().toISOString());
     setPress({ kind: "running" });
     const answer =
       reviewedPlan === undefined
@@ -763,18 +754,10 @@ function ReleaseData({
     );
     // The tag it made is the one the review follows from here.
     setMade(answer.ok ? (answer.tag ?? chosen.tag) : undefined);
-    if (!answer.ok) presses.refused(flow.groupId, chosen.tag);
-    else if (answer.tag !== undefined) presses.renamed(flow.groupId, chosen.tag, answer.tag);
   };
-  const sawLive =
-    outcome.kind === "released" && pressRecord !== undefined && pressRecord.liveAt === undefined
-      ? follows.tag
-      : undefined;
   useEffect(() => {
-    if (sawLive !== undefined)
-      useReleasePresses.getState().live(flow.groupId, sawLive, new Date().toISOString());
     if (outcome.kind === "released" && made === follows.tag) onLive?.();
-  }, [flow.groupId, follows.tag, made, onLive, outcome.kind, sawLive]);
+  }, [follows.tag, made, onLive, outcome.kind]);
 
   // What HQ does in production for the followed release, as its jobs there stand: the steps'
   // marks, clocks and words (`releaseSheetSteps`).
@@ -876,13 +859,9 @@ function ReleaseData({
         plan.again();
       }}
       progress={progress}
-      // The clock the press started keeps counting from the press: HQ tags when it gets to it,
-      // and counting from its tag would take time back under the person's eyes. "Took" is the
-      // press to this tab's sight of it live; a tab that did not press says HQ's own times.
       started={{
-        at: pressRecord?.pressedAt ?? follows.tagged?.taggedAt,
+        at: follows.tagged?.taggedAt,
         by: startedBy,
-        liveAt: pressRecord?.liveAt,
       }}
       running={productionRunning}
       logOf={(service) => {
@@ -1167,8 +1146,6 @@ export interface ReleaseReviewViewProps {
     | {
         readonly at: string | undefined;
         readonly by: string | undefined;
-        /** When the tab that pressed saw it live; none for a tab that did not press. */
-        readonly liveAt?: string | undefined;
       }
     | undefined;
   /** What the platform runs or holds waiting in production now (`runningLines`). */
@@ -1608,9 +1585,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       )
     : [];
   const liveAt =
-    props.started?.liveAt ??
-    newestEnd(props.progress) ??
-    (outcome.kind === "released" ? outcome.at : undefined);
+    newestEnd(props.progress) ?? (outcome.kind === "released" ? outcome.at : undefined);
   // The platform's own work in production while the release runs: each deploy's under its step,
   // anything else said above the plan, where it explains a wait.
   const platform =
