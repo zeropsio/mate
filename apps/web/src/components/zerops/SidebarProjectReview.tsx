@@ -7,7 +7,6 @@
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
-import { WORK_COUNT_WORDS } from "@t3tools/client-runtime/zerops";
 import { CircleIcon, RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
@@ -241,20 +240,7 @@ export function ProjectReviewMarks({
   const openReview = useOpenReview();
   const standing = usePutLiveStanding(groupId);
   const run = withRun ? putLiveMark(projectName, standing) : undefined;
-  const [firstWait] = waits ?? [];
-  const waiting = waits?.length ?? 0;
-  const mark =
-    firstWait === undefined
-      ? items.length === 0
-        ? undefined
-        : reviewMarkOf(items, projectName)
-      : {
-          count: waiting,
-          label:
-            waiting === 1
-              ? `${firstWait.title} ${WORK_COUNT_WORDS.waits(waiting)}`
-              : WORK_COUNT_WORDS.waits(waiting),
-        };
+  const mark = reviewMarkOf(items, projectName, waits);
   if (mark === undefined && release === undefined && run === undefined) return null;
   const [first] = items;
   const draft =
@@ -280,13 +266,9 @@ export function ProjectReviewMarks({
                 }
           }
           onPointerDown={draft === undefined ? undefined : stopPress}
-          tone={
-            waiting > 0 || items.some((item) => item.target.kind === "crew-task" && item.asks)
-              ? "info"
-              : "neutral"
-          }
+          tone={mark.tone}
         >
-          {waiting > 0 ? <ChangeGlyph /> : <CircleIcon aria-hidden="true" />}
+          {mark.glyph === "waits" ? <ChangeGlyph /> : <CircleIcon aria-hidden="true" />}
           {mark.count > 1 ? <span className="tabular-nums">{mark.count}</span> : null}
         </Badge>
       )}

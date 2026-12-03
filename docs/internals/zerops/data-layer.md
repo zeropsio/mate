@@ -215,8 +215,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   projection or the same HQ verdict on a named read. HQ assigns each Work row a living Mate
   separately from its holder. This assignment scopes the Mate's phases, pinned queue and reader
   asks. A null assignment keeps the Work row on the Board and its waits mark on the project
-  name. When Navigation reports any application asks, the menu reads Work to count waits
-  against the same phase and queue memberships as the panel. Navigation's selected Work still
+  name. When Navigation reports any application asks, the menu takes its waits mark and count
+  from the same Work phases and queue as the panel. Navigation's selected Work still
   owns the menu's current-work line. The current release’s carried keys determine the Merged
   list, count and release step. The Merged note counts the remaining carried keys and links to
   the Board, where the release can be reviewed for the whole application.

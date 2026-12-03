@@ -437,7 +437,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     presses: [],
   });
   expect(selectedWorkLine([change])?.key).toBe("ready");
-  expect(reviewMarkOf([menu], reader.mateName).asks).toBe(false);
+  expect(reviewMarkOf([menu], reader.mateName)).toMatchObject({ tone: "neutral", glyph: "circle" });
   expect(strip).toMatchObject({ asking: [], button: "View" });
   expect(
     lineMarkOf(

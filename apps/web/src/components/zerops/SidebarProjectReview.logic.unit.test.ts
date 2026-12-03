@@ -19,6 +19,7 @@ import { sidebarReviewMarksFixture } from "~/design/sidebar-review-marks.fixture
 import {
   applicationChangeStandings,
   menuStandingItem,
+  reviewMarkOf,
   reviewTagOf,
   workWaitsByMate,
 } from "./SidebarProjectReview.logic";
@@ -48,10 +49,29 @@ it("MN212: A combination counts as one draft in the strip even when HQ lists all
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | (row) => row.mate ?? null, → () => null,
 it("MN311: The project counts Board-only waits and its Mate counts its own Work waits", () => {
-  const { mateProjectId, work } = sidebarReviewMarksFixture;
+  const { changeStandings, groupId, mateProjectId, projectName, work } = sidebarReviewMarksFixture;
+  const menu = menuStandingItem({
+    change: changeStandings[0]!,
+    among: changeStandings,
+    groupId,
+    by: undefined,
+    reader,
+  })!;
   const waits = workWaitsByMate(work);
-  expect(waits.get(null)?.map(({ key }) => key)).toEqual(["c:web:1"]);
-  expect(waits.get(mateProjectId)?.map(({ key }) => key)).toEqual(["c:web:2"]);
+  expect(menu.asks).toBe(true);
+  expect(reviewMarkOf([menu], projectName)).toMatchObject({ tone: "neutral", glyph: "circle" });
+  expect(reviewMarkOf([menu], projectName, waits.get(null))).toEqual({
+    count: 1,
+    label: "Tidy the catalogue waits for you",
+    tone: "info",
+    glyph: "waits",
+  });
+  expect(reviewMarkOf([], projectName, waits.get(mateProjectId))).toEqual({
+    count: 1,
+    label: "Add item filters waits for you",
+    tone: "info",
+    glyph: "waits",
+  });
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | count: quiet ? countPast(counted) : counted, → count: countPast(counted),

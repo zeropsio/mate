@@ -3,7 +3,7 @@
  * once), *Review N* (a popover of them), *Release* (what waits for production).
  */
 import type { EnvironmentId } from "@t3tools/contracts";
-import { appWorkActiveRows, type AppWorkRead } from "@t3tools/client-runtime/data";
+import { appWorkActiveRows, type AppWorkRead, type AppWorkRow } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -13,6 +13,7 @@ import {
   REVIEW_LABEL,
   type ChangeStandingLine,
   type StandingReader,
+  WORK_COUNT_WORDS,
 } from "@t3tools/client-runtime/zerops";
 
 import type { ReviewTarget } from "~/zerops/review";
@@ -184,9 +185,33 @@ export function reviewTagOf(
   };
 }
 
-export function reviewMarkOf(items: ReadonlyArray<ProjectReviewItem>, projectName: string) {
-  const tag = reviewTagOf(items, projectName);
-  return { asks: !tag.quiet, count: tag.counted, label: tag.label };
+interface ReviewMarkRead {
+  readonly count: number;
+  readonly label: string;
+  readonly tone: "info" | "neutral";
+  readonly glyph: "waits" | "circle";
+}
+
+export function reviewMarkOf(
+  items: ReadonlyArray<ProjectReviewItem>,
+  projectName: string,
+  waits: ReadonlyArray<Pick<AppWorkRow, "title">> = [],
+): ReviewMarkRead | undefined {
+  const [firstWait] = waits;
+  if (firstWait !== undefined) {
+    const count = waits.length;
+    const words = WORK_COUNT_WORDS.waits(count);
+    return {
+      count,
+      label: count === 1 ? `${firstWait.title} ${words}` : words,
+      tone: "info",
+      glyph: "waits",
+    };
+  }
+  if (items.length === 0) return undefined;
+  const { counted: count, label } = reviewTagOf(items, projectName);
+  const crewAsks = items.some((item) => item.target.kind === "crew-task" && item.asks);
+  return { count, label, tone: crewAsks ? "info" : "neutral", glyph: "circle" };
 }
 
 /** Only the Work that asks this reader earns a waits mark at its assigned row. */
