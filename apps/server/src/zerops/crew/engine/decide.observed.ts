@@ -84,8 +84,8 @@ export const observed = (
 };
 
 /**
- * The Mate's own conversation: a landing waits while it runs a turn, and a deploy onto a dev
- * service freezes that host's copies until it ends.
+ * The Mate's own conversation: a landing into its checkout waits while it runs a turn, and a
+ * deploy onto a dev service freezes that host's copies until it ends.
  */
 const mateReading = (event: KnownEngineEvent): MateReading | undefined => {
   switch (event._tag) {

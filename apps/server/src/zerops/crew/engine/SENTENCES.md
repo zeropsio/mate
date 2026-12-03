@@ -130,3 +130,4 @@ next: CD133
 - CD130 — A landing made with no run on reaches the Draft before the next run in it begins: its tree hands it there first, and a piece that depends on it starts on another builder's tree only once that tree followed the Draft holding it; breaks: the next run counts the landing as in the Draft and the piece builds on a copy without it
 - CD131 — A noted error about a piece stands while the piece is held and clears once the piece lands; breaks: the Crew tab says a piece waits to land hours after it landed
 - CD132 — A noted error about a redeploying host stands while its copies are frozen and clears once the host is back; breaks: the Crew tab says a dev service is still redeploying after its deploy ended
+- CD+1 — A landing into the Mate's own checkout waits while a chat of the Mate runs a turn, and a landing on a pool writer's own tree goes at once; breaks: every landing of a pool crew waits on the Mate's chat, once for twenty minutes

@@ -39,7 +39,11 @@ export const UNATTENDED_MS = 5 * 60_000;
 /** Why a ready task cannot land now, in the words a press is refused with. */
 const landHold = (state: CrewState, task: TaskRecord): string | undefined => {
   const member = state.members[task.owner];
-  if (state.mate.runId !== null) return "a chat of this Mate is working; land between its turns";
+  // Only a writer without a pool lands in the Mate's own checkout, under its chat's feet; a pool
+  // writer lands on its own leased tree, and a reader lands nothing.
+  const inMateCheckout = member?.kind === "writer" && member.pool === null;
+  if (inMateCheckout && state.mate.runId !== null)
+    return "a chat of this Mate is working; land between its turns";
   if (member !== undefined && hostFrozen(state, member.host))
     return `${member.host} is redeploying`;
   if (laneShown(state, task.owner)) return ON_DEV;

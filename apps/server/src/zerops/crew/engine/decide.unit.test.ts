@@ -524,6 +524,27 @@ it("CD131: A noted error about a piece stands while the piece is held and clears
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | const inMateCheckout = member?.kind === "writer" && member.pool === null; → const inMateCheckout = member?.kind === "writer" && member.pool !== null;
+it("CD+1: A landing into the Mate's own checkout waits while a chat of the Mate runs a turn, and a landing on a pool writer's own tree goes at once; breaks: every landing of a pool crew waits on the Mate's chat, once for twenty minutes", () => {
+  const landsDuringChat = (member: ReturnType<typeof writer>) => {
+    const w = new CrewWorld();
+    w.apply(home(member));
+    newTask(w, "backend", "First");
+    w.start("backend");
+    run(w, "check");
+    mateRun(w, 1, "RunAdmitted");
+    finish(w, "backend");
+    return [w.task(1).state, w.pending("crew.land", "backend") !== undefined];
+  };
+  expect([
+    landsDuringChat(writer("backend")),
+    landsDuringChat(writer("backend", { host: "apppool-1", pool: "apppool", leaseId: "lease-1" })),
+  ]).toEqual([
+    ["ready", false],
+    ["landing", true],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.advance.ts | landing === "check" || (landing === "lead" → landing !== "lead" || (landing === "lead"
 it("CD12: With I land everything, a run leaves a ready task for your Land", () => {
   const w = new CrewWorld();
