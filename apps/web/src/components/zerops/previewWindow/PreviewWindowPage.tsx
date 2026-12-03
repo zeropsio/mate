@@ -88,6 +88,7 @@ export function PreviewWindowPage({
 
 interface WorkPageProps extends PreviewAddresses {
   readonly groupId: string;
+  readonly at?: string | undefined;
   readonly work: PreviewWorkReference;
   readonly initialRequest?: PreviewRunRequest | undefined;
   readonly workMateName: (projectId: string) => string | undefined;
@@ -134,6 +135,7 @@ function AdmittedWorkPreview({
   groupId,
   groupName,
   addresses,
+  at,
   read,
   liveVersion,
   back,
@@ -158,7 +160,7 @@ function AdmittedWorkPreview({
   const release = liveTag === undefined ? releaseOf(work) : "live";
   const source = useRunVersionSource(change.mateProjectId);
   const run = useWorkVersionRun(change, source, userId, initialRequest);
-  const preview = workPreviewWindow(addresses, read, change, release, run.version, liveVersion);
+  const preview = workPreviewWindow(addresses, read, change, release, run.version, liveVersion, at);
   return (
     <PreviewWindowFrame
       {...preview}

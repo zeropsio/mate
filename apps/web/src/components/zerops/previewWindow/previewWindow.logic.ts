@@ -161,6 +161,7 @@ export function workPreviewWindow(
   release: ReleaseStanding | undefined,
   versionRun: WorkVersionRun,
   liveVersion?: string,
+  at?: string,
 ): WorkPreviewWindow {
   const phase =
     WORK_TAB_OF_HOME[homeOf(workState({ kind: "change", change, task: null }, release))];
@@ -168,7 +169,12 @@ export function workPreviewWindow(
     const target =
       read === "unavailable"
         ? undefined
-        : addresses.find((address) => address.place === phase && offered(address));
+        : addresses.find(
+            (address) =>
+              address.place === phase &&
+              (at === undefined || address.host === at) &&
+              offered(address),
+          );
     return {
       phase,
       title: phase === "stage" ? "Stage" : (liveVersion ?? PHASE_WORDS.production),

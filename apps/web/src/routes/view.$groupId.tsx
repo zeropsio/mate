@@ -81,6 +81,7 @@ function PreviewRoute() {
   ) : (
     <WorkPreviewWindowPage
       {...addresses}
+      at={search.at}
       back={back}
       groupId={groupId}
       initialRequest={initialRequest}

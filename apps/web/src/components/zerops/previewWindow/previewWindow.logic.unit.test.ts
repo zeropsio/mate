@@ -220,7 +220,7 @@ it("PW16: The full page keeps the Mate's reason when the accepted version fails 
   });
 });
 
-// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | address.place === phase && offered(address) → address.place === "stage" && offered(address)
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | address.place === phase && → address.place === "stage" &&
 it("PW17: When its work reaches Merged and then Live, the full page follows it from Stage to production.", () => {
   const change = { ...draft, state: "merged", mergedAt: draft.updatedAt } as const;
   expect(workPreviewWindow(addresses, "ready", change, "merged", {})).toMatchObject({
@@ -232,6 +232,17 @@ it("PW17: When its work reaches Merged and then Live, the full page follows it f
     title: "v1.8.0",
     view: { kind: "running", target: { place: "production" } },
   });
+  const secondHost = "www.sprig.example";
+  const alternate = {
+    ...addresses[0]!,
+    key: secondHost,
+    host: secondHost,
+    url: `https://${secondHost}`,
+  };
+  expect(
+    workPreviewWindow([...addresses, alternate], "ready", change, "live", {}, "v1.8.0", secondHost)
+      .view,
+  ).toMatchObject({ kind: "running", target: { host: secondHost } });
   expect(workPreviewWindow([], "ready", change, "live", {}, "v1.8.0")).toMatchObject({
     phase: "production",
     title: "v1.8.0",

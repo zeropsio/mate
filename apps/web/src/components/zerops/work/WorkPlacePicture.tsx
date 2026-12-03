@@ -5,7 +5,11 @@ import { useLayoutEffect, useRef } from "react";
 import { Button } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
-import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
+import {
+  previewWindowLocation,
+  usePreviewWindowSource,
+  type PreviewWorkReference,
+} from "~/zerops/previewWindowLocation";
 
 const PAGE_WIDTH = 1280;
 const PAGE_HEIGHT = 720;
@@ -13,9 +17,11 @@ const PAGE_HEIGHT = 720;
 export function WorkPlacePicture({
   address,
   groupId,
+  work,
 }: {
   readonly address: AppAddress;
   readonly groupId: string;
+  readonly work?: PreviewWorkReference | undefined;
 }) {
   const source = usePreviewWindowSource();
   const frame = previewFrameNavigation(address, 0);
@@ -50,7 +56,7 @@ export function WorkPlacePicture({
       </div>
       <Button
         className="absolute end-2 bottom-2"
-        render={<Link {...previewWindowLocation(groupId, address.host, source)} />}
+        render={<Link {...previewWindowLocation(groupId, address.host, source, work)} />}
         size="sm"
         variant="secondary"
       >

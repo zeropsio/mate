@@ -59,9 +59,11 @@ import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic"
 import type { BoardChangeItem, BoardRow } from "../projectAutomation/taskBoard.logic";
 import { useChangeReviewRead, useChangeReviewSections } from "../review/reviewReads";
 import { ChangeReviewView, type ChangeReviewViewProps } from "../review/ZeropsChangeReview";
+import { placeLineAddress } from "../system/PlaceLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
+import { WorkPlacePicture } from "./WorkPlacePicture";
 import { workOpenOffer, workTabAfterPress, type WorkOpenOffer } from "./work.logic";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
 import { formatWorkTime } from "./workTime";
@@ -324,6 +326,12 @@ function AdmittedWorkDetail({
   const { addresses } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
   const liveTag = changeLiveRelease(change, liveReleases, placement.environments)?.tag;
+  const livePlace =
+    liveTag === undefined
+      ? undefined
+      : application.places.find(
+          (place) => place.kind === "production" && place.addressVersion?.release === liveTag,
+        );
   const mateName = mate?.name ?? "the Mate";
   const mine = person?.mine === true;
   const canAskMate = mine && conversation.write && mate !== undefined && look.open;
@@ -365,6 +373,7 @@ function AdmittedWorkDetail({
           : undefined,
         conversation: mine || !conversation.read ? undefined : openConversation,
       }}
+      liveAddress={livePlace === undefined ? undefined : placeLineAddress(livePlace)}
       liveTag={liveTag}
       mate={mate}
       onBack={onBack}
@@ -503,6 +512,7 @@ interface WorkDetailViewProps {
   readonly placement?: ChangeWorkBarInput["placement"];
   readonly release?: ChangeWorkBarInput["release"];
   readonly liveTag?: ChangeWorkBarInput["liveTag"];
+  readonly liveAddress?: AppAddress | undefined;
   readonly mate: Mate;
   readonly owner: string | null;
   readonly working: boolean;
@@ -523,6 +533,7 @@ interface WorkDetailViewProps {
 export function WorkDetailView({
   tab,
   detail,
+  liveAddress,
   liveTag,
   review,
   addresses,
@@ -540,7 +551,10 @@ export function WorkDetailView({
 }: WorkDetailViewProps) {
   const { change } = detail;
   const look = changeReviewLook(change, undefined);
-  const open = workOpenOffer(addresses, change, look, preview?.run);
+  const open =
+    liveTag !== undefined || release === "live"
+      ? { kind: "none" as const }
+      : workOpenOffer(addresses, change, look, preview?.run);
   const { mateName } = reader;
   const standingReader = { ...reader, clock: formatWorkTime };
   const status = changeStatus(change, standingReader, placement);
@@ -583,18 +597,26 @@ export function WorkDetailView({
           {failure.reason === "" ? null : <AlertDescription>{failure.reason}</AlertDescription>}
         </Alert>
       )}
-      <WorkPicture
-        open={open}
-        location={
-          preview?.location ??
-          previewWindowLocation(change.appId, undefined, undefined, {
-            repository: change.repo,
-            number: change.number,
-          })
-        }
-        onStart={preview?.onStart}
-        title={look.title}
-      />
+      {liveAddress === undefined ? (
+        <WorkPicture
+          open={open}
+          location={
+            preview?.location ??
+            previewWindowLocation(change.appId, undefined, undefined, {
+              repository: change.repo,
+              number: change.number,
+            })
+          }
+          onStart={preview?.onStart}
+          title={look.title}
+        />
+      ) : (
+        <WorkPlacePicture
+          address={liveAddress}
+          groupId={change.appId}
+          work={{ repository: change.repo, number: change.number }}
+        />
+      )}
       {working || links.ask !== undefined || links.conversation !== undefined ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           {working ? (
