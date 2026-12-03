@@ -3,13 +3,10 @@ import type { providerChrome } from "./sendBlock.ts";
 /** Which primary action stands in the composer's footer? */
 export function footerPrimary(input: {
   answering: boolean;
-  planFollowUp: boolean;
-  draftHasWords: boolean;
   running: boolean;
   sendable: boolean;
-}): "answer" | "refine" | "implement" | "send" | "stop" | "stop-and-send" {
+}): "answer" | "send" | "stop" | "stop-and-send" {
   if (input.answering) return "answer";
-  if (input.planFollowUp) return input.draftHasWords ? "refine" : "implement";
   if (!input.running) return "send";
   return input.sendable ? "stop-and-send" : "stop";
 }

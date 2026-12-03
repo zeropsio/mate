@@ -3,8 +3,6 @@ import { answerHeld, footerPrimary, sendAway, sendHeld, sendSays } from "./foote
 
 const IDLE = {
   answering: false,
-  planFollowUp: false,
-  draftHasWords: false,
   running: false,
   sendable: false,
 };
@@ -27,12 +25,6 @@ const PLAIN = {
 // witness: packages/client-runtime/src/zerops/composer/footerActions.ts | if (input.answering) return "answer"; → if (input.answering && !input.running) return "answer";
 it("CP38: A waiting question's answer is the footer's action even while the Mate's turn runs", () => {
   expect(footerPrimary({ ...IDLE, answering: true, running: true })).toBe("answer");
-});
-
-// witness: packages/client-runtime/src/zerops/composer/footerActions.ts | input.draftHasWords ? "refine" : "implement" → input.draftHasWords ? "implement" : "refine"
-it("CP39: A settled plan is refined when the person wrote words and implemented when they wrote none", () => {
-  expect(footerPrimary({ ...IDLE, planFollowUp: true, draftHasWords: true })).toBe("refine");
-  expect(footerPrimary({ ...IDLE, planFollowUp: true })).toBe("implement");
 });
 
 // witness: packages/client-runtime/src/zerops/composer/footerActions.ts | input.sendable ? "stop-and-send" : "stop" → input.sendable ? "stop" : "stop-and-send"

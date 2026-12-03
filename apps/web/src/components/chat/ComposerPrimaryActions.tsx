@@ -6,11 +6,9 @@ import {
   sendSays,
 } from "@t3tools/client-runtime/zerops/composer/footerActions";
 import { memo, type PointerEventHandler } from "react";
-import { ChevronDownIcon, ChevronLeftIcon } from "lucide-react";
+import { ChevronLeftIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
-import { Group } from "../ui/group";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
@@ -26,8 +24,6 @@ interface ComposerPrimaryActionsProps {
   compact: boolean;
   pendingAction: PendingActionState | null;
   isRunning: boolean;
-  showPlanFollowUpPrompt: boolean;
-  promptHasText: boolean;
   isSendBusy: boolean;
   sendDisabledReason: string | null;
   /** What Send's hover says before it sends: the Mate at work in another chat on the same files. */
@@ -49,7 +45,6 @@ interface ComposerPrimaryActionsProps {
   stopping?: boolean;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
-  onImplementPlanInNewThread: () => void;
 }
 
 const sendLabels = {
@@ -92,8 +87,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   compact,
   pendingAction,
   isRunning,
-  showPlanFollowUpPrompt,
-  promptHasText,
   isSendBusy,
   sendDisabledReason,
   sendHint = null,
@@ -107,7 +100,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   stopping = false,
   onPreviousPendingQuestion,
   onInterrupt,
-  onImplementPlanInNewThread,
 }: ComposerPrimaryActionsProps) {
   const pointerFocusProps = preserveComposerFocusOnPointerDown
     ? { onPointerDown: preventPointerFocus }
@@ -115,8 +107,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const isSendDisabled = sendDisabledReason !== null;
   const primary = footerPrimary({
     answering: pendingAction !== null,
-    planFollowUp: showPlanFollowUpPrompt,
-    draftHasWords: promptHasText,
     running: isRunning,
     sendable: hasSendableContent,
   });
@@ -202,65 +192,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           })}
         </Button>
       </div>
-    );
-  }
-
-  if (primary === "refine") {
-    return (
-      <Button
-        type="submit"
-        variant="send"
-        shape="round"
-        className="h-9 sm:h-8"
-        {...pointerFocusProps}
-        disabled={held}
-      >
-        {isConnecting || isSendBusy ? "Sending..." : "Refine"}
-      </Button>
-    );
-  }
-
-  if (primary === "implement") {
-    return (
-      <Group data-chat-composer-implement-actions="true">
-        <Button
-          type="submit"
-          variant="send"
-          shape="round"
-          className="h-9 sm:h-8"
-          {...pointerFocusProps}
-          disabled={held}
-        >
-          {isConnecting || isSendBusy ? "Sending..." : "Implement"}
-        </Button>
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                variant="send"
-                shape="round"
-                size="icon-md"
-                className="h-9 sm:h-8"
-                aria-label="Implementation actions"
-                {...pointerFocusProps}
-                disabled={held}
-              />
-            }
-          >
-            {/* The seam between the pill's two presses, in the pill's own ink. */}
-            <span
-              aria-hidden="true"
-              className="absolute inset-y-0 start-0 w-px bg-message-action-foreground/20"
-            />
-            <ChevronDownIcon className="size-3.5" />
-          </MenuTrigger>
-          <MenuPopup align="end" side="top">
-            <MenuItem disabled={held} onClick={() => void onImplementPlanInNewThread()}>
-              Implement in a new thread
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      </Group>
     );
   }
 

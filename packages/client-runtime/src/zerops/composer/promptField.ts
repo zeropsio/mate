@@ -5,7 +5,6 @@ export type PromptFieldSays =
   | "approval"
   | "choose-option"
   | "own-answer"
-  | "plan-feedback"
   | "choose-project"
   | "sign-in"
   | "enable-provider"
@@ -20,7 +19,6 @@ export function promptFieldCarriesDraft(waits: ComposerWaits): boolean {
 /** What does the empty prompt field say, given what stands between the person and a message? */
 export function promptFieldSays(input: {
   waits: ComposerWaits;
-  planFollowUp: boolean;
   projectMissing: boolean;
   signInRequired: boolean;
   providerUnavailable: boolean;
@@ -29,7 +27,6 @@ export function promptFieldSays(input: {
   const { waits } = input;
   if (waits.approval) return "approval";
   if (waits.answering) return waits.openQuestion === "choice-only" ? "choose-option" : "own-answer";
-  if (input.planFollowUp) return "plan-feedback";
   if (input.projectMissing) return "choose-project";
   if (input.signInRequired) return "sign-in";
   if (input.providerUnavailable) return "enable-provider";

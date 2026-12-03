@@ -72,14 +72,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/settings/DiagnosticsSettings.tsx",
-    "kind": "JSXOpeningElement",
-    "fingerprint": "<span> className={cn( \"size-1.5 shrink-0 rounded-full\", process.isServerRoot ? \"bg-warning/90\" : \"bg-success/80\", )}",
-    "owner": "marks pass",
-    "reason": "a process tree's root and child kinds as colours: a category, not a state",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/settings/SettingsPanels.tsx",
     "kind": "JSXOpeningElement",
     "fingerprint": "<span> className=\"size-2 rounded-full bg-diff-addition\"",

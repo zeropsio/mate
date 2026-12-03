@@ -41,3 +41,7 @@
   section column sits beside the open section, with Vault open on entry and Back to Board in the
   header. In `mate-detail`, the column lists the project's Mates under Mates and highlights the open
   Mate.
+- **General holds browser preferences.** Open `/design-general-settings.html?state=default` in
+  light at 1786 × 1000 and at 390 px. Under Settings › General, check Notifications, Composer,
+  Display, About and Labs. About identifies the running version. Open Labs to see the Adobe
+  Express preview switch.

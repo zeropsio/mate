@@ -216,7 +216,6 @@ function Harness() {
     prompt,
     onPromptChange: setPrompt,
     modelOptions,
-    planModeEnabled: false,
     onModelOptionsChange: setModelOptions,
   };
   const { descriptors, ultrathinkPromptControlled } = useMemo(
@@ -227,7 +226,6 @@ function Harness() {
         model,
         prompt,
         modelOptions,
-        planModeEnabled: false,
       }),
     [driver, model, modelOptions, models, prompt],
   );

@@ -176,7 +176,7 @@ export function useNewThreadHandler() {
       }
       // A new thread carries the user's *working mode* from the thread being
       // viewed: model (including options like reasoning effort and context
-      // window), permission mode, and interaction mode. Branch, worktree, and
+      // window) and permission mode. Branch, worktree, and
       // env mode never carry implicitly — those come from the configured
       // defaults unless the caller passes them explicitly.
       const carrySourceShell =
@@ -204,11 +204,6 @@ export function useNewThreadHandler() {
         carrySourceComposer?.runtimeMode ??
         carrySourceShell?.runtimeMode ??
         carrySourceDraft?.runtimeMode ??
-        null;
-      const carryInteractionMode =
-        carrySourceComposer?.interactionMode ??
-        carrySourceShell?.interactionMode ??
-        carrySourceDraft?.interactionMode ??
         null;
       // Content only moves when the caller opted in and the user is looking
       // at a draft. The content check happens at move time, not here: the
@@ -352,7 +347,6 @@ export function useNewThreadHandler() {
             setDraftThreadContext(emptyStoredDraftThread.draftId, {
               ...workspaceContext,
               ...(carryRuntimeMode ? { runtimeMode: carryRuntimeMode } : {}),
-              ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
             });
             if (carryModelSelection) {
               // The carried selection is a complete snapshot of the viewed
@@ -375,7 +369,6 @@ export function useNewThreadHandler() {
               threadId: emptyStoredDraftThread.threadId,
               ...workspaceContext,
               ...(carryRuntimeMode ? { runtimeMode: carryRuntimeMode } : {}),
-              ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
             },
           );
           carryComposerContentTo(emptyStoredDraftThread.draftId);
@@ -422,7 +415,6 @@ export function useNewThreadHandler() {
           threadId: latestActiveDraftThread.threadId,
           createdAt: latestActiveDraftThread.createdAt,
           runtimeMode: latestActiveDraftThread.runtimeMode,
-          interactionMode: latestActiveDraftThread.interactionMode,
           ...pickExplicitWorkspaceOptions(options, worktreesAllowed),
         });
         return Promise.resolve({
@@ -463,7 +455,6 @@ export function useNewThreadHandler() {
             threadId: racedDraft.threadId,
             createdAt: racedDraft.createdAt,
             runtimeMode: racedDraft.runtimeMode,
-            interactionMode: racedDraft.interactionMode,
             ...pickExplicitWorkspaceOptions(options, worktreesAllowed),
           });
           carryComposerContentTo(racedDraft.draftId);
@@ -483,7 +474,6 @@ export function useNewThreadHandler() {
               newWorktreesStartFromOrigin: primaryServerSettings.newWorktreesStartFromOrigin,
             }),
           runtimeMode: carryRuntimeMode ?? DEFAULT_RUNTIME_MODE,
-          ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
         });
         applyStickyState(draftId);
         if (carryModelSelection) {

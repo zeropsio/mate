@@ -56,22 +56,19 @@ export function getProviderModelCapabilities(
   models: ReadonlyArray<ServerProviderModel>,
   model: string | null | undefined,
   provider: ProviderDriverKind,
-  planModeEnabled = true,
+  includePlanAgent = false,
 ): ModelCapabilities {
   const slug = resolveSelectableModel(provider, model, models);
   const selectedModel = models.find((candidate) => candidate.slug === slug);
   const caps = selectedModel?.capabilities ?? EMPTY_CAPABILITIES;
-  if (planModeEnabled) {
+  if (includePlanAgent || provider !== "opencode") {
     return caps;
   }
   return withoutPlanAgentOption(caps);
 }
 
-// The opencode "plan" agent is only reachable while legacy plan mode is on.
-// With it off, drop the option so it cannot be selected or dispatched, and
-// drop the descriptor entirely when nothing remains selectable. currentValue
-// is re-resolved against the surviving options so a stale or defaulted "plan"
-// value cannot leak back into dispatch.
+// The composer omits the OpenCode plan agent. Resolve its current or default value
+// against the remaining options so a stored choice cannot reach the turn.
 function withoutPlanAgentOption(caps: ModelCapabilities): ModelCapabilities {
   return {
     ...caps,

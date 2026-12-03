@@ -1,5 +1,4 @@
 import type { Crewmate, ProviderDriverKind, ServerProvider } from "@t3tools/contracts";
-import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import type {
   ComposerPathSearchState,
   ComposerPathSearchTarget,
@@ -34,13 +33,11 @@ export function useComposerMenuItems({
   dataMentions,
   mcpCommandOffered,
   boardCommandOffered,
-  planModeUiEnabled,
   selectedProviderSkills,
-  settings,
+  showSkillsInSlashMenu,
   selectedProviderSlashCommands,
   selectedProvider,
   compactSlashCommandAvailable,
-  selectedProviderStatus,
 }: {
   composerTrigger: ComposerTrigger | null;
   mentionCrewmates: ReadonlyArray<Crewmate> | undefined;
@@ -50,13 +47,11 @@ export function useComposerMenuItems({
   mcpCommandOffered: boolean;
   /** `/board`: the conversation's Mate may put work on its application's Board. */
   boardCommandOffered: boolean;
-  planModeUiEnabled: boolean;
   selectedProviderSkills: ServerProvider["skills"];
-  settings: UnifiedSettings;
+  showSkillsInSlashMenu: boolean;
   selectedProviderSlashCommands: ServerProvider["slashCommands"];
   selectedProvider: ProviderDriverKind;
   compactSlashCommandAvailable: boolean;
-  selectedProviderStatus: ServerProvider | null;
 }) {
   const composerMenuItems = useMemo<ComposerCommandItem[]>(() => {
     if (!composerTrigger) return [];
@@ -144,28 +139,10 @@ export function useComposerMenuItems({
               },
             ] as const)
           : []),
-        ...(planModeUiEnabled
-          ? ([
-              {
-                id: "slash:plan",
-                type: "slash-command",
-                command: "plan",
-                label: "/plan",
-                description: "Switch this thread into plan mode",
-              },
-              {
-                id: "slash:default",
-                type: "slash-command",
-                command: "default",
-                label: "/default",
-                description: "Switch this thread back to normal build mode",
-              },
-            ] as const)
-          : []),
       ] satisfies ReadonlyArray<Extract<ComposerCommandItem, { type: "slash-command" }>>;
       const slashMenuSkills = getProviderSkillsForSlashMenu(
         selectedProviderSkills,
-        settings.showSkillsInSlashMenu,
+        showSkillsInSlashMenu,
       );
       const providerSlashCommandItems = getProviderSlashCommandsForSlashMenu(
         selectedProviderSlashCommands,
@@ -225,12 +202,10 @@ export function useComposerMenuItems({
     mcpCommandOffered,
     mentionCrewmates,
     mentionMates,
-    planModeUiEnabled,
     selectedProvider,
     selectedProviderSkills,
     selectedProviderSlashCommands,
-    selectedProviderStatus,
-    settings.showSkillsInSlashMenu,
+    showSkillsInSlashMenu,
     workspaceEntries.entries,
     workspaceEntries.searchedTarget,
   ]);

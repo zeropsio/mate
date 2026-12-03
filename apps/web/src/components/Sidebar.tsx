@@ -390,7 +390,6 @@ export default function Sidebar() {
     [zeropsSidebarFlow, openStop, openReview],
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const sidebarProjectSortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
   // HQ away: the menu draws the structure it last read and, past HQ's budget, says since when
@@ -1460,12 +1459,6 @@ export default function Sidebar() {
             copyThreadIdToClipboard(thread.id, { threadId: thread.id });
             return;
           case "archive": {
-            if (confirmThreadArchive) {
-              const confirmed = await settlePromise(() =>
-                api.dialogs.confirm(`Archive thread "${thread.title}"?`),
-              );
-              if (confirmed._tag === "Failure" || !confirmed.value) return;
-            }
             let didArchive = false;
             const result = await archiveThread(threadRef, {
               onArchived: () => {
@@ -1494,7 +1487,6 @@ export default function Sidebar() {
     },
     [
       archiveThread,
-      confirmThreadArchive,
       copyBranchToClipboard,
       copyPathToClipboard,
       copyThreadIdToClipboard,

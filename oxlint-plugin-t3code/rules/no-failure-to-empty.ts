@@ -391,10 +391,6 @@ const READ_IMPORTS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "useProjectFilePickerQuery",
     "useProjectFileQuery",
   ],
-  "apps/web/src/lib/resourceTelemetryState": [
-    "useResourceTelemetry",
-    "useResourceTelemetryHistory",
-  ],
   "apps/web/src/zerops/useProjectTopology": ["useProjectTopology"],
   "apps/web/src/zerops/useZeropsDataMentions": ["useZeropsDataMentions"],
   "apps/web/src/zerops/projectFlows": [

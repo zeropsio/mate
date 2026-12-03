@@ -110,7 +110,7 @@ export function CrewPanel({
     const name = mate?.name ?? "The Mate";
     if (askLock !== null) return crewLockWords(askLock.ownership);
     if (askChat === undefined) return crewAskUnavailable(name);
-    const receipt = write.send(draft, "default");
+    const receipt = write.send(draft);
     if (receipt === undefined) return crewAskUnavailable(name);
     const result = await receipt;
     if (result._tag === "Failure") {

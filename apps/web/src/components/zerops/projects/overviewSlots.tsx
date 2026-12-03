@@ -234,10 +234,13 @@ export function CardMateWrite({
             ? onOpen
             : plan === null
               ? undefined
-              : () =>
-                  settle(write.send(buildPlanImplementationPrompt(plan.planMarkdown), "default"))
+              : () => settle(write.send(buildPlanImplementationPrompt(plan.planMarkdown)))
         }
-        onReply={(text) => (inPlace ? settle(write.send(text, "plan")) : onAsk(text))}
+        onReply={(text) => {
+          const request = `Revise the proposed plan using the changes below. Present the revised plan for approval before implementing it.\n\n${text}`;
+          if (inPlace) settle(write.send(request));
+          else onAsk(request);
+        }}
       />
     );
   }

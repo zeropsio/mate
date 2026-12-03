@@ -296,46 +296,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/settings/SettingsPanels.tsx",
-    "kind": "Literal",
-    "fingerprint": "\"Creates the worktree from the latest matching branch on origin instead of your local branch.\"",
-    "owner": "karel",
-    "reason": "user-facing worktree copy retained for environments that support worktrees (DN3 capability)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/settings/SettingsPanels.tsx",
-    "kind": "Literal",
-    "fingerprint": "\"New worktree\"",
-    "owner": "karel",
-    "reason": "user-facing worktree copy retained for environments that support worktrees (DN3 capability)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/settings/SettingsPanels.tsx",
-    "kind": "Literal",
-    "fingerprint": "\"Start new worktrees from origin by default\"",
-    "owner": "karel",
-    "reason": "user-facing worktree copy retained for environments that support worktrees (DN3 capability)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/settings/SettingsPanels.tsx",
-    "kind": "Literal",
-    "fingerprint": "\"new worktrees start from origin\"",
-    "owner": "karel",
-    "reason": "user-facing worktree copy retained for environments that support worktrees (DN3 capability)",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/settings/SettingsPanels.tsx",
-    "kind": "JSXText",
-    "fingerprint": "New worktree",
-    "owner": "karel",
-    "reason": "user-facing worktree copy retained for environments that support worktrees (DN3 capability)",
-    "expires": "never"
-  },
-  {
     "path": "apps/mobile/src/features/threads/NewTaskDraftScreen.tsx",
     "kind": "Literal",
     "fingerprint": "\"Setting up worktree\u2026\"",

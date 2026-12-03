@@ -21,8 +21,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
     isComplete: boolean;
   } | null;
   isRunning: boolean;
-  showPlanFollowUpPrompt: boolean;
-  promptHasText: boolean;
   isSendBusy: boolean;
   sendDisabledReason: string | null;
   sendHint: string | null;
@@ -36,7 +34,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   stopping?: boolean;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
-  onImplementPlanInNewThread: () => void;
   onCompactContext?: (() => void) | undefined;
   onStartFresh?: (() => void) | undefined;
   compactDisabled: boolean;
@@ -70,8 +67,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         compact={props.compact}
         pendingAction={props.pendingAction}
         isRunning={props.isRunning}
-        showPlanFollowUpPrompt={props.showPlanFollowUpPrompt}
-        promptHasText={props.promptHasText}
         isSendBusy={props.isSendBusy}
         sendDisabledReason={props.sendDisabledReason}
         sendHint={props.sendHint}
@@ -85,7 +80,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         stopping={props.stopping ?? false}
         onPreviousPendingQuestion={props.onPreviousPendingQuestion}
         onInterrupt={props.onInterrupt}
-        onImplementPlanInNewThread={props.onImplementPlanInNewThread}
       />
     </>
   );

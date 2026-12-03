@@ -31,6 +31,7 @@ import { useMemo } from "react";
 import { newMessageId } from "~/lib/utils";
 import { useThreadShells } from "~/state/entities";
 import { threadEnvironment, useEnvironmentThread } from "~/state/threads";
+import { DEFAULT_INTERACTION_MODE } from "~/types";
 
 import { useMateCommand, useMateHeld } from "./accountEnvironments";
 import {
@@ -78,8 +79,7 @@ export function useMateWrite(environmentId: EnvironmentId | null, threadId: Thre
     reportFailure: false,
   });
 
-  /** Sends words as a turn, in the conversation's own mode unless one is named (a plan's). */
-  const send = (text: string, interactionMode?: "default" | "plan") => {
+  const send = (text: string) => {
     if (environmentId === null || threadId === null || detail === undefined || shell === undefined)
       return undefined;
     // When the agent last spoke: the line between what it knows and what landed since — the
@@ -105,7 +105,7 @@ export function useMateWrite(environmentId: EnvironmentId | null, threadId: Thre
         modelSelection: shell.modelSelection,
         ...(notes.length > 0 ? { agentNotes: notes } : {}),
         runtimeMode: shell.runtimeMode,
-        interactionMode: interactionMode ?? shell.interactionMode,
+        interactionMode: DEFAULT_INTERACTION_MODE,
         createdAt: new Date().toISOString(),
       },
     }).then((result) => {

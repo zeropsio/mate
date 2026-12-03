@@ -10,7 +10,6 @@ const W0: ComposerWaits = {
 };
 const CLEAR = {
   waits: W0,
-  planFollowUp: false,
   projectMissing: false,
   signInRequired: false,
   providerUnavailable: false,

@@ -8,15 +8,13 @@
  * is not the person's usual setting (`showsAccessControl`): a setting that is
  * as usual says nothing.
  */
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import {
-  BotIcon,
   ChevronDownIcon,
   LockIcon,
   LockOpenIcon,
-  PencilRulerIcon,
   PenLineIcon,
   SparklesIcon,
   type LucideIcon,
@@ -277,37 +275,6 @@ export const ComposerAccessControl = memo(function ComposerAccessControl(props: 
         </SelectPopup>
       </Select>
       <TooltipPopup side="top">Change access</TooltipPopup>
-    </Tooltip>
-  );
-});
-
-/** Plan or build, where plan mode is on in the settings. */
-export const ComposerInteractionModeToggle = memo(function ComposerInteractionModeToggle(props: {
-  readonly interactionMode: ProviderInteractionMode;
-  readonly onToggle: () => void;
-}) {
-  const planning = props.interactionMode === "plan";
-  const tooltip = planning ? "Back to build mode" : "Switch to plan mode";
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={tooltip}
-            aria-pressed={planning}
-            className="shrink-0"
-            // Plan mode on wears the ghost's pressed ground.
-            data-pressed={planning ? "" : undefined}
-            onClick={props.onToggle}
-            size="sm"
-            variant="ghost-muted"
-          />
-        }
-      >
-        {planning ? <PencilRulerIcon aria-hidden="true" /> : <BotIcon aria-hidden="true" />}
-        <span className="sr-only sm:not-sr-only">{planning ? "Plan" : "Build"}</span>
-      </TooltipTrigger>
-      <TooltipPopup side="top">{tooltip}</TooltipPopup>
     </Tooltip>
   );
 });

@@ -112,14 +112,6 @@
     "expires": "surface:custom-model-editor"
   },
   {
-    "path": "apps/web/src/components/settings/DiagnosticsSettings.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:diagnostics-settings"
-  },
-  {
     "path": "apps/web/src/components/settings/KeybindingsSettings.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -150,14 +142,6 @@
     "owner": "kit",
     "reason": "No flow reaches this surface through value imports.",
     "expires": "surface:persona-templates-settings"
-  },
-  {
-    "path": "apps/web/src/components/settings/ProcessSignalActions.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:process-signal-actions"
   },
   {
     "path": "apps/web/src/components/settings/ProjectSettingsPanel.tsx",
@@ -206,22 +190,6 @@
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:provider-settings-panel"
-  },
-  {
-    "path": "apps/web/src/components/settings/ResourceTelemetryDiagnostics.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:resource-telemetry-diagnostics"
-  },
-  {
-    "path": "apps/web/src/components/settings/SettingsBreadcrumb.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:settings-breadcrumb"
   },
   {
     "path": "apps/web/src/components/settings/UsageProviderSettings.tsx",

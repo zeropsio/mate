@@ -157,13 +157,8 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
   },
   {
-    id: "project-grouping",
-    title: "Project grouping",
-    to: "/settings/general",
-  },
-  {
     id: "thread-notifications",
-    title: "Thread notifications",
+    title: "Mate notifications",
     to: "/settings/general",
     searchTerms: ["notification sound alert completion input approval desktop"],
   },
@@ -185,12 +180,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["enter return command ctrl multiline prompt new line composer"],
   },
   {
-    id: "response-streaming",
-    title: "Response streaming",
-    to: "/settings/general",
-    searchTerms: ["output token paragraph buffered wait turn legacy"],
-  },
-  {
     id: "hide-whitespace-changes",
     title: "Hide whitespace changes",
     to: "/settings/general",
@@ -207,64 +196,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["queue steer running turn send default behavior composer"],
   },
   {
-    id: "provider-update-checks",
-    title: "Provider update checks",
-    to: "/settings/general",
-  },
-  {
-    id: "new-threads",
-    title: "New threads",
-    to: "/settings/general",
-  },
-  {
-    id: "start-from-origin",
-    title: "Start from origin",
-    to: "/settings/general",
-    targetId: "new-threads",
-  },
-  {
-    id: "worktree-submodules",
-    title: "Submodules",
-    to: "/settings/general",
-    targetId: "new-threads",
-    searchTerms: ["git submodule init recursive top-level none checkout t3.json"],
-  },
-  {
-    id: "add-project-starts-in",
-    title: "Add project starts in",
-    to: "/settings/general",
-  },
-  {
-    id: "archive-confirmation",
-    title: "Archive confirmation",
-    to: "/settings/general",
-  },
-  {
     id: "quit-confirmation",
     title: "Hold to quit",
     to: "/settings/general",
     desktopOnly: true,
   },
   {
-    id: "text-generation-model",
-    title: "Text generation model",
-    to: "/settings/general",
-  },
-  {
-    id: "diagnostics",
-    title: "Diagnostics",
-    to: "/settings/general",
-  },
-  {
     id: "labs-adobe-express",
     title: "Adobe Express panel (preview)",
     to: "/settings/general",
     searchTerms: ["labs preview adobe express design pictures images side panel"],
-  },
-  {
-    id: "legacy-plan-mode",
-    title: "Plan mode (legacy)",
-    to: "/settings/general",
   },
   {
     id: "keybindings",

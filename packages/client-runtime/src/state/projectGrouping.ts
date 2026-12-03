@@ -6,7 +6,10 @@ import {
   type ScopedProjectRef,
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
-import type { ClientSettings } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_SIDEBAR_PROJECT_GROUPING_MODE,
+  type ClientSettings,
+} from "@t3tools/contracts/settings";
 
 import type { EnvironmentProject } from "./models.ts";
 import { normalizeProjectPathForComparison } from "./projects.ts";
@@ -18,7 +21,7 @@ export interface ProjectGroupingSettings {
 
 export function selectProjectGroupingSettings(settings: ClientSettings): ProjectGroupingSettings {
   return {
-    sidebarProjectGroupingMode: settings.sidebarProjectGroupingMode,
+    sidebarProjectGroupingMode: DEFAULT_SIDEBAR_PROJECT_GROUPING_MODE,
     sidebarProjectGroupingOverrides: settings.sidebarProjectGroupingOverrides,
   };
 }
@@ -130,7 +133,7 @@ export function deriveLogicalProjectKey(
     readonly groupingMode?: SidebarProjectGroupingMode;
   },
 ): string {
-  const groupingMode = options?.groupingMode ?? "repository";
+  const groupingMode = options?.groupingMode ?? DEFAULT_SIDEBAR_PROJECT_GROUPING_MODE;
   if (groupingMode === "separate") {
     return derivePhysicalProjectKey(project);
   }

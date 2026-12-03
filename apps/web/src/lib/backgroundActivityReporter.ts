@@ -26,9 +26,11 @@ const CLIENT_ID_STORAGE_KEY = "t3.backgroundActivity.clientId";
 const INTERACTION_REPORT_SPACING_MS = 15_000;
 const BASELINE_SCOPES: ReadonlyArray<BackgroundScope> = [{ type: "provider-status" }];
 
+type VcsStatusScope = Extract<BackgroundScope, { type: "vcs-status" }>;
+
 interface RetainedScope {
   readonly environmentId: EnvironmentId;
-  readonly scope: BackgroundScope;
+  readonly scope: VcsStatusScope;
   refCount: number;
 }
 
@@ -42,21 +44,6 @@ function notifyRetainedScopesChanged(): void {
     } catch {
       // A failing observer must not corrupt retained-scope lifetime.
     }
-  }
-}
-
-function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): string {
-  switch (scope.type) {
-    case "server-config":
-    case "diagnostics":
-      return JSON.stringify([environmentId, scope.type]);
-    case "provider-status":
-      return JSON.stringify([environmentId, scope.type, scope.instanceId ?? null]);
-    case "vcs-status":
-    case "git-refs":
-      return JSON.stringify([environmentId, scope.type, scope.cwd]);
-    case "thread":
-      return JSON.stringify([environmentId, scope.type, scope.threadId]);
   }
 }
 
@@ -125,10 +112,7 @@ function createActivityReport(
 
 function scopeForSubscription(
   observation: EnvironmentRpcSubscriptionObservation,
-): BackgroundScope | null {
-  if (observation.method === WS_METHODS.subscribeResourceTelemetry) {
-    return { type: "diagnostics" };
-  }
+): VcsStatusScope | null {
   if (observation.method !== WS_METHODS.subscribeVcsStatus) {
     return null;
   }
@@ -137,8 +121,8 @@ function scopeForSubscription(
   return typeof input.cwd === "string" ? { type: "vcs-status", cwd: input.cwd } : null;
 }
 
-function retainBackgroundScope(environmentId: EnvironmentId, scope: BackgroundScope): () => void {
-  const key = stableScopeKey(environmentId, scope);
+function retainBackgroundScope(environmentId: EnvironmentId, scope: VcsStatusScope): () => void {
+  const key = JSON.stringify([environmentId, scope.cwd]);
   const existing = retainedScopes.get(key);
   if (existing) {
     existing.refCount += 1;
