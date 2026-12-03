@@ -488,7 +488,7 @@ shows the change the moment it lands.
   the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
   and `task-own-mate-asks` for the press to the reader's own Mate's question.
 - **An ask names how the reader acts.** Needs you, Board and Work draw the act through `AskAct`.
-  Look at `ask-acts` for a change press, a task answer, a conversation question and a sign-in door.
+  Look at `ask-acts` for the Needs you list with a change review, a task answer and a failed release.
   Task answers read the recipient’s Navigation Work asks and the task names in `asksYou`.
   All surfaces share the in-memory draft for that
   question. A refusal keeps the draft with the receipt's words. HQ's next recipient list ends the

@@ -308,28 +308,13 @@ export function ProjectReviewMarks({
             openReview({ kind: "release", groupId }, { from: event.currentTarget });
           }}
           role="img"
-          // Somebody else's release: there, as plain as a change its Mate still works on.
-          tone={release.quiet === true ? "neutral" : "info"}
+          tone="neutral"
         >
-          {release.quiet === true ? (
-            "Release"
-          ) : (
-            <>
-              <RocketIcon aria-hidden="true" />
-              <ReleaseMarkCount release={release} />
-            </>
-          )}
+          Release
         </Badge>
       )}
     </span>
   );
-}
-
-function ReleaseMarkCount({ release }: { readonly release: ReleaseWaiting }) {
-  const { count, atLeast } = releaseCount(release);
-  return count > 1 ? (
-    <span className="tabular-nums">{`${String(count)}${atLeast ? "+" : ""}`}</span>
-  ) : null;
 }
 
 function ReleaseTag({
@@ -353,8 +338,7 @@ function ReleaseTag({
             className={TAG_PRESS}
             data-menu-tag=""
             data-phase={phase}
-            // Somebody else's to make: a door still, asking the person nothing.
-            data-quiet={release.quiet === true ? "" : undefined}
+            data-quiet=""
             data-zerops-surface="sidebar-project-release"
             inert={phase === "exit"}
             onClick={(event) => {

@@ -1,13 +1,11 @@
 /** Attention on individual Mates and the actions available on ask rows. */
 import {
   changePressWords,
-  changesCountWords,
   displayChangeTitle,
   mateLineWords,
   currentWorkLine,
   READER_MOVE_WORD,
   REVIEW_LABEL,
-  REVIEW_RELEASE_LABEL,
   standingBroke,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -15,7 +13,6 @@ import {
   standingRow,
   type ReaderMove,
 } from "@t3tools/client-runtime/zerops/standingTable";
-import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_SHAPE_OF_TINT,
   type MateMarkState,
@@ -169,7 +166,7 @@ export interface WaitingAnswered {
   readonly title: string;
 }
 
-type WaitingEntry =
+type MateAttentionEntry =
   | {
       [Kind in WaitingKind]: {
         readonly kind: Kind;
@@ -179,18 +176,7 @@ type WaitingEntry =
     }[WaitingKind]
   | { readonly kind: "crew"; readonly key: string; readonly crew: WaitingCrew }
   | { readonly kind: "task"; readonly key: string; readonly task: WaitingTask }
-  /**
-   * A task the viewer put on a Board whose automated Mate asks them, as HQ says it (`asksYou`),
-   * where no Mate row of theirs carries it: answered on the Board.
-   */
-  | { readonly kind: "asked"; readonly key: string; readonly board: BoardWait }
-  /**
-   * A held task the viewer put whose need broke (`heldBroken`): it waits on them to drop that need
-   * or stop it, on the Board.
-   */
-  | { readonly kind: "held"; readonly key: string; readonly board: BoardWait }
-  | { readonly kind: "answered"; readonly key: string; readonly task: WaitingAnswered }
-  | { readonly kind: "release"; readonly key: string; readonly release: WaitingRelease };
+  | { readonly kind: "answered"; readonly key: string; readonly task: WaitingAnswered };
 
 export interface AskConversation {
   readonly projectId: string;
@@ -212,7 +198,7 @@ export type AskAction =
   | { readonly kind: "conversation"; readonly label: string; readonly target: AskConversation }
   | { readonly kind: "door"; readonly label: string };
 
-export type WaitingItem = WaitingEntry & { readonly act: AskAction };
+export type WaitingItem = MateAttentionEntry & { readonly act: AskAction };
 
 type AskEvidence =
   | { readonly kind: "question" | "plan" | "failed"; readonly mate: AskConversation }
@@ -221,7 +207,6 @@ type AskEvidence =
       readonly change?: Pick<WaitingChange, "press" | "pressWords"> | undefined;
     }
   | { readonly kind: "sign-in" }
-  | { readonly kind: "release" }
   | {
       readonly kind: "task";
       readonly task: AskConversation & { readonly answer?: BoardWait | undefined };
@@ -255,8 +240,6 @@ export function askAct(ask: AskEvidence): AskAction {
         label: ask.change?.press ?? REVIEW_LABEL,
         ...(ask.change?.pressWords === undefined ? {} : { words: ask.change.pressWords }),
       };
-    case "release":
-      return { kind: "press", label: REVIEW_RELEASE_LABEL };
     case "sign-in":
       return { kind: "door", label: "Sign in" };
     case "crew": {
@@ -274,7 +257,7 @@ export function askAct(ask: AskEvidence): AskAction {
   }
 }
 
-export function waitingItem<Entry extends WaitingEntry>(
+export function waitingItem<Entry extends MateAttentionEntry>(
   entry: Entry,
 ): Entry & { readonly act: AskAction } {
   switch (entry.kind) {
@@ -296,40 +279,10 @@ export function isMateWait(item: WaitingItem): item is WaitingMateItem {
   return "mate" in item;
 }
 
-/** The Mate an item is about; none for a release or a Board's task. */
-export function waitingProjectId(item: WaitingItem): string | undefined {
-  switch (item.kind) {
-    case "release":
-    case "asked":
-    case "held":
-      return undefined;
-    case "crew":
-      return item.crew.projectId;
-    case "task":
-    case "answered":
-      return item.task.projectId;
-    default:
-      return item.mate.projectId;
-  }
-}
-
-/** The project an item names itself, with no Mate between: a release's, a Board task's. */
-export function waitingGroupId(item: WaitingItem): string | undefined {
-  switch (item.kind) {
-    case "release":
-      return item.release.groupId;
-    case "asked":
-    case "held":
-      return item.board.appId;
-    default:
-      return undefined;
-  }
-}
-
 /**
  * What a Mate waiting on the viewer waits for, by the one resolver's kind (R5): asking comes
- * before its change, since the change waits on the answer. The one order: the waiting list and the
- * project card's lift (`cardMateReading`) both read it.
+ * before its change, since the change waits on the answer. The project's card reads this order
+ * through `cardMateReading`.
  */
 export function waitingKindOf(input: {
   readonly activityKind: ThreadStatusKind | undefined;
@@ -404,22 +357,6 @@ export interface NeedsYouMate {
       }
     | null
     | undefined;
-  /** Its attention (`matesAttention`): how many of its chats work, and its finished turns. */
-  readonly attention?:
-    | {
-        readonly live: boolean;
-        readonly working: number;
-        readonly results: ReadonlyArray<{ readonly completedAt: string }>;
-      }
-    | undefined;
-}
-
-/** The quiet line under what needs the viewer: what runs for them, and what they got today. */
-export interface NeedsYouCounts {
-  /** Their own Mates' chats at work now, and their crewmates at work. */
-  readonly running: number;
-  /** Their own Mates' turns finished since the day began. */
-  readonly doneToday: number;
 }
 
 /** Render the Mate's asks from the application's Navigation Work answer. */
@@ -657,28 +594,18 @@ export interface NeedsYouSnooze {
 }
 
 /**
- * An item as the viewer sets it aside (`PUT /api/me/snoozes`): its key — `task:<id>`,
- * `held:<id>`, `change:<project>/<repo>#<n>`, `ask:<mate>:<what>`, `release:<project>` — and its
- * own revision, which moves when it changes (a new question, a need broken again, a push, a
- * release grown); `null` for one whose revision is not known, which cannot be set aside. A task
- * that asks is one key whether its Mate's row or HQ's `asksYou` shows it, so a snooze holds both.
+ * A Mate's attention as the viewer sets it aside (`PUT /api/me/snoozes`): the item's key and
+ * the revision of its ask. A new question or a push gives it a new revision. An unknown
+ * revision cannot be set aside.
  */
-export function snoozeOf(item: WaitingItem): NeedsYouSnooze | null {
+function snoozeOf(item: WaitingItem): NeedsYouSnooze | null {
   switch (item.kind) {
     case "task":
       return item.task.askedAt === undefined
         ? null
         : { item: `task:${item.task.taskId}`, revision: item.task.askedAt };
-    case "asked":
-      return { item: `task:${item.board.taskId}`, revision: item.board.at };
-    case "held":
-      return { item: `held:${item.board.taskId}`, revision: item.board.at };
     case "answered":
       return null;
-    case "release":
-      return item.release.ahead === undefined
-        ? null
-        : { item: `release:${item.release.groupId}`, revision: String(item.release.ahead) };
     case "crew": {
       // A crewmate's new ask is a new row of its crew's list, a new ready task its own, and a new
       // question in its chat a new turn: the row's, the task's or the turn's id is the revision. A
@@ -716,11 +643,10 @@ export function snoozeOf(item: WaitingItem): NeedsYouSnooze | null {
 export function mateAttention(input: {
   readonly mates: ReadonlyArray<NeedsYouMate>;
   readonly order: ReadonlyArray<string>;
-  readonly dayStart: number;
   /** HQ's `asksYou`: the viewer's puts whose automated Mate asks them (`boardWaits`). */
   readonly asked?: ReadonlyArray<BoardWait> | undefined;
   readonly snoozes?: ReadonlyArray<NeedsYouSnooze> | undefined;
-}): { readonly items: ReadonlyArray<WaitingItem>; readonly counts: NeedsYouCounts } {
+}): ReadonlyArray<WaitingItem> {
   const place = (projectId: string) => {
     const at = input.order.indexOf(projectId);
     return at === -1 ? Number.MAX_SAFE_INTEGER : at;
@@ -729,9 +655,6 @@ export function mateAttention(input: {
     (left, right) => place(left.projectId) - place(right.projectId),
   );
   const items: Array<WaitingItem> = [];
-  const finishedToday = (at: string) => Date.parse(at) >= input.dayStart;
-  let running = 0;
-  let doneToday = 0;
   const askedByTask = new Map(input.asked?.map((board) => [board.taskId, board]));
   for (const mate of mates) {
     const wait = conversationWait(mate);
@@ -741,7 +664,6 @@ export function mateAttention(input: {
     const task = mate.task;
     const answer = task == null ? undefined : askedByTask.get(task.id);
     // Keep one row where the Mate carries this wait. HQ's recipient decides the act.
-
     const asks =
       task?.waiting === true && wait === undefined && (mate.mine || answer !== undefined);
     if (asks)
@@ -766,78 +688,13 @@ export function mateAttention(input: {
         }),
       );
     items.push(...answeredTakes(mate));
-    if (!mate.mine) continue;
-    const attention = mate.attention;
-    if (attention?.live === true) running += attention.working;
-    if (mate.crew?.current === true)
-      running += crewFaces(mate.crew.digest, true).filter(
-        (face) => face.state === "working",
-      ).length;
-    doneToday +=
-      attention?.results.filter((result) => finishedToday(result.completedAt)).length ?? 0;
   }
   const aside = new Map((input.snoozes ?? []).map((snooze) => [snooze.item, snooze.revision]));
-  const shown = items.filter((item) => {
+  return items.filter((item) => {
     const snooze = snoozeOf(item);
     return snooze === null || aside.get(snooze.item) !== snooze.revision;
   });
-  return { items: shown, counts: { running, doneToday } };
 }
 
 /** The list's name, wherever it is named: its title, its count's tooltip. */
 export const NEEDS_YOU_TITLE = "Needs you";
-
-/** What the list holds, under its title. */
-export const NEEDS_YOU_LINE = "Everything waiting on you, from every conversation and the crew";
-
-/** The quiet line under the list: what runs for the person, and what they got today. */
-export function needsYouCountsLine(counts: NeedsYouCounts): string {
-  return `Running ${String(counts.running)} · Done today ${String(counts.doneToday)}`;
-}
-
-/** An automated Mate's task, under its name: what it is on, waiting for an answer. */
-export const needsYouTaskLine = (title: string): string => `${title} · waiting for your answer`;
-
-/** A held task of the person's, under its project's name: one of the tasks it needs broke. */
-export const needsYouHeldLine = (title: string): string => `${title} · a task it needs broke`;
-
-/** A crewmate's finished work, under its name, and whether a review already passed it. */
-export const needsYouReadyLine = (title: string, reviewed: boolean): string =>
-  reviewed ? `${title} · ready, reviewed` : `${title} · ready for your review`;
-
-/** Whose crew a crewmate is on, beside its name. */
-export const needsYouCrewOf = (mateName: string): string => `${crewPossessive(mateName)} crew`;
-
-/** What a crewmate needs, under its name, before its crew is read: its digest's kind in words. */
-export function needsYouCrewLine(need: WaitingCrewNeed): string {
-  if (need.kind === "ready") return "Its work is ready";
-  if (need.kind === "chat" || need.row === "question") return "It asks you something.";
-  return need.row === "plan" ? "The lead has a plan." : "Needs you.";
-}
-
-/** An item's title in the list: the Mate's name, or the release in a sentence. */
-export function waitingTitle(item: WaitingItem): string {
-  switch (item.kind) {
-    case "release":
-      return `${item.release.name} is ready to release`;
-    case "crew":
-      return item.crew.crewmate.name;
-    case "task":
-      return item.task.name;
-    case "answered":
-      return item.task.title;
-    case "asked":
-    case "held":
-      return item.board.appName;
-    default:
-      return item.mate.name;
-  }
-}
-
-export function releaseWaitingLine(release: WaitingRelease): string {
-  const { ahead } = release;
-  if (ahead === undefined || ahead <= 0) return "What is on stage is not in production yet.";
-  if (release.changeCount !== undefined)
-    return `${changesCountWords(ahead, false, release.changeCount)} waiting for production.`;
-  return `${String(ahead)} change${ahead === 1 ? " is" : "s are"} on stage, not yet in production.`;
-}

@@ -2530,7 +2530,7 @@ export function ZeropsProjectsContent({
           };
         }}
         cardWaits={(entry) =>
-          projectWaits({ items: mateAttention.items, flow: entry.flow }).map((wait) => ({
+          projectWaits({ items: mateAttention, flow: entry.flow }).map((wait) => ({
             wait,
             face: (
               <MateFace
@@ -2569,7 +2569,6 @@ export function ZeropsProjectsContent({
             <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} />
           ) : null
         }
-        releaseOnViewer={() => false}
         placementNotice={placementNotice(
           placementStatus,
           hqStructure.capped || placementStatus.reconnecting,

@@ -988,7 +988,7 @@ export default function Sidebar() {
     askToFix: onZeropsAskToFix,
   });
   const zeropsWaiting = useBoardWaits().items;
-  const mateAttention = useMateAttention().items;
+  const mateAttention = useMateAttention();
   useBoardWaitingNext(zeropsWaiting, zeropsSignedIn);
   const zeropsListLoading = menuDrawsLoadingRows({
     candidates: zeropsCandidates,

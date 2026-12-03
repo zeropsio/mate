@@ -183,12 +183,6 @@ export interface ZeropsProjectsFlowProps<T> {
    * the viewer (`releaseAvailable`).
    */
   readonly renderReleaseVerb?: ((entry: ProjectsFlowGroup<T>) => ReactNode) | undefined;
-  /**
-   * Whether that release waits on the viewer, as the one list says it (`projectReleaseWait`): it
-   * stands among what waits on them. Where it does not — the project is somebody else's — the
-   * same strip stands under "Ready for production", asking them nothing. Absent: it waits.
-   */
-  readonly releaseOnViewer?: ((entry: ProjectsFlowGroup<T>) => boolean) | undefined;
   /** The row's ··· menu: the project's quiet verbs, and its Mates' previews (`flow.mates`). */
   readonly renderGroupMenu: (entry: ProjectsFlowGroup<T>) => ReactNode;
   /** Re-probes the containers not answering. */

@@ -1,6 +1,3 @@
-import type { BoardAsk } from "@t3tools/client-runtime/data";
-import { waitingItem } from "~/zerops/waiting.logic";
-import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 /**
  * The sidebar, in every state it has, at the width it really gets — the thing
  * a string assertion cannot show you.
@@ -33,6 +30,7 @@ import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 import {
   createMemoryHistory,
   createRootRoute,
+  createRoute,
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
@@ -50,7 +48,7 @@ import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@effect/atom-react";
 import { AtomRegistry } from "effect/reactivity";
 
-import { accountReadsAtom, makeAccountStore } from "@t3tools/client-runtime/data";
+import { accountReadsAtom, makeAccountStore, type BoardAsk } from "@t3tools/client-runtime/data";
 import {
   fixtureOrganization,
   seedHqNavigation,
@@ -83,7 +81,13 @@ import {
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { mateLineLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  HqEnvironmentId,
+  ProjectId,
+  ThreadId,
+  ZeropsUserId,
+} from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeUrl } from "@t3tools/shared/hqChanges";
 import type { MateThreadKind } from "@t3tools/shared/mateLink";
@@ -103,14 +107,6 @@ import { SidebarChiefRow, SidebarChiefTile } from "~/components/zerops/chief/Sid
 import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
 import { SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
-import type { BoardWait } from "@t3tools/client-runtime/data";
-import type {
-  WaitingCrew,
-  WaitingItem,
-  WaitingMate,
-  WaitingRelease,
-  WaitingTask,
-} from "~/zerops/waiting.logic";
 import { Button } from "~/components/ui/button";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { ZeropsProjectLink } from "~/components/zerops/ZeropsProjectLink";
@@ -129,7 +125,7 @@ import {
 } from "~/components/zerops/JumpBox.logic";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
-import { useWaitingNext, useWaitsOf } from "~/components/zerops/useSidebarWaiting";
+import { useBoardWaitingNext, useWaitsOf } from "~/components/zerops/useSidebarWaiting";
 import type { MateDecision } from "~/components/zerops/mateDecision.logic";
 import type { SidebarCrewRead } from "~/components/zerops/crew/SidebarCrewMinis.logic";
 import {
@@ -146,6 +142,7 @@ import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { shownInScope, useMateScope } from "~/zerops/mateScope";
 import { isMacPlatform } from "~/lib/utils";
 import { resolveInitialThreadSidebarWidth } from "~/lib/threadSidebarWidth";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { slashKeyOpensJumpBox } from "~/components/zerops/jumpSlash";
 import { useSidebarJump } from "~/components/zerops/sidebarJump";
@@ -2060,223 +2057,61 @@ const HARNESS_PROJECTS = [
   { id: "design-tokens", name: "Design system tokens and primitives" },
 ];
 const HARNESS_HEADLINE = "Todo needs attention";
-/** Links' stage is ahead of its production: its release waits on the viewer. */
-/** The harness's waits, each Mate's as the one decision lists it, then the releases. */
-function harnessWaits(input: {
-  readonly mates: ReadonlyArray<WaitingMate>;
-  readonly crews?: ReadonlyArray<WaitingCrew>;
-  readonly tasks?: ReadonlyArray<WaitingTask>;
-  /** Board tasks of the viewer's no listed Mate says: asking (HQ's `asksYou`), and held broken. */
-  readonly asked?: ReadonlyArray<BoardWait>;
-  readonly broken?: ReadonlyArray<BoardWait>;
-  readonly releases: ReadonlyArray<WaitingRelease>;
-}): ReadonlyArray<WaitingItem> {
-  return [
-    ...input.mates.map((mate) =>
-      waitingItem({
-        kind: mate.kind,
-        key: `m:${mate.projectId}`,
-        mate,
-      }),
-    ),
-    ...(input.crews ?? []).map((crew) =>
-      waitingItem({
-        kind: "crew",
-        key: `c:${crew.projectId}:${crew.crewmate.handle}:${crew.need.kind}`,
-        crew,
-      }),
-    ),
-    ...(input.tasks ?? []).map((task) =>
-      waitingItem({
-        kind: "task",
-        key: `t:${task.projectId}:${task.taskId}`,
-        task,
-      }),
-    ),
-    ...(input.asked ?? []).map((board) =>
-      waitingItem({
-        kind: "asked",
-        key: `a:${board.appId}:${board.taskId}`,
-        board,
-      }),
-    ),
-    ...(input.broken ?? []).map((board) =>
-      waitingItem({
-        kind: "held",
-        key: `b:${board.appId}:${board.taskId}`,
-        board,
-      }),
-    ),
-    ...input.releases.map((release) =>
-      waitingItem({
-        kind: "release",
-        key: `r:${release.groupId}`,
-        release,
-      }),
-    ),
-  ];
-}
 
-const MATE_WITH_DRAFTS: WaitingMate = {
-  projectId: "shop-mira",
-  name: "Mira",
-  tint: "violet",
-  shape: "squircle",
-  face: "needs",
-  kind: "change",
-  text: "Keep the basket after sign-in",
-  work: "draft",
-  change: {
-    groupId: "shop",
-    repository: "app",
-    number: 46,
-    title: "Keep the basket after sign-in",
-    queue: [
-      { repository: "app", number: 46 },
-      { repository: "app", number: 47 },
-    ],
-  },
-};
-
-/**
- * `?wait=all`: one of each thing that waits on the viewer, as the board drew them — a Mate of
- * theirs stopped on an error, a plan, a question, a change, a crewmate's finished work and its
- * question, an automated Mate's task, a task the viewer put whose Mate is in none of their lists
- * asking them, a held task of theirs whose need broke, a release. None has a conversation
- * here, so a question offers its conversation and a plan waits for its read.
- * `&state=wait-drafts` puts the Mate with two Drafts first, where the summary names it.
- */
-const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
-  new URLSearchParams(location.search).get("wait") === "all"
-    ? harnessWaits({
-        mates: [
-          ...(MENU_STATE === "wait-drafts" ? [MATE_WITH_DRAFTS] : []),
-          {
-            projectId: "fen",
-            name: "Fen",
-            tint: "coral",
-            shape: "gem",
-            face: "idle",
-            kind: "failed",
-            text: "The stage build failed: EXPO_TOKEN is missing.",
-            environmentId: "env-fen",
-            threadId: "t-fen",
-          },
-          {
-            projectId: "wren",
-            name: "Wren",
-            tint: "violet",
-            shape: "squircle",
-            face: "needs",
-            kind: "plan",
-            text: "Plan: move search into its own service, in 4 steps. Go ahead?",
-          },
-          {
-            projectId: "rhea",
-            name: "Rhea",
-            tint: "rose",
-            shape: "seal",
-            face: "needs",
-            kind: "question",
-            text: "Stripe or Adyen? Adyen needs a merchant account first.",
-          },
-          {
-            projectId: "noibit",
-            name: "Noibit",
-            tint: "olive",
-            shape: "hexagon",
-            face: "needs",
-            kind: "change",
-            text: "Nightly invoice export to S3",
-            change: {
-              groupId: "links",
-              repository: "app",
-              number: 31,
-              title: "Nightly invoice export to S3",
-            },
-          },
-        ],
-        crews: [
-          {
-            projectId: "fen",
-            mateName: "Fen",
-            environmentId: "env-fen",
-            crewmate: {
-              handle: "sol",
-              name: "Sol",
-              tint: "sky",
-              shape: "squircle",
-              threadId: null,
-            },
-            need: { kind: "ready", taskId: "t-upload" },
-          },
-          {
-            projectId: "fen",
-            mateName: "Fen",
-            environmentId: "env-fen",
-            crewmate: {
-              handle: "fable",
-              name: "Fable",
-              tint: "violet",
-              shape: "seal",
-              threadId: null,
-            },
-            need: { kind: "row", rowId: "a-bucket", row: "question" },
-          },
-        ],
-        tasks: [
-          {
-            projectId: "noibit",
-            name: "Noibit",
-            tint: "olive",
-            shape: "hexagon",
-            taskId: "k-12",
-            title: "Fix the invoice total on refunds",
-            url: null,
-          },
-        ],
-        asked: [
-          {
-            appId: "tea",
-            appName: "Tea Shop",
-            taskId: "k-20",
-            title: "Add a gift note to the checkout",
-            at: "2026-11-27T09:00:00Z",
-          },
-        ],
-        broken: [
-          {
-            appId: "links",
-            appName: "Links",
-            taskId: "k-21",
-            title: "Show the export's progress",
-            at: "2026-11-27T10:00:00Z",
-          },
-        ],
-        releases: [{ groupId: "tea", name: "Tea Shop", ahead: 3 }],
-      })
-    : null;
-
-/** `?wait=all`'s quiet line: what runs for the viewer, and what they got today. */
-const BOARD_ASKS: ReadonlyArray<BoardAsk> = [
-  {
-    kind: "change",
-    key: "c:links:21",
-    appId: "links",
-    appName: "Links",
-    change: { repo: "links", number: 21 },
-    mateProjectId: undefined,
-    title: "Check the link editor",
-  },
-  {
-    kind: "release-failed",
-    key: "release:v0.2.1",
-    appId: "notes",
-    appName: "Notes",
-    tag: "v0.2.1",
-    title: "Release failed",
-  },
-];
+/** The same Board asks go to the menu, the rail and the next-ask shortcut. */
+const BOARD_ASKS: ReadonlyArray<BoardAsk> =
+  MENU_STATE === "wait-drafts"
+    ? [
+        {
+          kind: "change",
+          key: "c:app:46",
+          appId: "shop",
+          appName: "Shop",
+          change: { repo: "app", number: 46 },
+          mateProjectId: "shop-mira",
+          title: "Keep the basket after sign-in",
+        },
+        {
+          kind: "change",
+          key: "c:app:47",
+          appId: "shop",
+          appName: "Shop",
+          change: { repo: "app", number: 47 },
+          mateProjectId: "shop-mira",
+          title: "Show delivery estimates",
+        },
+      ]
+    : [
+        {
+          kind: "change",
+          key: "c:links:21",
+          appId: "links",
+          appName: "Links",
+          change: { repo: "links", number: 21 },
+          mateProjectId: undefined,
+          title: "Check the link editor",
+        },
+        {
+          kind: "release-failed",
+          key: "release:v0.2.1",
+          appId: "notes",
+          appName: "Notes",
+          tag: "v0.2.1",
+          title: "Release failed",
+        },
+        ...(new URLSearchParams(location.search).get("wait") === "all"
+          ? [
+              {
+                kind: "task" as const,
+                key: "t:k-21",
+                appId: "links",
+                appName: "Links",
+                taskId: "k-21",
+                title: "Show the export's progress",
+              },
+            ]
+          : []),
+      ];
 
 const JUMP_KEY = isMacPlatform(navigator.platform) ? "⌘K" : "Ctrl+K";
 
@@ -2459,8 +2294,6 @@ function RailFrame({
     candidates: FIXTURES.candidates,
     activityOf: activityOfCandidate,
   });
-  useWaitingNext({ items: waiting.items, activeProjectId: open, enabled: true });
-  const items = WAIT_ALL ?? waiting.items;
   const projectName = useCallback(
     (groupId: string) => {
       const projects: ReadonlyArray<{ readonly id: string; readonly name?: string | undefined }> =
@@ -2477,7 +2310,7 @@ function RailFrame({
     shown,
     ownerOf: (item) => FIXTURES.owners.get(item.project.id),
     projectName,
-    waiting: items,
+    waiting,
     activeProjectId: open === "" ? null : open,
   });
   const menu = useSidebar();
@@ -2643,6 +2476,7 @@ function ConversationPane({ open }: { readonly open: string }) {
 }
 
 function Harness() {
+  useBoardWaitingNext(BOARD_ASKS, true);
   const phone = window.matchMedia("(max-width: 767px)").matches;
   // The Mate whose conversation is open: a row pressed opens it, as in the
   // app, and the selected band slides to it.
@@ -2787,32 +2621,34 @@ useSidebarJump.getState().setShowable(true);
 // fixtures' own structure says them.
 const inventoryRegistry = emptyInventoryRegistry();
 
-// The logo row's mark is a link home, so the harness stands in a router of
-// its own — one page, in memory — and in the sidebar's provider, as the app's
-// menu does.
+// The menu uses the real home and Board addresses in its in-memory router.
+const root = createRootRoute({
+  component: () => (
+    // The fixture uses the app's account context across the menu and rail.
+    <ZeropsSessionContext.Provider value={COMING_VIEWER}>
+      <SidebarProvider
+        className="block"
+        defaultOpen={!MENU_CLOSED}
+        style={
+          {
+            "--sidebar-width": `${MENU_WIDTH}px`,
+            "--sidebar-width-icon": "76px",
+          } as CSSProperties
+        }
+      >
+        <RegistryContext value={inventoryRegistry}>
+          <Harness />
+        </RegistryContext>
+      </SidebarProvider>
+    </ZeropsSessionContext.Provider>
+  ),
+});
+const boardRoute = createRoute({
+  getParentRoute: () => root,
+  path: projectBoardLocation("").to,
+});
 const router = createRouter({
-  routeTree: createRootRoute({
-    component: () => (
-      // The viewer is the whole menu's, as in the app: the waiting stack in the header reads
-      // whose Mates wait on them too.
-      <ZeropsSessionContext.Provider value={COMING_VIEWER}>
-        <SidebarProvider
-          className="block"
-          defaultOpen={!MENU_CLOSED}
-          style={
-            {
-              "--sidebar-width": `${MENU_WIDTH}px`,
-              "--sidebar-width-icon": "76px",
-            } as CSSProperties
-          }
-        >
-          <RegistryContext value={inventoryRegistry}>
-            <Harness />
-          </RegistryContext>
-        </SidebarProvider>
-      </ZeropsSessionContext.Provider>
-    ),
-  }),
+  routeTree: root.addChildren([boardRoute]),
   history: createMemoryHistory({ initialEntries: ["/"] }),
 }) as unknown as AppRouter;
 

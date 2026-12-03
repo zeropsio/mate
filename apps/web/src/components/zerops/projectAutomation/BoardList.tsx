@@ -681,8 +681,8 @@ export function LaneHeading({
 
 /**
  * The Board's box and its lanes. The box holds what waits on the reader — its Mates' questions,
- * the changes that ask them, the next release — counted in its heading, and stands only while
- * something does. Each lane follows, led by its heading; an ended lane shows its latest few until
+ * the changes that ask them, and failed releases they started. Its heading counts those asks.
+ * Each lane follows, led by its heading; an ended lane shows its latest few until
  * the rest are asked for, in place. The keyboard walks every row across the box and the lanes with ↑ ↓ or j k
  * and opens one with Enter or Space (`activeTask`).
  */

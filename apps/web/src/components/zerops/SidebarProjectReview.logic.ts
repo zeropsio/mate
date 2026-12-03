@@ -270,8 +270,6 @@ export interface ReleaseWaiting {
   readonly atLeast: boolean;
   /** The changes among those commits, when HQ counted them. */
   readonly changeCount?: number | undefined;
-  /** An offer is drawn as a quiet Release tag. */
-  readonly quiet?: true | undefined;
 }
 
 /**

@@ -859,16 +859,29 @@ export function boardLanes(
   asks: NonNullable<BoardView["asks"]> = [],
 ) {
   const work = laneRows(read, sections, nowMs, stages);
-  const keyOf = (item: BoardItem) => {
-    const change = item.change;
-    return change === undefined
-      ? `t:${item.key}`
-      : changeWorkKey(change.pull.repository, change.pull.number);
-  };
-  const byKey = new Map(work.map((item) => [keyOf(item), item]));
-  const boxed = new Set(asks.map((ask) => ask.key));
+  const byChange = new Map<string, BoardItem>();
+  const byTask = new Map<string, BoardItem>();
+  for (const item of work) {
+    if (item.change !== undefined) {
+      const { repository, number } = item.change.pull;
+      byChange.set(changeWorkKey(repository, number), item);
+    }
+    const task = item.kind === "task" ? item.row : item.task;
+    if (task !== null && !byTask.has(task.id)) byTask.set(task.id, item);
+  }
+  const boxed = new Set<BoardItem>();
+  const entries = asks.map((ask) => {
+    const source = ask.kind === "task" ? byTask.get(ask.taskId) : byChange.get(ask.key);
+    if (source !== undefined) boxed.add(source);
+    // A linked Draft lends its lane row to the box. A task ask needs the task's answer control.
+    const item =
+      ask.kind === "task" && source?.kind === "change" && source.task !== null
+        ? taskItem(source.task)
+        : source;
+    return { ask, item };
+  });
   const box = {
-    entries: asks.map((ask) => ({ ask, item: byKey.get(ask.key) })),
+    entries,
     placeholders: read.state === "reading" ? Math.max(0, read.predicted.box - asks.length) : 0,
   };
   const listed = LANES.flatMap((lane) => {
@@ -909,7 +922,7 @@ export function boardLanes(
               ? undefined
               : String(items.length),
         items: (more && !opened.has(lane.id) ? items.slice(0, fold) : items).filter(
-          (item) => !boxed.has(keyOf(item)),
+          (item) => !boxed.has(item),
         ),
         earlier: more && fold !== null ? items.length - fold : 0,
         weekly,

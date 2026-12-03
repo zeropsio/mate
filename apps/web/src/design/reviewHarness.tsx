@@ -197,7 +197,7 @@ const LIMITED_PROJECTS: ReadonlyArray<Project> = [
     mate: "Wren",
     tint: "olive",
     items: [],
-    release: { waiting: 2, atLeast: false, quiet: true },
+    release: { waiting: 2, atLeast: false },
   },
 ];
 
@@ -207,9 +207,7 @@ interface Project {
   readonly mate: string;
   readonly tint: "violet" | "coral" | "olive";
   readonly items: ReadonlyArray<ProjectReviewItem>;
-  readonly release:
-    | { readonly waiting: number; readonly atLeast: boolean; readonly quiet?: true }
-    | undefined;
+  readonly release: { readonly waiting: number; readonly atLeast: boolean } | undefined;
 }
 
 function Row({ project }: { readonly project: Project }) {

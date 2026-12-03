@@ -1,6 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useRef } from "react";
-import type { BoardAsk } from "@t3tools/client-runtime/data";
+import {
+  shownHqAppChangesAtom,
+  shownHqNavigationAtom,
+  type BoardAsk,
+} from "@t3tools/client-runtime/data";
 import { boardAskLocation } from "./SidebarWaiting";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import {
@@ -12,33 +15,23 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { useBoardWaits, useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import {
   mateReviewWait,
   mateAttention,
-  waitingProjectId,
-  type NeedsYouCounts,
   type NeedsYouMate,
   type WaitingItem,
   type WaitingRelease,
 } from "~/zerops/waiting.logic";
 
-import {
-  matesAttention,
-  shownHqAppChangesAtom,
-  shownHqNavigationAtom,
-  type MateAttentionRead,
-} from "@t3tools/client-runtime/data";
-import { Atom } from "effect/reactivity";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { crewTaskReviewable } from "~/zerops/crew/crewDigest";
 import { useMateCrews } from "~/zerops/crew/useCrew";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { useAtomValue } from "@effect/atom-react";
-import { nextWaitingMate, useSidebarReveal } from "~/zerops/sidebarReveal";
+import { useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMenuRows } from "~/zerops/useMenuRows";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
@@ -47,22 +40,13 @@ import { applicationChangeStandings } from "~/components/zerops/SidebarProjectRe
 import { useSignInWaits } from "~/zerops/useSignInWaits";
 import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
 
-const NO_ATTENTION_READ: Readonly<Record<string, MateAttentionRead>> = {};
-const NO_ATTENTION = Atom.make(NO_ATTENTION_READ);
-
-/** The start of the viewer's day, in epoch milliseconds: what "done today" counts from. */
-function startOfToday(): number {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-}
-
 /**
  * Attention shown directly on Mate tiles and project cards.
  */
 export function useWaitsOf<T extends ZeropsCandidate>(input: {
   readonly candidates: ReadonlyArray<T>;
   readonly activityOf: (candidate: T) => ZeropsAgentActivity | undefined;
-}): { readonly items: ReadonlyArray<WaitingItem>; readonly counts: NeedsYouCounts } {
+}): ReadonlyArray<WaitingItem> {
   const { activityOf, candidates } = input;
   const order = useSidebarReveal((state) => state.mateOrder);
   const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
@@ -78,8 +62,6 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
       [candidates],
     ),
   );
-  const orgId = useAccountOrgId();
-  const attention = useProjection(matesAttention, orgId, NO_ATTENTION);
   // The Board tasks HQ says wait on the viewer, whether or not their Mate is listed here.
   const boards = useBoardWaits();
   // Its changes as its menu line reads them, the project's code changes that are its own.
@@ -97,7 +79,6 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
         const projectId = candidate.project.id;
         const tint = tints.get(projectId) ?? "slate";
         const crew = crews.get(projectId);
-        const read = attention[projectId];
         const signIn = signInOf(candidate);
         const groupId = readZeropsMembership(candidate.project).groupId;
         const name = projectNameInApp(candidate.project);
@@ -140,30 +121,10 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
             ...(task == null ? {} : { task }),
             ...(groupId === undefined ? {} : { appId: groupId }),
             ...(taken === undefined ? {} : { taken }),
-            ...(read?.attention == null
-              ? {}
-              : {
-                  attention: {
-                    live: read.live,
-                    working: read.attention.working,
-                    results: read.attention.results,
-                  },
-                }),
           },
         ];
       }),
-    [
-      activityOf,
-      attention,
-      apps,
-      candidates,
-      changesOf,
-      crews,
-      signInOf,
-      tints,
-      viewerSubject,
-      waitsOnViewer,
-    ],
+    [activityOf, apps, candidates, changesOf, crews, signInOf, tints, viewerSubject, waitsOnViewer],
   );
   // What the person set aside until it changes, theirs on every device (HQ's snoozes).
   const snoozeRead = useOrgTaskSource("hqSnoozes").read.setting;
@@ -173,7 +134,6 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
       mateAttention({
         mates,
         order,
-        dayStart: startOfToday(),
         asked: boards.asksYou,
         snoozes,
       }),
@@ -209,10 +169,9 @@ export function useOfferedReleases(): ReadonlyArray<WaitingRelease> | undefined 
 }
 
 /** Read the display items for the Mates held by the menu. */
-export function useMateAttention(options?: { readonly text?: boolean }): {
-  readonly items: ReadonlyArray<WaitingItem>;
-  readonly counts: NeedsYouCounts;
-} {
+export function useMateAttention(options?: {
+  readonly text?: boolean;
+}): ReadonlyArray<WaitingItem> {
   const { listing } = useZeropsCandidates();
   const held = useMemo(() => heldCandidates(listing).rows, [listing]);
   const { rows } = useMenuRows(held);
@@ -224,49 +183,6 @@ export function useMateAttention(options?: { readonly text?: boolean }): {
 function typedIntoField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
-
-/** The next Mate that needs the viewer, shown in the menu — ⌥↓, or `next()`. */
-export function useWaitingNext(input: {
-  /** What needs the viewer (`needsYou`): each Mate it is about, in its order. */
-  readonly items: ReadonlyArray<WaitingItem>;
-  /** The Mate whose conversation is open: where "next" starts when nothing else is in view. */
-  readonly activeProjectId: string | null;
-  /** Called before a Mate is shown — a phone's menu opens first. */
-  readonly beforeReveal?: (() => void) | undefined;
-  readonly enabled: boolean;
-}): () => void {
-  const { items, activeProjectId, beforeReveal, enabled } = input;
-  const next = useCallback(() => {
-    const { cursor, reveal, mateOrder } = useSidebarReveal.getState();
-    const waiting = [...new Set(items.flatMap((item) => waitingProjectId(item) ?? []))];
-    // The whole menu's order, so a cursor on a Mate that waits on nobody
-    // still says where "next" starts.
-    const target = nextWaitingMate(
-      mateOrder.length > 0 ? mateOrder : waiting,
-      new Set(waiting),
-      cursor ?? activeProjectId,
-    );
-    if (target === undefined) return;
-    beforeReveal?.();
-    reveal({ kind: "mate", projectId: target });
-  }, [activeProjectId, beforeReveal, items]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !event.altKey || event.metaKey || event.ctrlKey) return;
-      if (event.key !== "ArrowDown" || typedIntoField(event.target)) return;
-      event.preventDefault();
-      next();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [enabled, next]);
-
-  return next;
 }
 
 /** ⌥↓ walks the same rows the badge counts. */

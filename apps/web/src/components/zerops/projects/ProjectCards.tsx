@@ -650,12 +650,11 @@ function MoreLink({
 const CARD_WAITS = 2;
 
 const WAITING_ON_YOU = "Waiting on you";
-/** A release the viewer may make in a project that is not theirs: ready, and asking nothing. */
+/** The heading above a release the viewer can make. */
 const READY_FOR_PRODUCTION = "Ready for production";
 
 /**
- * What waits on the viewer in a project, lifted: its Mates' asks, its release, its changes to
- * review — at most two, each in a sentence with its one verb, and "+ N more" to the Board.
+ * The project's asks or release offer, each with its own action. At most two rows stand here.
  */
 function CardWaits({
   groupId,
@@ -665,10 +664,7 @@ function CardWaits({
 }: {
   readonly groupId: string;
   readonly project: string;
-  /**
-   * What the strip is of: what waits on the viewer, or — a release that is somebody else's to
-   * make — only that it is ready for production.
-   */
+  /** The strip's heading sets the tone for asks and release offers. */
   readonly heading?: string;
   readonly waits: ReadonlyArray<{
     readonly key: string;
@@ -680,7 +676,6 @@ function CardWaits({
   if (waits.length === 0) return null;
   const more = waits.length - CARD_WAITS;
   return (
-    // The amber is what waits on the viewer; a release ready for somebody else asks them nothing.
     <Alert
       aria-label={heading}
       className="mt-4"
@@ -773,14 +768,9 @@ function ProjectCard<T>({
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
-  // The page's door decides whether a release is offered here at all: it stands where the one
-  // list says the release waits on the viewer (`releaseAvailable`). Where the page gives none, the
-  // card says what the flow says.
+  // The page's door supplies the release offer. A card without a page door reads the flow.
   const releaseShown =
     props.renderReleaseVerb === undefined ? ready !== undefined : drawn(releaseDoor);
-  // Being allowed to release is not being asked to: where the project is somebody else's, its
-  // release stands on the card as ready, outside what waits on the viewer.
-  const releaseTheirs = releaseShown && props.releaseOnViewer?.(entry) === false;
   // A stage being added says how far it has got on its own line, where the stage stands.
   const settingUp = props.stageSettingUp?.(entry);
   const placeFacts = props.cardPlaces?.(entry);
@@ -800,8 +790,7 @@ function ProjectCard<T>({
   const production = lines.find((line) => line.kind === "production");
   const notLive = flow.production.kind === "absent";
   const putLive = notLive ? props.setUpProduction?.(entry) : undefined;
-  // A broken production first, the most urgent; then its Mates' asks; then its release; then its
-  // changes to review.
+  // A broken production first, then its Mates' asks and changes to review.
   const broken =
     production !== undefined && (production.dot === "down" || production.dot === "failed")
       ? production
@@ -859,7 +848,6 @@ function ProjectCard<T>({
           },
         ]),
     ...mateWaits.filter((wait) => wait.kind === "ask"),
-    ...(releaseShown && !releaseTheirs ? [releaseWait] : []),
     ...mateWaits.filter((wait) => wait.kind === "review"),
   ];
   if (!detail.answered)
@@ -988,7 +976,7 @@ function ProjectCard<T>({
           </div>
           <CardBody>
             <CardWaits groupId={group.groupId} project={group.name} waits={waits} />
-            {releaseTheirs ? (
+            {releaseShown ? (
               <CardWaits
                 groupId={group.groupId}
                 heading={READY_FOR_PRODUCTION}

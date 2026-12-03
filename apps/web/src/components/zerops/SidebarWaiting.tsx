@@ -1,16 +1,17 @@
-import type { BoardAsk } from "@t3tools/client-runtime/data";
-import { Link } from "@tanstack/react-router";
-import { boardAskAnchor, projectBoardLocation } from "~/zerops/projectBoardLocation";
 /**
  * The menu and rail's Needs you list. Each row says what waits and draws its one act.
  */
-import { EnvironmentId } from "@t3tools/contracts";
+import type { BoardAsk } from "@t3tools/client-runtime/data";
+import { Link } from "@tanstack/react-router";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { fadeFillIn } from "~/lib/loadFills";
+import { boardAskAnchor, projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useOpenReview } from "~/zerops/review";
-import { useBoardTaskWrites, useTaskRecord } from "~/zerops/useTaskSourceSettings";
+import { useTaskRecord } from "~/zerops/useTaskSourceSettings";
+import { askAct, NEEDS_YOU_TITLE, type AskAction } from "~/zerops/waiting.logic";
+
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import { Kbd } from "../ui/kbd";
@@ -20,31 +21,8 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
 import { SectionHeader } from "../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { AskAct } from "./AskAct";
 import { BoardTaskQuestion } from "./board/BoardTaskRow";
-import { ANSWERED_WORDS } from "./board/taskLife.logic";
 import { RailTip } from "./SidebarRailTip";
-import { MateFace } from "./primitives";
-import {
-  askAct,
-  NEEDS_YOU_LINE,
-  NEEDS_YOU_TITLE,
-  needsYouCountsLine,
-  needsYouCrewLine,
-  needsYouCrewOf,
-  needsYouHeldLine,
-  needsYouTaskLine,
-  releaseWaitingLine,
-  waitingTitle,
-  type AskAction,
-  type NeedsYouCounts,
-  type WaitingItem,
-} from "~/zerops/waiting.logic";
-
-export interface WaitingVerbs {
-  readonly onOpenMate: (projectId: string) => void;
-  readonly onOpenCrew: (projectId: string) => void;
-}
 
 /**
  * Where the list stands: beside the menu, its title on the trigger's title line. In a phone's sheet
@@ -204,7 +182,7 @@ export function boardAskLocation(ask: BoardAsk) {
   };
 }
 
-function BoardWaitingList({
+export function BoardWaitingList({
   items,
   onClose,
 }: {
@@ -269,16 +247,24 @@ function BoardWaitingList({
               ? askAct({ kind: "asked", board: ask.answer })
               : undefined;
           return (
-            <div data-waiting-kind={ask.kind} key={`${ask.appId}/${ask.key}`}>
-              <EntryRow
+            <div className="py-1" data-waiting-kind={ask.kind} key={`${ask.appId}/${ask.key}`}>
+              <Row
                 control={answer?.kind === "answer" ? undefined : control}
-                lead={<LogoTile>{ask.appName.trim().charAt(0).toLocaleUpperCase()}</LogoTile>}
+                controlStays
+                lead={
+                  <span aria-hidden="true">
+                    <LogoTile>{ask.appName.trim().charAt(0).toLocaleUpperCase()}</LogoTile>
+                  </span>
+                }
                 line={ask.kind === "release-failed" ? ask.tag : undefined}
                 meta={ask.appName}
                 title={ask.title}
-              >
-                {answer?.kind === "answer" ? <WaitingTaskAnswer act={answer} /> : null}
-              </EntryRow>
+              />
+              {answer?.kind === "answer" ? (
+                <div className="ps-13.5 pe-2.5 pb-2">
+                  <WaitingTaskAnswer act={answer} />
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -287,248 +273,17 @@ function BoardWaitingList({
   );
 }
 
-/**
- * The list itself: its title and what it holds, ⌥↓, each thing as a row with its one action, and
- * under them the quiet line of what runs for the person and what they got today.
- */
-export function WaitingList({
-  items,
-  counts,
-  verbs,
-  onClose,
-}: {
-  readonly items: ReadonlyArray<WaitingItem>;
-  readonly counts: NeedsYouCounts;
-  readonly verbs: WaitingVerbs;
-  readonly onClose: () => void;
-}) {
-  return (
-    <>
-      <div className="px-2 pt-1.5 pb-2">
-        <SectionHeader
-          action={
-            // A key's hint means nothing under a finger.
-            <Text
-              className="inline-flex items-center gap-1.5 pointer-coarse:hidden"
-              variant="description"
-            >
-              <Kbd>⌥↓</Kbd>
-              next
-            </Text>
-          }
-          count={items.length}
-          level={3}
-          line={NEEDS_YOU_LINE}
-          title={NEEDS_YOU_TITLE}
-        />
-      </div>
-      <List>
-        {items.map((item) => (
-          <WaitingEntry item={item} key={item.key} onClose={onClose} verbs={verbs} />
-        ))}
-      </List>
-      <Text className="block px-2 pt-2 pb-1" data-needs-you-counts="" variant="meta">
-        {needsYouCountsLine(counts)}
-      </Text>
-    </>
-  );
-}
-
-function EntryRow({
-  lead,
-  title,
-  meta,
-  line,
-  control,
-  children,
-}: {
-  readonly lead: ReactNode;
-  readonly title: string;
-  /** Whose it is, where the title alone does not say: a crewmate's Mate. */
-  readonly meta?: string | undefined;
-  readonly line: string | undefined;
-  readonly control: ReactNode;
-  readonly children?: ReactNode;
-}) {
-  return (
-    <div className="py-1">
-      <Row
-        control={control}
-        controlStays
-        lead={<span aria-hidden="true">{lead}</span>}
-        line={line === undefined || line.length === 0 ? undefined : line}
-        meta={meta}
-        title={title}
-      />
-      {children == null ? null : <div className="ps-13.5 pe-2.5 pb-2">{children}</div>}
-    </div>
-  );
-}
-
-function WaitingEntry({
-  item,
-  verbs,
-  onClose,
-}: {
-  readonly item: WaitingItem;
-  readonly verbs: WaitingVerbs;
-  readonly onClose: () => void;
-}) {
-  const openReview = useOpenReview();
-  let lead: ReactNode;
-  let line: string | undefined;
-  let meta: string | undefined;
-  let control: ReactNode;
-  let below: ReactNode;
-  const opening = (open: () => void) => {
-    onClose();
-    open();
-  };
-  switch (item.kind) {
-    case "release": {
-      const { release } = item;
-      lead = <LogoTile>{release.name.trim().charAt(0).toLocaleUpperCase()}</LogoTile>;
-      line = releaseWaitingLine(release);
-      control = (
-        <AskAct
-          act={item.act}
-          onPress={() => opening(() => openReview({ kind: "release", groupId: release.groupId }))}
-        />
-      );
-      break;
-    }
-    case "crew": {
-      const { crew } = item;
-      const { need, crewmate, environmentId } = crew;
-      lead = <MateFace shape={crewmate.shape} size={32} state="needs" tint={crewmate.tint} />;
-      line = needsYouCrewLine(need);
-      meta = needsYouCrewOf(crew.mateName);
-      control = (
-        <AskAct
-          act={item.act}
-          onPress={() =>
-            opening(() => {
-              if (need.kind === "ready" && environmentId !== undefined)
-                openReview({
-                  kind: "crew-task",
-                  environmentId: EnvironmentId.make(environmentId),
-                  taskId: need.taskId,
-                });
-              else verbs.onOpenCrew(crew.projectId);
-            })
-          }
-        />
-      );
-      break;
-    }
-    case "asked":
-    case "held": {
-      const { board, act } = item;
-      lead = <LogoTile>{board.appName.trim().charAt(0).toLocaleUpperCase()}</LogoTile>;
-      line = item.kind === "asked" ? needsYouTaskLine(board.title) : needsYouHeldLine(board.title);
-      below = act.kind === "answer" ? <WaitingTaskAnswer act={act} /> : <AskAct act={act} />;
-      break;
-    }
-    case "answered": {
-      // Its Mate answered it and rests: the task by its title, whose it is beside, and Mark done.
-      const { task, act } = item;
-      lead = <MateFace shape={task.shape} size={32} state="idle" tint={task.tint} />;
-      line = ANSWERED_WORDS;
-      meta = task.name;
-      control = <MarkDone act={act} appId={task.appId} taskId={task.taskId} />;
-      break;
-    }
-    case "task": {
-      const { task, act } = item;
-      lead = <MateFace shape={task.shape} size={32} state="needs" tint={task.tint} />;
-      line = needsYouTaskLine(task.title);
-      if (act.kind === "answer") below = <WaitingTaskAnswer act={act} mateName={task.name} />;
-      else control = <AskAct act={act} onOpen={onClose} />;
-      break;
-    }
-    default: {
-      const { mate, act } = item;
-      lead = <MateFace shape={mate.shape} size={32} state={mate.face} tint={mate.tint} />;
-      line = mate.text;
-      const change = mate.change;
-      control = (
-        <AskAct
-          act={act}
-          onOpen={onClose}
-          onPress={() =>
-            opening(() => {
-              if (item.kind !== "change" || change === undefined) {
-                verbs.onOpenMate(mate.projectId);
-                return;
-              }
-              const groupId = change.groupId;
-              openReview(
-                { kind: "change", groupId, repository: change.repository, number: change.number },
-                { queue: change.queue?.map((row) => ({ kind: "change", groupId, ...row })) },
-              );
-            })
-          }
-        />
-      );
-    }
-  }
-  return (
-    <div data-waiting-kind={item.kind} data-waiting-key={item.key}>
-      <EntryRow control={control} lead={lead} line={line} meta={meta} title={waitingTitle(item)}>
-        {below}
-      </EntryRow>
-    </div>
-  );
-}
-
-/**
- * Mark done on a task its Mate answered, written to its application's Board. Pressed, it waits for
- * HQ's answer; once HQ ended the task, navigation drops it and the row goes with it.
- */
-function MarkDone({
-  act,
-  appId,
-  taskId,
-}: {
-  readonly act: AskAction;
-  readonly appId: string;
-  readonly taskId: string;
-}) {
-  const writes = useBoardTaskWrites(appId);
-  const [pressed, setPressed] = useState(false);
-  if (act.kind !== "press") return null;
-  return (
-    <Button
-      disabled={writes === null || pressed}
-      onClick={() => {
-        if (writes === null) return;
-        setPressed(true);
-        // A refusal leaves the task as it was: the press is offered again.
-        void writes.done(taskId).then((task) => {
-          if (task === null) setPressed(false);
-        });
-      }}
-      size="sm"
-      variant="secondary"
-    >
-      {act.label}
-    </Button>
-  );
-}
-
 function WaitingTaskAnswer({
   act,
-  mateName,
 }: {
   readonly act: Extract<AskAction, { readonly kind: "answer" }>;
-  readonly mateName?: string;
 }) {
   const { appId, taskId } = act.wait;
   const { record } = useTaskRecord(appId, taskId);
   return (
     <BoardTaskQuestion
       act={act}
-      asker={mateName ?? record?.mate?.name ?? "Its Mate"}
+      asker={record?.mate?.name ?? "Its Mate"}
       asks="you"
       question={record?.detail ?? null}
     />

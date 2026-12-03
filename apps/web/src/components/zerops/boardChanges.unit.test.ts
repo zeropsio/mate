@@ -83,6 +83,47 @@ const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => 
 const activeRows = (rows: ReadonlyArray<BoardChangeRow>) =>
   rows.filter(({ lane }) => lane === "making" || lane === "checked");
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const source = ask.kind === "task" ? byTask.get(ask.taskId) : byChange.get(ask.key); → const source = byChange.get(ask.key);
+it("MN+1: A task with an open Draft keeps its question and answer field in the Board's waiting box; breaks: its question is replaced by a bare row and its Draft is listed again in a lane", () => {
+  const task = {
+    ...boardStageEvidence.stageTask,
+    id: "layout-task",
+    title: "Layout",
+    state: "waiting",
+    detail: "Should the postcard leave room for a stamp?",
+    source: { kind: "board", putBy: "dana", title: "Layout" },
+    change: { repo: "web", number: 24 },
+    endedAt: null,
+  } satisfies HqAppTask;
+  const wait = {
+    appId: "postcards",
+    appName: "Postcards",
+    taskId: task.id,
+    title: task.title,
+    at: "2026-01-20T08:15:00Z",
+  };
+  const now = Date.parse(wait.at);
+  const board = boardOf([task], now, {
+    appId: wait.appId,
+    viewerId: "dana",
+    waits: { asksYou: [wait], heldBroken: [] },
+  });
+  const { box, lanes } = boardLanes(
+    { state: "known", board },
+    read(literals.readers.author),
+    new Set(),
+    now,
+    undefined,
+    [{ ...wait, kind: "task", key: `t:${task.id}` }],
+  );
+  expect(box.entries).toHaveLength(1);
+  expect(box.entries[0]?.item).toMatchObject({
+    kind: "task",
+    row: { id: task.id, question: task.detail, act: { kind: "answer", wait } },
+  });
+  expect(lanes.flatMap(({ items }) => items.map(({ key }) => key))).not.toContain("web#24");
+});
+
 function stageLines(environments: typeof boardStageEvidence.environments | undefined) {
   const { changes, stageTask } = boardStageEvidence;
   const ladder = applicationLadder({ environments });
@@ -250,7 +291,7 @@ it("MN202: A Board row awaiting its Work verdict leaves the others readable", ()
   expect(result.rows.map(({ lane }) => lane)).toContain("unknown");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | !boxed.has(keyOf(item)) → boxed.has(keyOf(item))
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | !boxed.has(item) → boxed.has(item)
 it("MN205: The Board's box keeps questions before change asks and each joined work has one state lane", () => {
   const task: HqAppTask = {
     id: "layout-task",

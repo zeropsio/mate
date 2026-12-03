@@ -87,10 +87,10 @@ const REVIEW = {
 } as const;
 
 const keysOf = (mates: ReadonlyArray<NeedsYouMate>) =>
-  mateAttention({ mates, order: [], dayStart: DAY }).items.map((item) => item.key);
+  mateAttention({ mates, order: [] }).map((item) => item.key);
 
 // witness: apps/web/src/zerops/waiting.logic.ts | activity.usageLimited !== true; → true;
-it("MN371: Needs you leaves out a Mate sleeping at a usage limit, whether the client follows its shell or its engine row; breaks: only one device asks the person to act on a pause", () => {
+it("MN371: A Mate paused at a usage limit is excluded from tile and card attention whether it is read through the shell or the engine row; breaks: only one device asks the person to act on a pause", () => {
   const environmentId = EnvironmentId.make("env-1");
   const now = "2026-11-27T00:00:00Z";
   const thread = {
@@ -133,10 +133,8 @@ it("MN371: Needs you leaves out a Mate sleeping at a usage limit, whether the cl
   const needs = mateAttention({
     mates: [mate({ activity: failed })],
     order: [],
-
-    dayStart: DAY,
   });
-  expect(needs.items).toMatchObject([{ key: "m:fen", kind: "failed", mate: { kind: "failed" } }]);
+  expect(needs).toMatchObject([{ key: "m:fen", kind: "failed", mate: { kind: "failed" } }]);
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts | if (crew === undefined || !crew.current || !mate.mine) return []; → if (crew === undefined || !crew.current) return [];
@@ -186,28 +184,6 @@ it("MN121: An automated Mate's task waiting for an answer waits on the viewer on
   ).toEqual(["t:fen:k1", "m:ada"]);
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts | const finishedToday = (at: string) => Date.parse(at) >= input.dayStart; → const finishedToday = (at: string) => Date.parse(at) >= 0;
-it("MN122: Running counts the working chats of the viewer's own Mates while their word is of now, and their working crewmates; done today counts the turns they finished since the day began; breaks: yesterday's work or a colleague's is counted as the person's today", () => {
-  const results = [
-    { completedAt: "2026-11-27T08:00:00Z" },
-    { completedAt: "2026-11-26T23:00:00Z" },
-  ];
-  const { counts } = mateAttention({
-    mates: [
-      mate({
-        attention: { live: true, working: 2, results },
-        crew: { digest: crew({}), current: true, reviewable: () => true },
-      }),
-      mate({ projectId: "ada", attention: { live: false, working: 3, results: [] } }),
-      mate({ projectId: "bo", mine: false, attention: { live: true, working: 4, results } }),
-    ],
-    order: [],
-
-    dayStart: DAY,
-  });
-  expect(counts).toEqual({ running: 3, doneToday: 1 });
-});
-
 const POOL_TASK = {
   id: "task-9",
   title: "Cache the menu",
@@ -223,10 +199,8 @@ it("MN127: A task the viewer put on the Board that a colleague's automated Mate 
     mateAttention({
       mates: [pool],
       order: [],
-
-      dayStart: DAY,
       asked: viewer === "ana" ? [ASKED(POOL_TASK.id, POOL_TASK.askedAt)] : [],
-    }).items.map((item) => item.key);
+    }).map((item) => item.key);
   expect({ ana: keysFor("ana"), ben: keysFor("ben") }).toEqual({
     ana: ["t:pool-1:task-9"],
     ben: [],
@@ -234,7 +208,7 @@ it("MN127: A task the viewer put on the Board that a colleague's automated Mate 
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts | return snooze === null || aside.get(snooze.item) !== snooze.revision; → return snooze === null || !aside.has(snooze.item);
-it("MN128: What the viewer set aside stays out of Needs you while its revision is the one set aside, and comes back once it changes; breaks: a new question on a set-aside task stays hidden, or a snooze hides nothing", () => {
+it("MN128: A Mate tile or project card omits attention the viewer set aside for the same revision and shows it again once that revision changes; breaks: a new question on a set-aside task stays hidden, or a snooze hides nothing", () => {
   const pool = (askedAt: string) =>
     mate({ projectId: "pool-1", name: "Pool", mine: false, task: { ...POOL_TASK, askedAt } });
   const snoozes = [{ item: "task:task-9", revision: "2026-11-27T09:00:00Z" }];
@@ -242,11 +216,9 @@ it("MN128: What the viewer set aside stays out of Needs you while its revision i
     mateAttention({
       mates: [pool(askedAt)],
       order: [],
-
-      dayStart: DAY,
       asked: [ASKED(POOL_TASK.id, askedAt)],
       snoozes,
-    }).items.map((item) => item.key);
+    }).map((item) => item.key);
   expect({
     same: keysWhen("2026-11-27T09:00:00Z"),
     askedAgain: keysWhen("2026-11-27T11:30:00Z"),
@@ -254,7 +226,7 @@ it("MN128: What the viewer set aside stays out of Needs you while its revision i
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts | : { item: `${who}:chat`, revision: need.turnId }; → : null;
-it("MN142: A crewmate whose chat asks the viewer, set aside, stays out of Needs you while its chat's turn is the one set aside and comes back with a new turn, and one whose Mate names no turn cannot be set aside; breaks: a crewmate's question can never be set aside, or a new question in its chat stays hidden", () => {
+it("MN142: A crewmate's question set aside stays out of tile and card attention until a new turn, and a question with no turn ID cannot be set aside; breaks: a crewmate's question can never be set aside, or a new question in its chat stays hidden", () => {
   const asks = (turnId: string | undefined): CrewDigest =>
     crew({
       crewmates: [
@@ -274,10 +246,8 @@ it("MN142: A crewmate whose chat asks the viewer, set aside, stays out of Needs 
     mateAttention({
       mates: [mate({ crew: { digest: asks(turnId), current: true, reviewable: () => true } })],
       order: [],
-
-      dayStart: DAY,
       snoozes: [{ item: "ask:fen:sol:chat", revision: "turn-1" }],
-    }).items.map((item) => item.key);
+    }).map((item) => item.key);
   expect({
     same: keysWhen("turn-1"),
     askedAgain: keysWhen("turn-2"),
@@ -346,7 +316,6 @@ it("MN377: Nothing that waits for me is without a press or a field that ends the
       const asked = role === "addressed";
       const items = mateAttention({
         order: [],
-        dayStart: DAY,
 
         ...(asked
           ? evidence
@@ -363,7 +332,7 @@ it("MN377: Nothing that waits for me is without a press or a field that ends the
                     )
                   : [],
             }),
-      }).items;
+      });
       expect(
         items.map((item) => [item.kind, item.act.kind]),
         `${kind} for ${role}`,
@@ -373,7 +342,7 @@ it("MN377: Nothing that waits for me is without a press or a field that ends the
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts | standing !== undefined && standingBroke(standing) ? undefined : readerMove(named, input.viewer); → readerMove(named, input.viewer);
-it("MN390: A Mate's changes waiting for the viewer are said in Needs you and on its project's card as its menu line names them, with that change's own press in one or two words and HQ's full words as its tooltip: a failed Draft by its failure and its title, opened by Review, never Accept nor a count among Drafts to review, and a conflict by its reason with Update; breaks: a failure hides in a count, the press accepts a Draft the row does not say failed, or a long press cuts the row's reason", () => {
+it("MN390: A project card uses its Mate's Work line and each change's own press. A failed Draft keeps its title and Review action, and a conflict offers a short press with HQ's full words preserved; breaks: a failed Draft is offered for Accept or a long action crowds the reason", () => {
   // Two Drafts of one Mate wait for the viewer: #3 is ready, #4 did not pass on the Preview.
   const ready = navigationStandingLiteral(3, "Print the daily menu", standingLiterals.ready);
   const failed = navigationStandingLiteral(
@@ -522,9 +491,7 @@ it("MN391: Needs you holds each task the viewer took into their own Mate that it
   const fen = (over: Partial<NeedsYouMate>) =>
     mate({ appId: "shop", taken: [answered, inHand, queued, linked], ...over });
   const at = (mates: ReadonlyArray<NeedsYouMate>) =>
-    mateAttention({ mates, order: [], dayStart: DAY }).items.filter(
-      (item) => item.kind === "answered",
-    );
+    mateAttention({ mates, order: [] }).filter((item) => item.kind === "answered");
   // Fen at rest: both started tasks with no change wait on their taker's Mark done.
   const rest = at([fen({})]);
   expect(rest.map((item) => item.key)).toEqual(["d:fen:rules", "d:fen:copy"]);

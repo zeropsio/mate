@@ -2,16 +2,14 @@
  * A surface's ask to show something in the left menu, and where the menu's
  * eye is.
  *
- * `reveal` is how a surface outside the tree asks it to show something: the
- * header's waiting faces a Mate, and the jump box a Mate, a project or a
- * change. Its project opens — and the quiet Mates or the list of changes it is
+ * `reveal` is how a surface such as the jump box asks the tree to show a Mate, a project
+ * or a change. Its project opens — and the quiet Mates or the list of changes it is
  * folded into — then its row takes the focus and flashes once where it stands. Each ask is its own, so asking for the same thing twice shows it
  * twice, and the tree answers each once (`answerReveal`): an ask never
  * outlives the menu that answered it, so a menu drawn again later does not
  * show it again.
  *
- * The tree also writes down the order it drew its Mates in and the Mate the
- * eye is on, so "the next one that waits" means the one under it.
+ * The tree also records the order of its Mates and the Mate with keyboard focus.
  */
 import { create } from "zustand";
 
@@ -68,21 +66,3 @@ export const useSidebarReveal = create<SidebarRevealState>((set, get) => ({
     if (get().cursor !== projectId) set({ cursor: projectId });
   },
 }));
-
-/**
- * The first Mate after `cursor` in `order` that waits on somebody, round from
- * the top; from the top where nothing is in view. The one Mate that waits is
- * its own next.
- */
-export function nextWaitingMate(
-  order: ReadonlyArray<string>,
-  waiting: ReadonlySet<string>,
-  cursor: string | null,
-): string | undefined {
-  const start = cursor === null ? -1 : order.indexOf(cursor);
-  for (let step = 1; step <= order.length; step += 1) {
-    const candidate = order[(start + step + order.length) % order.length];
-    if (candidate !== undefined && waiting.has(candidate)) return candidate;
-  }
-  return undefined;
-}

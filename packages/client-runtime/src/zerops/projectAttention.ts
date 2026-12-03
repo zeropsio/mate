@@ -190,42 +190,15 @@ export function serviceNames(services: ReadonlyArray<string>): string {
  */
 export const PROJECT_ALL_CLEAR = "Nothing needs you here.";
 
-/** A project's Mate as HQ says whose it is: the person looking's own, or somebody's at all. */
+/** A project's Mate and whether HQ says it belongs to the viewer. */
 export interface MateWhose {
   /** HQ names the person looking as its person. */
   readonly mine?: boolean | undefined;
-  /** HQ names an owner of it; an automated Mate has none. */
-  readonly owned?: boolean | undefined;
 }
 
 /** Whether a project is the person's: they own a Mate in it. The overview's *Mine* is this. */
 export function viewerOwnsMate(mates: ReadonlyArray<MateWhose>): boolean {
   return mates.some((mate) => mate.mine === true);
-}
-
-/**
- * Whether something a person is allowed to do in a project — release it — waits on them: being
- * permitted is not being asked. It does where the project is theirs (they own a Mate in it), where
- * the project limits who merges and releases and names them, or where nobody else can: its limit
- * names nobody, or no person owns a Mate in it, and they are the organization's Owner or Admin.
- * Anywhere else it is somebody else's move, and the person only sees that it is ready.
- */
-export function releaseWaitsOnViewer(input: {
-  /** The project's Mates, each as HQ says whose it is. */
-  readonly mates: ReadonlyArray<MateWhose>;
-  /** The people its limit on who merges and releases names; absent where it limits nothing. */
-  readonly mergers: ReadonlyArray<string> | null | undefined;
-  /** The person looking, by their Zerops user id. */
-  readonly userId: string | undefined;
-  /** They are the organization's Owner or Admin. */
-  readonly manages: boolean;
-}): boolean {
-  const { mates, mergers, userId } = input;
-  if (viewerOwnsMate(mates)) return true;
-  if (mergers != null && userId !== undefined && mergers.includes(userId)) return true;
-  const nobodyElse =
-    (mergers != null && mergers.length === 0) || !mates.some((mate) => mate.owned === true);
-  return input.manages && nobodyElse;
 }
 
 /**

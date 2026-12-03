@@ -1,4 +1,3 @@
-import type { BoardAsk } from "@t3tools/client-runtime/data";
 /**
  * The closed menu on a desktop (`SidebarRail.logic.ts`): a 76 px rail of tiles, to the owner's
  * design (pen.dev, "Collapsed sidebar"). On top the open menu's squares in two rows — Overview,
@@ -14,7 +13,11 @@ import type { BoardAsk } from "@t3tools/client-runtime/data";
  * we should do tiles and just not do reveal").
  */
 import { useAtomValue } from "@effect/atom-react";
-import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
+import {
+  shownHqPersonFactsAtom,
+  type BoardAsk,
+  type MateComing,
+} from "@t3tools/client-runtime/data";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import {
@@ -26,7 +29,6 @@ import {
   readZeropsMembership,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
-import type { MateComing } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import { LayoutGridIcon, PanelRightCloseIcon } from "lucide-react";
