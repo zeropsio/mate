@@ -6,19 +6,17 @@
  * Its command id is derived from the effect id (`crew-deliver:<effectId>`), so the conversation's
  * receipt is its evidence: run again after a crash, the same command is told again and the engine
  * answers with the receipt it stored, never acting twice. A command the conversation refuses is the
- * effect's failure, refused for good, in the conversation's words.
+ * effect's failure, refused for good, in the conversation's words. A payload that names no
+ * conversation is refused for good before anything is told (`NO_CONVERSATION`): its row says so,
+ * where telling it would have died on the missing id and been retried as a crash.
  *
  * The conversation is told through the engine's `Conversations.tell`.
  *
  * @module zerops/crew/engine/effects/deliver
  */
 import * as Effect from "effect/Effect";
-import {
-  CommandId,
-  type CommandResult,
-  type ConversationId,
-  type Principal,
-} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { CommandId, type CommandResult, ConversationId, type Principal } from "@t3tools/contracts";
 
 import { Conversations } from "../../../../engine/Conversations.ts";
 import type { Command } from "../../../../engine/domain/command.ts";
@@ -42,6 +40,11 @@ import { deliveryCommandId } from "../command.ts";
 
 export { deliveryCommandId, deliveryOfCommand } from "../command.ts";
 
+/** Why a delivery whose stored payload names no conversation is refused. */
+const NO_CONVERSATION = "the delivery names no conversation";
+
+const isConversationId = Schema.is(ConversationId);
+
 export const makeDeliver = Effect.gen(function* () {
   const conversations = yield* Conversations;
   return {
@@ -49,6 +52,12 @@ export const makeDeliver = Effect.gen(function* () {
     run: (row) =>
       Effect.gen(function* () {
         const payload = payloadOf<DeliverPayload>(row);
+        if (!isConversationId(payload.conversationId)) {
+          return {
+            _tag: "Done",
+            outcome: { kind: "failed", reason: NO_CONVERSATION, refused: true },
+          } satisfies HandlerResult;
+        }
         const tell = (command: Command, commandId: string) =>
           conversations.tell({
             commandId: CommandId.make(commandId),

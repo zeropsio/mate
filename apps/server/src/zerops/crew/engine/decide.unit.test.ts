@@ -1,13 +1,18 @@
 import { expect, it } from "@effect/vitest";
-import { BootId, CommandId } from "@t3tools/contracts";
+import { BootId, CommandId, ConversationId, EffectId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as Conversations from "../../../engine/Conversations.ts";
+import * as EngineSignals from "../../../engine/EngineSignals.ts";
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import type { EffectRow } from "../../../engine/outbox/EffectOutbox.ts";
 import { TakenTasks, type TakenTaskAnswer } from "../../../engine/ports.ts";
+import * as EngineStore from "../../../engine/store/EngineStore.ts";
 import { makeEngineStore } from "../../../engine/store/EngineStore.ts";
 import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import * as ProcessRunner from "../../../processRunner.ts";
@@ -38,6 +43,7 @@ import {
   runProgress,
 } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
+import { makeDeliver } from "./effects/deliver.ts";
 import { makeLand, type LandValue } from "./effects/land.ts";
 import { makeTaskProgress } from "./effects/taskProgress.ts";
 import { makeTreeHandBack } from "./effects/treeHandBack.ts";
@@ -2917,3 +2923,45 @@ it("CD146: Once the Mate's copy stands at the head a landing brought the Draft a
     card?._tag === "Send" ? card.card?.links : undefined,
   ]).toEqual([["apppool-9"], ["describe"], [{ kind: "host", host: "apppool-9" }]]);
 });
+// witness: apps/server/src/zerops/crew/engine/effects/deliver.ts |         if (!isConversationId(payload.conversationId)) { →         if (payload.conversationId === null) {
+it.effect(
+  "CD+1: A crew delivery whose record names no conversation is refused for good before anything is told, so its row stands at once; breaks: the delivery dies on the missing id, is retried as a crash, and its row shows the crash",
+  () =>
+    Effect.gen(function* () {
+      const handler = yield* makeDeliver;
+      const row: EffectRow = {
+        effectId: EffectId.make("crew/main/e/crew.deliver/1"),
+        conversationId: ConversationId.make("crew/main"),
+        ownerKind: "crew",
+        lane: "deliver/crew" as EffectRow["lane"],
+        kind: "crew.deliver",
+        class: "replay-safe",
+        runId: null,
+        payload: {
+          handle: "",
+          principal: { kind: "engine" },
+          command: { _tag: "HoldForCrew", held: false },
+        },
+        state: "running",
+        attempt: 1,
+        availableAt: 0,
+        claimedBoot: BootId.make("boot-1"),
+        lastError: null,
+        outcome: null,
+        settleAttempt: 0,
+      };
+      const exit = yield* Effect.exit(handler.run(row));
+      expect(
+        Exit.isSuccess(exit) && exit.value._tag === "Done" && exit.value.outcome.kind === "failed"
+          ? [exit.value.outcome.kind, exit.value.outcome.refused]
+          : String(exit),
+      ).toEqual(["failed", true]);
+    }).pipe(
+      Effect.provide(
+        Conversations.layer().pipe(
+          Layer.provideMerge(Layer.mergeAll(EngineStore.layer, EngineSignals.layer)),
+          Layer.provideMerge(sqliteWithEngineTables),
+        ),
+      ),
+    ),
+);
