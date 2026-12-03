@@ -382,7 +382,7 @@ function BoardItemRow({
   task,
   state,
 }: {
-  /** The row key also tracks keyboard selection. */
+  /** Keyboard navigation and row motion use the ask key in the box and `BoardItem.key` in a lane. */
   readonly rowKey: string;
   readonly anchor?: string | undefined;
   readonly lead: ReactNode;
@@ -669,7 +669,7 @@ function ReadFailed({ board, words }: { readonly board: BoardView; readonly word
   );
 }
 
-/** A lane's name and its count, or what its count says ("3 this week"). */
+/** A lane's name and count, or Live's tag and since. */
 export function LaneHeading({
   id,
   name,
