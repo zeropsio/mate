@@ -395,3 +395,4 @@ next: ZV502
 - ZV496 — Under Last activity a Mate in no project stands among the Mates in no project at the moment its making started, before it did any work, and falls back once that making failed; breaks: a Mate being made outside any project stays below quieter ones until it is set up
 - ZV498 — A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.
 - ZV499 — A Mate below this app's floor offers Restart unless its tooling answered that it installs nothing newer; breaks: a page with nothing to press for a Mate a restart would repair
+- ZV+1 — A live change keeps the tag of its landed release when production takes a newer one

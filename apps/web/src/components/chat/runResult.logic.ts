@@ -31,6 +31,7 @@ import {
   type ChangeLiveRelease,
   type ChangePlacement,
   type ChangeStatus,
+  type ReleaseEndedEvent,
   type ReleaseStanding,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
@@ -127,6 +128,7 @@ export interface ResultFacts {
           | undefined;
         /** The application's releases, for the one a merged change went live in. */
         readonly releases?: ReadonlyArray<Pick<Release, "tag" | "history">> | undefined;
+        readonly releasesEnded?: ReadonlyArray<ReleaseEndedEvent> | undefined;
       }
     | undefined;
   /** The Mate's project's services, by hostname. */
@@ -658,7 +660,12 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
     const live =
       change === undefined || release !== "live"
         ? undefined
-        : changeLiveRelease(change, changes.releases, changes.placement?.environments);
+        : changeLiveRelease(
+            change,
+            changes.releases,
+            changes.placement?.environments,
+            changes.releasesEnded,
+          );
     const row =
       change === undefined
         ? null

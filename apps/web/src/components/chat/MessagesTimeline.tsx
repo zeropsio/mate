@@ -1,4 +1,5 @@
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
+import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import type { ConversationTask } from "../../zerops/automatedMate.logic";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
@@ -164,6 +165,7 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 // ---------------------------------------------------------------------------
 
 interface MessagesTimelineProps {
+  releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
   agentPanelModel?: AgentPanelModel;
   onOpenAgents?: (() => void) | undefined;
   /** What runs now in the live turn: deploys, helpers, the task list, background tasks. */
@@ -328,6 +330,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   liveJobs = null,
   listRef,
   timelineEntries,
+  releasesEnded,
   latestTurn,
   runningTurnId,
   routeThreadKey,
@@ -901,6 +904,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onImageExpand,
       speaker,
       startAsk,
+      releasesEnded,
       onDismissEndNotice,
       driver: provider,
       standUpAsk,
@@ -944,6 +948,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onImageExpand,
       speaker,
       startAsk,
+      releasesEnded,
       onDismissEndNotice,
       provider,
       standUpAsk,

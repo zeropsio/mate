@@ -232,7 +232,7 @@ it("RV31: Review credits a rule acceptance to the rule for every reader; breaks:
   expect(verdict(changeNoticeLiterals.accepted, "ada").statusDetail).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeHistory.ts | landed.some((rollout) => rollout.tag === release.tag) && → landed.length > 0 &&
+// witness: packages/client-runtime/src/zerops/changeHistory.ts | landed.has(release.tag) && → landed.size > 0 &&
 it("RV27: Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live", () => {
   const change = changeNoticeLiterals.merged;
   const history = {

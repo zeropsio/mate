@@ -157,6 +157,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const detail = useHqAppDetails(appIds)[groupId ?? ""];
   const ended = detail?.changes;
   const releases = detail?.releases;
+  const releasesEnded = row?.releasesEnded;
   const placement = useChangePlacement(groupId, projectId);
   const releaseOf = useChangeReleaseStanding(groupId ?? null);
   const session = useZeropsSessionOptional();
@@ -174,6 +175,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
             placement,
             releaseOf,
             releases,
+            releasesEnded,
             ...(ended === undefined ? {} : { ended }),
             reader: {
               mateName,
@@ -190,6 +192,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
       placement,
       releaseOf,
       releases,
+      releasesEnded,
       rows,
       timestampFormat,
       userId,

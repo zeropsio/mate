@@ -7537,6 +7537,7 @@ function ConversationView(props: ChatViewProps) {
                     activeTurnStartedAt: activeWorkStartedAt,
                     listRef: legendListRef,
                     timelineEntries: conversationEntries,
+                    releasesEnded,
                     latestTurn: activeLatestTurn,
                     runningTurnId: activeRunningTurnId,
                     activeThreadEnvironmentId: activeThread.environmentId,

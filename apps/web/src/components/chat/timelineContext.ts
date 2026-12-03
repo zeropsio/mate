@@ -1,4 +1,5 @@
 import type { MateLimit } from "@t3tools/client-runtime/data";
+import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 /**
  * What every row of the conversation reads from the list around it: shared
  * callbacks and state, through context, so they pass the list's memo
@@ -80,6 +81,7 @@ export interface TimelineRowSharedState {
   /** Who the conversation is with: the Mate's name and colour. */
   speaker: ConversationSpeaker;
   startAsk?: StartAskReading | undefined;
+  releasesEnded?: ReadonlyArray<ReleaseEndedEvent> | undefined;
   /**
    * The conversation's agent driver (its session's `providerName`): only its own sign-in failure
    * is said as one (`mateFailureWords`).

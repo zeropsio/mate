@@ -18,6 +18,7 @@ import {
   type ChangePlacement,
   type StandingReader,
 } from "./changeStatus.ts";
+import type { ReleaseEndedEvent } from "./projectFlow.ts";
 import type { ReleaseStanding } from "./releaseStanding.ts";
 
 type ChangeIdentity = Pick<HqChange, "repo" | "number">;
@@ -26,7 +27,7 @@ type VersionSummary = Pick<
   "number" | "acceptedAt" | "acceptedBy" | "byRule"
 >;
 
-/** The release that carries a change in a production now, and when it landed there. */
+/** The recorded release that brought a change to production, and when it landed there. */
 export interface ChangeLiveRelease {
   readonly tag: string;
   /** When its deploy there ended; absent where HQ said no time. */
@@ -34,8 +35,8 @@ export interface ChangeLiveRelease {
 }
 
 /**
- * The release a change went live in: one whose recorded history names the change and that has
- * landed in a production now. A release with no recorded history names nothing.
+ * The release a change went live in: a landed release whose history names it. Retained deploy
+ * receipts can still name the release after production moves on.
  */
 export function changeLiveRelease(
   change: ChangeIdentity,
@@ -45,20 +46,23 @@ export function changeLiveRelease(
         readonly release?: Pick<ReleaseRollout, "tag" | "landed" | "endedAt"> | null | undefined;
       }>
     | undefined,
+  ended: ReadonlyArray<Pick<ReleaseEndedEvent, "tag" | "outcome" | "endedAt">> = [],
 ): ChangeLiveRelease | undefined {
-  const landed = (environments ?? []).flatMap(({ release }) =>
-    release?.landed === true ? [release] : [],
-  );
-  if (landed.length === 0) return undefined;
+  const landed = new Map<string, string | undefined>();
+  for (const { release } of environments ?? [])
+    if (release?.landed === true) landed.set(release.tag, release.endedAt ?? undefined);
+  for (const event of ended)
+    if (event.outcome === "live" && landed.get(event.tag) === undefined)
+      landed.set(event.tag, event.endedAt);
   const tag = releases?.find(
     (release) =>
-      landed.some((rollout) => rollout.tag === release.tag) &&
+      landed.has(release.tag) &&
       release.history?.changes.some(
         ({ repo, number }) => repo === change.repo && number === change.number,
       ) === true,
   )?.tag;
   if (tag === undefined) return undefined;
-  const at = landed.find((rollout) => rollout.tag === tag)?.endedAt ?? undefined;
+  const at = landed.get(tag);
   return at === undefined ? { tag } : { tag, at };
 }
 
