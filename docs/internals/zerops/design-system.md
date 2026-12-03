@@ -435,8 +435,10 @@ shows the change the moment it lands.
 - **The project opens on its Board.** Press a project in the menu, on the Projects page, in the
   Mate bar or in a breadcrumb.
 - **Project configuration opens in Settings.** From the Board, open Settings and check that
-  Vault is first. Places shows each selected environment's verdict, addresses, deployment history
-  and actions inline in Settings.
+  Vault is first. Places opens a titled environment with its verdict and actions inline.
+  The address groups put each service's domains, Zerops addresses and direct access together.
+  In a Zerops Production place, Deploys lists each recent service job and opens its log when
+  the platform has a handle. Releases holds the changes carried by each release.
   Mates holds each Mate's configuration and workspace. Use the Mate's menu row to stop a run or
   mark its conversation read or unread. Automation holds the pool and task sources. People and
   access, Merging and releasing, Code, and Project hold the project's shared

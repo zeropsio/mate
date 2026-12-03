@@ -477,6 +477,51 @@ export function keepsWorking(
     .map((domain) => domain.domainName);
 }
 
+/** A routing's names share targets and are managed together. */
+export function domainRoutings(domains: ReadonlyArray<AddressDomain>) {
+  const routings = new Map<string, AddressDomain[]>();
+  for (const domain of domains) {
+    const routing = routings.get(domain.routingId);
+    if (routing === undefined) routings.set(domain.routingId, [domain]);
+    else routing.push(domain);
+  }
+  return [...routings.values()].map((routing) =>
+    routing.toSorted((left, right) => left.domainName.length - right.domainName.length),
+  );
+}
+
+interface ServiceAddresses {
+  readonly id: string | null;
+  readonly name: string;
+  readonly routings: Array<ReadonlyArray<AddressDomain>>;
+  readonly zerops: Array<PlaceAddresses["zerops"][number]>;
+  readonly ports: DirectPort[];
+}
+
+/** Settings groups addresses by their destination while keeping each routing whole for writes. */
+export function addressesByService(place: PlaceAddresses): ReadonlyArray<ServiceAddresses> {
+  const groups = new Map<string | null, ServiceAddresses>();
+  const groupOf = (id: string | null, name: string): ServiceAddresses => {
+    const held = groups.get(id);
+    if (held !== undefined) return held;
+    const group = { id, name, routings: [], zerops: [], ports: [] };
+    groups.set(id, group);
+    return group;
+  };
+
+  for (const routing of domainRoutings(place.domains)) {
+    const destinations = new Map(routing[0]!.targets.map((target) => [target.serviceId, target]));
+    if (destinations.size === 0) groupOf(null, "No service assigned").routings.push(routing);
+    for (const { serviceId, serviceName } of destinations.values()) {
+      groupOf(serviceId, serviceName).routings.push(routing);
+    }
+  }
+  for (const address of place.zerops)
+    groupOf(address.serviceId, address.serviceName).zerops.push(address);
+  for (const port of place.ports) groupOf(port.serviceId, port.serviceName).ports.push(port);
+  return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
 const byName = (left: AddressDomain, right: AddressDomain) =>
   left.domainName.localeCompare(right.domainName, "en");
 

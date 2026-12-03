@@ -36,8 +36,6 @@ import {
   type CompareRead,
   type FlowReleaseRow,
   type GroupEnvironmentRowInput,
-  type GroupEnvironmentTier,
-  type ZeropsEnvironmentRole,
   sameCommit,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -83,11 +81,10 @@ import { EmptyState } from "~/components/ui/empty";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { Link } from "@tanstack/react-router";
-import { ZeropsRoleTag } from "./ZeropsEnvironmentRow";
 import { ZeropsHistoryView, type HistoryChange, type HistoryNames } from "./ZeropsHistoryView";
 import { VerdictPanel, VerdictPanelWaiting } from "./primitives";
 import { ZeropsDeployAnswer } from "./ZeropsDeployAnswer";
-import { deployAnswerSaid, unverifiedStops } from "@t3tools/client-runtime/zerops/hq";
+import { deployAnswerSaid, unverifiedStops, type HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { HqProblems } from "./review/HqProblems";
 import {
@@ -115,12 +112,8 @@ import {
   type StopDeployAgain,
 } from "./place/PlaceServices";
 import { usePlaceServiceMap } from "./place/usePlaceServiceMap";
-import {
-  placeServiceTable,
-  placeTitle,
-  environmentTitle,
-  rollBackTarget,
-} from "./place/place.logic";
+import { PlaceDeploys } from "./place/PlaceDeploys";
+import { placeServiceTable, environmentTitle, rollBackTarget } from "./place/place.logic";
 
 import type { PlaceLine as PlaceLineData } from "./projects/projectCard.logic";
 import { NO_PLACE, placeAbsent, placeFixProblem, placeHeaderLine } from "./place/placePage.logic";
@@ -209,9 +202,13 @@ export function ZeropsStopDetailPage({
     return (
       <>
         <ZeropsProjectStopDetailPage
+          deploys={environment.jobs.filter(
+            (job): job is HqJob & { readonly kind: "deploy" } => job.kind === "deploy",
+          )}
           groupId={groupId}
           key={environment.target.projectId}
           projectId={environment.target.projectId}
+          title={environmentTitle(environment.tier, environment.name)}
         />
         {environment.tier === "production" ? (
           <div className="grid gap-3 has-[>div:empty]:hidden">
@@ -285,8 +282,9 @@ function ZeropsUnresolvedStopDetailPage({
     legacyStops: stops.length,
   });
   const shown = note ?? (absent ? NO_PLACE : null);
+  const stop = stops[0];
   return (
-    <PlaceDetail title={stops[0]?.name}>
+    <PlaceDetail title={stop === undefined ? undefined : environmentTitle(stop.tier, stop.name)}>
       {shown !== null ? <UnreadNote words={shown} /> : <StopVerdictStandIn />}
       <ZeropsRuntimeStops stops={stops} deployments={deployments} />
     </PlaceDetail>
@@ -305,11 +303,15 @@ export function stopRepository(
 }
 
 function ZeropsProjectStopDetailPage({
+  deploys,
   groupId,
   projectId,
+  title,
 }: {
+  readonly deploys: ReadonlyArray<HqJob>;
   readonly groupId: string;
   readonly projectId: ProjectId;
+  readonly title: string;
 }) {
   const recipeFailure = useHqAppFailure(groupId);
   // Whether HQ has answered the application's detail (its recipe, its releases), or said why not.
@@ -345,8 +347,7 @@ function ZeropsProjectStopDetailPage({
   const deployed = useMemo(() => deployedShas(shown), [shown]);
   const stage = stop?.tier === "stage";
   const production = stop?.tier === "production";
-  // Only a stage draws its deploys: a production moves by release, and its
-  // releases are the list it is read by.
+  // Stage also draws its recorded repository history.
   const history: ZeropsHistoryState = { kind: "read", commits: [], total: 0 };
   const [expandedReleases, setExpandedReleases] = useState<ReadonlySet<string>>(() => new Set());
   const onReleaseExpanded = (tag: string, open: boolean) =>
@@ -372,8 +373,6 @@ function ZeropsProjectStopDetailPage({
   );
   const release = useReleaseOffer(groupId);
   const openReview = useOpenReview();
-  const pageTitle =
-    stop === undefined ? runtimeStops[0]?.name : placeTitle(stop.name, stop.tier).title;
   const names = useHistoryNames();
   // The place's line as the overview, the project page and the menu say it.
   const places = useApplicationPlaces(groupId).places;
@@ -463,7 +462,7 @@ function ZeropsProjectStopDetailPage({
 
   if (flow === undefined || stop === undefined) {
     return (
-      <PlaceDetail title={pageTitle}>
+      <PlaceDetail title={title}>
         <UnreadDetail groupId={groupId} standIn={<StopVerdictStandIn />} />
         <ZeropsRuntimeStops stops={runtimeStops} deployments={deployments} />
       </PlaceDetail>
@@ -471,7 +470,7 @@ function ZeropsProjectStopDetailPage({
   }
   if (withheld !== null) {
     return (
-      <PlaceDetail title={environmentTitle(stop.tier, stop.tier)}>
+      <PlaceDetail title={title}>
         <Note>{withheld}</Note>
       </PlaceDetail>
     );
@@ -535,6 +534,7 @@ function ZeropsProjectStopDetailPage({
           <ProjectReadFailures recipe={recipeFailure} comparison={flow.release.comparisonFailure} />
         }
         carried={carried}
+        deploys={deploys}
         onReleaseExpanded={onReleaseExpanded}
         recordedHistory={
           stage && repo !== undefined
@@ -642,6 +642,7 @@ function ZeropsProjectStopDetailPage({
         }
         stop={stop}
         tags={tags}
+        title={title}
         renewKey={renewKey}
         trouble={verbs.trouble}
         verdict={verdict}
@@ -684,12 +685,6 @@ const NOTHING_RUNNING: ReadonlyArray<RunningLine> = [];
 /** The key's gap with whether the viewer may renew it from the page; none stays none. */
 const withRenewal = (gap: ReturnType<typeof stopKeyGap>, mayRenew: boolean) =>
   gap === undefined ? undefined : { ...gap, mayRenew };
-
-/** A stop's role, as its tag reads beside its name. */
-const ROLE_TAG: Record<GroupEnvironmentTier, ZeropsEnvironmentRole> = {
-  stage: "stage",
-  production: "prod",
-};
 
 /** `full sha → the releases that shipped it`, from HQ's records (`releaseTagsByCommit`). */
 function useReleaseTags(
@@ -838,9 +833,11 @@ export function ZeropsStopPane({
   tierStops = NO_TIER_STOPS,
   stopsUnverified = NO_PROBLEMS,
   deployAnswer,
+  deploys,
   services: readServices,
   stop,
   tags,
+  title,
   trouble,
   renewKey,
   runningNow,
@@ -893,6 +890,9 @@ export function ZeropsStopPane({
     | undefined;
   readonly groupId: string;
   readonly stop: EnvironmentRow;
+  readonly title: string;
+  /** HQ's recent deploy jobs for this place, in the order HQ lists them. */
+  readonly deploys: ReadonlyArray<HqJob>;
   /** What the stop runs, as the left menu reads it — its menu is that menu. */
   readonly view: StopView;
   readonly verdict: StopVerdict;
@@ -1006,7 +1006,6 @@ export function ZeropsStopPane({
   // platform's own services stand in the same cards.
   const servicesWaiting =
     readServices === undefined && (!servicesRead || platformServices === undefined);
-  const head = placeTitle(stop.name, stop.tier);
   const live = releases.find((entry) => entry.standing === "live");
   const headerLine =
     line ??
@@ -1029,7 +1028,7 @@ export function ZeropsStopPane({
   const panel = down
     ? {
         tone: "failed" as const,
-        text: `${head.title} is down.`,
+        text: `${title} is down.`,
         detail: headerLine.words.slice(1).join(" · ") || undefined,
       }
     : // Renewed, until HQ says the key works and the sentence goes with the fact: never the old
@@ -1057,12 +1056,12 @@ export function ZeropsStopPane({
             size="sm"
             variant="secondary"
           >
-            {head.title} vault
+            {title} vault
           </Button>
           {projectId === undefined ? null : (
             <ZeropsStopMenu
               groupId={groupId}
-              name={head.title}
+              name={title}
               projectId={projectId}
               onOpenStop={undefined}
               routes={routes}
@@ -1080,8 +1079,7 @@ export function ZeropsStopPane({
         </>
       }
       summary={<PlaceLine density="header" line={headerLine} sites />}
-      title={head.title}
-      titleTag={head.tag === undefined ? undefined : <ZeropsRoleTag label={ROLE_TAG[stop.tier]} />}
+      title={title}
     >
       {readFailures}
       {/* A place the header already calls failed will say why: its statement's room is held
@@ -1100,7 +1098,7 @@ export function ZeropsStopPane({
                   askToFix.onAsk(
                     placeFixProblem({
                       tier: stop.tier,
-                      title: head.title,
+                      title,
                       text: panel.text,
                       detail: panel.detail,
                       down,
@@ -1167,8 +1165,33 @@ export function ZeropsStopPane({
         </div>
       )}
 
-      {/* What happens first, then what is set up, on the page's rhythm. */}
-      <div className="@container/place min-w-0" data-zerops-surface="place-sections">
+      <div className="@container/place grid min-w-0 gap-12" data-zerops-surface="place-sections">
+        <RunningNow lines={runningNow ?? NOTHING_RUNNING} />
+        {projectId === undefined ? null : (
+          <div
+            className={
+              production
+                ? "grid min-w-0 items-start gap-8 @min-[42rem]/place:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+                : "min-w-0"
+            }
+          >
+            <PlaceSection label={<SectionHeader title="Addresses" />}>
+              {addresses ?? (
+                <PlaceAddressCard
+                  enablingServiceId={enablingServiceId ?? null}
+                  offers={offers}
+                  onEnableRoute={onEnableRoute}
+                  projectId={projectId}
+                  routes={routes}
+                />
+              )}
+              {routeTrouble === null || routeTrouble === undefined ? null : (
+                <Failure cause={routeTrouble} role="alert" size="line" />
+              )}
+            </PlaceSection>
+            {production ? <PlaceDeploys jobs={deploys} projectId={projectId} /> : null}
+          </div>
+        )}
         <div className="flex min-w-0 flex-col gap-12">
           <div className="flex min-w-0 flex-col gap-12">
             {!production || releases.length > 0 ? null : releasesRead === "reading" ? (
@@ -1299,107 +1322,83 @@ export function ZeropsStopPane({
             )}
           </div>
 
-          <aside className="flex min-w-0 flex-col gap-12" aria-label={`${head.title} setup`}>
-            {/* Live state leads, only while something runs; then what is set up once, the most
-                used first: where it answers, what it is given, who reaches it, what it runs on. */}
-            <div className="min-w-0">
-              <RunningNow lines={runningNow ?? NOTHING_RUNNING} />
-              {projectId === undefined ? null : (
-                <PlaceSection label={<SectionHeader title="Addresses" />}>
-                  {addresses ?? (
-                    <PlaceAddressCard
-                      enablingServiceId={enablingServiceId ?? null}
-                      offers={offers}
-                      onEnableRoute={onEnableRoute}
-                      projectId={projectId}
-                      routes={routes}
-                    />
-                  )}
-                  {routeTrouble === null || routeTrouble === undefined ? null : (
-                    <Failure cause={routeTrouble} role="alert" size="line" />
-                  )}
-                </PlaceSection>
-              )}
-            </div>
-
-            <PlaceSection
-              label={
-                <SectionHeader
-                  count={servicesWaiting ? undefined : table.length + missingSlots.length}
-                  title="Services"
-                />
-              }
-            >
-              {servicesWaiting ? (
-                <PlaceServicesWaiting />
-              ) : projectId === undefined ? null : (
-                <PlaceServiceTable
-                  absentVerb={addVerb}
-                  answered={answered}
-                  byRelease={production}
-                  deployAgain={deployAgain}
-                  projectId={projectId}
-                  rows={table}
-                  said={verdict.detail}
-                  usageRead={usageRead}
-                >
-                  {missingSlots.map((hostname) => (
-                    <PlaceMissingService
-                      answer={answered.get(hostname)}
-                      byRelease={production}
-                      hostname={hostname}
-                      key={hostname}
-                      verb={addVerb(hostname)}
-                    />
-                  ))}
-                </PlaceServiceTable>
-              )}
-              {servicesWaiting || table.length > 0 || missingSlots.length > 0 ? null : (
-                // Its code services and the platform's both: a place with a database alone has one.
-                <Card
-                  data-zerops-surface="place-services-empty"
-                  render={<p />}
-                  size="md"
-                  variant="slot"
-                >
-                  <EmptyState size="line">
-                    Nothing runs here yet. Its services appear as its first deploy lands.
-                  </EmptyState>
-                </Card>
-              )}
-              {projectId === undefined || tierStops.length === 0 ? null : (
-                <StopTierStops
-                  projectId={projectId}
-                  rowClassName="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-2"
-                  rows={tierStops}
-                />
-              )}
-              {stopsUnverified.length === 0 ? null : (
-                // Never drawn as stopped: HQ has not confirmed it, and says so until it does.
-                <div className="flex flex-col gap-2" data-zerops-surface="stop-unverified">
-                  <Text render={<p />} variant="description">
-                    Stop not confirmed:{" "}
-                    {[
-                      ...new Set(
-                        stopsUnverified.flatMap(({ where }) =>
-                          where.service === undefined ? [] : [where.service],
-                        ),
+          <PlaceSection
+            label={
+              <SectionHeader
+                count={servicesWaiting ? undefined : table.length + missingSlots.length}
+                title="What runs"
+              />
+            }
+          >
+            {servicesWaiting ? (
+              <PlaceServicesWaiting />
+            ) : projectId === undefined ? null : (
+              <PlaceServiceTable
+                absentVerb={addVerb}
+                answered={answered}
+                byRelease={production}
+                deployAgain={deployAgain}
+                projectId={projectId}
+                rows={table}
+                said={verdict.detail}
+                usageRead={usageRead}
+              >
+                {missingSlots.map((hostname) => (
+                  <PlaceMissingService
+                    answer={answered.get(hostname)}
+                    byRelease={production}
+                    hostname={hostname}
+                    key={hostname}
+                    verb={addVerb(hostname)}
+                  />
+                ))}
+              </PlaceServiceTable>
+            )}
+            {servicesWaiting || table.length > 0 || missingSlots.length > 0 ? null : (
+              // Its code services and the platform's both: a place with a database alone has one.
+              <Card
+                data-zerops-surface="place-services-empty"
+                render={<p />}
+                size="md"
+                variant="slot"
+              >
+                <EmptyState size="line">
+                  Nothing runs here yet. Its services appear as its first deploy lands.
+                </EmptyState>
+              </Card>
+            )}
+            {projectId === undefined || tierStops.length === 0 ? null : (
+              <StopTierStops
+                projectId={projectId}
+                rowClassName="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-2"
+                rows={tierStops}
+              />
+            )}
+            {stopsUnverified.length === 0 ? null : (
+              // Never drawn as stopped: HQ has not confirmed it, and says so until it does.
+              <div className="flex flex-col gap-2" data-zerops-surface="stop-unverified">
+                <Text render={<p />} variant="description">
+                  Stop not confirmed:{" "}
+                  {[
+                    ...new Set(
+                      stopsUnverified.flatMap(({ where }) =>
+                        where.service === undefined ? [] : [where.service],
                       ),
-                    ].join(", ") || "a service"}
-                  </Text>
-                  <HqProblems problems={stopsUnverified} />
-                </div>
-              )}
-              {otherDeploys === undefined ? null : (
-                <ZeropsDeployAnswer
-                  answer={otherDeploys}
-                  showEnvironment={otherDeploys.jobs.some(
-                    ({ environment }) => environment !== stop.name,
-                  )}
-                />
-              )}
-            </PlaceSection>
-          </aside>
+                    ),
+                  ].join(", ") || "a service"}
+                </Text>
+                <HqProblems problems={stopsUnverified} />
+              </div>
+            )}
+            {otherDeploys === undefined ? null : (
+              <ZeropsDeployAnswer
+                answer={otherDeploys}
+                showEnvironment={otherDeploys.jobs.some(
+                  ({ environment }) => environment !== stop.name,
+                )}
+              />
+            )}
+          </PlaceSection>
         </div>
       </div>
       {/* A verb that refused says so under the card it was pressed in. */}

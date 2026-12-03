@@ -71,6 +71,8 @@ import {
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 
 import { ZeropsStopPane } from "~/components/zerops/PlacePage";
+import { AddressesSheetBody } from "~/components/zerops/addresses/AddressesSheet";
+import { environmentTitle } from "~/components/zerops/place/place.logic";
 import { GitStopDetail, ProductionRemoval } from "~/components/zerops/GitStopDetail";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { AccountOperationsContext, type AccountOperations } from "~/zerops/accountOperations";
@@ -83,6 +85,7 @@ import type { ZeropsHistoryState } from "~/zerops/useRepositoryHistory";
 
 import { SidebarProvider } from "~/components/ui/sidebar";
 import type { KeyRenewal } from "~/zerops/renewDeployKey.logic";
+import addressFixtures from "./addresses.fixtures";
 import "../index.css";
 
 const ROUTES = [
@@ -265,6 +268,40 @@ const TEASHOP_ROUTES = [
     url: "https://nextstore-2ff9-8000.prg1.zerops.app",
   },
 ];
+
+const addressBody = addressFixtures.default.contents?.body;
+
+/** The live example has a domain and a Zerops address on nextstore, plus medusa and db groups. */
+const teashopAddresses =
+  addressBody === undefined
+    ? undefined
+    : {
+        ...addressBody,
+        projectName: "Tea Shop",
+        places: [],
+        place: {
+          ...addressBody.place,
+          domains: addressBody.place.domains.map((domain) => ({
+            ...domain,
+            targets: [
+              { serviceId: "svc-nextstore", serviceName: "nextstore", port: 8000, path: "/" },
+            ],
+          })),
+          zerops: TEASHOP_ROUTES.map(({ service, port, host, url }) => ({
+            serviceId: `svc-${service}`,
+            serviceName: service,
+            on: true,
+            hosts: [{ port, host, url }],
+            port,
+          })),
+          webTargets: TEASHOP_ROUTES.map(({ service, port }) => ({
+            serviceId: `svc-${service}`,
+            serviceName: service,
+            port,
+            protocol: "tcp",
+          })),
+        },
+      };
 
 /** A day of one resource, made up: what was used of `limit`, hour by hour. */
 const day = (base: number, limit: number) =>
@@ -809,6 +846,7 @@ const STAGE_RUNNING: Deployment = {
 };
 
 interface StopFixture {
+  readonly addresses?: React.ComponentProps<typeof AddressesSheetBody> | undefined;
   readonly deployAnswer?: HqDeployAnswer;
   readonly notInZerops?: ReadonlyArray<string>;
   readonly tier: EnvironmentRow["tier"];
@@ -1066,7 +1104,17 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
   const [onlyFailed] = askedAgain.length === 1 ? failed : [];
   return (
     <ZeropsStopPane
+      addresses={
+        fixture.addresses === undefined ? undefined : (
+          <AddressesSheetBody {...fixture.addresses} byService />
+        )
+      }
       deployAnswer={fixture.deployAnswer}
+      deploys={fixture.services.flatMap(({ hostname, deploy }) =>
+        deploy === undefined
+          ? []
+          : [{ ...deploy.latest, id: `${hostname}:${deploy.latest.id}`, service: hostname }],
+      )}
       notInZerops={fixture.notInZerops}
       addService={{ running: () => false, onAdd: () => {} }}
       deployAgain={{ running: () => false, onDeployAgain: () => {} }}
@@ -1100,6 +1148,7 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       })}
       stop={stop}
       tags={TAGS}
+      title={environmentTitle(fixture.tier, stop.name)}
       trouble={null}
       renewKey={
         fixture.renewKey === undefined ? undefined : { run: fixture.renewKey, onRenew: () => {} }
@@ -1798,10 +1847,11 @@ function HarnessStates() {
 
       <State
         label="A production, live"
-        note="Tea Shop: medusa runs the commit from v0.1.9 and nextstore runs the one from v0.1.13. The live release names the version both are running."
+        note="Tea Shop: nextstore's domain and Zerops address share a group. Medusa has a Zerops address and db has direct access. Deploys lists both of the code services' jobs."
       >
         <StopState
           fixture={{
+            addresses: teashopAddresses,
             tier: "production",
             group: "Tea Shop",
             services: TEASHOP_LIVE,

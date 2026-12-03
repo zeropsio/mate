@@ -53,94 +53,80 @@ export type DirectMode =
 type Who = "only" | "except" | "everyone";
 
 /** Where a port opens: one per IP type and number, ours before Zerops lists it and after. */
-const portKey = (port: DirectPort) => `${port.publicIpType}:${port.publicPort}`;
+export const portKey = (port: DirectPort) => `${port.publicIpType}:${port.publicPort}`;
 
 const whoOf = (port: DirectPort): Who =>
   port.firewallPolicy === "WHITELIST" ? "only" : port.ranges.length === 0 ? "everyone" : "except";
 
-export function AddressesDirect({
-  ctx,
-  place,
-  mode,
-  setMode,
-}: {
+interface DirectControls {
   readonly ctx: SheetContext;
   readonly place: PlaceAddresses;
   readonly mode: DirectMode;
   readonly setMode: (mode: DirectMode) => void;
-}) {
-  const changing =
-    ctx.canWrite && mode.kind === "change-port"
-      ? place.ports.find((port) => port.id === mode.portId)
-      : undefined;
+}
+
+export function openPortControls({ ctx, place, mode, setMode }: DirectControls) {
   const opening = ctx.canWrite && mode.kind === "open-port";
   const read = place.portsState === "ready";
+  const action =
+    !ctx.canWrite || !read || opening || place.portTargets.length === 0 ? null : (
+      <Button
+        disabled={ctx.hold}
+        onClick={() => setMode({ kind: "open-port" })}
+        size="sm"
+        variant="secondary"
+      >
+        <PlusIcon />
+        Open a port
+      </Button>
+    );
+  const lead = opening ? (
+    <PortForm
+      ctx={ctx}
+      onDone={() => setMode({ kind: "list" })}
+      onTaken={() => ctx.settle(mode)}
+      ownV4={place.ips.ownV4 !== undefined}
+      port={undefined}
+      ports={place.ports}
+      targets={place.portTargets}
+    />
+  ) : (
+    <Trouble text={ctx.trouble.get("open-port")} />
+  );
+  return { action, lead, opening };
+}
+
+export function PortsReadNotice({
+  state,
+  placeName,
+}: {
+  readonly state: PlaceAddresses["portsState"];
+  readonly placeName: string;
+}) {
+  if (state === "failed") return <Failure cause={`You can't see ${placeName}'s open ports.`} />;
+  if (state === "reading")
+    return <Loading count={1} label={`${placeName}'s open ports`} shape="rows" />;
+  return null;
+}
+
+export function AddressesDirect(controls: DirectControls) {
+  const { ctx, place } = controls;
+  const { action, lead, opening } = openPortControls(controls);
   return (
     <SheetSection
-      action={
-        !ctx.canWrite || !read || opening || place.portTargets.length === 0 ? null : (
-          <Button
-            disabled={ctx.hold}
-            onClick={() => setMode({ kind: "open-port" })}
-            size="sm"
-            variant="secondary"
-          >
-            <PlusIcon />
-            Open a port
-          </Button>
-        )
-      }
+      action={action}
       caption="For database tools and other apps that connect straight to a service, not through a web address."
-      lead={
-        opening ? (
-          <PortForm
-            ctx={ctx}
-            onDone={() => setMode({ kind: "list" })}
-            onTaken={() => ctx.settle(mode)}
-            ownV4={place.ips.ownV4 !== undefined}
-            port={undefined}
-            ports={place.ports}
-            targets={place.portTargets}
-          />
-        ) : (
-          <Trouble text={ctx.trouble.get("open-port")} />
-        )
-      }
+      lead={lead}
       part="direct"
       title="Direct connections"
     >
-      {place.portsState === "failed" ? (
-        <Failure cause={`You can't see ${ctx.placeName}'s open ports.`} />
-      ) : place.portsState === "reading" ? (
-        <Loading count={1} label={`${ctx.placeName}'s open ports`} shape="rows" />
+      {place.portsState !== "ready" ? (
+        <PortsReadNotice placeName={ctx.placeName} state={place.portsState} />
       ) : (
         <>
-          {place.ports.map((port) =>
-            changing?.id === port.id ? (
-              <SheetGroup key={portKey(port)}>
-                <div className="p-3">
-                  <PortForm
-                    ctx={ctx}
-                    onDone={() => setMode({ kind: "list" })}
-                    onTaken={() => ctx.settle(mode)}
-                    ownV4={place.ips.ownV4 !== undefined}
-                    port={port}
-                    ports={place.ports}
-                    targets={place.portTargets}
-                  />
-                </div>
-              </SheetGroup>
-            ) : (
-              <PortRow
-                ctx={ctx}
-                // By where it opens, never its id: our own open becomes the routing in place.
-                key={portKey(port)}
-                mode={mode}
-                port={port}
-                setMode={setMode}
-              />
-            ),
-          )}
+          {place.ports.map((port) => (
+            <PortRow {...controls} key={portKey(port)} port={port} />
+          ))}
           {place.ports.length > 0 || opening ? null : (
             <EmptyState size="row">
               {place.portTargets.length === 0
@@ -156,16 +142,16 @@ export function AddressesDirect({
   );
 }
 
-function PortRow({
+export function PortRow({
   ctx,
   port,
+  place,
   mode,
   setMode,
-}: {
-  readonly ctx: SheetContext;
+  byService,
+}: DirectControls & {
   readonly port: DirectPort;
-  readonly mode: DirectMode;
-  readonly setMode: (mode: DirectMode) => void;
+  readonly byService?: boolean;
 }) {
   const key = `port:${port.id}`;
   const asking = ctx.canWrite && mode.kind === "close-port" && mode.portId === port.id;
@@ -174,8 +160,26 @@ function PortRow({
   const udp = port.internalProtocol === "udp" ? " · UDP" : "";
   const trouble = ctx.trouble.get(key);
   // A phone's row has no room for a service and where a client connects side by side: the address
-  // goes under the name, where it reads whole.
+  // goes under the name there and in the place's service groups, where it reads whole.
   const phone = useMediaQuery("max-sm");
+  const addressBelow = phone || byService === true;
+  if (ctx.canWrite && mode.kind === "change-port" && port.id === mode.portId) {
+    return (
+      <SheetGroup>
+        <div className="p-3">
+          <PortForm
+            ctx={ctx}
+            onDone={() => setMode({ kind: "list" })}
+            onTaken={() => ctx.settle(mode)}
+            ownV4={place.ips.ownV4 !== undefined}
+            port={port}
+            ports={place.ports}
+            targets={place.portTargets}
+          />
+        </div>
+      </SheetGroup>
+    );
+  }
   const where = (
     <span className="inline-flex min-w-0 items-center gap-1.5 font-normal text-muted-foreground">
       <span className="truncate font-mono text-caption">
@@ -238,11 +242,11 @@ function PortRow({
         }
         name={
           <>
-            <RealName>{port.serviceName}</RealName>
-            {phone ? null : where}
+            {byService ? "Direct access" : <RealName>{port.serviceName}</RealName>}
+            {addressBelow ? null : where}
           </>
         }
-        sub={phone ? where : undefined}
+        sub={addressBelow ? where : undefined}
       />
       {trouble === undefined && !asking ? null : (
         <GroupBody>

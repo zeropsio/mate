@@ -189,7 +189,7 @@ export function PlaceAddressesPanel({
 }) {
   const contents = useAddressContents(target, true);
   return contents === null ? null : (
-    <AddressesSheetBody {...contents.body} key={contents.key} readOnly={readOnly} />
+    <AddressesSheetBody {...contents.body} byService key={contents.key} readOnly={readOnly} />
   );
 }
 

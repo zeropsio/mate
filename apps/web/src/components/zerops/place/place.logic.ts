@@ -21,21 +21,6 @@ import type { ZeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap
 
 import { placeStateWord, type ChipLabel } from "../SidebarProductionChip.logic";
 
-/** What a tier is called where the place's own name is only its tier. */
-const TIER_TITLE: Record<GroupEnvironmentTier, string> = {
-  production: "Production",
-  stage: "Stage",
-};
-
-/** The names that only say the tier: written as the tier, with no chip repeating it. */
-const TIER_NAMES: Record<GroupEnvironmentTier, ReadonlyArray<string>> = {
-  production: ["production", "prod"],
-  stage: ["stage"],
-};
-
-/** The chip beside a custom name, saying which tier it is. */
-const TIER_TAG: Record<GroupEnvironmentTier, string> = { production: "prod", stage: "stage" };
-
 /**
  * A shared environment's title, the same wherever one is named: "Production"; a stage by its own
  * name with its first letter capitalised ("Stage", "Client demo"). A name HQ made from the
@@ -46,19 +31,6 @@ export function environmentTitle(tier: "production" | "stage", name: string): st
   const own = name.trim();
   if (own === "" || /^[a-z0-9]+(?:-[a-z0-9]+)*-stage$/u.test(own)) return "Stage";
   return own.charAt(0).toLocaleUpperCase() + own.slice(1);
-}
-
-/**
- * A place's title: its tier in title case where its name only says the tier, else its own name as
- * typed, with the tier's chip beside it.
- */
-export function placeTitle(
-  name: string,
-  tier: GroupEnvironmentTier,
-): { readonly title: string; readonly tag: string | undefined } {
-  return TIER_NAMES[tier].includes(name.trim().toLowerCase())
-    ? { title: TIER_TITLE[tier], tag: undefined }
-    : { title: name, tag: TIER_TAG[tier] };
 }
 
 /**

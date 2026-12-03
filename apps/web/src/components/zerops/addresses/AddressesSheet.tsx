@@ -14,23 +14,34 @@ import { ChevronDownIcon, CreditCardIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "../../ui/button";
+import { Card } from "../../ui/card";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { Dialog, DialogPopup } from "../../ui/dialog";
+import { EmptyState } from "../../ui/empty";
+import { List } from "../../ui/list";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Section } from "../../ui/section";
 import { Spinner } from "../../ui/spinner";
 import { ZeropsMark } from "../../ZeropsMark";
 import {
+  addressesByService,
   placeRunsNothing,
   priceWords,
   type AddressWrite,
   type PlaceChoice,
 } from "./addresses.logic";
-import { AddressesDirect, type DirectMode } from "./AddressesDirect";
-import { AddressesDomains, type WebMode } from "./AddressesDomains";
+import {
+  AddressesDirect,
+  openPortControls,
+  portKey,
+  PortRow,
+  PortsReadNotice,
+  type DirectMode,
+} from "./AddressesDirect";
+import { AddressesDomains, RoutingGroup, useAddDomain, type WebMode } from "./AddressesDomains";
 import { Confirm, Face, Tile, Trouble, type SheetContext } from "./AddressesSheetBits";
 import { CopyButton } from "~/components/ui/copy-button";
-import { AddressesZerops } from "./AddressesZerops";
+import { AddressesZerops, ZeropsRow } from "./AddressesZerops";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 
@@ -72,6 +83,7 @@ interface AddressesSheetBodyProps {
   /** `quiet`: asked by the sheet itself, so a refusal is not said under the control. */
   readonly onWrite: (write: AddressWrite, how?: { readonly quiet: boolean }) => Promise<boolean>;
   readonly readOnly?: boolean;
+  readonly byService?: boolean;
   readonly onClose?: (() => void) | undefined;
   readonly nowMs: number;
 }
@@ -146,6 +158,21 @@ export function AddressesSheetBody(props: AddressesSheetBodyProps) {
   // no own IPv4 to buy, no port to open (`placeRunsNothing`).
   const kind = props.places.find((place) => place.projectId === props.projectId)?.kind;
   const runsNothing = placeRunsNothing(props.place, kind);
+  const onOwnIpv4 =
+    ctx.canWrite && props.place.ips.ownV4 === undefined
+      ? () => setMode({ kind: "ipv4" })
+      : undefined;
+  const ipAddresses = (
+    <IpSection
+      ctx={ctx}
+      ipv4={props.ipv4}
+      mode={mode}
+      place={props.place}
+      setMode={setMode}
+      unsure={props.unsure.has("request-ipv4")}
+      zeropsUrl={props.zeropsUrl}
+    />
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-addresses-sheet={props.projectId}>
       {props.onClose === undefined ? null : <SheetHeader {...props} />}
@@ -177,49 +204,145 @@ export function AddressesSheetBody(props: AddressesSheetBodyProps) {
                 Still reading {props.placeName}'s addresses. Changes wait until it's read.
               </Text>
             ) : null}
-            <AddressesDomains
-              ctx={ctx}
-              // Production is what a domain is for; a stage or a Mate's own workspace only offers it.
-              inviting={kind === undefined || kind === "production"}
-              mode={web}
-              onOwnIpv4={
-                ctx.canWrite && props.place.ips.ownV4 === undefined
-                  ? () => setMode({ kind: "ipv4" })
-                  : undefined
-              }
-              place={props.place}
-              setMode={setMode}
-            />
-            <AddressesZerops ctx={ctx} mode={web} place={props.place} setMode={setMode} />
-            <MoreAddresses
-              // What is there, asked for or gone wrong is never folded away.
-              shown={
-                props.place.ports.length > 0 ||
-                props.place.ips.ownV4 !== undefined ||
-                !ctx.canWrite ||
-                isDirect(mode) ||
-                mode.kind === "ipv4" ||
-                props.busy.has("request-ipv4") ||
-                props.unsure.has("request-ipv4") ||
-                props.trouble.has("request-ipv4") ||
-                props.trouble.has("open-port") ||
-                (props.ipv4.state !== "reading" && props.ipv4.enabled === true)
-              }
-            >
-              <AddressesDirect ctx={ctx} mode={direct} place={props.place} setMode={setMode} />
-              <IpSection
-                ctx={ctx}
-                ipv4={props.ipv4}
-                mode={mode}
-                place={props.place}
-                setMode={setMode}
-                unsure={props.unsure.has("request-ipv4")}
-                zeropsUrl={props.zeropsUrl}
-              />
-            </MoreAddresses>
+            {props.byService ? (
+              <>
+                <AddressesByService
+                  ctx={ctx}
+                  direct={direct}
+                  onOwnIpv4={onOwnIpv4}
+                  place={props.place}
+                  setMode={setMode}
+                  web={web}
+                />
+                {ipAddresses}
+              </>
+            ) : (
+              <>
+                <AddressesDomains
+                  ctx={ctx}
+                  // Production is what a domain is for; a stage or a Mate's own workspace only offers it.
+                  inviting={kind === undefined || kind === "production"}
+                  mode={web}
+                  onOwnIpv4={onOwnIpv4}
+                  place={props.place}
+                  setMode={setMode}
+                />
+                <AddressesZerops ctx={ctx} mode={web} place={props.place} setMode={setMode} />
+                <MoreAddresses
+                  // What is there, asked for or gone wrong is never folded away.
+                  shown={
+                    props.place.ports.length > 0 ||
+                    props.place.ips.ownV4 !== undefined ||
+                    !ctx.canWrite ||
+                    isDirect(mode) ||
+                    mode.kind === "ipv4" ||
+                    props.busy.has("request-ipv4") ||
+                    props.unsure.has("request-ipv4") ||
+                    props.trouble.has("request-ipv4") ||
+                    props.trouble.has("open-port") ||
+                    (props.ipv4.state !== "reading" && props.ipv4.enabled === true)
+                  }
+                >
+                  <AddressesDirect ctx={ctx} mode={direct} place={props.place} setMode={setMode} />
+                  {ipAddresses}
+                </MoreAddresses>
+              </>
+            )}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function AddressesByService({
+  ctx,
+  place,
+  web,
+  direct,
+  setMode,
+  onOwnIpv4,
+}: {
+  readonly ctx: SheetContext;
+  readonly place: PlaceAddresses;
+  readonly web: WebMode;
+  readonly direct: DirectMode;
+  readonly setMode: (mode: Mode) => void;
+  readonly onOwnIpv4: (() => void) | undefined;
+}) {
+  const domain = useAddDomain({
+    ctx,
+    place,
+    mode: web,
+    setMode,
+    inviting: false,
+    actionLabel: "Add a domain",
+  });
+  const port = openPortControls({ ctx, place, mode: direct, setMode });
+  const services = addressesByService(place);
+  return (
+    <div className="grid gap-4">
+      {domain.action === null && port.action === null ? null : (
+        <div className="flex flex-wrap gap-2">
+          {domain.action}
+          {port.action}
+        </div>
+      )}
+      {domain.lead}
+      {port.lead}
+      <PortsReadNotice placeName={ctx.placeName} state={place.portsState} />
+      {services.length === 0 && place.portsState === "ready" && !domain.adding && !port.opening ? (
+        <EmptyState size="row">No addresses are configured here.</EmptyState>
+      ) : null}
+      {services.map((service) => (
+        <Section
+          data-address-service={service.id ?? ""}
+          key={service.id ?? "unassigned"}
+          level={3}
+          title={service.name}
+        >
+          <Card className="min-w-0" size="rows">
+            <List>
+              {service.routings.map((routing) => (
+                <RoutingGroup
+                  adding={domain.adding}
+                  ctx={ctx}
+                  group={routing}
+                  ips={place.ips}
+                  key={routing[0]!.domainName}
+                  mode={web}
+                  onOwnIpv4={onOwnIpv4}
+                  serviceId={service.id}
+                  setMode={setMode}
+                  targets={place.webTargets}
+                />
+              ))}
+              {service.zerops.map((address) => (
+                <ZeropsRow
+                  address={address}
+                  byService
+                  ctx={ctx}
+                  domains={place.domains}
+                  key={address.serviceId}
+                  mode={web}
+                  setMode={setMode}
+                />
+              ))}
+              {service.ports.map((port) => (
+                <PortRow
+                  byService
+                  ctx={ctx}
+                  key={portKey(port)}
+                  mode={direct}
+                  place={place}
+                  port={port}
+                  setMode={setMode}
+                />
+              ))}
+            </List>
+          </Card>
+        </Section>
+      ))}
     </div>
   );
 }
@@ -361,9 +484,14 @@ function IpSection({
   const trouble = ctx.trouble.get("request-ipv4");
   const confirming = asking && ips.ownV4 === undefined && !assigning && !maybe;
   return (
-    <Section data-addresses-part="ip" level={3} title="IP addresses">
+    <Section
+      className="@container/ip-addresses"
+      data-addresses-part="ip"
+      level={3}
+      title="IP addresses"
+    >
       {/* The IPv6 is the long one: its tile takes the room it needs to read whole. */}
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-2 @min-[34rem]/ip-addresses:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
         {ips.v6 === undefined ? null : (
           <Tile
             action={<CopyButton label={ips.v6} value={ips.v6} />}

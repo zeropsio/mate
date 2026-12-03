@@ -25,6 +25,7 @@ import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Checkbox } from "../../ui/checkbox";
+import { CopyButton } from "../../ui/copy-button";
 import { EmptyState } from "../../ui/empty";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
@@ -38,6 +39,7 @@ import {
   dnsProvider,
   domainFaceWords,
   domainProblem,
+  domainRoutings,
   domainsToAdd,
   namesWords,
   normalizeDomain,
@@ -67,21 +69,12 @@ import { Text } from "~/components/ui/text";
 export type WebMode =
   | { readonly kind: "list" }
   | { readonly kind: "add-domain" }
-  | { readonly kind: "remove"; readonly domainName: string }
+  | {
+      readonly kind: "remove";
+      readonly domainName: string;
+      readonly serviceId: string | null | undefined;
+    }
   | { readonly kind: "close-zerops"; readonly serviceId: string };
-
-/** The domains a routing holds, in the order the sheet lists them: by its first domain. */
-function byRouting(domains: ReadonlyArray<AddressDomain>) {
-  const groups = new Map<string, AddressDomain[]>();
-  for (const domain of domains) {
-    const group = groups.get(domain.routingId);
-    if (group === undefined) groups.set(domain.routingId, [domain]);
-    else group.push(domain);
-  }
-  return [...groups.values()].map((group) =>
-    group.toSorted((left, right) => left.domainName.length - right.domainName.length),
-  );
-}
 
 /** The service a target names, with its port only where the service serves the web on several. */
 function targetLabel(
@@ -97,26 +90,26 @@ const NEEDS_RECORDS = new Set<AddressDomain["face"]>(["adding", "dns", "elsewher
 /** Our own add, drawn before the routings hold it. */
 const isOwn = (domain: AddressDomain) => domain.routingId.startsWith("own:");
 
-export function AddressesDomains({
-  ctx,
-  place,
-  mode,
-  setMode,
-  onOwnIpv4,
-  inviting,
-}: {
+interface DomainControls {
   readonly ctx: SheetContext;
   readonly place: PlaceAddresses;
   readonly mode: WebMode;
   readonly setMode: (mode: WebMode) => void;
-  /** Takes the person to *Get your own IPv4*, an "Other way" of a domain's records. */
-  readonly onOwnIpv4: (() => void) | undefined;
   /**
    * With no domain yet, the place shows the field to type one into at once: production, or a
    * project that stands alone. A stage or a Mate's own workspace offers it as a press instead.
    */
   readonly inviting: boolean;
-}) {
+}
+
+export function useAddDomain({
+  ctx,
+  place,
+  mode,
+  setMode,
+  inviting,
+  actionLabel,
+}: DomainControls & { readonly actionLabel?: string }) {
   const asked = mode.kind === "add-domain";
   // Our own add is drawn as a domain at once, and goes again where Zerops refuses it: until Zerops
   // answers, the place has no domain yet and the form it was typed into stays as it is. Once
@@ -129,48 +122,58 @@ export function AddressesDomains({
   // Where a domain is what the place is for, one with none yet shows the field at once.
   const first = none && inviting;
   const adding = ctx.canWrite && serves && (asked || first);
+  const action =
+    !ctx.canWrite || adding || !serves ? null : (
+      <Button
+        disabled={ctx.hold}
+        onClick={() => setMode({ kind: "add-domain" })}
+        size="sm"
+        variant="secondary"
+      >
+        <PlusIcon />
+        {actionLabel ?? (none ? "Put it on your domain" : "Add a domain")}
+      </Button>
+    );
+  const lead = adding ? (
+    <AddDomainForm
+      ctx={ctx}
+      existing={place.domains.filter((domain) => !isOwn(domain)).map((domain) => domain.domainName)}
+      first={none}
+      focused={asked}
+      onDone={first ? undefined : () => setMode({ kind: "list" })}
+      onTaken={() => {
+        setAnswered(true);
+        ctx.settle(mode);
+      }}
+      targets={place.webTargets}
+    />
+  ) : (
+    <Trouble text={ctx.trouble.get("add-domain")} />
+  );
+  return { action, lead, adding, none, serves };
+}
+
+export function AddressesDomains({
+  onOwnIpv4,
+  ...controls
+}: DomainControls & {
+  /** Takes the person to *Get your own IPv4*, an "Other way" of a domain's records. */
+  readonly onOwnIpv4: (() => void) | undefined;
+}) {
+  const { ctx, place, mode, setMode } = controls;
+  const { action, lead, adding, none, serves } = useAddDomain(controls);
   return (
     <SheetSection
-      action={
-        !ctx.canWrite || adding || !serves ? null : (
-          <Button
-            disabled={ctx.hold}
-            onClick={() => setMode({ kind: "add-domain" })}
-            size="sm"
-            variant="secondary"
-          >
-            <PlusIcon />
-            {none ? "Put it on your domain" : "Add a domain"}
-          </Button>
-        )
-      }
+      action={action}
       apart
       {...(none ? { caption: "Addresses you own, like yourshop.com. Each gets free https." } : {})}
-      lead={
-        adding ? (
-          <AddDomainForm
-            ctx={ctx}
-            existing={place.domains
-              .filter((domain) => !isOwn(domain))
-              .map((domain) => domain.domainName)}
-            first={none}
-            focused={asked}
-            onDone={first ? undefined : () => setMode({ kind: "list" })}
-            onTaken={() => {
-              setAnswered(true);
-              ctx.settle(mode);
-            }}
-            targets={place.webTargets}
-          />
-        ) : (
-          <Trouble text={ctx.trouble.get("add-domain")} />
-        )
-      }
+      lead={lead}
       part="domains"
       title="Your domains"
     >
-      {byRouting(place.domains).map((group) => (
+      {domainRoutings(place.domains).map((group) => (
         <RoutingGroup
+          adding={adding}
           ctx={ctx}
           group={group}
           ips={place.ips}
@@ -178,7 +181,6 @@ export function AddressesDomains({
           key={group[0]!.domainName}
           mode={mode}
           onOwnIpv4={onOwnIpv4}
-          reveal={!adding && isOwn(group[0]!)}
           setMode={setMode}
           targets={place.webTargets}
         />
@@ -197,7 +199,7 @@ export function AddressesDomains({
 }
 
 /** One domain setup: its domains, then their way to answering while any is not live. */
-function RoutingGroup({
+export function RoutingGroup({
   ctx,
   group,
   ips,
@@ -205,7 +207,8 @@ function RoutingGroup({
   mode,
   setMode,
   onOwnIpv4,
-  reveal,
+  adding,
+  serviceId,
 }: {
   readonly ctx: SheetContext;
   readonly group: ReadonlyArray<AddressDomain>;
@@ -214,8 +217,9 @@ function RoutingGroup({
   readonly mode: WebMode;
   readonly setMode: (mode: WebMode) => void;
   readonly onOwnIpv4: (() => void) | undefined;
-  /** Our own add Zerops took: brought into view. */
-  readonly reveal: boolean;
+  readonly adding: boolean;
+  /** The service containing this row in Settings, or null for a routing without targets. */
+  readonly serviceId?: string | null | undefined;
 }) {
   const waiting = group.filter((domain) => NEEDS_RECORDS.has(domain.face));
   const certificate = group.filter((domain) => domain.face === "certificate");
@@ -226,6 +230,7 @@ function RoutingGroup({
   // it may land under another's records, below the fold. Never before: a refusal is said in the
   // form, which stays in view until then.
   const added = useRef<HTMLDivElement>(null);
+  const reveal = !adding && isOwn(first);
   useEffect(() => {
     if (reveal) added.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [reveal]);
@@ -238,6 +243,7 @@ function RoutingGroup({
           group={group}
           key={domain.domainName}
           mode={mode}
+          serviceId={serviceId}
           setMode={setMode}
           targets={targets}
         />
@@ -271,6 +277,7 @@ function DomainRow({
   targets,
   mode,
   setMode,
+  serviceId,
 }: {
   readonly ctx: SheetContext;
   readonly domain: AddressDomain;
@@ -279,13 +286,24 @@ function DomainRow({
   readonly targets: ReadonlyArray<ServicePortChoice>;
   readonly mode: WebMode;
   readonly setMode: (mode: WebMode) => void;
+  readonly serviceId: string | null | undefined;
 }) {
   const waitsFor = removeWaitsFor(domain, group);
   const face = domainFaceWords(domain.face);
   const key = `remove:${domain.domainName}`;
-  const asking = ctx.canWrite && mode.kind === "remove" && mode.domainName === domain.domainName;
+  const asking =
+    ctx.canWrite &&
+    mode.kind === "remove" &&
+    mode.domainName === domain.domainName &&
+    mode.serviceId === serviceId;
   const own = isOwn(domain);
-  const target = domain.targets[0];
+  const locations =
+    serviceId === undefined ? [] : domain.targets.filter((each) => each.serviceId === serviceId);
+  const target = serviceId === undefined ? domain.targets[0] : locations[0];
+  const path = target?.path ?? "/";
+  const address = (path: string) => `${domain.domainName}${path === "/" ? "" : path}`;
+  const url = (path: string) => `${domain.sslEnabled ? "https" : "http"}://${address(path)}`;
+  const shown = serviceId === undefined ? domain.domainName : address(path);
   const trouble = ctx.trouble.get(key);
   const live = domain.face === "live";
   const leads = target === undefined ? null : targetLabel(target, targets);
@@ -298,7 +316,13 @@ function DomainRow({
           <>
             {live ? (
               <Button
-                render={<a href={domain.url} rel="noreferrer" target="_blank" />}
+                render={
+                  <a
+                    href={serviceId === undefined ? domain.url : url(path)}
+                    rel="noreferrer"
+                    target="_blank"
+                  />
+                }
                 size="sm"
                 variant="secondary"
               >
@@ -323,13 +347,19 @@ function DomainRow({
                   <EllipsisIcon />
                 </MenuTrigger>
                 <MenuPopup align="end">
-                  <MenuItem onClick={() => void writeTextToClipboard(domain.domainName)}>
-                    Copy {domain.domainName}
+                  <MenuItem
+                    onClick={() =>
+                      void writeTextToClipboard(serviceId === undefined ? shown : url(path))
+                    }
+                  >
+                    Copy {shown}
                   </MenuItem>
                   {!ctx.canWrite ? null : waitsFor === null ? (
                     <MenuItem
                       disabled={ctx.hold}
-                      onClick={() => setMode({ kind: "remove", domainName: domain.domainName })}
+                      onClick={() =>
+                        setMode({ kind: "remove", domainName: domain.domainName, serviceId })
+                      }
                       variant="destructive"
                     >
                       Remove {domain.domainName}
@@ -346,8 +376,9 @@ function DomainRow({
         lead={<DomainMark face={domain.face} />}
         line={
           <span data-face={face.tone}>
+            {serviceId === undefined ? null : "Your domain · "}
             {asking ? "Removing?" : domainStateWords(domain)}
-            {leads === null ? null : (
+            {serviceId !== undefined || leads === null ? null : (
               <>
                 {" · "}
                 {live ? "opens" : "will open"} <RealName>{leads}</RealName>
@@ -357,8 +388,30 @@ function DomainRow({
         }
         size="lg"
         strong
-        title={domain.domainName}
+        title={shown}
       />
+      {locations.slice(1).map(({ path, port }) => (
+        <Row
+          control={
+            <>
+              {live ? (
+                <Button
+                  render={<a href={url(path)} rel="noreferrer" target="_blank" />}
+                  size="sm"
+                  variant="secondary"
+                >
+                  Open
+                  <ArrowUpRightIcon />
+                </Button>
+              ) : null}
+              <CopyButton label={address(path)} value={url(path)} />
+            </>
+          }
+          key={`${path}:${port}`}
+          size="sm"
+          title={address(path)}
+        />
+      ))}
       {trouble === undefined && !asking ? null : (
         <GroupBody>
           <Trouble text={trouble} />

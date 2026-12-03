@@ -535,13 +535,11 @@ export function StopVerdictStandIn() {
 /** The title, state and actions of a place within Settings. */
 export function PlaceDetail({
   title,
-  titleTag,
   summary,
   actions,
   children,
 }: {
   readonly title: string | undefined;
-  readonly titleTag?: React.ReactNode;
   readonly summary?: React.ReactNode;
   readonly actions?: React.ReactNode;
   readonly children: React.ReactNode;
@@ -551,7 +549,6 @@ export function PlaceDetail({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {title === undefined ? null : <h3 className="text-title font-semibold">{title}</h3>}
-          {titleTag}
           {summary}
         </div>
         {actions}
