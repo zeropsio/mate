@@ -686,7 +686,7 @@ export function TaskChapterView({
         }
         mark={<TaskMark />}
         title={task.title}
-        titleEnd={brief === undefined ? undefined : <BriefFold brief={brief} />}
+        more={brief === undefined ? undefined : <BriefFold brief={brief} />}
         told={false}
       >
         {brief?.open === true ? (
@@ -704,7 +704,7 @@ export function TaskChapterView({
   );
 }
 
-/** The press that folds a heading's brief open and shut, right after its title. */
+/** The press that folds a heading's brief open and shut, at its card's end beside its presses. */
 function BriefFold({ brief }: { readonly brief: ChapterBrief }) {
   return (
     <InlineButton
