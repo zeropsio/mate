@@ -93,7 +93,8 @@ export function WorkDetail({
     number: work.number,
   });
   const operation = useChangeReviewPress(read, readAgain);
-  const taskId = row?.task?.id;
+  const task = row?.task ?? null;
+  const taskId = task?.id;
   const published = changes?.find(
     ({ repo, number }) => repo === work.repository && number === work.number,
   );
@@ -136,6 +137,17 @@ export function WorkDetail({
     });
   }, [groupId, operation.acknowledged, standing, tab, taskId, threadRef, work]);
 
+  if (read.kind === "reading" && published !== undefined) {
+    return (
+      <PendingWorkDetail
+        {...target}
+        change={published}
+        mate={mateOf(published.mateProjectId)}
+        task={task}
+      />
+    );
+  }
+
   if (read.kind !== "read") {
     return (
       <div className="h-full min-w-0 overflow-y-auto">
@@ -149,7 +161,7 @@ export function WorkDetail({
         />
         <div className="p-4">
           {read.kind === "reading" ? (
-            <Loading label="Work" shape="lines" />
+            <Loading label="Work details" shape="lines" />
           ) : (
             <Failure
               cause={read.kind === "gone" ? "This work is no longer available." : read.reason}
@@ -172,9 +184,76 @@ export function WorkDetail({
       detail={read.detail}
       mate={read.detail.change.mateGone ? undefined : mateOf(read.detail.change.mateProjectId)}
       operation={operation}
-      task={row?.task ?? null}
+      task={task}
       face={row?.task?.holder == null ? undefined : faceOf?.(row.task.holder.projectId)}
     />
+  );
+}
+
+function workByline(
+  change: HqChange,
+  mate: Mate,
+  task: BoardRow | null,
+  person: ReturnType<typeof useHqProjectPerson>,
+): string | null {
+  if (mate === undefined || change.mateGone) return null;
+  const owner = person?.owner?.called;
+  const mateLine =
+    (person?.mine ?? mate.mine) === true
+      ? `your ${mate.name}`
+      : owner === undefined
+        ? mate.name
+        : `${owner}’s ${mate.name}`;
+  return (
+    (task?.holder?.projectId === change.mateProjectId ? whose(task, mate.name) : null) ?? mateLine
+  );
+}
+
+/** The app's current, reader-scoped record already says the title, owner and standing. */
+function PendingWorkDetail({
+  change,
+  mate,
+  task,
+  groupId,
+  tab,
+  onBack,
+}: Omit<DetailTarget, "threadRef"> & {
+  readonly change: HqChange;
+  readonly mate: Mate;
+  readonly task: BoardRow | null;
+}) {
+  const session = useZeropsSessionOptional();
+  const person = useHqProjectPerson(change.mateProjectId);
+  const nameOf = useHqPersonNames(session?.activeOrganization?.id);
+  const placement = useChangePlacement(groupId, change.mateProjectId);
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <WorkHeading
+          mate={mate}
+          number={change.number}
+          onBack={onBack}
+          owner={workByline(change, mate, task, person)}
+          tab={tab}
+          title={changeReviewLook(change, undefined).title}
+        />
+        <div className="px-4 py-3">
+          <Loading label="Work details" shape="lines" />
+        </div>
+      </div>
+      <ChangeWorkBar
+        blocked
+        change={change}
+        onPress={() => {}}
+        placement={placement}
+        reader={{
+          mateName: mate?.name ?? "the Mate",
+          userId: session?.user?.id,
+          person: nameOf,
+          clock: formatWorkTime,
+        }}
+      />
+    </div>
   );
 }
 
@@ -230,16 +309,7 @@ function AdmittedWorkDetail({
   const mateName = mate?.name ?? "the Mate";
   const mine = person?.mine === true;
   const canAskMate = mine && conversation.write && mate !== undefined && look.open;
-  const ownerName = person?.owner?.called;
-  const owner =
-    mate === undefined
-      ? null
-      : ((task?.holder?.projectId === mateProjectId ? whose(task, mate.name) : null) ??
-        (mine
-          ? `your ${mate.name}`
-          : ownerName === undefined
-            ? mate.name
-            : `${ownerName}’s ${mate.name}`));
+  const owner = workByline(change, mate, task, person);
   const router = useRouter();
   const previewSource = usePreviewWindowSource();
   const run = useWorkVersionRun(change, runSource, session?.user?.id);
