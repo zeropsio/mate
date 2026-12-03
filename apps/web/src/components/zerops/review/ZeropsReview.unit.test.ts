@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CHANGE_KIT_STATES, ChangeKitState } from "~/design/reviewHarnessStates";
+import { CHANGE_KIT_STATES, ChangeKitState, REVIEW_STATES } from "~/design/reviewHarnessStates";
 import { NOW } from "~/design/time.fixtures";
 import { FixedNowContext } from "~/zerops/useNowMs";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
@@ -122,6 +122,18 @@ it("RV40: Comments starts folded and holds HQ messages from people, Mates and Gi
   expect(markup).toContain('aria-expanded="false"');
   expect(markup).toMatch(/Sam R\..*Wren.*GitHub/u);
   for (const { body } of comments) expect(markup).toContain(body);
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | initiallyOpen={props.openFold === "comments"} → initiallyOpen={props.openFold !== "comments"}
+it("RV41: The change sheet counts the comments it read in a folded section and offers no field to write a comment.", () => {
+  const state = REVIEW_STATES.find(({ id }) => id === "comment-read-only")!;
+  const markup = renderToStaticMarkup(state.node);
+  const button = markup
+    .match(/<button\b[^>]*>[\s\S]*?<\/button>/gu)
+    ?.find((element) => element.replaceAll(/<[^>]+>/gu, "").startsWith("Comments"));
+  expect(button?.replaceAll(/<[^>]+>/gu, "")).toBe("Comments · 2");
+  expect(button).toContain('aria-expanded="false"');
+  expect(markup).not.toContain("<textarea");
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | mergeRoute: change.mergeRoute, → mergeRoute: undefined,

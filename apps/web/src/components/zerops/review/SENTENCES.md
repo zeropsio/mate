@@ -1,4 +1,4 @@
-next: RV41
+next: RV42
 
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
@@ -30,3 +30,4 @@ next: RV41
 - RV38 — The panel leaves its status and presses to Work while the dialog and page keep theirs.
 - RV39 — A review with no comments has no comments section in any frame.
 - RV40 — Comments starts folded and holds HQ messages from people, Mates and GitHub.
+- RV41 — The change sheet counts the comments it read in a folded section and offers no field to write a comment.

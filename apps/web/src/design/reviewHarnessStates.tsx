@@ -1071,6 +1071,11 @@ const MEMBERS = new Map([
 ]);
 
 const TALKING = comments({ kind: "read", comments: TALK });
+const FOLDED_COMMENTS = {
+  commentCount: TALK.length,
+  commentsOpen: false,
+  conversation: TALKING,
+} as const;
 const NOVA = { name: "Nova", tint: "slate" } as const;
 const IDLE: ReviewPress = { kind: "idle" };
 const OFFERED = { kind: "offered" } as const;
@@ -2775,7 +2780,7 @@ export const REVIEW_STATES: ReadonlyArray<{
   {
     id: "comment-read-only",
     label: "Comments, folded",
-    node: <Change commentsOpen={false} />,
+    node: <Change {...FOLDED_COMMENTS} />,
   },
   ...RELEASE_SHEETS.map((sheet) => ({
     id: sheet.id,
@@ -2872,20 +2877,32 @@ export function ReviewDialogTry({
 }) {
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(openAtStart);
+  const close = () => setOpen(false);
   const longConversation = state === "long-conversation";
-  const foldedComments = state === "P-comments";
-  const stood = REVIEW_STATES.find((entry) => entry.id === state)?.node;
+  const example = longConversation ? undefined : REVIEW_STATES.find((entry) => entry.id === state);
+  const stood =
+    state === "P-comments" ? (
+      <Change
+        {...FOLDED_COMMENTS}
+        onAskForChanges={noop}
+        onClose={close}
+        titleId="review-try-title"
+      />
+    ) : (
+      example?.node
+    );
+  const simulateRead = stood === undefined;
   const discussion = longConversation ? LONG_TALK : TALK;
   const [read, setRead] = useState(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !simulateRead) return;
     const timer = setTimeout(() => {
       setRead(true);
     }, TRY_READ_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [open]);
+  }, [open, simulateRead]);
   return (
     <div className="flex gap-3 px-2">
       <Button
@@ -2906,24 +2923,17 @@ export function ReviewDialogTry({
         onOpenChange={setOpen}
         open={open}
       >
-        {!longConversation && stood !== undefined ? (
-          stood
-        ) : (
+        {stood ?? (
           <Change
             commentCount={discussion.length}
-            commentsOpen={!foldedComments}
             conversation={comments(
               read ? { kind: "read", comments: discussion } : { kind: "reading" },
             )}
-            onAskForChanges={foldedComments ? noop : undefined}
-            onClose={() => setOpen(false)}
+            onClose={close}
             over={{
-              description:
-                longConversation || foldedComments
-                  ? WORDS
-                  : harnessDescription({ after: TRY_READ_MS }),
+              description: longConversation ? WORDS : harnessDescription({ after: TRY_READ_MS }),
             }}
-            readout={read || longConversation || foldedComments ? READ : READING}
+            readout={read || longConversation ? READ : READING}
             titleId="review-try-title"
           />
         )}
