@@ -55,6 +55,7 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
     readAgain,
     openChanges: app.openChanges,
     changes: app.changes,
+    releaseChanges: app.releaseChanges,
     releases: app.releases,
     repos: app.repos,
   };

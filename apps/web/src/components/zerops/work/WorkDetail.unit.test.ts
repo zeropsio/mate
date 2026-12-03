@@ -6,7 +6,7 @@ import {
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { expect, it } from "vite-plus/test";
 
-import { workTabAfterPress } from "./work.logic";
+import { mergedWorkArrival, workTabAfterPress } from "./work.logic";
 
 const [draft, checked] = overviewStandingLiterals.author;
 const head = "d".repeat(40);
@@ -44,4 +44,18 @@ it("WK35: An acknowledged Accept follows the described revision into Checked", (
       "draft",
     ),
   ).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | repo === work.repository && number === work.number → number === work.number
+it("WK+1: An acknowledged merge follows into Merged only when the release offer holds that work", () => {
+  const work = { repository: "web", number: 12 };
+  const unrelated = { repo: "api", number: 12, title: "Change API response" };
+  expect(mergedWorkArrival(work, { state: "pending" })).toBe("waiting");
+  expect(mergedWorkArrival(work, { state: "known", changes: [unrelated] })).toBe("omitted");
+  expect(
+    mergedWorkArrival(work, {
+      state: "known",
+      changes: [unrelated, { repo: "web", number: 12, title: "Show API response" }],
+    }),
+  ).toBe("offered");
 });

@@ -121,6 +121,7 @@ export interface ChangeWorkBarInput {
   readonly selectedVersion?: number | undefined;
   readonly release?: ReleaseStanding | undefined;
   readonly liveTag?: string | undefined;
+  readonly merging?: boolean | undefined;
   readonly placement?:
     | (ChangePlacement & { readonly ladder?: ApplicationLadder | undefined })
     | undefined;
@@ -216,7 +217,9 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
       destructive: action.press === "drop",
     })),
     request: request === undefined ? undefined : { ...request, pressId: pressId(request.action) },
-    blocked,
+    blocked: blocked || input.merging,
   });
-  return bar.pending === "merge" ? { ...bar, state: "Merging", tone: "busy" as const } : bar;
+  return input.merging === true || bar.pending === "merge"
+    ? { ...bar, state: "Merging", tone: "busy" as const }
+    : bar;
 }

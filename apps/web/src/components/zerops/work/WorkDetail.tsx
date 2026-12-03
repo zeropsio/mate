@@ -71,7 +71,7 @@ import { placeLineAddress } from "../system/PlaceLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
-import { workTabAfterPress } from "./work.logic";
+import { mergedWorkArrival, workTabAfterPress } from "./work.logic";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
 import { formatWorkTime } from "./workTime";
 
@@ -111,7 +111,7 @@ export function WorkDetail({
     readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
   }) {
   const { groupId, tab, threadRef, onBack } = target;
-  const { read, readAgain, changes, releases } = useChangeReviewRead({
+  const { read, readAgain, changes, releaseChanges, releases } = useChangeReviewRead({
     appId: groupId,
     repo: work.repository,
     number: work.number,
@@ -129,10 +129,13 @@ export function WorkDetail({
       : read.kind === "reading"
         ? published
         : undefined;
+  const next =
+    standing === undefined ? undefined : workTabAfterPress(operation.acknowledged, standing, tab);
+  const arrival = next === "stage" ? mergedWorkArrival(work, releaseChanges) : undefined;
+  const merging = arrival === "waiting";
   useEffect(() => {
-    if (standing === undefined) return;
-    const next = workTabAfterPress(operation.acknowledged, standing, tab);
-    if (next === undefined) return;
+    if (standing === undefined || next === undefined || (next === "stage" && arrival !== "offered"))
+      return;
 
     const store = useRightPanelStore.getState();
     const panel = selectThreadRightPanelState(store.byThreadKey, threadRef);
@@ -160,13 +163,14 @@ export function WorkDetail({
       ...(next === "preview" && next !== tab ? { work } : {}),
       followed: true,
     });
-  }, [groupId, operation.acknowledged, standing, tab, taskId, threadRef, work]);
+  }, [arrival, groupId, next, standing, tab, taskId, threadRef, work]);
 
   if (read.kind === "reading" && published !== undefined) {
     return (
       <PendingWorkDetail
         {...target}
         change={published}
+        merging={merging}
         mate={mateOf(published.mateProjectId)}
         liveReleases={releases}
         release={release}
@@ -210,6 +214,7 @@ export function WorkDetail({
       {...target}
       detail={read.detail}
       mate={read.detail.change.mateGone ? undefined : mateOf(read.detail.change.mateProjectId)}
+      merging={merging}
       operation={operation}
       liveReleases={releases}
       look={look}
@@ -243,6 +248,7 @@ function workByline(
 /** The app's current, reader-scoped record already says the title, owner and standing. */
 function PendingWorkDetail({
   change,
+  merging,
   liveReleases,
   mate,
   release,
@@ -252,6 +258,7 @@ function PendingWorkDetail({
   onBack,
 }: Omit<DetailTarget, "threadRef"> & {
   readonly change: HqChange;
+  readonly merging: boolean;
   readonly liveReleases: Parameters<typeof changeLiveRelease>[1];
   readonly mate: Mate;
   readonly release: ChangeWorkBarInput["release"];
@@ -280,6 +287,7 @@ function PendingWorkDetail({
         blocked
         change={change}
         liveTag={changeLiveRelease(change, liveReleases, placement.environments)?.tag}
+        merging={merging}
         onPress={() => {}}
         placement={placement}
         reader={{
@@ -298,6 +306,7 @@ function AdmittedWorkDetail({
   detail,
   liveReleases,
   mate,
+  merging,
   operation,
   release,
   task,
@@ -312,6 +321,7 @@ function AdmittedWorkDetail({
     readonly detail: ChangeMetadataResponse;
     readonly liveReleases: Parameters<typeof changeLiveRelease>[1];
     readonly mate: Mate;
+    readonly merging: boolean;
     readonly operation: Press;
     readonly release: ChangeWorkBarInput["release"];
     readonly task: BoardRow | null;
@@ -401,6 +411,7 @@ function AdmittedWorkDetail({
       liveAddress={liveAddress}
       liveTag={liveTag}
       mate={mate}
+      merging={merging}
       onBack={onBack}
       operation={operation}
       owner={owner}
@@ -546,6 +557,7 @@ interface WorkDetailViewProps {
   readonly liveTag?: ChangeWorkBarInput["liveTag"];
   readonly liveAddress?: AppAddress | undefined;
   readonly mate: Mate;
+  readonly merging?: boolean | undefined;
   readonly owner: string | null;
   readonly working: boolean;
   readonly preview: {
@@ -578,6 +590,7 @@ export function WorkDetailView({
   placement,
   release,
   mate,
+  merging,
   owner,
   working,
   preview,
@@ -713,6 +726,7 @@ export function WorkDetailView({
         blocked={operation.blocked}
         change={change}
         liveTag={liveTag}
+        merging={merging}
         onPress={press}
         placement={placement}
         reader={standingReader}

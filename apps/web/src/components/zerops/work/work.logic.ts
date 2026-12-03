@@ -1,3 +1,4 @@
+import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import {
   changeWaitsOnViewer,
   homeOf,
@@ -273,4 +274,17 @@ export function workTabAfterPress(
     return tab;
   }
   return undefined;
+}
+
+/** A merge receipt and the release offer are separate reads. Follow only into a list that has the work. */
+export function mergedWorkArrival(
+  work: { readonly repository: string; readonly number: number },
+  offer: HqAppDetailRead["releaseChanges"],
+) {
+  if (offer?.state !== "known") return "waiting";
+  return offer.changes.some(
+    ({ repo, number }) => repo === work.repository && number === work.number,
+  )
+    ? "offered"
+    : "omitted";
 }

@@ -65,3 +65,4 @@ next: WK67
 - WK64 — Working on heads its waiting and in-progress rows with separate counts and offers Accept all for the one ready Draft
 - WK65 — Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin
 - WK66 — A refused Accept keeps HQ's reason, leads the remaining works and lets the next Draft be accepted
+- WK+1 — An acknowledged merge follows into Merged only when the release offer holds that work
