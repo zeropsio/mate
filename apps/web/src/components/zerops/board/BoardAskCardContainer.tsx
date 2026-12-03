@@ -53,13 +53,9 @@ import { Button } from "../../ui/button";
 import { BoardAskCardView } from "./BoardAskCard";
 import { TaskLeadMark, useTaskLife } from "./TaskLine";
 import type { TaskProposal } from "./taskLife.logic";
-import type { AskDensity } from "../../ask/AskCard";
-import { showAskInConversation } from "../../ask/askReveal";
-import { ComposerAskFace } from "../../chat/ComposerAsk";
 import { briefOverBy } from "~/zerops/boardBrief";
 import { BoardPlanCardView } from "./BoardPlanCard";
 import {
-  boardAskRowId,
   boardAskSelector,
   boardAskState,
   boardPlanState,
@@ -80,15 +76,12 @@ export function BoardAskCardContainer({
   environmentId,
   threadRef,
   head,
-  density = "full",
 }: {
   readonly requestId: string;
   readonly environmentId: EnvironmentId | null;
   readonly threadRef: ScopedThreadRef | null;
   /** The task it put was taken into this conversation's Mate: its head here (`TaskAskHead`). */
   readonly head?: TaskHeadOf | undefined;
-  /** `compact`: above the composer while it waits (`BoardAskWatch`), nothing once answered. */
-  readonly density?: AskDensity;
 }) {
   // The same payload while its revision is: a change elsewhere in the thread draws nothing here.
   const ask = useThreadDetail(
@@ -100,44 +93,16 @@ export function BoardAskCardContainer({
     }, [requestId]),
   );
   if (ask === null || environmentId === null || threadRef === null) return null;
-  if (density === "compact" && ask.state !== "open") return null;
-  // Above the composer: the asking Mate's face, and the way to its card in the conversation.
-  const dock: DockProps | null =
-    density === "compact"
-      ? {
-          face: <ComposerAskFace environmentId={environmentId} />,
-          onShowInConversation: () =>
-            showAskInConversation({
-              askId: requestId,
-              holds: (row) => row.id === boardAskRowId(requestId),
-            }),
-        }
-      : null;
   // A plan proposed in one go is one card; older records carry no plan (`plan` absent).
   if (ask.plan != null && ask.plan.length > 0)
     return (
       <BoardPlan
         ask={{ ...ask, plan: ask.plan }}
-        dock={dock}
         environmentId={environmentId}
         threadRef={threadRef}
       />
     );
-  return (
-    <BoardAsk
-      ask={ask}
-      dock={dock}
-      environmentId={environmentId}
-      head={head}
-      threadRef={threadRef}
-    />
-  );
-}
-
-/** The compact card's own parts (`AskCard`'s `face` and `onShowInConversation`). */
-interface DockProps {
-  readonly face: ReactNode;
-  readonly onShowInConversation: () => void;
+  return <BoardAsk ask={ask} environmentId={environmentId} head={head} threadRef={threadRef} />;
 }
 
 /** Who answered the ask and when, as its told line says them. */
@@ -159,13 +124,11 @@ function BoardAsk({
   environmentId,
   threadRef,
   head,
-  dock,
 }: {
   readonly ask: BoardAskPayload;
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
   readonly head: TaskHeadOf | undefined;
-  readonly dock: DockProps | null;
 }) {
   const { requestId } = ask;
   const mate = useKnownMate(environmentId);
@@ -243,9 +206,7 @@ function BoardAsk({
     briefOverBy(brief) === 0;
   const view = (presses: { readonly press: ReactNode; readonly menu: ReactNode } | null) => (
     <BoardAskCardView
-      appName={app?.name ?? null}
       brief={brief}
-      dock={dock}
       editable={
         putTaskId === null &&
         (state.kind === "waiting" || state.kind === "failed" || state.kind === "working")
@@ -368,12 +329,10 @@ function BoardPlan({
   ask,
   environmentId,
   threadRef,
-  dock,
 }: {
   readonly ask: BoardAskPayload & { readonly plan: NonNullable<BoardAskPayload["plan"]> };
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
-  readonly dock: DockProps | null;
 }) {
   const { requestId, plan } = ask;
   const mate = useKnownMate(environmentId);
@@ -438,7 +397,6 @@ function BoardPlan({
   return (
     <BoardPlanCardView
       appName={app?.name ?? null}
-      dock={dock}
       editable={
         putTaskIds === null &&
         ask.taskIds === null &&

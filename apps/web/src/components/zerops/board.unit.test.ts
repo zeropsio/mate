@@ -23,7 +23,7 @@ import {
   taskConversationRoute,
 } from "./projectAutomation/taskBoard.logic.ts";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
-import { boardAskToDock } from "./board/boardAsk.logic.ts";
+import { boardAsksOpen } from "./board/boardAsk.logic.ts";
 import { taskLife } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
@@ -707,18 +707,17 @@ const proposed = (
   createdAt: "2026-12-02T08:00:00.000Z",
 });
 
-// witness: apps/web/src/components/zerops/board/boardAsk.logic.ts |       (activity.payload as BoardAskActivityPayload).state === "open", →       (activity.payload as BoardAskActivityPayload).state !== "declined",
-it("MN356: A Board proposal still waiting on the person docks above the composer, the newest of those still open, however far back it was asked; one put on the Board or put off docks none; breaks: an ask made forty turns ago waits on the person with nothing above the composer, or a task already put stands there as if it still waited", () => {
+// witness: apps/web/src/components/zerops/board/boardAsk.logic.ts |   return (activities ?? []).flatMap((activity) => →   return (activities ?? []).slice(-1).flatMap((activity) =>
+it("MN+1: Every Board proposal still waiting on the person counts in the one row above the composer, in the order asked, however far back; one put on the Board, put off or closed counts none; breaks: a second open proposal shows nowhere above the composer while the newest one stands there", () => {
   expect([
-    boardAskToDock([proposed("r/29", "r/29", "open")]),
-    boardAskToDock([
+    boardAsksOpen([
       proposed("r/12", "r/12", "open"),
-      proposed("r/29", "r/29", "open"),
-      proposed("r/61", "r/61", "put"),
+      proposed("r/29", "r/29", "put"),
+      proposed("r/30", "r/30", "open"),
     ]),
-    boardAskToDock([proposed("r/29", "r/29", "put"), proposed("r/30", "r/30", "declined")]),
-    boardAskToDock(undefined),
-  ]).toEqual(["r/29", "r/29", null, null]);
+    boardAsksOpen([proposed("r/29", "r/29", "put"), proposed("r/30", "r/30", "declined")]),
+    boardAsksOpen(undefined),
+  ]).toEqual([["r/12", "r/30"], [], []]);
 });
 
 // Mara reads her Board: Sol is the pool's, Ivo took tasks into his Fern, Rhea put some from Moss.

@@ -21,7 +21,6 @@ const dockOf = (
   crew: CrewSnapshot,
   fields: {
     readonly viewer?: CrewRunViewer;
-    readonly cardOnScreen?: boolean;
     readonly watching?: boolean;
     readonly crewChat?: boolean;
   } = {},
@@ -42,18 +41,16 @@ const dockOf = (
     }),
     crew,
     conversationId: HERE,
-    cardOnScreen: fields.cardOnScreen ?? false,
     watching: fields.watching ?? false,
     crewChat: fields.crewChat ?? false,
   });
 
-// witness: apps/web/src/components/ask/crewRunDock.logic.ts | if (waits === null || input.watching || input.crewChat || input.cardOnScreen) return null; → if (waits === null || input.watching || input.crewChat) return null;
-it("AK28: While something of the crew's current run waits on its reader and the run's card is not in view, the run stands above the composer of the Mate's own conversation, and goes to its card only where that card stands in this conversation; with its card in view, nothing waiting on the reader, a reader who only reads along or in a crewmate's chat it does not; breaks: one screen says the same wait twice, or the dock leads to a card in another conversation", () => {
+// witness: apps/web/src/components/ask/crewRunDock.logic.ts | if (waits === null || input.watching || input.crewChat) return null; → if (waits === null || input.crewChat) return null;
+it("AK28: While something of the crew's current run waits on its reader, the run stands above the composer of the Mate's own conversation wherever the conversation is scrolled, and goes to its card only where that card stands in this conversation; with nothing waiting on the reader, a reader who only reads along or in a crewmate's chat it does not; breaks: the run stands over a watcher's composer, or the row leads to a card in another conversation", () => {
   const docked = (dock: ReturnType<typeof dockOf>) =>
     dock === null ? "none" : `docks, card ${dock.card ?? "none"}`;
   expect([
     docked(dockOf(crewOn())),
-    docked(dockOf(crewOn(), { cardOnScreen: true })),
     docked(dockOf(crewOn({ run: { ...RUN, from: { conversationId: "conversation-b" } } }))),
     docked(dockOf(crewOn({ run: UNNAMED }))),
     docked(dockOf(crewOn(), { viewer: { kind: "reads", lock: "reads-along", owner: "Dana" } })),
@@ -61,7 +58,6 @@ it("AK28: While something of the crew's current run waits on its reader and the 
     docked(dockOf(crewOn(), { crewChat: true })),
   ]).toEqual([
     `docks, card ${KEY}`,
-    "none",
     "docks, card none",
     "docks, card none",
     "none",

@@ -193,7 +193,6 @@ export {
   flowStandingLine,
   changeWaitsOnViewer,
   mateStandingRows,
-  mateStandingRowsOutsideCards,
   mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,

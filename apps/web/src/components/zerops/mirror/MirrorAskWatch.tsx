@@ -74,6 +74,7 @@ function Watch({
     if (waiting === undefined) return;
     dockAsk(threadKey, {
       askId: waiting,
+      place: "ask",
       render: () => (
         <MirrorAskCardContainer
           density="compact"

@@ -558,24 +558,15 @@ export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: 
   }
 }
 
-/** A visible result card takes over the strip's row, except for its Ask Mate offer. */
-export function mateStandingRowsOutsideCards(
-  rows: ReadonlyArray<MateStandingLine>,
-  cardInView: (row: MateStandingLine) => boolean,
-): ReadonlyArray<MateStandingLine> {
-  return rows.filter((row) => row.askMate !== undefined || !cardInView(row));
-}
-
 export function mateStandingStrip(
   rows: ReadonlyArray<MateStandingLine>,
   mateName: string,
-  visible = rows,
 ): MateStandingStrip | undefined {
-  const [lead] = visible;
+  const [lead] = rows;
   if (lead === undefined) return undefined;
   const asking = rows.filter((row) => row.asks);
   const heading = waitingHead(rows, mateName);
-  if (visible.length === 1 && asking.length <= Number(lead.asks)) {
+  if (rows.length === 1 && asking.length <= Number(lead.asks)) {
     const { button, askToMerge } = lead.words;
     const {
       askMate,
@@ -599,7 +590,7 @@ export function mateStandingStrip(
       askMate,
       viewBase,
       lead,
-      rows: visible,
+      rows,
       lines: [],
       more: 0,
       asking,
@@ -607,14 +598,14 @@ export function mateStandingStrip(
   }
 
   const lines =
-    visible.length <= MATE_NEXT_STEP_LINES ? visible : visible.slice(0, MATE_NEXT_STEP_LINES - 1);
+    rows.length <= MATE_NEXT_STEP_LINES ? rows : rows.slice(0, MATE_NEXT_STEP_LINES - 1);
   return {
     title: heading.words,
     heading,
     lead,
-    rows: visible,
+    rows,
     lines,
-    more: visible.length - lines.length,
+    more: rows.length - lines.length,
     asking,
   };
 }

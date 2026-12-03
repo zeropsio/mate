@@ -12,6 +12,7 @@ import {
   mateStartQuestion,
   mateWorkRows,
   mateWorkStandingRows,
+  type MateStandingLine,
   type MateStandingStrip,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -212,7 +213,6 @@ function crewDockTop(from: CrewRunCardStateId, card: boolean): ReactNode {
     card: shown,
     crew: placed,
     conversationId: CONVERSATION,
-    cardOnScreen: false,
     watching: false,
     crewChat: false,
   });
@@ -351,9 +351,9 @@ function Harness() {
           ),
           mateName,
         )
-      : boxInView
-        ? mateStandingStrip(rows, mateName, rows.slice(0, 1))
-        : strip;
+      : strip;
+    // Its second change's box is in view in the conversation: that line stands lit.
+    const inView = boxInView ? (row: MateStandingLine) => row === rows[1] : undefined;
     return (
       <TooltipProvider>
         <div
@@ -364,7 +364,7 @@ function Harness() {
             name={scenario.label}
             readOnly={readOnly}
             state={ONLY_STATE ?? ""}
-            top={fixtureStrip(shown)}
+            top={fixtureStrip(shown, inView)}
           />
         </div>
       </TooltipProvider>
@@ -401,10 +401,14 @@ function Harness() {
   );
 }
 
-function fixtureStrip(strip: MateStandingStrip | undefined) {
+function fixtureStrip(
+  strip: MateStandingStrip | undefined,
+  inView?: ((row: MateStandingLine) => boolean) | undefined,
+) {
   if (strip === undefined) return null;
   return (
     <ZeropsNextStepStrip
+      inView={inView}
       onAskMate={nothing}
       onOpen={nothing}
       onDismiss={nothing}

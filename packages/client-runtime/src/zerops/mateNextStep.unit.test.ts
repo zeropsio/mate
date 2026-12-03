@@ -14,7 +14,6 @@ import {
   changeStandingWords,
   changeWaitsOnViewer,
   mateStandingRows,
-  mateStandingRowsOutsideCards,
   mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
@@ -378,33 +377,6 @@ it("ZV412: A single Draft that asks the reader keeps its count above its own str
   expect(
     standingFixture(composerStandingStates["S-mergeable-colleague"]!).strip?.heading,
   ).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const heading = waitingHead(rows, mateName); → const heading = waitingHead(visible, mateName);
-it("ZV408: The strip keeps HQ's waiting total and Review all queue while a result card hides its row; breaks: scrolling to a result card subtracts its draft from the strip count", () => {
-  const { rows, mateName } = standingFixture(composerStandingStates["S-theo-after"]!);
-  const visible = rows.slice(0, 1);
-  const strip = mateStandingStrip(rows, mateName, visible);
-  expect(strip?.heading).toMatchObject({
-    count: 2,
-    words: "2 drafts wait for you",
-    press: "review-all",
-  });
-  expect(strip?.asking.map(({ number }) => number)).toEqual(rows.map(({ number }) => number));
-  expect(strip?.lines).toEqual(visible);
-  expect(strip?.more).toBe(0);
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.askMate !== undefined || !cardInView(row) → row.askMate !== undefined || row.busy || !cardInView(row)
-it("ZV484: A Preview build with Stop gives way to its visible card and the strip keeps Ask Mate", () => {
-  const building = standingFixture(composerStandingStates["S-accepting"]!);
-  const conflict = standingFixture(composerStandingStates["S-conflict"]!);
-  expect(building.rows[0]?.status.stop).toBeDefined();
-  expect(conflict.rows[0]?.askMate).toBeDefined();
-  const inView = mateStandingRowsOutsideCards(building.rows, () => true);
-  expect(mateStandingStrip(building.rows, building.mateName, inView)).toBeUndefined();
-  expect(mateStandingRowsOutsideCards(building.rows, () => false)).toEqual(building.rows);
-  expect(mateStandingRowsOutsideCards(conflict.rows, () => true)).toEqual(conflict.rows);
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | if (change.asks !== true) return undefined; → if (change.asks === true) return undefined;

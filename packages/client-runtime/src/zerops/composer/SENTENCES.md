@@ -5,7 +5,6 @@ next: CP48
 - CP14 — A conversation that cannot be compacted is offered no /compact
 - CP15 — Where /compact is withheld only the provider's compact leaves the menu: every other provider command stays offered
 - CP16 — Under an approval the editor holds nothing and under a question it holds the answer, never the draft's words
-- CP17 — One ask at a time: a value the Mate asked for does not dock while an approval or a question waits, and another docked ask stands only when no value does
 - CP18 — A question that takes only a listed choice closes the editor and the paperclip; one that takes the person's own words closes neither
 - CP19 — Text is not inserted into the draft while an approval or a question waits
 - CP20 — A send while a pasted image is still compressing is refused and says so; a held send is refused without that word
@@ -36,3 +35,5 @@ next: CP48
 - CP45 — A draft saved again reads each of its files once, and a new file anew
 - CP46 — A file that could not be read is read again the next time its draft is saved
 - CP47 — Send names what is away: the environment before a missing project, a missing project before an agent still loading, an agent still loading before an unavailable one
+- CP+1 — Everything that waits stands at the composer's top at once, top to bottom: the ask the Mate's turn stopped on, the other open asks, the crew's run, the Board proposals, and the changes nearest the editor; breaks: an ask or a proposal takes the changes' place, or the order follows what arrived last
+- CP+2 — An item whose card is in view in the conversation keeps its place at the composer's top, only lit, and an item leaves only once what it stands for no longer waits; breaks: scrolling a card into view takes its item away, so the stack changes as the person reads

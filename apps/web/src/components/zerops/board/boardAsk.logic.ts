@@ -84,18 +84,19 @@ export function boardAskPlaces(key: string): ReadonlyArray<BoardAskPlace> {
 }
 
 /**
- * The board ask that stands above the composer (`docksAboveComposer`): the newest one still open,
- * whichever page of the conversation holds its card, read or not; `null` with none open.
+ * The board asks that wait on the person, in the order they were asked, whichever page of the
+ * conversation holds their cards, read or not: every one counts in the one row above the composer
+ * (`BoardProposalsDock`), and none is ever left out of it.
  */
-export function boardAskToDock(
+export function boardAsksOpen(
   activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
-): string | null {
-  const open = (activities ?? []).findLast(
-    (activity) =>
-      activity.kind === BOARD_ASK_ACTIVITY_KIND &&
-      (activity.payload as BoardAskActivityPayload).state === "open",
+): ReadonlyArray<string> {
+  return (activities ?? []).flatMap((activity) =>
+    activity.kind === BOARD_ASK_ACTIVITY_KIND &&
+    (activity.payload as BoardAskActivityPayload).state === "open"
+      ? [(activity.payload as BoardAskActivityPayload).requestId]
+      : [],
   );
-  return open === undefined ? null : (open.payload as BoardAskActivityPayload).requestId;
 }
 
 /**

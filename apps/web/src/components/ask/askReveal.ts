@@ -1,12 +1,21 @@
 /**
- * An ask's two homes, kept from showing it twice. The conversation's card says whether it is in
- * view, so the composer docks the ask only while it is not; "Show in conversation" takes the
- * person from the dock to the card: the dock names the ask and which conversation row holds its
+ * An ask's two homes: its card in the conversation, and its row at the composer's top, which
+ * stands whatever the scroll and is only lit while the card says it is in view (`composerTop`).
+ * "Show in conversation" takes the person from the row to the card: the dock names the ask and which conversation row holds its
  * card, the conversation scrolls that row into view, rings the card and puts focus in it. A row in
  * turns the conversation has not read yet is read back to, a page at a time, the press finding it
  * meanwhile; a card in none of its turns is said to be gone.
  */
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
@@ -329,7 +338,7 @@ export function useAskCardsInView(askIds: ReadonlyArray<string>): ReadonlySet<st
 
 /**
  * A change's box in the conversation, as what reads whether it is in view names it: the strip
- * above the composer gives way to it, as an ask's dock does to its card.
+ * above the composer lights the change's line while it is, as the stack lights an ask's row.
  */
 export function changeCardId(change: {
   readonly groupId: string;
@@ -341,13 +350,14 @@ export function changeCardId(change: {
 
 /**
  * The card's side: a ref that says whether at least half of the card is in view. A card just
- * drawn counts as in view until it is measured, so the dock never shows and goes at once.
+ * drawn counts as out of view until it is measured, so a row is never lit for a card drawn out of
+ * sight.
  */
 export function useReportAskOnScreen(askId: string) {
+  const sighted = use(AskCardSighted);
   return useCallback(
     (node: HTMLElement | null) => {
-      if (node === null) return;
-      setOnScreen(askId, true);
+      if (node === null || !sighted) return;
       const observer = watchIntersections(
         (entries) => {
           const entry = entries.at(-1);
@@ -362,32 +372,50 @@ export function useReportAskOnScreen(askId: string) {
         setOnScreen(askId, null);
       };
     },
-    [askId],
+    [askId, sighted],
   );
 }
 
-/** An open ask a conversation's card offers to stand above the composer: its compact form. */
-interface DockedAsk {
+/**
+ * Whether the cards drawn here are the conversation's own, whose being in view lights their row
+ * above the composer: a copy drawn elsewhere (the Board proposals' dialog) says nothing of it.
+ */
+export const AskCardSighted = createContext(true);
+
+/**
+ * What a conversation's watch or card holds open above the composer, in its place of the stack
+ * (`composerTop`): its row, drawn by `render`.
+ */
+export interface DockedAsk {
   readonly askId: string;
+  readonly place: "ask" | "crew" | "proposals";
+  /** The cards in the conversation it stands for, lit while one is in view; its own by default. */
+  readonly cards?: ReadonlyArray<string> | undefined;
   readonly render: () => ReactNode;
 }
 
 /**
- * The asks each conversation's cards offered to dock, newest last. A card offers its ask while it
- * waits on the person and takes it back once settled; a card scrolled out of the list keeps its
- * offer, since out of view is when the dock is wanted. The docked form settles it too.
+ * What each conversation's watches and cards hold open above the composer, in the order offered.
+ * A card offers its ask while it waits on the person and takes it back once settled; a card
+ * scrolled out of the list keeps its offer. The row's own form settles it too.
  */
 const useDocked = create<{
   readonly byThread: Readonly<Record<string, ReadonlyArray<DockedAsk>>>;
 }>()(() => ({ byThread: {} }));
 
+/** Offers a row, or draws it anew in the place it already holds. */
 export function dockAsk(threadKey: string, ask: DockedAsk): void {
-  useDocked.setState(({ byThread }) => ({
-    byThread: {
-      ...byThread,
-      [threadKey]: [...(byThread[threadKey] ?? []).filter((each) => each.askId !== ask.askId), ask],
-    },
-  }));
+  useDocked.setState(({ byThread }) => {
+    const held = byThread[threadKey] ?? [];
+    const at = held.findIndex((each) => each.askId === ask.askId);
+    return {
+      byThread: {
+        ...byThread,
+        [threadKey]:
+          at < 0 ? [...held, ask] : held.map((each, index) => (index === at ? ask : each)),
+      },
+    };
+  });
 }
 
 export function undockAsk(threadKey: string, askId: string): void {
@@ -398,9 +426,11 @@ export function undockAsk(threadKey: string, askId: string): void {
   });
 }
 
-/** The newest ask a conversation's cards offered to dock; `null` with none. */
-export function useDockedAsk(threadKey: string | null): DockedAsk | null {
+const NONE_DOCKED: ReadonlyArray<DockedAsk> = [];
+
+/** Everything a conversation's watches and cards hold open above the composer. */
+export function useDockedAsks(threadKey: string | null): ReadonlyArray<DockedAsk> {
   return useDocked((state) =>
-    threadKey === null ? null : (state.byThread[threadKey]?.at(-1) ?? null),
+    threadKey === null ? NONE_DOCKED : (state.byThread[threadKey] ?? NONE_DOCKED),
   );
 }

@@ -239,11 +239,12 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   under way and its refusal, never an answer.
 - **Words**: the second press is always "Not now", never Decline or Dismiss. A hidden value is
   "hidden" and "Keep hidden", never "secret". A title never says what the Mate needs or wants.
-- **Placement**: the full card stands in the conversation where it was asked. While the Mate's
-  turn has stopped on it, the same ask also stands above the composer, compact, with "Show in
-  conversation". What waits outside the turn stands there too while no turn runs and its card is
-  out of view: a Board ask far back in the conversation, and what of the crew's current run waits
-  on the reader, in the Mate's own conversation, with "Show in conversation" only where its card is.
+- **Placement**: the full card stands in the conversation where it was asked. Above the composer
+  one stack holds every row that waits on the reader, top to bottom — the ask the Mate's turn
+  stopped on, the other open asks, the crew's current run, the Board proposals as one row, the
+  changes waiting for review — and each row stands for as long as what it stands for waits, or
+  until the reader puts it away, whatever the conversation's scroll, only lit while its card is
+  in view.
 - **Secrets go card to store**: a value travels from the card to where it is stored, as the
   person. It never enters the agent's context, the conversation, logs, telemetry or a tool
   result; cards show names, masks and facts. The Mate hears outcomes, including Not now, never

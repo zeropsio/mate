@@ -1,7 +1,8 @@
 import { expect, it } from "vite-plus/test";
 import {
   compactRefusal,
-  composerAsk,
+  composerTop,
+  type ComposerTopPlace,
   composerInputClosed,
   editorHolds,
   insertionRefused,
@@ -22,16 +23,38 @@ it("CP16: Under an approval the editor holds nothing and under a question it hol
   expect(editorHolds(noWaits)).toBe("draft");
 });
 
-// witness: packages/client-runtime/src/zerops/composer/pending.ts | if (input.vaultDocks) → if (input.vaultDocks && !input.otherDocks)
-it("CP17: One ask at a time: a value the Mate asked for does not dock while an approval or a question waits, and another docked ask stands only when no value does", () => {
-  const input = { waits: noWaits, vaultDocks: true, otherDocks: true };
-  expect(composerAsk(input)).toBe("vault");
-  expect(composerAsk({ ...input, waits: { ...noWaits, questions: true } })).toBe("question");
-  expect(composerAsk({ ...input, waits: { ...noWaits, approval: true, questions: true } })).toBe(
-    "approval",
-  );
-  expect(composerAsk({ ...input, vaultDocks: false })).toBe("docked");
-  expect(composerAsk({ ...input, vaultDocks: false, otherDocks: false })).toBeNull();
+// witness: packages/client-runtime/src/zerops/composer/pending.ts |         COMPOSER_TOP_PLACES.indexOf(left.place) - COMPOSER_TOP_PLACES.indexOf(right.place), →         0,
+it("CP+1: Everything that waits stands at the composer's top at once, top to bottom: the ask the Mate's turn stopped on, the other open asks, the crew's run, the Board proposals, and the changes nearest the editor; breaks: an ask or a proposal takes the changes' place, or the order follows what arrived last", () => {
+  const item = (key: string, place: ComposerTopPlace) => ({
+    key,
+    place,
+    waits: true,
+    cardInView: false,
+  });
+  expect(
+    composerTop([
+      item("changes", "changes"),
+      item("board", "proposals"),
+      item("crew", "crew"),
+      item("value", "ask"),
+      item("approval", "turn"),
+      item("sign-in", "ask"),
+    ]).map(({ key }) => key),
+  ).toEqual(["approval", "value", "sign-in", "crew", "board", "changes"]);
+});
+
+// witness: packages/client-runtime/src/zerops/composer/pending.ts |     .filter((item) => item.waits) →     .filter((item) => item.waits && !item.cardInView)
+it("CP+2: An item whose card is in view in the conversation keeps its place at the composer's top, only lit, and an item leaves only once what it stands for no longer waits; breaks: scrolling a card into view takes its item away, so the stack changes as the person reads", () => {
+  expect(
+    composerTop([
+      { key: "changes", place: "changes", waits: true, cardInView: true },
+      { key: "board", place: "proposals", waits: true, cardInView: false },
+      { key: "crew", place: "crew", waits: false, cardInView: false },
+    ]),
+  ).toEqual([
+    { key: "board", place: "proposals", inView: false },
+    { key: "changes", place: "changes", inView: true },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/composer/pending.ts | facts.waits.openQuestion === "choice-only" → facts.waits.openQuestion === "own-words"

@@ -1,14 +1,10 @@
 /**
- * The crew's current run above the composer: while something of it waits on the reader and its
- * card is not in view in the Mate's own conversation — scrolled away, or never there because the
- * run was started from the Crew tab or from another conversation — the run stands there compact,
- * as any ask out of view does (`dockAsk`), so one screen never says it twice. It says what waits
- * in the header's words (`crewRunWaitWords`), wears the face of the crewmate it is about, says how
- * long where the crew knows, and goes to its card only where the card stands in this conversation.
- *
- * What stands above the composer when more than this waits is the composer's decision
- * (`composerAsk`): the Mate's own approval, question and value come first, and this is one ask
- * among those its cards offered to dock.
+ * The crew's current run above the composer: while something of it waits on the reader in the
+ * Mate's own conversation, the run stands there as one row of the composer's top (`composerTop`),
+ * however the conversation is scrolled; while its card is in view the row is only lit. It says what
+ * waits in the header's words (`crewRunWaitWords`), wears the face of the crewmate it is about,
+ * says how long where the crew knows, and goes to its card only where the card stands in this
+ * conversation (started from the Crew tab or another conversation, it stands in none here).
  */
 import type { CrewRun, CrewRunStarting } from "@t3tools/contracts";
 
@@ -25,7 +21,7 @@ export function crewRunCardId(key: string | null): string {
 }
 
 export interface CrewRunDock {
-  /** What the composer reads whether its card is in view by (`crewRunCardId`). */
+  /** Its card, as what reads whether it is in view names it (`crewRunCardId`). */
   readonly askId: string;
   /** What waits, as the header's press says it. */
   readonly words: string;
@@ -48,7 +44,7 @@ export function crewRunCardKey(
 }
 
 /**
- * Whether the crew's current run docks above the composer, and what it says there. `card`: the run
+ * Whether the crew's current run stands above the composer, and what it says there. `card`: the run
  * as its card draws it (`crewRunNow`). `crew`: what names the card — the start's, else the run's —
  * and the conversation the run reports to.
  */
@@ -60,15 +56,13 @@ export function crewRunDock(input: {
   } | null;
   /** The conversation on screen. */
   readonly conversationId: string;
-  /** The run's card is in view in it. */
-  readonly cardOnScreen: boolean;
   /** The reader only reads along: nothing waits on them. */
   readonly watching: boolean;
   /** The conversation is a crewmate's chat, not the Mate's own. */
   readonly crewChat: boolean;
 }): CrewRunDock | null {
   const waits = input.card?.waits ?? null;
-  if (waits === null || input.watching || input.crewChat || input.cardOnScreen) return null;
+  if (waits === null || input.watching || input.crewChat) return null;
   const run = input.crew?.run ?? null;
   const key = crewRunCardKey(input.crew);
   // Only the run itself says which conversation its card stands in.
