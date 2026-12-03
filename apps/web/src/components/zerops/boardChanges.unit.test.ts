@@ -175,7 +175,7 @@ it("MN201: Each open change has one Board work row and only HQ's asks also appea
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | ? OPEN_WORDS["newer-work"] → ? undefined
-it("MN+2: A Board row carries HQ's reason for making a newer revision even when it has an accepted version", () => {
+it("MN374: A Board row carries HQ's reason for making a newer revision even when it has an accepted version", () => {
   const accepted = literals.author[1];
   for (const [id, evidence] of [
     ["dana", standingLiterals.newerWorkAuthor],

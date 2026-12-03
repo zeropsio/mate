@@ -1,4 +1,4 @@
-next: MN373
+next: MN375
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A Board task's line stands at the stop it reached: before the Board while proposed, On the Board while queued or waiting for other tasks, Taken while a Mate has it and no Draft is linked yet, Draft once one is, Merged once merged and Live once its change runs in production; breaks: a Mate's linked Draft reads as still only taken, or a merged task as still in review
@@ -313,5 +313,5 @@ next: MN373
 - MN369 — The crew's press on the conversation's line turns amber exactly while one of its seats wears a mark that needs the viewer or the run's card waits on them — in the words of what the card's one press is about where the run waits, else saying a crewmate needs them and, in its popover, who and for what in their rows' own words with the first one's own press where its row has one and the viewer may act, whether a run is on, has ended or there is none — and a viewer who only reads along sees it quiet with no such line; breaks: a seat wears an amber mark while the press beside it reads a quiet 1/1, the popover says Finished while a crewmate's question waits on the viewer, the header stays quiet while the card asks for a review, or a colleague reading along is told 1 to review
 - MN370 — The Crew tab's head counts the crew's current run as the run's card and the line's press do — its pieces in the Mate's code of its pieces — and never a piece an earlier run added; breaks: the Crew tab says 2 of 8 while the card and the header say 1 of 7
 - MN371 — Needs you leaves out a Mate sleeping at a usage limit, whether the client follows its shell or its engine row; breaks: only one device asks the person to act on a pause
-- MN+1 — HQ's newer Draft moves one previously checked work to Working on for every Board reader
-- MN+2 — A Board row carries HQ's reason for making a newer revision even when it has an accepted version
+- MN373 — HQ's newer Draft moves one previously checked work to Working on for every Board reader
+- MN374 — A Board row carries HQ's reason for making a newer revision even when it has an accepted version

@@ -127,7 +127,7 @@ it("MN129: A task a person took stays under their name and their Mate, and moves
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | (item.kind === "task" ? item.row.lane : item.change.status.phase) === lane.id, → (item.kind === "task" ? item.row.lane : item.change.pull.acceptedVersion === undefined ? "making" : "checked") === lane.id,
-it("MN+1: HQ's newer Draft moves one previously checked work to Working on for every Board reader", () => {
+it("MN373: HQ's newer Draft moves one previously checked work to Working on for every Board reader", () => {
   const checked = overviewStandingLiterals.author[1];
   const brief = { ...linked, change: { repo: checked.repo, number: checked.number } };
   const board = { state: "known", board: boardOf([brief], NOW, {}) } as const;

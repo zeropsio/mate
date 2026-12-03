@@ -109,7 +109,7 @@ const taskStates = {
 } as const satisfies Record<HqAppTask["state"], WorkState>;
 
 // witness: packages/client-runtime/src/zerops/work/workState.ts | if (standing?.draft != null || accepted?.kind === "newer-work") return "making"; → if (standing?.draft != null) return "making";
-it("WS+1: Every reader sees the current work in one state, even when a newer Draft and an Accepted version coexist", () => {
+it("WSA1: Every reader sees the current work in one state, even when a newer Draft and an Accepted version coexist", () => {
   for (const name of Object.keys(standingStates) as Array<keyof typeof standingLiterals>) {
     const literal = standingLiterals[name];
     const standing =
@@ -150,7 +150,7 @@ it("WS+1: Every reader sees the current work in one state, even when a newer Dra
 });
 
 // witness: packages/client-runtime/src/zerops/work/works.ts | const task = tasksById.get(change.task?.id ?? "") ?? tasksByChange.get(workChangeKey(change)); → const task = tasksById.get(change.task?.id ?? "");
-it("WS+2: Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change", () => {
+it("WSA2: Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change", () => {
   const unstarted = { id: "queued" };
   const task = { id: "task", changeKeys: ["web#1", "docs#1"] };
   const other = { id: "other", changeKeys: ["shop#1"] };

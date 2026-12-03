@@ -21,6 +21,107 @@ export interface RetiredMechanism {
 
 export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
   {
+    token: "taskChangeStanding",
+    family: "work",
+    reason: "read the current work from HQ's two-sided list standing through workState",
+  },
+  {
+    token: "TaskChangeStanding",
+    family: "work",
+    reason: "use the shared WorkState for a task's linked change",
+  },
+  {
+    token: "TASK_CHANGE_WORDS",
+    family: "work",
+    reason: "phaseWords names every WorkState",
+  },
+  {
+    token: "laneOf",
+    family: "work",
+    reason: "the Board uses workState for a work's lane",
+    paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
+  },
+  {
+    token: "laneState",
+    family: "work",
+    reason: "task headings read the shared work and task words",
+    paths: [
+      "apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts",
+      "apps/web/src/components/zerops/MateTaskCard.tsx",
+    ],
+  },
+  {
+    token: 'id: "waiting"',
+    family: "work",
+    reason: "asks appear in the Board's box and work keeps its state lane",
+    paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
+  },
+  {
+    token: "lanes.waiting",
+    family: "work",
+    reason: "asking tasks are a separate list above the state lanes",
+    paths: [
+      "apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts",
+      "apps/web/src/components/zerops/projectAutomation/ProjectAutomation.tsx",
+    ],
+  },
+  {
+    token: "predicted.waiting",
+    family: "work",
+    reason: "a loading asks box is independent of the Board's state lanes",
+    paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
+  },
+  {
+    token: "thisWeek",
+    family: "work",
+    reason: "the Board counts the week's work after joining changes and tasks",
+    paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
+  },
+  {
+    token: "inProgress",
+    family: "work",
+    reason: "change rows carry their WorkState and open Drafts can have an accepted version",
+    paths: ["apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts"],
+  },
+  {
+    token: "inReview",
+    family: "work",
+    reason: "change rows carry their WorkState from HQ's standing for the current revision",
+    paths: ["apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts"],
+  },
+  {
+    token: "BoardMergedChange",
+    family: "work",
+    reason: "merged changes are work rows with the same phase field as open changes",
+  },
+  {
+    token: "CHANGE_PLACE_WORDS",
+    family: "work",
+    reason: "work phase words come from the work's state and a place names its address",
+  },
+  {
+    token: "taskOfChange",
+    family: "work",
+    reason: "works joins tasks and changes by HQ identity before a renderer reads their rows",
+  },
+  {
+    token: "absorbed",
+    family: "work",
+    reason: "works emits one row per change or unmatched task",
+    paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
+  },
+  {
+    token: "workTabForChange",
+    family: "work",
+    reason: "Review looks up the sidebar tab from the current WorkState home",
+  },
+  {
+    token: "add(board.box.items",
+    family: "work",
+    reason: "Work tabs place rows by their state home independently of the Board's asks box",
+    paths: ["apps/web/src/components/zerops/work/work.logic.ts"],
+  },
+  {
     token: "organizationProjectsRead",
     family: "services",
     reason:
