@@ -17,6 +17,7 @@ import { showWaitingAskInThread } from "../ask/askReveal";
 import { Button } from "../ui/button";
 import { ComposerFrame } from "../ui/composer-frame";
 import { Text } from "../ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Textarea } from "../ui/textarea";
 import { boardAnswerState } from "./board/boardAsk.logic";
 
@@ -91,12 +92,13 @@ export function AskAct({ act, onPress, onOpen, variant, ariaLabel }: AskActProps
         />
       );
     case "door":
-    case "press":
-      return act.kind === "press" && act.held !== undefined ? (
-        <StopHeldTask label={act.label} wait={act.held} />
-      ) : (
+    case "press": {
+      if (act.kind === "press" && act.held !== undefined)
+        return <StopHeldTask label={act.label} wait={act.held} />;
+      const words = act.kind === "press" ? act.words : undefined;
+      const button = (
         <Button
-          aria-label={ariaLabel ?? act.label}
+          aria-label={ariaLabel ?? words ?? act.label}
           onClick={(event) => onPress?.(event.currentTarget)}
           size="sm"
           variant={variant ?? "secondary"}
@@ -104,6 +106,16 @@ export function AskAct({ act, onPress, onOpen, variant, ariaLabel }: AskActProps
           {act.label}
         </Button>
       );
+      // A button that shortens its press keeps the full words in reach.
+      return words === undefined ? (
+        button
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={button} />
+          <TooltipPopup side="bottom">{words}</TooltipPopup>
+        </Tooltip>
+      );
+    }
   }
 }
 

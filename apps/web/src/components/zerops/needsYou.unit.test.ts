@@ -405,7 +405,7 @@ it("MN377: Nothing that waits for me is without a press or a field that ends the
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts | standing !== undefined && standingBroke(standing) ? undefined : readerMove(named, input.viewer); → readerMove(named, input.viewer);
-it("MN+1: A Mate's changes waiting for the viewer are said in Needs you and on its project's card as its menu line names them, with that change's own press: a failed Draft by its failure and its title, opened by Review, never Accept nor a count among Drafts to review; breaks: a failure hides in a count, or the press accepts a Draft the row does not say failed", () => {
+it("MN390: A Mate's changes waiting for the viewer are said in Needs you and on its project's card as its menu line names them, with that change's own press in one or two words and HQ's full words as its tooltip: a failed Draft by its failure and its title, opened by Review, never Accept nor a count among Drafts to review, and a conflict by its reason with Update; breaks: a failure hides in a count, the press accepts a Draft the row does not say failed, or a long press cuts the row's reason", () => {
   // Two Drafts of one Mate wait for the viewer: #3 is ready, #4 did not pass on the Preview.
   const review = mateReviewWait({
     changes: [
@@ -423,4 +423,15 @@ it("MN+1: A Mate's changes waiting for the viewer are said in Needs you and on i
   expect(review?.line).toContain("Take orders for whole cakes");
   expect(review?.change.press).toBeUndefined();
   expect(review?.change.queue).toHaveLength(2);
+  // A conflict whose next move is HQ's long ask of the Mate: a short button, the words kept.
+  const conflict = mateReviewWait({
+    changes: [
+      navigationStandingLiteral(5, "Fix the checkout total", standingLiterals.conflictAuthor),
+    ],
+    groupId: "harbor",
+    viewer: "dana",
+    mateName: "Dove",
+  })?.change;
+  expect(conflict?.press?.split(" ").length).toBeLessThanOrEqual(2);
+  expect(conflict?.pressWords).toContain("Dove");
 });

@@ -1,4 +1,4 @@
-next: ZV503
+next: ZV504
 
 - ZV497 — A failure on the Mate card keeps the attention mark of a ready draft
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
@@ -324,7 +324,7 @@ next: ZV503
 - ZV402 — The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, also beside a question, Review all for several and no head press for a question alone, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft
 - ZV403 — The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step
 - ZV404 — A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task
-- ZV+1 — A Mate's line names the most urgent change that waits on the reader by its title and leaves the count to its change mark; breaks: the line names a later or less urgent change
+- ZV503 — A Mate's line names the most urgent change that waits on the reader by its title and leaves the count to its change mark; breaks: the line names a later or less urgent change
 - ZV412 — A single Draft that asks the reader keeps its count above its own strip press
 - ZV432 — Application addresses use the phase names in ladder order with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.

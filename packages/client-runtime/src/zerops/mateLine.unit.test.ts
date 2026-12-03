@@ -208,7 +208,7 @@ it("ZV320: Newer work gives amber to the author HQ asks and stays quiet for a co
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | const [first] = selected; → const first = selected.at(-1);
-it("ZV+1: A Mate's line names the most urgent change that waits on the reader by its title and leaves the count to its change mark; breaks: the line names a later or less urgent change", () => {
+it("ZV503: A Mate's line names the most urgent change that waits on the reader by its title and leaves the count to its change mark; breaks: the line names a later or less urgent change", () => {
   const line = mostUrgentStanding([
     navigationStandingLiteral(1, "Tidy the catalogue", standing.mergeableAuthor),
     navigationStandingLiteral(2, "Append start question check to the README", standing.ready),

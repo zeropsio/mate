@@ -1,4 +1,4 @@
-next: MN390
+next: MN391
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A piece of work's line is the Board's own lanes, lit at the lane it stands in — Not started while queued or waiting for other tasks, Working on while a Mate has it or makes its Draft, Merged and Live as its change moves — and work that ended without code reaching main draws the shorter line Not started, Working on, Done, lit to its end; breaks: a lane holds a row lit at another stop, or a finished task reads as stopped halfway
@@ -202,7 +202,7 @@ next: MN390
 - MN224 — A sheet that offers Accept calls its work a draft and a blocked one opens its base
 - MN225 — The full dialog names holders by title and offers Run it again only after a place is free
 - MN227 — A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest
-- MN+1 — A Mate's changes waiting for the viewer are said in Needs you and on its project's card as its menu line names them, with that change's own press: a failed Draft by its failure and its title, opened by Review, never Accept nor a count among Drafts to review; breaks: a failure hides in a count, or the press accepts a Draft the row does not say failed
+- MN390 — A Mate's changes waiting for the viewer are said in Needs you and on its project's card as its menu line names them, with that change's own press in one or two words and HQ's full words as its tooltip: a failed Draft by its failure and its title, opened by Review, never Accept nor a count among Drafts to review, and a conflict by its reason with Update; breaks: a failure hides in a count, the press accepts a Draft the row does not say failed, or a long press cuts the row's reason
 - MN229 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu
 - MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended

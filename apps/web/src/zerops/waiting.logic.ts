@@ -14,7 +14,6 @@ import {
   changePressWords,
   changesCountWords,
   changeWaitsOnViewer,
-  ASK_TO_MERGE,
   displayChangeTitle,
   mateLineWords,
   mostUrgentStanding,
@@ -23,7 +22,11 @@ import {
   mateStartQuestion,
   standingBroke,
 } from "@t3tools/client-runtime/zerops";
-import { readerMove, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import {
+  readerMove,
+  standingRow,
+  type ReaderMove,
+} from "@t3tools/client-runtime/zerops/standingTable";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_SHAPE_OF_TINT,
@@ -49,12 +52,10 @@ export interface WaitingChange {
   readonly repository: string;
   readonly number: number;
   readonly title: string;
-  /**
-   * HQ offers the person Ask to merge:
-   * what waits on them is their ask to merge, never a review.
-   */
-  readonly ask?: true | undefined;
+  /** Its press's button word (`WAIT_PRESS`). */
   readonly press?: string | undefined;
+  /** Its press's full words, where the button word shortens them. */
+  readonly pressWords?: string | undefined;
   /** Its head as HQ last said it: a push is a new revision of the change (`snoozeOf`). */
   readonly head?: string | undefined;
   /**
@@ -192,7 +193,14 @@ export interface AskConversation {
 }
 
 export type AskAction =
-  | { readonly kind: "press"; readonly label: string; readonly held?: BoardWait | undefined }
+  | {
+      readonly kind: "press";
+      /** Its button: one or two words. */
+      readonly label: string;
+      /** Its full words where the button shortens them: the button's tooltip and name. */
+      readonly words?: string | undefined;
+      readonly held?: BoardWait | undefined;
+    }
   | { readonly kind: "answer"; readonly label: "Send"; readonly wait: BoardWait }
   | { readonly kind: "conversation"; readonly label: string; readonly target: AskConversation }
   | { readonly kind: "door"; readonly label: string };
@@ -201,7 +209,10 @@ export type WaitingItem = WaitingEntry & { readonly act: AskAction };
 
 type AskEvidence =
   | { readonly kind: "question" | "plan" | "failed"; readonly mate: AskConversation }
-  | { readonly kind: "change"; readonly change?: Pick<WaitingChange, "press" | "ask"> | undefined }
+  | {
+      readonly kind: "change";
+      readonly change?: Pick<WaitingChange, "press" | "pressWords"> | undefined;
+    }
   | { readonly kind: "sign-in" }
   | { readonly kind: "release" }
   | {
@@ -231,7 +242,8 @@ export function askAct(ask: AskEvidence): AskAction {
     case "change":
       return {
         kind: "press",
-        label: ask.change?.press ?? (ask.change?.ask === true ? ASK_TO_MERGE : REVIEW_LABEL),
+        label: ask.change?.press ?? REVIEW_LABEL,
+        ...(ask.change?.pressWords === undefined ? {} : { words: ask.change.pressWords }),
       };
     case "release":
       return { kind: "press", label: REVIEW_RELEASE_LABEL };
@@ -412,6 +424,23 @@ export interface NeedsYouCounts {
 }
 
 /**
+ * A change's next move as the button on what waits for the viewer: one or two words, whatever
+ * HQ's press says in full ("Ask Dove to merge main into it" is Update); the full words are its
+ * tooltip. A conflict's reason stays in its line.
+ */
+const WAIT_PRESS = {
+  accept: "Accept",
+  "accept-merge": "Accept",
+  "try-again": "Try again",
+  stop: "Stop",
+  rebuild: "Recheck",
+  merge: "Merge",
+  ask: "Ask",
+  "take-back": "Take back",
+  "ask-mate": "Update",
+} as const satisfies Record<ReaderMove, string>;
+
+/**
  * A Mate's changes waiting for the viewer, said as its menu line says them: the change its line
  * names (`askingStanding`), in its words (`mateLineWords`), opened by its own next move — or, where
  * it broke, by Review, which shows why — never a count of the others. The rest wait in its review
@@ -458,12 +487,16 @@ export function mateReviewWait(input: {
       repository: named.repo,
       number: named.number,
       title: displayChangeTitle(named),
-      ...(move === undefined
-        ? {}
-        : { press: changePressWords(move, { mateName: input.mateName }).label }),
+      ...(move === undefined ? {} : pressOf(move, input.mateName)),
       ...(queue.length > 1 ? { queue } : {}),
     },
   };
+}
+
+function pressOf(move: ReaderMove, mateName: string): Pick<WaitingChange, "press" | "pressWords"> {
+  const press = WAIT_PRESS[move];
+  const words = changePressWords(move, { mateName }).label;
+  return words === press ? { press } : { press, pressWords: words };
 }
 
 /** What waits in a Mate's own conversation — asking, stopped, its changes, its sign-in — if any. */

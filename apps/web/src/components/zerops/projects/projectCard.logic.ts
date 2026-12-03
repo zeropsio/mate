@@ -151,8 +151,10 @@ export function projectWaitWords(wait: ProjectWait): {
 /** A wait's verb named for a screen reader: whose, and in which project. */
 export function projectWaitLabel(wait: ProjectWait, project: string): string {
   const { name } = wait.mate;
-  if (wait.kind === "review")
-    return `${wait.act.label} ${name}'s ${wait.mate.work ?? "change"} in ${project}`;
+  if (wait.kind === "review") {
+    const words = wait.act.kind === "press" ? wait.act.words : undefined;
+    return `${words ?? `${wait.act.label} ${name}'s ${wait.mate.work ?? "change"}`} in ${project}`;
+  }
   switch (wait.ask) {
     case "question":
       return `Open ${name}’s question in ${project}`;
