@@ -207,3 +207,36 @@ it("AK30: A crew card's builder starts with the check the card named for it, and
     ["Vera", undefined],
   ]);
 });
+
+// witness: apps/web/src/components/ask/crewAsk.logic.ts |       setup: crewmate.setup, →       setup: undefined,
+it("AK33: A crew card's builder starts with the setup the card named for it, and a reviewer with none; breaks: every builder's fresh copy starts without its dependencies installed, and its first build fails", () => {
+  const ask = parseCrewAsk(
+    JSON.stringify({
+      title: "Set up a crew to catalogue every component",
+      goal: "Catalogue every component.",
+      crew: [
+        { name: "Lead", role: "lead", part: "Plans the catalogue." },
+        { name: "Wren", role: "builder", part: "Builds the catalogue.", setup: "npm ci" },
+        { name: "Vera", role: "reviewer", part: "Reviews each piece.", setup: "npm ci" },
+      ],
+    }),
+  )!;
+  const places = { devHosts: [], pools: ["shoppool"] };
+  const start = crewCardStart({
+    ask,
+    seats: crewAskSeats(ask, [], undefined, places),
+    places,
+    mateTint: undefined,
+    conversationId: "mate-thread",
+    capabilities: {},
+  });
+  expect(
+    start.kind === "ready"
+      ? start.definition.members.map((member) => [member.displayName, member.setup])
+      : start,
+  ).toEqual([
+    ["Lead", undefined],
+    ["Wren", "npm ci"],
+    ["Vera", undefined],
+  ]);
+});

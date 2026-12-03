@@ -3176,7 +3176,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts |         if (member.pool === null) { →         if (member.pool !== null) {
-it("CD+1: A piece under way hears once that another builder's piece landed in the code it goes into, steered into the turn it runs, else with its next turn; breaks: a builder works on for hours on code another piece already changed, and learns it only when its merge clashes", () => {
+it("CD155: A piece under way hears once that another builder's piece landed in the code it goes into, steered into the turn it runs, else with its next turn; breaks: a builder works on for hours on code another piece already changed, and learns it only when its merge clashes", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend"), writer("frontend")));
   newTask(w, "backend", "Endpoint");
@@ -3216,7 +3216,7 @@ it("CD+1: A piece under way hears once that another builder's piece landed in th
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     ...(input.landing === undefined ? {} : { landing: input.landing }), →     ...{},
-it("CD+2: Resuming a run with another landing mode changes how it lands from then on: a piece ready for the person's Land lands without a press once the run lands when the check passes; breaks: to let the crew land on its own the person must stop the run and start another", () => {
+it("CD156: Resuming a run with another landing mode changes how it lands from then on: a piece ready for the person's Land lands without a press once the run lands when the check passes; breaks: to let the crew land on its own the person must stop the run and start another", () => {
   const w = new CrewWorld();
   working(w);
   run(w, "person");
@@ -3231,7 +3231,7 @@ it("CD+2: Resuming a run with another landing mode changes how it lands from the
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (branch === null || draft === undefined) continue; →     if (branch === null || draft !== undefined) continue;
-it("CD+3: A run started in no Draft names the branch each builder's dev service has checked out, on the run and in its lead's next turn, and one whose dev service stands on an open Draft's branch is refused; breaks: the run lands into a Draft nobody chose, or into a branch nobody named", () => {
+it("CD157: A run started in no Draft names the branch each builder's dev service has checked out, on the run and in its lead's next turn, and one whose dev service stands on an open Draft's branch is refused; breaks: the run lands into a Draft nobody chose, or into a branch nobody named", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   const start = (branch: string) =>
@@ -3257,7 +3257,7 @@ it("CD+3: A run started in no Draft names the branch each builder's dev service 
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts |       if (kept._tag === "kept" && afresh !== undefined) queueAfresh(b, task, afresh); →       if (kept._tag === "kept" && afresh !== undefined) step(b, task, { type: "discard" });
-it("CD+4: Start afresh puts a started piece's work aside and starts the same piece again as its next attempt on a copy reset to your tree, its id, brief and dependencies kept and the review of its old attempt gone; breaks: to restart a piece the person discards it, losing its id, what depends on it and its reviews", () => {
+it("CD158: Start afresh puts a started piece's work aside and starts the same piece again as its next attempt on a copy reset to your tree, its id, brief and dependencies kept and the review of its old attempt gone; breaks: to restart a piece the person discards it, losing its id, what depends on it and its reviews", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);

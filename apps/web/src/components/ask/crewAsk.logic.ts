@@ -1,8 +1,9 @@
 /**
  * A crew a Mate sets up in its answer, as a `crew-ask` fence: the goal it works to and who is on
  * it — each crewmate's name, role and part, the agent, model and effort it runs on, and a
- * builder's place (`host`: a dev service or dev pool, by its hostname) and check (`check`: the
- * command that builds its part). The card
+ * builder's place (`host`: a dev service or dev pool, by its hostname), setup (`setup`: the
+ * command that readies a fresh copy, its dependencies installed) and check (`check`: the command
+ * that builds its part). The card
  * reads that crew on this Mate's own sign-ins: an agent it isn't signed in to runs on one it is,
  * and the card says so. Its press opens the Crew tab's setup filled in with it, to change and
  * start there.
@@ -58,6 +59,8 @@ export interface CrewAskCrewmate {
   readonly effort: string | undefined;
   /** A builder's dev service or dev pool as the Mate named it; never a reader's. */
   readonly host: string | undefined;
+  /** A builder's setup as the Mate named it; never a reader's. */
+  readonly setup: string | undefined;
   /** A builder's check as the Mate named it; never a reader's. */
   readonly check: string | undefined;
 }
@@ -154,6 +157,7 @@ function crewmateOf(value: unknown): CrewAskCrewmate | null {
     model: line(fields.model, LONGEST_PART),
     effort: line(fields.effort, LONGEST_NAME)?.toLowerCase(),
     host: kind === "writer" ? line(fields.host, LONGEST_NAME) : undefined,
+    setup: kind === "writer" ? line(fields.setup, LONGEST_PART) : undefined,
     check: kind === "writer" ? line(fields.check, LONGEST_PART) : undefined,
   };
 }
@@ -341,6 +345,7 @@ export function crewAskSeats(
       model: runsOn.model?.slug,
       effort: runsOn.effort?.id,
       place: place?.kind === "on" ? place.place : undefined,
+      setup: crewmate.setup,
       check: crewmate.check,
     };
   });

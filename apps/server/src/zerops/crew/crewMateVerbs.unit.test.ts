@@ -62,7 +62,7 @@ it("CM69: A Mate's verb is the asking person's own press: telling the lead is Te
 });
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts |         .filter((dependency) => !CREW_FINISHED_TASK_STATES.has(dependency.state)) →         .filter((dependency) => CREW_FINISHED_TASK_STATES.has(dependency.state))
-it("CM+2: The Mate reads its crew's plan from the snapshot the crew's card draws: each piece with its state, its crewmate and the pieces it still waits for, and what waits on the person; breaks: asked how the crew stands, the Mate guesses, or says a piece waits on work that already went in", () => {
+it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws: each piece with its state, its crewmate and the pieces it still waits for, and what waits on the person; breaks: asked how the crew stands, the Mate guesses, or says a piece waits on work that already went in", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), writer("frontend")));
   w.press({ _tag: "start", ...OPTIONS }, OTHER);

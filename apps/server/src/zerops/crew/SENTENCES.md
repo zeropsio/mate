@@ -1,4 +1,4 @@
-next: CM75
+next: CM77
 
 - CM1 — A task the lead plans waits as a proposal for the person's Start unless the run lets the lead start tasks; a task from the person or from a message is queued at once, and Start queues a proposal
 - CM2 — A crewmate's turn that fails for infrastructure queues its task again once, as its next attempt; a second such ending parks the task
@@ -74,5 +74,5 @@ next: CM75
 - CM72 — The lead describes its run's Draft only on a copy of it the crew brought to the Draft's newest head, named by that copy alone; a describe on another copy or by a branch, one before any copy stands there, and a describe by any other crewmate are refused; breaks: the lead writes a description onto another change, or from code the Draft no longer holds
 - CM73 — The lead's crew_memory offers no handoff, which belongs to a piece and the lead takes none: a handoff from the lead is refused before it reaches the memory, and a builder's is kept; breaks: a lead that keeps its notes as a handoff fails every first memory call
 - CM74 — A crewmate reads Claude Code's saved output of a call only in its own session: another session's saved output, or any when the call names no session, is refused; breaks: a crewmate reads what another crewmate's or the person's commands printed
-- CM+1 — A stopped run's report says where each landing is: in its Draft, only on a builder's copy the Draft does not hold it from yet, or in a dev service's tree on its branch; breaks: the Mate tells the person stopped work is in the Draft while it sits on a builder's copy
-- CM+2 — The Mate reads its crew's plan from the snapshot the crew's card draws: each piece with its state, its crewmate and the pieces it still waits for, and what waits on the person; breaks: asked how the crew stands, the Mate guesses, or says a piece waits on work that already went in
+- CM75 — A stopped run's report says where each landing is: in its Draft, only on a builder's copy the Draft does not hold it from yet, or in a dev service's tree on its branch; breaks: the Mate tells the person stopped work is in the Draft while it sits on a builder's copy
+- CM76 — The Mate reads its crew's plan from the snapshot the crew's card draws: each piece with its state, its crewmate and the pieces it still waits for, and what waits on the person; breaks: asked how the crew stands, the Mate guesses, or says a piece waits on work that already went in
