@@ -429,11 +429,12 @@ shows the change the moment it lands.
 - **The conversation opens Work.** Use `mount-closed` to see the phase bubble after the Mate's
   name. Press Checked to see its single work and use its back button to reach the list.
   In `mount-open`, follow the draft link in the conversation to see the result and its ready
-  draft side by side. Work is the only panel tab. In either state the result's Review opens Work on
-  the change in the same phase that lists it. Opening a work in its conversation brings the
-  result box into view once.
+  draft side by side. Work is the only panel tab. The result's View or Review opens the change in
+  the Work phase that lists it. Press its screenshot to open that change's Preview in the panel.
+  Use the Turn Report `merged-live` state to see a live change keep its View press. Opening a
+  work in its conversation brings the result box into view once.
 - **The project opens on its Board.** Press a project in the menu, on the Projects page, in the
-  Mate bar or in a breadcrumb.
+  Mate bar or in a breadcrumb. The conversation's Board press shows an outward arrow.
 - **Project configuration opens in Settings.** From the Board, open Settings and check that
   Vault is first. Places opens a titled environment with its verdict and actions inline.
   The address groups put each service's domains, Zerops addresses and direct access together.

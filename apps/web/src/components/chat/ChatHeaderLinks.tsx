@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { LayoutDashboardIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 
 import type { MateProjectPage } from "~/zerops/mateIdentities";
 import { projectBoardLocation } from "~/zerops/projectBoardLocation";
@@ -26,7 +26,7 @@ export function ChatHeaderLinks({
   );
 }
 
-/** A phone opens Project from its actions menu. */
+/** A phone opens the Board from its actions menu. */
 export function HeaderLinksView({
   page,
   projectInMenu = false,
@@ -57,7 +57,7 @@ export function ProjectPageLink({
   readonly onOpen: (() => void) | undefined;
 }) {
   if (onOpen === undefined) return null;
-  const label = projectName === undefined ? "Open the project" : `Open ${projectName}`;
+  const label = projectName === undefined ? "Open the Board" : `Open the ${projectName} Board`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -66,13 +66,13 @@ export function ProjectPageLink({
             aria-label={label}
             data-zerops-surface="header-project-page"
             onClick={onOpen}
-            size="sm"
+            size="xs"
             variant="sidebar"
           />
         }
       >
-        <LayoutDashboardIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        <span className="hidden text-line @3xl/header-actions:inline">Project</span>
+        Board
+        <ArrowUpRightIcon aria-hidden="true" />
       </TooltipTrigger>
       <TooltipPopup side="bottom">{label}</TooltipPopup>
     </Tooltip>

@@ -270,7 +270,7 @@ next: MN401
 - MN299 — The Board hides a Draft held by a combination without a Work row and puts each published change in its Work lane
 - MN303 — Production's Sites row keeps the active release's time and distinguishes an outside address
 - MN304 — Each ladder address names its place and the version that runs there
-- MN306 — The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.
+- MN306 — The result box opens Review for the exact change when HQ offers a merge request and View after it is sent.
 - MN307 — The result names your setting from matching detail and keeps navigation's press while it reads.
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests

@@ -260,8 +260,10 @@ function AdmittedWorkDetail({
     change.work?.state === "merged"
       ? application.places.find((place) => place.kind === "stage")
       : undefined;
-  const liveAddress = livePlace === undefined ? undefined : placeLineAddress(livePlace);
-  const location = previewWindowLocation(groupId, liveAddress?.host, previewSource, {
+  const deployedPlace =
+    change.work?.stands?.stage === true && change.work.state === "merged" ? stage : livePlace;
+  const deployedAddress = deployedPlace === undefined ? undefined : placeLineAddress(deployedPlace);
+  const location = previewWindowLocation(groupId, deployedAddress?.host, previewSource, {
     repository: change.repo,
     number: change.number,
   });
@@ -295,7 +297,7 @@ function AdmittedWorkDetail({
           : undefined,
         conversation: mine || !conversation.read ? undefined : openConversation,
       }}
-      liveAddress={liveAddress}
+      deployedAddress={deployedAddress}
       stage={stage}
       mate={mate}
       onBack={onBack}
@@ -444,7 +446,7 @@ interface WorkDetailViewProps {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly reader: Omit<StandingReader, "clock">;
   readonly placement?: ChangeWorkBarInput["placement"];
-  readonly liveAddress?: AppAddress | undefined;
+  readonly deployedAddress?: AppAddress | undefined;
   readonly mate: Mate;
   readonly line: WorkRowLineModel;
   readonly row?: AppWorkRow | undefined;
@@ -469,7 +471,7 @@ interface WorkDetailViewProps {
 export function WorkDetailView({
   tab,
   change,
-  liveAddress,
+  deployedAddress,
   sections,
   stage,
   addresses,
@@ -484,12 +486,12 @@ export function WorkDetailView({
   onBack,
 }: WorkDetailViewProps) {
   const look = changeReviewLook(change, undefined);
-  const view: WorkPreviewWindow["view"] =
-    change.work?.state === "live"
-      ? liveAddress === undefined
-        ? { kind: "empty" }
-        : { kind: "running", target: liveAddress }
-      : workPreviewCopy(addresses, preview.read, change, look, preview.version);
+  const deployed = change.work?.state === "merged" || change.work?.state === "live";
+  const view: WorkPreviewWindow["view"] = deployed
+    ? deployedAddress === undefined
+      ? { kind: preview.read === "ready" ? "empty" : preview.read }
+      : { kind: "running", target: deployedAddress }
+    : workPreviewCopy(addresses, preview.read, change, look, preview.version);
   const { mateName } = reader;
   function press(intent: WorkBarIntent<ChangeWrite>) {
     if (intent.kind === "retry") {
@@ -538,7 +540,7 @@ export function WorkDetailView({
         preview.onBack === undefined ? undefined : (
           <PreviewFrame
             back={{ label: title, number: change.number, go: preview.onBack }}
-            fullPage={preview.location}
+            fullPage={deployed && deployedAddress === undefined ? undefined : preview.location}
             onStart={() => {
               const request = preview.onStart();
               if (request !== undefined) preview.onOpen(request);

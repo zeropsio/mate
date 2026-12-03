@@ -22,6 +22,7 @@ import {
   useState,
   type AnimationEvent,
   type CSSProperties,
+  type MouseEventHandler,
   type ReactNode,
 } from "react";
 
@@ -60,7 +61,6 @@ import { NoteMark, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
 import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
-import { PressWithSentence } from "../zerops/PressWithSentence";
 import { ChangeHistoryList } from "../zerops/system/ChangeHistoryList";
 import { ChangeStatusLine } from "../zerops/system/ChangeStatusLine";
 import { useChangeRecord } from "../zerops/review/reviewReads";
@@ -362,18 +362,14 @@ function ResultBox({
             </Button>
           )}
           {action?.kind !== "review" ? null : (
-            <PressWithSentence
-              ariaLabel={`${action.label ?? "Review"} ${row.title}`}
-              label={action.label ?? "Review"}
-              sentence={action.sentence}
+            <Button
+              aria-label={`${action.label ?? "Review"} ${row.title}`}
               size="sm"
-              variant={
-                change?.status.kind === "asks" || (change === undefined && action.label !== "View")
-                  ? "primary"
-                  : "secondary"
-              }
+              variant={action.label === "View" ? "secondary" : "primary"}
               onClick={(event) => openReview(action.target, { from: event.currentTarget })}
-            />
+            >
+              {action.label ?? "Review"}
+            </Button>
           )}
         </span>
       </div>
@@ -433,6 +429,7 @@ function PictureTile({
   state,
   more,
   onOpen,
+  opensPreview = false,
   compact,
 }: {
   readonly compact: boolean;
@@ -440,8 +437,8 @@ function PictureTile({
   readonly state: AssetUrlState;
   /** The pictures past the strip's last tile. */
   readonly more: number;
-  /** Opens the viewer here; null where nothing here can be opened yet. */
-  readonly onOpen: (() => void) | null;
+  readonly onOpen: MouseEventHandler<HTMLButtonElement> | null;
+  readonly opensPreview?: boolean;
 }) {
   const intent = useImageIntent(state._tag === "Success" ? state.url : undefined);
   // Its picture could not be shown, and why, as the picture said it (`AssetImage`).
@@ -494,7 +491,10 @@ function PictureTile({
       ) : null}
     </>
   );
-  const pressless = onOpen === null || (unavailable && more === 0);
+  const pressless = onOpen === null || (!opensPreview && unavailable && more === 0);
+  const openLabel = opensPreview
+    ? "Open Preview in Work"
+    : `Open ${more > 0 ? "the pictures" : "the picture"}`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -512,8 +512,8 @@ function PictureTile({
           ) : (
             // The tile is the press's content: its corners, edge and fill are the picture's.
             <Button
-              aria-label={`${said}. Open ${more > 0 ? "the pictures" : "the picture"}`}
-              className="block max-w-full shrink-0 cursor-zoom-in"
+              aria-label={`${said}. ${openLabel}`}
+              className={cn("block max-w-full shrink-0", !opensPreview && "cursor-zoom-in")}
               {...intent}
               onClick={onOpen}
               variant="bare"
@@ -535,7 +535,7 @@ function PictureTile({
           </PictureFrame>
         )}
       </TooltipTrigger>
-      <TooltipPopup side="bottom">{said}</TooltipPopup>
+      <TooltipPopup side="bottom">{opensPreview ? openLabel : said}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -545,6 +545,14 @@ function pictureUrl(picture: ResultPicture, files: ResultFiles): string | null {
   const state = files.get(picture.kind === "check" ? picture.src : picture.path);
   if (state?._tag === "Success") return state.url;
   return picture.kind === "check" && !picture.src.startsWith("mate-asset:") ? picture.src : null;
+}
+
+function pictureFile(picture: ResultPicture, files: ResultFiles): AssetUrlState {
+  if (picture.kind === "file") return files.get(picture.path) ?? LOADING;
+  return (
+    files.get(picture.src) ??
+    (picture.src.startsWith("mate-asset:") ? LOADING : { _tag: "Success", url: picture.src })
+  );
 }
 
 /**
@@ -595,14 +603,7 @@ function PictureStrip({
             more={last ? more : 0}
             onOpen={opener(index, last ? pictures.length - index : 1)}
             picture={picture}
-            state={
-              picture.kind === "file"
-                ? (files.get(picture.path) ?? LOADING)
-                : (files.get(picture.src) ??
-                  (picture.src.startsWith("mate-asset:")
-                    ? LOADING
-                    : { _tag: "Success", url: picture.src }))
-            }
+            state={pictureFile(picture, files)}
           />
         );
       })}
@@ -699,6 +700,7 @@ function Report({
   readonly files: ResultFiles | null;
 }) {
   const read = useRunResultFacts(outcome);
+  const openReview = useOpenReview();
   const now = facts ?? read;
   const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
   // The pictures the run took, once: none where its words show the ones the Mate chose.
@@ -717,10 +719,22 @@ function Report({
   const boxes = rows.filter(isBox);
   const wrong = rows.filter((row) => !isBox(row) && isWrong(row));
   const runs = rows.filter((row) => !isBox(row) && !isWrong(row));
-  // A run with one change still to open or decide can show its running service inside its box.
-  const changes = boxes.filter((row) => row.change !== undefined && row.action !== null);
+  // Only a run with one change can give its picture and running service to that change.
+  const changes = boxes.filter((row) => row.change !== undefined);
   const changeBox = changes.length === 1 ? changes[0] : undefined;
-  const preview = changeBox === undefined ? null : (runs.find((row) => row.url !== null) ?? null);
+  const action = changeBox?.action;
+  const previewTarget =
+    action?.kind === "review" && action.target.kind === "change" ? action.target : undefined;
+  const workPicture = previewTarget === undefined ? undefined : pictures[0];
+  const otherPictures = workPicture === undefined ? pictures : pictures.slice(1);
+  const preview =
+    changeBox?.change === undefined ||
+    changeBox.change.status.kind === "arrived" ||
+    changeBox.change.status.kind === "live"
+      ? null
+      : (runs.find((row) => row.url !== null) ?? null);
+  const picturesUnderLines =
+    otherPictures.length > 0 && (boxes.length === 0 || workPicture !== undefined);
   const lines = runs.filter((row) => row !== preview);
   if (rows.length === 0 && pictures.length === 0) return null;
   const strip = (tiles?: number) => (
@@ -728,7 +742,7 @@ function Report({
       compact
       files={files ?? NO_FILES}
       onOpenImage={onOpenImage}
-      pictures={pictures}
+      pictures={otherPictures}
       {...(tiles === undefined ? {} : { tiles })}
     />
   );
@@ -755,13 +769,14 @@ function Report({
               <RunsLine key={row.key} row={row} />
             ))}
             {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
-            {pictures.length === 0 || boxes.length > 0 ? null : (
-              <div className="pt-1">{strip()}</div>
+            {!picturesUnderLines ? null : (
+              <div className="pt-1">
+                {strip(workPicture === undefined ? undefined : STRIP_TILES - 1)}
+              </div>
             )}
           </>
         );
-        const hasSaid =
-          wrong.length > 0 || lines.length > 0 || (pictures.length > 0 && boxes.length === 0);
+        const hasSaid = wrong.length > 0 || lines.length > 0 || picturesUnderLines;
         // In the answer's card its lines stand on the card's inner edge, under the words.
         if (!inCard) return said;
         return hasSaid ? (
@@ -779,7 +794,22 @@ function Report({
               untitled={underTask}
               unfolded={unfolded}
               mate={now.mate}
-              picture={index === 0 && pictures.length > 0 ? strip(1) : null}
+              picture={
+                row === changeBox && workPicture !== undefined && previewTarget !== undefined ? (
+                  <PictureTile
+                    compact
+                    more={0}
+                    onOpen={(event) =>
+                      openReview(previewTarget, { from: event.currentTarget, openPreview: true })
+                    }
+                    opensPreview
+                    picture={workPicture}
+                    state={pictureFile(workPicture, files ?? NO_FILES)}
+                  />
+                ) : workPicture === undefined && index === 0 && pictures.length > 0 ? (
+                  strip(1)
+                ) : null
+              }
               preview={row === changeBox ? preview : null}
               row={row}
             />

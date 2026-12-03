@@ -18,12 +18,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  ChevronDownIcon,
-  EllipsisIcon,
-  LayoutDashboardIcon,
-  SquareTerminalIcon,
-} from "lucide-react";
+import { ArrowUpRightIcon, ChevronDownIcon, EllipsisIcon, SquareTerminalIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import {
@@ -646,7 +641,7 @@ export const ChatHeader = memo(function ChatHeader({
     // A Chief's face is the product's own mark here as in its conversation.
     <MateFaceAsMark.Provider value={mate?.chief === true}>
       <div
-        className="@container/header-actions flex min-w-0 flex-1 items-center gap-1 sm:gap-3"
+        className="@container/header-actions flex min-w-0 flex-1 items-center gap-1 lg:gap-3"
         onContextMenu={handleHeaderContextMenu}
       >
         {lead === "reserved" ? (
@@ -680,7 +675,7 @@ export const ChatHeader = memo(function ChatHeader({
               subject={crewOrigin === null && spoken && boundWork === undefined ? headline : null}
               trailing={
                 mate !== undefined && projectPage?.kind === "page" ? (
-                  <div className="flex min-w-0 flex-auto items-center gap-2">
+                  <div className="flex min-w-0 flex-auto items-center gap-1.5">
                     {isServerThread && projectWork.answer === undefined ? null : (
                       <WorkConversationTitle row={boundWork} />
                     )}
@@ -825,10 +820,8 @@ export const ChatHeader = memo(function ChatHeader({
                         void navigate(projectBoardLocation(projectPageInMenu.groupId));
                       }}
                     >
-                      <LayoutDashboardIcon />
-                      {projectPageInMenu.projectName === undefined
-                        ? "Open the project"
-                        : `Open ${projectPageInMenu.projectName}`}
+                      Board
+                      <ArrowUpRightIcon aria-hidden="true" />
                     </MenuItem>
                   )}
                   {terminalInMenu ? (

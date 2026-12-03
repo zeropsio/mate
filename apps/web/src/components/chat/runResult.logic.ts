@@ -168,8 +168,7 @@ export type ResultAction =
   | {
       readonly kind: "review";
       readonly target: ReviewTarget;
-      readonly label?: "View" | "Review" | `Ask ${string} to merge`;
-      readonly sentence?: string | undefined;
+      readonly label?: "View" | "Review";
     }
   /** Ask the person's Mate to fix it, the problem written for it (S6). */
   | { readonly kind: "fix"; readonly problem: FixProblem }
@@ -559,13 +558,11 @@ export function chatStandingRow(
   const { work } = change;
   const { status } = line;
   const standing = workChangeStanding(change, reader, workRow);
-  const label =
-    standing.activity?.tone === "busy" || status.press === "Stop"
-      ? "View"
-      : (askToMerge?.label ?? button);
-  const review = status.press === "Review";
-  // Ended, a change keeps its box: its line says where it went; nothing is left to press.
-  const ended = standingEnded(line);
+  const review =
+    !standingEnded(line) &&
+    standing.activity?.tone !== "busy" &&
+    status.press !== "Stop" &&
+    (status.press === "Review" || askToMerge !== undefined || button === "Review");
   return {
     phraseKey,
     presses,
@@ -591,15 +588,11 @@ export function chatStandingRow(
     version: null,
     sub: null,
     url: null,
-    action:
-      ended || (!review && label === undefined)
-        ? null
-        : {
-            kind: "review",
-            label: review && askToMerge === undefined ? "Review" : (label ?? "Review"),
-            sentence: status.press === "Stop" ? undefined : askToMerge?.sentence,
-            target: { kind: "change", groupId, repository, number },
-          },
+    action: {
+      kind: "review",
+      label: review ? "Review" : "View",
+      target: { kind: "change", groupId, repository, number },
+    },
   };
 }
 

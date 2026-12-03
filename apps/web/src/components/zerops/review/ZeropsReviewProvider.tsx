@@ -141,10 +141,12 @@ export function ZeropsReviewProvider({
         change.repo === repository && change.number === number;
       const change = changes?.find(matches) ?? navigationChanges?.find(matches);
       const state = workRows.get(changeWorkKey(repository, number))?.state ?? change?.work?.state;
+      const work = { repository, number };
       useRightPanelStore.getState().openWork(conversation.threadRef, {
         groupId,
         tab: workTab(state) ?? "draft",
-        work: { repository, number },
+        work,
+        ...(options?.openPreview === true ? { look: { work } } : {}),
       });
       setOpen(false);
       return;

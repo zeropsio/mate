@@ -70,14 +70,30 @@ export function WorkBubbleView({ app, work, onOpen }: WorkBubbleViewProps) {
 
   const title = app;
   return (
-    <div ref={room} className="grid min-w-0 flex-1 grid-cols-1" data-work-bubble="">
+    <div
+      ref={room}
+      className="grid min-w-min flex-1 grid-cols-[minmax(min-content,1fr)]"
+      data-work-bubble=""
+    >
       {/* Keep the full width measurable when folded, including changes to counts and fonts. */}
-      <div aria-hidden="true" className="invisible col-start-1 row-start-1 h-0 overflow-clip" inert>
+      <div
+        aria-hidden="true"
+        className="invisible col-start-1 row-start-1 h-0 w-0 overflow-clip"
+        inert
+      >
         <div ref={full} className="w-max">
           <BubbleStrip compact={false} title={title} work={work} />
         </div>
       </div>
-      <div className="col-start-1 row-start-1 min-w-0 overflow-x-auto">
+      {/* Reserve the compact controls even when a long title competes for the same space. */}
+      <div
+        aria-hidden="true"
+        className="invisible col-start-1 row-start-1 h-0 w-max overflow-clip"
+        inert
+      >
+        <BubbleStrip compact title={title} work={work} />
+      </div>
+      <div className="col-start-1 row-start-1 w-0 min-w-full">
         <BubbleStrip compact={compact} onOpen={onOpen} title={title} work={work} />
       </div>
     </div>
@@ -116,12 +132,11 @@ function BubbleStrip({
             aria-label={activity === undefined ? summary : `${summary} · ${activity.words}`}
             onClick={onOpen === undefined ? undefined : () => onOpen(tab)}
             render={onOpen === undefined ? <span /> : undefined}
-            size="xs"
+            size={compact ? (showCount || waitLine !== undefined ? "2xs" : "icon-2xs") : "xs"}
             variant="ghost"
           >
             <WorkPhaseMark mark={mark} tab={tab} />
-            {(!compact || work.reading) &&
-              (mark === "empty" ? <Text variant="remark">{phase}</Text> : phase)}
+            {!compact && (mark === "empty" ? <Text variant="remark">{phase}</Text> : phase)}
             {showCount ? <Badge count>{count}</Badge> : null}
             {waitLine !== undefined &&
               (compact ? (
@@ -133,7 +148,9 @@ function BubbleStrip({
         );
         return (
           <Fragment key={tab}>
-            {index > 0 && <Separator aria-hidden="true" className="h-4" orientation="vertical" />}
+            {!compact && index > 0 && (
+              <Separator aria-hidden="true" className="h-4" orientation="vertical" />
+            )}
             {onOpen === undefined ? (
               press
             ) : (

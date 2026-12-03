@@ -149,8 +149,8 @@ it("MN275: A release ask describes a previous success in the past tense and name
 const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | (askToMerge?.label ?? button) → button
-it("MN306: The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | label: review ? "Review" : "View", → label: "View",
+it("MN306: The result box opens Review for the exact change when HQ offers a merge request and View after it is sent.", () => {
   const change = { ...N.accepted, ...L.mergeableAuthorMayAsk, mergeCandidates: ["ada"] };
   const author = {
     ...reader,
@@ -159,8 +159,7 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
   };
   expect(chatStandingRow(change, groupId, author)?.action).toEqual({
     kind: "review",
-    label: "Ask Ada K. to merge",
-    sentence: expect.any(String),
+    label: "Review",
     target: { kind: "change", groupId, repository: change.repo, number: change.number },
   });
   expect(
@@ -185,8 +184,13 @@ it("MN341: The result box uses the Work row’s failure and names its Stage or l
     state: "live",
     stands: { stage: true, liveIn: "v0.1.0", release: null, reason: null },
   };
-  const live = chatStandingRow({ ...change, work }, groupId, named)?.change;
-  expect(live?.summary?.phase).toBe("Live in v0.1.0");
+  const live = chatStandingRow({ ...change, work }, groupId, named);
+  expect(live?.change?.summary?.phase).toBe("Live in v0.1.0");
+  expect(live?.action).toEqual({
+    kind: "review",
+    label: "View",
+    target: { kind: "change", groupId, repository: change.repo, number: change.number },
+  });
   const stage = chatStandingRow({ ...change, work: mergedWork }, groupId, named, undefined, {
     ...mergedWork,
     task: null,
@@ -272,16 +276,15 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
     if (!canViewChange(standing)) {
       expect(overview[index]?.button).toBeUndefined();
       expect(menu?.standingLine?.button).toBeUndefined();
-      expect(chat?.action).toBeNull();
     } else {
       const button = overview[index]?.button;
       expect(button).toBeDefined();
       if (stripRow !== undefined) expect(button).toBe(stripRow.button);
       expect(menu?.standingLine?.button).toBe(button);
-      // An ended change's box offers nothing in the chat: its number in the words opens it.
-      if (standingEnded(standing)) expect(chat?.action).toBeNull();
-      else
-        expect(chat?.action).toMatchObject({ kind: "review", target: { number: change.number } });
+    }
+    expect(chat?.action).toMatchObject({ kind: "review", target: { number: change.number } });
+    if (!canViewChange(standing) || standingEnded(standing)) {
+      expect(chat?.action).toMatchObject({ label: "View" });
     }
   }
 });

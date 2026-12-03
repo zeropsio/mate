@@ -3554,11 +3554,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   className={cn(
                     // The toolbar (C4): one quiet control at the text's edge, the
                     // send at the right, 6 over and 12 around, 8 between.
-                    "flex min-w-0 flex-nowrap items-center justify-between gap-2 overflow-visible pt-1.5 pe-3 pb-3 ps-3.5",
+                    "flex min-w-0 flex-wrap items-center justify-between gap-2 pt-1.5 pe-3 pb-3 ps-3.5",
                     showMobilePendingAnswerActions && "hidden sm:flex",
                   )}
                 >
-                  <div className="-m-1 -ms-3.5 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 ps-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div className="flex min-w-0 max-w-full flex-auto flex-wrap items-center gap-2">
                     {crewRunsOn !== undefined ? (
                       <CrewRunsOnControl
                         label={crewRunsOn.label}
@@ -3683,7 +3683,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     data-chat-composer-primary-actions-compact={
                       isComposerPrimaryActionsCompact ? "true" : "false"
                     }
-                    className="flex shrink-0 flex-nowrap items-center justify-end gap-2"
+                    className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2"
                   >
                     <ComposerVaultAddButton
                       environmentId={environmentId}

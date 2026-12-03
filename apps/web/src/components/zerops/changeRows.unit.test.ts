@@ -56,7 +56,7 @@ it("MN314: The turn result says Checking and offers View while the Preview is ge
   ]);
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | label: review && askToMerge === undefined ? "Review" : (label ?? "Review"), → label: review && askToMerge === undefined ? "View" : (label ?? "Review"),
+// witness: apps/web/src/components/chat/runResult.logic.ts | standing.activity?.tone !== "busy" && → standing.activity?.tone !== "busy" && standing.activity?.tone !== "failed" &&
 it("MN315: The turn result says the check did not pass and offers Review for that change.", () => {
   const { facts, outcome } = previewFailedReport;
   const change = facts.changes.rows[0]!;
@@ -81,7 +81,22 @@ it("MN316: A ready Draft stays neutral in the turn result.", () => {
 // witness: apps/web/src/components/chat/runResult.logic.ts | ok: "ok", → ok: "muted",
 it("MN317: The turn result marks a merged change as complete when navigation has dropped it.", () => {
   const { facts, outcome } = mergedAutomaticallyReport;
-  expect(resultRows(outcome, facts)).toMatchObject([{ tone: "ok", action: null }]);
+  const change = facts.changes.ended[0]!;
+  expect(resultRows(outcome, facts)).toMatchObject([
+    {
+      tone: "ok",
+      action: {
+        kind: "review",
+        label: "View",
+        target: {
+          kind: "change",
+          groupId: facts.changes.groupId,
+          repository: change.repo,
+          number: change.number,
+        },
+      },
+    },
+  ]);
 });
 
 function handover(
