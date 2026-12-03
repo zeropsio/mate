@@ -895,9 +895,8 @@ export function ProjectAutomationView({
   return (
     <section
       aria-label="Board"
-      // With no box over them, the lanes stand on the page's own edge: inset to a box that is
-      // not there, they read as indented for nothing.
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8 sm:[&:not(:has([data-zerops-surface=board-box]))]:-mx-4.75"
+      // The lanes keep the box rows' inset whether the box stands or not: nothing moves as it comes.
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
       data-zerops-surface="project-automation"
     >
       {board === undefined ? null : <BoardLanes board={board} changes={changes} />}
