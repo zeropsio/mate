@@ -15,7 +15,6 @@ import type {
   RepoListEntry,
 } from "@t3tools/shared/hqChanges";
 import type { HqMateWork, HqNavigationChange, HqNavigationMate } from "@t3tools/shared/hqStream";
-import type { HqNewWorkStart } from "@t3tools/shared/hqModes";
 
 function draft<const T extends HqDraftStanding>(
   draft: T,
@@ -409,8 +408,6 @@ export const baseStandingLiterals = {
   string,
   (HqNavigationChange & { readonly authorUserId?: string }) | ReadonlyArray<HqNavigationChange>
 >;
-
-export const newWorkStartLiteral = { value: "ask" } as const satisfies HqNewWorkStart;
 
 const sitesAcceptedAt = "2026-11-28T08:15:00+01:00";
 const sitesFailedAt = "2026-11-28T08:40:00+01:00";

@@ -198,7 +198,7 @@ function ProjectSettings<T>({
           />
         ),
         people: <ProjectPeople groupId={groupId} personId={person} />,
-        merging: <ProjectMergingSettings flow={flow} groupId={groupId} />,
+        merging: <ProjectMergingSettings flow={flow} groupId={groupId} key={groupId} />,
         code: <ProjectRepositories groupId={groupId} groupName={groupName} repos={repos} />,
         project: (
           <ProjectIdentitySettings

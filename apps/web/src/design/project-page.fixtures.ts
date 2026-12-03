@@ -6,6 +6,10 @@ import {
   overviewStandingLiterals,
   sitesDraftLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import {
+  draftModeLiterals,
+  newWorkStartLiteral,
+} from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 import type { ProjectSettingsSection } from "~/components/zerops/project/projectSettings.logic";
 
@@ -620,6 +624,25 @@ function teaVaults(arrive: boolean): EvidenceFixture<ProjectPageProps> {
   );
 }
 
+const mergingRoster = baseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
+  {
+    family: "organizationMembers",
+    id: projectFixtureOrg,
+    revision: zeropsVersion,
+    value: [
+      { id: "studio-viewer", name: "Mira Osei", roleCode: "OWNER" },
+      { id: "ada", name: "Ada Keller", roleCode: "BASIC_USER" },
+      { id: "sam", name: "Sam Rivers", roleCode: "BASIC_USER" },
+    ].map(({ id, name, roleCode }) => ({
+      id: `member-${id}`,
+      userId: id,
+      status: "ACTIVE",
+      roleCode,
+      user: { id, fullName: name },
+    })),
+  },
+]);
+
 const heldMate = matePlacement("tea", "tea-dove", "Tea - Dove");
 const heldMatePage = fixture("tea", {
   apps: [projectApp("tea", "Tea", { projectIds: [heldMate.projectId] })],
@@ -957,7 +980,18 @@ export const projectPageFixtures = {
   "mates-add-closed": openSettings(heldMatePage, "mates"),
   automation: openSettings(teaPage, "automation"),
   people: openSettings(teaPage, "people"),
-  merging: openSettings(teaPage, "merging"),
+  merging: openSettings(
+    page("tea", "Tea", {
+      arriving: [mergingRoster],
+      facts: {
+        ...draftModeLiterals.off,
+        automaticSteps: { ...draftModeLiterals.off.automaticSteps, setBy: "studio-viewer" },
+        mergers: { people: ["ada", "sam"], setBy: "studio-viewer", setAt: createdAt },
+        newWorkStart: newWorkStartLiteral,
+      },
+    }),
+    "merging",
+  ),
   project: openSettings(
     page("tea", "Tea", {
       organization: { build: "dev" },

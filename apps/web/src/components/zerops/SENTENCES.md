@@ -1,4 +1,4 @@
-next: MN413
+next: MN414
 
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
@@ -311,7 +311,7 @@ next: MN413
 - MN391 — Mate tiles and project cards offer Mark done for a task the viewer took that their Mate answered without opening a change. The task has a recorded start, the Mate is at rest or working on another task, and its crew is at rest; breaks: a tile or card offers Mark done on a task still under way or omits it for an answered task
 - MN392 — A crew run started anywhere but on a card — the Crew tab's Start, its setup's first run, the lead's plan — comes from the Mate's main conversation, which hears how it ended, and from none while the Mate has no conversation; breaks: a run started from the Crew tab ends and its report is dropped
 - MN393 — A crew's setup names each builder drafted with no check, a blank one included, and none that has one, nor a lead or a reviewer, who build nothing; breaks: a crew whose builders break the build lands its work unchecked with nothing said before Start
-- MN394 — Saving who can merge closes the dialog once HQ takes the draft and keeps it open while waiting or after a refusal
+- MN394 — Done closes the merge policy picker once HQ takes the selection and keeps it open while waiting or after a refusal
 - MN395 — Opening a project from any of its entry points leads to that project's Board
 - MN398 — Upgrading HQ preserves the Mate's Work line and the work and task asks in Needs you
 - MN399 — Board rows show their work in the six phase groups without a phase stepper.
@@ -325,3 +325,4 @@ next: MN413
 - MN410 — An Overview card lists every ask in its application's Board box and Needs you group
 - MN411 — A project group and a solo Mate each show one Board press
 - MN412 — A named vault row shows the number of vault values and the ones still to set from its own project's vault read
+- MN413 — Choosing who decides applies without Save

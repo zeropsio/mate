@@ -1,8 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
-import { draftModeLiterals } from "./__fixtures__/draftModes.ts";
+import { draftModeLiterals, newWorkStartLiteral } from "./__fixtures__/draftModes.ts";
 import { draftModeRows } from "./draftModes.ts";
-import { newWorkStartLiteral } from "./standingLiterals.ts";
 
 // witness: packages/client-runtime/src/zerops/draftModes.ts | chosen: mode === draftMode.value → chosen: false
 it("ZV273: The settings list all four HQ choices in order and mark the one HQ holds, so an available choice is not mistaken for the saved one", () => {

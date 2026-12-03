@@ -1,4 +1,4 @@
-import type { HqAutomaticSteps, HqDraftMode } from "@t3tools/shared/hqModes";
+import type { HqAutomaticSteps, HqDraftMode, HqNewWorkStart } from "@t3tools/shared/hqModes";
 
 const draftMode = {
   value: "step-by-step",
@@ -14,6 +14,8 @@ const draftMode = {
 
 const automaticSteps = { value: "allowed", may: true } as const satisfies HqAutomaticSteps;
 const [step, acceptMerge, changes, straight] = draftMode.choices;
+
+export const newWorkStartLiteral = { value: "ask" } as const satisfies HqNewWorkStart;
 
 /** The application answers shared by the settings flow and the client decisions. */
 export const draftModeLiterals = {

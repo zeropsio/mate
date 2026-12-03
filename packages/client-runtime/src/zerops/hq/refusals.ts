@@ -613,7 +613,7 @@ export function mergersRefusalWords(refusal: {
     return `HQ didn't take this list. Pick at most ${String(HQ_MERGERS_MAX)} people.`;
   // Beside `conflict` it is a person named, never the one asking (`forbidden`).
   if (code === "conflict" && reason === "not_active_member")
-    return "Someone you picked is no longer an active member of this organization. Uncheck them and save again.";
+    return "Someone you picked is no longer an active member of this organization. Uncheck them and try again.";
   if (reason === "not_structure_writer") return MERGERS_WRITERS;
   if (code === "app_not_found" || reason === "app_not_found")
     return "This project is gone from HQ.";

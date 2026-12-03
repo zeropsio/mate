@@ -53,6 +53,13 @@
   section column sits beside the open section, with Vault open on entry and Back to Board in the
   header. In `mate-detail`, the column lists the project's Mates under Mates and highlights the open
   Mate.
+- **Merging and releasing groups controls by who they affect.** At 390 px open
+  `/design-project-page.html?state=merging`. Check Who decides and Automatic steps under For the
+  project, and the draft mode and new work choices under Only for you. The roster arrives after
+  first paint and names who set Automatic steps. At 1786 × 1000 open
+  `/design-project-automation.html?merging=limited`. Choose Everyone and check that its radio is
+  selected on that press. Choose the restricted policy, pick a person in the sheet, and press
+  Done. The sheet closes and the restricted radio shows the new count.
 - **General holds browser preferences.** Open `/design-general-settings.html?state=default` in
   light at 1786 × 1000 and at 390 px. Under Settings › General, check Notifications, Composer,
   Display, About and Labs. About identifies the running version. Open Labs to see the Adobe
