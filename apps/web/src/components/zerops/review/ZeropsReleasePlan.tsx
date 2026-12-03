@@ -62,7 +62,7 @@ const STEP =
   "relative grid min-h-16 grid-cols-[24px_minmax(0,1fr)_auto] content-start items-start gap-x-3.75 pt-3.25 ps-4.25 pe-4 pb-3.75 not-last:after:absolute not-last:after:top-11.5 not-last:after:-bottom-4.5 not-last:after:left-7 not-last:after:w-0.5 not-last:after:rounded-full not-last:after:bg-foreground/12";
 /** A step's mark, beside both its lines. */
 const MARK = "col-start-1 row-span-2 row-start-1 mt-2";
-const TITLE = "col-start-2 row-start-1 truncate text-body font-medium";
+const TITLE = "col-start-2 row-start-1 text-body font-medium";
 /** Its one line, the line's first words in the step's tone; beside a clock it leaves the clock its column. */
 const LINE =
   "col-span-2 col-start-2 row-start-2 flex flex-wrap gap-x-1.5 text-caption text-muted-foreground wrap-anywhere";
@@ -336,7 +336,7 @@ function ValueStep({
   return (
     <li className={STEP} data-release-step="value" data-step-mark={words.mark}>
       <StepMark index={index} mark={words.mark} />
-      <p className={TITLE} id={titleId}>
+      <p className={`${TITLE} truncate`} id={titleId}>
         <WordsOf words={words.title} />
       </p>
       <p className={`${LINE} ${LINE_TONE[words.tone]}`}>
@@ -435,7 +435,7 @@ function PlanStep({
       data-unread={unread}
     >
       <StepMark index={index} mark={step.mark} />
-      <p className={TITLE}>
+      <p className={`${TITLE} ${step.kind === "live" ? "wrap-anywhere" : "truncate"}`}>
         <WordsOf words={step.title} />
       </p>
       {step.aside !== undefined ? (
