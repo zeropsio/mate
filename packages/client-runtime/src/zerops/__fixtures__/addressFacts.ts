@@ -149,8 +149,6 @@ export const pooledDraftRead = {
     containerHostname: "lease-container-12",
     state: "held",
     unverified: false,
-    copyState: "running",
-    copyStateAt: "2026-12-01T17:02:42.911979113Z",
     devServersReadAt: "2026-12-01T17:02:42.911648229Z",
     part: "web-preview",
     stage: "web",

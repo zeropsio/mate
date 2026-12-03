@@ -78,12 +78,12 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
   {
     token: "DraftState",
     family: "work",
-    reason: "surfaces read the state on the observed copy and its servers",
+    reason: "Work reads work standing and reported addresses",
   },
   {
     token: "DRAFT_STATES",
     family: "work",
-    reason: "surfaces read the state on the observed copy and its servers",
+    reason: "Work reads work standing and reported addresses",
   },
   {
     token: "withState",
@@ -110,6 +110,26 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
     token: "classicCopyRead",
     family: "work",
     reason: "classicCopyBranch supplies the branch used for matching a Draft address",
+  },
+  {
+    token: "copyState",
+    family: "work",
+    reason: "Draft addresses use checkout and per-server observations",
+  },
+  {
+    token: "copyStateAt",
+    family: "work",
+    reason: "dev-server observations carry their own read time",
+  },
+  {
+    token: "copyStateOf",
+    family: "work",
+    reason: "the copy feed uses the decoded checkout and server observations",
+  },
+  {
+    token: "ZeropsCopyStateFields",
+    family: "work",
+    reason: "the copy feed carries lease state and per-server observations",
   },
   {
     token: "taskChangeStanding",

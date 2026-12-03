@@ -1018,31 +1018,6 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const lease = { ...read, ...copyStateOf(state, stateAt) }; → const lease = { ...read };
-it.effect(
-  "CD93: A copy's state from zcp's status file reaches the Mate's copy feed beside its lease's own state, and a later envelope read of that lease keeps it; breaks: a Draft shows no state, or its lease stops reading as held",
-  () =>
-    withLifecycle((lifecycle) =>
-      Effect.gen(function* () {
-        const stateAt = "2026-11-27T18:00:00Z";
-        yield* lifecycle.ingestCopies({
-          leases: [{ ...fileLease, state: "stopped", stateAt }],
-          devServices: [{ hostname: "webdev", branch: "feat-x", state: "running", stateAt }],
-        });
-        const copies = yield* lifecycle.copies;
-        const lease = copies.leases?.[0];
-        expect([lease?.state, lease?.copyState, lease?.copyStateAt]).toEqual([
-          "held",
-          "stopped",
-          stateAt,
-        ]);
-        expect(copies.devServices?.[0]?.copyState).toBe("running");
-        yield* lifecycle.ingest(statusReading([{ ...fileLease, state: "held" }]));
-        expect((yield* lifecycle.copies).leases?.[0]?.copyState).toBe("stopped");
-      }),
-    ),
-);
-
 // witness: apps/server/src/zerops/ZeropsLifecycle.ts | ...(start === undefined ? {} : { start }), → start,
 it.effect(
   "CD107: When an envelope drops a lease's starting change, the Mate's copy feed still sends the lease with the start field omitted",
