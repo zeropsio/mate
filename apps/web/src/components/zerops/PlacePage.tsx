@@ -84,7 +84,7 @@ import { Link } from "@tanstack/react-router";
 import { ZeropsHistoryView, type HistoryChange, type HistoryNames } from "./ZeropsHistoryView";
 import { VerdictPanel, VerdictPanelWaiting } from "./primitives";
 import { ZeropsDeployAnswer } from "./ZeropsDeployAnswer";
-import { deployAnswerSaid, unverifiedStops, type HqJob } from "@t3tools/client-runtime/zerops/hq";
+import { deployAnswerSaid, unverifiedStops } from "@t3tools/client-runtime/zerops/hq";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { HqProblems } from "./review/HqProblems";
 import {
@@ -112,7 +112,6 @@ import {
   type StopDeployAgain,
 } from "./place/PlaceServices";
 import { usePlaceServiceMap } from "./place/usePlaceServiceMap";
-import { PlaceDeploys } from "./place/PlaceDeploys";
 import { placeServiceTable, environmentTitle, rollBackTarget } from "./place/place.logic";
 
 import type { PlaceLine as PlaceLineData } from "./projects/projectCard.logic";
@@ -202,9 +201,6 @@ export function ZeropsStopDetailPage({
     return (
       <>
         <ZeropsProjectStopDetailPage
-          deploys={environment.jobs.filter(
-            (job): job is HqJob & { readonly kind: "deploy" } => job.kind === "deploy",
-          )}
           groupId={groupId}
           key={environment.target.projectId}
           projectId={environment.target.projectId}
@@ -303,12 +299,10 @@ export function stopRepository(
 }
 
 function ZeropsProjectStopDetailPage({
-  deploys,
   groupId,
   projectId,
   title,
 }: {
-  readonly deploys: ReadonlyArray<HqJob>;
   readonly groupId: string;
   readonly projectId: ProjectId;
   readonly title: string;
@@ -534,7 +528,6 @@ function ZeropsProjectStopDetailPage({
           <ProjectReadFailures recipe={recipeFailure} comparison={flow.release.comparisonFailure} />
         }
         carried={carried}
-        deploys={deploys}
         onReleaseExpanded={onReleaseExpanded}
         recordedHistory={
           stage && repo !== undefined
@@ -833,7 +826,6 @@ export function ZeropsStopPane({
   tierStops = NO_TIER_STOPS,
   stopsUnverified = NO_PROBLEMS,
   deployAnswer,
-  deploys,
   services: readServices,
   stop,
   tags,
@@ -891,8 +883,6 @@ export function ZeropsStopPane({
   readonly groupId: string;
   readonly stop: EnvironmentRow;
   readonly title: string;
-  /** HQ's recent deploy jobs for this place, in the order HQ lists them. */
-  readonly deploys: ReadonlyArray<HqJob>;
   /** What the stop runs, as the left menu reads it — its menu is that menu. */
   readonly view: StopView;
   readonly verdict: StopVerdict;
@@ -1165,32 +1155,23 @@ export function ZeropsStopPane({
         </div>
       )}
 
-      <div className="@container/place grid min-w-0 gap-12" data-zerops-surface="place-sections">
+      <div className="grid min-w-0 gap-12" data-zerops-surface="place-sections">
         <RunningNow lines={runningNow ?? NOTHING_RUNNING} />
         {projectId === undefined ? null : (
-          <div
-            className={
-              production
-                ? "grid min-w-0 items-start gap-8 @min-[42rem]/place:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
-                : "min-w-0"
-            }
-          >
-            <PlaceSection label={<SectionHeader title="Addresses" />}>
-              {addresses ?? (
-                <PlaceAddressCard
-                  enablingServiceId={enablingServiceId ?? null}
-                  offers={offers}
-                  onEnableRoute={onEnableRoute}
-                  projectId={projectId}
-                  routes={routes}
-                />
-              )}
-              {routeTrouble === null || routeTrouble === undefined ? null : (
-                <Failure cause={routeTrouble} role="alert" size="line" />
-              )}
-            </PlaceSection>
-            {production ? <PlaceDeploys jobs={deploys} projectId={projectId} /> : null}
-          </div>
+          <PlaceSection label={<SectionHeader title="Addresses" />}>
+            {addresses ?? (
+              <PlaceAddressCard
+                enablingServiceId={enablingServiceId ?? null}
+                offers={offers}
+                onEnableRoute={onEnableRoute}
+                projectId={projectId}
+                routes={routes}
+              />
+            )}
+            {routeTrouble === null || routeTrouble === undefined ? null : (
+              <Failure cause={routeTrouble} role="alert" size="line" />
+            )}
+          </PlaceSection>
         )}
         <div className="flex min-w-0 flex-col gap-12">
           <div className="flex min-w-0 flex-col gap-12">

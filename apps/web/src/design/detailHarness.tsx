@@ -1110,11 +1110,6 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
         )
       }
       deployAnswer={fixture.deployAnswer}
-      deploys={fixture.services.flatMap(({ hostname, deploy }) =>
-        deploy === undefined
-          ? []
-          : [{ ...deploy.latest, id: `${hostname}:${deploy.latest.id}`, service: hostname }],
-      )}
       notInZerops={fixture.notInZerops}
       addService={{ running: () => false, onAdd: () => {} }}
       deployAgain={{ running: () => false, onDeployAgain: () => {} }}
@@ -1847,7 +1842,7 @@ function HarnessStates() {
 
       <State
         label="A production, live"
-        note="Tea Shop: nextstore's domain and Zerops address share a group. Medusa has a Zerops address and db has direct access. Deploys lists both of the code services' jobs."
+        note="Tea Shop: nextstore's domain and Zerops address share a group. Medusa has a Zerops address and db has direct access. Releases lists what each release carried."
       >
         <StopState
           fixture={{
