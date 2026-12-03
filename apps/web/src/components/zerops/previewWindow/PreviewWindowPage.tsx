@@ -13,6 +13,7 @@ import { useChangePlacement } from "~/zerops/projectFlows";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
+import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
@@ -168,9 +169,10 @@ function AdmittedWorkPreview(
   const mateName = workMateName?.(change.mateProjectId) ?? "Its Mate";
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const placement = useChangePlacement(groupId, change.mateProjectId);
-  const releaseOf = useChangeReleaseStanding(groupId);
-  const liveTag = changeLiveRelease(change, releases, placement.environments)?.tag;
-  const release = liveTag === undefined ? releaseOf(work) : "live";
+  const position = useChangeReleaseStanding(groupId)(work);
+  const ended = useAppReleaseEnded(groupId);
+  const liveTag = changeLiveRelease(change, releases, placement.environments, ended, position)?.tag;
+  const release = liveTag === undefined ? position : "live";
   const source = useRunVersionSource(change.mateProjectId);
   const run = useWorkVersionRun(change, source, userId, initialRequest);
   const preview =

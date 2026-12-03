@@ -117,10 +117,11 @@ export function reviewProduction(
   change: Pick<HqChange, "repo" | "number">,
   releases: ReadonlyArray<Pick<Release, "tag" | "history">> | undefined,
   environments: Parameters<typeof changeLiveRelease>[2],
+  ended: Parameters<typeof changeLiveRelease>[3],
   position: ReleaseStanding | undefined,
   production: ApplicationLadder["production"],
 ): ChangeReviewDelivery["production"] {
-  const liveTag = changeLiveRelease(change, releases, environments)?.tag;
+  const liveTag = changeLiveRelease(change, releases, environments, ended, position)?.tag;
   if (liveTag !== undefined) return { liveTag };
   if (position === "live") return "live";
   if (production === "outside") return "outside";

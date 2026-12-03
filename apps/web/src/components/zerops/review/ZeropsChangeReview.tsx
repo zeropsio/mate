@@ -84,6 +84,7 @@ import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { HqPictureSource } from "~/zerops/useProjectedHqPicture";
 import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
+import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
@@ -318,6 +319,7 @@ function AdmittedChangeReview({
   const previewVersions = preview.map(({ version }) => version);
   const environments = useAppsEnvironments([change.appId])[change.appId];
   const releaseStanding = useChangeReleaseStanding(change.appId);
+  const ended = useAppReleaseEnded(change.appId);
   const ladder = application.flow?.ladder;
   const delivery = {
     ladder,
@@ -326,6 +328,7 @@ function AdmittedChangeReview({
       change,
       releases,
       environments?.environments,
+      ended,
       releaseStanding({ repository: change.repo, number: change.number }),
       ladder?.production,
     ),

@@ -658,19 +658,20 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
         ? undefined
         : changes.releaseOf?.({ repository: change.repo, number: change.number });
     const live =
-      change === undefined || release !== "live"
+      change === undefined
         ? undefined
         : changeLiveRelease(
             change,
             changes.releases,
             changes.placement?.environments,
-            changes.releasesEnded,
+            changes.releasesEnded ?? [],
+            release,
           );
     const row =
       change === undefined
         ? null
         : chatStandingRow(
-            release === undefined ? change : { ...change, release, live },
+            { ...change, release: live === undefined ? release : "live", live },
             changes.groupId,
             changes.reader,
             changes.placement,

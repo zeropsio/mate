@@ -48,6 +48,7 @@ import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
+import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
@@ -268,6 +269,14 @@ function PendingWorkDetail({
   const person = useHqProjectPerson(change.mateProjectId);
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
   const placement = useChangePlacement(groupId, change.mateProjectId);
+  const ended = useAppReleaseEnded(groupId);
+  const liveTag = changeLiveRelease(
+    change,
+    liveReleases,
+    placement.environments,
+    ended,
+    release,
+  )?.tag;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -286,7 +295,7 @@ function PendingWorkDetail({
       <ChangeWorkBar
         blocked
         change={change}
-        liveTag={changeLiveRelease(change, liveReleases, placement.environments)?.tag}
+        liveTag={liveTag}
         merging={merging}
         onPress={() => {}}
         placement={placement}
@@ -360,7 +369,14 @@ function AdmittedWorkDetail({
   const application = useApplicationPlaces(groupId);
   const { addresses, read } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
-  const liveTag = changeLiveRelease(change, liveReleases, placement.environments)?.tag;
+  const ended = useAppReleaseEnded(groupId);
+  const liveTag = changeLiveRelease(
+    change,
+    liveReleases,
+    placement.environments,
+    ended,
+    release,
+  )?.tag;
   const livePlace =
     liveTag === undefined
       ? undefined

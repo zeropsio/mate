@@ -126,6 +126,9 @@ load it shows no project rows and says so.
 - Production's active place version identifies the release on Live, including while its successor
   builds. HQ's recorded membership supplies that release's changes independently of how much
   merged work the Board has read.
+- The chat box, Work detail, change review and full-page preview use `changeLiveRelease` for a
+  work's live version. A landed rollout can identify its own changes while HQ's positions arrive.
+  An earlier landed release names the version only while HQ's position still places the work live.
 - The client phase vocabulary belongs to `packages/client-runtime/src/zerops/phaseWords.ts`.
   Standing lines, address titles and phase tracks read it.
 - The public access projection admits custom routes when their domain faces are live. An active

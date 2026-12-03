@@ -36,7 +36,7 @@ export interface ChangeLiveRelease {
 
 /**
  * The release a change went live in: a landed release whose history names it. Retained deploy
- * receipts can still name the release after production moves on.
+ * receipts can name the release after production moves on while HQ still places the change live.
  */
 export function changeLiveRelease(
   change: ChangeIdentity,
@@ -46,14 +46,17 @@ export function changeLiveRelease(
         readonly release?: Pick<ReleaseRollout, "tag" | "landed" | "endedAt"> | null | undefined;
       }>
     | undefined,
-  ended: ReadonlyArray<Pick<ReleaseEndedEvent, "tag" | "outcome" | "endedAt">> = [],
+  ended: ReadonlyArray<Pick<ReleaseEndedEvent, "tag" | "outcome" | "endedAt">>,
+  position: ReleaseStanding | undefined,
 ): ChangeLiveRelease | undefined {
   const landed = new Map<string, string | undefined>();
   for (const { release } of environments ?? [])
     if (release?.landed === true) landed.set(release.tag, release.endedAt ?? undefined);
-  for (const event of ended)
-    if (event.outcome === "live" && landed.get(event.tag) === undefined)
-      landed.set(event.tag, event.endedAt);
+  if (position === "live") {
+    for (const event of ended)
+      if (event.outcome === "live" && landed.get(event.tag) === undefined)
+        landed.set(event.tag, event.endedAt);
+  }
   const tag = releases?.find(
     (release) =>
       landed.has(release.tag) &&

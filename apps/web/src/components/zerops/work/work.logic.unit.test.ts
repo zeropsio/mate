@@ -265,7 +265,7 @@ it("WK2: Work counts the newer Draft once in Working on for each reader and leav
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | [projectId, line.repo, line.change ?? line.branch] → [projectId, line.repo, line.branch]
-it("WK+2: A running conversation counts once until its own draft takes its place", () => {
+it("WK68: A running conversation counts once until its own draft takes its place", () => {
   const { read, sections, viewer } = readBoard(
     "dana",
     [],

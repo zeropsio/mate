@@ -92,7 +92,7 @@ it('MN291: A turn that failed to prepare a draft more than once tells its last r
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | drafts.readyAt > Date.parse(returnedAt ?? entry.createdAt) || → false ||
-it("MN+1: A later ready draft or the end of the named work retires its repair line", () => {
+it("MN379: A later ready draft or the end of the named work retires its repair line", () => {
   const { timeline } = unresolvedChangeConversation.props.timeline;
   type Entry = (typeof timeline.timelineEntries)[number];
   const refusal = timeline.timelineEntries.findLast(

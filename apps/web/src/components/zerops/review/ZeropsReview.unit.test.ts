@@ -246,19 +246,28 @@ it("RV27: Review names a live release only when its own recorded history contain
     { tag: "v0.1.0", history },
   ];
   const live = [{ release: { tag: "v0.1.0", landed: true, endedAt: null } }];
-  expect(reviewProduction(change, undefined, live, undefined, undefined)).toBeUndefined();
-  expect(reviewProduction(change, undefined, live, "live", "mate")).toBe("live");
-  expect(reviewProduction(change, undefined, live, "merged", "mate")).toBeUndefined();
-  expect(reviewProduction(change, releases, live, "waiting", "mate")).toEqual({
+  expect(reviewProduction(change, undefined, live, [], undefined, undefined)).toBeUndefined();
+  expect(reviewProduction(change, undefined, live, [], "live", "mate")).toBe("live");
+  expect(reviewProduction(change, undefined, live, [], "merged", "mate")).toBeUndefined();
+  expect(reviewProduction(change, releases, live, [], "waiting", "mate")).toEqual({
     liveTag: "v0.1.0",
   });
-  expect(reviewProduction({ ...change, repo: "other" }, releases, live, "waiting", "mate")).toBe(
-    "release",
+  expect(
+    reviewProduction({ ...change, repo: "other" }, releases, live, [], "waiting", "mate"),
+  ).toBe("release");
+  const previous = reviewProduction(
+    change,
+    releases,
+    [{ release: { tag: "v0.1.2", landed: true, endedAt: null } }],
+    [{ tag: "v0.1.0", outcome: "live", endedAt: "2026-12-03T07:18:46Z" }],
+    "live",
+    "mate",
   );
+  expect(previous).toEqual({ liveTag: "v0.1.0" });
   const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
     canViewBase: false,
     conflictCount: 0,
-    delivery: { production: { liveTag: "v0.1.0" } },
+    delivery: { production: previous },
     mateName: "Wren",
     nameOf: () => undefined,
     now: Date.parse(change.updatedAt),

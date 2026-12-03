@@ -42,7 +42,7 @@ it("ZV494: A change's history lists only the steps that happened, oldest first: 
 });
 
 // witness: packages/client-runtime/src/zerops/changeHistory.ts | event.outcome === "live" && landed.get(event.tag) === undefined → ended.length > 0 && landed.get(event.tag) === undefined
-it("ZV+1: A live change keeps the tag of its landed release when production takes a newer one", () => {
+it("ZV502: A change keeps the tag of its landed release after a newer one while HQ places the change live", () => {
   const change = { repo: "web", number: 13, title: "Shorten the opening hours" };
   const other = { repo: "web", number: 15, title: "Update the address" };
   const history = { ranges: [], commitCount: 1, outsideCommitCount: 0 };
@@ -52,15 +52,16 @@ it("ZV+1: A live change keeps the tag of its landed release when production take
     { tag: "v0.1.9", history: { ...history, changes: [change] } },
   ];
   const firstLiveAt = "2026-12-03T07:18:46Z";
-  expect(
-    changeLiveRelease(
-      change,
-      releases,
-      [{ release: { tag: "v0.1.10", landed: true, endedAt: "2026-12-03T07:26:52Z" } }],
-      [
-        { tag: "v0.1.11", outcome: "failed", endedAt: "2026-12-03T07:30:12Z" },
-        { tag: "v0.1.9", outcome: "live", endedAt: firstLiveAt },
-      ],
-    ),
-  ).toEqual({ tag: "v0.1.9", at: firstLiveAt });
+  const environments = [
+    { release: { tag: "v0.1.10", landed: true, endedAt: "2026-12-03T07:26:52Z" } },
+  ];
+  const ended = [
+    { tag: "v0.1.11", outcome: "failed", endedAt: "2026-12-03T07:30:12Z" },
+    { tag: "v0.1.9", outcome: "live", endedAt: firstLiveAt },
+  ] as const;
+  expect(changeLiveRelease(change, releases, environments, ended, "live")).toEqual({
+    tag: "v0.1.9",
+    at: firstLiveAt,
+  });
+  expect(changeLiveRelease(change, releases, environments, ended, "waiting")).toBeUndefined();
 });

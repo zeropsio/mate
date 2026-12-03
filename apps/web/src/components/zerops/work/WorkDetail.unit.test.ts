@@ -47,7 +47,7 @@ it("WK35: An acknowledged Accept follows the described revision into Checked", (
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | repo === work.repository && number === work.number → number === work.number
-it("WK+1: An acknowledged merge follows into Merged only when the release offer holds that work", () => {
+it("WK67: An acknowledged merge follows into Merged only when the release offer holds that work", () => {
   const work = { repository: "web", number: 12 };
   const unrelated = { repo: "api", number: 12, title: "Change API response" };
   expect(mergedWorkArrival(work, { state: "pending" })).toBe("waiting");
