@@ -33,3 +33,4 @@ next: WK34
 - WK31 — The Work page's tab and change and the application's Mine preference survive reloading the account
 - WK32 — A saved draft or change page remains open when its conversation adopts the Work page
 - WK33 — Work is hidden from the panel launcher before the sidebar mounts
+- WK+1 — Merged starts with the latest five or two of the reader's, and expands in place

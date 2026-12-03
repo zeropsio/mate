@@ -1,5 +1,5 @@
 import { EllipsisIcon } from "lucide-react";
-import type { ReactElement } from "react";
+import type { MouseEvent, ReactElement } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
@@ -38,7 +38,7 @@ function PressSentence({
 
 interface WorkBarProps<Action> {
   readonly model: WorkBarModel<Action>;
-  readonly onPress: (intent: WorkBarIntent<Action>) => void;
+  readonly onPress: (intent: WorkBarIntent<Action>, from: HTMLElement) => void;
   readonly edge?: "top" | "bottom" | "none" | undefined;
 }
 
@@ -46,7 +46,9 @@ interface WorkBarProps<Action> {
 export function WorkBar<Action>({ model, onPress, edge = "top" }: WorkBarProps<Action>) {
   const { state, tone, primary, secondary, menu, pending } = model;
   const click = ({ intent }: WorkBarButton<Action>) =>
-    intent === null ? undefined : () => onPress(intent);
+    intent === null
+      ? undefined
+      : (event: MouseEvent<HTMLElement>) => onPress(intent, event.currentTarget);
   const button = (press: WorkBarButton<Action>, variant: "primary" | "secondary") => (
     <PressSentence key={press.id} sentence={press.sentence}>
       <Button
