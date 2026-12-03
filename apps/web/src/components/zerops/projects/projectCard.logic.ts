@@ -53,7 +53,6 @@ import {
   type WaitingItem,
   type WaitingKind,
   type WaitingMate,
-  type WaitingRelease,
 } from "~/zerops/waiting.logic";
 import {
   mergedChangeWords,
@@ -83,12 +82,7 @@ export type ProjectWait = (
     }
 ) & { readonly act: AskAction };
 
-/**
- * What waits on the viewer in one project, read off the one list (`useViewerWaits`) so the menu,
- * the overview card and the project page say the same: its Mates' asks first, the most urgent,
- * then their changes to review. Its release is `projectReleaseWait`: production's next release,
- * said where production is.
- */
+/** The card's Mate attention rows, with conversation questions before reviews. */
 export function projectWaits(input: {
   readonly items: ReadonlyArray<WaitingItem>;
   /** The project's flow: its Mates. */
@@ -111,16 +105,6 @@ export function projectWaits(input: {
     else asks.push({ kind: "ask", key: item.key, ask: item.kind, mate: item.mate, act: item.act });
   }
   return [...asks, ...reviews];
-}
-
-/** A project's release, where the one list says it waits on the viewer (`releaseAvailable`). */
-export function projectReleaseWait(
-  items: ReadonlyArray<WaitingItem>,
-  groupId: string,
-): WaitingRelease | undefined {
-  for (const item of items)
-    if (item.kind === "release" && item.release.groupId === groupId) return item.release;
-  return undefined;
 }
 
 export function projectWaitWords(wait: ProjectWait): {

@@ -1,14 +1,4 @@
-/**
- * What needs the viewer, one list, and its one unit: one thing to act on — a Mate's plan to
- * approve, a question to answer, a Mate of theirs stopped on an error, a Mate's changes to review,
- * its agent's sign-in only the viewer can make, a crewmate's question or finished work, an
- * automated Mate's task waiting for an answer from the Mate's owner or the person who put it on the
- * Board, a task of theirs whose need broke, a task they took that their Mate answered — in the menu's order, then every project whose release
- * is offered, less what the viewer set aside until it changes (`snoozeOf`). One decision makes it (`needsYou`); every surface that
- * counts or says what
- * waits reads this list and these words: the menu's badge, its Needs you list and the rail, the
- * overview's tab, a project's card and page.
- */
+/** Attention on individual Mates and the actions available on ask rows. */
 import {
   changePressWords,
   changesCountWords,
@@ -18,7 +8,6 @@ import {
   READER_MOVE_WORD,
   REVIEW_LABEL,
   REVIEW_RELEASE_LABEL,
-  mateStartQuestion,
   standingBroke,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -723,28 +712,13 @@ export function snoozeOf(item: WaitingItem): NeedsYouSnooze | null {
   }
 }
 
-/**
- * What needs the viewer, the one decision every surface reads: for each of their Mates in the
- * menu's order (one the menu does not hold, last), what waits in its conversation, then what its
- * crew needs, then its task waiting for an answer — said only where its conversation says nothing
- * of its own, since that is where the task asks — then the tasks they took into it that it answered
- * (`answeredTakes`); then every release offered to them. Another's
- * Mate waits on its owner, not here — but a task it holds that the viewer put on the Board waits
- * on them as HQ's `asksYou` says. After every Mate, the tasks HQ says the viewer put
- * whose Mate asks them (`asked`) that no Mate row carries — one a row carries is that row's, said
- * once — then their held tasks whose need broke (`broken`), each oldest first. What the viewer set
- * aside (`snoozes`) is left out while its revision is still the one set aside. Beside it, what runs for the viewer and what they got
- * today, counted from `dayStart` (the start of the viewer's day, in epoch milliseconds).
- */
-export function needsYou(input: {
+/** Attention attached to the supplied Mates, in menu order. */
+export function mateAttention(input: {
   readonly mates: ReadonlyArray<NeedsYouMate>;
   readonly order: ReadonlyArray<string>;
-  readonly releases: ReadonlyArray<WaitingRelease> | undefined;
   readonly dayStart: number;
   /** HQ's `asksYou`: the viewer's puts whose automated Mate asks them (`boardWaits`). */
   readonly asked?: ReadonlyArray<BoardWait> | undefined;
-  /** HQ's `heldBroken`: the viewer's held tasks whose need broke (`boardWaits`). */
-  readonly broken?: ReadonlyArray<BoardWait> | undefined;
   readonly snoozes?: ReadonlyArray<NeedsYouSnooze> | undefined;
 }): { readonly items: ReadonlyArray<WaitingItem>; readonly counts: NeedsYouCounts } {
   const place = (projectId: string) => {
@@ -758,8 +732,6 @@ export function needsYou(input: {
   const finishedToday = (at: string) => Date.parse(at) >= input.dayStart;
   let running = 0;
   let doneToday = 0;
-  // The asking tasks a Mate row says, in its task's item or its own conversation's.
-  const carried = new Set<string>();
   const askedByTask = new Map(input.asked?.map((board) => [board.taskId, board]));
   for (const mate of mates) {
     const wait = conversationWait(mate);
@@ -772,7 +744,6 @@ export function needsYou(input: {
 
     const asks =
       task?.waiting === true && wait === undefined && (mate.mine || answer !== undefined);
-    if (task?.waiting === true && (asks || wait !== undefined)) carried.add(task.id);
     if (asks)
       items.push(
         waitingItem({
@@ -805,64 +776,12 @@ export function needsYou(input: {
     doneToday +=
       attention?.results.filter((result) => finishedToday(result.completedAt)).length ?? 0;
   }
-  const oldestFirst = (tasks: ReadonlyArray<BoardWait> | undefined) =>
-    (tasks ?? []).toSorted((left, right) => (left.at < right.at ? -1 : left.at > right.at ? 1 : 0));
-  for (const board of oldestFirst(input.asked))
-    if (!carried.has(board.taskId))
-      items.push(waitingItem({ kind: "asked", key: `a:${board.appId}:${board.taskId}`, board }));
-  for (const board of oldestFirst(input.broken))
-    items.push(waitingItem({ kind: "held", key: `b:${board.appId}:${board.taskId}`, board }));
-  if (input.releases !== undefined)
-    for (const release of input.releases)
-      items.push(waitingItem({ kind: "release", key: `r:${release.groupId}`, release }));
   const aside = new Map((input.snoozes ?? []).map((snooze) => [snooze.item, snooze.revision]));
   const shown = items.filter((item) => {
     const snooze = snoozeOf(item);
     return snooze === null || aside.get(snooze.item) !== snooze.revision;
   });
   return { items: shown, counts: { running, doneToday } };
-}
-
-/** What waits, in its leading words: the menu's line, a card's and a page's say these first. */
-export function waitingPhrase(item: WaitingItem): string {
-  if (item.kind === "release") return `Release ${item.release.name}`;
-  if (item.kind === "task") return `Answer ${item.task.name}`;
-  if (item.kind === "asked") return `Answer ${crewPossessive(item.board.appName)} task`;
-  if (item.kind === "held") return `Unblock ${crewPossessive(item.board.appName)} task`;
-  if (item.kind === "answered") return `${MARK_DONE_WORDS}: ${item.task.title}`;
-  if (item.kind === "crew") {
-    const { crewmate, need } = item.crew;
-    if (need.kind === "ready") return `Review ${crewPossessive(crewmate.name)} work`;
-    if (need.kind === "chat" || need.row === "question") return `Answer ${crewmate.name}`;
-    return need.row === "plan"
-      ? `See ${crewPossessive(crewmate.name)} plan`
-      : `Help ${crewmate.name}`;
-  }
-  const { name, work } = item.mate;
-  switch (item.kind) {
-    case "plan":
-      return `Approve ${name}'s plan`;
-    case "change":
-      return `${item.act.label} ${name}'s ${work ?? "change"}`;
-    case "failed":
-      return `Help ${name}`;
-    case "question":
-      return (
-        mateStartQuestion(item.mate.startQuestion === true ? "start" : undefined, false, name)
-          ?.title ?? `Answer ${name}`
-      );
-    case "sign-in":
-      return `Sign ${name} in`;
-  }
-}
-
-/** The row's line: the first two things, and how many more wait. */
-export function waitingSummary(items: ReadonlyArray<WaitingItem>): {
-  readonly words: string;
-  readonly more: number;
-} {
-  const shown = items.slice(0, 2);
-  return { words: shown.map(waitingPhrase).join(" · "), more: items.length - shown.length };
 }
 
 /** The list's name, wherever it is named: its title, its count's tooltip. */
@@ -894,21 +813,6 @@ export function needsYouCrewLine(need: WaitingCrewNeed): string {
   if (need.kind === "ready") return "Its work is ready";
   if (need.kind === "chat" || need.row === "question") return "It asks you something.";
   return need.row === "plan" ? "The lead has a plan." : "Needs you.";
-}
-
-/**
- * What a bare count of the waiting things says it counts — its accessible name, and the line its
- * tooltip carries under its name (`NEEDS_YOU_TITLE`) — so a number never stands without its noun.
- */
-export function waitingCountWords(items: ReadonlyArray<WaitingItem>): {
-  readonly label: string;
-  readonly line: string;
-} {
-  const { words, more } = waitingSummary(items);
-  return {
-    label: `${NEEDS_YOU_TITLE}, ${String(items.length)}: ${words}${more > 0 ? `, ${String(more)} more` : ""}`,
-    line: `${words}${more > 0 ? ` · ${String(more)} more` : ""}`,
-  };
 }
 
 /** An item's title in the list: the Mate's name, or the release in a sentence. */

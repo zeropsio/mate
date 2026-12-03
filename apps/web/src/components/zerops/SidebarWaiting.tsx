@@ -1,3 +1,6 @@
+import type { BoardAsk } from "@t3tools/client-runtime/data";
+import { Link } from "@tanstack/react-router";
+import { boardAskAnchor, projectBoardLocation } from "~/zerops/projectBoardLocation";
 /**
  * The menu and rail's Needs you list. Each row says what waits and draws its one act.
  */
@@ -23,6 +26,7 @@ import { ANSWERED_WORDS } from "./board/taskLife.logic";
 import { RailTip } from "./SidebarRailTip";
 import { MateFace } from "./primitives";
 import {
+  askAct,
   NEEDS_YOU_LINE,
   NEEDS_YOU_TITLE,
   needsYouCountsLine,
@@ -31,7 +35,6 @@ import {
   needsYouHeldLine,
   needsYouTaskLine,
   releaseWaitingLine,
-  waitingCountWords,
   waitingTitle,
   type AskAction,
   type NeedsYouCounts,
@@ -78,17 +81,13 @@ function placementOf(trigger: HTMLElement): Placement {
 }
 
 /** The list, opened from `trigger` — the menu's row, or the rail's count. */
-export function SidebarWaitingPopover({
+function SidebarWaitingPopover({
   items,
-  counts,
-  verbs,
   trigger,
   children,
   tooltip,
 }: {
-  readonly items: ReadonlyArray<WaitingItem>;
-  readonly counts: NeedsYouCounts;
-  readonly verbs: WaitingVerbs;
+  readonly items: ReadonlyArray<BoardAsk>;
   /**
    * The element that opens it, marked `[data-waiting-trigger]`; its `[data-waiting-line]` names
    * the line the list's title stands on.
@@ -138,14 +137,7 @@ export function SidebarWaitingPopover({
         width="xl"
       >
         <div className="text-body">
-          <WaitingList
-            counts={counts}
-            items={items}
-            onClose={() => {
-              setOpen(false);
-            }}
-            verbs={verbs}
-          />
+          <BoardWaitingList items={items} onClose={() => setOpen(false)} />
         </div>
       </PopoverPopup>
     </Popover>
@@ -159,17 +151,16 @@ export function SidebarWaitingPopover({
  */
 export function SidebarWaitingCount({
   items,
-  counts,
-  verbs,
   seat,
 }: {
-  readonly items: ReadonlyArray<WaitingItem>;
-  readonly counts: NeedsYouCounts;
-  readonly verbs: WaitingVerbs;
+  readonly items: ReadonlyArray<BoardAsk>;
   /** Where it stands: beside the headline's Overview, or on the rail's Overview's corner. */
   readonly seat: "head" | "rail";
 }) {
-  const words = waitingCountWords(items);
+  const line = items
+    .slice(0, 2)
+    .map((item) => item.title)
+    .join(" · ");
   return (
     // An 18 px circle in the theme's own red, the one every other count in the app wears, so it
     // reads from across the screen. Its seat: beside Overview in the open menu; on the rail's
@@ -177,16 +168,17 @@ export function SidebarWaitingCount({
     <span
       className={cn(
         "grid flex-none *:grid *:h-4.5 *:min-w-4.5 *:place-items-center *:rounded-full *:bg-destructive! *:px-1.25 *:text-2xs *:leading-3.5 *:font-bold *:text-fill-ink! *:tabular-nums *:transition-[background-color,scale] *:duration-150 *:ease-out-strong pointer-fine:*:hover:bg-destructive/90! *:data-popup-open:bg-destructive/90! motion-safe:*:active:scale-96",
-        seat === "rail" ? "absolute -top-1.5 -right-1.5 rounded-full bg-sidebar p-0.5" : "ms-2",
+        seat === "rail"
+          ? "absolute -top-1.5 -right-1.5 rounded-full bg-sidebar p-0.5"
+          : "min-w-5 place-items-center",
       )}
     >
       <SidebarWaitingPopover
-        counts={counts}
         items={items}
-        tooltip={<RailTip line={words.line} name={NEEDS_YOU_TITLE} shortcut="⌥↓" />}
+        tooltip={<RailTip line={line} name={NEEDS_YOU_TITLE} shortcut="⌥↓" />}
         trigger={
           <Button
-            aria-label={words.label}
+            aria-label={`Needs you, ${items.length}`}
             data-waiting-trigger=""
             data-zerops-surface="sidebar-waiting"
             // It stands with the menu's fill, or arrives later into its own seat: either way it
@@ -197,11 +189,101 @@ export function SidebarWaitingCount({
             variant="bare"
           />
         }
-        verbs={verbs}
       >
         <span data-zerops-surface="sidebar-waiting-count">{items.length}</span>
       </SidebarWaitingPopover>
     </span>
+  );
+}
+
+export function boardAskLocation(ask: BoardAsk) {
+  return {
+    ...projectBoardLocation(ask.appId),
+    hash: boardAskAnchor(ask.key),
+    search: ask.kind === "task" ? { task: ask.taskId } : {},
+  };
+}
+
+function BoardWaitingList({
+  items,
+  onClose,
+}: {
+  readonly items: ReadonlyArray<BoardAsk>;
+  readonly onClose: () => void;
+}) {
+  const openReview = useOpenReview();
+  return (
+    <>
+      <div className="px-2 pt-1.5 pb-2">
+        <SectionHeader
+          action={
+            <Text
+              className="inline-flex items-center gap-1.5 pointer-coarse:hidden"
+              variant="description"
+            >
+              <Kbd>⌥↓</Kbd>
+              next
+            </Text>
+          }
+          count={items.length}
+          level={3}
+          title={NEEDS_YOU_TITLE}
+        />
+      </div>
+      <List>
+        {items.map((ask) => {
+          const control =
+            ask.kind === "task" ? (
+              <Button
+                onClick={onClose}
+                render={<Link {...boardAskLocation(ask)} />}
+                size="sm"
+                variant="secondary"
+              >
+                Open Board
+              </Button>
+            ) : (
+              <Button
+                onClick={(event) => {
+                  onClose();
+                  openReview(
+                    ask.kind === "change"
+                      ? {
+                          kind: "change",
+                          groupId: ask.appId,
+                          repository: ask.change.repo,
+                          number: ask.change.number,
+                        }
+                      : { kind: "release", groupId: ask.appId },
+                    { from: event.currentTarget },
+                  );
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {ask.kind === "change" ? "Review" : "See why"}
+              </Button>
+            );
+          const answer =
+            ask.kind === "task" && ask.answer !== undefined
+              ? askAct({ kind: "asked", board: ask.answer })
+              : undefined;
+          return (
+            <div data-waiting-kind={ask.kind} key={`${ask.appId}/${ask.key}`}>
+              <EntryRow
+                control={answer?.kind === "answer" ? undefined : control}
+                lead={<LogoTile>{ask.appName.trim().charAt(0).toLocaleUpperCase()}</LogoTile>}
+                line={ask.kind === "release-failed" ? ask.tag : undefined}
+                meta={ask.appName}
+                title={ask.title}
+              >
+                {answer?.kind === "answer" ? <WaitingTaskAnswer act={answer} /> : null}
+              </EntryRow>
+            </div>
+          );
+        })}
+      </List>
+    </>
   );
 }
 

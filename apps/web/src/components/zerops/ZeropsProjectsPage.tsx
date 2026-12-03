@@ -55,8 +55,8 @@ import {
   shownHqProjectPeopleAtom,
 } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
-import { useOfferedReleases, useViewerWaits } from "~/components/zerops/useSidebarWaiting";
-import { waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
+import { useOfferedReleases, useMateAttention } from "~/components/zerops/useSidebarWaiting";
+import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
@@ -208,7 +208,7 @@ import {
   type ProjectPageSlot,
   type ProjectsFlowGroup,
 } from "./projects/ZeropsProjectsFlow";
-import { projectReleaseWait, projectWaits } from "./projects/projectCard.logic";
+import { projectWaits } from "./projects/projectCard.logic";
 import { CardGroupMenu } from "./projects/CardGroupMenu";
 import {
   overviewKeeps,
@@ -1725,10 +1725,9 @@ export function ZeropsProjectsContent({
     deployments,
     lines: groupLines,
   });
-  // The overview's filter (`overviewKeeps`): what waits on the viewer is the menu's own list
-  // (`useViewerWaits`) — a Mate of theirs that asks, its changes for their review, its sign-in, a
-  // release they may make — and theirs is what HQ records as theirs.
-  const waiting = useViewerWaits({ text: true });
+  // Project cards show local Mate attention. The overview count reads Board asks.
+  const mateAttention = useMateAttention({ text: true });
+  const { items: waiting } = useBoardWaits();
   const offeredReleases = useOfferedReleases();
   const personFacts = useAtomValue(shownHqPersonFactsAtom);
   const filterFacts = useMemo(() => {
@@ -1738,14 +1737,7 @@ export function ZeropsProjectsContent({
           [candidate.project.id, readZeropsMembership(candidate.project).groupId] as const,
       ),
     );
-    const waits = new Set(
-      waiting.items.flatMap((item) => {
-        const projectId = waitingProjectId(item);
-        const groupId =
-          waitingGroupId(item) ?? (projectId === undefined ? undefined : groupOf.get(projectId));
-        return groupId === undefined ? [] : [groupId];
-      }),
-    );
+    const waits = new Set(waiting.map((item) => item.appId));
     const mine = new Set(
       candidates.flatMap((candidate) => {
         const groupId = groupOf.get(candidate.project.id);
@@ -1758,7 +1750,7 @@ export function ZeropsProjectsContent({
       }),
     );
     return { waits, mine };
-  }, [candidates, personFacts, waiting.items]);
+  }, [candidates, personFacts, waiting]);
   // A first visit's welcome (`arrival.logic`): the projects as listed, which hold a Mate of the
   // viewer's own and which take one; decided once who started each Mate and HQ's offers are read.
   const arrivalApps = useMemo(
@@ -1785,27 +1777,13 @@ export function ZeropsProjectsContent({
     flowGroups.every((entry) => addMateOffer(entry.group.groupId).kind !== "unknown");
   // What waits on the viewer in each project, by kind: a Mate that asks, or a review or release.
   const waitKinds = useMemo(() => {
-    const groupOf = new Map(
-      candidates.map(
-        (candidate) =>
-          [candidate.project.id, readZeropsMembership(candidate.project).groupId] as const,
-      ),
-    );
     const asks = new Set<string>();
     const reviews = new Set<string>();
-    for (const item of waiting.items) {
-      const projectId = waitingProjectId(item);
-      const groupId =
-        waitingGroupId(item) ?? (projectId === undefined ? undefined : groupOf.get(projectId));
-      if (groupId === undefined) continue;
-      const review =
-        item.kind === "release" ||
-        item.kind === "change" ||
-        (item.kind === "crew" && item.crew.need.kind === "ready");
-      (review ? reviews : asks).add(groupId);
+    for (const item of waiting) {
+      (item.kind === "change" ? reviews : asks).add(item.appId);
     }
     return { asks, reviews };
-  }, [candidates, waiting.items]);
+  }, [waiting]);
   // The overview's order (`overviewOrder`): what waits on the viewer first, most urgent first.
   const keptGroups = overviewOrder(
     flowGroups.filter((entry) =>
@@ -2394,7 +2372,7 @@ export function ZeropsProjectsContent({
           ownsMates={newProjectDoor.kind === "offered"}
           show={search.show}
           // The things that wait on the viewer, the menu's badge's number at the same moment.
-          waiting={waiting.items.length}
+          waiting={waiting.length}
           withCards={painted && keptGroups.length > 0}
         />
       ) : null}
@@ -2552,7 +2530,7 @@ export function ZeropsProjectsContent({
           };
         }}
         cardWaits={(entry) =>
-          projectWaits({ items: waiting.items, flow: entry.flow }).map((wait) => ({
+          projectWaits({ items: mateAttention.items, flow: entry.flow }).map((wait) => ({
             wait,
             face: (
               <MateFace
@@ -2591,9 +2569,7 @@ export function ZeropsProjectsContent({
             <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} />
           ) : null
         }
-        releaseOnViewer={({ group }) =>
-          projectReleaseWait(waiting.items, group.groupId) !== undefined
-        }
+        releaseOnViewer={() => false}
         placementNotice={placementNotice(
           placementStatus,
           hqStructure.capped || placementStatus.reconnecting,

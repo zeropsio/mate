@@ -54,7 +54,7 @@ import {
 } from "~/zerops/taskStatus";
 
 import { lineChangeKey } from "../system/projectLine.logic";
-import { TASK_STOP_NAMES, taskWaitsOnReader, type TaskLife } from "../board/taskLife.logic";
+import { TASK_STOP_NAMES, type TaskLife } from "../board/taskLife.logic";
 import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
@@ -342,7 +342,7 @@ function liveStatus(task: HqAppTask, live: HqNavigationMateTask | undefined): Ta
 /** What the Board reads besides HQ's tasks: the names it says and what HQ's navigation says now. */
 export interface BoardContext {
   readonly appId?: string;
-  readonly waits?: BoardWaitsRead;
+  readonly waits?: Pick<BoardWaitsRead, "asksYou" | "heldBroken">;
   readonly ownsMate?: (projectId: string) => boolean;
   readonly mateOwner?: (projectId: string) => string | undefined;
   /** What navigation says of the tasks the pool is on now, by id. */
@@ -856,21 +856,20 @@ export function boardLanes(
   opened: ReadonlySet<Lane>,
   nowMs = Date.now(),
   stages?: BoardStages,
+  asks: NonNullable<BoardView["asks"]> = [],
 ) {
   const work = laneRows(read, sections, nowMs, stages);
-  const waitingTasks = read.state === "known" ? read.board.waitingTasks : [];
-  const asked = waitingTasks.filter((row) => row.act !== undefined);
-  const boxed = new Set(asked.map((row) => row.id));
+  const keyOf = (item: BoardItem) => {
+    const change = item.change;
+    return change === undefined
+      ? `t:${item.key}`
+      : changeWorkKey(change.pull.repository, change.pull.number);
+  };
+  const byKey = new Map(work.map((item) => [keyOf(item), item]));
+  const boxed = new Set(asks.map((ask) => ask.key));
   const box = {
-    items: [
-      ...asked.map(taskItem),
-      // What else of a task waits on the reader, as Work files it: an answer to mark done, a crew.
-      ...work.filter(
-        (item) => item.kind === "task" && !boxed.has(item.row.id) && taskWaitsOnReader(item.row),
-      ),
-      ...work.filter((item) => item.kind === "change" && item.change.asks),
-    ],
-    placeholders: read.state === "reading" ? read.predicted.box : 0,
+    entries: asks.map((ask) => ({ ask, item: byKey.get(ask.key) })),
+    placeholders: read.state === "reading" ? Math.max(0, read.predicted.box - asks.length) : 0,
   };
   const listed = LANES.flatMap((lane) => {
     const items = work.filter(
@@ -909,7 +908,9 @@ export function boardLanes(
             : items.length === 0
               ? undefined
               : String(items.length),
-        items: more && !opened.has(lane.id) ? items.slice(0, fold) : items,
+        items: (more && !opened.has(lane.id) ? items.slice(0, fold) : items).filter(
+          (item) => !boxed.has(keyOf(item)),
+        ),
         earlier: more && fold !== null ? items.length - fold : 0,
         weekly,
         placeholders,
@@ -1145,15 +1146,6 @@ export function brokenWords(broken: ReadonlyArray<BoardNeed>): string {
 export function listed(said: ReadonlyArray<string>): string {
   if (said.length <= 1) return said.join("");
   return `${said.slice(0, -1).join(", ")} and ${said.at(-1) ?? ""}`;
-}
-
-/**
- * The key of a row the Board draws, one per row: a question or a change in the box apart from
- * the same work's row in its lane. The keyboard walks rows by it and their motion follows it, so a
- * read with equal data draws the same rows under the same keys.
- */
-export function boardRowKey(item: BoardItem, inBox: boolean): string {
-  return inBox ? `box:${item.key}` : item.key;
 }
 
 /**

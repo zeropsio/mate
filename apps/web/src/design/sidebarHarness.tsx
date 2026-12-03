@@ -1,3 +1,4 @@
+import type { BoardAsk } from "@t3tools/client-runtime/data";
 import { waitingItem } from "~/zerops/waiting.logic";
 import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 /**
@@ -1928,12 +1929,6 @@ function SidebarFrame({
     [open, scope],
   );
   const overviewOpen = open === "";
-  const waiting = useWaitsOf({
-    candidates: FIXTURES.candidates,
-    activityOf: activityOfCandidate,
-    releases: HARNESS_RELEASES,
-  });
-  useWaitingNext({ items: waiting.items, activeProjectId: open, enabled: true });
   return (
     <aside
       className="flex h-screen shrink-0 flex-col border-e border-border bg-sidebar text-sidebar-foreground"
@@ -1951,23 +1946,7 @@ function SidebarFrame({
         brand={
           <>
             <SidebarOverviewLink current={overviewOpen} />
-            {(WAIT_ALL ?? waiting.items).length === 0 ? null : (
-              <SidebarWaitingCount
-                seat="head"
-                counts={WAIT_ALL === null ? waiting.counts : WAIT_ALL_COUNTS}
-                items={WAIT_ALL ?? waiting.items}
-                verbs={{
-                  onOpenMate: (projectId: string) => {
-                    menuActions.push(`open ${projectId}`);
-                    setOpen(projectId);
-                  },
-                  onOpenCrew: (projectId: string) => {
-                    menuActions.push(`crew ${projectId}`);
-                    setOpen(projectId);
-                  },
-                }}
-              />
-            )}
+            <SidebarWaitingCount seat="head" items={BOARD_ASKS} />
           </>
         }
         actions={
@@ -2082,8 +2061,6 @@ const HARNESS_PROJECTS = [
 ];
 const HARNESS_HEADLINE = "Todo needs attention";
 /** Links' stage is ahead of its production: its release waits on the viewer. */
-const HARNESS_RELEASES = [{ groupId: "links", name: "Links", ahead: 3 }];
-
 /** The harness's waits, each Mate's as the one decision lists it, then the releases. */
 function harnessWaits(input: {
   readonly mates: ReadonlyArray<WaitingMate>;
@@ -2281,7 +2258,25 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
     : null;
 
 /** `?wait=all`'s quiet line: what runs for the viewer, and what they got today. */
-const WAIT_ALL_COUNTS = { running: 4, doneToday: 11 };
+const BOARD_ASKS: ReadonlyArray<BoardAsk> = [
+  {
+    kind: "change",
+    key: "c:links:21",
+    appId: "links",
+    appName: "Links",
+    change: { repo: "links", number: 21 },
+    mateProjectId: undefined,
+    title: "Check the link editor",
+  },
+  {
+    kind: "release-failed",
+    key: "release:v0.2.1",
+    appId: "notes",
+    appName: "Notes",
+    tag: "v0.2.1",
+    title: "Release failed",
+  },
+];
 
 const JUMP_KEY = isMacPlatform(navigator.platform) ? "⌘K" : "Ctrl+K";
 
@@ -2463,7 +2458,6 @@ function RailFrame({
   const waiting = useWaitsOf({
     candidates: FIXTURES.candidates,
     activityOf: activityOfCandidate,
-    releases: HARNESS_RELEASES,
   });
   useWaitingNext({ items: waiting.items, activeProjectId: open, enabled: true });
   const items = WAIT_ALL ?? waiting.items;
@@ -2486,14 +2480,6 @@ function RailFrame({
     waiting: items,
     activeProjectId: open === "" ? null : open,
   });
-  const verbs = {
-    onOpenMate: (projectId: string) => {
-      setOpen(projectId);
-    },
-    onOpenCrew: (projectId: string) => {
-      setOpen(projectId);
-    },
-  };
   const menu = useSidebar();
   return (
     <SidebarRail
@@ -2542,9 +2528,7 @@ function RailFrame({
       overviewCurrent={open === ""}
       showMark
       tiles={rail.tiles}
-      verbs={verbs}
-      waiting={items}
-      waitingCounts={WAIT_ALL === null ? waiting.counts : WAIT_ALL_COUNTS}
+      waiting={BOARD_ASKS}
     />
   );
 }

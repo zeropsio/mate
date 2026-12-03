@@ -177,7 +177,7 @@ export type MateLine = Omit<Extract<ProjectLineInput, { readonly mine: string }>
 /**
  * The project's line as a Mate's Code page draws it: the project's stations, this Mate's changes
  * as beads and everybody else's as a count. Its changes wait on the viewer where the one list says
- * so (`useViewerWaits`: `waits`).
+ * so (`useMateAttention`: `waits`).
  */
 export function mateLineInput(input: {
   readonly flow: Pick<GroupFlow, "mates" | "production" | "stages" | "pullRequests">;

@@ -10,7 +10,6 @@
  * Served by the dev server at `/design-chief.html`. Fixtures only: nothing here ships, and no route
  * imports this module.
  */
-import { waitingItem } from "~/zerops/waiting.logic";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import {
   createMemoryHistory,
@@ -28,7 +27,7 @@ import { CHIEF_SETUP_IDLE, chiefSetupAfter, type ChiefSetup } from "~/zerops/chi
 import type { ChiefPageView } from "~/components/zerops/chief/chiefTop.logic";
 import { ChiefSetupRowLine, SidebarChiefRow } from "~/components/zerops/chief/SidebarChiefRow";
 import { MateFaceAsMark } from "~/components/zerops/primitives";
-import type { WaitingItem } from "~/zerops/waiting.logic";
+import type { BoardAsk } from "@t3tools/client-runtime/data";
 import {
   SidebarChromeHeader,
   SidebarCreateButton,
@@ -68,27 +67,15 @@ function setupOf(name: string): ChiefSetup {
   return CHIEF_SETUP_IDLE;
 }
 
-const ITEMS: ReadonlyArray<WaitingItem> = [
-  waitingItem({
-    kind: "question",
-    key: "m:rhea",
-    mate: {
-      projectId: "rhea",
-      name: "Rhea",
-      tint: "violet",
-      shape: "squircle",
-      face: "needs",
-      kind: "question",
-      environmentId: "env",
-      threadId: "thread",
-      text: "Stripe or Adyen?",
-    },
-  }),
-  waitingItem({
-    kind: "release",
-    key: "r:tea",
-    release: { groupId: "tea", name: "Tea Shop", ahead: 3 },
-  }),
+const ITEMS: ReadonlyArray<BoardAsk> = [
+  {
+    kind: "task",
+    key: "t:payment",
+    taskId: "payment",
+    appId: "tea",
+    appName: "Tea Shop",
+    title: "Choose a payment provider",
+  },
 ];
 
 const line = (words: ReactNode, ink: "muted" | "ink") => (
@@ -132,12 +119,6 @@ function pageViewOf(setup: ChiefSetup): Exclude<ChiefPageView, { kind: "reading"
   };
 }
 
-const VERBS = {
-  onOpenMate: () => {},
-  onOpenCrew: () => {},
-};
-const COUNTS = { running: 2, doneToday: 5 };
-
 function Harness() {
   const [setup, setSetup] = useState<ChiefSetup>(() => setupOf(PAGE));
   const [current, setCurrent] = useState(true);
@@ -164,9 +145,7 @@ function Harness() {
           brand={
             <>
               <SidebarOverviewLink current={false} />
-              {WAITING ? (
-                <SidebarWaitingCount counts={COUNTS} items={ITEMS} seat="head" verbs={VERBS} />
-              ) : null}
+              {WAITING ? <SidebarWaitingCount items={ITEMS} seat="head" /> : null}
             </>
           }
           actions={

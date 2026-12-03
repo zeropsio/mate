@@ -1,20 +1,8 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useRef } from "react";
+import type { BoardAsk } from "@t3tools/client-runtime/data";
+import { boardAskLocation } from "./SidebarWaiting";
 import { hqOffer } from "@t3tools/shared/hqOffers";
-/**
- * What needs the viewer — the one list every surface counts and says (`useViewerWaits`): the
- * menu's badge, its rail and its Needs you list, the overview's tab, a project's card and page —
- * and the way to the next one, ⌥↓ (`useWaitingNext`).
- *
- * The decision is `needsYou` (`waiting.logic.ts`), over what the data layer answers for each Mate:
- * its row's activity (the one resolver's word, R5), HQ's word of whom it waits on, its changes for
- * the viewer's review, its agent's sign-in, its crew's digest, its task, the tasks its person took
- * into it and its attention; the
- * Board tasks HQ says wait on the viewer (`boardWaits`), whichever Mate holds them; and
- * every project whose release is offered and theirs to make
- * (`useReleaseOnViewer`: being allowed to release a colleague's project is not being asked to).
- * It is always the viewer's: Mine / Everyone chooses which Mates the menu lists, never what waits
- * on them. The order is the menu's own (`sidebarReveal.ts`'s `mateOrder`), so "the next one" is
- * the next one down the list the viewer is looking at.
- */
 import {
   assignCandidateMateTints,
   hasMate,
@@ -29,7 +17,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useBoardWaits, useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import {
   mateReviewWait,
-  needsYou,
+  mateAttention,
   waitingProjectId,
   type NeedsYouCounts,
   type NeedsYouMate,
@@ -56,7 +44,6 @@ import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { applicationChangeStandings } from "~/components/zerops/SidebarProjectReview.logic";
-import { useReleaseOnViewer } from "~/zerops/useReleaseOnViewer";
 import { useSignInWaits } from "~/zerops/useSignInWaits";
 import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
 
@@ -70,17 +57,13 @@ function startOfToday(): number {
 }
 
 /**
- * What needs the viewer among the candidates given, with every release offered: the one decision
- * (`needsYou`) over what the data layer answers for each Mate. The app reads it through
- * `useViewerWaits`; a design harness hands its own fixtures in.
+ * Attention shown directly on Mate tiles and project cards.
  */
 export function useWaitsOf<T extends ZeropsCandidate>(input: {
   readonly candidates: ReadonlyArray<T>;
   readonly activityOf: (candidate: T) => ZeropsAgentActivity | undefined;
-  /** Every project whose next release is offered (`releaseAvailable`). */
-  readonly releases: ReadonlyArray<WaitingRelease> | undefined;
 }): { readonly items: ReadonlyArray<WaitingItem>; readonly counts: NeedsYouCounts } {
-  const { activityOf, candidates, releases } = input;
+  const { activityOf, candidates } = input;
   const order = useSidebarReveal((state) => state.mateOrder);
   const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
   // Its changes waiting for your review, read off the project flow the row reads.
@@ -187,16 +170,14 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
   const snoozes = snoozeRead.state === "known" ? snoozeRead.held : undefined;
   return useMemo(
     () =>
-      needsYou({
+      mateAttention({
         mates,
         order,
-        releases,
         dayStart: startOfToday(),
         asked: boards.asksYou,
-        broken: boards.heldBroken,
         snoozes,
       }),
-    [boards, mates, order, releases, snoozes],
+    [boards, mates, order, snoozes],
   );
 }
 
@@ -227,26 +208,8 @@ export function useOfferedReleases(): ReadonlyArray<WaitingRelease> | undefined 
   );
 }
 
-/**
- * The offered releases that wait on the person (`useReleaseOnViewer`): in a project that is
- * theirs, or that names them, or that nobody else can release. An Owner is offered every
- * project's release; the others are their people's to make, and count for nothing here.
- */
-function useWaitingReleases(): ReadonlyArray<WaitingRelease> | undefined {
-  const offered = useOfferedReleases();
-  const onViewer = useReleaseOnViewer();
-  return useMemo(
-    () => offered?.filter((release) => onViewer(release.groupId)),
-    [offered, onViewer],
-  );
-}
-
-/**
- * What waits on the viewer, for every surface that counts or says it: the Mates the menu holds,
- * read as their rows read them, and every release offered. `text`: each Mate's own words too —
- * its question, its error — which the menu's count never reads, so it never redraws on them.
- */
-export function useViewerWaits(options?: { readonly text?: boolean }): {
+/** Read the display items for the Mates held by the menu. */
+export function useMateAttention(options?: { readonly text?: boolean }): {
   readonly items: ReadonlyArray<WaitingItem>;
   readonly counts: NeedsYouCounts;
 } {
@@ -254,7 +217,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
   const held = useMemo(() => heldCandidates(listing).rows, [listing]);
   const { rows } = useMenuRows(held);
   const activityOf = useMateRowActivity(useMatesActivity(options?.text !== true));
-  return useWaitsOf({ candidates: rows, activityOf, releases: useWaitingReleases() });
+  return useWaitsOf({ candidates: rows, activityOf });
 }
 
 /** A key typed into a field is the field's: ⌥↓ moves a caret there. */
@@ -304,4 +267,34 @@ export function useWaitingNext(input: {
   }, [enabled, next]);
 
   return next;
+}
+
+/** ⌥↓ walks the same rows the badge counts. */
+export function useBoardWaitingNext(items: ReadonlyArray<BoardAsk>, enabled: boolean) {
+  const navigate = useNavigate();
+  const last = useRef<BoardAsk | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled || items.length === 0) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        !event.altKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.key !== "ArrowDown" ||
+        typedIntoField(event.target)
+      )
+        return;
+      const previous = items.findIndex(
+        (item) => item.appId === last.current?.appId && item.key === last.current?.key,
+      );
+      const next = items[(previous + 1) % items.length];
+      if (next === undefined) return;
+      event.preventDefault();
+      last.current = next;
+      void navigate(boardAskLocation(next));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [enabled, items, navigate]);
 }

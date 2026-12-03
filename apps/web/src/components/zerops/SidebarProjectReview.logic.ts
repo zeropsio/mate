@@ -270,10 +270,7 @@ export interface ReleaseWaiting {
   readonly atLeast: boolean;
   /** The changes among those commits, when HQ counted them. */
   readonly changeCount?: number | undefined;
-  /**
-   * The release is offered to the person but is not their move (`releaseWaitsOnViewer`): the
-   * project is somebody else's. Its tag and mark stay a door, in the quiet ink, asking nothing.
-   */
+  /** An offer is drawn as a quiet Release tag. */
   readonly quiet?: true | undefined;
 }
 

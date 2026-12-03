@@ -1,3 +1,4 @@
+import type { BoardAsk } from "@t3tools/client-runtime/data";
 /**
  * The closed menu on a desktop (`SidebarRail.logic.ts`): a 76 px rail of tiles, to the owner's
  * design (pen.dev, "Collapsed sidebar"). On top the open menu's squares in two rows — Overview,
@@ -71,13 +72,8 @@ import {
   type RailTile,
   type RailTileMate,
 } from "./SidebarRail.logic";
-import { SidebarWaitingCount, type WaitingVerbs } from "./SidebarWaiting";
-import {
-  isMateWait,
-  type NeedsYouCounts,
-  type WaitingItem,
-  type WaitingMateItem,
-} from "~/zerops/waiting.logic";
+import { SidebarWaitingCount } from "./SidebarWaiting";
+import { isMateWait, type WaitingItem, type WaitingMateItem } from "~/zerops/waiting.logic";
 import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
@@ -644,8 +640,6 @@ export function SidebarRail({
   overviewCurrent,
   headline,
   waiting,
-  waitingCounts,
-  verbs,
   account,
   showMark,
   openShortcut,
@@ -666,10 +660,7 @@ export function SidebarRail({
   readonly find?: ReactNode;
   readonly overviewCurrent: boolean;
   readonly headline: string;
-  readonly waiting: ReadonlyArray<WaitingItem>;
-  /** What runs for the viewer and what they got today, under the list (`needsYou`). */
-  readonly waitingCounts: NeedsYouCounts;
-  readonly verbs: WaitingVerbs;
+  readonly waiting: ReadonlyArray<BoardAsk>;
   /** The viewer's photo, opening the account menu (`SidebarZeropsAccountRow`, collapsed). */
   readonly account: ReactNode;
   /** The top cell is the rail's; beside macOS's traffic lights that cell is theirs. */
@@ -705,9 +696,7 @@ export function SidebarRail({
             <RailTip line={headline} name="Overview" shortcut="⌥0" />
           </TooltipPopup>
         </Tooltip>
-        {waiting.length === 0 ? null : (
-          <SidebarWaitingCount counts={waitingCounts} seat="rail" items={waiting} verbs={verbs} />
-        )}
+        {waiting.length === 0 ? null : <SidebarWaitingCount seat="rail" items={waiting} />}
       </div>
       {create}
     </div>

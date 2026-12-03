@@ -1,3 +1,4 @@
+import type { BoardAsk } from "@t3tools/client-runtime/data";
 import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { applicationLadder, WORK_STATE_WORDS, flowChange } from "@t3tools/client-runtime/zerops";
 import {
@@ -13,7 +14,6 @@ import type { BoardView } from "./projectAutomation/boardView";
 import {
   boardLanes,
   boardOf,
-  boardRowKey,
   boardStagesOf,
   rowLook,
   type BoardItem,
@@ -250,7 +250,7 @@ it("MN202: A Board row awaiting its Work verdict leaves the others readable", ()
   expect(result.rows.map(({ lane }) => lane)).toContain("unknown");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | item.kind === "task" && !boxed.has(item.row.id) && taskWaitsOnReader(item.row) → item.kind === "task" && taskWaitsOnReader(item.row)
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | !boxed.has(keyOf(item)) → boxed.has(keyOf(item))
 it("MN205: The Board's box keeps questions before change asks and each joined work has one state lane", () => {
   const task: HqAppTask = {
     id: "layout-task",
@@ -330,14 +330,31 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
   // This HQ answer names the current open and closed work keys and omits the earlier merge list.
   const current = (changes: ReadonlyArray<HqChange>) =>
     changes.filter(({ state }) => state !== "merged");
+  const app = { appId: "postcards", appName: "Postcards" };
+  const question: BoardAsk = {
+    ...app,
+    kind: "task",
+    key: "t:question",
+    taskId: "question",
+    title: "Pick a colour",
+  };
+  const asksFor = (number: number): BoardAsk => ({
+    ...app,
+    kind: "change",
+    key: `c:web:${number}`,
+    title: `Change #${number}`,
+    change: { repo: "web", number },
+    mateProjectId: undefined,
+  });
   const cases = [
     {
       tasks: known,
       changes: read(current(literals.readers.author)),
+      asks: [question, asksFor(25)],
       box: [["question", "#25"], 0],
       lanes: [
-        ["making", ["question"]],
-        ["checked", ["#25", "#24 layout-task", "other-repo"]],
+        ["making", []],
+        ["checked", ["#24 layout-task", "other-repo"]],
         ["merged", ["#19"]],
         ["ended", ["#20"]],
       ],
@@ -345,10 +362,11 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
     {
       tasks: known,
       changes: read(current(literals.readers.conflictAuthor), "sam"),
+      asks: [question, asksFor(24)],
       box: [["question", "#24 layout-task"], 0],
       lanes: [
-        ["making", ["question"]],
-        ["checked", ["#25", "#24 layout-task", "other-repo"]],
+        ["making", []],
+        ["checked", ["#25", "other-repo"]],
         ["merged", ["#19"]],
         ["ended", ["#20"]],
       ],
@@ -356,26 +374,31 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
     {
       tasks: known,
       changes: read(undefined),
+      asks: [question],
       box: [["question"], 0],
       lanes: [
-        ["making", ["question"]],
+        ["making", []],
         ["checked", ["layout-task", "other-repo"]],
       ],
     },
     {
       tasks: reading,
       changes: read(current(literals.readers.author)),
-      box: [["#25"], 1],
+      asks: [question, asksFor(25)],
+      box: [["Pick a colour", "#25"], 0],
       lanes: [
-        ["checked", ["#25", "#24"]],
+        ["checked", ["#24"]],
         ["merged", ["#19"]],
         ["ended", ["#20"]],
       ],
     },
   ];
-  for (const { tasks, changes, box, lanes } of cases) {
-    const board = boardLanes(tasks, changes, new Set());
-    expect([board.box.items.map(said), board.box.placeholders]).toEqual(box);
+  for (const { tasks, changes, asks, box, lanes } of cases) {
+    const board = boardLanes(tasks, changes, new Set(), undefined, undefined, asks);
+    expect([
+      board.box.entries.map(({ ask, item }) => (item === undefined ? ask.title : said(item))),
+      board.box.placeholders,
+    ]).toEqual(box);
     expect(board.lanes.map((lane) => [lane.id, lane.items.map(said)])).toEqual(lanes);
   }
   expect(board.lanes.checked.map((row) => row.id)).toEqual(["layout-task", "other-repo"]);
@@ -456,64 +479,6 @@ it("MN337: Change rows lead Working on and Checked newest first", () => {
     "web#24",
     "web#23",
   ]);
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   return inBox ? `box:${item.key}` : item.key; →   return item.key;
-it("MN380: Each row the Board draws keeps one key of its own across reads of equal data, a question or a change asking in the box apart from the same work's row in its lane; breaks: on every redraw the box's rows slide in from their rows in the lanes", () => {
-  // Each read builds its records anew, as a refresh hands over equal data in new objects.
-  const keys = (nowMs: number) => {
-    const question: HqAppTask = {
-      id: "pick-colour",
-      title: "Pick a colour",
-      label: "Board",
-      url: null,
-      state: "waiting",
-      mate: null,
-      requestedBy: null,
-      createdAt: "2026-01-15T08:00:00.000Z",
-      startedAt: null,
-      endedAt: null,
-      spentUsd: null,
-      workedMs: null,
-      detail: "Which colour should we use?",
-      change: null,
-      work: { key: "t:pick-colour", state: "making", stands: null },
-      pullRequest: null,
-      link: null,
-      source: { kind: "board", putBy: "dana", title: "Pick a colour" },
-    };
-    const board = boardOf([question], nowMs, {
-      appId: "postcards",
-      viewerId: "dana",
-      waits: {
-        asksYou: [
-          {
-            appId: "postcards",
-            appName: "Postcards",
-            taskId: "pick-colour",
-            title: "Pick a colour",
-            at: "2026-01-15T08:01:00Z",
-          },
-        ],
-        heldBroken: [],
-      },
-    });
-    const { box, lanes } = boardLanes(
-      { state: "known", board },
-      read(literals.readers.author),
-      new Set(),
-      nowMs,
-    );
-    return {
-      box: box.items.map((item) => boardRowKey(item, true)),
-      lanes: lanes.flatMap(({ items }) => items.map((item) => boardRowKey(item, false))),
-    };
-  };
-  const first = keys(Date.parse("2026-01-20T08:15:00Z"));
-  const drawn = [...first.box, ...first.lanes];
-  expect(first.box).toHaveLength(2);
-  expect(new Set(drawn).size).toBe(drawn.length);
-  expect(keys(Date.parse("2026-01-20T08:16:00Z"))).toEqual(first);
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | if (!accepting && phrase !== "rebuilding" && !reporting) return undefined; → if (!accepting && !reporting) return undefined;

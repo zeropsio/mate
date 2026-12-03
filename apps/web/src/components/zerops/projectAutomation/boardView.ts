@@ -2,7 +2,7 @@
  * The Board as its views draw it — the project page's short Board, the Board's own page and a
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
-import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
+import type { BoardAsk, BoardTaskOffer } from "@t3tools/client-runtime/data";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
@@ -89,12 +89,12 @@ export interface BoardView {
   readonly selected?: string | null | undefined;
   /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
   readonly pickHref?: ((taskId: string) => string) | undefined;
+  readonly asks?: ReadonlyArray<BoardAsk> | undefined;
   /**
-   * What goes to production next, which the box's last row offers with its one door
-   * (`NextRelease`): how many changes are not live yet is the release's to say.
-   * Absent: none waits or is on its way, or the view offers none (the project page's short Board).
+   * What goes to production next, offered in Merged through `NextRelease`.
    */
   readonly release?: NextReleaseInput | undefined;
+  readonly onOpenAsk?: ((ask: BoardAsk, from: HTMLElement) => void) | undefined;
 }
 
 /** What an Owner or Admin does with the sources, on the Board's page. */

@@ -48,6 +48,7 @@ export { hqMateOverview, hqIndexWord, type HqIndexWord } from "./projections/hqM
 export {
   boardWaits,
   NO_BOARD_WAITS,
+  type BoardAsk,
   type BoardWait,
   type BoardWaitsRead,
 } from "./projections/boardWaits.ts";

@@ -75,23 +75,38 @@ export function BoardPage({
   const trail = usePageTrail({ project: { groupId, name } });
   const { flow, facts } = useApplicationPlaceRead(groupId);
   const { board, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
-  // The box offers the next release through the one door every page has (`NextRelease`'s words),
-  // while one waits or is on its way.
   const release = useReleaseOffer(groupId);
+  const openReview = useOpenReview();
   const { attention } = useProjectSettings(groupId, flow, release.offered);
   const settingsCount = projectSettingsSections(attention).filter(
     (section) => section.attention,
   ).length;
   const trouble = boardProductionTrouble(facts);
   const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
+  const releaseKind = nextReleaseView(next).kind;
   const view: BoardView = {
     ...board,
     selected: task,
     onPick: (id) => onTask(id),
-    ...(nextReleaseView(next).kind === "none" ? {} : { release: next }),
+    onOpenAsk: (ask, from) => {
+      switch (ask.kind) {
+        case "release-failed":
+          release.onReview(from);
+          break;
+        case "task":
+          onTask(ask.taskId);
+          break;
+        case "change":
+          openReview(
+            { kind: "change", groupId, repository: ask.change.repo, number: ask.change.number },
+            { from },
+          );
+          break;
+      }
+    },
+    ...(releaseKind === "ready" || releaseKind === "releasing" ? { release: next } : {}),
   };
   const detail = useHqAppDetail(groupId);
-  const openReview = useOpenReview();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const clock = useCallback(
     (at: string) => formatShortTimestamp(at, timestampFormat),

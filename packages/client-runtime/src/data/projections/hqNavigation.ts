@@ -190,7 +190,7 @@ function mateOf(
 }
 
 /** Use HQ's explicit asks and change order while its Work selection is unavailable. */
-function legacyNavigationWork(app: HqAppValue) {
+export function legacyNavigationWork(app: HqAppValue) {
   const asks: Record<string, HqWorkAsk> = Object.fromEntries(
     (app.asksYou ?? []).map(({ taskId, askedAt }) => [
       `t:${taskId}`,

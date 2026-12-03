@@ -351,14 +351,6 @@ function taskRowStanding(
   }
 }
 
-/**
- * A task the Board holds waits on the reader (`TaskLife.yours`): asking them, its need broken on
- * them, its crew asking them, or answered by the Mate they took it into. The Board's box and Work
- * file it with what waits for them by this one answer.
- */
-export const taskWaitsOnReader = (row: TaskLifeRow): boolean =>
-  taskLife({ proposal: null, row, holder: null }).yours;
-
 /** Where a proposal not on the Board stands: before its first stop. */
 const PROPOSAL_WORDS: Readonly<Record<TaskProposal, string>> = {
   asking: "Not on the Board yet",

@@ -917,7 +917,7 @@ it("MN378: A colleague's Mate asking my colleague is not shown as waiting for me
     waits: { asksYou: [], heldBroken: [] },
   });
   const { box, lanes } = boardLanes({ state: "known", board }, undefined, new Set(), NOW);
-  expect(box.items).toEqual([]);
+  expect(box.entries).toEqual([]);
   expect(lanes.find((lane) => lane.id === "making")?.items).toMatchObject([
     { row: { id: outsideTask.id, asks: "Theo", state: "Asks Theo" } },
   ]);
@@ -1044,7 +1044,7 @@ it("MN386: A Board row shows an exceptional status when work fails or waits for 
 });
 
 // witness: apps/web/src/zerops/taskStatus.ts |     input.status === "taken" && input.change === null && !input.briefQueued && !input.workingOnIt →     input.status === "taken" && input.change === null && !input.briefQueued
-it("MN387: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered, its line says Answered short of Done on the shorter line, and the Board's box files it with what waits for them, never In the making; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
+it("MN387: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered, its line says Answered short of Done on the shorter line, and the Board's task keeps its Mark done action; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
   const mine = task({
     id: "a",
     state: "taken",
@@ -1069,26 +1069,15 @@ it("MN387: A taken task its Mate answered without code — no change linked, its
     const life = lifeOf(row);
     return [life.words, life.yours, life.stops.length, stopOf(life)];
   };
-  const read = (working: boolean) =>
-    ({
-      state: "known",
-      board: boardOf([mine], NOW, { viewerId: "u-mara", working: () => working }),
-    }) as const;
-  const box = (working: boolean) =>
-    boardLanes(read(working), undefined, new Set()).box.items.map((item) =>
-      item.kind === "task" ? item.row.id : item.key,
-    );
   expect({
     chapter: [chapter(false), chapter(true)],
     board: [board(false), board(true)],
-    box: [box(false), box(true)],
   }).toEqual({
     chapter: [true, false],
     board: [
       ["Answered", true, 3, "making"],
       ["Fern is at work", false, 5, "making"],
     ],
-    box: [["a"], []],
   });
 });
 

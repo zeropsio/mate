@@ -1,6 +1,6 @@
 /**
  * The Board's rows, on its page. One box first, of what waits on the reader: its Mates' questions,
- * the changes that ask them, and the next release. Under it the lanes, plain, each led by its
+ * the changes that ask them, and failed releases they started. Under it the lanes, each led by its
  * heading. Every piece of work is one row in one grammar, a task and the Draft it made alike: who
  * holds it now — a Mate's face, a person's avatar, nobody's empty seat (`rowLead`,
  * `ChangeHolder`) — its title, an exceptional status, and a press only where the move is the
@@ -12,9 +12,9 @@
 import { displayChangeTitle, SEND_TAKEN_LABEL, waitingHead } from "@t3tools/client-runtime/zerops";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
+import { boardAskAnchor } from "~/zerops/projectBoardLocation";
 import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
 import {
-  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -38,10 +38,9 @@ import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { AskAct } from "../AskAct";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
-import { askAct } from "~/zerops/waiting.logic";
 import { TaskGlyph } from "../board/TaskGlyph";
 import { HolderMark, TaskLeadMark, useHolderMood, useTaskLife } from "../board/TaskLine";
-import { boardReleaseRow } from "../system/NextRelease.logic";
+import { NextRelease } from "../system/NextRelease";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
@@ -49,7 +48,6 @@ import {
   NO_TASKS_WORDS,
   activeTask,
   boardLanes,
-  boardRowKey,
   rowLook,
   taskStageWords,
   taskVerbs,
@@ -58,7 +56,6 @@ import {
   type BoardRow,
   type BoardStages,
   type Lane,
-  type LinePart,
   type RowLead,
   type RowWord,
   type TaskVerb,
@@ -100,30 +97,6 @@ export function faceOfRow(
 /** The name a task's Mate goes by: its face's, else what HQ named it. */
 export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | undefined) {
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
-}
-
-/** The release's line beside its title: its parts one after another, each in its own ink. */
-function LineWords({ parts }: { readonly parts: ReadonlyArray<LinePart> }) {
-  return (
-    <span
-      className={META}
-      role={parts.some((part) => part.tone === "failed") ? "alert" : undefined}
-    >
-      {parts.map((part, at) => (
-        <Fragment key={part.text}>
-          {at === 0 ? null : " · "}
-          <span
-            className={cn(
-              part.tone === "attention" && "text-status-attention-text",
-              part.tone === "failed" && "text-status-failed-text",
-            )}
-          >
-            {part.text}
-          </span>
-        </Fragment>
-      ))}
-    </span>
-  );
 }
 
 /** The way to a taken task's crew, its Mate's Crew tab, for a reader that Mate opens for; else none. */
@@ -389,6 +362,7 @@ interface RowOption {
  */
 function BoardItemRow({
   rowKey,
+  anchor,
   lead,
   title,
   description,
@@ -401,8 +375,9 @@ function BoardItemRow({
   task,
   state,
 }: {
-  /** The row's own key (`boardRowKey`): the keyboard finds it by it, its motion follows it. */
+  /** The row key also tracks keyboard selection. */
   readonly rowKey: string;
+  readonly anchor?: string | undefined;
   readonly lead: ReactNode;
   readonly title: string;
   readonly description?: string | undefined;
@@ -422,6 +397,7 @@ function BoardItemRow({
       data-state={state}
       data-zerops-row={rowKey}
       data-zerops-task={task}
+      id={anchor}
       role="none"
     >
       <Row
@@ -529,6 +505,7 @@ function TaskItem({
   });
   return (
     <BoardItemRow
+      anchor={inBox ? boardAskAnchor(rowKey) : undefined}
       description={look.said}
       end={end}
       lead={
@@ -556,7 +533,7 @@ function TaskItem({
       task={row.id}
       title={row.title}
     >
-      {inBox && !picked && row.act !== undefined ? (
+      {!picked && row.act !== undefined && (inBox || row.act.kind === "conversation") ? (
         <BoardTaskQuestion
           act={row.act}
           asker={holderName(row, face) ?? "Its Mate"}
@@ -579,8 +556,10 @@ function ChangeItem({
   board,
   changes,
   option,
+  inBox,
 }: {
   readonly item: BoardChangeItem;
+  readonly inBox: boolean;
   readonly rowKey: string;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
@@ -613,6 +592,7 @@ function ChangeItem({
           : { kind: "nobody", words: holder.words };
   return (
     <BoardItemRow
+      anchor={inBox ? boardAskAnchor(rowKey) : undefined}
       description={look.said}
       end={change.act === undefined ? null : <AskAct act={change.act} onPress={open} />}
       lead={
@@ -638,30 +618,6 @@ function ChangeItem({
       state={`change:${String(pull.number)}`}
       task={task?.id}
       title={task?.title ?? displayChangeTitle(pull)}
-    />
-  );
-}
-
-/** The next release, the box's last row: what it carries (`boardReleaseRow`); the row opens it. */
-function ReleaseItem({
-  release,
-  option,
-}: {
-  readonly release: NonNullable<BoardView["release"]>;
-  readonly option: RowOption;
-}) {
-  const row = boardReleaseRow(release);
-  if (row === null) return null;
-  return (
-    <BoardItemRow
-      end={<AskAct act={askAct({ kind: "release" })} onPress={release.release.onReview} />}
-      lead={<TaskGlyph glyph="release" />}
-      line={<LineWords parts={row.line} />}
-      onOpen={release.release.onReview}
-      option={option}
-      rowKey={RELEASE_KEY}
-      state="release"
-      title={row.title}
     />
   );
 }
@@ -749,27 +705,34 @@ export function BoardLanes({
     readonly stop: string | null;
   }>({ shown: [], stop: null });
   useRowMotion(list, read.state === "known");
-  const { box, lanes } = boardLanes(read, changes?.sections, opened, undefined, changes?.stages);
-  const release =
-    board.release !== undefined && boardReleaseRow(board.release) !== null
-      ? board.release
-      : undefined;
+  const { box, lanes } = boardLanes(
+    read,
+    changes?.sections,
+    opened,
+    undefined,
+    changes?.stages,
+    board.asks,
+  );
+  const release = board.release === undefined ? null : <NextRelease {...board.release} />;
   const laneItems = lanes.flatMap(({ items }) => items);
-  const shown = [
-    ...box.items.map((item) => boardRowKey(item, true)),
-    ...(release === undefined ? [] : [RELEASE_KEY]),
-    ...laneItems.map((item) => boardRowKey(item, false)),
-  ];
+  const shown = [...box.entries.map(({ ask }) => ask.key), ...laneItems.map((item) => item.key)];
   const isSelected = (item: BoardItem) =>
     (item.kind === "task" ? item.row.id : item.task?.id) === board.selected;
-  const selectedAsk = board.selected === undefined ? undefined : box.items.find(isSelected);
+  const selectedAsk =
+    board.selected === undefined
+      ? undefined
+      : box.entries.find(({ ask, item }) =>
+          ask.kind === "task"
+            ? ask.taskId === board.selected
+            : item !== undefined && isSelected(item),
+        );
   const selectedRow = board.selected === undefined ? undefined : laneItems.find(isSelected);
   const selected =
     selectedAsk !== undefined
-      ? boardRowKey(selectedAsk, true)
+      ? selectedAsk.ask.key
       : selectedRow === undefined
         ? null
-        : boardRowKey(selectedRow, false);
+        : selectedRow.key;
   const stop = activeTask(shown, cursor, selected);
   useLayoutEffect(() => {
     keys.current = { shown, stop };
@@ -820,8 +783,7 @@ export function BoardLanes({
       setCursor(key);
     },
   });
-  const itemRow = (item: BoardItem, inBox: boolean) => {
-    const rowKey = boardRowKey(item, inBox);
+  const itemRow = (item: BoardItem, inBox: boolean, rowKey = item.key) => {
     if (item.kind === "task")
       return (
         <TaskItem
@@ -838,6 +800,7 @@ export function BoardLanes({
       <ChangeItem
         board={board}
         changes={changes}
+        inBox={inBox}
         item={item}
         key={rowKey}
         option={optionOf(rowKey)}
@@ -845,25 +808,24 @@ export function BoardLanes({
       />
     );
   };
-  const waits = box.items.length + (release === undefined ? 0 : 1);
+  const waits = box.entries.length;
   // The box's changes that wait for the reader's review, for the one press that walks them all.
-  const reviewed = box.items.flatMap((item) =>
-    item.kind === "change" && item.change.button !== undefined ? [item.change.pull] : [],
+  const reviewed = box.entries.flatMap(({ item }) =>
+    item?.kind === "change" && item.change.button !== undefined ? [item.change.pull] : [],
   );
   const onReviewAll = changes?.onReviewAll;
   const boxHeading = `${ids}-box`;
   // The box's head: how many things wait for the reader, and the one press that reviews its
   // changes (`waitingHead`): a question or the release opens from its own row.
-  const head = waitingHead([
-    ...box.items.map((item) => ({
-      kind: item.kind === "change" ? ("change" as const) : ("other" as const),
+  const head = waitingHead(
+    box.entries.map(({ ask }) => ({
+      kind: ask.kind === "change" ? ("change" as const) : ("other" as const),
       asks: true,
       busy: false,
     })),
-    ...(release === undefined ? [] : [{ kind: "other" as const, asks: true, busy: false }]),
-  ]);
+  );
   const boxPress =
-    head.press === "review-all" && onReviewAll !== undefined ? (
+    head.press === "review-all" && reviewed.length >= 2 && onReviewAll !== undefined ? (
       <Button
         onClick={(event) => {
           onReviewAll(reviewed, event.currentTarget);
@@ -874,7 +836,7 @@ export function BoardLanes({
         {REVIEW_ALL_LABEL}
       </Button>
     ) : null;
-  if (waits === 0 && box.placeholders === 0 && lanes.length === 0) {
+  if (waits === 0 && box.placeholders === 0 && lanes.length === 0 && release === null) {
     if (read.state === "known") return <NoTasks />;
     if (read.state !== "failed") return null;
   }
@@ -888,7 +850,7 @@ export function BoardLanes({
       )}
       {waits === 0 && box.placeholders === 0 ? null : (
         // What waits on the reader: the Board's one box.
-        <Card data-zerops-surface="board-box" size="rows">
+        <Card data-zerops-surface="board-box" id="waits-for-you" size="rows">
           <section aria-labelledby={boxHeading}>
             <div className={BOX_HEADING}>
               {waits === 0 ? (
@@ -901,15 +863,35 @@ export function BoardLanes({
               {boxPress}
             </div>
             <ul aria-labelledby={boxHeading} className={ROWS} role="listbox">
-              {box.items.map((item) => itemRow(item, true))}
-              {release === undefined ? null : (
-                <ReleaseItem option={optionOf(RELEASE_KEY)} release={release} />
+              {box.entries.map(({ ask, item }) =>
+                item === undefined ? (
+                  <BoardItemRow
+                    key={ask.key}
+                    anchor={boardAskAnchor(ask.key)}
+                    end={CHEVRON}
+                    lead={<TaskGlyph glyph={ask.kind === "release-failed" ? "failed" : "queued"} />}
+                    line={ask.kind === "release-failed" ? ask.tag : null}
+                    onOpen={(from) => board.onOpenAsk?.(ask, from)}
+                    option={optionOf(ask.key)}
+                    rowKey={ask.key}
+                    state={ask.kind === "release-failed" ? "failed" : "queued"}
+                    title={ask.title}
+                  />
+                ) : (
+                  itemRow(item, true, ask.key)
+                ),
               )}
             </ul>
             {box.placeholders > 0 ? <Placeholders count={box.placeholders} /> : null}
           </section>
         </Card>
       )}
+      {release !== null && !lanes.some(({ id }) => id === "merged") ? (
+        <section aria-labelledby={`${ids}-merged`} className={LANE} data-zerops-board="Merged">
+          <LaneHeading count={undefined} id={`${ids}-merged`} name="Merged" />
+          {release}
+        </section>
+      ) : null}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
         return (
@@ -928,6 +910,7 @@ export function BoardLanes({
                 <Skeleton className="my-1 h-3.5 w-28" surface="card" />
               </div>
             )}
+            {lane.id === "merged" ? release : null}
             {lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
                 {lane.items.map((item) => itemRow(item, false))}
@@ -976,9 +959,6 @@ export function BoardLanes({
 const CHEVRON = (
   <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" strokeWidth={1.5} />
 );
-
-/** The key the keyboard knows the release's row by. */
-const RELEASE_KEY = "release";
 
 /**
  * A Board with no task yet, as a group of its own on the lanes' edge, built as the groups at the

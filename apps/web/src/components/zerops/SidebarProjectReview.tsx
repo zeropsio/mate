@@ -311,8 +311,14 @@ export function ProjectReviewMarks({
           // Somebody else's release: there, as plain as a change its Mate still works on.
           tone={release.quiet === true ? "neutral" : "info"}
         >
-          <RocketIcon aria-hidden="true" />
-          <ReleaseMarkCount release={release} />
+          {release.quiet === true ? (
+            "Release"
+          ) : (
+            <>
+              <RocketIcon aria-hidden="true" />
+              <ReleaseMarkCount release={release} />
+            </>
+          )}
         </Badge>
       )}
     </span>

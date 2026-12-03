@@ -159,7 +159,8 @@ import { useSidebarMateMenus } from "./zerops/mateActions/useSidebarMateMenus";
 import { menuPressHeld, type MenuPress } from "./zerops/menuPress.logic";
 import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
 import { SidebarWaitingCount } from "./zerops/SidebarWaiting";
-import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
+import { useBoardWaitingNext, useMateAttention } from "./zerops/useSidebarWaiting";
+import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { shownInScope, useMateScope } from "../zerops/mateScope";
 import {
   hqPlacementKnownAtom,
@@ -986,19 +987,9 @@ export default function Sidebar() {
     openCrew: onZeropsOpenCrew,
     askToFix: onZeropsAskToFix,
   });
-  // What waits on the viewer (`useViewerWaits`), the overview's tab and cards read the same: the
-  // Waiting on you row, the header's count and the rail; ⌥↓ goes to the next.
-  const zeropsWaiting = useViewerWaits();
-  useWaitingNext({
-    items: zeropsWaiting.items,
-    activeProjectId: activeZeropsProjectId,
-    beforeReveal: isMobile
-      ? () => {
-          setOpenMobile(true);
-        }
-      : undefined,
-    enabled: zeropsSignedIn,
-  });
+  const zeropsWaiting = useBoardWaits().items;
+  const mateAttention = useMateAttention().items;
+  useBoardWaitingNext(zeropsWaiting, zeropsSignedIn);
   const zeropsListLoading = menuDrawsLoadingRows({
     candidates: zeropsCandidates,
     coming: zeropsMenuComing,
@@ -1007,19 +998,12 @@ export default function Sidebar() {
     notice: zeropsNotice,
   });
   const zeropsListHeld = useZeropsListHeld({ zeropsListLoading });
-  // The menu opens the Mate and Crew doors from Needs you.
-  const zeropsWaitingVerbs = useMemo(
-    () => ({
-      onOpenMate: (projectId: string) => {
-        const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
-        if (candidate !== undefined) onZeropsSelect(candidate);
-      },
-      onOpenCrew: (projectId: string) => {
-        const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
-        if (candidate !== undefined) onZeropsOpenCrew(candidate, false);
-      },
-    }),
-    [onZeropsOpenCrew, onZeropsSelect, zeropsCandidates],
+  const openRailMate = useCallback(
+    (projectId: string) => {
+      const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
+      if (candidate !== undefined) onZeropsSelect(candidate);
+    },
+    [onZeropsSelect, zeropsCandidates],
   );
   // Closed on a desktop, the menu is a rail of tiles: the same projects, in the menu's order.
   const zeropsProjectName = useCallback(
@@ -1034,7 +1018,7 @@ export default function Sidebar() {
     shown: zeropsShown,
     ownerOf: zeropsMateOwner,
     projectName: zeropsProjectName,
-    waiting: zeropsWaiting.items,
+    waiting: mateAttention,
     activeProjectId: zeropsOverviewOpen ? null : litZeropsProjectId,
   });
 
@@ -1754,15 +1738,13 @@ export default function Sidebar() {
       }}
       onOverview={navigateToZeropsProjects}
       onOpenComing={openComingMate}
-      onSelect={zeropsWaitingVerbs.onOpenMate}
+      onSelect={openRailMate}
       openShortcut={shortcutLabelForCommand(keybindings, "sidebar.toggle") ?? undefined}
       overviewCurrent={zeropsOverviewOpen}
       showMark={!(isElectron && isMacPlatform(navigator.platform))}
       tiles={zeropsRailTiles.tiles}
-      verbs={zeropsWaitingVerbs}
       // Counted on the rail's Overview; the open menu counts it in its headline.
-      waiting={zeropsListHeld ? [] : zeropsWaiting.items}
-      waitingCounts={zeropsWaiting.counts}
+      waiting={zeropsListHeld ? [] : zeropsWaiting}
     />
   );
   return (
@@ -1776,13 +1758,8 @@ export default function Sidebar() {
               {!rosterOnly ||
               zeropsFirstRun ||
               zeropsListHeld ||
-              zeropsWaiting.items.length === 0 ? null : (
-                <SidebarWaitingCount
-                  seat="head"
-                  counts={zeropsWaiting.counts}
-                  items={zeropsWaiting.items}
-                  verbs={zeropsWaitingVerbs}
-                />
+              zeropsWaiting.length === 0 ? null : (
+                <SidebarWaitingCount seat="head" items={zeropsWaiting} />
               )}
             </>
           ) : undefined

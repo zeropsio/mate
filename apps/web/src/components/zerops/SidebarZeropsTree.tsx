@@ -187,7 +187,6 @@ import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useStopDeploymentsShown } from "~/zerops/projectFlows";
-import { useReleaseOnViewer } from "~/zerops/useReleaseOnViewer";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -865,8 +864,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   useLayoutEffect(() => () => lendComing({}), [lendComing]);
   const viewer = useZeropsSessionOptional()?.user?.id;
   const person = useHqPersonNames(accountOrgId ?? undefined);
-  // Whether a project's offered release is the person's move (`releaseWaitsOnViewer`).
-  const releaseOnViewer = useReleaseOnViewer();
   const navigationApps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
   // Every application the tree draws, in HQ's order, as the structure says it.
   const { structure } = structureView;
@@ -1937,8 +1934,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                     waiting: projectFlow.main.notLive,
                     atLeast: projectFlow.main.notLiveAtLeast,
                     changeCount: projectFlow.main.changeCount,
-                    // Offered, and somebody else's to make: its mark asks the person nothing.
-                    ...(releaseOnViewer(id) ? {} : { quiet: true as const }),
+                    quiet: true,
                   }
                 : undefined,
           });

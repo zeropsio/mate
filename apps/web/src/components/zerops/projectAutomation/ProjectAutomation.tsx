@@ -324,6 +324,10 @@ function useTaskBoard(
   const personName = useHqPersonNames(activeOrganization?.id);
   const faces = useMateFaces();
   const waits = useBoardWaits();
+  const asks = useMemo(
+    () => waits.items.filter((item) => item.appId === groupId),
+    [groupId, waits.items],
+  );
   const waitsOnViewer = useWaitsOnViewer();
   const matePeople = useAtomValue(shownHqProjectPeopleAtom);
   const offers = useBoardOffers(groupId);
@@ -430,6 +434,7 @@ function useTaskBoard(
     [pool],
   );
   return {
+    asks,
     read:
       board !== null
         ? { state: "known", board }
