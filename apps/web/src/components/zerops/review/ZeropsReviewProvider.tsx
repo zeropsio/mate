@@ -3,7 +3,7 @@
  *
  * Mounted once, above the menu, the conversation, the composer and the pages, so every door
  * reaches the same review: a change, the next release, a roll back, a crew task. Two doors to
- * the same thing open the same review. A conversation's own changes open in its Work page.
+ * the same thing open the same review. A conversation's own changes and release open in Work.
  */
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
@@ -126,6 +126,15 @@ export function ZeropsReviewProvider({
 
   const openReview = useCallback<OpenReview>((target, options) => {
     const { conversation, changes, navigationChanges, releaseOf } = reviewRead.current;
+    if (target.kind === "release" && target.groupId === conversation?.groupId) {
+      useRightPanelStore.getState().openWork(conversation.threadRef, {
+        groupId: target.groupId,
+        tab: "stage",
+        mergedStep: "release",
+      });
+      setOpen(false);
+      return;
+    }
     if (target.kind === "change" && target.groupId === conversation?.groupId) {
       const { groupId, repository, number } = target;
       const matches = (change: { readonly repo: string; readonly number: number }) =>

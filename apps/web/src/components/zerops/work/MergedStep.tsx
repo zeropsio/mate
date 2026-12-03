@@ -1,13 +1,14 @@
 import { displayChangeTitle, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
+import type { MergedWorkStep } from "~/rightPanelStore";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import {
@@ -21,20 +22,47 @@ import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 import { usePutLiveRunActions, type PutLiveRunActions } from "../ProductionRun";
 import { usePutLiveForm } from "../PutLiveHost";
 import { PutLiveBody } from "../PutLiveSheet";
+import { ZeropsReleaseReview, type ReleasePanelContent } from "../review/ZeropsReleaseReview";
 import { firstReleaseBar } from "./mergedStep.logic";
-import { OfferedWorkBar } from "./WorkBar";
+import { OfferedWorkBar, WorkBar } from "./WorkBar";
 import { WorkTabs } from "./WorkTabs";
 
+interface MergedStepNavigation {
+  readonly onBack: () => void;
+  readonly tabs: ComponentProps<typeof WorkTabs>;
+}
+
 export function MergedStep({
+  step,
+  groupId,
+  onLive,
+  ...navigation
+}: MergedStepNavigation & {
+  readonly groupId: string;
+  readonly onLive: () => void;
+  readonly step: MergedWorkStep;
+}) {
+  return step === "release" ? (
+    <ZeropsReleaseReview
+      frame="panel"
+      onClose={navigation.onBack}
+      onLive={onLive}
+      renderPanel={(content) => <MergedReleaseStepView {...navigation} {...content} />}
+      target={{ kind: "release", groupId }}
+    />
+  ) : (
+    <FirstReleaseStep groupId={groupId} onLive={onLive} {...navigation} />
+  );
+}
+
+function FirstReleaseStep({
   groupId,
   onBack,
   onLive,
   tabs,
-}: {
+}: MergedStepNavigation & {
   readonly groupId: string;
-  readonly onBack: () => void;
   readonly onLive: () => void;
-  readonly tabs: ComponentProps<typeof WorkTabs>;
 }) {
   const form = usePutLiveForm(groupId);
   const ended = useAppReleaseEnded(groupId);
@@ -105,17 +133,86 @@ export function MergedStepView({
   run,
   runActions,
   tabs,
-}: {
+}: MergedStepNavigation & {
   readonly changes: ReadonlyArray<MergedChange> | undefined;
   readonly fix?: ComponentProps<typeof PutLiveBody>["fix"];
   readonly model: PutLiveSheetModel;
-  readonly onBack: () => void;
   readonly onPutLive: () => void;
   readonly onShape: (shape: ProductionShape) => void;
   readonly project: string;
   readonly run?: PutLiveRun | undefined;
   readonly runActions: PutLiveRunActions;
-  readonly tabs: ComponentProps<typeof WorkTabs>;
+}) {
+  return (
+    <MergedStepFrame
+      bar={<OfferedWorkBar {...firstReleaseBar(project, model, run)} onPress={onPutLive} />}
+      changes={changes?.map((change) => ({
+        key: `${change.repository}:${change.number}`,
+        title: displayChangeTitle(change),
+      }))}
+      onBack={onBack}
+      tabs={tabs}
+      title={model.title}
+    >
+      <Card size="sm" variant="inset">
+        <PutLiveBody
+          fix={fix}
+          model={model}
+          onShape={onShape}
+          run={run === undefined ? undefined : { state: run, project, actions: runActions }}
+        />
+      </Card>
+      {run !== undefined || model.later === undefined ? null : (
+        <Text render={<p />} variant="note">
+          {model.later}
+        </Text>
+      )}
+    </MergedStepFrame>
+  );
+}
+
+export function MergedReleaseStepView({
+  bar,
+  body,
+  ...props
+}: MergedStepNavigation & ReleasePanelContent) {
+  return (
+    <MergedStepFrame
+      {...props}
+      bar={
+        <WorkBar
+          model={bar}
+          onPress={(intent) => {
+            if (intent.kind === "press") intent.action();
+          }}
+        />
+      }
+    >
+      <Card size="sm" variant="inset">
+        {body}
+      </Card>
+    </MergedStepFrame>
+  );
+}
+
+function MergedStepFrame({
+  bar,
+  changes,
+  children,
+  onBack,
+  otherChanges,
+  since,
+  status,
+  tabs,
+  title,
+}: MergedStepNavigation & {
+  readonly bar: ReactNode;
+  readonly changes: ReleasePanelContent["changes"];
+  readonly children: ReactNode;
+  readonly otherChanges?: ReactNode;
+  readonly since?: string | undefined;
+  readonly status?: ReactNode;
+  readonly title: string;
 }) {
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus(), []);
@@ -129,43 +226,44 @@ export function MergedStepView({
             Merged
           </Button>
           <Text className="mt-1" render={<h2 />} variant="title">
-            {model.title}
+            {title}
           </Text>
+          {status === undefined ? null : (
+            <Text className="mt-1" render={<p />} role="status" variant="error">
+              {status}
+            </Text>
+          )}
         </div>
         {changes === undefined ? (
           <Loading label="What goes out" shape="line" />
         ) : (
-          <WhatGoesOut changes={changes} />
+          <WhatGoesOut changes={changes} otherChanges={otherChanges} since={since} />
         )}
-        <Card size="sm" variant="inset">
-          <PutLiveBody
-            fix={fix}
-            model={model}
-            onShape={onShape}
-            run={run === undefined ? undefined : { state: run, project, actions: runActions }}
-          />
-        </Card>
-        {run !== undefined || model.later === undefined ? null : (
-          <Text render={<p />} variant="note">
-            {model.later}
-          </Text>
-        )}
+        {children}
       </div>
-      <OfferedWorkBar {...firstReleaseBar(project, model, run)} onPress={onPutLive} />
+      {bar}
     </div>
   );
 }
 
-function WhatGoesOut({ changes }: { readonly changes: ReadonlyArray<MergedChange> }) {
+function WhatGoesOut({
+  changes,
+  otherChanges,
+  since,
+}: {
+  readonly changes: NonNullable<ReleasePanelContent["changes"]>;
+  readonly otherChanges: ReactNode;
+  readonly since: string | undefined;
+}) {
   const latest = changes[0];
   const summary =
     latest === undefined
       ? undefined
-      : `Everything merged so far. The latest: ${displayChangeTitle(latest)}`;
+      : `Everything merged ${since === undefined ? "so far" : `since ${since}`}. The latest: ${latest.title}`;
   return (
     <Collapsible>
       <CollapsibleTrigger
-        disabled={latest === undefined}
+        disabled={latest === undefined && otherChanges === undefined}
         render={<Button className="group -ms-1.5" size="sm" variant="ghost-muted" />}
       >
         <ChevronRightIcon aria-hidden="true" className="group-aria-expanded:rotate-90" />
@@ -178,13 +276,16 @@ function WhatGoesOut({ changes }: { readonly changes: ReadonlyArray<MergedChange
         </Text>
       )}
       <CollapsiblePanel>
-        <ul className="my-2 max-h-48 space-y-1 overflow-y-auto ps-6" aria-label="What goes out">
-          {changes.map((change) => (
-            <li key={`${change.repository}:${change.number}`}>
-              <Text variant="remark">{displayChangeTitle(change)}</Text>
-            </li>
-          ))}
-        </ul>
+        {changes.length === 0 ? null : (
+          <ul className="my-2 max-h-48 space-y-1 overflow-y-auto ps-6" aria-label="What goes out">
+            {changes.map((change) => (
+              <li key={change.key}>
+                <Text variant="remark">{change.title}</Text>
+              </li>
+            ))}
+          </ul>
+        )}
+        {otherChanges}
       </CollapsiblePanel>
     </Collapsible>
   );

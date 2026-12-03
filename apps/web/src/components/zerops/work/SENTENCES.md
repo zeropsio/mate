@@ -1,4 +1,4 @@
-next: WK58
+next: WK59
 
 - WK1 — Every Work phase counts its visible works for each reader, including Live
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
@@ -57,3 +57,4 @@ next: WK58
 - WK55 — A task the reader took offers Mark done, Put back and a Stop confirmation
 - WK56 — Questions answered in a conversation link to the asking Mate's task card
 - WK57 — The reader can answer a Board task's pool Mate without a conversation link
+- WK58 — The release bar uses the review's own submit and keeps it disabled until the reviewed plan allows release

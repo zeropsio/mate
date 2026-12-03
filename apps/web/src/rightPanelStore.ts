@@ -38,11 +38,13 @@ export interface WorkReference {
 }
 
 export type WorkSelection = WorkReference | { readonly taskId: string };
+export type MergedWorkStep = "put-live" | "release";
 
 export interface WorkPageTarget {
   readonly groupId: string;
   readonly tab: WorkTab;
   readonly work?: WorkSelection;
+  readonly mergedStep?: MergedWorkStep;
   readonly followed?: boolean;
 }
 
@@ -485,7 +487,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             upsertSurface(current, singletonSurface(kind)),
           ),
         })),
-      openWork: (ref, { groupId, tab, work, followed }) =>
+      openWork: (ref, { groupId, tab, work, mergedStep, followed }) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
           const byThreadKey = updateThread(state.byThreadKey, threadKey, (current) => {
@@ -494,6 +496,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               kind: "work",
               groupId,
               tab,
+              ...(mergedStep === undefined ? {} : { mergedStep }),
               ...(followed === undefined ? {} : { followed }),
               ...(work === undefined
                 ? {}
@@ -859,7 +862,10 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       name: RIGHT_PANEL_STORAGE_KEY,
       version: RIGHT_PANEL_STORAGE_VERSION,
       skipHydration: true,
-      storage: createJSONStorage(() => storage),
+      storage: createJSONStorage(() => storage, {
+        // A release step belongs to the open review. Reload returns to the Merged list.
+        replacer: (key, value: unknown) => (key === "mergedStep" ? undefined : value),
+      }),
       partialize: (state) => ({
         byThreadKey: state.byThreadKey,
         workByGroupId: state.workByGroupId,

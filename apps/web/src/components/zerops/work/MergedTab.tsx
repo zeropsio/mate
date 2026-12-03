@@ -17,7 +17,7 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { Row } from "~/components/ui/row";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import type { WorkReference } from "~/rightPanelStore";
+import type { MergedWorkStep, WorkReference } from "~/rightPanelStore";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
 import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
@@ -57,7 +57,9 @@ export function MergedTab({
   application,
   changes,
   groupId,
+  mergedStep,
   onLive,
+  onMergedStep,
   tabs,
   ...props
 }: MergedRowsProps & {
@@ -65,7 +67,9 @@ export function MergedTab({
   readonly changes: ReadonlyArray<HqChange> | undefined;
   readonly groupId: string;
   readonly children: ReactNode;
+  readonly mergedStep: MergedWorkStep | undefined;
   readonly onLive: () => void;
+  readonly onMergedStep: (step: MergedWorkStep | undefined) => void;
   readonly tabs: ComponentProps<typeof WorkTabs>;
 }) {
   const { places, groupRead, groupFlow, flow, next } = application;
@@ -86,14 +90,13 @@ export function MergedTab({
     ),
   );
   const release = next?.release;
-  const [stepOpen, setStepOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (!stepOpen) {
+    if (mergedStep === undefined) {
       opener.current?.focus();
       opener.current = null;
     }
-  }, [stepOpen]);
+  }, [mergedStep]);
   const addEnvironment = useAddEnvironment();
   const mainStage = flow?.stageEnvironments.find(({ id }) => id === stage?.projectId);
   const building = mergedStageBuild(changes, mainStage === undefined ? undefined : [mainStage]);
@@ -102,9 +105,10 @@ export function MergedTab({
     switch (action) {
       case "put-live":
         opener.current = from;
-        setStepOpen(true);
+        onMergedStep("put-live");
         break;
       case "release":
+        opener.current = from;
         release?.onReview(from);
         break;
       case "add-stage":
@@ -125,20 +129,21 @@ export function MergedTab({
           release,
         }}
         groupId={groupId}
-        hidden={stepOpen}
+        hidden={mergedStep !== undefined}
         onAction={act}
         placesRead={groupRead}
         stage={stage}
         tabs={tabs}
       />
-      {stepOpen ? (
+      {mergedStep === undefined ? null : (
         <MergedStep
           groupId={groupId}
-          onBack={() => setStepOpen(false)}
+          onBack={() => onMergedStep(undefined)}
           onLive={onLive}
+          step={mergedStep}
           tabs={tabs}
         />
-      ) : null}
+      )}
     </>
   );
 }

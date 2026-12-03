@@ -1,0 +1,128 @@
+import type { ComponentProps } from "react";
+
+import { ReleaseReviewView } from "~/components/zerops/review/ZeropsReleaseReview";
+import { MergedReleaseStepView } from "~/components/zerops/work/MergedStep";
+
+import { defineFlow, stateElement } from "../mount";
+import workStates from "../work.states";
+import { workFixture } from "./fixtures";
+
+const noAction = () => {};
+const tag = "v0.2.0";
+const previous = "v0.1.3";
+const { app, changes } = workFixture({ stage: 30 });
+const now = "2026-12-02T13:03:00Z";
+const reason = "Build commands from zerops.yml failed";
+const tabs: ComponentProps<typeof MergedReleaseStepView>["tabs"] = {
+  active: "stage",
+  notLiveYet: false,
+  phases: {
+    draft: { count: 6, waits: 1, items: { length: 6 } },
+    preview: { count: 3, waits: 1, items: { length: 3 } },
+    stage: { count: changes.length, waits: 0, items: { length: changes.length } },
+    production: { count: 0, waits: 0, items: { length: 1 } },
+  },
+  onSelect: noAction,
+};
+
+const release: ComponentProps<typeof ReleaseReviewView> = {
+  renderPanel: (content) => <MergedReleaseStepView {...content} onBack={noAction} tabs={tabs} />,
+  name: app.name,
+  tag,
+  gate: { allowed: true },
+  permission: { allowed: true },
+  rows: changes.map(({ title, number, repo, mergedAt }) => ({
+    key: `${repo}:${number}`,
+    title,
+    change: { repository: repo, number },
+    mateProjectId: undefined,
+    mergedAt: mergedAt ?? undefined,
+    stage: "on-stage",
+    sub: "",
+  })),
+  hasStage: true,
+  untold: [],
+  services: ["app"],
+  where: [{ service: "app", line: `gets ${tag}` }],
+  replaces: { kind: "release", tag: previous },
+  production: {
+    at: undefined,
+    addresses: [{ service: "app", url: "https://deleteme.app" }],
+    parts: [{ hostname: "app", version: previous }],
+  },
+  servicePlan: {
+    hash: "a".repeat(64),
+    vault: { state: "known", gaps: [] },
+    operations: [{ kind: "deploy", service: "app", sha: "a".repeat(40) }],
+  },
+  version: {
+    value: tag.slice(1),
+    onChange: noAction,
+    tags: [previous],
+    suggestions: [],
+    nextPatch: tag,
+  },
+  press: { kind: "idle" },
+  outcome: { kind: "offered" },
+  fixer: "Anya",
+  now: Date.parse(now),
+  onClose: noAction,
+  onFix: noAction,
+  onRelease: noAction,
+  onReviewNew: noAction,
+};
+
+const flow = defineFlow(
+  {
+    title: workStates.title,
+    area: workStates.area,
+    states: [
+      { id: "step-release", label: "step-release" },
+      { id: "step-release-going", label: "step-release-going" },
+      { id: "step-release-failed", label: "step-release-failed" },
+    ],
+  },
+  {
+    frame: "panel",
+    panel: { kind: "work", mate: undefined },
+    sheetWidth: 435,
+    view: ReleaseReviewView,
+    states: {
+      "step-release": {
+        kind: "arrival",
+        initial: {
+          ...release,
+          changesPending: true,
+          rows: [],
+          servicePlan: undefined,
+          servicePlanPending: true,
+        },
+        props: release,
+      },
+      "step-release-going": {
+        ...release,
+        outcome: { kind: "releasing" },
+        progress: {
+          creation: undefined,
+          deploys: [
+            { service: "app", state: "live", at: undefined, endedAt: now, reason: undefined },
+          ],
+        },
+      },
+      "step-release-failed": {
+        ...release,
+        outcome: { kind: "failed", error: reason, services: ["app"] },
+        progress: {
+          creation: undefined,
+          deploys: [{ service: "app", state: "failed", at: undefined, endedAt: now, reason }],
+        },
+      },
+    },
+  },
+);
+
+export default {
+  "step-release": stateElement(flow, "step-release"),
+  "step-release-going": stateElement(flow, "step-release-going"),
+  "step-release-failed": stateElement(flow, "step-release-failed"),
+};

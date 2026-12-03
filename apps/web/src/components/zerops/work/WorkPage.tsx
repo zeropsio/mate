@@ -6,6 +6,7 @@ import { Failure } from "~/components/ui/failure";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
+  type MergedWorkStep,
   type WorkPageTarget,
   type WorkSelection,
   type WorkTab,
@@ -38,19 +39,21 @@ export function WorkPage({
       (surface) => surface.id === `work:${groupId}`,
     ),
   );
-  const { tab, work } = surface?.kind === "work" ? surface : target;
+  const { tab, work, mergedStep } = surface?.kind === "work" ? surface : target;
 
-  function show(nextTab: WorkTab, nextWork?: WorkSelection) {
+  function show(nextTab: WorkTab, nextWork?: WorkSelection, nextStep?: MergedWorkStep) {
     useRightPanelStore.getState().openWork(threadRef, {
       groupId,
       tab: nextTab,
       ...(nextWork === undefined ? {} : { work: nextWork }),
+      ...(nextStep === undefined ? {} : { mergedStep: nextStep }),
     });
   }
 
   return (
     <WorkPageView
       groupId={groupId}
+      mergedStep={mergedStep}
       selection={work === undefined ? undefined : { threadRef, work }}
       show={show}
       tab={tab}
@@ -61,16 +64,18 @@ export function WorkPage({
 export function WorkPageView({
   groupId,
   tab: targetTab,
+  mergedStep,
   selection,
   show,
   defaultNewTaskOpen = false,
 }: {
   readonly groupId: string;
   readonly tab: WorkTab;
+  readonly mergedStep?: MergedWorkStep | undefined;
   readonly selection?:
     | { readonly threadRef: ScopedThreadRef; readonly work: WorkSelection }
     | undefined;
-  readonly show: (tab: WorkTab, work?: WorkSelection) => void;
+  readonly show: (tab: WorkTab, work?: WorkSelection, step?: MergedWorkStep) => void;
   readonly defaultNewTaskOpen?: boolean;
 }) {
   const { phases, notStarted, board, detail, items, mateOf, hasOthers, mine, mergedOthers } =
@@ -182,8 +187,10 @@ export function WorkPageView({
           changes={detail.changes}
           groupId={groupId}
           key={groupId}
+          mergedStep={mergedStep}
           mine={mine}
           onLive={() => show("production")}
+          onMergedStep={(step) => show("stage", undefined, step)}
           onOpenChange={(pull) => show(tab, pull)}
           others={mergedOthers}
           phase={phase}
