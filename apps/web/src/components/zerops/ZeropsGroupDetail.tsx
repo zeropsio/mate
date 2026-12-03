@@ -56,8 +56,7 @@ import {
 import { useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { ZeropsReadFailure } from "./ZeropsReadFailure";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
-import { PageHeader } from "../ui/page-header";
-import { Crumbs, PageTrail, usePageTrail, type Crumb } from "./system";
+import { Crumbs, usePageTrail } from "./system";
 import { STATUS_BADGE_TONE, VerdictPanelWaiting } from "./primitives";
 import { ZeropsChangeReview } from "./review/ZeropsChangeReview";
 import {
@@ -533,61 +532,32 @@ export function StopVerdictStandIn() {
   );
 }
 
-/**
- * A place's page: its header (`PageHeader`: the trail above, the title with its state line beside
- * it, the page's verbs at the line's end), then its sections. The trail sits in the page, above the
- * title, so the frame draws no bar of its own.
- */
-export function DetailShell({
-  inline,
-  trail,
+/** The title, state and actions of a place within Settings. */
+export function PlaceDetail({
   title,
   titleTag,
   summary,
   actions,
   children,
 }: {
-  readonly inline?: boolean | undefined;
-  /** Where this page sits, outermost first (`usePageTrail`). */
-  readonly trail: ReadonlyArray<Crumb>;
-  /** Undefined while the name is not read: its line is held, with no placeholder in it. */
   readonly title: string | undefined;
-  /** What kind of thing the page is about, as a pill trailing its name. */
   readonly titleTag?: React.ReactNode;
-  /** Beside the title: the place's state line. */
   readonly summary?: React.ReactNode;
-  /** The verbs this page carries, at the title line's end. */
   readonly actions?: React.ReactNode;
   readonly children: React.ReactNode;
 }) {
-  if (inline) {
-    return (
-      <div className="grid min-w-0 gap-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {title === undefined ? null : <h3 className="text-title font-semibold">{title}</h3>}
-            {titleTag}
-            {summary}
-          </div>
-          {actions}
-        </div>
-        {children}
-      </div>
-    );
-  }
   return (
-    // The project page's width: the trail and the title stay put going between them.
-    <ZeropsHostedFrame bar={false} width="page">
-      {/* The frame's rhythm spaces the header and every block after it, as on the project page. */}
-      <PageHeader
-        actions={actions}
-        summary={summary}
-        tag={titleTag}
-        title={title}
-        trail={<PageTrail trail={trail} />}
-      />
+    <div className="grid min-w-0 gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {title === undefined ? null : <h3 className="text-title font-semibold">{title}</h3>}
+          {titleTag}
+          {summary}
+        </div>
+        {actions}
+      </div>
       {children}
-    </ZeropsHostedFrame>
+    </div>
   );
 }
 

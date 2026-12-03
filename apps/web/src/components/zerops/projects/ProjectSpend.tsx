@@ -1,5 +1,5 @@
 /**
- * A project's spend over the last 30 days, a row of its page's side column: the figure, what it is
+ * A project's spend over the last 30 days, a panel in Project Settings: the figure, what it is
  * a day, and a bar a day. Each day stacks compute (Zerops) under model tokens (the organization's
  * key); a bar's tooltip says the day's split. Nothing shows, and no room is kept, when either half
  * cannot be read.
@@ -15,8 +15,11 @@ import {
 import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 
+import { Card } from "~/components/ui/card";
+import { SectionHeader } from "~/components/ui/section";
 import { ChartReadout, ChartReadoutRow } from "~/components/ui/chart";
 import { Skeleton } from "~/components/ui/skeleton";
+import { PAGE_GROUP } from "../project/pageLayout";
 import {
   Tooltip,
   TooltipCreateHandle,
@@ -26,14 +29,13 @@ import {
 import { cn } from "~/lib/utils";
 import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
 
-import { SetupRow } from "../project/SetupCard";
-import { spendDaily } from "../project/projectSetup.logic";
 import {
   automatedMonthQuery,
   automatedSpendByMate,
   formatUsd,
   moneyParts,
   spendBarPx,
+  spendDaily,
   spendProjectIdsOf,
   spendSplit,
   spendState,
@@ -277,7 +279,7 @@ function SpendLegend({ series }: { readonly series: SpendSeries }) {
 }
 
 /**
- * The project page's Spend panel: the 30-day figure and what it is a day, a bar a day as tall as
+ * The project's Spend panel: the 30-day figure and what it is a day, a bar a day as tall as
  * the panel leaves — each bar's tooltip the day's split, its two fills named at the label's end —
  * and under the bars where it went. Holds its room while read; not drawn where it is unknown.
  */
@@ -290,50 +292,63 @@ export function ProjectSpendRowView({
   readonly split?: ReadonlyArray<SpendPart> | undefined;
 }) {
   if (state.kind === "unknown") return null;
-  if (state.kind === "loading")
-    return (
-      <SetupRow busy label="Spend" side surface="project-spend">
-        <Skeleton className="h-7 w-40" />
-        <Skeleton className="min-h-12 w-full flex-1" />
-      </SetupRow>
-    );
-  const { series } = state;
+  const series = state.kind === "loading" ? undefined : state.series;
   return (
-    <SetupRow
-      action={series.totalUsd === 0 ? undefined : <SpendLegend series={series} />}
-      label="Spend"
-      side
-      surface="project-spend"
+    <section
+      aria-busy={series === undefined ? true : undefined}
+      aria-label="Spend"
+      className={PAGE_GROUP}
+      data-zerops-surface="project-spend"
     >
-      {series.totalUsd === 0 ? (
-        <Text render={<p />} variant="remark">
-          No spend in the last 30 days
-        </Text>
-      ) : (
-        <>
-          <p className="flex h-7 min-w-0 flex-wrap items-baseline gap-x-2">
-            <Money usd={series.totalUsd} />
-            <Text variant="meta">{spendDaily(series.averageUsd, series.days.length)}</Text>
-          </p>
-          <SpendBars geometry={PANEL_BARS} series={series} />
-          {split === undefined ? null : (
-            // Where it went, each place's share under its name.
-            <dl className="m-0 grid grid-cols-3 gap-x-4" data-zerops-surface="project-spend-split">
-              {split.map((part) => (
-                <div className="grid min-w-0 gap-0.5" key={part.label}>
-                  <Text render={<dt />} variant="meta">
-                    {part.label}
-                  </Text>
-                  <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
-                    {formatUsd(part.usd)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+      <SectionHeader size="panel" title="Spend" />
+      <Card size="md">
+        <div className="flex items-center gap-3.5">
+          <div className="grid min-w-0 flex-1 gap-3">
+            {series === undefined ? (
+              <>
+                <Skeleton className="h-7 w-40" />
+                <Skeleton className="min-h-12 w-full flex-1" />
+              </>
+            ) : series.totalUsd === 0 ? (
+              <Text render={<p />} variant="remark">
+                No spend in the last 30 days
+              </Text>
+            ) : (
+              <>
+                <p className="flex h-7 min-w-0 flex-wrap items-baseline gap-x-2">
+                  <Money usd={series.totalUsd} />
+                  <Text variant="meta">{spendDaily(series.averageUsd, series.days.length)}</Text>
+                </p>
+                <SpendBars geometry={PANEL_BARS} series={series} />
+                {split === undefined ? null : (
+                  // Where it went, each place's share under its name.
+                  <dl
+                    className="m-0 grid grid-cols-3 gap-x-4"
+                    data-zerops-surface="project-spend-split"
+                  >
+                    {split.map((part) => (
+                      <div className="grid min-w-0 gap-0.5" key={part.label}>
+                        <Text render={<dt />} variant="meta">
+                          {part.label}
+                        </Text>
+                        <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
+                          {formatUsd(part.usd)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </>
+            )}
+          </div>
+          {series === undefined || series.totalUsd === 0 ? null : (
+            <div className="flex shrink-0 items-center">
+              <SpendLegend series={series} />
+            </div>
           )}
-        </>
-      )}
-    </SetupRow>
+        </div>
+      </Card>
+    </section>
   );
 }
 

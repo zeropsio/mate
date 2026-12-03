@@ -435,7 +435,8 @@ shows the change the moment it lands.
 - **The project opens on its Board.** Press a project in the menu, on the Projects page, in the
   Mate bar or in a breadcrumb.
 - **Project configuration opens in Settings.** From the Board, open Settings and check that
-  Vault is first. Places holds addresses, deployment history and the actions for each environment.
+  Vault is first. Places shows each selected environment's verdict, addresses, deployment history
+  and actions inline in Settings.
   Mates holds each Mate's operational controls and workspace. Automation holds the pool and task
   sources. People and access, Merging and releasing, Code, and Project hold the project's shared
   controls. A section is marked when an action there needs attention. At 820 px choose the section

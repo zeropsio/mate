@@ -933,22 +933,6 @@ export function boardLanes(
   return { box, lanes: listed };
 }
 
-/**
- * How many tasks of the application wait for the reader to answer, as the *Board* door counts them:
- * the box's questions (`live` as `boardOf` reads it). A queued task waits for a Mate, not a person:
- * the door never counts it.
- */
-export function boardWaitingCount(
-  tasks: ReadonlyArray<HqAppTask>,
-  live: ReadonlyMap<string, HqNavigationMateTask>,
-): number {
-  let count = 0;
-  for (const task of tasks) {
-    if (liveStatus(task, live.get(task.id), undefined) === "waiting") count += 1;
-  }
-  return count;
-}
-
 /** A task's own mark, where no face carries its state. */
 export type TaskGlyph =
   | "queued"

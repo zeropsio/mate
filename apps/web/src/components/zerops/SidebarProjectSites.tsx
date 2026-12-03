@@ -1583,31 +1583,6 @@ function SitesLinks({
 const NO_MATES: ReadonlyArray<SitesMate> = [];
 
 /**
- * The application's list of addresses, from its Project page.
- */
-export function ApplicationSites({
-  sites,
-  trigger,
-  children,
-}: {
-  readonly sites: ProjectSitesInput;
-  readonly trigger: ReactElement;
-  readonly children: ReactNode;
-}) {
-  return (
-    <SitesPopover
-      answering
-      mates={sites.mates}
-      sites={sites}
-      surface="project-sites"
-      trigger={trigger}
-    >
-      {children}
-    </SitesPopover>
-  );
-}
-
-/**
  * One place's Sites, from a line or a page that names the place: the same panel, narrowed to that
  * place alone — its state, its addresses, and the way to manage them. `sites` is the project as
  * the menu drew it (`useProjectSitesOfGroup`).
@@ -1712,18 +1687,14 @@ function SitesPopover({
   mates,
   surface,
   label,
-  answering,
   trigger,
   children,
 }: {
   readonly sites: ProjectSitesInput;
   /** The Mates whose sections it lists. */
   readonly mates: ReadonlyArray<SitesMate>;
-  /** Only where the project answers: no service with nothing to open. */
-  readonly answering?: boolean | undefined;
   readonly surface: string;
-  /** Its accessible name; the project's sites where absent. */
-  readonly label?: string;
+  readonly label: string;
   readonly trigger: ReactElement;
   readonly children: ReactNode;
 }) {
@@ -1748,11 +1719,10 @@ function SitesPopover({
         side="bottom"
         sideOffset={6}
         width="lg"
-        aria-label={label ?? `Sites of ${sites.projectName}`}
+        aria-label={label}
         data-zerops-surface={surface}
       >
         <ApplicationSitesPanel
-          answering={answering}
           focusSection={undefined}
           groupId={sites.groupId}
           line={sites.line}

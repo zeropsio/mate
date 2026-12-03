@@ -1,5 +1,5 @@
 /**
- * Who can merge and release, in every state its row and its section have, for the project
+ * Every state of Merging and releasing in project Settings, for the project
  * automation harness (`/design-project-automation.html?merging=<state>`). Made-up people only.
  *
  * `?merging=` takes `all` (every state, one under another) or one of `everyone`, `limited`,
@@ -18,7 +18,6 @@ import type { HqApplicationModes, HqDraftModeValue } from "@t3tools/shared/hqMod
 import { useState, type ReactNode } from "react";
 
 import {
-  ProjectMergingRow,
   ProjectMergingView,
   type MergingPeopleView,
 } from "~/components/zerops/projectMerging/ProjectMerging";
@@ -34,7 +33,7 @@ import {
 
 import type { MergingPress } from "~/zerops/useAppMergers";
 import { Card } from "~/components/ui/card";
-import { PAGE_GROUP, PAGE_SIDE } from "~/components/zerops/project/pageLayout";
+import { PAGE_GROUP } from "~/components/zerops/project/pageLayout";
 import { SectionHeader } from "~/components/ui/section";
 
 const nothing = () => {};
@@ -278,29 +277,7 @@ function MergingBody({ state }: { readonly state: MergingState }) {
   );
 }
 
-/** The Merging row in one state, as the page's side column holds it. */
-function MergingRow({
-  state,
-  onManage = nothing,
-}: {
-  readonly state: MergingState;
-  readonly onManage?: (from: HTMLElement) => void;
-}) {
-  return (
-    <ProjectMergingRow
-      builders={state.current === null ? 16 : undefined}
-      merging={{
-        people: state.current,
-        editable: state.editable,
-        modes: { rows: draftModeRows(state.modes?.draftMode, state.modes?.automaticSteps) },
-      }}
-      onManage={onManage}
-      open={state.open}
-    />
-  );
-}
-
-/** One state: its row at the side column's width beside its section at the main column's. */
+/** One state of Merging and releasing. */
 function MergingStatePanel({ name }: { readonly name: MergingStateName | ModeStateName }) {
   const modes = isModeState(name);
   const state: MergingState = modes ? MODE_STATES[name] : MERGING_STATES[name];
@@ -313,13 +290,10 @@ function MergingStatePanel({ name }: { readonly name: MergingStateName | ModeSta
       <h2 className="text-caption font-medium tracking-wide text-muted-foreground uppercase">
         {state.title}
       </h2>
-      <div className="grid grid-cols-[minmax(0,700px)_minmax(0,360px)] items-start gap-10">
+      <div className="w-full max-w-[700px]">
         <Section>
           <MergingBody state={state} />
         </Section>
-        <div className={PAGE_SIDE}>
-          <MergingRow state={state} />
-        </div>
       </div>
     </section>
   );

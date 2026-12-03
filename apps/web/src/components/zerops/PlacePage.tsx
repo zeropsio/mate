@@ -11,43 +11,19 @@ import {
   hqNavigation,
   environmentById,
   NOT_READ_INVENTORY,
-  type VaultView,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { useProjection } from "~/zerops/accountData";
-import { useReleaseOffer, type ReleaseOffer } from "./ZeropsReleaseVerb";
+import { useReleaseOffer } from "./ZeropsReleaseVerb";
 import { usePublicAccess } from "~/zerops/usePublicAccess";
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
-import { StopVaultDrawer } from "./vault/StopVault";
-import { useProjectVault } from "./vault/VaultPanelContainer";
-import { vaultOverview } from "./vault/vaultOverview.logic";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { StopPublicAccessStatus } from "./StopPublicAccess";
-/**
- * A project group's page, and one stop's, in place of the thread.
- *
- * The left menu draws a project as a timeline of where work *is*. These are
- * the same drawing with room: the group's over *time*, a stop's around the one
- * commit it happens to be running. They mount under the chat layout and stand
- * in the frame /zerops stands in, so the menu stays put and only the pane changes —
- * "I imagine the group and the prod/stage detail to be in place of the chat"
- * (the owner, 2026-09-19).
- *
- * The flow is the application's, read while the page is drawn (`projectFlows`),
- * and history summaries use recorded domain rows. Commit comparisons are requested only after
- * the person expands a release (`useReleaseComparisons`).
- *
- * Structural only — what a row says is `projectFlow.ts`'s and
- * `groupHistory.ts`'s (rule R5).
- */
 import { StopReadAgain } from "./StopReadAgain";
 import { StopTierStops } from "./StopTierStops";
 import {
-  cannotTellWhatRuns,
-  flowStandingLine,
-  type FlowPullRequest,
   flowVerbKey,
   flowVerbLabel,
   carriedReads,
@@ -105,18 +81,11 @@ import { type ZeropsHistoryState } from "~/zerops/useRepositoryHistory";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Button } from "../ui/button";
-import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
-import { placeLineAddress } from "./system/PlaceLine.logic";
 import { Skeleton } from "../ui/skeleton";
-import { AccessUnread } from "./projects/ProjectAccessTable";
-import { usePlaceAccessPeople } from "./projects/ProjectPeople";
-import type { AccessTableView, columnPeople } from "./projects/accessTable.logic";
-import { possessive } from "./MatePanelPlaces.logic";
 import { Link } from "@tanstack/react-router";
 import { ZeropsRoleTag } from "./ZeropsEnvironmentRow";
 import { ZeropsHistoryView, type HistoryChange, type HistoryNames } from "./ZeropsHistoryView";
-import { MateFace, VerdictPanel, VerdictPanelWaiting } from "./primitives";
+import { VerdictPanel, VerdictPanelWaiting } from "./primitives";
 import { ZeropsDeployAnswer } from "./ZeropsDeployAnswer";
 import { deployAnswerSaid, unverifiedStops } from "@t3tools/client-runtime/zerops/hq";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
@@ -145,10 +114,6 @@ import {
   PlaceServicesWaiting,
   type StopDeployAgain,
 } from "./place/PlaceServices";
-import { PlaceAccessCard } from "./place/PlaceAccess";
-import { PlaceDoors } from "./place/PlaceDoors";
-import { PlaceNextCard, PlaceNextRelease } from "./place/PlaceNext";
-import { PlaceVaultCard } from "./place/PlaceVaultCard";
 import { usePlaceServiceMap } from "./place/usePlaceServiceMap";
 import {
   placeServiceTable,
@@ -157,37 +122,14 @@ import {
   rollBackTarget,
 } from "./place/place.logic";
 
-import type { CardReady, PlaceLine as PlaceLineData } from "./projects/projectCard.logic";
-import {
-  changesFrom,
-  changesOfRelease,
-  changesWaitingForRelease,
-  changesWaitingForStage,
-  createsFirstLine,
-  laterChangesLine,
-  NO_PLACE,
-  placeAbsent,
-  placeFixProblem,
-  placeHeaderLine,
-  stageNextTitle,
-} from "./place/placePage.logic";
-import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
+import type { PlaceLine as PlaceLineData } from "./projects/projectCard.logic";
+import { NO_PLACE, placeAbsent, placeFixProblem, placeHeaderLine } from "./place/placePage.logic";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix, type FixProblem } from "~/zerops/fixRequest";
+import { PlaceLine, RunningNow, useApplicationPlaces } from "./system";
 import {
-  ChangeList,
-  ChangeRow,
-  changeRowLine,
-  PlaceLine,
-  readyOfFlow,
-  RunningNow,
-  useApplicationPlaces,
-  usePageTrail,
-  type Crumb,
-} from "./system";
-import {
-  DetailShell,
+  PlaceDetail,
   NO_ROUTE_ENVIRONMENTS,
   NO_ROUTE_NAVIGATION,
   Note,
@@ -198,7 +140,6 @@ import {
   UnreadNote,
   ZeropsRuntimeStops,
   runtimeStopsOf,
-  useGroupName,
   useRuntimeStops,
   useStageFirstDeploys,
   useWithheldStops,
@@ -230,11 +171,9 @@ const decodeEnvironmentId = Schema.decodeUnknownOption(HqEnvironmentId);
 export function ZeropsStopDetailPage({
   groupId,
   environmentId,
-  inline,
 }: {
   readonly groupId: string;
   readonly environmentId: string;
-  readonly inline?: boolean | undefined;
 }) {
   const orgId = useAccountOrgId();
   const id = Option.getOrUndefined(decodeEnvironmentId(environmentId));
@@ -246,17 +185,11 @@ export function ZeropsStopDetailPage({
   );
   const read = useProjection(appEnvironments, key, NO_ROUTE_ENVIRONMENTS);
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
-  const navigation = useProjection(hqNavigation, orgId, NO_ROUTE_NAVIGATION);
   const status = useFlowNavigation(orgId);
   const unread = unreadFlowWords({
     failure: status.readFailure,
     groupsRead: status.groupsRead,
     groupKnown: status.knownGroups.has(groupId),
-  });
-  const trail = usePageTrail({
-    project: { groupId, name: navigation?.structure?.apps.find((app) => app.id === groupId)?.name },
-    here:
-      environment === undefined ? undefined : environmentTitle(environment.tier, environment.name),
   });
   // A Git place's line, as every surface says it: production's one, or the stage of its name.
   const places = useApplicationPlaces(groupId).places;
@@ -268,24 +201,19 @@ export function ZeropsStopDetailPage({
     );
     if (notice !== null) {
       return (
-        <DetailShell
-          inline={inline}
-          title={environmentTitle(environment.tier, environment.name)}
-          trail={trail}
-        >
+        <PlaceDetail title={environmentTitle(environment.tier, environment.name)}>
           <Note>{notice}</Note>
-        </DetailShell>
+        </PlaceDetail>
       );
     }
     return (
       <>
         <ZeropsProjectStopDetailPage
           groupId={groupId}
-          inline={inline}
           key={environment.target.projectId}
           projectId={environment.target.projectId}
         />
-        {inline && environment.tier === "production" ? (
+        {environment.tier === "production" ? (
           <div className="grid gap-3 has-[>div:empty]:hidden">
             <SectionHeader title="Danger zone" />
             <div className="grid justify-items-start">
@@ -311,29 +239,25 @@ export function ZeropsStopDetailPage({
     return (
       <ZeropsUnresolvedStopDetailPage
         groupId={groupId}
-        inline={inline}
         environmentId={environmentId}
         environmentsTold={read.environments !== undefined}
-        groupName={navigation?.structure?.apps.find((app) => app.id === groupId)?.name}
         note={note}
       />
     );
   }
   return (
-    <DetailShell
-      inline={inline}
+    <PlaceDetail
       summary={
         gitPlaceLine === undefined ? undefined : <PlaceLine density="header" line={gitPlaceLine} />
       }
       title={environmentTitle(environment.tier, environment.name)}
-      trail={trail}
     >
       <GitStopDetailPage
         appId={groupId}
         environment={{ ...environment, target: environment.target }}
       />
       {note !== null ? <UnreadNote words={note} /> : null}
-    </DetailShell>
+    </PlaceDetail>
   );
 }
 
@@ -342,24 +266,19 @@ function ZeropsUnresolvedStopDetailPage({
   groupId,
   environmentId,
   environmentsTold,
-  groupName,
   note,
-  inline,
 }: {
   readonly groupId: string;
   readonly environmentId: string;
   /** HQ told the project's environments, none of them this address's. */
   readonly environmentsTold: boolean;
-  readonly groupName: string | undefined;
   readonly note: UnreadFlowWords | null;
-  readonly inline?: boolean | undefined;
 }) {
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const stops = runtimeStopsOf(groupId, inventory.projects, undefined).filter(
     (stop) => stop.projectId === environmentId,
   );
   const deployments = useStopDeploymentsShown(stops.map((stop) => stop.projectId));
-  const trail = usePageTrail({ project: { groupId, name: groupName }, here: stops[0]?.name });
   const absent = placeAbsent({
     environmentsTold,
     inventoryRead: !inventory.isLoading,
@@ -367,10 +286,10 @@ function ZeropsUnresolvedStopDetailPage({
   });
   const shown = note ?? (absent ? NO_PLACE : null);
   return (
-    <DetailShell inline={inline} title={stops[0]?.name} trail={trail}>
+    <PlaceDetail title={stops[0]?.name}>
       {shown !== null ? <UnreadNote words={shown} /> : <StopVerdictStandIn />}
       <ZeropsRuntimeStops stops={stops} deployments={deployments} />
-    </DetailShell>
+    </PlaceDetail>
   );
 }
 
@@ -388,11 +307,9 @@ export function stopRepository(
 function ZeropsProjectStopDetailPage({
   groupId,
   projectId,
-  inline,
 }: {
   readonly groupId: string;
   readonly projectId: ProjectId;
-  readonly inline?: boolean | undefined;
 }) {
   const recipeFailure = useHqAppFailure(groupId);
   // Whether HQ has answered the application's detail (its recipe, its releases), or said why not.
@@ -402,18 +319,12 @@ function ZeropsProjectStopDetailPage({
     hqDetail.failure !== null ||
     hqDetail.reconnecting ||
     hqDetail.unavailableReason !== undefined;
-  // The environment's vault beside its page, where the account reads its organization.
   const orgId = useAccountOrgId();
   // HQ's findings on the application: navigation re-reads them on the commit that writes or
   // clears one, and says `[]` once none is left.
   const appProblems = useProjection(hqNavigation, orgId, NO_ROUTE_NAVIGATION)?.structure?.apps.find(
     (app) => app.id === groupId,
   )?.problems;
-  // Closed on every place's page as it opens: the drawer is this page's, never carried across.
-  const [vaultOpen, setVaultOpen] = useState(false);
-  // Its vault as the drawer reads it, held while the page is drawn: the aside's card says it at a
-  // glance. Only where the drawer is offered, and for this one project.
-  const vaultView = useProjectVault(orgId === null ? null : projectId);
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   const deployments = useStopDeploymentsShown();
@@ -461,30 +372,20 @@ function ZeropsProjectStopDetailPage({
   );
   const release = useReleaseOffer(groupId, flow);
   const openReview = useOpenReview();
-  const stopGroupName = useGroupName(groupId);
   const pageTitle =
     stop === undefined ? runtimeStops[0]?.name : placeTitle(stop.name, stop.tier).title;
-  const trail = usePageTrail({ project: { groupId, name: stopGroupName }, here: pageTitle });
   const names = useHistoryNames();
   // The place's line as the overview, the project page and the menu say it.
   const places = useApplicationPlaces(groupId).places;
   // Lines carry the HQ environment, as the place's route does: never its Zerops project.
   const placeLine =
     stop === undefined ? undefined : places.find((entry) => entry.projectId === stop.id);
-  // Who the next changes are from: each Mate's name and face, as the left menu draws them.
-  const mates = useZeropsReviewMates(groupId);
   const personName = usePersonNames(orgId ?? undefined);
   // Who a failure here is offered to: the person's own Mate in the project, used last first.
   const [fixer] = useFixMates({ projectId, groupId });
   const askMateToFix = useAskMateToFix();
   const publicAccess = usePublicAccess(projectId);
   const { manageAddresses } = useProjectRoleOffers(projectId);
-  // Who reaches the place, for the aside's card; its names are the project page's.
-  const access = usePlaceAccessPeople({
-    projectId,
-    kind: stop?.tier ?? "production",
-    name: stop?.name,
-  });
   const routes = publicAccess.routes;
   const offers = publicAccess.offers;
   const route = useEnableRoute();
@@ -562,17 +463,17 @@ function ZeropsProjectStopDetailPage({
 
   if (flow === undefined || stop === undefined) {
     return (
-      <DetailShell inline={inline} title={pageTitle} trail={trail}>
+      <PlaceDetail title={pageTitle}>
         <UnreadDetail groupId={groupId} standIn={<StopVerdictStandIn />} />
         <ZeropsRuntimeStops stops={runtimeStops} deployments={deployments} />
-      </DetailShell>
+      </PlaceDetail>
     );
   }
   if (withheld !== null) {
     return (
-      <DetailShell inline={inline} title={environmentTitle(stop.tier, stop.tier)} trail={trail}>
+      <PlaceDetail title={environmentTitle(stop.tier, stop.tier)}>
         <Note>{withheld}</Note>
-      </DetailShell>
+      </PlaceDetail>
     );
   }
 
@@ -614,58 +515,20 @@ function ZeropsProjectStopDetailPage({
     firstDeploy,
     notCreated,
   });
-  // The changes that go next. While a release is on its way, the ones it carries; what merged
-  // after it waits for the next and is only counted.
-  const waitingChanges = !flow.changesKnown
-    ? NO_CHANGES
-    : production
-      ? // Until HQ answers the releases, every merged change would read as waiting.
-        flow.releasesKnown
-        ? changesWaitingForRelease(flow.merged, flow.releases)
-        : NO_CHANGES
-      : flow.ladder.mainStages.some(({ id }) => id === stop.id)
-        ? changesWaitingForStage(flow.pullRequests)
-        : NO_CHANGES;
-  const onItsWay =
-    !production || releasingTag === undefined
-      ? undefined
-      : changesOfRelease(
-          waitingChanges,
-          flow.releases.find((entry) => entry.tag === releasingTag),
-        );
-
   return (
     <>
       <StopPublicAccessStatus access={publicAccess} />
       <ZeropsStopPane
-        access={access}
-        inline={inline}
         addresses={
-          inline && orgId !== null ? (
+          orgId === null ? undefined : (
             <PlaceAddressesPanel
               readOnly={!manageAddresses}
               target={{ orgId, projectId, groupId }}
             />
-          ) : undefined
+          )
         }
-        groupName={stopGroupName}
         platformServices={serviceMap.rows}
         usageRead={serviceMap.usageRead}
-        vault={
-          inline || orgId === null
-            ? undefined
-            : { orgId, open: vaultOpen, onOpenChange: setVaultOpen, view: vaultView }
-        }
-        onManageAddresses={
-          inline || orgId === null || !manageAddresses
-            ? undefined
-            : () => {
-                useAddressesSheet.getState().open({ orgId, projectId, groupId });
-              }
-        }
-        offerAddressSetup={
-          stage && publicAccess.state === "ready" && publicAccess.pending.length === 0
-        }
         readAgain={<StopReadAgain projectId={projectId} />}
         runningNow={runningNow}
         readFailures={
@@ -684,11 +547,9 @@ function ZeropsProjectStopDetailPage({
               }
             : undefined
         }
-        trail={trail}
         line={placeLine}
         releasing={production ? releasingTag : undefined}
         deployFailed={failedDeploys.length > 0}
-        ready={production ? readyOfFlow(flow) : undefined}
         releasesNotDeployed={
           production && declared !== undefined
             ? releasesNotDeployed({
@@ -698,23 +559,8 @@ function ZeropsProjectStopDetailPage({
               })
             : undefined
         }
-        nextChanges={onItsWay?.carried ?? waitingChanges}
-        laterChanges={onItsWay?.later}
         releasesRead={flow.releasesKnown ? "known" : hqAnswered ? "unanswered" : "reading"}
         servicesRead={platform.state !== "unread" && platform.state !== "reading" && hqAnswered}
-        faces={(mateProjectId) => {
-          const mate = mates.get(mateProjectId);
-          return mate === undefined ? undefined : (
-            <MateFace shape={mate.shape} size={20} state="idle" tint={mate.tint} />
-          );
-        }}
-        mateName={(mateProjectId) => mates.get(mateProjectId)?.name}
-        onOpenPull={(pull, from) => {
-          openReview(
-            { kind: "change", groupId, repository: pull.repository, number: pull.number },
-            { from },
-          );
-        }}
         liveBy={live?.by === undefined ? undefined : personName(live.by)}
         askToFix={
           fixer === undefined
@@ -741,7 +587,6 @@ function ZeropsProjectStopDetailPage({
           openReview({ kind: "rollback", groupId, tag }, { from });
         }}
         pending={verbs.pending}
-        release={release}
         releases={production ? flow.releases : NO_RELEASES}
         repo={repo}
         routeTrouble={route.trouble}
@@ -801,42 +646,9 @@ function ZeropsProjectStopDetailPage({
         trouble={verbs.trouble}
         verdict={verdict}
         view={view}
-        untold={production ? flow.release.untold : NO_UNTOLD}
-        waiting={
-          production
-            ? {
-                commits:
-                  onItsWay !== undefined
-                    ? onItsWay.unlisted.map((subject) => ({ subject }))
-                    : flow.release.summary?.changeCount !== undefined
-                      ? flow.release.summary.subjects.map((subject) => ({ subject }))
-                      : [],
-                total: notLive.count,
-                changeCount: flow.release.summary?.changeCount,
-                atLeast: notLive.atLeast,
-              }
-            : NOTHING_WAITING
-        }
       />
     </>
   );
-}
-
-/** A commit merged to `main` and not in front of people yet. */
-interface WaitingCommit {
-  readonly sha?: string;
-  readonly subject: string;
-}
-
-/**
- * What `main` has that a production does not: the commits HQ listed, and how many there are in
- * all — at least that many where HQ stopped counting.
- */
-interface StopWaiting {
-  readonly changeCount?: number | undefined;
-  readonly commits: ReadonlyArray<WaitingCommit>;
-  readonly total: number;
-  readonly atLeast: boolean;
 }
 
 /** *Run again* on the verdict: the failed deploy, asked again in HQ. */
@@ -989,39 +801,20 @@ function useStopCarried(
  */
 const RELEASES_SHOWN = 7;
 
-/**
- * One stop, drawn — every read already done and handed in.
- *
- * Split from the page for the same reason the others are: the states worth
- * looking at are a production twelve changes behind, a deploy that failed with
- * nothing running, and a stop nobody has ever deployed to, and none of them is
- * reachable by waiting for an account to be in that state.
- *
- * It opens with its verdict — one sentence, at most one verb — and says the
- * rest in one card: what waits for a release, each service and what it runs,
- * and how the stop got here (a production's releases, a stage's deploys).
- */
+/** A place's verdict, deployment history, addresses and service controls within Settings. */
 export function ZeropsStopPane({
-  inline,
   addresses,
   readFailures,
   readAgain,
   carried,
   onReleaseExpanded,
   recordedHistory,
-  trail,
   line,
   releasing,
   deployFailed = false,
-  ready,
-  nextChanges = NO_CHANGES,
-  laterChanges = 0,
   releasesNotDeployed,
   releasesRead = "known",
   servicesRead = true,
-  faces,
-  mateName,
-  onOpenPull,
   liveBy,
   askToFix,
   deployed,
@@ -1034,7 +827,6 @@ export function ZeropsStopPane({
   onOpenChange,
   onRollBack,
   pending,
-  release,
   releases,
   repo,
   routeTrouble,
@@ -1052,19 +844,11 @@ export function ZeropsStopPane({
   trouble,
   renewKey,
   runningNow,
-  untold,
   verdict,
   view,
-  waiting,
-  vault,
-  onManageAddresses,
-  offerAddressSetup = false,
-  access,
-  groupName,
   platformServices,
   usageRead = false,
 }: {
-  readonly inline?: boolean | undefined;
   readonly addresses?: React.ReactNode;
   /**
    * Every service the platform lists in the place, with its use and its last day (the service
@@ -1073,38 +857,9 @@ export function ZeropsStopPane({
   readonly platformServices?: ReadonlyArray<ZeropsServiceRow> | undefined;
   /** Whether the services' use has been read: until then their meters hold their room. */
   readonly usageRead?: boolean;
-  /**
-   * Who reaches the environment's project (`usePlaceAccessPeople`): its people with their level,
-   * or what stands for them while read; the aside's card links to the project page's section.
-   */
-  readonly access?:
-    | { readonly summary: ReturnType<typeof columnPeople>; readonly view: AccessTableView }
-    | undefined;
-  /** The project's name, for the access card's link: "Manage on Tea Shop's page". */
-  readonly groupName?: string | undefined;
-  /** Opens the place's addresses when the viewer may manage them. */
-  readonly onManageAddresses?: (() => void) | undefined;
-  readonly offerAddressSetup?: boolean;
-  /** The environment's vault, where the account reads its organization: a drawer over the page. */
-  readonly vault?:
-    | {
-        readonly orgId: string;
-        readonly open: boolean;
-        readonly onOpenChange: (open: boolean) => void;
-        /** What the drawer holds; the project's vault unless given (a harness's fixture). */
-        readonly body?: React.ReactNode;
-        /**
-         * The vault as the drawer reads it (`useProjectVault`), for the aside's card: held while
-         * the page is drawn. Absent, no card.
-         */
-        readonly view?: VaultView | undefined;
-      }
-    | undefined;
   readonly readFailures?: React.ReactNode;
   /** Runtime read recovery belongs beside the verdict that reports it. */
   readonly readAgain?: React.ReactNode;
-  /** Where the page sits, outermost first, ending at this place (`usePageTrail`). */
-  readonly trail: ReadonlyArray<Crumb>;
   /**
    * The place's line as every surface says it (`useApplicationPlaces`); undefined while unread,
    * when the page says it from its own reads (`placeHeaderLine`).
@@ -1114,15 +869,6 @@ export function ZeropsStopPane({
   readonly releasing?: string | undefined;
   /** A deploy of the place failed: production's release, or a stage's deploy. */
   readonly deployFailed?: boolean;
-  /** What waits for production's next release (`readyOfFlow`); production only. */
-  readonly ready?: CardReady | undefined;
-  /**
-   * The changes that go next: on production, the Mates' merged changes no release put live yet;
-   * on a stage, the open changes that merge to it.
-   */
-  readonly nextChanges?: ReadonlyArray<FlowPullRequest> | undefined;
-  /** While a release is on its way: how many changes merged after it and wait for the next. */
-  readonly laterChanges?: number | undefined;
   /** The releases HQ refused before anything of them deployed (`releasesNotDeployed`). */
   readonly releasesNotDeployed?: ReadonlySet<string> | undefined;
   /**
@@ -1136,12 +882,6 @@ export function ZeropsStopPane({
    * undefined, HQ declares nothing here and the platform's own services are listed.
    */
   readonly servicesRead?: boolean | undefined;
-  /** A change's Mate's face, by the Mate's project. */
-  readonly faces?: ((mateProjectId: string) => React.ReactNode) | undefined;
-  /** A change's Mate's name, by the Mate's project. */
-  readonly mateName?: ((mateProjectId: string) => string | undefined) | undefined;
-  /** Opens a change's review from the row pressed. */
-  readonly onOpenPull?: ((pull: FlowPullRequest, from: HTMLElement) => void) | undefined;
   /** Who made the live release, by name; undefined where the person is not known. */
   readonly liveBy?: string | undefined;
   /**
@@ -1165,8 +905,6 @@ export function ZeropsStopPane({
    * listing are read, or for good where HQ declares none (`servicesRead`).
    */
   readonly services: ReadonlyArray<StopServiceRow> | undefined;
-  /** Offered on a production that is behind — the one stop a release moves. */
-  readonly release: ReleaseOffer;
   readonly runAgain?: StopRunAgain | undefined;
   /** Offered beside a service that runs what HQ did not deploy, to whoever may run it again. */
   readonly deployAgain?: StopDeployAgain | undefined;
@@ -1180,10 +918,6 @@ export function ZeropsStopPane({
   readonly stopsUnverified?: ReadonlyArray<HqProblem> | undefined;
   /** What HQ answered of the deploys the last verb pressed here asked for. */
   readonly deployAnswer?: HqDeployAnswer | undefined;
-  /** What `main` has that this production does not; nothing for a stage. */
-  readonly waiting: StopWaiting;
-  /** A production's services whose commit cannot be told, said beside what waits. */
-  readonly untold: ReadonlyArray<string>;
   /** Every public address of the stop, for its menu; each service row lists its own. */
   readonly routes: ReadonlyArray<ZeropsPublicRoute>;
   /** A production's releases, newest first; empty for a stage. */
@@ -1221,12 +955,6 @@ export function ZeropsStopPane({
   readonly routeTrouble?: string | null;
 }) {
   const [allReleases, setAllReleases] = useState(false);
-  // The part of the vault its drawer opens at: a part's row of the aside's card; else its top.
-  const [vaultPart, setVaultPart] = useState<string | undefined>(undefined);
-  const openVault = (part?: string) => {
-    setVaultPart(part);
-    vault?.onOpenChange(true);
-  };
   const services = readServices ?? NO_SERVICE_ROWS;
   const production = stop.tier === "production";
   // One more than the list holds is listed too: a verb to show one row is no shorter than the row.
@@ -1290,26 +1018,13 @@ export function ZeropsStopPane({
       releasing,
       failed: deployFailed,
     });
-  // The header's door to the place's addresses, where it answers at any; drawn once the menu
-  // has drawn the project's places (`PlaceDoors`).
-  const sitesDrawn = useProjectSitesOfGroup(groupId) !== undefined;
-  const sites =
-    projectId === undefined || placeLineAddress(headerLine) === undefined
-      ? undefined
-      : { groupId, kind: production ? ("production" as const) : ("stage" as const), projectId };
   const rollBackTo = production ? rollBackTarget(releases) : undefined;
-  // The verdict speaks only where no section says it: a failure, or a place that runs nothing
-  // and has more to say than the header's "Not released yet" — what deploys it, or its first
-  // deploy under way. What waits for a release is Next release's, a release on its way is the
-  // header's, calm is the header's dot.
+  // The verdict shows a failure or explains what will deploy to a place that runs nothing yet.
+  // The header shows a release in progress.
   // A place the platform says is down, where no deploy failed: the header's Down, said as a failure.
   const down = headerLine.dot === "down" && verdict.tone !== "failed";
-  // A release that created nothing it needed: the panel says it once, and its way out is the
-  // next release's card in its ordinary form — no pill, no verb, saying it again.
+  // Review of the next release lives on the Board.
   const reviewNext = !down && verdict.reviewNext === true;
-  const nextReady = reviewNext && ready?.failed === true ? { ...ready, failed: false } : ready;
-  const releasingNow = production && (releasing !== undefined || release.releasing);
-  const laterLine = releasingNow ? laterChangesLine(laterChanges) : undefined;
   const runs = view.version?.label;
   const panel = down
     ? {
@@ -1329,87 +1044,21 @@ export function ZeropsStopPane({
       (verdict.detail !== undefined || verdict.tone === "busy") &&
       verb?.kind !== "release" &&
       !(production && releasing !== undefined));
-  const changeRows = nextChanges.map((pull) => {
-    const open = !pull.merged;
-    // A merged change waiting for a release is calm: its row says no word. An open one says
-    // where it stands.
-    const words = open ? (flowStandingLine(pull)?.words ?? "Open") : undefined;
-    return (
-      <ChangeRow
-        at={open ? pull.updatedAt : pull.mergedAt}
-        face={faces?.(pull.mateProjectId)}
-        key={`${pull.repository}#${String(pull.number)}`}
-        line={
-          words === undefined ? undefined : changeRowLine(mateName?.(pull.mateProjectId), words)
-        }
-        onOpen={onOpenPull === undefined ? undefined : (from) => onOpenPull(pull, from)}
-        open={open}
-        pull={pull}
-      />
-    );
-  });
-  // Where HQ listed only the subjects (commits outside a Mate's change), they stand as rows.
-  const subjectRows =
-    changeRows.length > 0
-      ? []
-      : waiting.commits.map((commit, index) => (
-          <ChangeRow key={commit.sha ?? index} title={commit.subject} />
-        ));
-  const nextRows =
-    changeRows.length + subjectRows.length === 0 && untold.length === 0 ? undefined : (
-      <>
-        <ChangeList label={production ? "Changes in the next release" : "Changes to approve"} page>
-          {changeRows}
-          {subjectRows}
-        </ChangeList>
-        {untold.length === 0 ? null : (
-          <Text className="pt-1 pb-2" render={<p />} variant="description">
-            {cannotTellWhatRuns(untold)}.
-          </Text>
-        )}
-      </>
-    );
-  const nextShown =
-    !inline &&
-    (production
-      ? release.offered || release.releasing || nextRows !== undefined
-      : nextChanges.length > 0);
-  const from = changesFrom(nextChanges.map((pull) => mateName?.(pull.mateProjectId)));
   // Where a code service answers to nobody, the Addresses card offers to open it.
   const offers = services.flatMap((row) => row.offers);
   return (
-    <DetailShell
-      inline={inline}
+    <PlaceDetail
       actions={
         <>
-          {offerAddressSetup && routes.length === 0 && onManageAddresses !== undefined ? (
-            <Button onClick={onManageAddresses} size="sm" variant="secondary">
-              Set up address
-            </Button>
-          ) : null}
-          {/* The place's two doors, as its line has them wherever it is named. */}
-          {inline ? (
-            <Button
-              render={
-                <Link params={{ groupId }} search={{ setup: "vault" }} to="/group/$groupId/flow" />
-              }
-              size="sm"
-              variant="secondary"
-            >
-              {head.title} vault
-            </Button>
-          ) : (
-            <PlaceDoors
-              look="page"
-              name={head.title}
-              sites={sites}
-              vault={
-                vault === undefined || projectId === undefined
-                  ? undefined
-                  : { onOpen: () => openVault(), open: vault.open }
-              }
-            />
-          )}
+          <Button
+            render={
+              <Link params={{ groupId }} search={{ setup: "vault" }} to="/group/$groupId/flow" />
+            }
+            size="sm"
+            variant="secondary"
+          >
+            {head.title} vault
+          </Button>
           {projectId === undefined ? null : (
             <ZeropsStopMenu
               groupId={groupId}
@@ -1430,17 +1079,9 @@ export function ZeropsStopPane({
           )}
         </>
       }
-      summary={
-        // An address is reached through Sites: beside that door the line prints none.
-        <PlaceLine
-          density="header"
-          line={headerLine}
-          sites={inline || (sites !== undefined && sitesDrawn)}
-        />
-      }
+      summary={<PlaceLine density="header" line={headerLine} sites />}
       title={head.title}
       titleTag={head.tag === undefined ? undefined : <ZeropsRoleTag label={ROLE_TAG[stop.tier]} />}
-      trail={trail}
     >
       {readFailures}
       {/* A place the header already calls failed will say why: its statement's room is held
@@ -1530,37 +1171,6 @@ export function ZeropsStopPane({
       <div className="@container/place min-w-0" data-zerops-surface="place-sections">
         <div className="flex min-w-0 flex-col gap-12">
           <div className="flex min-w-0 flex-col gap-12">
-            {!nextShown ? null : production ? (
-              <PlaceSection
-                label={<SectionHeader title={releasingNow ? "Releasing now" : "Next release"} />}
-              >
-                <PlaceNextRelease
-                  creates={releasingNow ? undefined : createsFirstLine(notInZerops)}
-                  from={from}
-                  ready={nextReady}
-                  release={release}
-                >
-                  {nextRows}
-                </PlaceNextRelease>
-                {laterLine === undefined ? null : (
-                  <Text
-                    className="px-1"
-                    render={<p />}
-                    variant="description"
-                    data-zerops-surface="place-later-changes"
-                  >
-                    {laterLine}
-                  </Text>
-                )}
-              </PlaceSection>
-            ) : (
-              <PlaceSection label={<SectionHeader title={<>Next on {head.title}</>} />}>
-                <PlaceNextCard state="stage" title={stageNextTitle(nextChanges, head.title)}>
-                  {nextRows}
-                </PlaceNextCard>
-              </PlaceSection>
-            )}
-
             {!production || releases.length > 0 ? null : releasesRead === "reading" ? (
               // Its releases are not answered yet: a place that runs something has some, so the
               // slot holds their rows' shape; one that runs nothing says so once they are.
@@ -1584,7 +1194,7 @@ export function ZeropsStopPane({
                   </EmptyState>
                 </Card>
               </PlaceSection>
-            ) : nextShown ? null : (
+            ) : (
               <PlaceSection label={<SectionHeader title="Releases" />}>
                 <Card
                   data-zerops-surface="place-releases-empty"
@@ -1695,20 +1305,7 @@ export function ZeropsStopPane({
             <div className="min-w-0">
               <RunningNow lines={runningNow ?? NOTHING_RUNNING} />
               {projectId === undefined ? null : (
-                <PlaceSection
-                  label={
-                    <SectionHeader
-                      action={
-                        onManageAddresses === undefined ? undefined : (
-                          <Button onClick={onManageAddresses} size="sm" variant="link">
-                            Manage
-                          </Button>
-                        )
-                      }
-                      title="Addresses"
-                    />
-                  }
-                >
+                <PlaceSection label={<SectionHeader title="Addresses" />}>
                   {addresses ?? (
                     <PlaceAddressCard
                       enablingServiceId={enablingServiceId ?? null}
@@ -1724,61 +1321,6 @@ export function ZeropsStopPane({
                 </PlaceSection>
               )}
             </div>
-
-            {vault?.view === undefined || projectId === undefined ? null : (
-              <PlaceSection
-                label={
-                  <SectionHeader
-                    action={
-                      <Button
-                        onClick={() => {
-                          openVault();
-                        }}
-                        size="sm"
-                        variant="link"
-                      >
-                        Open
-                      </Button>
-                    }
-                    title="Vault"
-                  />
-                }
-              >
-                <PlaceVaultCard onOpen={openVault} overview={vaultOverview(vault.view)} />
-              </PlaceSection>
-            )}
-
-            {inline || access === undefined || projectId === undefined ? null : (
-              <PlaceSection
-                label={
-                  <SectionHeader
-                    action={
-                      <Button
-                        render={
-                          <Link
-                            hash={`access-${projectId}`}
-                            params={{ groupId }}
-                            to="/group/$groupId/flow"
-                          />
-                        }
-                        size="sm"
-                        variant="link"
-                      >
-                        {groupName === undefined
-                          ? "Manage on the project’s page"
-                          : `Manage on ${possessive(groupName, "page")}`}
-                      </Button>
-                    }
-                    title="Who has access"
-                  />
-                }
-              >
-                <PlaceAccessCard
-                  summary={access.summary}
-                  unread={<AccessUnread view={access.view} />}
-                />
-              </PlaceSection>
-            )}
 
             <PlaceSection
               label={
@@ -1864,18 +1406,7 @@ export function ZeropsStopPane({
       {trouble === null ? null : (
         <Failure cause={trouble} className="mt-2" role="alert" size="line" />
       )}
-      {vault === undefined || projectId === undefined ? null : (
-        <StopVaultDrawer
-          body={vault.body}
-          name={head.title}
-          onOpenChange={vault.onOpenChange}
-          open={vault.open}
-          part={vaultPart}
-          orgId={vault.orgId}
-          projectId={projectId}
-        />
-      )}
-    </DetailShell>
+    </PlaceDetail>
   );
 }
 
@@ -1898,8 +1429,6 @@ function PlaceSection({
   );
 }
 
-const NO_CHANGES: ReadonlyArray<FlowPullRequest> = [];
-
 /** A stop's parts before its flow has been read — the page says it is unread in their place. */
 const NO_SERVICE_ROWS: ReadonlyArray<StopServiceRow> = [];
 /** What a stage lists in a production's place: it has no releases and waits for none. */
@@ -1907,6 +1436,5 @@ const NO_RELEASES: ReadonlyArray<FlowReleaseRow> = [];
 /** What a release carried while HQ is asked: nothing is known yet. */
 const CARRIED_READING: MovedCommits = { state: "reading" };
 const NO_ASKS: ReadonlyMap<string, ReadonlyArray<CompareRead>> = new Map();
-const NOTHING_WAITING: StopWaiting = { commits: [], total: 0, atLeast: false };
 /** A stage, whose verdict never speaks of what production runs. */
 const NO_UNTOLD: ReadonlyArray<string> = [];

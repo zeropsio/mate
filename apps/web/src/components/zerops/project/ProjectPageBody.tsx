@@ -219,12 +219,7 @@ export function ProjectPageBody<T>({
                 Back to Places
               </Button>
             </div>
-            <ZeropsStopDetailPage
-              environmentId={place}
-              groupId={group.groupId}
-              inline
-              key={place}
-            />
+            <ZeropsStopDetailPage environmentId={place} groupId={group.groupId} key={place} />
           </>
         );
       case "mates":

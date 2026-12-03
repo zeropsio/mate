@@ -1,7 +1,4 @@
-/**
- * What a project's page says, from the reads its overview card already takes: its recent changes,
- * what the live release brought and its code's copies elsewhere. Pure: no React.
- */
+/** Order and wording for project changes, places and automated Mates. */
 import { type EnvironmentSlotRow, type GroupFlow } from "@t3tools/client-runtime/zerops";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";

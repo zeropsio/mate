@@ -13,7 +13,6 @@ import {
   activeTask,
   boardLanes,
   boardOf,
-  boardWaitingCount,
   poolLine,
   LANES,
   taskHeading,
@@ -383,19 +382,6 @@ it("MN153: The Board's keyboard stands on the row it was moved to last, else the
     top: activeTask(shown, null, null, -1),
     bottom: activeTask(shown, "c", null, 1),
   }).toEqual({ fresh: "a", opened: "b", moved: "c", gone: "b", down: "c", top: "a", bottom: "c" });
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (liveStatus(task, live.get(task.id), undefined) === "waiting") count += 1; → count += 1;
-it("MN156: The Board's door counts only the tasks Waiting for the reader, never one queued, held for others or at work; breaks: the project page says Board 5 for five queued tasks nobody needs to act on", () => {
-  const tasks = [
-    task({ id: "q1", state: "queued" }),
-    task({ id: "q2", state: "queued" }),
-    task({ id: "h", state: "held" }),
-    task({ id: "w", state: "working" }),
-    task({ id: "a", state: "waiting" }),
-    taken,
-  ];
-  expect(boardWaitingCount(tasks, new Map())).toBe(1);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       !held.has(projectId) && (automation.task === null || automation.task.done === true), →       automation.task === null || automation.task.done === true,

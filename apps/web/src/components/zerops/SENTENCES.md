@@ -1,4 +1,4 @@
-next: MN396
+next: MN397
 
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A piece of work's line is the Board's own lanes, lit at the lane it stands in — Not started while queued or waiting for other tasks, Working on while a Mate has it or makes its Draft, Merged and Live as its change moves — and work that ended without code reaching main draws the shorter line Not started, Working on, Done, lit to its end; breaks: a lane holds a row lit at another stop, or a finished task reads as stopped halfway
@@ -150,7 +150,6 @@ next: MN396
 - MN150 — A task's history says where it came from, who took it or which Mate it was handed to, and how it ended, oldest first, each by when it happened; breaks: the panel tells a task's story out of order, or says it ended before it was taken
 - MN153 — The Board's keyboard stands on the row it was moved to last, else the task open in its panel, else the first row, and moves one row at a time, held at the list's ends; breaks: Enter reopens a task the reader moved away from, or the keys do nothing until a row is clicked
 - MN154 — A task's history also says when its needs were met, each question its Mate asked with the question, and each time its putter answered, by who and never what, in order with the rest; breaks: the panel shows an answer without the question it answered, or hides that a held task went in line
-- MN156 — The Board's door counts only the tasks Waiting for the reader, never one queued, held for others or at work; breaks: the project page says Board 5 for five queued tasks nobody needs to act on
 - MN157 — A follow-up says whether the reader wrote it, and leads to where it was said: an answer to a Board, conversation, webhook or schedule task to its panel on the Board, a thread reply to the thread, an issue comment or edit to the issue, a review comment nowhere; breaks: the reader's own answer reads as a stranger's 'replied in the thread', linked nowhere
 - MN158 — Open its conversation for a task a person took opens at the task's card: in the conversation of their Mate it was taken into, where the reader's page holds it, and through HQ's link to their Mate otherwise; breaks: the press opens the Mate's newest conversation, or its end, far from the task
 - MN159 — A refused chat link that still holds its code offers another attempt, and a link HQ may have taken offers none; breaks: a person retries a code HQ already spent, or cannot retry a refusal.
@@ -237,7 +236,7 @@ next: MN396
 - MN263 — A hand-over candidate's project grant is shown ahead of their organization role
 - MN264 — A hand-over picker offers the current owner only when the Mate's key was refused
 - MN265 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
-- MN+1 — Project Settings puts Vault first and marks Places for a reader who needs access to a place
+- MN396 — Project Settings puts Vault first and marks Places for a reader who needs access to a place
 - MN267 — A setup failure offers a repair only while its conversation is at rest
 - MN268 — A turn report labels its address as Draft or Preview only when the link goes there
 - MN270 — Version start marks the dev-pool reservation running only after the Mate reports that phase

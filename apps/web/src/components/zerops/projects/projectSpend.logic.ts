@@ -170,6 +170,11 @@ export function formatUsd(usd: number): string {
   return usd > 0 && usd < 0.005 ? "<$0.01" : USD.format(usd);
 }
 
+/** The spend line beside the figure: "last 30 days · $1.18 a day". */
+export function spendDaily(averageUsd: number, days: number): string {
+  return `last ${String(days)} days · ${formatUsd(averageUsd)} a day`;
+}
+
 /** The figure split for type: "$64" and ".30". */
 export function moneyParts(usd: number): { readonly whole: string; readonly cents: string } {
   const text = USD.format(usd);

@@ -8,7 +8,7 @@ import { projectSettingsSections } from "./project/projectSettings.logic";
 import { projectSettingsReads } from "./project/projectSettingsReads";
 
 // witness: apps/web/src/components/zerops/project/projectSettings.logic.ts | attention.hiddenPlaces === true → attention.hiddenPlaces === false
-it("MN+1: Project Settings puts Vault first and marks Places for a reader who needs access to a place", () => {
+it("MN396: Project Settings puts Vault first and marks Places for a reader who needs access to a place", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const projects = [

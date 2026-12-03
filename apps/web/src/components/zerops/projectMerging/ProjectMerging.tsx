@@ -27,19 +27,16 @@ import { Failure } from "../../ui/failure";
 import { Label } from "../../ui/label";
 import { Radio, RadioGroup } from "../../ui/radio-group";
 import { Skeleton } from "../../ui/skeleton";
-import { SetupRow } from "../project/SetupCard";
 import { ProjectDraftModes } from "./ProjectDraftModes";
 import {
   draftPicked,
   MERGING_TITLE,
   mergingDraft,
-  everyoneLine,
   mergingLine,
   mergingNow,
   mergingPeople,
   mergingSave,
   saveMergingDraft,
-  OPEN_MAIN_LINE,
   type MergingDraft,
   type MergingPerson,
   type OpenMain,
@@ -47,73 +44,6 @@ import {
 import { Text } from "~/components/ui/text";
 
 const NONE_OPEN: ReadonlyArray<OpenMain> = [];
-
-/**
- * The Merging row of a project page's side column: where the setting stands in one line, and
- * *Manage*, which opens the section (`ProjectMerging`); *View* for whoever only reads it, where
- * there are people to read.
- */
-export function ProjectMergingRow({
-  merging,
-  open = NONE_OPEN,
-  builders,
-  onManage,
-}: {
-  readonly merging: Pick<AppMergers, "people" | "editable"> & {
-    readonly modes: Pick<AppMergers["modes"], "rows">;
-  };
-  /** The project's repositories whose `main` is open on GitHub (`openMains`). */
-  readonly open?: ReadonlyArray<OpenMain> | undefined;
-  /** How many people work in the project (`buildersCount`); none while it is not read. */
-  readonly builders?: number | null | undefined;
-  readonly onManage: (from: HTMLElement) => void;
-}) {
-  const { people, editable, modes } = merging;
-  const hasDraftModes = modes.rows !== undefined;
-  const everyone = everyoneLine(people, builders);
-  // Said to whoever can close it, and only where a limit stands for it to undo.
-  const stillOpen = editable === true && people != null && open.length > 0;
-  return (
-    <SetupRow
-      action={
-        // Where nothing is limited the line is all a reader's section would say.
-        people === undefined ||
-        (!hasDraftModes && editable === false && people === null) ? undefined : (
-          <Button
-            onClick={(event) => {
-              onManage(event.currentTarget);
-            }}
-            size="sm"
-            variant="secondary"
-          >
-            {editable === false && !hasDraftModes ? "View merging" : "Manage merging"}
-          </Button>
-        )
-      }
-      busy={people === undefined}
-      label="Merging"
-      surface="project-merging-row"
-    >
-      <div className="flex min-h-7 min-w-0 flex-col justify-center">
-        {people === undefined ? (
-          <Skeleton className="h-5 w-48" />
-        ) : (
-          <span className="text-body text-foreground">{mergingLine(people)}</span>
-        )}
-        {everyone === undefined ? null : (
-          <Text variant="remark" data-zerops-merging-everyone="">
-            {everyone}
-          </Text>
-        )}
-        {stillOpen ? (
-          <span className="text-line text-warning-foreground" data-zerops-merging-open-main="">
-            {OPEN_MAIN_LINE}
-          </span>
-        ) : null}
-      </div>
-    </SetupRow>
-  );
-}
 
 /** The people to pick from, as the section draws them. */
 export type MergingPeopleView =

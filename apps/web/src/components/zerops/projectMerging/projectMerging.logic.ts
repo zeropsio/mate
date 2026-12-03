@@ -109,26 +109,11 @@ export function openMains(
 }
 
 /** What the Merging row adds under its line where a limit stands and GitHub's `main` is open. */
-export const OPEN_MAIN_LINE = "GitHub's main is still open";
-
 /** The Merging row's line: where the setting stands. The same people merge and release. */
 export function mergingLine(people: MergersPeople): string {
   if (people === null) return "Everyone working here can merge and release";
   if (people.length === 0) return "Only the Owner and Admins merge and release";
   return `Owner, Admins and ${String(people.length)} ${people.length === 1 ? "person" : "people"} merge and release`;
-}
-
-/**
- * What the Merging row adds under "Everyone…" where nothing is limited and more than one person
- * works in the project: how many people that is, so its reach is plain without opening anything.
- */
-export function everyoneLine(
-  people: MergersPeople | undefined,
-  builders: number | null | undefined,
-) {
-  return people === null && builders != null && builders > 1
-    ? `${String(builders)} people work here`
-    : undefined;
 }
 
 /** One person of the checklist. */
