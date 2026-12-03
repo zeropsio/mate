@@ -42,39 +42,55 @@
   Releases below Delivery.
   Services built from one repository share a group. Each commit that the release carried
   from that repository appears once in the group.
-  Mates holds each Mate's configuration and workspace. Read the full Add a Mate reason on the list
-  when its setup files are missing. In the detail, check the Mate's state and lifecycle actions
-  together, including Continue beside End when an operation waits. Read failures in full on
-  both the list and the detail. Name and face opens a single sheet. Compare the project and role
-  beside Change and follow Who has access to the Mate's column in People and access. On a phone the
-  list names the Mate and each person's row gives their level there. Read the held reason next to
-  Change when an operation waits. In Workspace, read the version, Vault value count and Platform
-  service count, each on its own row. Notify me is a switch in Only for you. The delete row opens
-  the existing review from Danger zone.
-  In Agents, compare the state and action on each row with the same Mate's agents in the
-  conversation's Zerops panel. Follow Provider instances and Usage sources for that Mate.
-  On an automated Mate follow the organization key row to Automation settings.
-  In `mate-settings` state `own-mate`, open Persona and Tools after their summaries arrive.
-  Compare the current persona and templates with the Persona tab, and the configured tools and
-  Add a tool press with the Tools tab. The tab also reflects its conversation's agent and proposals.
-  At 390 px check that each sheet fits and closes back to its row.
-  Read the own Mate, automated Mate, operation waiting, and not connected states in `mate-settings`
-  at 390 px and in the desktop column. The grouped configuration uses rows at least 48 px tall
-  with room for one control. While the Mate connects, read the pending state in Agents, Mate and
-  Workspace alongside the Project rows.
-  Automation holds the pool, its organization's budget status, and task sources.
-  Scroll a wide People table within its section at `/design-people.html?state=many`. Match its
-  column names to Places and Mates and look for the `set here` badge beside an override. At 390 px,
-  press a person’s row in Settings and compare their summary with the levels on their own screen.
-  Follow People in the trail to return. The person’s screen is at `/design-people.html?state=person`,
-  with `person-read-only` and `person-unavailable` for the other states. Invite from People and
-  grant read access from a pending request. Code lists the application's repositories. At 390 px,
-  `project-page` state `default` opens the section list with eight summaries. When the domain read
-  arrives, Places shows a dot. In `places-dns`, the Production row carries the same dot. In
-  `place-detail`, the trail leads through Places and Settings to the project. At 821 px and wider the
-  section column sits beside the open section, with Vault open on entry and Back to Board in the
-  header. In `mate-detail`, the column lists the project's Mates under Mates and highlights the open
-  Mate.
+
+- **Mates lists configuration.** In `/design-project-page.html?state=mate-lines`, read the available
+  ownership, sign-in and version on each Mate's row. Check that the marks point to sign-in and
+  lifecycle actions that need attention. Read the Add a Mate reason in full when setup files are missing.
+
+- **Mate details group configuration.** Read the own Mate, automated Mate, operation waiting and
+  not connected states in `mate-settings` at 390 px and in the desktop column. Check that each row
+  is at least 48 px tall and holds at most one control. Read failures in full and check the
+  lifecycle actions, including Continue beside End when an operation waits. Name and face opens a
+  single sheet. Compare the project and role beside Change and read the held reason when an
+  operation waits. Who has access opens the Mate's column in People and access. On a phone, the
+  list names the Mate and each person's row shows their level there. Workspace shows the version,
+  Vault value count and Platform service count on their own rows. Notify me is in Only for you.
+  Delete opens the review from Danger zone. In Agents, compare each row with the same Mate's agents
+  in the conversation's Zerops panel and follow Provider instances and Usage sources for that Mate.
+  On an automated Mate, follow the organization key row to Automation settings. While the Mate
+  connects, read the pending states in Agents, Mate and Workspace alongside the Project rows.
+
+- **Persona and Tools open from the Mate page.** In `mate-settings` state `own-mate`, open Persona
+  and Tools after their summaries arrive. Compare the current persona and templates with the
+  Persona tab, and the configured tools and Add a tool press with the Tools tab. The Tools tab also
+  reflects its conversation's agent and proposals. At 390 px, check that each sheet fits and
+  closes back to its row.
+
+- **Automation groups its pool and task sources.** In
+  `/design-project-page.html?state=mates-automated-one`, open the automated Mate's page from its
+  row. The organization spend row takes admins to the budget's settings. In Task sources, the Add
+  button beside the title opens the menu of source kinds, including when the group is empty.
+
+- **People and access shows grants by person on phones.** Scroll a wide People table within its
+  section at `/design-people.html?state=many`. Match its column names to Places and Mates and look
+  for the `set here` badge beside an override. At 390 px, press a person's row in Settings and
+  compare their summary with the levels on their own screen. Follow People in the trail to return.
+  The person's screen is at `/design-people.html?state=person`, with `person-read-only` and
+  `person-unavailable` for the other states. Invite from People and grant read access from a
+  pending request.
+
+- **Code links to each repository.** Compare `/design-project-page.html?state=once-full-code` with
+  `/design-project-page.html?state=code-synced`. Read the remote and sync status in the line. Use
+  Connect on a repository awaiting its first mirror or follow the chevron to the repository page.
+  In `code-stopped`, the remote that refused its token carries an attention dot before its chevron.
+
+- **Project Settings navigation.** At 390 px, `project-page` state `default` opens the section list
+  with eight summaries. When the domain read arrives, Places shows a dot. In `places-dns`, the
+  Production row carries the same dot. In `place-detail`, the trail leads through Places and
+  Settings to the project. At 821 px and wider the section column sits beside the open section,
+  with Vault open on entry and Back to Board in the header. In `mate-detail`, the column lists the
+  project's Mates under Mates and highlights the open Mate.
+
 - **Merging and releasing groups controls by who they affect.** At 390 px open
   `/design-project-page.html?state=merging`. Check Who decides and Automatic steps under For the
   project, and the draft mode and new work choices under Only for you. The roster arrives after
@@ -82,6 +98,7 @@
   `/design-project-automation.html?merging=limited`. Choose Everyone and check that its radio is
   selected on that press. Choose the restricted policy, pick a person in the sheet, and press
   Done. The sheet closes and the restricted radio shows the new count.
+
 - **General holds browser preferences.** Open `/design-general-settings.html?state=default` in
   light at 1786 × 1000 and `/design-general-settings.html?state=narrow` at 390 px. Under Settings ›
   General, check Notifications, Composer, Display, About and Labs. About identifies the running

@@ -150,13 +150,15 @@ export interface ZeropsProjectsFlowProps<T> {
       readonly review?: FlowPullRequest | undefined;
       /** Shows only the Mate's status and time. The card's Board box carries the asks. */
       readonly quiet?: boolean | undefined;
-      /** In Settings the card opens its configuration and the detail holds its verbs. */
-      readonly settings?: {
-        readonly onOpen?: () => void;
-        readonly actions?: ReactNode;
-        readonly attention?: boolean;
-      };
+      /** The configuration page puts lifecycle actions in the detail's header. */
+      readonly settings?: { readonly actions: ReactNode };
     },
+  ) => ReactNode;
+  readonly renderMateConfiguration: (
+    item: T,
+    groupId: string,
+    name: string,
+    operationWaiting: boolean,
   ) => ReactNode;
   readonly renderMateSettings: (
     item: T,

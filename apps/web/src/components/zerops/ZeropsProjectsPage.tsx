@@ -35,7 +35,7 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
 
 import { useAtomValue } from "@effect/atom-react";
 import * as DateTime from "effect/DateTime";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
 import type * as React from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -56,7 +56,7 @@ import { useOfferedReleases } from "~/components/zerops/useSidebarWaiting";
 import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
-import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
+import { hqMateVersionsAtom, hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
 import { normalizeOrigin, type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
@@ -162,6 +162,7 @@ import {
 } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import type { AgentSettingsTarget } from "../settings/agentSettingsLocation";
+import { MateConfigurationRow } from "./project/MateConfigurationRow";
 import { MateOperationalSettings } from "./project/MateOperationalSettings";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
@@ -853,6 +854,7 @@ export function ZeropsProjectsContent({
     mateFlags: candidateMateFlags,
     levels: containerLevels,
   } = useZeropsContainers();
+  const hqMateVersions = useAtomValue(hqMateVersionsAtom);
   // A Mate's state as the menu reads it (`mateState`): its row says "Not in this HQ" by that alone.
   const stateOf = useMateStates(containerLevels);
   const [enablingCandidateKey, setEnablingCandidateKey] = useState<string | null>(null);
@@ -1963,11 +1965,7 @@ export function ZeropsProjectsContent({
       readonly parts: ReadonlyArray<MatePart>;
       readonly review?: FlowPullRequest | undefined;
       readonly quiet?: boolean | undefined;
-      readonly settings?: {
-        readonly onOpen?: () => void;
-        readonly actions?: React.ReactNode;
-        readonly attention?: boolean;
-      };
+      readonly settings?: { readonly actions: React.ReactNode };
     },
   ): React.ReactNode => {
     const role = roleOf.get(candidate.project.id);
@@ -2041,16 +2039,7 @@ export function ZeropsProjectsContent({
           coming={input.coming}
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry, an update under way.
-          containerActions={
-            settings?.attention === true ? (
-              <>
-                <Badge aria-label="Needs attention" dot role="img" tone="warning" />
-                {actions}
-              </>
-            ) : (
-              actions
-            )
-          }
+          containerActions={actions}
           containerLine={
             updateStatus !== null ? (
               <MateUpdateStatusText status={updateStatus} />
@@ -2068,9 +2057,7 @@ export function ZeropsProjectsContent({
           parts={parts}
           key={candidate.key}
           name={name}
-          onOpen={
-            settings?.onOpen ?? (layout === "page-card" ? mateCardPress(action, select) : select)
-          }
+          onOpen={layout === "page-card" ? mateCardPress(action, select) : select}
           // Its card's Vault door, on its project's page: the page's one drawer, on its own values,
           // told to the Mate where it is connected.
           onVault={
@@ -2401,6 +2388,16 @@ export function ZeropsProjectsContent({
         openPlaceVault={placeVault.open}
         renderGroupMenu={renderGroupMenu}
         renderMate={renderMate}
+        renderMateConfiguration={(candidate, groupId, name, operationWaiting) => (
+          <MateConfigurationRow
+            candidate={candidate}
+            groupId={groupId}
+            name={name}
+            operationWaiting={operationWaiting}
+            tint={tints.get(candidate.project.id) ?? "slate"}
+            version={serverVersions.get(candidate.key) ?? hqMateVersions[candidate.project.id]}
+          />
+        )}
         renderMateSettings={renderMateSettings}
         workspaceVault={workspaceVault}
         renderComingBirth={(projectId) => {

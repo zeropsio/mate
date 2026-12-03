@@ -771,21 +771,18 @@ function ReadFailed({ board, words }: { readonly board: BoardView; readonly word
 }
 
 /** A lane's name and count, or Live's tag and since. */
-export function LaneHeading({
+function LaneHeading({
   id,
   name,
   count,
-  action,
 }: {
   readonly id?: string | undefined;
   readonly name: ReactNode;
   readonly count?: string | number | undefined;
-  /** Its one action, at the end of its line (the sources' *Add*). */
-  readonly action?: ReactNode;
 }) {
   return (
     <div className={LANE_HEADING}>
-      <SectionHeader action={action} count={count} id={id} level={3} size="panel" title={name} />
+      <SectionHeader count={count} id={id} level={3} size="panel" title={name} />
     </div>
   );
 }

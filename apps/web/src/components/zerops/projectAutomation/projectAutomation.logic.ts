@@ -32,10 +32,10 @@ export const SOURCE_KINDS: ReadonlyArray<{ readonly kind: SourceKind; readonly l
   { kind: "schedule", label: "Schedule" },
 ];
 
-/** The sources' group on the Board's page: its name, and what it says while it holds none. */
+/** The sources' Settings group: its name, and what it says while it holds none. */
 export const SOURCES_WORDS = {
   name: "Task sources",
-  none: "None yet. A source puts tasks on this Board by itself. Pick where they should come from:",
+  none: "Add a source to send tasks to this Board automatically.",
 } as const;
 
 /** What every source's row says. */

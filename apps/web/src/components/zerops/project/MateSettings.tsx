@@ -1,6 +1,7 @@
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { useId, type ReactElement, type ReactNode } from "react";
 
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
@@ -230,21 +231,32 @@ function MateSettingsAction({
 }
 
 export function MateSettingsLink({
+  attention = false,
   external,
+  lead,
   line,
   render,
   title,
 }: {
+  readonly attention?: boolean;
   readonly external?: boolean;
+  readonly lead?: ReactNode;
   readonly line?: ReactNode;
   readonly render: ReactElement;
-  readonly title: string;
+  readonly title: ReactNode;
 }) {
   const Icon = external === true ? ArrowUpRightIcon : ChevronRightIcon;
   return (
     <Row
-      control={<Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
+      className="[&_[data-slot=row-line]]:wrap-anywhere"
+      control={
+        <>
+          {attention ? <Badge aria-label="Needs attention" dot role="img" tone="warning" /> : null}
+          <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+        </>
+      }
       controlStays
+      lead={lead}
       line={line}
       lineWraps
       pressable

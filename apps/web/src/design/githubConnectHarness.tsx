@@ -241,7 +241,6 @@ function Rows() {
     <section className="grid w-180 gap-1 rounded-card border bg-card p-3" data-harness="rows">
       <h2 className="px-2 text-body font-medium text-muted-foreground">Repositories</h2>
       <RepoRowsView
-        admin
         apps={TWO_APPS.kind === "ready" ? TWO_APPS : null}
         authority={null}
         now={NOW}

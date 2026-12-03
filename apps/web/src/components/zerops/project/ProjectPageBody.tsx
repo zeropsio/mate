@@ -1,5 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { GlobeIcon } from "lucide-react";
+import { ChevronRightIcon, GlobeIcon, PlusIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import {
@@ -8,16 +7,13 @@ import {
   type EnvironmentSlotRow,
   type FirstDeploy,
 } from "@t3tools/client-runtime/zerops";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { List } from "~/components/ui/list";
-import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { SectionHeader } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
-import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { environmentDoorLabel } from "~/zerops/putLive.logic";
@@ -41,10 +37,11 @@ import type {
 } from "../projects/ZeropsProjectsFlow";
 import { PlaceLine } from "../system";
 import { placeLineAddress, settingsPlaceMoment } from "../system/PlaceLine.logic";
-import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
+import { ComingMateCard } from "../system/MateCard";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { placeVaults } from "../vault/placeVault.logic";
 import { HERO, HERO_ICON, HERO_TEXT, HERO_TITLE, HERO_WHY, PAGE_GROUP } from "./pageLayout";
+import { MateRosterLink } from "./MateConfigurationRow";
 import { MateSettings } from "./MateSettings";
 import { linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { ProjectSettingsFrame } from "./ProjectSettingsFrame";
@@ -55,10 +52,7 @@ import {
   type SettingsAttention,
 } from "./projectSettings.logic";
 import type { SettingsPlace } from "./projectSettingsReads";
-import {
-  mateSettingsLocation,
-  type AgentSettingsTarget,
-} from "../../settings/agentSettingsLocation";
+import type { AgentSettingsTarget } from "../../settings/agentSettingsLocation";
 
 export interface ProjectPageFacts {
   readonly environments: ReadonlyArray<EnvironmentRow>;
@@ -186,12 +180,12 @@ export function ProjectPageBody<T>({
             agentSettings={agentSettings}
             addMateHidden={addMateHidden}
             addMateWhy={addMateWhy}
-            attention={attention.mateOperations}
             entry={entry}
             onAddMate={onAddMate}
             props={props}
             roster={roster}
             selected={selectedMate}
+            waitingMates={attention.mateOperations}
           />
         );
       default:
@@ -565,7 +559,7 @@ function ProjectMates<T>({
   onAddMate,
   roster,
   selected,
-  attention,
+  waitingMates,
 }: {
   readonly agentSettings: AgentSettingsTarget | undefined;
   readonly entry: ProjectsFlowGroup<T>;
@@ -576,10 +570,9 @@ function ProjectMates<T>({
   readonly onAddMate: () => void;
   readonly roster: ReadonlyArray<FlowMateEntry<T>>;
   readonly selected: FlowMateEntry<T> | undefined;
-  readonly attention: ReadonlyArray<string> | undefined;
+  readonly waitingMates: ReadonlyArray<string> | undefined;
 }) {
   const groupId = entry.group.groupId;
-  const navigate = useNavigate();
   const [filter, setFilter] = useState("");
   if (selected !== undefined) {
     return selected.kind === "coming" ? (
@@ -600,57 +593,61 @@ function ProjectMates<T>({
           value={filter}
         />
       ) : null}
-      <MateCards>
-        {mates.map(({ mate, ...entry }) => {
-          const needsAttention = attention?.includes(mate.projectId) === true;
-          const route = mateSettingsLocation(groupId, mate.projectId);
-          return entry.kind === "coming" ? (
-            <li key={mate.projectId}>
-              <Button
-                className="w-full justify-start"
-                render={<Link {...route} />}
-                variant="secondary"
-              >
-                <ComingMateFace coming={entry.coming} size={24} />
-                <RealName>{mate.name}</RealName>
-                <Text variant="note">{comingMateLine(entry.coming)}</Text>
-                {needsAttention && (
-                  <Badge aria-label="Needs attention" dot role="img" tone="warning" />
-                )}
-              </Button>
+      <List aria-label="Mates" edges render={<ul />}>
+        {mates.map((row) => {
+          const { name, projectId } = row.mate;
+          const operationWaiting = waitingMates?.includes(projectId) === true;
+          return (
+            <li key={projectId}>
+              {row.kind === "coming" ? (
+                <MateRosterLink
+                  attention={operationWaiting || row.coming.failed === true}
+                  face={<ComingMateFace coming={row.coming} size={24} />}
+                  groupId={groupId}
+                  line={comingMateLine(row.coming)}
+                  name={name}
+                  projectId={projectId}
+                />
+              ) : (
+                props.renderMateConfiguration(row.item, groupId, name, operationWaiting)
+              )}
             </li>
-          ) : (
-            props.renderMate(entry.item, {
-              layout: "page-card",
-              parts: [],
-              settings: {
-                attention: needsAttention,
-                onOpen: () => {
-                  void navigate(route);
-                },
-              },
-            })
           );
         })}
         {setUps.map((setUp) => (
-          <li key={setUp.key}>
+          <li className="px-4 py-2" key={setUp.key}>
             <ZeropsMateVerb disabled={setUp.disabled} label={setUp.label} onClick={setUp.onPress} />
           </li>
         ))}
         {addMateHidden ? null : (
-          <AddMateCard
-            alone={roster.length === 0}
-            line={roster.length === 0 ? NO_MATES_YET : ADD_MATE_GIVES}
-            onAdd={onAddMate}
-            why={addMateWhy}
-          />
+          <li>
+            <Row
+              aria-disabled={addMateWhy !== null}
+              className="aria-disabled:[&_[data-slot=row-title]]:text-muted-foreground [&_[data-slot=row-line]]:wrap-anywhere"
+              control={
+                addMateWhy === null ? (
+                  <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                ) : undefined
+              }
+              controlStays
+              data-zerops-surface="add-mate"
+              lead={<PlusIcon aria-hidden="true" />}
+              line={addMateWhy ?? (roster.length === 0 ? NO_MATES_YET : ADD_MATE_GIVES)}
+              lineWraps
+              pressable
+              render={<button disabled={addMateWhy !== null} onClick={onAddMate} type="button" />}
+              setting
+              size="sm"
+              title="Add a Mate"
+            />
+          </li>
         )}
-      </MateCards>
+      </List>
     </div>
   );
 }
 
-/** What the add card says of a Mate, under its words. */
+/** What the add row says of a Mate, under its words. */
 const ADD_MATE_GIVES = "Its own workspace and preview";
 const NO_MATES_YET = "No Mates yet. Add one to start work here.";
 

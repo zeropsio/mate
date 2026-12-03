@@ -190,8 +190,9 @@ export function useAutomatedMateCount(groupId: string): number | null {
 }
 
 /** The project's automated Mates, as its page names them among its Mates: the listing's, no read. */
-export function useAutomatedMates(groupId: string): ReadonlyArray<PoolMate> {
-  return usePool(groupId).pool;
+export function useAutomatedMates(groupId: string) {
+  const { pool, complete } = usePool(groupId);
+  return { pool, complete };
 }
 
 const WITHHELD = { state: "withheld" } as const;
@@ -842,17 +843,15 @@ export function ProjectAutomationView({
   const landed = board === undefined || board.read.state !== "reading";
   return (
     <section
-      aria-label="Board"
+      aria-label={board === undefined ? undefined : "Board"}
       // The lanes keep the box rows' inset whether the box stands or not: nothing moves as it comes.
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 empty:hidden"
       data-zerops-surface="project-automation"
     >
       {board === undefined ? null : <BoardLanes board={board} changes={changes} person={person} />}
       {/* Where its tasks come from, set off from its lanes. */}
       {sources === undefined || sources.reading || !landed ? null : (
-        <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden">
-          <BoardSources admin={admin?.sources} sources={sources} />
-        </div>
+        <BoardSources admin={admin?.sources} sources={sources} />
       )}
     </section>
   );

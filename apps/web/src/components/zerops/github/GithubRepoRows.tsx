@@ -2,12 +2,11 @@
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
-import { GitBranchIcon } from "lucide-react";
+import { ChevronRightIcon, GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 import { GitHubIcon } from "~/components/Icons";
 import { Badge } from "~/components/ui/badge";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { RealName } from "~/components/ui/real-name";
@@ -25,7 +24,7 @@ import {
   type RepoPress,
   type RepoStateApps,
 } from "../gitMirror.logic";
-import { FixButton, RepositoryConnectDialog, StateWords, stateSays } from "./RepositoryUpkeep";
+import { RepositoryConnectDialog, StateWords } from "./RepositoryUpkeep";
 import { useRepoPress } from "./repoPress";
 import { repositoryUpkeep } from "./repoUpkeep.logic";
 
@@ -51,7 +50,6 @@ export function ProjectRepositories({
   return (
     <>
       <RepoRowsView
-        admin={roleAtLeast(session?.activeOrganization?.roleCode, "ADMIN")}
         apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
         authority={mirrorAuthorityLine(writes)}
         now={now}
@@ -79,7 +77,6 @@ interface RepoRowsViewProps {
   readonly orgName: string | undefined;
   readonly now: number;
   readonly authority: string | null;
-  readonly admin: boolean;
   readonly onConnect: (repo: string) => void;
   readonly pressOf?: (repo: string) => RepoPress;
 }
@@ -91,7 +88,7 @@ export function RepoRowsView(props: RepoRowsViewProps) {
   const someUnconnected = listed.some((entry) => entry.remote == null);
   return (
     <div className="grid" data-zerops-surface="git-remotes">
-      <List className="grid" render={<ul />}>
+      <List edges render={<ul />}>
         {listed.map((entry) => (
           <RepoRow entry={entry} key={entry.name} {...props} />
         ))}
@@ -113,7 +110,6 @@ function RepoRow({
   orgName,
   now,
   authority,
-  admin,
   onConnect,
   pressOf,
 }: RepoRowsViewProps & { readonly entry: RepoListEntry }) {
@@ -127,7 +123,7 @@ function RepoRow({
   const press = pressOf?.(entry.name) ?? held;
   const state = repoState(entry, { apps, orgName, now, press });
   const writes = authority === null;
-  const offered = repositoryUpkeep({
+  const canConnect = repositoryUpkeep({
     remote: entry.remote,
     follows: entry.follows,
     canDelete: entry.canDelete,
@@ -136,59 +132,57 @@ function RepoRow({
     press,
     actions: {},
     limit: false,
-  });
+  }).includes("connect");
   const to = { appId: project, repo: entry.name };
   const link = useGitLinkProps(to);
   const onGithub = state.destination?.href.startsWith("https://github.com/") === true;
+  const name = <RealName>{entry.name}</RealName>;
   return (
-    <Row
-      control={
-        <>
-          {repositoryRemoteNeedsAttention(entry) && (
-            <Badge aria-label="Needs attention" dot role="img" tone="warning" />
-          )}
-          <FixButton
-            state={state}
-            writes={writes}
-            admin={admin}
-            firstConnect={offered.includes("connect")}
-            onConnect={() => onConnect(entry.name)}
-            onFix={() => {}}
-            onToken={() => {}}
-            onSetUpGithub={() => {}}
-            otherFix={
-              <Button render={<a {...link} />} size="sm" variant="secondary">
-                Open repository
+    <li>
+      <Row
+        className="[&_[data-slot=row-line]]:wrap-anywhere"
+        control={
+          <>
+            {repositoryRemoteNeedsAttention(entry) && (
+              <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+            )}
+            {canConnect ? (
+              <Button onClick={() => onConnect(entry.name)} size="sm" variant="secondary">
+                Connect
               </Button>
-            }
-          />
-        </>
-      }
-      lead={onGithub ? <GitHubIcon aria-hidden="true" /> : <GitBranchIcon aria-hidden="true" />}
-      line={
-        <>
-          {state.destination === null ? null : (
-            <>
-              <InlineButton
-                render={<a href={state.destination.href} rel="noreferrer" target="_blank" />}
-                tone="muted"
-              >
+            ) : (
+              <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+            )}
+          </>
+        }
+        controlStays
+        lead={onGithub ? <GitHubIcon aria-hidden="true" /> : <GitBranchIcon aria-hidden="true" />}
+        line={
+          <>
+            {state.destination === null ? null : (
+              <>
                 <RealName>{state.destination.label}</RealName>
-              </InlineButton>
-              <span aria-hidden="true"> · </span>
-            </>
-          )}
-          <StateWords state={state} />
-        </>
-      }
-      lineWraps={stateSays(state)}
-      render={<li />}
-      size="sm"
-      title={
-        <GitBrowserLink to={to} tone="plain">
-          <RealName>{entry.name}</RealName>
-        </GitBrowserLink>
-      }
-    />
+                <span aria-hidden="true"> · </span>
+              </>
+            )}
+            <StateWords state={state} />
+          </>
+        }
+        lineWraps
+        pressable={!canConnect}
+        render={canConnect ? undefined : <Button render={<a {...link} />} variant="bare" />}
+        setting
+        size="sm"
+        title={
+          canConnect ? (
+            <GitBrowserLink to={to} tone="plain">
+              {name}
+            </GitBrowserLink>
+          ) : (
+            name
+          )
+        }
+      />
+    </li>
   );
 }

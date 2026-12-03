@@ -12,7 +12,6 @@ import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import {
   mateLineLiterals,
-  overviewStandingLiterals,
   sitesDraftLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import {
@@ -562,7 +561,7 @@ export function withConnectedMates<P extends object>(
   };
 }
 
-/** Every Mate of `mateLineLiterals` on one application's page, each in its own standing. */
+/** The Settings list while each Mate in the project has different work. */
 const mateLinesPage = (commits: ReadonlyArray<Commit> = []) => {
   const mates = mateLineLiterals
     .flatMap((item) => item.mates)
@@ -1175,21 +1174,6 @@ export const projectPageFixtures = {
   }),
   "mates-two": openSettings(page("tea", "Tea", { mates: roster.slice(0, 2) }), "mates"),
   "mate-lines": mateLinesPage(),
-  "mate-ready-and-rule-stopped": openSettings(
-    page("tea", "Tea", {
-      detail: [
-        {
-          kind: "changes",
-          value: overviewStandingLiterals.ruleStoppedWithReady.map((change) => ({
-            ...change,
-            appId: "tea",
-            mateProjectId: "tea-wren",
-          })),
-        },
-      ],
-    }),
-    "mates",
-  ),
   "mates-three": openSettings(page("tea", "Tea", { mates: roster.slice(0, 3) }), "mates"),
   "mates-seven": openSettings(page("tea", "Tea", { mates: roster.slice(0, 7) }), "mates"),
   "mates-twelve": openSettings(page("tea", "Tea", { mates: roster }), "mates"),

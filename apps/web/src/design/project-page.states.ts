@@ -78,10 +78,9 @@ export default {
     { id: "code-diverged", label: "The repository's main branches diverged", shows: "environment" },
     { id: "code-stopped", label: "The remote refused its token", shows: "environment" },
     { id: "mates-two", label: "Two Mates", shows: "environment" },
-    { id: "mate-lines", label: "What each Mate's line says", shows: "environment" },
     {
-      id: "mate-ready-and-rule-stopped",
-      label: "A Mate with a stopped rule and another draft ready",
+      id: "mate-lines",
+      label: "Mate configuration alongside work in different states",
       shows: "environment",
     },
     { id: "mates-three", label: "Three Mates", shows: "environment" },

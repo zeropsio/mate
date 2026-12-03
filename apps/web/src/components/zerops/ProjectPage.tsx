@@ -3,6 +3,7 @@ import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
 import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { ChevronRightIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useProjection } from "~/zerops/accountData";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
@@ -17,15 +18,18 @@ import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import { useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import { Button, InlineButton } from "../ui/button";
-import { Card } from "../ui/card";
+import { Button } from "../ui/button";
+import { List } from "../ui/list";
 import { Loading } from "../ui/loading";
-import { SectionHeader } from "../ui/section";
+import { Row } from "../ui/row";
+import { Section } from "../ui/section";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ProjectRepositories } from "./github/GithubRepoRows";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
+import { MateFace } from "./primitives";
+import { MateRosterLink } from "./project/MateConfigurationRow";
 import { ProjectIdentitySettings } from "./project/ProjectIdentitySettings";
 import { ProjectPageBody, type ProjectPageFacts } from "./project/ProjectPageBody";
 import { ProjectSettingsFrame } from "./project/ProjectSettingsFrame";
@@ -244,7 +248,7 @@ function ProjectAutomationSettings({
 }) {
   const addMateDoor = useAddMateDoor();
   const addAutomatedMates = useAddAutomatedMates();
-  const pool = useAutomatedMates(groupId);
+  const { pool, complete } = useAutomatedMates(groupId);
   const hasPool = pool.length > 0;
   const { read: limits } = useOrgTaskSource("hqTaskLimits", hasPool);
   const admin = roleAtLeast(useZeropsSession().activeOrganization?.roleCode, "ADMIN");
@@ -252,67 +256,72 @@ function ProjectAutomationSettings({
     door: addMateDoor(groupId),
     automatedMates: true,
   }).automatedMates;
+  const spend = limits.setting.state === "known" ? spendLine(limits.setting.held) : undefined;
   return (
-    <>
+    <div className="grid min-w-0 gap-6">
       {hasPool || mayAdd ? (
-        <Card size="md">
-          <SectionHeader
-            action={
-              mayAdd ? (
-                <Button
-                  data-zerops-surface="add-automated-mate"
-                  onClick={() => addAutomatedMates(groupId)}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Add automated Mates…
-                </Button>
-              ) : undefined
-            }
-            actionWraps
-            title="Automated Mates"
-          />
+        <Section
+          action={
+            mayAdd ? (
+              <Button
+                data-zerops-surface="add-automated-mate"
+                onClick={() => addAutomatedMates(groupId)}
+                size="sm"
+                variant="secondary"
+              >
+                Add automated Mates…
+              </Button>
+            ) : undefined
+          }
+          actionWraps
+          level={3}
+          title="Automated Mates"
+        >
           {hasPool ? (
-            <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-              {pool.map(({ name, projectId }) => (
-                <li className="min-w-0" key={projectId}>
-                  <InlineButton
-                    className="min-w-0 whitespace-normal wrap-anywhere text-start"
-                    render={
-                      <Link
-                        params={{ groupId }}
-                        search={{ setup: "mates", mate: projectId }}
-                        to="/group/$groupId/flow"
-                      />
-                    }
-                    tone="plain"
-                  >
-                    {name}
-                  </InlineButton>
+            <List edges render={<ul />}>
+              {pool.map(({ name, projectId, shape, tint }) => (
+                <li key={projectId}>
+                  <MateRosterLink
+                    face={<MateFace shape={shape} size={24} state="idle" tint={tint} />}
+                    groupId={groupId}
+                    name={name}
+                    projectId={projectId}
+                  />
                 </li>
               ))}
-            </ul>
-          ) : (
+              {admin || spend !== undefined ? (
+                <li>
+                  <Row
+                    className="[&_[data-slot=row-line]]:wrap-anywhere"
+                    control={
+                      admin ? (
+                        <ChevronRightIcon
+                          aria-hidden="true"
+                          className="size-4 text-muted-foreground"
+                        />
+                      ) : undefined
+                    }
+                    controlStays
+                    line={
+                      admin ? [spend, "Automation settings"].filter(Boolean).join(" · ") : spend
+                    }
+                    lineWraps
+                    pressable={admin}
+                    render={admin ? <Link to="/settings/automation" /> : undefined}
+                    setting
+                    size="sm"
+                    title="Organization spend"
+                  />
+                </li>
+              ) : null}
+            </List>
+          ) : complete ? (
             <Text variant="description">Automated Mates take tasks from the Board.</Text>
-          )}
-          {hasPool ? (
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              {limits.setting.state === "known" ? (
-                <Text variant="description">
-                  Organization spend · {spendLine(limits.setting.held)}
-                </Text>
-              ) : null}
-              {admin ? (
-                <InlineButton render={<Link to="/settings/automation" />}>
-                  Automation settings
-                </InlineButton>
-              ) : null}
-            </div>
           ) : null}
-        </Card>
+        </Section>
       ) : null}
       <ProjectTaskSources groupId={groupId} name={name} repos={repos} />
-    </>
+    </div>
   );
 }
 

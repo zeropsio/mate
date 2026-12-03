@@ -1,6 +1,5 @@
 /**
- * A Mate on its project's own page: a compact card in a grid, with room in Settings for its full
- * status or failure.
+ * A Mate's detail: a compact card, with room in Settings for its full status or failure.
  * Its face stands at its left, carrying its state. Its first line is who and when (its name, when
  * it last moved) and, at the line's end, the two doors every place has, worded as on a place's
  * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut where
@@ -14,7 +13,6 @@
  * compact".
  */
 import { mateDot, mateLineWords, type MateLineStanding } from "@t3tools/client-runtime/zerops";
-import { PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -26,15 +24,6 @@ import { cn } from "~/lib/utils";
 import { drawn } from "../projects/flowSteps";
 import type { MateRowProps } from "./MateRow";
 import { ChangeGlyph } from "../board/ChangeGlyph";
-
-/** The grid of a project's Mates: `MateCard`s, `ComingMateCard`s, then its `AddMateCard`. */
-export function MateCards({ children }: { readonly children: ReactNode }) {
-  return (
-    <ul aria-label="Mates" className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
-      {children}
-    </ul>
-  );
-}
 
 /** A compact card's columns: the face, its words, what stands at its first line's end. */
 const CARD_GRID = "grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5";
@@ -307,59 +296,6 @@ export function ComingMateCard({
           {line}
         </MateLine>
       </CompactCard>
-    </li>
-  );
-}
-
-/**
- * The grid's last cell: the one door that adds a Mate to the project, a dashed card on a Mate
- * card's own columns: its mark where a face stands, its words, its one line. Standing off, it
- * says why in its line. `alone`: no Mate yet, so it is the whole section, as wide as the column.
- *
- * Props: `onAdd`; `why` (why the project takes no Mate now; `null` while it does); `line` (its one
- * quiet line); `alone`.
- */
-export function AddMateCard({
-  onAdd,
-  why,
-  line,
-  alone = false,
-}: {
-  readonly onAdd: () => void;
-  readonly why: string | null;
-  readonly line: string;
-  readonly alone?: boolean;
-}) {
-  return (
-    <li className={cn("grid", alone && "col-span-full")}>
-      <Button
-        className="group/add grid"
-        data-zerops-surface="add-mate"
-        disabled={why !== null}
-        onClick={onAdd}
-        variant="bare"
-      >
-        <span className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] content-center gap-x-3 gap-y-1.5 rounded-card px-4 py-3.5 text-start outline-1 -outline-offset-1 outline-foreground/16 outline-dashed transition-colors duration-150 ease-out-strong group-enabled/add:group-hover/add:bg-item-hover">
-          <span
-            aria-hidden="true"
-            className="row-span-2 flex size-10 items-center justify-center self-center rounded-full bg-foreground/4 text-muted-foreground group-disabled/add:opacity-55 *:size-5"
-          >
-            <PlusIcon />
-          </span>
-          <span className="min-h-5 max-w-full truncate text-emphasis leading-5 font-medium text-foreground group-disabled/add:opacity-55">
-            Add a Mate
-          </span>
-          <span
-            className={cn(
-              "max-w-full text-body leading-4.5 text-muted-foreground",
-              // Why it stands off is read whole; its one quiet line is cut at the card's edge.
-              why === null ? "truncate" : "wrap-anywhere text-pretty",
-            )}
-          >
-            {why ?? line}
-          </span>
-        </span>
-      </Button>
     </li>
   );
 }

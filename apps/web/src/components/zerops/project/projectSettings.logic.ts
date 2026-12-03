@@ -1,6 +1,11 @@
-import { hqOperationOf, type PlaceAddresses } from "@t3tools/client-runtime/data";
+import { hqOperationOf, mateRestartOf, type PlaceAddresses } from "@t3tools/client-runtime/data";
 import type { GroupFlow } from "@t3tools/client-runtime/zerops";
+import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import {
+  mateSignInNeeded,
+  type MateSignInStanding,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
 import type { MateRowActions } from "../mateActions/mateRowActions";
 import type { ZeropsMenuAction } from "../ZeropsProjectMenu";
 
@@ -104,6 +109,49 @@ export function operationNeedsReader(operation: HqOperation | undefined): boolea
   if (operation === undefined) return false;
   const standing = hqOperationOf(operation, operation.kind);
   return standing.kind === "waiting" && (standing.yours || standing.endable === true);
+}
+
+export function mateConfigurationLine({
+  automated,
+  mine,
+  owner,
+  version,
+  signIn,
+  signers,
+  operation,
+  operationWaiting,
+}: {
+  readonly automated: boolean;
+  readonly mine: boolean;
+  readonly owner: string | undefined;
+  readonly version: string | undefined;
+  readonly signIn: MateSignInStanding;
+  readonly signers: Readonly<Record<string, string>> | undefined;
+  readonly operation: HqOperation | undefined;
+  readonly operationWaiting: boolean;
+}) {
+  const ownership = automated ? "Automated" : mine ? "Yours" : owner && `Owned by ${owner}`;
+  const signInNeeded = !automated && mateSignInNeeded(signIn) ? signIn : undefined;
+  let agents = signInNeeded?.line;
+  if (!automated && signInNeeded === undefined) {
+    const names = Object.entries(ZEROPS_AGENT_NAMES).flatMap(([id, name]) =>
+      signers?.[id] === undefined ? [] : [name],
+    );
+    if (names.length > 0) agents = `${names.join(", ")} signed in`;
+    else if (signIn.kind === "signed-in") agents = "Agent signed in";
+    else if (signIn.kind === "without-sign-in" && signIn.agentReady)
+      agents = "Runs without sign-in";
+  }
+  const restartFailed = mateRestartOf({ hq: { operation } }).kind === "failed";
+  const lifecycle = operationWaiting
+    ? "Operation waiting"
+    : restartFailed
+      ? "Restart failed"
+      : undefined;
+  return {
+    line: [ownership, agents, version, lifecycle].filter(Boolean).join(" · "),
+    attention: signInNeeded?.waitsOnViewer === true || operationWaiting || restartFailed,
+  };
 }
 
 /** The section holding an action wears its owner's mark, even while another section is open. */
