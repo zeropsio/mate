@@ -33,17 +33,11 @@ import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
-import {
-  ANSWER_CARD,
-  ANSWER_CARD_BODY,
-  ANSWER_CARD_EDGE,
-  TEXT_EDGE,
-  TEXT_EDGE_OUT,
-} from "./runTray";
-import { TaskQuestionCard } from "../zerops/MateTaskCard";
+import { ANSWER_CARD, ANSWER_CARD_BODY, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
+import { TaskQuestionCard, TaskUpNext } from "../zerops/MateTaskCard";
 import { Separator } from "~/components/ui/separator";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
-import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
+import { type TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
@@ -286,15 +280,11 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
   // the text edge names it, and it becomes a heading once its turn starts.
   if (row.waitingTask !== undefined) {
     return (
-      <Text
-        className={cn(TEXT_EDGE, "min-w-0 wrap-break-word")}
-        data-waiting-task=""
-        render={<p />}
-        variant="voice"
-      >
-        Next from {mateTaskSourceLabel(row.waitingTask)}:{" "}
-        <span className="font-medium text-foreground">{row.waitingTask.title}</span>
-      </Text>
+      <TaskUpNext
+        environmentId={ctx.activeThreadEnvironmentId}
+        task={row.waitingTask}
+        taskId={row.message.taskId ?? null}
+      />
     );
   }
 
