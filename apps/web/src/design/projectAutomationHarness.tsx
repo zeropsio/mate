@@ -427,7 +427,7 @@ function board(
     readonly stranded?: ReadonlyArray<string>;
     /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn: HQ has heard no start. */
     readonly queued?: ReadonlyArray<string>;
-    /** What goes to production next, which the box's last row offers (the Board's page only). */
+    /** What goes to production next, offered in the Merged lane. */
     readonly release?: ReleaseOffer;
     /** The people's Mates the menu draws working; none by default. */
     readonly working?: ReadonlyArray<string>;

@@ -101,8 +101,6 @@ export interface BoardView {
   readonly onPick?: ((taskId: string) => void) | undefined;
   /** The task whose panel stands open, on the Board's page; absent or `null`: none. */
   readonly selected?: string | null | undefined;
-  /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
-  readonly pickHref?: ((taskId: string) => string) | undefined;
   readonly asks?: ReadonlyArray<BoardAsk> | undefined;
   /** What goes to production next, offered in the Merged lane. */
   readonly release?: ReleaseOffer | undefined;
