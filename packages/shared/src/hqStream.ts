@@ -352,6 +352,11 @@ export const HqNavigationTakenTask = Schema.Struct({
   title: Schema.String,
   /** When it was taken (ISO). */
   takenAt: Schema.String,
+  /**
+   * Its start as its record reads it (`HqAppTask.startedAt`): `null` while its brief waits behind
+   * the turn under way; absent from an HQ that does not say it.
+   */
+  startedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The changes linked to it so far, by repository and number. */
   changes: Schema.optionalKey(
     Schema.Array(Schema.Struct({ repo: Schema.String, number: Schema.Int })),
