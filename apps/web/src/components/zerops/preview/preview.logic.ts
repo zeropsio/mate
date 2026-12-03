@@ -1,17 +1,9 @@
-import {
-  addressGroups,
-  homeOf,
-  offered,
-  workState,
-  type AppAddress,
-} from "@t3tools/client-runtime/zerops";
+import { addressGroups, offered, type AppAddress } from "@t3tools/client-runtime/zerops";
 
 import type { WorkLook, WorkReference } from "~/rightPanelStore";
 import { previewWindowLocation, type PreviewWindowSearch } from "~/zerops/previewWindowLocation";
-import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 
 import type { WorkPreviewWindow } from "../previewWindow/previewWindow.logic";
-import type { ChangeWorkBarInput } from "../work/workBar.logic";
 
 export function lookTarget(target: Pick<AppAddress, "host" | "change"> | WorkReference): WorkLook {
   if ("repository" in target)
@@ -34,27 +26,13 @@ export function previewPlaceLocation(
   } as const;
 }
 
-export type PlaceSwitcherWork = Pick<ChangeWorkBarInput, "change" | "release">;
-
-/** Use the open work phase. Copies of landed work keep their serving place. */
+/** Keep the projection's ladder order and its order of copies within a place. */
 export function placeSwitcherView(
   addresses: ReadonlyArray<AppAddress>,
   currentHost: string | undefined,
   narrow: boolean,
-  work?: PlaceSwitcherWork,
 ) {
-  const change = work?.change;
-  const phase =
-    change === undefined
-      ? undefined
-      : WORK_TAB_OF_HOME[homeOf(workState({ kind: "change", change, task: null }, work?.release))];
-  const workPlace = phase === "draft" || phase === "preview" ? phase : undefined;
-  const groups = addressGroups(addresses, ({ change: link }) =>
-    change !== undefined && link?.repo === change.repo && link.number === change.number
-      ? workPlace
-      : undefined,
-  );
-  const places = groups.map(({ place, title, rows }) => {
+  const places = addressGroups(addresses).map(({ place, title, rows }) => {
     const selected = rows.find(({ host }) => host === currentHost);
     return { place, title, rows, selected };
   });

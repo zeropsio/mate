@@ -12,7 +12,7 @@ import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 
 import { MateFace } from "../primitives";
 import { PLACE_COLOR } from "../work/phaseLook";
-import { placeSwitcherView, previewAddressDetails, type PlaceSwitcherWork } from "./preview.logic";
+import { placeSwitcherView, previewAddressDetails } from "./preview.logic";
 
 type PlaceMate = Pick<ZeropsMateIdentity, "tint" | "shape" | "automated">;
 
@@ -32,16 +32,14 @@ interface PlaceChoices {
 export function PlaceSwitcher({
   addresses,
   currentHost,
-  work,
   mateOf,
   narrow,
   onPlace,
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly narrow: boolean;
-  readonly work?: PlaceSwitcherWork | undefined;
 } & Pick<PlaceChoices, "currentHost" | "mateOf" | "onPlace">) {
-  const view = placeSwitcherView(addresses, currentHost, narrow, work);
+  const view = placeSwitcherView(addresses, currentHost, narrow);
   if (view.kind === "empty") return null;
   if (view.kind === "label") {
     return (

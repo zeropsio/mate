@@ -1,8 +1,4 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
-import {
-  overviewStandingLiterals,
-  standingLiterals,
-} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
 
 import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
@@ -57,30 +53,19 @@ const thirdDraft = {
   change: { ...draft.change, number: 23 },
 };
 
-// witness: apps/web/src/components/zerops/preview/preview.logic.ts | const workPlace = phase === "draft" || phase === "preview" ? phase : undefined; → const workPlace = phase;
-it("PF7: The Mate bar marks an open accepted copy Working on with newer work and Checked without it, and keeps the copy in its serving place after merge.", () => {
-  const [, accepted] = overviewStandingLiterals.author;
-  const merged = overviewStandingLiterals.empty[0]!;
-  for (const [change, release, place] of [
-    [{ ...accepted, ...standingLiterals.newerWorkReader }, undefined, "draft"],
-    [{ ...accepted, ...standingLiterals.mergeableReader }, undefined, "preview"],
-    [merged, "merged", "preview"],
-    [merged, "live", "preview"],
-  ] as const) {
-    const copy = { ...preview, change: { repo: change.repo, number: change.number } };
-    const mark = placeSwitcherView([copy, stage, production], copy.host, false, {
-      change,
-      release,
-    });
-    expect(mark).toMatchObject({
-      kind: "segments",
-      places: [
-        { place, kind: "choice", address: copy, selected: copy },
-        { place: "stage", kind: "choice", address: stage, selected: undefined },
-        { place: "production", kind: "choice", address: production, selected: undefined },
-      ],
-    });
-  }
+// witness: apps/web/src/components/zerops/preview/preview.logic.ts | const places = addressGroups(addresses).map(({ place, title, rows }) => { → const places = addressGroups(addresses.map((address) => address.change && address.place === "preview" && addresses.some(({ place, change }) => place === "draft" && change?.repo === address.change?.repo && change?.number === address.change?.number) ? { ...address, place: "draft" as const } : address)).map(({ place, title, rows }) => {
+it("PF8: The Mate bar offers an accepted change's Preview once under Checked and its newer Draft once under Working on.", () => {
+  const newerDraft = { ...draft, versionKey: "newer-draft-head" };
+  const acceptedPreview = { ...preview, change: { ...draft.change }, versionKey: "accepted-head" };
+  expect(
+    placeSwitcherView([acceptedPreview, newerDraft], acceptedPreview.host, false),
+  ).toMatchObject({
+    kind: "segments",
+    places: [
+      { place: "draft", kind: "choice", rows: [newerDraft] },
+      { place: "preview", kind: "choice", rows: [acceptedPreview] },
+    ],
+  });
 });
 
 // witness: apps/web/src/components/zerops/preview/preview.logic.ts | : { host, work: { repository: change.repo, number: change.number } }; → : { host, work: { repository: change.repo, number: change.number + 1 } };

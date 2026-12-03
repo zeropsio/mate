@@ -1,7 +1,4 @@
-import {
-  overviewStandingLiterals,
-  standingLiterals,
-} from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import { ConversationId, EnvironmentId, RunId, ThreadId, TurnId } from "@t3tools/contracts";
 
 import { WorkPage } from "~/components/zerops/work/WorkPage";
@@ -30,23 +27,14 @@ const workingOn = workFixture(
         }
         return task;
       }),
-      changes: changes.map((change) => {
-        if (change.number === 1)
-          return {
-            ...change,
-            revision: { head: change.head, text: change.title, state: "ready" },
-          };
-        if (change.standing?.draft?.kind === "working")
-          return {
-            ...change,
-            ...standingLiterals.newerWorkAuthorWorking,
-            acceptedVersion: {
-              ...overviewStandingLiterals.author[1].acceptedVersion,
-              title: change.title,
-            },
-          };
-        return change;
-      }),
+      changes: changes.map((change) =>
+        change.number === 1
+          ? {
+              ...change,
+              revision: { head: change.head, text: change.title, state: "ready" },
+            }
+          : change,
+      ),
     }),
   },
 );

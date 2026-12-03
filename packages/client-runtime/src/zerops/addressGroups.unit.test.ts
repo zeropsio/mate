@@ -22,7 +22,7 @@ function address(
   };
 }
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | const place = placeOf?.(address) ?? address.place; → const place = address.kind === "preview" ? "stage" : (placeOf?.(address) ?? address.place);
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | const place = address.place; → const place = address.kind === "preview" ? "stage" : address.place;
 it("ZV430: Address lists group a serving crew copy and its Draft under Draft, and a Mate's Preview apart from Stage.", () => {
   const draft = address("draft", "draft", "draft");
   const crew = address("crew", "draft", "crew");
