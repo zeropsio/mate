@@ -13,9 +13,10 @@ import type { WorkBarInput, WorkBarPress } from "./workBar.logic";
 
 export type MergedAction = "put-live" | "release" | "add-stage";
 
-/** Mine starts with two of the reader's merges. Everyone starts with the Board's latest five. */
+/** Fold at two in Mine and five in Everyone when at least three rows would be hidden. */
 export function mergedList(phase: WorkPhase, mine: boolean, expanded: boolean) {
-  const limit = mine ? 2 : RECENT_SHOWN;
+  const visible = mine ? 2 : RECENT_SHOWN;
+  const limit = phase.count - visible > 2 ? visible : phase.count;
   return {
     rows: expanded ? phase.items : phase.items.slice(0, limit),
     more: Math.max(0, phase.count - limit),

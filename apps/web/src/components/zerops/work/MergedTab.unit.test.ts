@@ -7,7 +7,7 @@ import { mergedList } from "./mergedTab.logic";
 import type { WorkRow } from "./work.logic";
 
 // witness: apps/web/src/components/zerops/work/mergedTab.logic.ts | phase.items.slice(0, limit) → phase.items.slice(0, phase.count)
-it("WK34: Merged starts with the latest five or two of the reader's, and expands in place", () => {
+it("WK34: Merged folds to the latest five or two of the reader's when it hides at least three rows", () => {
   const { rows: changes } = overviewSections({
     changes: Array.from({ length: 100 }, (_, index) =>
       flowChange(
@@ -28,6 +28,10 @@ it("WK34: Merged starts with the latest five or two of the reader's, and expands
   }));
   for (const [count, mine, initial] of [
     [2, false, 2],
+    [7, false, 7],
+    [8, false, 5],
+    [4, true, 4],
+    [5, true, 2],
     [30, false, 5],
     [100, false, 5],
     [9, true, 2],

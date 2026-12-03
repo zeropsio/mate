@@ -33,7 +33,7 @@ next: WK67
 - WK31 — The Work page's tab and change and the application's Mine preference survive reloading the account
 - WK32 — A saved draft or change page remains open when its conversation adopts the Work page
 - WK33 — Work leads the launcher in a conversation that belongs to an app
-- WK34 — Merged starts with the latest five or two of the reader's, and expands in place
+- WK34 — Merged folds to the latest five or two of the reader's when it hides at least three rows
 - WK35 — An acknowledged Accept follows the described revision into Checked
 - WK36 — Checked shows the reader's waiting changes first and preserves their Board order
 - WK37 — The waiting heading counts only the rows that wait for the reader
