@@ -130,7 +130,11 @@ export const deliver = (
   return effectId;
 };
 
-/** A turn into the crewmate's conversation: a card, or the person's own words. */
+/**
+ * A turn into the crewmate's conversation: a card, or the person's own words. A turn that opens a
+ * run (no steer) first opens a new session when its brief, job or login changed, so every turn
+ * runs on the current prompt: the lead's turns, which belong to no task of its own, included.
+ */
 export const sendTurn = (
   b: Builder,
   member: MemberRecord,
@@ -141,6 +145,9 @@ export const sendTurn = (
   attachments: ReadonlyArray<ChatAttachment> = [],
   steer?: RunId,
 ): void => {
+  if (steer === undefined) {
+    rotateIfDue(b, b.state.members[member.handle] ?? member, "turn-start", undefined, principal);
+  }
   const fresh = b.state.members[member.handle] ?? member;
   if (fresh.session.running === null || fresh.session.principal === null) {
     const applied = b.state.applied;

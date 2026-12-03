@@ -468,6 +468,24 @@ it("CD79: A run's start opens no new session for a crewmate whose session has ha
   expect([sessions(w, "backend"), sessions(w, "reviewer")]).toEqual([0, 1]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | if (steer === undefined) { → if (steer !== undefined) {
+it("CD+1: A crewmate whose brief or job changed since its session opened, the lead included, takes its next turn in a new session on the current versions; breaks: the lead plans the crew's new goal from the brief its session started with", () => {
+  const w = new CrewWorld();
+  const crew = home(lead(), writer("backend"));
+  w.apply(crew);
+  goOn(w, "lead");
+  w.run("lead");
+  w.end("lead");
+  const goal = { title: "Guestbook count", text: "Show the count in the tab title.", doneWhen: [] };
+  w.press({ _tag: "briefSave", apply: "nextTurn" }, PERSON, { ...crew, brief: goal });
+  w.quiet();
+  goOn(w, "lead");
+  expect([sessions(w, "lead"), w.state.members.lead!.session.running]).toEqual([
+    1,
+    { brief: 2, job: 1 },
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.advance.ts | member.carryOn.as === null && run === undefined → member.carryOn.as === null && b.state.run === null
 it("CD9: A restart sends no turn into a run the person paused; Resume carries the task on", () => {
   const w = new CrewWorld();
