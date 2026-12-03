@@ -153,26 +153,28 @@ export function WorkPageView({
         >
           {feedback}
         </CheckedTab>
+      ) : tab === "stage" && workDetail === undefined ? (
+        <MergedTab
+          application={application}
+          changes={detail.changes}
+          groupId={groupId}
+          key={groupId}
+          mine={mine}
+          onLive={() => show("production")}
+          onOpenChange={(pull) => show(tab, pull)}
+          others={mergedOthers}
+          phase={phase}
+          reading={reading}
+          readFailed={readFailure !== undefined}
+          tabs={tabs}
+        >
+          {feedback}
+        </MergedTab>
       ) : (
         <>
           <WorkTabs {...tabs} />
           {workDetail !== undefined ? (
             <div className="min-h-0 flex-1 overflow-y-auto">{workDetail}</div>
-          ) : tab === "stage" ? (
-            <MergedTab
-              application={application}
-              changes={detail.changes}
-              groupId={groupId}
-              key={groupId}
-              mine={mine}
-              onOpenChange={(pull) => show(tab, pull)}
-              others={mergedOthers}
-              phase={phase}
-              reading={reading}
-              readFailed={readFailure !== undefined}
-            >
-              {feedback}
-            </MergedTab>
           ) : tab === "production" ? (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="space-y-2 px-4 py-4">

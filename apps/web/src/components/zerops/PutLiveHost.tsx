@@ -7,7 +7,7 @@
  * device. Where HQ ends it at the release's review, the review opens in every tab that watched it
  * run.
  */
-import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
+import { applicationEnvironments, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useAtomValue } from "@effect/atom-react";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
@@ -15,12 +15,17 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { randomUUID } from "~/lib/utils";
-import { useAccountOperations } from "~/zerops/accountOperations";
+import {
+  HQ_UNFOLLOWED,
+  useAccountOperations,
+  type AccountOperations,
+} from "~/zerops/accountOperations";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
-import { usePutLive, usePutLiveStanding, type PutLiveAsk } from "~/zerops/putLive";
+import { usePutLive, type PutLiveAsk } from "~/zerops/putLive";
 import {
   putLiveCorePackage,
+  putLiveDisabled,
   putLiveOf,
   putLiveServices,
   putLiveShapes,
@@ -49,6 +54,7 @@ import { useDraftPeople } from "./projects/ProjectPeople";
 import {
   PEOPLE_UNREADABLE,
   proposedEnvironmentName,
+  READING_PEOPLE,
 } from "./ZeropsEnvironmentCreationDialog.logic";
 
 export function PutLiveFrame({
@@ -157,27 +163,33 @@ function useGroupEntry(groupId: string) {
 
 const NOTHING_ON_MAIN = "The project has nothing on main to put live yet.";
 
-function PutLiveSheetContainer({
-  ask,
-  onLeave,
-}: {
-  readonly ask: PutLiveAsk;
-  /** What runs once the sheet has gone. */
-  readonly onLeave: (next: () => void) => void;
-}) {
-  const entry = useGroupEntry(ask.groupId);
-  const recipe = useZeropsGroupRecipe({ appId: ask.groupId, tier: "production", enabled: true });
-  const flow = useCompactProjectFlows(useMemo(() => [ask.groupId], [ask.groupId])).flows.get(
-    ask.groupId,
-  );
-  const offers = useEnvironmentOffers()(ask.groupId);
+type PutLiveIntent = Extract<
+  Parameters<AccountOperations["submit"]>[0],
+  { kind: "start-put-live" }
+>;
+interface PutLivePlan {
+  readonly intent: PutLiveIntent;
+  readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
+}
+type PutLivePress =
+  | { readonly kind: "idle" }
+  | ({ readonly kind: "sending" | "accepted" } & PutLivePlan)
+  | ({ readonly kind: "uncertain"; readonly reason: string } & PutLivePlan)
+  | { readonly kind: "refused"; readonly reason: string };
+
+/** Both doors read the same proposal and send the same start from here. */
+export function usePutLiveForm(groupId: string) {
+  const entry = useGroupEntry(groupId);
+  const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "production", enabled: true });
+  const flow = useCompactProjectFlows(useMemo(() => [groupId], [groupId])).flows.get(groupId);
+  const offers = useEnvironmentOffers()(groupId);
   const environmentFacts = useApplicationEnvironmentFacts();
   // What the application holds of each tier, the one answer every door reads.
   const held = useMemo(
     () =>
       applicationEnvironments(
         environmentFacts(
-          ask.groupId,
+          groupId,
           flow === undefined
             ? undefined
             : {
@@ -190,40 +202,26 @@ function PutLiveSheetContainer({
               },
         ),
       ).tiers,
-    [ask.groupId, environmentFacts, flow],
+    [groupId, environmentFacts, flow],
   );
-  const addEnvironment = useAddEnvironment();
-  const close = usePutLive((state) => state.close);
-  const navigate = useNavigate();
-  const openReview = useOpenReview();
   const operations = useAccountOperations();
   // Production gets the project's people at their level there, as a stage added from it does.
-  const people = useDraftPeople(ask.groupId, "production");
-  const standing = usePutLiveStanding(ask.groupId);
+  const people = useDraftPeople(groupId, "production");
+  const operation = useAtomValue(applicationOperationAtom(groupId));
+  const standing = putLiveOf(operation);
   // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
-  const operation = useAtomValue(applicationOperationAtom(ask.groupId));
   const otherSetup =
     operation !== undefined &&
     operation.kind !== "put_live" &&
     hqOperationOf(operation, operation.kind).kind === "going";
-  // The operation's id, the same for every send of one press: a lost answer is sent again under it.
-  const startId = useRef<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [refused, setRefused] = useState<string>();
+  const [press, setPress] = useState<PutLivePress>({ kind: "idle" });
   // Who production is for: never picked for the person.
   const [shape, setShape] = useState<ProductionShape | undefined>(undefined);
   const orgId = useZeropsSession().activeOrganization?.id;
   const project = entry?.group.name ?? "The project";
   // Asked from the project: what is merged goes live, newest first — once the flow is read.
-  const merged = useMemo(
-    () =>
-      flow === undefined
-        ? undefined
-        : flow.merged
-            .filter((pull) => pull.kind === "code")
-            .toSorted((left, right) => (right.mergedAt ?? "").localeCompare(left.mergedAt ?? "")),
-    [flow],
-  );
+  const current = useMemo(() => flow?.merged.filter((pull) => pull.kind === "code"), [flow]);
+  const merged = "changes" in press ? press.changes : current;
   const creates = useMemo(
     () => (recipe.tier === undefined ? undefined : putLiveServices(recipe.tier.yaml)),
     [recipe.tier],
@@ -248,58 +246,11 @@ function PutLiveSheetContainer({
       ? NOTHING_ON_MAIN
       : people.kind === "failed"
         ? PEOPLE_UNREADABLE
-        : undefined;
-  const seeCode = merged?.length === 1 ? merged[0] : undefined;
-  const putLive = async () => {
-    if (orgId === undefined || entry === undefined || sending) return;
-    if (people.kind !== "ready" || release?.groupHead === undefined) return;
-    const { group, environments } = entry;
-    const id = startId.current ?? randomUUID();
-    startId.current = id;
-    setSending(true);
-    setRefused(undefined);
-    const { progress, evidence } = await operations
-      .submit({
-        kind: "start-put-live",
-        orgId,
-        appId: ask.groupId,
-        start: {
-          id,
-          production: {
-            name: proposedEnvironmentName({
-              groupName: group.name,
-              roleLabel: "production",
-              taken: environments.flatMap(({ item }) =>
-                item === undefined ? [] : [item.project.name],
-              ),
-            }),
-            access: people.userRoles,
-            ...(shape === undefined ? {} : { corePackage: putLiveCorePackage(shape) }),
-          },
-          release: {
-            tag: release.suggestion,
-            groupHead: release.groupHead,
-            entries: release.entries.map(({ service, commit }) => ({ service, sha: commit })),
-            ...(shape === undefined ? {} : { shape }),
-          },
-          // The press approves what the sheet named, and nothing else: HQ ends at the release's
-          // review where the release creates anything more.
-          approves: model.where.creates?.map((service) => service.hostname) ?? [],
-        },
-      })
-      .finally(() => setSending(false));
-    const trouble = writeTrouble(progress, evidence);
-    if (trouble === null) {
-      close();
-      return;
-    }
-    // A refused start took nothing: the next press is a new operation. One whose answer was lost
-    // is sent again under its id, which HQ answers as taken.
-    if (progress.stage !== "uncertain") startId.current = null;
-    setRefused(trouble);
-  };
+        : people.kind === "reading"
+          ? READING_PEOPLE
+          : undefined;
   const sheet = putLiveSheetNow(model, {
-    pressedHere: sending,
+    pressedHere: press.kind === "sending",
     going: standing.kind === "going",
     // HQ's record of production, a Git branch's included, whichever device's press made it.
     placed: held.production || release?.releaseTarget !== undefined,
@@ -307,8 +258,97 @@ function PutLiveSheetContainer({
     zeropsProduction: offers?.zerops?.production,
     setUpOffered: offers?.production === true,
     waits,
-    refused,
+    refused: press.kind === "uncertain" || press.kind === "refused" ? press.reason : undefined,
   });
+  const start = async () => {
+    if (orgId === undefined || entry === undefined || putLiveDisabled(sheet) || sheet.placed)
+      return false;
+    if (people.kind !== "ready" || release?.groupHead === undefined) return false;
+    const { group, environments } = entry;
+    // A lost answer is sent again with its original id and plan.
+    const intent: PutLiveIntent =
+      press.kind === "uncertain"
+        ? press.intent
+        : {
+            kind: "start-put-live",
+            orgId,
+            appId: groupId,
+            start: {
+              id: randomUUID(),
+              production: {
+                name: proposedEnvironmentName({
+                  groupName: group.name,
+                  roleLabel: "production",
+                  taken: environments.flatMap(({ item }) =>
+                    item === undefined ? [] : [item.project.name],
+                  ),
+                }),
+                access: people.userRoles,
+                ...(shape === undefined ? {} : { corePackage: putLiveCorePackage(shape) }),
+              },
+              release: {
+                tag: release.suggestion,
+                groupHead: release.groupHead,
+                entries: release.entries.map(({ service, commit }) => ({ service, sha: commit })),
+                ...(shape === undefined ? {} : { shape }),
+              },
+              // HQ ends at the release's review if it creates a service the proposal did not name.
+              approves: model.where.creates?.map((service) => service.hostname) ?? [],
+            },
+          };
+    const plan = { intent, changes: merged };
+    setPress({ kind: "sending", ...plan });
+    const requestId = intent.start.id;
+    try {
+      if (press.kind === "uncertain") await operations.askAgain(requestId);
+      const { progress, evidence } = await operations.submit(intent, requestId);
+      const trouble = writeTrouble(progress, evidence);
+      if (trouble === null) {
+        setPress({ kind: "accepted", ...plan });
+        return true;
+      }
+      setPress(
+        progress.stage === "uncertain"
+          ? { kind: "uncertain", ...plan, reason: trouble }
+          : { kind: "refused", reason: trouble },
+      );
+    } catch {
+      setPress({ kind: "uncertain", ...plan, reason: HQ_UNFOLLOWED });
+    }
+    return false;
+  };
+  const attempt =
+    "intent" in press
+      ? { id: press.intent.start.id, tag: press.intent.start.release.tag, stage: press.kind }
+      : undefined;
+  return {
+    sheet,
+    project,
+    merged,
+    setShape,
+    start,
+    attempt,
+    operation,
+    standing,
+    release,
+    releases: flow?.releases,
+  };
+}
+
+function PutLiveSheetContainer({
+  ask,
+  onLeave,
+}: {
+  readonly ask: PutLiveAsk;
+  /** What runs once the sheet has gone. */
+  readonly onLeave: (next: () => void) => void;
+}) {
+  const { sheet, merged, setShape, start } = usePutLiveForm(ask.groupId);
+  const addEnvironment = useAddEnvironment();
+  const close = usePutLive((state) => state.close);
+  const navigate = useNavigate();
+  const openReview = useOpenReview();
+  const seeCode = merged?.length === 1 ? merged[0] : undefined;
   return (
     <PutLiveSheet
       model={sheet}
@@ -329,7 +369,9 @@ function PutLiveSheetContainer({
           void navigate({ to: "/group/$groupId/flow", params: { groupId: ask.groupId } });
           return;
         }
-        void putLive();
+        void start().then((accepted) => {
+          if (accepted) close();
+        });
       }}
       onSeeCode={
         seeCode === undefined

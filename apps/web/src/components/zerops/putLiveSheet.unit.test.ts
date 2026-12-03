@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { putLiveOf, putLiveSheet, putLiveSheetNow } from "../../zerops/putLive.logic.ts";
+import {
+  putLiveOf,
+  putLiveRun,
+  putLiveSheet,
+  putLiveSheetNow,
+} from "../../zerops/putLive.logic.ts";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
 
@@ -90,4 +95,36 @@ it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offe
     appId: "app-1",
   });
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | const event = input.ended.findLast(({ tag }) => tag === accepted.tag); → const event = input.ended.at(-1);
+it("MN372: The first go-live step follows only the recorded outcome of the release it started", () => {
+  const live = {
+    key: "release-v1",
+    tag: "v1.0.0",
+    outcome: "live",
+    taggedAt: "2026-12-01T10:00:00Z",
+    endedAt: "2026-12-01T10:01:00Z",
+    cause: undefined,
+    stillRuns: undefined,
+  } as const;
+  const read = {
+    attempt: { id: "op-1", tag: live.tag, stage: "accepted" },
+    operationId: undefined,
+    standing: { kind: "none" },
+    suggestedTag: "v1.0.1",
+    recorded: [{ tag: live.tag }],
+    ended: [],
+  } as const;
+  const going = { kind: "going", tag: live.tag, step: 2 };
+  expect(putLiveRun(read)).toEqual(going);
+  expect(putLiveRun({ ...read, ended: [{ ...live, tag: "v0.9.0" }] })).toEqual(going);
+  expect(putLiveRun({ ...read, ended: [live] })).toEqual({ kind: "ended", event: live });
+  const failed = {
+    ...live,
+    outcome: "failed",
+    cause: "the database could not be deployed",
+  } as const;
+  expect(putLiveRun({ ...read, ended: [failed] })).toEqual({ kind: "ended", event: failed });
+  expect(putLiveRun({ ...read, attempt: undefined, ended: [live] })).toBeUndefined();
 });

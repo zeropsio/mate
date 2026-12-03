@@ -92,6 +92,7 @@ export default {
     { id: "step-first-chosen", label: "step-first-chosen" },
     { id: "step-first-failed", label: "step-first-failed" },
     { id: "step-first-going", label: "step-first-going" },
+    { id: "step-first-live", label: "step-first-live" },
     { id: "step-release", label: "step-release" },
     { id: "step-release-failed", label: "step-release-failed" },
     { id: "step-release-going", label: "step-release-going" },

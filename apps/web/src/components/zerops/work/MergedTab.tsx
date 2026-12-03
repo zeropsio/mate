@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { ArrowUpRightIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -20,16 +20,17 @@ import { Text } from "~/components/ui/text";
 import type { WorkReference } from "~/rightPanelStore";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
 import { previewWindowLocation } from "~/zerops/previewWindowLocation";
-import { useOpenPutLive } from "~/zerops/putLive";
 import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PlaceDot } from "../projects/ProjectCards";
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
+import { MergedStep } from "./MergedStep";
 import { mergedBar, mergedList, mergedStageBuild, type MergedAction } from "./mergedTab.logic";
 import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
+import { WorkTabs } from "./WorkTabs";
 
 interface MergedRowsProps {
   readonly phase: WorkPhase;
@@ -47,6 +48,8 @@ interface MergedTabViewProps extends MergedRowsProps {
   readonly placesRead: ReturnType<typeof useApplicationPlaces>["groupRead"];
   readonly delivery: Parameters<typeof mergedBar>[0];
   readonly onAction: (action: MergedAction, from: HTMLElement) => void;
+  readonly hidden: boolean;
+  readonly tabs: ComponentProps<typeof WorkTabs>;
   readonly children?: ReactNode;
 }
 
@@ -54,12 +57,16 @@ export function MergedTab({
   application,
   changes,
   groupId,
+  onLive,
+  tabs,
   ...props
 }: MergedRowsProps & {
   readonly application: ReturnType<typeof useApplicationPlaces>;
   readonly changes: ReadonlyArray<HqChange> | undefined;
   readonly groupId: string;
   readonly children: ReactNode;
+  readonly onLive: () => void;
+  readonly tabs: ComponentProps<typeof WorkTabs>;
 }) {
   const { places, groupRead, groupFlow, flow, next } = application;
   const stageId = groupFlow?.mainStages?.[0]?.id;
@@ -79,7 +86,14 @@ export function MergedTab({
     ),
   );
   const release = next?.release;
-  const openPutLive = useOpenPutLive();
+  const [stepOpen, setStepOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!stepOpen) {
+      opener.current?.focus();
+      opener.current = null;
+    }
+  }, [stepOpen]);
   const addEnvironment = useAddEnvironment();
   const mainStage = flow?.stageEnvironments.find(({ id }) => id === stage?.projectId);
   const building = mergedStageBuild(changes, mainStage === undefined ? undefined : [mainStage]);
@@ -87,7 +101,8 @@ export function MergedTab({
   function act(action: MergedAction, from: HTMLElement) {
     switch (action) {
       case "put-live":
-        openPutLive(groupId);
+        opener.current = from;
+        setStepOpen(true);
         break;
       case "release":
         release?.onReview(from);
@@ -99,20 +114,32 @@ export function MergedTab({
   }
 
   return (
-    <MergedTabView
-      {...props}
-      {...(building === undefined ? {} : { building })}
-      delivery={{
-        production: groupRead === "unavailable" ? "unavailable" : groupFlow?.production.kind,
-        liveTag,
-        addable,
-        release,
-      }}
-      groupId={groupId}
-      onAction={act}
-      placesRead={groupRead}
-      stage={stage}
-    />
+    <>
+      <MergedTabView
+        {...props}
+        {...(building === undefined ? {} : { building })}
+        delivery={{
+          production: groupRead === "unavailable" ? "unavailable" : groupFlow?.production.kind,
+          liveTag,
+          addable,
+          release,
+        }}
+        groupId={groupId}
+        hidden={stepOpen}
+        onAction={act}
+        placesRead={groupRead}
+        stage={stage}
+        tabs={tabs}
+      />
+      {stepOpen ? (
+        <MergedStep
+          groupId={groupId}
+          onBack={() => setStepOpen(false)}
+          onLive={onLive}
+          tabs={tabs}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -122,12 +149,15 @@ function MergedTabView({
   building,
   placesRead,
   delivery,
+  hidden,
   onAction,
+  tabs,
   children,
   ...rows
 }: MergedTabViewProps) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-slot="merged-tab">
+    <div className={hidden ? "hidden" : "flex min-h-0 flex-1 flex-col"} data-slot="merged-tab">
+      <WorkTabs {...tabs} />
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {children}
         <StagePicture groupId={groupId} stage={stage} building={building} read={placesRead} />
