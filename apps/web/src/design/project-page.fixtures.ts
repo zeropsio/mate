@@ -1,7 +1,8 @@
-import { HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
+import { EnvironmentId, HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import {
+  mateLineLiterals,
   overviewStandingLiterals,
   sitesDraftLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
@@ -434,6 +435,83 @@ function page(
   });
 }
 
+/**
+ * These Mates' containers answer: each card reads its line as its menu row does, where a Mate
+ * with no answering container says only that.
+ */
+export function withConnectedMates<P extends object>(
+  fixture: EvidenceFixture<P>,
+  mates: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly appId: string;
+    readonly appName: string;
+  }>,
+): EvidenceFixture<P> {
+  const rows = mates.map(({ id, name, appId, appName }) => ({
+    environmentId: EnvironmentId.make(`env-${id}`),
+    project: {
+      ...zeropsProject(id, `${appName} - ${name}`, ["mate"]),
+      hq: { appId, appName, kind: "mate" as const, mate: { face: "" } },
+    },
+  }));
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      atomSeeds: {
+        ...fixture.evidence.atomSeeds,
+        mates: new Map(
+          rows.map(({ environmentId, project }) => [
+            environmentId,
+            {
+              name: project.name,
+              projectId: project.id,
+              tint: "sky",
+              shape: "gem",
+              project: undefined,
+              projectUrl: `https://app.example.test/project/${project.id}`,
+              connected: true,
+            },
+          ]),
+        ),
+        candidates: {
+          state: "known",
+          asOf: { ordinal: 1, atMs: 0 },
+          coverage: "complete",
+          freshness: { kind: "live" },
+          value: rows.map(({ environmentId, project }) => ({
+            key: project.id,
+            project,
+            group: "connected",
+            environmentId,
+            presence: "known",
+            service: { id: "zcp", name: "zcp", status: "ACTIVE" },
+          })),
+        },
+      },
+    },
+  };
+}
+
+/** Every Mate of `mateLineLiterals` on one application's page, each in its own standing. */
+const mateLinesPage = () => {
+  const mates = mateLineLiterals
+    .flatMap((item) => item.mates)
+    .map((mate) => ({ ...mate, id: `tea-${mate.name.toLowerCase()}` }));
+  let number = 0;
+  const changes = mates.flatMap((mate) =>
+    mate.changes.map((change) => {
+      number += 1;
+      return { ...change, number, mateProjectId: mate.id };
+    }),
+  );
+  return withConnectedMates(
+    page("tea", "Tea", { mates: mates.map(({ name }) => name), facts: { changes } }),
+    mates.map((mate) => ({ ...mate, appId: "tea", appName: "Tea" })),
+  );
+};
+
 const teaPage = page("tea", "Tea");
 const roster = [
   "Wren",
@@ -694,6 +772,7 @@ export const projectPageFixtures = {
     remote: { ...mirroredRepo.remote, invalidSince: createdAt },
   }),
   "mates-two": page("tea", "Tea", { mates: roster.slice(0, 2) }),
+  "mate-lines": mateLinesPage(),
   "mate-ready-and-rule-stopped": page("tea", "Tea", {
     detail: [
       {

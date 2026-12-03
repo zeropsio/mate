@@ -81,6 +81,7 @@ import {
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { mateLineLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeUrl } from "@t3tools/shared/hqChanges";
@@ -1418,6 +1419,45 @@ const CREW_WAITS_NAMES: ReadonlyArray<readonly [string, MateTintId]> = [
 /** Which set of fixtures the menu draws. */
 const MENU_STATE = new URLSearchParams(location.search).get("state");
 
+/** `?state=mate-lines`: the line under each Mate's name in every standing `mateLineLiterals` holds. */
+function mateLinesSet() {
+  const mates = mateLineLiterals.flatMap((item) =>
+    item.mates.map((mate, index) => ({ item, mate, index })),
+  );
+  return {
+    candidates: mates.map(({ item, mate }) =>
+      candidate(mate.id, mate.name, group(item.id, item.project).mate()),
+    ),
+    activity: new Map<string, ZeropsAgentActivity>(
+      mates.map(({ mate }, index) => [
+        mate.id,
+        activity({
+          id: mate.id,
+          subject: "Update the application",
+          snippet: mate.says,
+          face: "idle",
+          hours: index + 1,
+        }),
+      ]),
+    ),
+    flows: new Map<string, SidebarProjectFlow>(
+      mateLineLiterals.map((item) => [
+        item.id,
+        {
+          pullRequests: [],
+          changeStandings: item.mates.flatMap((mate) => mate.changes),
+          environments: new Map(),
+          releaseOffered: false,
+        },
+      ]),
+    ),
+    owners: new Map<string, ZeropsMateOwner>(),
+    person: { mine: true, ownerUserId: "u-harness", waitsOnViewer: true, unseen: null },
+    active: "",
+    collapsed: [],
+  };
+}
+
 function recentDraftsSet() {
   const landed = "sprig-pip";
   const working = "quay-abel";
@@ -1555,14 +1595,16 @@ const FIXTURES: {
               ? reviewReleaseMarksSet()
               : MENU_STATE === "recent-drafts"
                 ? recentDraftsSet()
-                : {
-                    candidates: CANDIDATES,
-                    activity: ACTIVITY,
-                    flows: FLOWS,
-                    owners: OWNERS,
-                    active: "links-enzo",
-                    collapsed: [],
-                  };
+                : MENU_STATE === "mate-lines"
+                  ? mateLinesSet()
+                  : {
+                      candidates: CANDIDATES,
+                      activity: ACTIVITY,
+                      flows: FLOWS,
+                      owners: OWNERS,
+                      active: "links-enzo",
+                      collapsed: [],
+                    };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 

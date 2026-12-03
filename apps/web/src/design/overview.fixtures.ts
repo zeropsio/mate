@@ -1,3 +1,4 @@
+import { mateLineLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { ComponentProps } from "react";
 
 import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage";
@@ -10,6 +11,7 @@ import {
   projectEvidence,
   projectFixtureOrg,
   projectPageFixtures,
+  withConnectedMates,
   zeropsProject,
 } from "./project-page.fixtures";
 import { minutesAgo } from "./time.fixtures";
@@ -109,6 +111,23 @@ function connectionLost(now: number): Commit {
   };
 }
 
+/** Every standing `mateLineLiterals` holds, one application per case. */
+const mateLines = {
+  apps: mateLineLiterals.map((item) =>
+    projectApp(item.id, item.project, {
+      projectIds: item.mates.map((mate) => mate.id),
+      changes: item.mates.flatMap((mate) => mate.changes),
+    }),
+  ),
+  placements: mateLineLiterals.flatMap((item) =>
+    item.mates.map((mate) => matePlacement(item.id, mate.id, `${item.project} - ${mate.name}`)),
+  ),
+  projects: mateLineLiterals.flatMap((item) =>
+    item.mates.map((mate) => zeropsProject(mate.id, `${item.project} - ${mate.name}`, ["mate"])),
+  ),
+  commits: mateLineLiterals.map((item) => projectDetail(item.id, [])),
+};
+
 // Zerops still lists a project while HQ cannot place Mates in the organization.
 const platformOnly = [zeropsProject("office", "Office")];
 
@@ -118,6 +137,12 @@ export const overviewFixtures = {
     ...overview(listed),
     evidence: projectPageFixtures["once-full"].evidence,
   },
+  "mate-lines": withConnectedMates(
+    overview(mateLines),
+    mateLineLiterals.flatMap((item) =>
+      item.mates.map((mate) => ({ ...mate, appId: item.id, appName: item.project })),
+    ),
+  ),
   "works-cannot-create": overview({ ...listed, roleCode: "BASIC_USER" }),
   "O-kept": overview({
     ...listed,
