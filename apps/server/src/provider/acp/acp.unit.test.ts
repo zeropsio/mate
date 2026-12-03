@@ -994,7 +994,7 @@ it("AP19: A call whose permission ask was answered with one of the ask's own rej
 });
 
 // witness: apps/server/src/provider/acp/AcpRuntimeModel.ts | const rejected = isRecord(input.rawOutput) && input.rawOutput.rejected === true; → const rejected = false;
-it("AP+1: A call its agent reports completed with an output that says it was rejected ends declined, even when no ask of the session named it; breaks: a refused Web Fetch shows as done", () => {
+it("AP24: A call its agent reports completed with an output that says it was rejected ends declined, even when no ask of the session named it; breaks: a refused Web Fetch shows as done", () => {
   // Cursor's output for a Web Fetch the agent was refused, as its event log holds it.
   const update = parseSessionUpdateEvent({
     sessionId: "session-1",

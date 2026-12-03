@@ -1,4 +1,4 @@
-next: CD150
+next: CD154
 
 - CD108 — A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one
 - CD122 — A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes
@@ -147,7 +147,7 @@ next: CD150
 - CD147 — A crew delivery whose record names no conversation is refused for good before anything is told, so its row stands at once; breaks: the delivery dies on the missing id, is retried as a crash, and its row shows the crash
 - CD148 — A crew delivery that fails for good stands as a delivery row whose words never carry why it failed, and its Not now only lets it go, leaving the piece it was for as it stands; breaks: the person reads a crash dump as what the crew needs of them, or setting the row aside drops their piece
 - CD149 — When the crew's word to the conversation it was set up from that its start is over never arrives, its row's Try again tells it once more, while a hold that never arrived is not sent again; breaks: the conversation stays held for good behind a row with no way out, or a late Try again holds a conversation whose crew started long ago
-- CD+1 — A crewmate whose brief or job changed since its session opened, the lead included, takes its next turn in a new session on the current versions; breaks: the lead plans the crew's new goal from the brief its session started with
-- CD+2 — A reader's verdict reaches the lead only with the attempt of the task it judged: the lead's review of that task's next attempt carries none; breaks: the lead reads a reject of a superseded diff as the verdict on the new one
-- CD+3 — The person's answer to a crewmate's question during a run reaches the lead too, with the lead's next turn, once; breaks: the lead rejects work the person's decision allowed, because only the asker heard it
-- CD+4 — A piece that puts no code in ends reviewed when it reviewed another piece and answered otherwise, never landed, and its run counts it read-only, not as work in the Mate's code; breaks: a review or a one-line message shows as landed and counts as code that went in
+- CD150 — A crewmate whose brief or job changed since its session opened, the lead included, takes its next turn in a new session on the current versions; breaks: the lead plans the crew's new goal from the brief its session started with
+- CD151 — A reader's verdict reaches the lead only with the attempt of the task it judged: the lead's review of that task's next attempt carries none; breaks: the lead reads a reject of a superseded diff as the verdict on the new one
+- CD152 — The person's answer to a crewmate's question during a run reaches the lead too, with the lead's next turn, once; breaks: the lead rejects work the person's decision allowed, because only the asker heard it
+- CD153 — A piece that puts no code in ends reviewed when it reviewed another piece and answered otherwise, never landed, and its run counts it read-only, not as work in the Mate's code; breaks: a review or a one-line message shows as landed and counts as code that went in

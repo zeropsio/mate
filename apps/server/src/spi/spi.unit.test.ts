@@ -181,7 +181,7 @@ it.effect(
 );
 
 // witness: apps/server/src/spi/toolCall.ts | if (status !== "completed" && status !== "failed" && status !== "declined") { → if (status !== "completed" && status !== "failed") {
-it("SP+1: A declined ACP call carries the refusal's words its agent was told as a failed result; breaks: a refused call shows as declined with no words", () => {
+it("SP10: A declined ACP call carries the refusal's words its agent was told as a failed result; breaks: a refused call shows as declined with no words", () => {
   // A Cursor Web Fetch refused, as the adapter publishes it.
   const declined = {
     eventId: "evt-1",

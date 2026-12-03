@@ -21,6 +21,7 @@ import type { CrewBrief } from "@t3tools/shared/crewHome";
 
 import type { CrewLane } from "./CrewDefinition.ts";
 import { CREW_PAYLOAD_TIMEOUT_SECONDS } from "./CrewPolicy.ts";
+import { keepsHandoffs } from "./CrewTools.ts";
 
 export type CrewPromptMember =
   | {
@@ -117,6 +118,7 @@ const commonRules = (
   memory: boolean,
   crewTools: boolean,
   answeredByLead: boolean,
+  handoffs: boolean,
 ): ReadonlyArray<string> => [
   "- Your context is compacted automatically; do not stop early. Files are the truth: re-read a file before you edit or judge it.",
   ...(answeredByLead && crewTools
@@ -126,7 +128,9 @@ const commonRules = (
     : []),
   ...(memory && crewTools
     ? [
-        "- Record decisions and lessons with crew_memory as you go. A handoff belongs to a piece: write it once a piece of yours is open, never before.",
+        handoffs
+          ? "- Record decisions and lessons with crew_memory as you go. A handoff belongs to a piece: write it once a piece of yours is open, never before."
+          : "- Record decisions and lessons with crew_memory as you go.",
       ]
     : []),
   ...(memory ? ["- The brief outranks your memory: when they disagree, follow the brief."] : []),
@@ -145,7 +149,7 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
     "# Crew rules",
     "",
     ...rules,
-    ...commonRules(input.memory, crewTools, member.kind !== "lead"),
+    ...commonRules(input.memory, crewTools, member.kind !== "lead", keepsHandoffs(member.kind)),
     "",
     `# Brief v${input.briefVersion}: ${input.brief.title}`,
     "",

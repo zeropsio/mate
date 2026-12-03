@@ -475,7 +475,7 @@ it("CD79: A run's start opens no new session for a crewmate whose session has ha
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | if (steer === undefined) { → if (steer !== undefined) {
-it("CD+1: A crewmate whose brief or job changed since its session opened, the lead included, takes its next turn in a new session on the current versions; breaks: the lead plans the crew's new goal from the brief its session started with", () => {
+it("CD150: A crewmate whose brief or job changed since its session opened, the lead included, takes its next turn in a new session on the current versions; breaks: the lead plans the crew's new goal from the brief its session started with", () => {
   const w = new CrewWorld();
   const crew = home(lead(), writer("backend"));
   w.apply(crew);
@@ -681,7 +681,7 @@ it("CD134: A crewmate that reports blocked again after the lead answered its que
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (runOn(b.state) !== undefined && member.kind !== "lead" && question != null) { → if (runOn(b.state) === undefined && member.kind !== "lead" && question != null) {
-it("CD+3: The person's answer to a crewmate's question during a run reaches the lead too, with the lead's next turn, once; breaks: the lead rejects work the person's decision allowed, because only the asker heard it", () => {
+it("CD152: The person's answer to a crewmate's question during a run reaches the lead too, with the lead's next turn, once; breaks: the lead rejects work the person's decision allowed, because only the asker heard it", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), reader("reviewer")));
   w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
@@ -976,7 +976,7 @@ it("CD80: A reader's verdict lands nothing: it waits on the reader's own task fo
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | reader.verdict?.attempt === on.counters.attempt ? reader.verdict : undefined; → reader.verdict;
-it("CD+2: A reader's verdict reaches the lead only with the attempt of the task it judged: the lead's review of that task's next attempt carries none; breaks: the lead reads a reject of a superseded diff as the verdict on the new one", () => {
+it("CD151: A reader's verdict reaches the lead only with the attempt of the task it judged: the lead's review of that task's next attempt carries none; breaks: the lead reads a reject of a superseded diff as the verdict on the new one", () => {
   const w = underReview();
   w.tool("reviewer", {
     tool: "review",
@@ -1002,7 +1002,7 @@ it("CD+2: A reader's verdict reaches the lead only with the attempt of the task 
 });
 
 // witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "landing" ? to(event.reviewed ? "reviewed" : "answered") : illegal; → return from === "landing" ? to("landed") : illegal;
-it("CD+4: A piece that puts no code in ends reviewed when it reviewed another piece and answered otherwise, never landed, and its run counts it read-only, not as work in the Mate's code; breaks: a review or a one-line message shows as landed and counts as code that went in", () => {
+it("CD153: A piece that puts no code in ends reviewed when it reviewed another piece and answered otherwise, never landed, and its run counts it read-only, not as work in the Mate's code; breaks: a review or a one-line message shows as landed and counts as code that went in", () => {
   const w = underReview();
   w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "accept", note: "Fine." } });
   w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Accepted." } });

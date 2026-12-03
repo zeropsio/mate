@@ -381,9 +381,9 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/crew/CrewTools.ts | : name === "crew_memory" && crewmate.kind === "lead" → : name === "crew_memory" && crewmate.kind === "reader"
+// witness: apps/server/src/zerops/crew/CrewTools.ts | export const keepsHandoffs = (kind: CrewMemberKind): boolean => kind !== "lead"; → export const keepsHandoffs = (kind: CrewMemberKind): boolean => kind !== "reader";
 it.effect(
-  "CM+1: The lead's crew_memory offers no handoff, which belongs to a piece and the lead takes none: a handoff from the lead is refused before it reaches the memory, and a builder's is kept; breaks: a lead that keeps its notes as a handoff fails every first memory call",
+  "CM73: The lead's crew_memory offers no handoff, which belongs to a piece and the lead takes none: a handoff from the lead is refused before it reaches the memory, and a builder's is kept; breaks: a lead that keeps its notes as a handoff fails every first memory call",
   () =>
     Effect.gen(function* () {
       const calls = yield* Ref.make<ReadonlyArray<HostCall>>([]);

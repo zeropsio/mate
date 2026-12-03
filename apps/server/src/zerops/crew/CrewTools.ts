@@ -482,6 +482,12 @@ const REPORT_WITH_LESSONS = prepare(reportTool(ReportWithLessonsInput));
 const LEAD_MEMORY = prepare(memory(memoryInput(false)));
 
 /**
+ * Whether a crewmate keeps handoffs: one belongs to its open piece, and the lead takes no pieces.
+ * Its crew_memory and its prompt both follow this.
+ */
+export const keepsHandoffs = (kind: CrewMemberKind): boolean => kind !== "lead";
+
+/**
  * A crewmate's tools. `caller` resolves the calling crewmate at each call;
  * none, or one whose stint is no longer live, and the tool runs nothing.
  */
@@ -496,7 +502,7 @@ export const crewThreadTools = (
   return names.map((name) =>
     (name === "crew_report" && crewmate.memory
       ? REPORT_WITH_LESSONS
-      : name === "crew_memory" && crewmate.kind === "lead"
+      : name === "crew_memory" && !keepsHandoffs(crewmate.kind)
         ? LEAD_MEMORY
         : TOOLS[name])(host, caller),
   );

@@ -1,4 +1,4 @@
-next: SP10
+next: SP11
 
 - SP1 — A tool item the bus recognizes reaches its subscribers with the tool call's name and result text added, and every other event reaches them unaltered, in the order the provider published them
 - SP2 — A tool item whose data the bus cannot read still reaches its subscribers, without a tool call, and every occurrence is reported on the enrichment-failure stream with its event id, provider and item type
@@ -9,4 +9,4 @@ next: SP10
 - SP7 — A Codex turn counts each of its own responses once, and conflicting retries fail instead of inflating the count
 - SP8 — A provider session whose open turn the engine leaves to the restart holds no update, while another session with a turn open still holds it. Breaks: a question waiting on its person keeps its Mate from every release through its live session.
 - SP9 — A person's Claude thread gets the policy's tools for it as a tool server of its own beside zcp's, and a crewmate's thread only the tools its profile carries
-- SP+1 — A declined ACP call carries the refusal's words its agent was told as a failed result; breaks: a refused call shows as declined with no words
+- SP10 — A declined ACP call carries the refusal's words its agent was told as a failed result; breaks: a refused call shows as declined with no words
