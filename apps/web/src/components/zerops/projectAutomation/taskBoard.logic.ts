@@ -803,7 +803,7 @@ function endedStatus(
   return status === "done" || status === "failed" || status === "stopped" ? status : "closed";
 }
 
-/** Join a task brief to each change by identity and keep standalone task keys. */
+/** Use Work keys for rows and task IDs to join each change to its brief. */
 function laneRows(
   read: BoardView["read"],
   sections: BoardChangeOverview | undefined,
@@ -816,14 +816,13 @@ function laneRows(
   const changeKeys = new Set(
     changes.map(({ pull }) => changeWorkKey(pull.repository, pull.number)),
   );
-  const linkedTasks = new Set(changes.map(({ taskId }) => taskId));
   const taskOnly: BoardItem[] = [];
   const open: BoardItem[] = [];
   const terminal: BoardItem[] = [];
   for (const task of tasks) {
-    if (linkedTasks.has(task.id) || (task.workKey !== undefined && changeKeys.has(task.workKey)))
-      continue;
-    (isEndedLane(task.lane) ? terminal : taskOnly).push(taskItem(task));
+    const item = taskItem(task);
+    if (changeKeys.has(item.workKey)) continue;
+    (isEndedLane(task.lane) ? terminal : taskOnly).push(item);
   }
   for (const change of changes) {
     const { pull, lane: state } = change;

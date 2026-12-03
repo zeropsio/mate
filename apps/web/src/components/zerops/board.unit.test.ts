@@ -1083,39 +1083,49 @@ it("MN367: A task's crew is counted on its line only where its Mate told HQ how 
   }).toEqual({ counted: { done: 9, total: 17 }, noPiece: null, untold: null });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | linkedTasks.has(task.id) || (task.workKey !== undefined && changeKeys.has(task.workKey)) → false
-it("MN385: A task and the Draft it made stand as one row, titled by the task, in the Draft's lane, wherever HQ links them; a Draft no task carries is a row of its own; breaks: one piece of work shows twice on the Board, once as a task and once as its Draft", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | changeKeys.has(item.workKey) → changes.some(({ taskId }) => taskId === task.id) || changeKeys.has(item.workKey)
+it("MN385: The Board keeps a taken task in Working on under its own Work key after its only Draft is dropped. An open change and its task share one row under the change's Work key. A Draft without a task has its own row.", () => {
   const [unlinked, checked] = overviewStandingLiterals.author;
-  const brief = { ...linked, change: { repo: checked.repo, number: checked.number } };
-  const board = { state: "known", board: boardOf([brief], NOW, {}) } as const;
+  const dropped = overviewStandingLiterals.readers.author.find(
+    ({ standing }) => standing?.change?.kind === "dropped",
+  )!;
+  const withDraft = {
+    ...linked,
+    change: { repo: checked.repo, number: checked.number },
+    work: taskWork(linked.id, checked, "checked"),
+  };
+  const afterDrop = { ...taken, change: { repo: dropped.repo, number: dropped.number } };
+  const board = { state: "known", board: boardOf([withDraft, afterDrop], NOW, {}) } as const;
+  const withTask = (change: HqChange, brief: HqAppTask, state: "checked" | "ended") => ({
+    ...change,
+    task: {
+      id: brief.id,
+      title: brief.title,
+      source: { kind: "board" as const, putBy: "u-rhea", title: brief.title },
+    },
+    work: taskWork(brief.id, change, state),
+  });
   const sections = boardChangeRows({
     changes: [
-      flowChange({ ...unlinked, work: taskWork("", unlinked, "making") }, "https://hq.example"),
-      flowChange(
-        {
-          ...checked,
-          task: {
-            id: brief.id,
-            title: brief.title,
-            source: { kind: "board", putBy: "u-rhea", title: brief.title },
-          },
-          work: taskWork(brief.id, brief.change, "checked"),
-        },
-        "https://hq.example",
-      ),
-    ],
+      { ...unlinked, work: taskWork("", unlinked, "making") },
+      withTask(checked, withDraft, "checked"),
+      withTask(dropped, afterDrop, "ended"),
+    ].map((change) => flowChange(change, "https://hq.example")),
     reader: { userId: "dana", person: () => undefined, clock: (at) => at },
   });
-  const rows = boardLanes(board, sections, new Set(), { nowMs: NOW })
-    .lanes.flatMap(({ items }) => items)
-    .map((item) =>
-      item.kind === "change"
-        ? [item.change.pull.number, item.task?.id ?? null]
-        : [item.row.id, item.row.id],
-    );
+  const { lanes } = boardLanes(board, sections, new Set(), { nowMs: NOW });
+  const rows = lanes.flatMap(({ id, items }) =>
+    items.map((item) => [
+      id,
+      item.workKey,
+      item.kind === "change" ? (item.task?.id ?? null) : item.row.id,
+    ]),
+  );
   expect(rows.toSorted()).toEqual([
-    [checked.number, brief.id],
-    [unlinked.number, null],
+    ["checked", "c:web:25", linked.id],
+    ["ended", "c:web:20", taken.id],
+    ["making", "c:web:26", null],
+    ["making", "t:1", taken.id],
   ]);
 });
 

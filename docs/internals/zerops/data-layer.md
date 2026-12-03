@@ -209,7 +209,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   Merged and the menu’s quiet release tag read the available release offer independently of the
   asks.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
-  candidate. The client’s `appWork` projection joins those records with names, Mate observations
+  candidate. HQ's task read names each task's current Work key and can link to a dropped Draft in
+  its history. The client’s `appWork` projection joins those records with names, Mate observations
   and Zerops’ release permission. Navigation's current Work arrives independently of the
   application Work baseline. A pending baseline is distinct from an unavailable read.
   Work rows use the Mate display name from its placement. The Live
