@@ -2,6 +2,7 @@ import { WORK_STATE_WORDS, type FlowPullRequest } from "@t3tools/client-runtime/
 import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Dot } from "~/components/ui/dot";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
@@ -9,6 +10,7 @@ import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { WorkLook, WorkReference } from "~/rightPanelStore";
 import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
+import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 
 import { placeAddress } from "../place/place.logic";
 import { PreviewFrame } from "../preview/PreviewFrame";
@@ -39,6 +41,7 @@ function LiveChanges({
   items,
   mine,
   onSelect,
+  earlier = false,
 }: {
   readonly tag: string;
   readonly recorded: ReadonlyArray<HistoryChange>;
@@ -46,6 +49,7 @@ function LiveChanges({
   readonly items: ReadonlyArray<WorkRow>;
   readonly mine: boolean;
   readonly onSelect: ((change: WorkReference) => void) | undefined;
+  readonly earlier?: boolean;
 }) {
   const [all, setAll] = useState(false);
   const work = useMemo(
@@ -57,12 +61,14 @@ function LiveChanges({
       ),
     [items],
   );
-  const visible = mine
-    ? recorded.filter(({ repository, number }) => work.has(changeKey(repository, number)))
-    : recorded;
-  return (
-    <div className="space-y-1">
-      <WorkListHead count={visible.length} title={`In ${tag}`} />
+  const visible = recorded
+    .filter(({ repository, number }) => !mine || work.has(changeKey(repository, number)))
+    .toSorted((left, right) =>
+      (right.pull?.mergedAt ?? "").localeCompare(left.pull?.mergedAt ?? ""),
+    );
+  const heading = <WorkListHead count={visible.length} folds={earlier} title={`In ${tag}`} />;
+  const contents = (
+    <>
       {visible.length > 0 ? (
         <ul aria-label={`Changes in ${tag}`} className="m-0 list-none p-0">
           {(all ? visible : visible.slice(0, PREVIEW_ROWS)).map((change) => {
@@ -74,7 +80,7 @@ function LiveChanges({
               .filter(Boolean)
               .join(" · ");
             const select =
-              onSelect !== undefined && work.has(key)
+              onSelect !== undefined && (work.has(key) || (earlier && change.pull !== undefined))
                 ? () => onSelect({ repository: change.repository, number: change.number })
                 : undefined;
             return (
@@ -103,6 +109,17 @@ function LiveChanges({
           {all ? "Show fewer" : `Show all ${String(visible.length)}`}
         </Button>
       ) : null}
+    </>
+  );
+  return earlier ? (
+    <Collapsible>
+      {heading}
+      <CollapsiblePanel>{contents}</CollapsiblePanel>
+    </Collapsible>
+  ) : (
+    <div className="space-y-1">
+      {heading}
+      {contents}
     </div>
   );
 }
@@ -134,18 +151,18 @@ export function LiveTab({
 }) {
   const source = usePreviewWindowSource();
   const tag = place?.addressVersion?.release;
-  const release = releases?.find((candidate) => candidate.tag === tag);
+  const ended = useAppReleaseEnded(groupId);
   const history = useMemo(() => {
-    if (release === undefined) return undefined;
-    return historyReleases({ releases: [release], merged: merged ?? [] })[0];
-  }, [merged, release]);
-  const recorded = useMemo(
-    () =>
-      history?.recorded?.toSorted((left, right) =>
-        (right.pull?.mergedAt ?? "").localeCompare(left.pull?.mergedAt ?? ""),
-      ),
-    [history],
-  );
+    const live = new Set(ended.filter(({ outcome }) => outcome === "live").map(({ tag }) => tag));
+    const landed = (releases ?? []).filter(
+      (release) => release.tag === tag || live.has(release.tag),
+    );
+    return historyReleases({ releases: landed, merged: merged ?? [] });
+  }, [ended, merged, releases, tag]);
+  const current = history.find((release) => release.tag === tag);
+  const earlier = history
+    .filter((release) => release.tag !== tag && release.recorded !== undefined)
+    .toSorted((left, right) => right.taggedAt.localeCompare(left.taggedAt));
 
   if (place?.nothingDeployed === true) return <EmptyState size="line">Nothing live yet</EmptyState>;
   if (place === undefined)
@@ -181,12 +198,12 @@ export function LiveTab({
           )}
         </div>
       )}
-      {tag === undefined ? null : recorded === undefined ? (
+      {tag === undefined ? null : current?.recorded === undefined ? (
         releases === undefined ? (
           <Loading label="Release contents" shape="line" />
         ) : (
           <EmptyState size="line">
-            {history === undefined ? "Release contents are unavailable" : releaseLine(history)}
+            {current === undefined ? "Release contents are unavailable" : releaseLine(current)}
           </EmptyState>
         )
       ) : (
@@ -196,10 +213,22 @@ export function LiveTab({
           mateOf={mateOf}
           mine={mine}
           onSelect={onSelect}
-          recorded={recorded}
+          recorded={current.recorded}
           tag={tag}
         />
       )}
+      {earlier.map((release) => (
+        <LiveChanges
+          earlier
+          items={items}
+          key={release.tag}
+          mateOf={mateOf}
+          mine={mine}
+          onSelect={onSelect}
+          recorded={release.recorded ?? []}
+          tag={release.tag}
+        />
+      ))}
     </div>
   );
 }
