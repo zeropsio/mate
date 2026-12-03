@@ -7,6 +7,7 @@ import { changeReviewReceipt, type ReviewAction } from "@t3tools/client-runtime/
 import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
+import { randomUUID } from "~/lib/utils";
 import { useAccountDataOptional, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 
@@ -63,20 +64,21 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
   const press = async (action: ReviewWriteAction) => {
     if (operations === null || orgId == null || sending.current || request !== null) return;
     sending.current = true;
-    setStarting(true);
+    const id = randomUUID();
+    setRequest({ id, action });
     setAcknowledged(undefined);
     setReason(undefined);
     try {
-      const result = await operations.submit({ ...action.write, orgId });
-      setRequest({ id: result.requestId, action });
+      await operations.submit({ ...action.write, orgId }, id);
     } catch {
+      setRequest(null);
       setReason("HQ did not confirm the request. Read the change again.");
       if (generation !== null) {
         setRefreshFrom(generation);
         readAgain();
+      } else {
+        sending.current = false;
       }
-    } finally {
-      setStarting(false);
     }
   };
 

@@ -145,6 +145,16 @@ it("WK16: The reader can take back an existing merge ask directly and still ask 
 
 // witness: apps/web/src/components/zerops/work/workBar.logic.ts | || key === "merging-claimed" → || key === "merging-unknown"
 it("WK17: While a merge is running the bar reports activity and carries no repeat Merge", () => {
+  const accepted = changeBarFixtures["bar-accepted"];
+  const press = changeWorkBar(accepted).primary?.intent;
+  expect(press?.kind).toBe("press");
+  if (press?.kind !== "press") throw new Error("The accepted work must offer Merge");
+  const sending = changeWorkBar({
+    ...accepted,
+    request: { action: press.action, id: "merge-request", progress: { stage: "submitting" } },
+  });
+  expect(sending).toMatchObject({ pending: "merge", tone: "busy", primary: { intent: null } });
+
   const bar = changeWorkBar(changeBarFixtures["bar-merging"]);
   expect(bar.state).toBeTruthy();
   expect(bar.tone).toBe("busy");

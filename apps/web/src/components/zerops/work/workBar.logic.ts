@@ -202,7 +202,7 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
   const inlineAsk = writes.some(({ press }) => press === "take-back")
     ? undefined
     : writes.find(({ press }) => press === "ask");
-  return workBar({
+  const bar = workBar({
     ...changeBarStanding(input, look),
     presses: writes.map((action) => ({
       ...action,
@@ -218,4 +218,5 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
     request: request === undefined ? undefined : { ...request, pressId: pressId(request.action) },
     blocked,
   });
+  return bar.pending === "merge" ? { ...bar, state: "Merging", tone: "busy" as const } : bar;
 }

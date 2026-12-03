@@ -85,12 +85,14 @@ export function WorkBar<Action>({
     </PressSentence>
   );
   const menuPending = menu.find(({ id }) => id === pending);
+  const pressSpins =
+    menuPending !== undefined || primary?.id === pending || secondary?.id === pending;
 
   return (
     <PanelBar data-slot="work-bar" data-tone={tone} edge={edge}>
       {leading}
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        {tone === "busy" ? (
+        {tone === "busy" && !pressSpins ? (
           <Spinner aria-hidden="true" className="shrink-0" size="xs" tone="busy" />
         ) : null}
         <Text role="status" title={state} truncate variant={tone === "failed" ? "error" : "meta"}>
