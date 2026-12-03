@@ -3214,3 +3214,18 @@ it("CD+1: A piece under way hears once that another builder's piece landed in th
     [false, false, false],
   ]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     ...(input.landing === undefined ? {} : { landing: input.landing }), →     ...{},
+it("CD+2: Resuming a run with another landing mode changes how it lands from then on: a piece ready for the person's Land lands without a press once the run lands when the check passes; breaks: to let the crew land on its own the person must stop the run and start another", () => {
+  const w = new CrewWorld();
+  working(w);
+  run(w, "person");
+  finish(w, "backend");
+  const ready = [w.task(1).state, w.pending("crew.land", "backend") !== undefined];
+  w.press({ _tag: "pause", runId: w.state.run!.id });
+  w.press({ _tag: "resume", runId: w.state.run!.id, landing: "check" });
+  expect([ready, w.pending("crew.land", "backend") !== undefined]).toEqual([
+    ["ready", false],
+    true,
+  ]);
+});

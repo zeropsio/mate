@@ -1,7 +1,8 @@
 /**
  * The crew's run dialog as Start opens it the first time, for a crew whose logins are all on a
  * Claude plan (no money row: the plan's stop and the hours are its limits), all on an API key
- * (money and hours), and one on each (both). Literal inputs of `CrewRunDialogView`.
+ * (money and hours), and one on each (both); and as Keep going opens it on a run its time limit
+ * paused. Literal inputs of `CrewRunDialogView`.
  */
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { ComponentProps } from "react";
@@ -40,8 +41,46 @@ const start = (meter: CrewMeter): ComponentProps<typeof CrewRunDialogView> => ({
   onClose: noop,
 });
 
+const resume: ComponentProps<typeof CrewRunDialogView> = {
+  body: {
+    kind: "resume",
+    props: {
+      canAct: true,
+      error: null,
+      hasLead: true,
+      mateName: "Fen",
+      meter: "plan",
+      plan: "your Claude plan",
+      spendBlocker: null,
+      onCancel: noop,
+      onResume: noop,
+      run: {
+        id: "run-1",
+        state: "paused",
+        reason: "time",
+        reasonDetail: null,
+        startedBy: "user-1",
+        startedAt: "2026-12-03T08:00:00.000Z",
+        elapsedMs: 8 * 3_600_000,
+        spentUsd: 0,
+        usagePercent: 42,
+        options: {
+          budgetUsd: "unlimited",
+          timeLimitHours: 8,
+          stopAtUsagePercent: 80,
+          landing: "person",
+          devGrant: false,
+          leadMayStart: false,
+        },
+      },
+    },
+  },
+  onClose: noop,
+};
+
 export const crewRunDialogFixtures = {
   plan: start("plan"),
   metered: start("metered"),
   mixed: start("mixed"),
+  resume,
 };

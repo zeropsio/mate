@@ -29,7 +29,13 @@ import {
   crewShowsPlan,
   type CrewMeter,
 } from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import type { CrewCommand, CrewRun, CrewSnapshot, EnvironmentId } from "@t3tools/contracts";
+import type {
+  CrewCommand,
+  CrewLandingMode,
+  CrewRun,
+  CrewSnapshot,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { Failure } from "~/components/ui/failure";
@@ -164,6 +170,8 @@ export function CrewRunDialog({
                 props: {
                   canAct: current && !commands.pending,
                   error: dropped ?? commands.error,
+                  hasLead,
+                  mateName,
                   onCancel: onClose,
                   onResume: submit,
                   run: resuming,
@@ -364,24 +372,12 @@ export function CrewStartFields(props: {
         ) : null}
       </div>
       <Hairline />
-      <span className="font-medium text-body">{CREW_RUN_WORDS.whenDone}</span>
-      <div className="mt-2.5">
-        <RadioGroup
-          aria-label={CREW_RUN_WORDS.whenDone}
-          onValueChange={(value) => change({ landing: value as CrewRunDraft["landing"] })}
-          value={draft.landing}
-        >
-          {crewLandingOptions(props.hasLead, props.mateName).map((option) => (
-            <Choice key={option.mode}>
-              <Radio className="mt-0.5" value={option.mode} />
-              <span className="flex flex-col">
-                <span className="text-body">{option.label}</span>
-                <span className="text-line leading-4.5 text-muted-foreground">{option.line}</span>
-              </span>
-            </Choice>
-          ))}
-        </RadioGroup>
-      </div>
+      <LandingChoice
+        hasLead={props.hasLead}
+        mateName={props.mateName}
+        onChange={(landing) => change({ landing })}
+        value={draft.landing}
+      />
       <Hairline />
       <div className="flex flex-col gap-2.5">
         {props.hasLead ? (
@@ -466,8 +462,41 @@ export function CrewStartBody(props: {
   );
 }
 
+/** "When a piece is done": who lands a finished piece, as a run starts or goes on. */
+function LandingChoice(props: {
+  readonly hasLead: boolean;
+  readonly mateName: string;
+  readonly value: CrewLandingMode;
+  readonly onChange: (landing: CrewLandingMode) => void;
+}) {
+  return (
+    <>
+      <span className="font-medium text-body">{CREW_RUN_WORDS.whenDone}</span>
+      <div className="mt-2.5">
+        <RadioGroup
+          aria-label={CREW_RUN_WORDS.whenDone}
+          onValueChange={(value) => props.onChange(value as CrewLandingMode)}
+          value={props.value}
+        >
+          {crewLandingOptions(props.hasLead, props.mateName).map((option) => (
+            <Choice key={option.mode}>
+              <Radio className="mt-0.5" value={option.mode} />
+              <span className="flex flex-col">
+                <span className="text-body">{option.label}</span>
+                <span className="text-line leading-4.5 text-muted-foreground">{option.line}</span>
+              </span>
+            </Choice>
+          ))}
+        </RadioGroup>
+      </div>
+    </>
+  );
+}
+
 export function CrewResumeBody(props: {
   readonly run: CrewRun;
+  readonly hasLead: boolean;
+  readonly mateName: string;
   /** The plan the usage stop watches (`crewPlanOf`). */
   readonly plan: string;
   /** Whether money means anything for this crew (`crewMetered`). */
@@ -552,6 +581,13 @@ export function CrewResumeBody(props: {
             </Choice>
           ) : null}
         </div>
+        {limit === null ? null : <Hairline />}
+        <LandingChoice
+          hasLead={props.hasLead}
+          mateName={props.mateName}
+          onChange={(landing) => setDraft({ ...draft, landing })}
+          value={draft.landing}
+        />
       </DialogPanel>
       <Foot error={props.error}>
         <CrewPress

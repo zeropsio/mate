@@ -1112,6 +1112,7 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
     ...(input.stopAtUsagePercent === undefined
       ? {}
       : { stopAtUsagePercent: input.stopAtUsagePercent }),
+    ...(input.landing === undefined ? {} : { landing: input.landing }),
   };
   const refusal = resumeRefusal(b.state, { ...run, options }, b.now);
   if (refusal !== undefined) throw wrongState(refusal);

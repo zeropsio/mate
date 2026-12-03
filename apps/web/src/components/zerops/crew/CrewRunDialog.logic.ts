@@ -13,6 +13,7 @@
  * than a new figure: what is typed is added to what the run has spent or
  * run, so it never asks the run to go on under a limit it has reached
  * (`resumeRefusal` on the server); the usage stop is raised or turned off.
+ * What happens to a finished piece can change there too.
  */
 import { CREW_RUN_WORDS, crewLandingWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 
@@ -218,6 +219,8 @@ export interface CrewResumeDraft {
   /** The usage stop, for a run it stopped: raised, or turned off. */
   readonly usageStop: boolean;
   readonly usagePercent: number;
+  /** How its finished pieces land from now on: the run's own until changed. */
+  readonly landing: CrewLandingMode;
 }
 
 /** Keep going offers as much again as the limit it reached, and a usage stop ten points up. */
@@ -236,6 +239,7 @@ export function crewResumeDraft(run: CrewRun): CrewResumeDraft {
     moreText: String(again),
     usageStop: true,
     usagePercent: Math.min(100, (stopAtUsagePercent ?? DEFAULT_USAGE_PERCENT) + 10),
+    landing: run.options.landing,
   };
 }
 
@@ -252,7 +256,11 @@ const upTo = (value: number): number => Math.ceil(value * 100 - 1e-9) / 100;
  * with.
  */
 export function crewResumeCommand(draft: CrewResumeDraft, run: CrewRun): CrewCommand | null {
-  const resume = { _tag: "resume", runId: run.id } as const;
+  const resume = {
+    _tag: "resume",
+    runId: run.id,
+    ...(draft.landing === run.options.landing ? {} : { landing: draft.landing }),
+  } as const;
   const limit = crewResumeLimit(run);
   if (limit === null) return resume;
   if (limit === "usage") {

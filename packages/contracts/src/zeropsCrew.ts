@@ -775,14 +775,15 @@ export const CrewCommand = Schema.TaggedUnion({
   pause: runRef,
   /**
    * Resumes a paused run. A limit given replaces the run's (a budget above
-   * what it has spent, or *No limit*); an absent one keeps the run's current
-   * value.
+   * what it has spent, or *No limit*), and a landing mode given replaces how
+   * its finished pieces land; an absent one keeps the run's current value.
    */
   resume: {
     ...runRef,
     budgetUsd: Schema.optional(CrewLimit),
     timeLimitHours: Schema.optional(CrewLimit),
     stopAtUsagePercent: Schema.optional(CrewUsageStop),
+    landing: Schema.optional(CrewLandingMode),
   },
   stop: runRef,
   finish: runRef,
