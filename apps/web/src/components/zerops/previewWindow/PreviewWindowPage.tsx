@@ -20,6 +20,8 @@ import { useChangeReviewPress } from "~/zerops/changeActs";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
 import type { PreviewRunRequest, PreviewWorkReference } from "~/zerops/previewWindowLocation";
 import { useChangePlacement } from "~/zerops/projectFlows";
+import { useOpenPutLive } from "~/zerops/putLive";
+import { useAddEnvironment } from "~/zerops/useAddEnvironment";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
@@ -28,8 +30,12 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { runVersionStartSteps } from "../RunVersionDialog.logic";
 import { ProcessSteps } from "../primitives";
 import { useChangeReviewRead } from "../review/reviewReads";
+import type { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar, OfferedWorkBar } from "../work/WorkBar";
+import { mergedBar, type MergedAction } from "../work/mergedTab.logic";
 import { PLACE_COLOR } from "../work/phaseLook";
+import { useMergedDelivery } from "../work/useMergedDelivery";
+import type { WorkBarIntent, WorkBarPress } from "../work/workBar.logic";
 import { formatWorkTime } from "../work/workTime";
 import {
   previewWindowBackLabel,
@@ -55,19 +61,54 @@ interface PreviewBack {
 
 type PreviewBar = Omit<ComponentProps<typeof ChangeWorkBar>, "edge" | "leading" | "tools">;
 
-/** An address-only link has the window's tools and no work presses. */
+interface StageDelivery {
+  readonly presses: ReadonlyArray<WorkBarPress<MergedAction>>;
+  readonly onPress: (intent: WorkBarIntent<MergedAction>, from: HTMLElement) => void;
+}
+
+/** An address-only Stage link still offers the Merged tab's application actions. */
 export function PreviewWindowPage({
-  groupName,
+  application,
+  groupId,
   addresses,
   read,
   from,
   at,
   liveVersion,
   back,
-}: PreviewAddresses & { readonly from: VersionsFrom; readonly at?: string | undefined }) {
+}: Omit<PreviewAddresses, "groupName"> & {
+  readonly application: ReturnType<typeof useApplicationPlaces>;
+  readonly groupId: string;
+  readonly from: VersionsFrom;
+  readonly at?: string | undefined;
+}) {
+  const { groupName } = application;
   const view = previewWindowView(addresses, at, read, from);
   const address = view.kind === "target" ? view.target : undefined;
   const phase = address?.kind === "running" ? "preview" : address?.place;
+  const delivery = useMergedDelivery(groupId, application);
+  const putLive = useOpenPutLive();
+  const addEnvironment = useAddEnvironment();
+  const stageDelivery: StageDelivery | undefined =
+    phase === "stage"
+      ? {
+          presses: mergedBar(delivery).presses,
+          onPress: (intent, from) => {
+            if (intent.kind !== "press") return;
+            switch (intent.action) {
+              case "release":
+                delivery.release?.onReview(from);
+                break;
+              case "put-live":
+                putLive(groupId);
+                break;
+              case "add-stage":
+                addEnvironment(groupId, "stage");
+                break;
+            }
+          },
+        }
+      : undefined;
   const title =
     address?.place === "stage"
       ? "Stage"
@@ -80,6 +121,7 @@ export function PreviewWindowPage({
       back={back}
       groupName={groupName}
       phase={phase}
+      stageDelivery={stageDelivery}
       title={title}
       view={view}
     />
@@ -198,6 +240,7 @@ export function PreviewWindowFrame({
   view,
   back,
   bar,
+  stageDelivery,
   issue,
   onReadAgain,
   onStart,
@@ -212,6 +255,7 @@ export function PreviewWindowFrame({
   readonly view: PreviewWindowView | WorkPreviewWindowView;
   readonly back?: PreviewBack | undefined;
   readonly bar?: PreviewBar | undefined;
+  readonly stageDelivery?: StageDelivery | undefined;
   readonly issue?: string | undefined;
   readonly onReadAgain?: (() => void) | undefined;
   readonly onStart?: (() => void) | undefined;
@@ -312,8 +356,8 @@ export function PreviewWindowFrame({
           edge="bottom"
           leading={leading}
           tools={tools}
-          onPress={() => {}}
-          presses={[]}
+          onPress={stageDelivery?.onPress ?? (() => {})}
+          presses={stageDelivery?.presses ?? []}
           state={addressState}
           tone="quiet"
         />

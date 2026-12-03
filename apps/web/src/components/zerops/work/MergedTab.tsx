@@ -1,4 +1,4 @@
-import { applicationEnvironments, buildStepWords } from "@t3tools/client-runtime/zerops";
+import { buildStepWords } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
@@ -9,7 +9,7 @@ import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import type { MergedWorkStep, WorkReference } from "~/rightPanelStore";
-import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
+import { useAddEnvironment } from "~/zerops/useAddEnvironment";
 
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
@@ -18,6 +18,7 @@ import { placeLineView } from "../system/PlaceLine.logic";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { MergedStep } from "./MergedStep";
 import { mergedBar, mergedList, mergedStageBuild, type MergedAction } from "./mergedTab.logic";
+import { useMergedDelivery } from "./useMergedDelivery";
 import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
 import { WorkChangeRow, WorkListHead, WorkListRow } from "./WorkList";
@@ -66,24 +67,14 @@ export function MergedTab({
   readonly onMergedStep: (step: MergedWorkStep | undefined) => void;
   readonly tabs: ComponentProps<typeof WorkTabs>;
 }) {
-  const { places, groupRead, groupFlow, flow, next } = application;
+  const { places, groupRead, groupFlow, flow } = application;
   const stageId = groupFlow?.mainStages?.[0]?.id;
   const stage =
     (stageId === undefined
       ? undefined
       : places.find((line) => line.kind === "stage" && line.projectId === stageId)) ??
     places.find((line) => line.kind === "stage");
-  const liveTag =
-    places.find(({ kind }) => kind === "production")?.addressVersion?.release ??
-    flow?.releases.find(({ standing }) => standing === "live")?.tag;
-  const factsOf = useApplicationEnvironmentFacts();
-  const { addable } = applicationEnvironments(
-    factsOf(
-      groupId,
-      flow === undefined ? undefined : { ...flow, environments: flow.environmentInputs },
-    ),
-  );
-  const release = next?.release;
+  const delivery = useMergedDelivery(groupId, application);
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (mergedStep === undefined) {
@@ -103,7 +94,7 @@ export function MergedTab({
         break;
       case "release":
         opener.current = from;
-        release?.onReview(from);
+        delivery.release?.onReview(from);
         break;
       case "add-stage":
         addEnvironment(groupId, "stage");
@@ -116,12 +107,7 @@ export function MergedTab({
       <MergedTabView
         {...props}
         {...(building === undefined ? {} : { building })}
-        delivery={{
-          production: groupRead === "unavailable" ? "unavailable" : groupFlow?.production.kind,
-          liveTag,
-          addable,
-          release,
-        }}
+        delivery={delivery}
         groupId={groupId}
         hidden={mergedStep !== undefined}
         onAction={act}

@@ -77,7 +77,14 @@ function PreviewRoute() {
 
   const { repository, number } = search;
   return repository === undefined || number === undefined ? (
-    <PreviewWindowPage {...addresses} at={search.at} back={back} liveVersion={liveVersion} />
+    <PreviewWindowPage
+      {...addresses}
+      application={application}
+      at={search.at}
+      back={back}
+      groupId={groupId}
+      liveVersion={liveVersion}
+    />
   ) : (
     <WorkPreviewWindowPage
       {...addresses}
