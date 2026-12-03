@@ -223,9 +223,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - HQ's Stage deploys and live release entries supply the Merged place's version comparison.
   The application Work answer owns the release offer independently of a Mate's visible rows.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
-  value. Older HQ serves inventory in `work.lines` and reader asks on change rows and in
-  `asksYou`. The client accepts those fields while HQ is upgraded. An empty `asks` record and
-  a `null` Work selection are answers.
+  value with the selected row’s title and proved live tag. Earlier Navigation Work can omit the
+  title and tag. Older HQ serves inventory in `work.lines` and reader asks on change rows and in
+  `asksYou`. The client accepts those fields while HQ is upgraded. An empty `asks` record and a
+  `null` Work selection are answers.
 - A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
   same inputs keep their reviewed plan across openings. A changed candidate calls for a new
   review. The approval carries the candidate and the plan hash HQ returned for it.

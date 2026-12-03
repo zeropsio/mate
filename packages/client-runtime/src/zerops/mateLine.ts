@@ -10,9 +10,8 @@ import { workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMate } from "./hq/client.ts";
 import { standingRow } from "./standingTable.ts";
 
-/** A change as HQ answers this reader, with what names it (`displayChangeTitle`) and where it is. */
-type MateStanding = Pick<FlowPullRequest, "standing" | "may" | "asks" | "next"> &
-  Parameters<typeof displayChangeTitle>[0] & { readonly repo: string; readonly number: number };
+/** A change standing as HQ answers this reader. */
+type MateStanding = Pick<FlowPullRequest, "standing" | "may" | "asks" | "next">;
 
 const urgency = [
   ["failed", ({ standing }) => standing?.draft?.kind === "failed"],
@@ -49,10 +48,6 @@ interface Named {
   readonly number: number;
 }
 
-function named(change: MateStanding): Named {
-  return { title: displayChangeTitle(change), repo: change.repo, number: change.number };
-}
-
 type Waiting =
   | { readonly key: "waits-for-person"; readonly userId: string }
   | { readonly key: "waits-for-checks" | "waits-for-github-review" | "waits-for-merge" };
@@ -64,6 +59,7 @@ export type MateLineStanding = (
   Named & {
     readonly asks: boolean;
     readonly state?: string;
+    readonly liveTag?: string;
     readonly activity?: ReturnType<typeof workStandingActivity>;
   };
 
@@ -77,9 +73,16 @@ function waitingFor(item: MateStanding): Waiting | undefined {
   return userId === undefined ? { key: "waits-for-merge" } : { key: "waits-for-person", userId };
 }
 
-function lineOf(item: MateStanding, state: string | undefined, asks: boolean): MateLineStanding {
+function lineOf(
+  item: MateStanding & Named,
+  state: string | undefined,
+  asks: boolean,
+  liveTag?: string | null,
+): MateLineStanding {
+  const { title, repo, number } = item;
+  const name = { title, repo, number };
   if (state === "merged" || state === "live" || state === "ended")
-    return { key: "work", ...named(item), state, asks };
+    return { key: "work", ...name, state, asks, ...(liveTag == null ? {} : { liveTag }) };
   const failure = failureUrgency.find(([, matches]) => matches(item))?.[0];
   const mark = urgency.find(([, matches]) => matches(item))?.[0];
   const activity = workStandingActivity(item.standing);
@@ -87,7 +90,7 @@ function lineOf(item: MateStanding, state: string | undefined, asks: boolean): M
     ...(failure !== undefined || mark !== undefined
       ? { key: failure ?? mark! }
       : (waitingFor(item) ?? { key: "work" })),
-    ...named(item),
+    ...name,
     ...(state === undefined ? {} : { state }),
     ...(activity.busy.length > 0 || activity.failed.length > 0 ? { activity } : {}),
     asks,
@@ -97,7 +100,7 @@ function lineOf(item: MateStanding, state: string | undefined, asks: boolean): M
 /** Wording for an already named change from HQ's pre-Work navigation. */
 export function legacyChangeLine(change: HqNavigationChange): MateLineStanding | undefined {
   if (standingRow(change) === undefined) return undefined;
-  return lineOf(change, change.work?.state, change.asks);
+  return lineOf({ ...change, title: displayChangeTitle(change) }, change.work?.state, change.asks);
 }
 
 /** The row and dot speak about the same Work key selected by HQ. */
@@ -112,12 +115,14 @@ export function currentWorkLine(
   const ref = workReference(work.key).change;
   if (ref === null) return undefined;
   const change = changes.find(({ repo, number }) => repo === ref.repo && number === ref.number);
+  const title = work.title ?? (change === undefined ? undefined : displayChangeTitle(change));
+  if (title === undefined) return undefined;
   const asked = asks !== undefined && Object.hasOwn(asks, work.key);
-  const namedChange = { ...ref, title: change?.title ?? `Change #${ref.number}` };
   return lineOf(
-    { ...namedChange, ...change, standing: work.standing ?? undefined },
+    { ...change, ...ref, title, standing: work.standing ?? undefined },
     work.state,
     asked,
+    work.liveTag,
   );
 }
 
@@ -136,14 +141,12 @@ export function mateDot(line: MateLineStanding | undefined, unseen: boolean) {
 }
 
 /**
- * What a standing says that the Mate's change mark and dot cannot draw: a failure's reason, what
- * it waits on or what moves it. Absent where it only waits on the reader: the mark draws that, and
- * how many.
+ * The selected Work's state, activity or failure. The ask mark carries the reader's attention.
  */
 function standingFact(standing: MateLineStanding, person?: string): string | undefined {
   switch (standing.key) {
     case "work":
-      return workWords({ state: standing.state }).menu || undefined;
+      return workWords({ state: standing.state, tag: standing.liveTag }).menu || undefined;
     case "failed":
     case "rebuild-failed":
       return workActivityWords("preview", true);
@@ -154,7 +157,7 @@ function standingFact(standing: MateLineStanding, person?: string): string | und
     case "ready":
       return workWords({ state: standing.state, ask: "accept" }).menu;
     case "mergeable":
-      return standing.asks ? undefined : WORK_STATE_WORDS.checked;
+      return WORK_STATE_WORDS.checked;
     case "conflict":
       return workActivityWords("conflict", true);
     case "blocked":
@@ -167,9 +170,11 @@ function standingFact(standing: MateLineStanding, person?: string): string | und
     case "merging":
       return workActivityWords("merging");
     case "waits-for-person":
-      return `Waits for ${person ?? "a merger"}`;
-    case "waits-for-merge":
-      return "Waits for a merger";
+    case "waits-for-merge": {
+      if (standing.state === "checked") return WORK_STATE_WORDS.checked;
+      const merger = standing.key === "waits-for-person" ? person : undefined;
+      return `Waits for ${merger ?? "a merger"}`;
+    }
     case "waits-for-checks":
       return "Waits for GitHub’s checks";
     case "waits-for-github-review":
@@ -178,8 +183,7 @@ function standingFact(standing: MateLineStanding, person?: string): string | und
 }
 
 /**
- * The menu and the application overview say the same standing in the same words: the change's
- * title, after what the mark cannot draw of it.
+ * The menu and application overview pair the same Work wording with its title.
  */
 export function mateLineWords(standing: MateLineStanding, person?: string): string {
   const fact = standingFact(standing, person);

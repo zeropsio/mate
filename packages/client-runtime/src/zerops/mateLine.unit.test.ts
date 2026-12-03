@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { currentWorkLine, mateDot } from "./mateLine.ts";
+import { currentWorkLine, mateDot, mateLineWords } from "./mateLine.ts";
 import {
   menuStandingLiterals,
   overviewStandingLiterals,
@@ -29,6 +29,26 @@ function selectedWorkLine(
     change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
   );
 }
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts | tag: standing.liveTag → tag: undefined
+it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected Work", () => {
+  const change = {
+    ...navigationStandingLiteral(7, "An older title", standing.mergeableAuthor),
+    hasHead: true,
+  };
+  const work = {
+    key: `c:${change.repo}:${change.number}`,
+    state: "live",
+    standing: null,
+    title: "Refresh the welcome page",
+    liveTag: "v2",
+  };
+  const line = currentWorkLine({ work }, [change], {});
+  expect(line).toBeDefined();
+  const words = mateLineWords(line!);
+  expect(words).toContain(work.title);
+  expect(words).toContain(work.liveTag);
+});
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.change?.kind === "rebuilding" → standing?.change?.kind === "rebuild-failed"
 it("ZV418: A change that is being rebuilt keeps a progress line in its Mate's menu", () => {

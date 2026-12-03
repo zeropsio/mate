@@ -1,4 +1,4 @@
-next: ZV512
+next: ZV513
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -387,3 +387,4 @@ next: ZV512
 - ZV509 — A Work failure names what failed, including the target release
 - ZV510 — The place words distinguish Stage at the live version from first production
 - ZV511 — Work headings and counts name the reader's asks and the release boundary
+- ZV512 — A Mate's menu uses the title and proved release tag of HQ's selected Work

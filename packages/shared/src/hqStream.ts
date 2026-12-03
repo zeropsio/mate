@@ -406,6 +406,8 @@ export const HqCurrentWork = Schema.Struct({
   key: Schema.String,
   state: Schema.String,
   standing: Schema.NullOr(HqChangeStanding),
+  title: Schema.optionalKey(Schema.String),
+  liveTag: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type HqCurrentWork = typeof HqCurrentWork.Type;
 
