@@ -1,7 +1,7 @@
 import { displayChangeTitle, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -17,6 +17,7 @@ import {
   type PutLiveRun,
   type PutLiveSheetModel,
 } from "~/zerops/putLive.logic";
+import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 
 import { usePutLiveRunActions, type PutLiveRunActions } from "../ProductionRun";
@@ -25,6 +26,7 @@ import { PutLiveBody } from "../PutLiveSheet";
 import { ZeropsReleaseReview, type ReleasePanelContent } from "../review/ZeropsReleaseReview";
 import { firstReleaseBar } from "./mergedStep.logic";
 import { OfferedWorkBar, WorkBar } from "./WorkBar";
+import { WorkListRow } from "./WorkList";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedStepNavigation {
@@ -65,6 +67,7 @@ function FirstReleaseStep({
   readonly onLive: () => void;
 }) {
   const form = usePutLiveForm(groupId);
+  const mates = useZeropsReviewMates(groupId);
   const ended = useAppReleaseEnded(groupId);
   const run = putLiveRun({
     attempt: form.attempt,
@@ -91,6 +94,7 @@ function FirstReleaseStep({
   return (
     <MergedStepView
       changes={form.merged}
+      mates={mates}
       model={form.sheet}
       onBack={onBack}
       onPutLive={form.sheet.placed === true ? onLive : start}
@@ -120,11 +124,13 @@ function FirstReleaseStep({
   );
 }
 
-type MergedChange = Pick<FlowPullRequest, "title" | "kind" | "repository" | "number">;
+type MergedChange = Pick<FlowPullRequest, "title" | "kind" | "repository" | "number"> &
+  Partial<Pick<FlowPullRequest, "mateProjectId">>;
 
 export function MergedStepView({
   changes,
   fix,
+  mates,
   model,
   onBack,
   onPutLive,
@@ -136,6 +142,7 @@ export function MergedStepView({
 }: MergedStepNavigation & {
   readonly changes: ReadonlyArray<MergedChange> | undefined;
   readonly fix?: ComponentProps<typeof PutLiveBody>["fix"];
+  readonly mates?: ReadonlyMap<string, ZeropsReviewMate>;
   readonly model: PutLiveSheetModel;
   readonly onPutLive: () => void;
   readonly onShape: (shape: ProductionShape) => void;
@@ -146,10 +153,17 @@ export function MergedStepView({
   return (
     <MergedStepFrame
       bar={<OfferedWorkBar {...firstReleaseBar(project, model, run)} onPress={onPutLive} />}
-      changes={changes?.map((change) => ({
-        key: `${change.repository}:${change.number}`,
-        title: displayChangeTitle(change),
-      }))}
+      changes={changes?.map((change) => {
+        const mate =
+          change.mateProjectId === undefined ? undefined : mates?.get(change.mateProjectId);
+        return {
+          key: `${change.repository}:${change.number}`,
+          title: displayChangeTitle(change),
+          number: change.number,
+          sub: mate?.name,
+          ...(mate === undefined ? {} : { face: mate }),
+        };
+      })}
       onBack={onBack}
       tabs={tabs}
       title={model.title}
@@ -255,13 +269,15 @@ function WhatGoesOut({
   readonly otherChanges: ReactNode;
   readonly since: string | undefined;
 }) {
+  const [open, setOpen] = useState(false);
   const latest = changes[0];
   const summary =
     latest === undefined
       ? undefined
-      : `Everything merged ${since === undefined ? "so far" : `since ${since}`}. The latest: ${latest.title}`;
+      : `Everything merged ${since === undefined ? "so far" : `since ${since}`}.` +
+        (open || changes.length === 1 ? "" : ` The latest: ${latest.title}`);
   return (
-    <Collapsible>
+    <Collapsible onOpenChange={setOpen} open={open}>
       <CollapsibleTrigger
         disabled={latest === undefined && otherChanges === undefined}
         render={<Button className="group -ms-1.5" size="sm" variant="ghost-muted" />}
@@ -277,10 +293,19 @@ function WhatGoesOut({
       )}
       <CollapsiblePanel>
         {changes.length === 0 ? null : (
-          <ul className="my-2 max-h-48 space-y-1 overflow-y-auto ps-6" aria-label="What goes out">
+          <ul className="my-2 max-h-48 list-none overflow-y-auto p-0" aria-label="What goes out">
             {changes.map((change) => (
               <li key={change.key}>
-                <Text variant="remark">{change.title}</Text>
+                <WorkListRow
+                  mate={
+                    change.face === undefined
+                      ? undefined
+                      : { tint: change.face.tint, shape: change.face.shape }
+                  }
+                  number={change.number === undefined ? undefined : `#${change.number}`}
+                  title={change.title}
+                  words={change.sub ?? ""}
+                />
               </li>
             ))}
           </ul>

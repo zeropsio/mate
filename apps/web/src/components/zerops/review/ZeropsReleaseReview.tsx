@@ -185,7 +185,14 @@ type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollbac
 export interface ReleasePanelContent {
   readonly title: string;
   readonly since?: string | undefined;
-  readonly changes: ReadonlyArray<Pick<ReviewReleaseRow, "key" | "title">> | undefined;
+  readonly changes:
+    | ReadonlyArray<
+        Pick<ReviewReleaseRow, "key" | "title" | "face"> & {
+          readonly number?: number | undefined;
+          readonly sub?: string | undefined;
+        }
+      >
+    | undefined;
   readonly otherChanges?: ReactNode;
   readonly status?: ReactNode;
   readonly body: ReactNode;
@@ -1970,7 +1977,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   return renderPanel({
     title: `Release ${tag}`,
     since: props.replaces.kind === "release" ? props.replaces.tag : undefined,
-    changes: props.changesPending === true ? undefined : rows,
+    changes:
+      props.changesPending === true
+        ? undefined
+        : rows.map((row) => ({
+            ...row,
+            number: row.change?.number,
+          })),
     otherChanges: outsideList,
     status:
       !stopped && outcome.kind !== "superseded" ? undefined : (
@@ -2190,7 +2203,13 @@ function GitReleaseView(
   return renderPanel({
     title: `Release ${tag}`,
     since: props.replaces.kind === "release" ? props.replaces.tag : undefined,
-    changes: props.changesPending === true ? undefined : rows,
+    changes:
+      props.changesPending === true
+        ? undefined
+        : rows.map((row) => ({
+            ...row,
+            number: row.change?.number,
+          })),
     otherChanges: outsideList,
     body,
     bar: releaseStepBar({
