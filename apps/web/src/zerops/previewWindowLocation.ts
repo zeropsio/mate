@@ -28,9 +28,9 @@ declare module "@tanstack/react-router" {
 }
 
 export function usePreviewWindowSource(): PreviewWindowSource | undefined {
-  const thread = useParams({ strict: false, select: resolveThreadRouteRef });
+  const thread = useParams({ strict: false, shouldThrow: false, select: resolveThreadRouteRef });
   const projectId = useEnvironmentProjectRef(thread?.environmentId ?? null)?.projectId;
-  return thread === null || projectId === undefined
+  return thread == null || projectId === undefined
     ? undefined
     : { from: "conversation", mateProjectId: projectId, conversationId: thread.threadId };
 }
