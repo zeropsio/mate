@@ -284,19 +284,20 @@ function ResultBox({
         )}
       >
         {picture}
-        <div className="min-w-0 flex-[1_1_14rem]">
+        <div
+          className={cn("min-w-0", change === undefined ? "flex-[1_1_14rem]" : "flex-[1_1_8rem]")}
+        >
           <Text
-            className={change === undefined ? "wrap-anywhere" : undefined}
+            className={change === undefined ? "wrap-anywhere" : "flex items-baseline gap-1"}
             render={<p />}
-            truncate={change !== undefined}
             variant="headline"
           >
             {change === undefined ? (
               row.title
             ) : (
               <>
-                {untitled ? null : `${change.title} `}
-                <span className="font-normal text-muted-foreground tabular-nums">
+                {untitled ? null : <span className="min-w-0 truncate">{change.title}</span>}
+                <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
                   {change.numberLabel}
                 </span>
               </>
