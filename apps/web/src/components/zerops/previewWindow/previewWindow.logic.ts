@@ -16,7 +16,7 @@ import type { ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { PreviewRunRequest, PreviewWorkReference } from "~/zerops/previewWindowLocation";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
-import { workTab } from "~/zerops/workPhase";
+import { workPhase } from "~/zerops/workPhase";
 import { lookTarget } from "../preview/preview.logic";
 import { reviewRunTarget } from "../review/ZeropsChangeReview.logic";
 import { workOpenOffer } from "../work/work.logic";
@@ -189,7 +189,7 @@ export function workPreviewWindow(
   change: HqChange,
   versionRun: WorkVersionRun,
 ): WorkPreviewWindow {
-  const phase = workTab(change.work?.state);
+  const phase = workPhase(change.work?.state);
   if (phase === "stage" || phase === "production") {
     const target =
       read === "unavailable"

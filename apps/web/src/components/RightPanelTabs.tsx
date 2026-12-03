@@ -40,7 +40,6 @@ import { ZeropsMark } from "./ZeropsMark";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import {
   launcherActions,
-  RIGHT_PANEL_KIND_META,
   type RightPanelAvailability,
   type RightPanelKind,
   type RightPanelLauncherKind,
@@ -110,7 +109,6 @@ interface RightPanelTabsProps {
 }
 
 const SURFACE_DISABLED_REASONS = {
-  work: "Opens from a Mate's chat in a project",
   terminal: "Opens from a project's chat",
   files: "Opens while a project is open",
   agents: "Opens from a chat",
@@ -257,8 +255,6 @@ type SurfaceLauncherIcon = ComponentType<{ readonly className?: string }>;
 
 function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon {
   switch (kind) {
-    case "work":
-      return SquareKanbanIcon;
     case "terminal":
       return TerminalSquare;
     case "files":
@@ -544,7 +540,7 @@ function surfaceTitle(
     case "overview":
       return "Overview";
     case "work":
-      return RIGHT_PANEL_KIND_META.work.launcher.label;
+      return "Work";
     case "task":
       return "Task";
   }

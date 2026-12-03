@@ -25,10 +25,7 @@ import {
 import { createRoot } from "react-dom/client";
 
 import type { AskState } from "~/components/ask/ask.logic";
-import { NoticeLine } from "~/components/chat/ConversationRows";
-import { BarFrame } from "./taskColumnHarness";
-import { strandedTakeNotice } from "~/components/chat/conversationNotices";
-import { MateTaskBarView, TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
+import { TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
 import {
@@ -820,9 +817,6 @@ const STATES: ReadonlyArray<{
           task={TAKEN_SOURCE}
           text={`${TITLE}\n\n${BRIEF}`}
         />
-        <BarFrame>
-          <MateTaskBarView acts={TAKEN_ACTS} session={TAKEN_SESSION} task={TAKEN_SOURCE} />
-        </BarFrame>
       </div>
     ),
   },
@@ -842,34 +836,6 @@ const STATES: ReadonlyArray<{
     ),
   },
   {
-    id: "stranded",
-    title: "Where a Take lands, its conversation not opened: Open its conversation",
-    view: (
-      <NoticeLine
-        notice={strandedTakeNotice({
-          taskId: "t-stranded",
-          title: TITLE,
-          opening: false,
-          open: nothing,
-        })}
-      />
-    ),
-  },
-  {
-    id: "stranded-opening",
-    title: "Where a Take lands, its conversation opening",
-    view: (
-      <NoticeLine
-        notice={strandedTakeNotice({
-          taskId: "t-stranded",
-          title: TITLE,
-          opening: true,
-          open: nothing,
-        })}
-      />
-    ),
-  },
-  {
     id: "taken-review",
     title: "A taken task's chat, with a Draft",
     view: (
@@ -882,9 +848,6 @@ const STATES: ReadonlyArray<{
           task={{ ...SOURCE }}
           text={`${TITLE}\n\n${BRIEF}`}
         />
-        <BarFrame>
-          <MateTaskBarView acts={TAKEN_ACTS} session={TAKEN_IN_REVIEW} task={SOURCE} />
-        </BarFrame>
       </div>
     ),
   },

@@ -6,7 +6,6 @@ import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { PanelBar } from "~/components/ui/panel-bar";
-import type { WorkTab } from "~/rightPanelStore";
 import { taskStatusWords } from "~/zerops/taskStatus";
 
 import { queuePositionWords, taskHandoffWords, whose } from "../board/taskLife.logic";
@@ -17,48 +16,35 @@ import type { BoardView } from "../projectAutomation/boardView";
 import { TAKEN_TASK_PRESSES, taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { TaskPanelBody, TaskStopConfirmation } from "../projectAutomation/TaskPanel";
 import { workActivity } from "./ActivityLine";
-import { useWorkRecovery } from "./useWorkRecovery";
+import { useTaskWorkRecovery } from "./useWorkRecovery";
 import { WorkBar } from "./WorkBar";
 import { WorkDetailFrame } from "./WorkDetailFrame";
 import { WorkRowLine } from "./WorkRow";
 import { workRowLine } from "./work.logic";
-import { workBar, workRecoveryPress, type WorkBarPress } from "./workBar.logic";
+import { workBar, type WorkBarPress } from "./workBar.logic";
 
 export function WorkTaskDetail({
   board,
   rows,
   row,
   work,
-  tab,
   onBack,
 }: {
   readonly board: BoardView;
   readonly rows: ReadonlyMap<string, BoardRow>;
   readonly row: BoardRow | undefined;
   readonly work?: AppWorkRow | undefined;
-  readonly tab: WorkTab;
   readonly onBack: () => void;
 }) {
   const line =
     work === undefined ? undefined : <WorkRowLine {...workRowLine(work, { detail: true })} />;
-  const failure =
-    work?.failed[0] ?? row?.failure ?? (row?.status === "failed" ? "task" : undefined);
-  const projectId = work?.mate ?? row?.holder?.projectId;
-  const recover = useWorkRecovery(
-    failure === undefined || projectId === undefined || row === undefined
-      ? undefined
-      : {
-          projectId,
-          title: work?.title ?? row.title,
-          threadId: work?.conversationId,
-          environmentId: work?.conversationEnvironmentId,
-          error: row.why ?? undefined,
-        },
-  );
+  const face = row === undefined ? undefined : faceOfRow(row, board);
+  const mate = row === undefined ? null : holderName(row, face);
+  const { failure, press: recovery } = useTaskWorkRecovery(row, work, mate);
   if (row === undefined) {
     const { read } = board;
     return (
-      <WorkDetailFrame line={line} onBack={onBack} tab={tab} title={work?.title}>
+      <WorkDetailFrame line={line} onBack={onBack} title={work?.title}>
         {read.state === "reading" ? (
           <Loading label="The task" shape="lines" />
         ) : read.state === "failed" ? (
@@ -86,14 +72,11 @@ export function WorkTaskDetail({
     press,
     stranded: verbs?.strandedOf(row.id) === true,
   });
-  const face = faceOfRow(row, board);
-  const mate = holderName(row, face);
   const asker = row.holder?.kind === "pool" ? (row.holder.name ?? mate) : mate;
   const holder = whose(row, mate);
   const origin = [row.origin.words, row.age].filter(Boolean).join(" · ");
   const activity =
     failure === undefined ? undefined : workActivity({ busy: [], failed: [failure] });
-  const recovery = workRecoveryPress(failure, work?.holderName ?? mate ?? "the Mate");
   const standing =
     row.lane === "notStarted"
       ? [
@@ -106,10 +89,7 @@ export function WorkTaskDetail({
         ? taskHandoffWords(mate)
         : (row.state ?? taskStatusWords(row.status, row.linkedStanding));
   const presses: Array<WorkBarPress<() => void>> = [];
-  if (recovery !== undefined && recover !== undefined) {
-    const { action, ...button } = recovery;
-    presses.push({ ...button, action: () => recover(action) });
-  }
+  if (recovery !== undefined) presses.push(recovery);
   if (verbs !== undefined) {
     if (can.done || can.primary === "done")
       presses.push({
@@ -185,7 +165,6 @@ export function WorkTaskDetail({
       }
       onBack={onBack}
       surface="work-task-detail"
-      tab={tab}
       title={work?.title ?? row.title}
     >
       <BoardTaskQuestion

@@ -19,8 +19,6 @@ import {
   changeReviewActions,
   changeStandingWords,
   mateAddressSites,
-  mateStandingRows,
-  mateStandingStrip,
   currentWorkLine,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -253,7 +251,7 @@ function menuItem(
 }
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line; → const { presses, number, title, words, button, repository, askToMerge } = line; const phraseKey = "mergeable";
-it("MN182: The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.", () => {
+it("MN182: The overview, menu and chat share HQ's standing phrases and offers; breaks: one surface says ready to merge while another says the change conflicts.", () => {
   const overview = overviewStandingRows(navigationStandingLiterals, "mate", reader);
   const menus = navigationStandingLiterals.map((change) => menuItem(change));
   const chats = navigationStandingLiterals.map((change) =>
@@ -262,9 +260,6 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
   expect(overview.map((row) => row.number)).toEqual(
     navigationStandingLiterals.map((row) => row.number),
   );
-  const strip = new Map(
-    mateStandingRows(navigationStandingLiterals, reader).map((row) => [row.number, row]),
-  );
   for (const [index, change] of navigationStandingLiterals.entries()) {
     const standing = standingRow(change)!;
     const menu = menus[index];
@@ -272,15 +267,12 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
     expect(overview[index]).toMatchObject(standing);
     expect(menu?.standingLine).toMatchObject(standing);
     expect(chat).toMatchObject({ phraseKey: standing.phraseKey, presses: standing.presses });
-    const stripRow = strip.get(change.number);
-    if (stripRow !== undefined) expect(stripRow.phraseKey).toBe(standing.phraseKey);
     if (!canViewChange(standing)) {
       expect(overview[index]?.button).toBeUndefined();
       expect(menu?.standingLine?.button).toBeUndefined();
     } else {
       const button = overview[index]?.button;
       expect(button).toBeDefined();
-      if (stripRow !== undefined) expect(button).toBe(stripRow.button);
       expect(menu?.standingLine?.button).toBe(button);
     }
     expect(chat?.action).toMatchObject({ kind: "review", target: { number: change.number } });
@@ -400,8 +392,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const detail = { ...author, ...readyDraftReader };
   const [overview] = overviewStandingRows([change], "mate", reader);
   const named = { ...reader, person: () => "Dana" };
-  const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
-  const strip = mateStandingStrip(standing, reader.mateName);
   const menu = menuItem(change, [change])!;
   const yourApp = { preview: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
@@ -428,7 +418,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     owner: "Dana",
     read: { sites, yourApp, routesRead: true, runs: undefined },
   }).find((service) => service.url === lease.devServers![0]!.url);
-  const doors = [strip?.lead, overview, menu.standingLine];
+  const doors = [overview, menu.standingLine];
   for (const door of doors) {
     expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });
   }
@@ -439,7 +429,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   });
   expect(selectedWorkLine([change])?.key).toBe("ready");
   expect(reviewMarkOf([menu], reader.mateName)).toMatchObject({ tone: "neutral", glyph: "circle" });
-  expect(strip).toMatchObject({ asking: [], button: "View" });
   expect(
     lineMarkOf(
       { pull: flowChange(detail, "https://hq.example"), tone: "off", standing: overview },

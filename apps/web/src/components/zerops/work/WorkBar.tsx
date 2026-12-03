@@ -49,6 +49,36 @@ function PressSentence({
   );
 }
 
+export function WorkBarPressButton<Action>({
+  busy,
+  onPress,
+  press,
+  size = "sm",
+  variant = "primary",
+}: {
+  readonly busy: boolean;
+  readonly onPress: (intent: WorkBarIntent<Action>, from: HTMLElement) => void;
+  readonly press: WorkBarButton<Action>;
+  readonly size?: "xs" | "sm";
+  readonly variant?: "primary" | "secondary";
+}) {
+  const { intent } = press;
+  return (
+    <PressSentence sentence={press.sentence}>
+      <Button
+        aria-busy={busy}
+        disabled={intent === null}
+        onClick={intent === null ? undefined : (event) => onPress(intent, event.currentTarget)}
+        size={size}
+        variant={variant}
+      >
+        {busy ? <Spinner aria-hidden="true" /> : null}
+        {press.label}
+      </Button>
+    </PressSentence>
+  );
+}
+
 interface WorkBarProps<Action> {
   readonly model: WorkBarModel<Action>;
   readonly onPress: (intent: WorkBarIntent<Action>, from: HTMLElement) => void;
@@ -119,18 +149,12 @@ export function WorkBar<Action>({
       ? undefined
       : (event: MouseEvent<HTMLElement>) => onPress(intent, event.currentTarget);
   const button = (press: WorkBarButton<Action>, variant: "primary" | "secondary") => (
-    <PressSentence key={press.id} sentence={press.sentence}>
-      <Button
-        aria-busy={pending === press.id}
-        disabled={press.intent === null}
-        onClick={click(press)}
-        size="sm"
-        variant={variant}
-      >
-        {pending === press.id ? <Spinner aria-hidden="true" /> : null}
-        {press.label}
-      </Button>
-    </PressSentence>
+    <WorkBarPressButton
+      busy={pending === press.id}
+      onPress={onPress}
+      press={press}
+      variant={variant}
+    />
   );
   const menuPending = menu.find(({ id }) => id === pending);
   const pressSpins =

@@ -17,7 +17,6 @@ import type { TimelineEntry } from "~/session-logic";
 import { changesLeftByTurnEntries, timelineEntryTurnId } from "../../chat/conversation.logic";
 import type { ChatComposerHandle } from "../../chat/ChatComposer";
 import { composerSendableWords } from "../../ChatView.logic";
-import { workTab } from "~/zerops/workPhase";
 
 type WorkStanding = Pick<
   HqNavigationChange,
@@ -44,7 +43,7 @@ export function decideReadyWork(input: {
   const work = { repository: ready.repo, number: ready.number };
   if (input.opened.includes(workPageWorkKey(input.groupId, work))) return null;
   if (input.composing) return "typing";
-  return { groupId: input.groupId, tab: workTab(ready.work?.state) ?? "draft", work };
+  return { groupId: input.groupId, work };
 }
 
 type Turn = Pick<OrchestrationLatestTurn, "turnId" | "state" | "completedAt">;

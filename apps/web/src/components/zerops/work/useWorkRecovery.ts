@@ -1,4 +1,6 @@
+import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import { workActivityWords } from "@t3tools/client-runtime/zerops";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { repoUrl, type HqChange } from "@t3tools/shared/hqChanges";
 
@@ -8,7 +10,8 @@ import { useAskMate } from "~/zerops/useAskMate";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 
-import type { WorkRecovery } from "./workBar.logic";
+import type { BoardRow } from "../projectAutomation/taskBoard.logic";
+import { workRecoveryPress, type WorkRecovery } from "./workBar.logic";
 
 interface RecoveryTarget {
   readonly projectId: string;
@@ -43,4 +46,47 @@ export function useWorkRecovery(target: RecoveryTarget | undefined) {
           : repoUrl(hqAddress, change.appId, change.repo),
     });
   };
+}
+
+export function useChangeWorkRecovery(
+  change: HqChange | undefined,
+  row: AppWorkRow | undefined,
+  environmentId: EnvironmentId | undefined,
+) {
+  return useWorkRecovery(
+    change === undefined || change.mateGone
+      ? undefined
+      : {
+          projectId: change.mateProjectId,
+          title: changeReviewLook(change, undefined).title,
+          threadId: row?.conversationId,
+          environmentId: row?.conversationEnvironmentId ?? environmentId,
+          change,
+        },
+  );
+}
+
+export function useTaskWorkRecovery(
+  row: BoardRow | undefined,
+  work: AppWorkRow | undefined,
+  mateName: string | null,
+) {
+  const failure =
+    work?.failed[0] ?? row?.failure ?? (row?.status === "failed" ? "task" : undefined);
+  const projectId = work?.mate ?? row?.holder?.projectId;
+  const recover = useWorkRecovery(
+    failure === undefined || projectId === undefined || row === undefined
+      ? undefined
+      : {
+          projectId,
+          title: work?.title ?? row.title,
+          threadId: work?.conversationId,
+          environmentId: work?.conversationEnvironmentId,
+          error: row.why ?? undefined,
+        },
+  );
+  const press = workRecoveryPress(failure, work?.holderName ?? mateName ?? "the Mate");
+  if (press === undefined || recover === undefined) return { failure, press: undefined };
+  const { action, ...button } = press;
+  return { failure, press: { ...button, action: () => recover(action) } };
 }

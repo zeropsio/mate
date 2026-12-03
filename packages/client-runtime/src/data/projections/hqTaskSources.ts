@@ -15,7 +15,7 @@ import {
   taskWriteRequestId,
   type TaskSourceSetting,
 } from "../families/hqTaskSources.ts";
-import type { FamilyValues } from "../model.ts";
+import type { FamilyValues, OperationRecord } from "../model.ts";
 import type { TaskSourceWrite } from "../operations/hqTaskSources.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { actionOf, type AutomationAction } from "./hqAutomation.ts";
@@ -65,12 +65,7 @@ function writeAction(
   if (record?.intent.kind !== "task-source") return { kind: "idle" };
   const write = record.intent.write;
   const verb = write.kind;
-  const action = actionOf(
-    record,
-    () => verb,
-    (verb === "task-message" ? record.uncertainBecause : undefined) ??
-      "HQ may have taken this change. What it holds shows here once it is read again.",
-  );
+  const action = taskSourceWriteAction(record);
   if (verb === "task-take") return taskMoved ? { kind: "idle" } : action;
   if (write.kind === "task-message") return { ...action, askedAt: write.askedAt };
   const shown =
@@ -80,6 +75,17 @@ function writeAction(
         fact.revision.kind === "mate-link" &&
         fact.revision.sequence > request.value.after));
   return action.kind === "done" && !shown ? { kind: "working", verb } : action;
+}
+
+export function taskSourceWriteAction(record: OperationRecord | undefined): TaskWriteAction {
+  if (record?.intent.kind !== "task-source") return { kind: "idle" };
+  const verb = record.intent.write.kind;
+  return actionOf(
+    record,
+    () => verb,
+    (verb === "task-message" ? record.uncertainBecause : undefined) ??
+      "HQ may have taken this change. What it holds shows here once it is read again.",
+  );
 }
 
 const keyOfSetting = (key: TaskSourceSettingKey) =>

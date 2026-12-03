@@ -177,7 +177,7 @@ it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the re
   expect(carried.map((entry) => entry.key)).toEqual([key(1), key(3)]);
 });
 
-// witness: packages/client-runtime/src/data/projections/appWork.ts | : row.mate; → : row.holder?.id ?? null;
+// witness: packages/client-runtime/src/data/projections/appWork.ts | ...row, → ...row, mate: row.holder?.id ?? null,
 it("PJ197: Work keeps HQ's living Mate assignment separate from its holder", () => {
   const store = makeAccountStore(AtomRegistry.make());
   start(store, workScope);

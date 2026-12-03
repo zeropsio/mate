@@ -2,18 +2,14 @@ import { expect, it } from "vite-plus/test";
 
 import {
   composerLeaseStarts,
-  composerStandingStates,
   composerStartBase,
   composerStartQuestion,
-  standingFixture,
 } from "./__fixtures__/mateStanding.ts";
 import { changeStatus } from "./changeStatus.ts";
 import {
   changeNextWords,
   changeStandingLine,
   changeStandingWords,
-  mateStandingRows,
-  mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
 } from "./mateNextStep.ts";
@@ -26,7 +22,7 @@ import {
   taskStandingLiterals,
 } from "./standingLiterals.ts";
 import { readerMove, standingRow } from "./standingTable.ts";
-import { waitingHead, waitingTone } from "./waitingHead.ts";
+import { waitingHead } from "./waitingHead.ts";
 
 const reader = {
   mateName: "Theo",
@@ -263,79 +259,27 @@ it("ZV227: A Draft keeps its title and standing for every reader HQ answers, wit
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | rows.filter((row) => row.asks) → rows
-it("ZV228: A colleague's Draft adds nothing to Waiting on you or the count behind the menu dot; breaks: the menu tells a colleague a Draft waits on them", () => {
+// witness: packages/client-runtime/src/zerops/standingTable.ts | ? "none" : asks ? "asks" : "quiet"; → ? "none" : "asks";
+it("ZV228: A colleague's Draft keeps quiet standing when HQ asks its author", () => {
   const author = navigationStandingLiteral(1, "Colours", standingLiterals.ready);
   const colleague = { ...author, asks: false, may: [] };
-  for (const [change, waiting] of [
-    [author, [1]],
-    [colleague, []],
-  ] as const) {
-    const changes = [change];
-    const rows = mateStandingRows(changes, reader);
-    expect(mateStandingStrip(rows, reader.mateName)?.asking.map((row) => row.number)).toEqual(
-      waiting,
-    );
-  }
+  expect(standingRow(author)?.tone).toBe("asks");
+  expect(standingRow(colleague)?.tone).toBe("quiet");
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: standingButton(row, words), → button: "View",
-it("ZV233: The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing", () => {
-  for (const change of navigationStandingLiterals) {
-    const hq = standingRow(change);
-    const strip = mateStandingStrip(mateStandingRows([change], reader), reader.mateName);
-    if (hq?.tone === "none" && hq.phraseKey !== "working") {
-      expect(strip, change.title).toBeUndefined();
-    } else {
-      const mayDecide = hq?.presses.includes("merge") || hq?.presses.includes("ask");
-      const conflict = change.standing.change;
-      const kept = conflict?.kind === "conflict" && conflict.notice !== undefined;
-      expect(
-        strip?.rows.map((row) => [row.number, row.phraseKey, row.button]),
-        change.title,
-      ).toEqual([
-        [change.number, hq?.phraseKey, change.asks || mayDecide || kept ? "Review" : "View"],
-      ]);
-      expect(strip?.asking.length, change.title).toBe(Number(change.asks));
-    }
-    const unread = navigationStandingLiteral(change.number, change.title, {
-      standing: { draft: null, change: null },
-      may: [],
-      asks: false,
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: canViewChange(row) ? standingButton(row, words) : undefined, → button: canViewChange(row) && row.phraseKey !== "working" ? standingButton(row, words) : undefined,
+it("ZV367: A working Draft offers View without asking for review", () => {
+  for (const change of mateWorkLiterals.workingDrafts) {
+    expect(changeStandingLine(change, reader)).toMatchObject({
+      workKind: "draft",
+      tone: "none",
+      button: "View",
     });
-    expect(mateStandingStrip(mateStandingRows([unread], reader), reader.mateName)).toBeUndefined();
   }
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const working = row.phraseKey === "working"; → const working = row.phraseKey === "working"; if (working && open.length < 2) return [];
-it("ZV367: Working Drafts offer View in both the pill and the strip without asking for review, including when only one is open", () => {
-  const changes = mateWorkLiterals.workingDrafts;
-  for (const surface of ["pill", "strip"] as const) {
-    const rows = mateStandingRows(changes, reader, surface);
-    expect(rows.map(({ number, kind, asks, button }) => [number, kind, asks, button])).toEqual([
-      [2, "draft", false, "View"],
-      [1, "draft", false, "View"],
-    ]);
-    expect(mateStandingStrip(rows, reader.mateName)?.asking).toEqual([]);
-    expect(mateStandingRows(changes.slice(0, 1), reader, surface)).toMatchObject([
-      { kind: "draft", asks: false, button: "View" },
-    ]);
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: askMate === undefined ? resolvedButton : "Review", → button: askMate === undefined ? resolvedButton : undefined,
-it("ZV361: The strip of one conflicting change offers Review both while its author can ask the Mate and after the Mate was told", () => {
-  const before = standingFixture(composerStandingStates["S-conflict"]!).strip;
-  const waiting = standingFixture(composerStandingStates["S-conflict-waiting"]!).strip;
-  const after = standingFixture(composerStandingStates["S-conflict-told"]!).strip;
-
-  expect(before).toMatchObject({ askMate: { expectedVersion: 1 }, button: "Review" });
-  expect(waiting).toMatchObject({ askMate: undefined, button: "Review" });
-  expect(after).toMatchObject({ askMate: undefined, button: "Review" });
 });
 
 // witness: packages/client-runtime/src/zerops/waitingHead.ts | const count = asking.length; → const count = things.length;
-it("ZV402: The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, also beside a question, Review all for several and no head press for a question alone, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft", () => {
+it("ZV402: The waiting list counts reader asks, offers Review for one change and Review all for several, and counts all rows when no one asks", () => {
   const draftAsks = { kind: "draft", asks: true, busy: false } as const;
   const changeAsks = { kind: "change", asks: true, busy: false } as const;
   const moving = { kind: "change", asks: false, busy: true } as const;
@@ -354,27 +298,6 @@ it("ZV402: The list of what waits for the reader counts only the things that ask
   ] as const) {
     expect(waitingHead(things)).toMatchObject(head);
   }
-  expect(
-    (
-      [
-        { tone: "attention", asks: true, busy: false },
-        { tone: "attention", asks: false, busy: false },
-        { tone: "quiet", asks: true, busy: false },
-        { tone: "busy", asks: false, busy: true },
-        { tone: "quiet", asks: false, busy: false },
-      ] as const
-    ).map(waitingTone),
-  ).toEqual(["blocks", "blocks", "asks", "moves", "waits"]);
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | heading: heading.asks ? heading : undefined, → heading: undefined,
-it("ZV412: A single Draft that asks the reader keeps its count above its own strip press", () => {
-  const { strip } = standingFixture(composerStandingStates["S-ready"]!);
-  expect(strip).toMatchObject({ heading: { count: 1, asks: true }, more: 0, lines: [] });
-  expect(strip?.button).toBeDefined();
-  expect(
-    standingFixture(composerStandingStates["S-mergeable-colleague"]!).strip?.heading,
-  ).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | if (change.asks !== true) return undefined; → if (change.asks === true) return undefined;

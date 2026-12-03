@@ -3,11 +3,8 @@ import type { ComponentProps } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
-import type { WorkLook } from "~/rightPanelStore";
-import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
 import { PreviewFrame } from "../preview/PreviewFrame";
-import { lookTarget } from "../preview/preview.logic";
 import { WorkPlaceLine } from "./WorkPlaceLine";
 import type { WorkPlaceChoice } from "./workPlace.logic";
 
@@ -28,7 +25,7 @@ export function WorkPlace({
       <WorkPlaceLine
         {...line}
         picture={choice.kind === "picture"}
-        words={choice.words ?? line.words}
+        words={choice.kind === "quiet" ? (choice.words ?? line.words) : line.words}
       />
     );
   return (
@@ -56,31 +53,5 @@ export function WorkPlace({
         </>
       )}
     </div>
-  );
-}
-
-export function ApplicationWorkPlace({
-  groupId,
-  choice,
-  onLook,
-  line,
-}: {
-  readonly groupId: string;
-  readonly choice: WorkPlaceChoice;
-  readonly onLook: (look: WorkLook) => void;
-  readonly line: NonNullable<ComponentProps<typeof WorkPlace>["line"]>;
-}) {
-  const source = usePreviewWindowSource();
-  const look =
-    choice.kind === "picture" && choice.address !== undefined
-      ? lookTarget(choice.address)
-      : undefined;
-  return (
-    <WorkPlace
-      choice={choice}
-      fullPage={previewWindowLocation(groupId, look?.host, source, look?.work)}
-      line={line}
-      onOpen={look === undefined ? undefined : () => onLook(look)}
-    />
   );
 }

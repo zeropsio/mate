@@ -1,7 +1,11 @@
 import { WORK_CONVERSATION_WORDS } from "@t3tools/client-runtime/zerops";
+import { ChevronRightIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
+import { Button } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
+import { cn } from "~/lib/utils";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import { MateFace } from "../primitives";
@@ -13,8 +17,8 @@ export function WorkRowLine({
   words,
   time,
   activity,
-  current,
-}: WorkRowLineModel & { readonly current?: boolean }) {
+  compact = false,
+}: WorkRowLineModel & { readonly compact?: boolean }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {owner === undefined ? null : <span className="truncate">{owner}</span>}
@@ -31,20 +35,9 @@ export function WorkRowLine({
         </>
       )}
       {time === undefined ? null : (
-        <span className="shrink-0">
+        <span className={cn("shrink-0", compact && "max-[820px]:hidden")}>
           {owner === undefined && words === undefined && activity === undefined ? "" : "· "}
           {time}
-        </span>
-      )}
-      {current !== true ? null : (
-        <span className="shrink-0 text-primary" data-work-conversation-mark>
-          {owner === undefined &&
-          words === undefined &&
-          activity === undefined &&
-          time === undefined
-            ? ""
-            : "· "}
-          {WORK_CONVERSATION_WORDS.current}
         </span>
       )}
     </span>
@@ -57,6 +50,8 @@ export function WorkRow({
   mate,
   line,
   current,
+  compact = false,
+  action,
   onOpen,
 }: {
   readonly title: string;
@@ -64,6 +59,8 @@ export function WorkRow({
   readonly mate: Pick<BoardFace, "shape" | "tint"> | undefined;
   readonly line: WorkRowLineModel;
   readonly current?: boolean;
+  readonly compact?: boolean;
+  readonly action?: ReactNode;
   readonly onOpen?: (() => void) | undefined;
 }) {
   const row = {
@@ -74,20 +71,38 @@ export function WorkRow({
           className="size-4 rounded-full border border-dashed border-muted-foreground"
         />
       ) : (
-        <MateFace shape={mate.shape} size={24} state="idle" tint={mate.tint} />
+        <MateFace shape={mate.shape} size={compact ? 20 : 24} state="idle" tint={mate.tint} />
       ),
-    line: <WorkRowLine {...line} current={current ?? false} />,
+    line: <WorkRowLine {...line} compact={compact} />,
     meta: number,
     title,
   };
-  if (onOpen === undefined) return <Row {...row} data-slot-work="row" />;
+  if (!compact || onOpen === undefined) return <Row {...row} data-slot-work="row" />;
   return (
-    <Row
-      {...row}
-      aria-current={current || undefined}
-      data-slot-work="row"
-      pressable
-      render={<button onClick={onOpen} type="button" />}
-    />
+    <div className={cn("border-s-3", current ? "border-s-foreground" : "border-s-transparent")}>
+      <Row
+        {...row}
+        control={
+          <>
+            {action == null ? null : <span className="relative z-10">{action}</span>}
+            <Button
+              aria-current={current || undefined}
+              aria-label={`Open ${title}${current ? `, ${WORK_CONVERSATION_WORDS.current}` : ""}`}
+              className="static after:absolute after:inset-0 pointer-coarse:after:min-h-0 pointer-coarse:after:min-w-0"
+              onClick={onOpen}
+              size="icon-xs"
+              variant="ghost-muted"
+            >
+              <ChevronRightIcon aria-hidden="true" />
+            </Button>
+          </>
+        }
+        controlStays
+        data-slot-work="row"
+        data-work-conversation-mark={current ? "" : undefined}
+        pressable
+        size="xs"
+      />
+    </div>
   );
 }

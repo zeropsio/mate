@@ -6,7 +6,6 @@
  *
  * @module waitingHead
  */
-import type { MateStandingLine } from "./mateNextStep.ts";
 
 /** A thing listed: a Draft, a change, or something else that waits (a Mate's question, a release). */
 export interface WaitingThing {
@@ -29,9 +28,6 @@ export interface WaitingHead {
   readonly asks: boolean;
   readonly press: WaitingPress | undefined;
 }
-
-/** The ink of a change's mark: what blocks it, what asks the reader, what moves, what waits. */
-export type WaitingTone = "blocks" | "asks" | "moves" | "waits";
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
@@ -73,12 +69,4 @@ export function waitingHead(things: ReadonlyArray<WaitingThing>, mateName?: stri
       ? work
       : `${mateName}'s ${work}`;
   return { words, count: all, asks: false, press: undefined };
-}
-
-/** The ink of a change's mark by what its row says: trouble first, then the reader's, then motion. */
-export function waitingTone(row: Pick<MateStandingLine, "tone" | "asks" | "busy">): WaitingTone {
-  if (row.tone === "attention") return "blocks";
-  if (row.asks) return "asks";
-  if (row.busy) return "moves";
-  return "waits";
 }

@@ -27,13 +27,11 @@ import { OfferedWorkBar, WorkBar } from "./WorkBar";
 import { WorkDetailFrame } from "./WorkDetailFrame";
 import { WorkGroupHead } from "./WorkGroupHead";
 import { WorkRow } from "./WorkRow";
-import { WorkTabs } from "./WorkTabs";
 import { workRowLine } from "./work.logic";
 import { shortAge } from "./workTime";
 
 interface MergedStepNavigation {
   readonly onBack: () => void;
-  readonly tabs: ComponentProps<typeof WorkTabs>;
 }
 
 export function MergedStep({
@@ -63,7 +61,6 @@ function FirstReleaseStep({
   groupId,
   onBack,
   onLive,
-  tabs,
 }: MergedStepNavigation & {
   readonly groupId: string;
   readonly onLive: () => void;
@@ -121,7 +118,6 @@ function FirstReleaseStep({
                 }),
             }
       }
-      tabs={tabs}
     />
   );
 }
@@ -137,7 +133,6 @@ export function MergedStepView({
   project,
   run,
   runActions,
-  tabs,
 }: MergedStepNavigation & {
   readonly changes: ReadonlyArray<ReleaseChangeRow> | undefined;
   readonly fix?: ComponentProps<typeof PutLiveBody>["fix"];
@@ -165,7 +160,6 @@ export function MergedStepView({
         };
       })}
       onBack={onBack}
-      tabs={tabs}
       title={model.title}
     >
       <PutLiveBody
@@ -212,7 +206,6 @@ function MergedStepFrame({
   onBack,
   otherChanges,
   status,
-  tabs,
   title,
   titleAction,
 }: MergedStepNavigation & {
@@ -226,15 +219,7 @@ function MergedStepFrame({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-slot="merged-step">
-      <WorkTabs {...tabs} />
-      <WorkDetailFrame
-        actions={titleAction}
-        bar={bar}
-        focusBack
-        onBack={onBack}
-        tab="stage"
-        title={title}
-      >
+      <WorkDetailFrame actions={titleAction} bar={bar} focusBack onBack={onBack} title={title}>
         {status === undefined ? null : (
           <Text render={<p />} role="status" variant="error">
             {status}

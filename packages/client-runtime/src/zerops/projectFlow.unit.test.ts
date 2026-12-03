@@ -1,14 +1,8 @@
 import { COMPARE_COUNT_MAX } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
-import {
-  type FlowVerb,
-  flowVerbKey,
-  releaseContentsSummary,
-  flowMateChanges,
-} from "./projectFlow.ts";
+import { type FlowVerb, flowVerbKey, releaseContentsSummary } from "./projectFlow.ts";
 import type { Moved } from "./releaseCompare.ts";
-import { mateStandingRows, mateStandingStrip } from "./mateNextStep.ts";
 import {
   changeNoticeLiterals,
   navigationStandingLiteral,
@@ -17,31 +11,8 @@ import {
 import { changeNoticeRows } from "./changeNotices.ts";
 import { standingRow } from "./standingTable.ts";
 
-// witness: packages/client-runtime/src/zerops/projectFlow.ts | .filter((change) => change.mateProjectId === mateProjectId && change.repo !== RECIPE_REPO) → .filter((change) => change.mateProjectId === mateProjectId && change.repo !== RECIPE_REPO && !changes?.some((row) => row.mateProjectId === mateProjectId && row.standing?.draft?.kind === "working"))
-it("ZV234: A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests", () => {
-  const changes = [
-    navigationStandingLiteral(2, "Second draft", standingLiterals.working),
-    navigationStandingLiteral(1, "First draft", standingLiterals.ready),
-    {
-      ...navigationStandingLiteral(3, "Another Mate", standingLiterals.ready),
-      mateProjectId: "other",
-    },
-  ];
-  const rows = mateStandingRows(flowMateChanges(changes, "mate", undefined), {
-    mateName: "Wren",
-    person: () => undefined,
-    clock: () => "",
-  });
-  const strip = mateStandingStrip(rows, "Wren");
-  expect(strip?.rows.map((row) => [row.number, row.kind, row.button])).toEqual([
-    [1, "draft", "Review"],
-    [2, "draft", "View"],
-  ]);
-  expect(strip?.asking.map((row) => row.number)).toEqual([1]);
-});
-
-// witness: packages/client-runtime/src/zerops/projectFlow.ts | Date.parse(record.updatedAt) >= Date.parse(change.updatedAt) → Date.parse(record.updatedAt) < Date.parse(change.updatedAt)
-it("ZV368: An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it", () => {
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | put("closed", change.closedAt, { phraseKey: "dropped" }); → undefined;
+it("ZV368: An HQ-confirmed Drop keeps its Dropped notice and clears its offered presses", () => {
   const {
     acceptedVersion: _version,
     versions: _versions,
@@ -66,10 +37,6 @@ it("ZV368: An HQ-confirmed Drop removes a Draft from review and records its Drop
     may: [],
     asks: false,
   } as const;
-  expect(flowMateChanges([nav], nav.mateProjectId, [closed])).toEqual([]);
-  expect(
-    flowMateChanges([nav], nav.mateProjectId, [{ ...closed, updatedAt: "2026-01-01T00:00:00Z" }]),
-  ).toEqual([nav]);
   expect(standingRow(closed)).toMatchObject({
     phraseKey: "dropped-in-mate",
     workKind: "draft",

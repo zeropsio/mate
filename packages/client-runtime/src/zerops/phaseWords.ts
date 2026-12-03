@@ -98,11 +98,6 @@ export const WORK_CONVERSATION_WORDS = {
   current: "this conversation",
 } as const;
 
-export const WORK_BATCH_WORDS = {
-  accept: { press: "Accept all", completed: "accepted" },
-  merge: { press: "Merge all", completed: "merged" },
-} as const;
-
 export const WORK_PRESS_WORDS = {
   stop: "Stop",
   check: "Let it try again",
@@ -241,6 +236,8 @@ export function workActivityWords(code: string | undefined, failed = false, tag?
         return "Check did not pass";
       case "draft":
         return "Draft could not be prepared";
+      case "task":
+        return "Stopped on an error";
       case "rule-stopped":
         return "Automatic accept stopped";
       case "conflict":
@@ -249,8 +246,6 @@ export function workActivityWords(code: string | undefined, failed = false, tag?
         return "Merge was refused";
       case "stage":
         return "Stage build did not pass";
-      case "task":
-        return "Stopped on an error";
       case "release":
         return tag === undefined ? "Release did not go live" : `${tag} didn’t go live`;
     }

@@ -148,7 +148,6 @@ next: MN410
 - MN158 — Open its conversation for a task a person took opens at the task's card: in the conversation of their Mate it was taken into, where the reader's page holds it, and through HQ's link to their Mate otherwise; breaks: the press opens the Mate's newest conversation, or its end, far from the task
 - MN159 — A refused chat link that still holds its code offers another attempt, and a link HQ may have taken offers none; breaks: a person retries a code HQ already spent, or cannot retry a refusal.
 - MN160 — A task a person took while their Mate was on another says Next, quietly, while HQ has heard no start of it, its brief waiting in the Mate's conversation behind that turn, and Working on once HQ says its brief reached the Mate, on the Board and on its card alike, whether or not the reader's page holds that conversation; a task under review or ended says its own lane whatever its brief; breaks: a task its Mate has not started reads as under way, beside the task it really is on, or the Board page says Working on where the task's card says Next
-- MN161 — The bar over a conversation names no task while any task card is in view, even in part; otherwise the task of the nearest card above the view, and none where no card stands above it, never a card below the view; breaks: the bar at the conversation's top names a task whose card is further down, or a later task names the stretch of an earlier one
 - MN165 — A task's heading offers Review once its work has an open linked change: its change in Mate where the reader can open it, else its open pull request; while its Mate works, waits on an answer or is done it offers no Review press; breaks: a heading sends the reader to a closed pull request or offers Review where no open work remains
 - MN166 — A kept-code answer pressed in the design kit is recorded as unsent and displays the executor's reason; breaks: the kit hangs waiting for an answer or loses the refusal
 - MN167 — Two queued Delete code presses for the same question send one answer; breaks: a second press reaches HQ before its first answer returns
@@ -161,7 +160,7 @@ next: MN410
 - MN179 — Git keeps readable projects and change refusal rows and omits projects whose read was denied; breaks: Git names or counts an inaccessible project or shows a wire code
 - MN180 — A Git tab with no rows or pending reads shows its empty state beside any read failure; breaks: Open changes leaves a blank page under a banner
 - MN181 — Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.
-- MN182 — The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.
+- MN182 — The overview, menu and chat share HQ's standing phrases and offers; breaks: one surface says ready to merge while another says the change conflicts.
 - MN183 — Chat keeps each reader-visible Merge and Drop of a change it named once, in fact order, and draws none of them as a row: the change's box says how it stands; breaks: a merge is counted twice, a reader is told about a change they never saw, or a merge line lands under a turn it isn't about.
 - MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open the Draft's site opens a change HQ only answered as accepted.
 - MN185 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
@@ -183,7 +182,6 @@ next: MN410
 - MN337 — Within a Working on or Checked group the Board lists recent change rows first
 - MN209 — HQ's rebuilding standing keeps the accepted current revision under Checked and shows the queued Rebuild
 - MN210 — A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change
-- MN212 — A combination counts as one draft in the strip even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
 - MN215 — An open Draft takes the same Mate line for a colleague without asking them
 - MN217 — A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed
@@ -259,7 +257,6 @@ next: MN410
 - MN294 — A stand-up zcp stopped before it touched anything offers no fix to its Mate, while what did not go through after it ran still does; breaks: the person is told to ask the Mate to fix a setup it just said only they can unblock
 - MN295 — A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on
 - MN296 — Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty
-- MN297 — The track shows open work before past results, places Drafts running on the Preview there, and counts merged changes that still wait for production; breaks: a release takes the place of an open Draft
 - MN299 — The Board hides a Draft held by a combination without a Work row and puts each published change in its Work lane
 - MN303 — Production's Sites row keeps the active release's time and distinguishes an outside address
 - MN304 — Each ladder address names its place and the version that runs there
@@ -276,14 +273,11 @@ next: MN410
 - MN321 — The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway
 - MN322 — The Board marks a failed Stage deploy on its own merged change with its reported reason
 - MN323 — The Board shows the Preview underway for both Accept and a rebuild without adding who builds it
-- MN328 — The Work bubble can mark an active Stage build after the last open change merges
-- MN329 — The Work bubble marks Stage failure for its Mate’s changes
 - MN333 — Sites opens the same Draft and crew hosts offered by the shared address list
 - MN334 — Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link
 - MN335 — Sites shows every Draft before Preview, Stage and Production, with the reader's Mate first within each place
 - MN338 — The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor
 - MN339 — A finished task's panel says what its Mate said it did, in the Mate's own closing words; breaks: a task an automated Mate finished leaves everyone on the Board with nothing about what was done
-- MN340 — The Work bubble names a failed deploy of a merged change as Stage did not take it
 - MN341 — The result box uses the Work row’s failure and names its Stage or live standing
 - MN342 — A task proposed in a conversation and taken into that conversation's Mate is headed there by its proposal's card alone; a task taken in from anywhere else, or proposed here but taken by another Mate, is not; breaks: a conversation draws a second element for a task its proposal card already stands for, or a proposal card whose task went elsewhere says where that task stands as if it worked here
 - MN402 — A folded Board lane fills its visible slots after boxing asks and keeps the full lane count

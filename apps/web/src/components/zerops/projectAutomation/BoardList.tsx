@@ -148,7 +148,7 @@ export function TakePress({
 }: {
   readonly verbs: BoardVerbs;
   readonly row: BoardRow;
-  readonly size: "sm" | "md";
+  readonly size: "xs" | "sm" | "md";
   readonly variant: "primary" | "secondary";
   readonly label?: string;
 }) {
@@ -207,7 +207,7 @@ function DropNeedPress({
 }: {
   readonly verbs: BoardVerbs;
   readonly row: BoardRow;
-  readonly size: "sm" | "md";
+  readonly size: "xs" | "sm" | "md";
   readonly variant: "primary" | "secondary";
 }) {
   const [only] = row.broken;
@@ -268,7 +268,7 @@ export function OpenPress({
   readonly href: string;
   readonly label: string;
   readonly onOpen: (route: string) => void;
-  readonly size: "sm" | "md";
+  readonly size: "xs" | "sm" | "md";
   readonly variant: "primary" | "secondary";
 }) {
   return (
@@ -300,7 +300,7 @@ export function VerbPress({
   readonly row: BoardRow;
   readonly board: BoardView;
   readonly verbs: BoardVerbs;
-  readonly size?: "sm" | "md";
+  readonly size?: "xs" | "sm" | "md";
   readonly variant: "primary" | "secondary";
 }) {
   switch (verb) {

@@ -11,7 +11,6 @@ import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 
 import { MateFace } from "../primitives";
-import { PLACE_COLOR } from "../work/phaseLook";
 import { placeSwitcherView, previewAddressDetails } from "./preview.logic";
 
 type PlaceMate = Pick<ZeropsMateIdentity, "tint" | "shape" | "automated">;
@@ -28,6 +27,13 @@ interface PlaceChoices {
   readonly onPlace: (address: AppAddress) => void;
   readonly list?: boolean;
 }
+
+const PLACE_COLOR = {
+  production: "var(--color-status-ok)",
+  stage: "var(--color-status-busy)",
+  preview: "var(--zerops-mate-tint-violet)",
+  draft: "var(--color-status-attention)",
+} as const;
 
 export function PlaceSwitcher({
   addresses,

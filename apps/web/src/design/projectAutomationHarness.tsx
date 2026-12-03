@@ -34,8 +34,7 @@ import {
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
-import { BarFrame } from "./taskColumnHarness";
+import { TaskChapterView } from "~/components/zerops/MateTaskCard";
 import {
   PoolLine,
   PoolLineHeld,
@@ -2539,13 +2538,6 @@ function Harness() {
                 session={session}
                 task={ISSUE}
               />
-              <BarFrame>
-                <MateTaskBarView
-                  acts={{ board: null, onStop: session.stoppable ? nothing : undefined }}
-                  session={session}
-                  task={ISSUE}
-                />
-              </BarFrame>
             </div>
           ))}
         </div>

@@ -1,0 +1,348 @@
+import type { AppWorkRead, AppWorkRow } from "@t3tools/client-runtime/data";
+import { STRANDED_TAKE_WORDS, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRightIcon } from "lucide-react";
+import { Fragment, useState, type ReactNode } from "react";
+
+import { Button, InlineButton } from "~/components/ui/button";
+import { Text } from "~/components/ui/text";
+import { useRightPanelStore, type WorkPageTarget, type WorkSelection } from "~/rightPanelStore";
+import { useChangeReviewPress } from "~/zerops/changeActs";
+import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
+import { useChangePlacement } from "~/zerops/projectFlows";
+import { useAppWork } from "~/zerops/useAppWork";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+
+import { AskAct } from "../AskAct";
+import type { BoardView } from "../projectAutomation/boardView";
+import { faceOfRow, holderName, TakePress, VerbPress } from "../projectAutomation/BoardList";
+import { useAppBoard } from "../projectAutomation/ProjectAutomation";
+import { boardQueueWords, taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
+import { boardRows } from "../projectAutomation/TaskPanel";
+import { useChangeReviewMetadata } from "../review/reviewReads";
+import { useChangeWorkRecovery, useTaskWorkRecovery } from "./useWorkRecovery";
+import { WorkBarPressButton } from "./WorkBar";
+import { conversationWork, workRowLine, workView, type WorkRowLineModel } from "./work.logic";
+import { changeWorkBar, workRecoveryPress, type ChangeWorkBarInput } from "./workBar.logic";
+import { WorkRow } from "./WorkRow";
+
+const COLLAPSED_ROWS = 4;
+type Mate = Pick<ZeropsMateIdentity, "name" | "tint" | "shape">;
+
+interface StatusTarget {
+  readonly groupId: string;
+  readonly mate: Mate;
+  readonly mateProjectId: string;
+  readonly threadRef: ScopedThreadRef;
+}
+
+export function StatusPanel(target: StatusTarget) {
+  const read = useAppWork(target.groupId);
+  const view = workView(read, target.mateProjectId);
+  if (view.rows.length === 0 && view.release === undefined) return null;
+  return view.rows.some(
+    (row) => row.task !== null && (row.change === null || row.state === "notStarted"),
+  ) ? (
+    <StatusWithTasks {...target} read={read} />
+  ) : (
+    <StatusReading {...target} read={read} view={view} />
+  );
+}
+
+function StatusWithTasks({ read, ...target }: StatusTarget & { readonly read: AppWorkRead }) {
+  const { board } = useAppBoard(target.groupId);
+  const tasks = boardRows(board);
+  const view = workView(read, target.mateProjectId, {
+    queuedHere: (task) =>
+      tasks.get(task)?.origin.conversation?.conversationId === target.threadRef.threadId,
+    stranded: board.verbs?.strandedOf,
+  });
+  return <StatusReading {...target} board={board} read={read} tasks={tasks} view={view} />;
+}
+
+function StatusReading({
+  groupId,
+  mate,
+  mateProjectId,
+  threadRef,
+  board,
+  read,
+  tasks,
+  view,
+}: StatusTarget & {
+  readonly board?: BoardView;
+  readonly tasks?: ReadonlyMap<string, BoardRow>;
+  readonly read: AppWorkRead;
+  readonly view: ReturnType<typeof workView>;
+}) {
+  const changes = useHqAppDetail(groupId).changes;
+  const placement = useChangePlacement(groupId, mateProjectId);
+  const session = useZeropsSessionOptional();
+  const person = useHqPersonNames(session?.activeOrganization?.id);
+  const reader = { mateName: mate.name, userId: session?.user?.id, person };
+  const bound = conversationWork(read, mateProjectId, threadRef.threadId);
+  const open = (target: WorkPageTarget) =>
+    useRightPanelStore.getState().openWork(threadRef, target);
+
+  return (
+    <StatusPanelView
+      groupId={groupId}
+      mate={mate}
+      openRelease={() => open({ groupId, mergedStep: "release" })}
+      stale={read.unavailable || read.reconnecting}
+      view={view}
+    >
+      {(row) => {
+        const { change, task } = row;
+        const work: WorkSelection | undefined =
+          change !== null
+            ? { repository: change.repo, number: change.number }
+            : task === null
+              ? undefined
+              : { taskId: task };
+        const openDetail = work === undefined ? undefined : () => open({ groupId, work });
+        const taskRow = task === null ? undefined : tasks?.get(task);
+        const stranded = task !== null && board?.verbs?.strandedOf(task) === true;
+        const published = changes?.find(
+          ({ repo, number }) => repo === change?.repo && number === change?.number,
+        );
+        const input = {
+          reader,
+          placement,
+          row,
+          change: published,
+        };
+        // The detail uses the same read and receipt for its first offer.
+        const hasPress =
+          row.ask !== null ||
+          workRecoveryPress(row.failed[0], mate.name) !== undefined ||
+          (published !== undefined &&
+            changeWorkBar({ ...input, change: published }).primary !== undefined);
+        return (
+          <WorkRow
+            action={
+              change !== null && hasPress ? (
+                <StatusChangePress
+                  environmentId={threadRef.environmentId}
+                  groupId={groupId}
+                  input={input}
+                  target={change}
+                />
+              ) : change === null &&
+                board !== undefined &&
+                taskRow !== undefined &&
+                openDetail !== undefined ? (
+                <StatusTaskPress
+                  board={board}
+                  openDetail={openDetail}
+                  row={taskRow}
+                  stranded={stranded}
+                  work={row}
+                />
+              ) : null
+            }
+            compact
+            current={row.key === bound?.key}
+            line={statusLine(row, taskRow, stranded, mate.name)}
+            mate={mate}
+            number={change === null ? undefined : `#${change.number}`}
+            onOpen={openDetail}
+            title={row.title}
+          />
+        );
+      }}
+    </StatusPanelView>
+  );
+}
+
+function statusLine(
+  row: AppWorkRow,
+  task: BoardRow | undefined,
+  stranded: boolean,
+  mate: string,
+): WorkRowLineModel {
+  const { words, time, activity } = workRowLine(row);
+  if (stranded) return { activity: { words: STRANDED_TAKE_WORDS, tone: "failed" } };
+  const queue = task === undefined ? null : boardQueueWords(task, mate);
+  if (queue === null) return { words, time, activity };
+  return {
+    words: row.state === "notStarted" ? `${WORK_STATE_WORDS.notStarted} · ${queue}` : queue,
+    time,
+  };
+}
+
+function StatusChangePress({
+  environmentId,
+  groupId,
+  input,
+  target,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly groupId: string;
+  readonly input: Omit<ChangeWorkBarInput, "change"> & {
+    readonly change: ChangeWorkBarInput["change"] | undefined;
+  };
+  readonly target: NonNullable<AppWorkRow["change"]>;
+}) {
+  const { read, readAgain } = useChangeReviewMetadata({ appId: groupId, ...target });
+  const operation = useChangeReviewPress(read, readAgain, groupId);
+  const change = read.kind === "read" ? read.detail.change : input.change;
+  const recover = useChangeWorkRecovery(
+    read.kind === "gone" ? undefined : change,
+    input.row,
+    environmentId,
+  );
+  if (read.kind === "gone" || change === undefined) return null;
+  const { primary, pending } = changeWorkBar({
+    ...input,
+    blocked: operation.blocked,
+    canRecover: recover !== undefined,
+    change,
+    request: operation.request,
+  });
+  const control =
+    operation.reread !== undefined ? (
+      <Button onClick={operation.reread} size="xs" variant="secondary">
+        Read again
+      </Button>
+    ) : primary === undefined ? null : (
+      <WorkBarPressButton
+        busy={pending === primary.id}
+        onPress={(intent) => {
+          if (intent.kind === "retry") void operation.retry?.();
+          else if ("kind" in intent.action) recover?.(intent.action);
+          else void operation.press(intent.action);
+        }}
+        press={primary}
+        size="xs"
+      />
+    );
+  if (operation.reason === undefined) return control;
+  return (
+    <span className="flex items-center gap-2">
+      <Text className="max-w-24" role="status" truncate variant="error">
+        {operation.reason}
+      </Text>
+      {control}
+    </span>
+  );
+}
+
+function StatusTaskPress({
+  board,
+  openDetail,
+  row,
+  stranded,
+  work,
+}: {
+  readonly board: BoardView;
+  readonly openDetail: () => void;
+  readonly row: BoardRow;
+  readonly stranded: boolean;
+  readonly work: AppWorkRow;
+}) {
+  const { verbs } = board;
+  const { press: recovery } = useTaskWorkRecovery(
+    row,
+    work,
+    holderName(row, faceOfRow(row, board)),
+  );
+  if (recovery !== undefined)
+    return (
+      <Button onClick={recovery.action} size="xs">
+        {recovery.label}
+      </Button>
+    );
+  const act = row.act;
+  if (act?.kind === "conversation") return <AskAct act={act} variant="primary" />;
+  if (act?.kind === "answer")
+    return (
+      <Button onClick={openDetail} size="xs">
+        Answer
+      </Button>
+    );
+  if (verbs === undefined) return null;
+  const press = verbs.pressOf(row.id);
+  const { primary } = taskVerbs({ row, offer: verbs.offerOf(row.id), press, stranded });
+  if (primary === "take")
+    return <TakePress label="Take it" row={row} size="xs" variant="primary" verbs={verbs} />;
+  return primary === "open" ? (
+    <VerbPress board={board} row={row} size="xs" variant="primary" verb="open" verbs={verbs} />
+  ) : null;
+}
+
+export function StatusPanelView({
+  children,
+  view,
+  groupId,
+  mate,
+  openRelease,
+  stale,
+}: {
+  readonly children: (row: AppWorkRow) => ReactNode;
+  readonly view: ReturnType<typeof workView>;
+  readonly groupId: string;
+  readonly mate: Mate;
+  readonly openRelease: () => void;
+  readonly stale?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { rows, making, checked, notStarted, waits, release } = view;
+  if (rows.length === 0 && release === undefined) return null;
+  const more = rows.length - COLLAPSED_ROWS;
+  const counts = [
+    making > 0 ? `Working on ${making}` : null,
+    checked > 0 ? `Checked ${checked}` : null,
+    making + checked === 0 && notStarted > 0 ? `Not started ${notStarted}` : null,
+    waits > 0 ? `${waits} ${waits === 1 ? "waits" : "wait"} for you` : null,
+    stale === true ? "not up to date" : null,
+  ].filter(Boolean);
+  return (
+    <section
+      aria-label={`Your work with ${mate.name}`}
+      className="min-w-0 border-b border-rule px-2 py-1.5"
+      data-slot="work-status-panel"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-1.5 px-2 pb-1">
+        <Text render={<h2 />} variant="meta" className="font-medium text-foreground">
+          Your work with {mate.name}
+        </Text>
+        {counts.length === 0 ? null : <Text variant="meta">· {counts.join(" · ")}</Text>}
+        <InlineButton className="ms-auto" render={<Link {...projectBoardLocation(groupId)} />}>
+          Board <ArrowUpRightIcon aria-hidden="true" />
+        </InlineButton>
+      </div>
+      <div className={expanded ? "max-h-[40dvh] overflow-y-auto" : undefined}>
+        {(expanded ? rows : rows.slice(0, COLLAPSED_ROWS)).map((row) => (
+          <Fragment key={row.key}>{children(row)}</Fragment>
+        ))}
+      </div>
+      {more > 0 ? (
+        <Button
+          aria-expanded={expanded}
+          className="ms-2"
+          onClick={() => setExpanded(!expanded)}
+          size="xs"
+          variant="ghost-muted"
+        >
+          {expanded ? "Show fewer" : `Show ${more} more`}
+        </Button>
+      ) : null}
+      {release === undefined ? null : (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 border-t border-rule px-2 py-1">
+          <Text truncate variant="meta">
+            Release {release.tag} · carries{" "}
+            {release.numbers.map((number) => `#${number}`).join(", ")}
+          </Text>
+          <Button onClick={openRelease} size="xs" variant="primary">
+            Review release
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}

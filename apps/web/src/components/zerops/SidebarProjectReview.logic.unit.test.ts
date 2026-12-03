@@ -1,12 +1,6 @@
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { mateDot, currentWorkLine } from "@t3tools/client-runtime/zerops";
 import {
-  mateDot,
-  mateStandingRows,
-  mateStandingStrip,
-  currentWorkLine,
-} from "@t3tools/client-runtime/zerops";
-import {
-  baseStandingLiterals,
   menuStandingLiterals,
   navigationOfOverviewLiteral,
   navigationStandingLiteral,
@@ -36,16 +30,6 @@ function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
 }
 
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (change.heldBy !== undefined && change.standing?.draft != null) return []; → if (change.heldBy !== undefined && change.standing?.draft == null) return [];
-it("MN212: A combination counts as one draft in the strip even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review", () => {
-  const { combinedChildren, combinedDraft } = baseStandingLiterals;
-  const rows = mateStandingRows([...combinedChildren, combinedDraft], reader);
-  const strip = mateStandingStrip(rows, reader.mateName);
-  expect(strip?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
-  expect(strip?.asking.map(({ number }) => number)).toEqual([combinedDraft.number]);
-  expect(strip).toMatchObject({ more: 0 });
-});
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | (row) => row.mate ?? null, → () => null,
 it("MN311: The project counts Board-only waits and its Mate counts its own Work waits", () => {

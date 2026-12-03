@@ -79,8 +79,7 @@ it("ZV487: HQ change and release press consequences have one client owner", () =
     /You accept each draft|Finished drafts go on the Preview/u,
     /Tags main as \$\{tag\}\. Production redeploys|Mate pushes .*What happens next is up to/u,
   ];
-  const pressPresenters =
-    /\/(?:PressWithSentence|ZeropsNextStepBanner|ZeropsChangeReview(?:\.logic)?)\.tsx?$/u;
+  const pressPresenters = /\/(?:PressWithSentence|ZeropsChangeReview(?:\.logic)?)\.tsx?$/u;
   const literalSentence = /\bsentence\s*[:=]\s*(?:\{\s*)?["'`]/u;
   const files = ["packages/client-runtime", "apps/web", "apps/mobile", "apps/desktop"].flatMap(
     (pkg) =>

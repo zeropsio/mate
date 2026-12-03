@@ -1,11 +1,14 @@
 import { addressGroups, offered, type AppAddress } from "@t3tools/client-runtime/zerops";
 
-import type { WorkLook, WorkReference } from "~/rightPanelStore";
+import type { WorkReference } from "~/rightPanelStore";
 import { previewWindowLocation, type PreviewWindowSearch } from "~/zerops/previewWindowLocation";
 
 import type { WorkPreviewWindow } from "../previewWindow/previewWindow.logic";
 
-export function lookTarget(target: Pick<AppAddress, "host" | "change"> | WorkReference): WorkLook {
+export function lookTarget(target: Pick<AppAddress, "host" | "change"> | WorkReference): {
+  host?: string;
+  work?: WorkReference;
+} {
   if ("repository" in target)
     return { work: { repository: target.repository, number: target.number } };
   const { host, change } = target;

@@ -4,11 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { WorkConversationTitle } from "./WorkConversationTitle";
-import { WorkRows } from "./WorkList";
+import { WorkRow } from "./WorkRow";
 import { conversationWork } from "./work.logic";
 
-// witness: apps/web/src/components/zerops/work/WorkList.tsx | current={currentWorkKey === row.key} → current={currentWorkKey !== undefined}
-it("WK84: The conversation names its bound work and only that row is marked in the work list", () => {
+// witness: apps/web/src/components/zerops/work/WorkRow.tsx | data-work-conversation-mark={current ? "" : undefined} → data-work-conversation-mark=""
+it("WK84: The conversation names its bound work and only that row is marked in the composer panel", () => {
   const rows: AppWorkRow[] = [6, 7, 8].map((number) => ({
     key: changeWorkKey("web", number),
     title: `Change ${number}`,
@@ -36,17 +36,20 @@ it("WK84: The conversation names its bound work and only that row is marked in t
     ),
   ).toContain("New work");
 
-  const list = renderToStaticMarkup(
-    createElement(WorkRows, {
-      currentWorkKey: bound?.key,
-      mateOf: () => undefined,
-      onOpen: () => {},
-      rows,
-    }),
+  const rendered = rows.map((row) =>
+    renderToStaticMarkup(
+      createElement(WorkRow, {
+        compact: true,
+        current: row.key === bound?.key,
+        line: {},
+        mate: undefined,
+        number: `#${row.change?.number}`,
+        onOpen: () => {},
+        title: row.title,
+      }),
+    ),
   );
-  const marked = Array.from(list.matchAll(/<li>.*?<\/li>/gu), ([row]) => row).filter((row) =>
-    row.includes("data-work-conversation-mark"),
-  );
+  const marked = rendered.filter((row) => row.includes("data-work-conversation-mark"));
   expect(marked).toHaveLength(1);
   expect(marked[0]).toContain("#7");
   expect(marked[0]).toContain("this conversation");

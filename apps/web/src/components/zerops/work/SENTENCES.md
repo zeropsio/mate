@@ -1,10 +1,7 @@
 next: WK90
 
-- WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
-- WK6 — A reported build or failure marks the phase containing its work
 - WK7 — The work picture opens the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
-- WK9 — The bubble's phase counts include work that does not wait for the reader
 - WK10 — Both Accept choices stay inline in the reader's preferred order
 - WK11 — A bar can offer only a menu while keeping its standing visible
 - WK12 — A running check has one standing and pins Stop to that build for either Accept choice
@@ -26,20 +23,10 @@ next: WK90
 - WK28 — A moved revision keeps the stale presses disabled until the bar receives the newer read
 - WK29 — Acknowledgement keeps the pressed slot waiting for the refreshed standing
 - WK30 — Opening a different Work target in a conversation retargets that application's page without adding a tab
-- WK31 — The Work page's tab and change survive reloading the account
+- WK31 — The selected Work survives reloading the account
 - WK32 — A saved draft or change page remains open when its conversation adopts the Work page
-- WK33 — Work leads the launcher in a conversation that belongs to an app
-- WK34 — Merged folds to the first five merged works when it hides at least three rows
-- WK36 — Checked shows the reader's waiting changes first and sorts them newest first
-- WK37 — The waiting heading counts only the rows that wait for the reader
 - WK41 — Twelve works stay flat and the thirteenth groups the list by holder
 - WK42 — A hundred works keep waits open and each holder and the queue separate
-- WK43 — Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time
-- WK44 — A conflict keeps HQ's reason at the head and leaves the next merge free to land
-- WK45 — Merge all advances after an HQ refusal and ends with the specific status and reason for an unsent or unconfirmed merge
-- WK46 — Stop lets the Accept or Merge already in flight settle and sends none of the rest
-- WK47 — Closing the window while a merge is in flight abandons the other versions
-- WK48 — A single active Work opens directly from its tab and a list of several opens the list
 - WK49 — A turn that hands over ready work opens it once in the conversation the reader is in
 - WK50 — Closing Work keeps the same ready work closed even after reloading the account
 - WK51 — Ready work from another conversation leaves this conversation's sidebar alone
@@ -52,27 +39,17 @@ next: WK90
 - WK58 — The release bar uses the review's own submit and keeps it disabled until the reviewed plan allows release
 - WK59 — Migrating a closed draft page keeps that work closed when its ready result arrives again
 - WK61 — A queue larger than twelve is folded with its full count
-- WK64 — Working on groups every row and offers the batch press only on the waiting head
-- WK65 — Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin
-- WK66 — A refused Accept keeps HQ's reason at the head and lets the next Draft be accepted
 - WK69 — The Work row uses an age until day eight, then shows the date
 - WK70 — The Work moment identifies the day for an older event
 - WK71 — Activity elapsed keeps the seconds from the activity's own start
 - WK72 — A Work row without a holder does not attribute it to a Mate
 - WK73 — A grouped Work row can omit its state while the Making detail names it
-- WK74 — A Mate's phases, queue and asks follow HQ's Mate assignment
+- WK74 — A Mate's status rows and queue follow HQ's Mate assignment
 - WK75 — Every reader ask comes first, busy works have their own head, and mine does not change it
-- WK76 — A batch press needs two offered rows
 - WK77 — A Work activity uses only reported progress and a failure supersedes it
-- WK78 — Merged lists and counts the release carries and keeps the application's release offer when the Mate's list is empty
-- WK79 — Only a different Stage or a Stage being built leads with a picture
-- WK80 — The release detail carries the same row evidence as Merged
+- WK80 — The release detail shows the work evidence for the carried keys
 - WK81 — The first release plan counts equal kinds together
 - WK82 — The release bar holds its state and presses through the receipt, then shows activity or the way out
-- WK83 — One mark per phase takes its highest standing and a closed narrow tab can fold just its word
-- WK84 — The conversation names its bound work and only that row is marked in the work list
-- WK85 — Stage matches Production when its running deploys match the commits in the live release
-- WK86 — An empty Merged offer describes a known Stage difference and shows just the address when its standing is unknown
+- WK84 — The conversation names its bound work and only that row is marked in the composer panel
 - WK87 — The Checked row, detail line and bar name the actors from the Work row and keep HQ's Merge offer
-- WK88 — Live keeps the current release distinct and folds only earlier releases with visible Work
 - WK89 — Failed Preview, Stage and task work share a status and a first recovery press, with Accept choices in the menu

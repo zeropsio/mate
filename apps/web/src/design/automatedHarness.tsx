@@ -8,7 +8,6 @@
  * dialog's choice is `/design-newmate.html?automated=missing`. `?settle=pending` and
  * `?settle=landed` draw the sources besides GitHub while read and once read, as an unconnected
  * organization's: their sections stand at the same tops in both. `?unit=column` draws a task
- * conversation's column, its rows in the timeline's own frame (`taskColumnHarness`); `?unit=bar`
  * (`&task=taken|automated|two|queued`, `&at=top|middle|bottom`) a task's conversation with its cards
  * and its bar.
  *
@@ -45,14 +44,13 @@ import {
   WebhooksSettingsView,
 } from "~/components/settings/TaskSourcesSettings";
 import {
-  MateTaskBarView,
   TaskChapterView,
   MateTaskMessageRowView,
   TaskQuestionView,
 } from "~/components/zerops/MateTaskCard";
 import { taskMessageOrigin } from "~/components/zerops/mateTaskMessage.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
-import { BarFrame, TaskBarColumn, TaskChapterStates, TaskColumn } from "./taskColumnHarness";
+import { TaskChapterStates, TaskColumn } from "./taskColumnHarness";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -224,31 +222,12 @@ function Panel({ title, children }: { readonly title: string; readonly children:
   );
 }
 
-const UP_FOR_REVIEW: TaskSession = {
-  status: "review",
-  linkedStanding: "checked",
-  taskId: "task-8",
-  stoppable: false,
-  workedMs: 420_000,
-  spentUsd: 0.31,
-  change: { repo: "web", number: 8 },
-  pullRequest: null,
-};
-
-/** Raya's task ready to merge: its change is the app bar Review's first. */
-const FOOTER_ISSUE: MateTaskSource = {
-  ...TEA_ISSUE,
-  number: 8,
-  title: "Add a Back to top link in the footer",
-};
-
 /** A task put on the Board that Raya finished, with its change still open. */
 const BANNER_TASK: MateTaskSource = {
   kind: "board",
   putBy: "u-dana",
   title: "Pick a number for the welcome banner",
 };
-const DONE_TASK: TaskSession = { ...UP_FOR_REVIEW, status: "done", taskId: "task-31" };
 
 /** Who reads the harness: their own answer says You. */
 const VIEWER = ["Dana Novak"];
@@ -334,41 +313,8 @@ function Harness() {
         </Panel>
       </div>
       <div className="grid content-start gap-6">
-        <Panel title="A task's bar over its conversation, once its card scrolled away">
-          <div className="grid max-w-2xl gap-3" data-harness="task-bars">
-            <BarFrame>
-              <MateTaskBarView
-                acts={{ board: { groupId: "tea-shop", taskId: "task-8" } }}
-                session={UP_FOR_REVIEW}
-                task={FOOTER_ISSUE}
-              />
-            </BarFrame>
-            <BarFrame>
-              <MateTaskBarView
-                acts={{ board: { groupId: "tea-shop", taskId: "task-31" } }}
-                session={{ ...DONE_TASK, change: null }}
-                task={BANNER_TASK}
-              />
-            </BarFrame>
-            <BarFrame>
-              <MateTaskBarView
-                acts={{ board: { groupId: "tea-shop", taskId: "task-12" }, onStop: nothing }}
-                session={{ ...UP_FOR_REVIEW, status: "waiting", stoppable: true, change: null }}
-                task={TEA_ISSUE}
-              />
-            </BarFrame>
-          </div>
-        </Panel>
         <Panel title="One conversation, a turn per task: two finished, one at work">
           <div className="grid max-w-2xl gap-3">
-            {/* The bar follows the conversation's current task. */}
-            <BarFrame>
-              <MateTaskBarView
-                acts={{ board: null, onStop: nothing }}
-                session={ONE_CONVERSATION[2]!.session}
-                task={ONE_CONVERSATION[2]!.task}
-              />
-            </BarFrame>
             {ONE_CONVERSATION.map(({ task, text, session, reply }) => (
               <div className="grid gap-3" key={session.taskId}>
                 <TaskChapterView onOpenChange={nothing} session={session} task={task} text={text} />
@@ -545,27 +491,6 @@ function Page() {
       <TaskChapterStates state={state === "answered" || state === "next" ? state : "working"} />
     );
   }
-  if (unit === "bar")
-    return (
-      <TaskBarColumn
-        at={
-          params.get("at") === "middle"
-            ? "middle"
-            : params.has("scrolled") || params.get("at") === "bottom"
-              ? "bottom"
-              : "top"
-        }
-        kind={
-          params.get("task") === "automated"
-            ? "automated"
-            : params.get("task") === "two"
-              ? "two"
-              : params.get("task") === "queued"
-                ? "queued"
-                : "taken"
-        }
-      />
-    );
   return settle === null ? <Harness /> : <Settle landed={settle === "landed"} />;
 }
 

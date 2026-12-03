@@ -27,29 +27,39 @@ afterEach(() => {
 // witness: apps/web/src/rightPanelStore.ts | return upsertSurface(current, surface, { replace: true }); → return upsertSurface(current, surface);
 it("WK30: Opening a different Work target in a conversation retargets that application's page without adding a tab", () => {
   const { openWork } = store.getState();
-  openWork(thread, { groupId: app, tab: "draft", work: change });
+  openWork(thread, { groupId: app, work: change });
   expect(panel()).toEqual({
     isOpen: true,
     activeSurfaceId: "work:recipes",
-    surfaces: [{ id: "work:recipes", kind: "work", groupId: app, tab: "draft", work: change }],
+    surfaces: [{ id: "work:recipes", kind: "work", groupId: app, work: change }],
   });
 
-  openWork(thread, { groupId: "ledger", tab: "production" });
-  openWork(thread, { groupId: app, tab: "preview" });
+  const other = { repository: "ledger", number: 2 };
+  const next = { taskId: "recipe" };
+  openWork(thread, { groupId: "ledger", work: other });
+  openWork(thread, { groupId: app, work: next });
   expect(panel()).toEqual({
     isOpen: true,
     activeSurfaceId: "work:recipes",
     surfaces: [
-      { id: "work:recipes", kind: "work", groupId: app, tab: "preview" },
-      { id: "work:ledger", kind: "work", groupId: "ledger", tab: "production" },
+      { id: "work:recipes", kind: "work", groupId: app, work: next },
+      { id: "work:ledger", kind: "work", groupId: "ledger", work: other },
     ],
   });
+  store.getState().closeSurface(thread, "work:recipes");
+  expect(panel()).toEqual({
+    isOpen: true,
+    activeSurfaceId: "work:ledger",
+    surfaces: [{ id: "work:ledger", kind: "work", groupId: "ledger", work: other }],
+  });
+  store.getState().closeSurface(thread, "work:ledger");
+  expect(panel()).toEqual({ isOpen: false, activeSurfaceId: null, surfaces: [] });
 });
 
-// witness: apps/web/src/rightPanelStore.ts | byThreadKey: state.byThreadKey, → byThreadKey: {},
-it("WK31: The Work page's tab and change survive reloading the account", async () => {
+// witness: apps/web/src/rightPanelStore.ts | Object.entries(state.byThreadKey).map(([key, panel]) → Object.entries({} as typeof state.byThreadKey).map(([key, panel])
+it("WK31: The selected Work survives reloading the account", async () => {
   const work = { ...change, title: "Work title held by HQ" };
-  store.getState().openWork(thread, { groupId: app, tab: "preview", work });
+  store.getState().openWork(thread, { groupId: app, work });
   const saved = await storage.getItem(storageKey!);
   expect(saved).not.toBeNull();
   store.setState(store.getInitialState(), true);
@@ -59,11 +69,11 @@ it("WK31: The Work page's tab and change survive reloading the account", async (
   expect(panel()).toEqual({
     isOpen: true,
     activeSurfaceId: "work:recipes",
-    surfaces: [{ id: "work:recipes", kind: "work", groupId: app, tab: "preview", work: change }],
+    surfaces: [{ id: "work:recipes", kind: "work", groupId: app, work: change }],
   });
 });
 
-// witness: apps/web/src/rightPanelStore.ts | workBySavedId.set(surface.id, page); → workBySavedId.set(page.id, page);
+// witness: apps/web/src/rightPanelStore.ts | const page = workSurface({ groupId, work }); → const page = workSurface({ groupId, work: { repository, number: number + 1 } });
 it("WK32: A saved draft or change page remains open when its conversation adopts the Work page", async () => {
   const draft = { id: "draft:recipes:web:42", kind: "draft", groupId: app, ...change } as const;
   const checked = {
@@ -103,13 +113,15 @@ it("WK32: A saved draft or change page remains open when its conversation adopts
       activeSurfaceId: active === files ? files.id : work.id,
       surfaces: [
         files,
-        "number" in active
-          ? {
-              ...work,
-              tab: "draft",
-              work: { repository: active.repository, number: active.number },
-            }
-          : work,
+        {
+          id: work.id,
+          kind: work.kind,
+          groupId: work.groupId,
+          work:
+            "number" in active
+              ? { repository: active.repository, number: active.number }
+              : work.work,
+        },
       ],
     });
   }
@@ -140,7 +152,7 @@ it("WK59: Migrating a closed draft page keeps that work closed when its ready re
   expect(panel()).toEqual({
     isOpen: false,
     activeSurfaceId: "work:recipes",
-    surfaces: [{ id: "work:recipes", kind: "work", groupId: app, tab: "draft", work: change }],
+    surfaces: [{ id: "work:recipes", kind: "work", groupId: app, work: change }],
   });
   expect(store.getState().openedWorkByThreadKey[threadKey]).toEqual([
     priorOpenedWork,

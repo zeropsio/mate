@@ -1,4 +1,4 @@
-import { appWorkBatchOffer, type AppWorkRow } from "@t3tools/client-runtime/data";
+import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import {
   changePressWords,
   flowChange,
@@ -148,12 +148,6 @@ it("WK89: Failed Preview, Stage and task work share a status and a first recover
       expect(bar.menu.map(({ id }) => id)).toEqual(["accept", "accept-merge", "drop"]);
       expect(changeWorkBar(fixture).primary).toBeUndefined();
       expect(board?.act).toBeUndefined();
-      expect(appWorkBatchOffer(row, change)).toBeUndefined();
-      for (const kind of ["fix", "retry"]) {
-        expect(
-          appWorkBatchOffer({ ...row, failed: [], ask: { kind, since: change.updatedAt } }, change),
-        ).toBeUndefined();
-      }
     }
   }
 

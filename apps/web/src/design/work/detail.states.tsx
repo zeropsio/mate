@@ -107,7 +107,7 @@ function scenario(
     brief,
     reviewRecord = review,
     ...props
-  }: Pick<Detail, "tab" | "line" | "links" | "onRecover"> & {
+  }: Pick<Detail, "line" | "links" | "onRecover"> & {
     readonly brief?: string;
     readonly reviewRecord?: typeof review;
   },
@@ -166,7 +166,6 @@ function scenario(
 }
 
 const readyScenario = scenario(ready, "Amos", {
-  tab: "draft",
   line: { owner: "your Amos" },
 
   links: { ask: noAction },
@@ -183,19 +182,16 @@ const rereadScenario = scenario(
   },
   "Amos",
   {
-    tab: readyScenario.props.tab,
     line: readyScenario.props.line,
     links: readyScenario.props.links,
   },
 );
 const colleagueScenario = scenario(colleague, "Vira", {
-  tab: "preview",
   line: { owner: "Theo’s Vira" },
 
   links: { conversation: noAction },
 });
 const failed = scenario({ ...changeBarFixtures["bar-did-not-pass"].change, ...common }, "Amos", {
-  tab: "draft",
   line: { owner: "your Amos" },
 
   links: { ask: noAction },
@@ -251,7 +247,6 @@ const flow = defineFlow(
         },
       },
       "detail-making": scenario(making, "Anya", {
-        tab: "draft",
         line: { owner: "your Anya", words: "Making", time: "40m" },
         reviewRecord: { ...review, files: [], commits: [] },
         brief: "Keep the weather summary readable on phones.",

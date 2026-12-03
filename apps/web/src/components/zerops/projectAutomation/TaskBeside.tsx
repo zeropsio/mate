@@ -39,9 +39,7 @@ export function TaskBeside({
       board={view}
       taskId={taskId}
       onOpenWork={() =>
-        useRightPanelStore
-          .getState()
-          .openWork(threadRef, { groupId, tab: "draft", work: { taskId } })
+        useRightPanelStore.getState().openWork(threadRef, { groupId, work: { taskId } })
       }
     />
   );

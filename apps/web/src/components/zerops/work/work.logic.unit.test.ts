@@ -3,9 +3,7 @@ import { EMPTY_APP_WORK, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { runVersionOffer, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { runVersionLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { releaseOfferRows } from "../review/ZeropsReview.logic";
-import { mergedBar } from "./mergedTab.logic";
-import { workPhaseHead } from "./phaseLook";
-import { workForTabPress, workGroups, workOpenOffer, workView, type WorkRow } from "./work.logic";
+import { workGroups, workOpenOffer, workReleaseRows, workView, type WorkRow } from "./work.logic";
 
 const { acceptedVersion } = runVersionLiterals.change;
 const readers = [{ id: "dana" }, { id: "sam" }, { id: "lee" }];
@@ -24,7 +22,7 @@ const row = (key: string, patch: Partial<AppWorkRow> = {}): WorkRow => ({
   stands: null,
   ...patch,
 });
-const work = (rows: ReadonlyArray<AppWorkRow>, inFlight: string | null = null) => {
+const work = (rows: ReadonlyArray<AppWorkRow>) => {
   const keys = (state: string) =>
     rows.filter((entry) => entry.state === state).map((entry) => entry.key);
   const liveKeys = keys("live");
@@ -46,7 +44,7 @@ const work = (rows: ReadonlyArray<AppWorkRow>, inFlight: string | null = null) =
         gate: "open",
         reason: null,
         tag: "v1.0.0",
-        inFlight,
+        inFlight: null,
         outside: 0,
       },
       live,
@@ -55,141 +53,58 @@ const work = (rows: ReadonlyArray<AppWorkRow>, inFlight: string | null = null) =
 };
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | row.mate === mateProjectId → row.holder?.id === mateProjectId
-it("WK74: A Mate's phases, queue and asks follow HQ's Mate assignment", () => {
-  const mate = (id: string) => ({ kind: "mate", id });
-  const a = mate("a");
-  const b = mate("b");
-  const c = mate("c");
+it("WK74: A Mate's status rows and queue follow HQ's Mate assignment", () => {
+  const mine = { mate: "a", mine: true } as const;
+  const holder = { kind: "mate", id: "a" };
   const read = work([
-    row("a-asks", { holder: a, mate: "a", ask }),
-    row("a-crew", { holder: { kind: "person", id: "reader" }, mate: "a" }),
-    row("b-asks", { holder: b, mate: "b", ask, mine: true }),
-    row("c-check", { holder: c, mate: "c", state: "checked", ask }),
-    row("a-check", { holder: a, mate: "a", state: "checked" }),
-    row("board-check", { holder: c, mate: null, state: "checked", ask }),
-    row("a-queue", { mate: "a", state: "notStarted" }),
-    row("b-queue", { mate: "b", state: "notStarted" }),
-    row("board-queue", { mate: null, state: "notStarted" }),
-    row("a-blocked", { mate: "a", state: "notStarted", ask: { ...ask, kind: "broken-need" } }),
-    row("a-release", { holder: a, mate: "a", state: "merged" }),
-    row("b-release", { holder: b, mate: "b", state: "merged" }),
-    row("c-release", { holder: c, mate: "c", state: "merged" }),
-    row("c-live", { holder: c, mate: "c", state: "live" }),
+    row("a-asks", { ...mine, ask, holder }),
+    row("a-crew", { ...mine, holder: { kind: "person", id: "reader" } }),
+    row("b-asks", { mate: "b", ask, mine: true, holder }),
+    row("a-busy", { ...mine, state: "checked", busy: ["merging"] }),
+    row("board-check", { mate: null, mine: true, state: "checked", ask, holder }),
+    row("a-other", { mate: "a", state: "checked", ask }),
+    row("a-queue", { ...mine, task: "queue-here", state: "notStarted" }),
+    row("a-other-queue", { ...mine, task: "queue-elsewhere", state: "notStarted" }),
+    row("b-queue", { mate: "b", mine: true, state: "notStarted" }),
+    row("board-queue", { mate: null, mine: true, state: "notStarted" }),
+    row("a-delivered-ask", { mate: "a", state: "merged", ask }),
+    row("a-live-failure", { ...mine, state: "live", failed: ["stage"] }),
+    row("a-release-failed", { ...mine, state: "merged", failed: ["release"] }),
+    row("a-live", { ...mine, state: "live" }),
   ]);
-  const { phases, notStarted, otherCarries } = workView(read, "a");
-  const lists = Object.values(phases).map(({ count, waits, items }) => [
-    count,
-    waits,
-    items.map(({ key }) => key),
+  const view = workView(read, "a", { queuedHere: (task) => task === "queue-here" });
+  expect(view.rows.map(({ key }) => key)).toEqual([
+    "a-asks",
+    "a-delivered-ask",
+    "a-live-failure",
+    "a-busy",
+    "a-crew",
+    "a-queue",
   ]);
-  expect(lists).toEqual([
-    [2, 2, ["a-asks", "a-crew"]],
-    [1, 0, ["a-check"]],
-    [1, 0, ["a-release"]],
-    [0, 0, []],
-  ]);
-  expect(notStarted.map(({ key }) => key)).toEqual(["a-queue", "a-blocked"]);
-  expect(
-    workGroups(phases.draft.items, notStarted).map(({ key, rows }) => [
-      key,
-      rows.map((row) => row.key),
-    ]),
-  ).toEqual([
-    ["waits", ["a-asks", "a-blocked"]],
-    ["making", ["a-crew"]],
-    ["queued", ["a-queue"]],
-  ]);
-  expect(workView(read).phases.preview.items.map(({ key }) => key)).toContain("board-check");
-  expect(workView(read).notStarted.map(({ key }) => key)).toContain("board-queue");
-  expect(otherCarries).toBe(2);
-});
-
-// witness: apps/web/src/components/zerops/work/work.logic.ts | if (index > 0 && rows.length === 0) return []; → if (index > 0 && keys?.length === 0) return [];
-it("WK88: Live keeps the current release distinct and folds only earlier releases with visible Work", () => {
-  const { answer, ...read } = work([
-    row("current-elsewhere", { state: "live", mate: "other" }),
-    row("earlier-elsewhere", { state: "live", mate: "other" }),
-    row("earlier-here", { state: "live", mate: "this-mate" }),
-  ]);
-  const phases = {
-    ...answer.phases,
-    live: [
-      { tag: "v1.0.0", at: null, keys: ["current-elsewhere"] },
-      { tag: "v0.9.9", at: null, keys: [] },
-      { tag: "v0.9.8", at: null, keys: null },
-      { tag: "v0.9.7", at: null, keys: ["earlier-elsewhere"] },
-      { tag: "v0.9.6", at: null, keys: ["earlier-here"] },
-    ],
-  };
-  const { liveGroups } = workView({ ...read, answer: { ...answer, phases } }, "this-mate");
-  expect(liveGroups.map(({ key, fold, rows }) => [key, fold, rows.map(({ key }) => key)])).toEqual([
-    ["v1.0.0", undefined, []],
-    ["v0.9.6", "closed", ["earlier-here"]],
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/work/mergedTab.logic.ts | if (action === "release") { → if (action === "release" && release.carries?.length !== 0) {
-it("WK78: Merged lists and counts the release carries and keeps the application's release offer when the Mate's list is empty", () => {
-  const holder = { kind: "mate", id: "other" };
-  const { answer, ...read } = work([
-    row("unoffered", { state: "merged" }),
-    row("older", { state: "merged", holder, updatedAt: "2026-02-19" }),
-    row("newer", { state: "merged", holder, updatedAt: "2026-02-20" }),
-  ]);
-  const release = { ...answer.release, carries: ["older", "newer"] };
-  const offered = { ...read, answer: { ...answer, release }, releaseAction: "release" as const };
-  const { stage } = workView(offered).phases;
-  expect(stage.count).toBe(2);
-  expect(stage.items.map(({ key }) => key)).toEqual(["newer", "older"]);
-
-  const scoped = workView(offered, "this-mate");
-  expect(scoped.phases.stage.count).toBe(0);
-  expect(scoped.otherCarries).toBe(2);
-  const delivery = { release, action: offered.releaseAction, liveTag: "v0.1.0" };
-  expect(mergedBar(delivery)?.presses.map(({ action }) => action)).toEqual(["release"]);
-  expect(
-    mergedBar({ ...delivery, release: { ...release, carries: [], outside: 1 } })?.presses.map(
-      ({ action }) => action,
-    ),
-  ).toEqual(["release"]);
-  expect(
-    mergedBar({
-      ...delivery,
-      action: undefined,
-      release: { ...release, gate: "closed", candidate: null, carries: [], reason: "nothing-new" },
-    }),
-  ).toBeNull();
+  expect(view).toMatchObject({ making: 2, checked: 1, notStarted: 1, waits: 3 });
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | work: row, → work: undefined,
-it("WK80: The release detail carries the same row evidence as Merged", () => {
+it("WK80: The release detail shows the work evidence for the carried keys", () => {
+  const mine = { mate: "a", mine: true, state: "merged" } as const;
   const read = work([
-    row("older", { state: "merged", updatedAt: "2026-02-19" }),
-    row("newer", { state: "merged", updatedAt: "2026-02-20" }),
-    row("left-out", { state: "merged", updatedAt: "2026-02-21" }),
+    row("older", { ...mine, updatedAt: "2026-02-19", change: { repo: "web", number: 12 } }),
+    row("newer", { ...mine, updatedAt: "2026-02-20", change: { repo: "web", number: 13 } }),
+    row("left-out", { ...mine, updatedAt: "2026-02-21", change: { repo: "web", number: 14 } }),
+    row("other-mate", { ...mine, mate: "b", change: { repo: "web", number: 15 } }),
+    row("other-owner", { ...mine, mine: false, change: { repo: "web", number: 16 } }),
   ]);
-  read.answer.release.carries = ["older", "newer"];
+  read.answer.release.carries = ["older", "newer", "other-mate", "other-owner"];
 
   const carried = releaseOfferRows(read);
-  expect(carried?.map(({ key }) => key)).toEqual(["newer", "older"]);
-  expect(carried?.map(({ work }) => work)).toEqual(workView(read).phases.stage.items);
-});
-
-// witness: apps/web/src/components/zerops/work/work.logic.ts | const draft = phase(making); → const draft = phase(active.checked.filter(belongs));
-it("WK2: Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs", () => {
-  const read = work([
-    row("newer", { mine: true }),
-    row("checked", { state: "checked" }),
-    row("ended", { state: "ended" }),
-  ]);
-  const { phases } = workView(read);
-  expect(phases.draft.items.map(({ key }) => key)).toEqual(["newer"]);
-  expect(phases.preview.items.map(({ key }) => key)).toEqual(["checked"]);
-  expect(
-    Object.values(phases)
-      .flatMap(({ items }) => items)
-      .map(({ key }) => key),
-  ).not.toContain("ended");
+  expect(carried?.map(({ key }) => key)).toEqual(["newer", "older", "other-mate", "other-owner"]);
+  expect(carried?.map(({ work }) => work)).toEqual(workReleaseRows(read));
+  expect(workView({ ...read, releaseAction: "release" }, "a").release).toEqual({
+    tag: "v1.0.0",
+    numbers: [13, 12],
+  });
+  expect(workView({ ...read, releaseAction: "put-live" }, "a").release).toBeUndefined();
+  expect(workView(read, "a").release).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | if (row.ask !== null) return "waits"; → if (row.ask !== null && row.mine) return "waits";
@@ -218,58 +133,6 @@ it("WK75: Every reader ask comes first, busy works have their own head, and mine
       ["queued", ["first", "second"]],
     ],
   );
-});
-
-// witness: apps/web/src/components/zerops/work/work.logic.ts | rows.find((row) => row.failed.length > 0) ?? rows.find((row) => row.busy.length > 0) → rows.find((row) => row.busy.length > 0)
-it("WK6: A reported build or failure marks the phase containing its work", () => {
-  const read = work([
-    row("build", { state: "checked", busy: ["preview"] }),
-    row("failure", { state: "merged", failed: ["stage"] }),
-  ]);
-  const { draft, preview, stage, production } = workView(read).phases;
-  expect(draft.activity).toBeUndefined();
-  expect(preview.activity).toMatchObject({ tone: "busy", words: "Checking" });
-  expect(stage.activity).toMatchObject({ tone: "failed" });
-  expect(production.activity).toBeUndefined();
-});
-
-// witness: apps/web/src/components/zerops/work/phaseLook.ts | foldWord: !active, → foldWord: false,
-it("WK83: One mark per phase takes its highest standing and a closed narrow tab can fold just its word", () => {
-  const read = work(
-    [
-      row("waiting", { ask }),
-      row("checking", { state: "checked", busy: ["preview"], ask }),
-      row("broken", { state: "merged", failed: ["stage"] }),
-      row("on-production", { state: "live" }),
-    ],
-    "v2",
-  );
-  const { phases } = workView(read);
-  expect(workPhaseHead("draft", phases.draft, false, true)).toEqual({
-    mark: "holds",
-    count: 1,
-    waits: 1,
-    foldWord: false,
-  });
-  expect(workPhaseHead("preview", phases.preview, false, false)).toEqual({
-    mark: "busy",
-    count: 1,
-    waits: 1,
-    foldWord: true,
-  });
-  expect(workPhaseHead("stage", phases.stage, false, false)).toMatchObject({
-    mark: "failed",
-    count: 1,
-    waits: 0,
-  });
-  expect(workPhaseHead("production", phases.production, false, false)).toMatchObject({
-    mark: "holds",
-    count: null,
-    waits: 0,
-  });
-  const empty = workView(EMPTY_APP_WORK).phases.preview;
-  expect(workPhaseHead("preview", empty, false, false).mark).toBe("empty");
-  expect(workPhaseHead("preview", empty, true, false).mark).toBeNull();
 });
 
 const queue = [row("queued", { state: "notStarted" })];
@@ -306,19 +169,6 @@ it("WK42: A hundred works keep waits open and each holder and the queue separate
     ["mate:sol", "closed", 96],
     ["queued", "closed", 1],
   ]);
-});
-
-// witness: apps/web/src/components/zerops/work/work.logic.ts | phase.count !== 1 → phase.count < 1
-it("WK48: A single active Work opens directly from its tab and a list of several opens the list", () => {
-  const first = row("first", { change: { repo: "web", number: 2 } });
-  expect(workForTabPress("preview", { count: 1, items: [first], waits: 0 })).toEqual({
-    repository: "web",
-    number: 2,
-  });
-  expect(
-    workForTabPress("preview", { count: 2, items: [first, row("second")], waits: 0 }),
-  ).toBeUndefined();
-  expect(workForTabPress("stage", { count: 1, items: [first], waits: 0 })).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | ...(grouped ? { fold: "closed" } : {}), → ...{},

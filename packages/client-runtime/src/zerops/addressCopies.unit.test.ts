@@ -13,7 +13,6 @@ import {
 } from "./appAddresses.ts";
 import { crewTryPress } from "./crew/crewTry.ts";
 import { crewSnapshotFixture } from "./crew/testing/fixtures.ts";
-import { mateWorkRows } from "./mateWork.ts";
 import {
   classicDevRead,
   knownCopies,
@@ -137,7 +136,6 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
       ],
     }).map(({ place }) => place);
   };
-  expect(mateWorkRows(work, [], true).notDraftYet).toMatchObject([{ branch, unpushed: 1 }]);
   for (const history of [[], [accepted], [stopped]]) {
     expect(placesOf({ history, preview: undefined, changes: undefined })).toEqual([
       "preview",

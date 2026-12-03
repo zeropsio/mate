@@ -46,6 +46,7 @@ import {
   type TypedSecrets,
 } from "../operations/executors/hqTaskSources.ts";
 import { taskSourceWriteSetting, type TaskSourceWrite } from "../operations/hqTaskSources.ts";
+import { taskSourceWriteAction } from "../projections/hqTaskSources.ts";
 import { hqAwayAnswer, hqLinkOf } from "../projections/hqLink.ts";
 import type { ScopeKey } from "../model.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
@@ -546,6 +547,12 @@ export function makeTaskSourceSettings(options: {
     releaseTask: (key: AppSettingKey, taskId: string) =>
       taskWrite(key, { kind: "task-release", taskId }),
     doneTask: (key: AppSettingKey, taskId: string) => taskWrite(key, { kind: "task-done", taskId }),
+    /** Stops a task and returns this stop's refusal or uncertain answer, if any. */
+    stopTask: async (key: AppSettingKey, taskId: string) => {
+      const requestId = await write(key, { kind: "task-stop", taskId });
+      const action = taskSourceWriteAction(readsOfState(store.state()).operation(requestId));
+      if (action.kind === "failed" || action.kind === "unresolved") return action.words;
+    },
     /** Reads an organization's setting while a screen shows it. */
     demandOrg: (family: OrgSetting, key: OrgSettingKey) => demandFollowed(specOf(family, key), key),
     /** Reads an application's setting while a screen shows it. */

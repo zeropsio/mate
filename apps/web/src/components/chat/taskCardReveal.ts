@@ -66,7 +66,6 @@ export function useWorkCardReveal(
     const target = surface?.kind === "work" ? surface.work : undefined;
     return surface?.kind === "work" &&
       surface.groupId === appId &&
-      surface.followed !== true &&
       target !== undefined &&
       !("taskId" in target)
       ? target

@@ -5,28 +5,16 @@ import {
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
 } from "@t3tools/client-runtime/data";
-import {
-  mateStandingRows,
-  mateWorkRows,
-  mateWorkStandingRows,
-  type MateStandingLine,
-  type StandingReader,
-} from "@t3tools/client-runtime/zerops";
-import { flowMateChanges } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
-import { useClientSettings } from "~/hooks/useSettings";
-import { formatShortTimestamp } from "~/timestampFormat";
 import { useAccountDataOptional } from "./accountData";
 import type { ZeropsMateIdentity } from "./mateIdentities";
-import { useMatePreview } from "./projectFlows";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { useHqAppDetails } from "./useHqAppDetail";
 import { useHqPersonNames } from "./useZeropsMateOwners";
 
 const NO_REPORTS: ReturnType<typeof hqAppMateWork.derive> = {};
-const NO_ROWS: ReadonlyArray<MateStandingLine> = [];
 
 /** Read the reports already delivered on the application's placements. */
 export function useHqAppMateWork(groupId: string | undefined) {
@@ -42,13 +30,9 @@ export function useHqAppMateWork(groupId: string | undefined) {
   return useAtomValue(reports);
 }
 
-/** The chat's two doors read one Mate's admitted rows from the mounted account. */
-export function useZeropsMateStanding(
-  mate: ZeropsMateIdentity | undefined,
-  surface: "strip" | "pill" = "strip",
-) {
+/** Admitted changes and the successful detail answer that can clear a checkout start. */
+export function useZeropsStartReading(mate: ZeropsMateIdentity | undefined) {
   const session = useZeropsSessionOptional();
-  const userId = session?.user?.id;
   const account = useAccountDataOptional();
   const data = account?.data;
   const orgId = account?.orgId ?? null;
@@ -58,8 +42,6 @@ export function useZeropsMateStanding(
     mate?.chief !== true
       ? mate?.groupId
       : undefined;
-  const projectId = mate?.projectId;
-  const previews = useMatePreview(groupId, projectId);
   const changesAtom = useMemo(
     () =>
       Atom.make((get) => {
@@ -77,67 +59,13 @@ export function useZeropsMateStanding(
   );
   const changes = useAtomValue(changesAtom);
   const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
-  const report = useHqAppMateWork(groupId)[projectId ?? ""];
   const appIds = useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]);
   const detailRead = useHqAppDetails(appIds)[groupId ?? ""];
-  const detail = detailRead?.changes;
   const person = useHqPersonNames(orgId ?? undefined);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const mateName = mate?.name;
-  const { rows, inventory } = useMemo(() => {
-    if (projectId === undefined || mateName === undefined)
-      return { rows: NO_ROWS, inventory: undefined };
-    const clock = (iso: string) => formatShortTimestamp(iso, timestampFormat);
-    const reader: StandingReader = {
-      mateName,
-      userId,
-      person,
-      clock,
-      relatedChange: (repo, number) =>
-        detail?.find((change) => change.repo === repo && change.number === number) ??
-        changes?.find((change) => change.repo === repo && change.number === number),
-    };
-    const mateChanges = flowMateChanges(changes, projectId, detail);
-    const work = mateWorkRows(
-      report?.work,
-      detail?.filter((change) => change.mateProjectId === projectId) ?? mateChanges,
-      report?.linked === true,
-    );
-    return {
-      rows:
-        surface === "pill"
-          ? mateStandingRows(mateChanges, reader, "pill", undefined, previews)
-          : mateWorkStandingRows(mateChanges, reader, work, previews),
-      inventory:
-        surface === "pill" && work.notDraftYet.length > 0
-          ? {
-              rows: work.notDraftYet,
-              mateName,
-              lastSeen: work.lastSeen === null ? null : clock(work.lastSeen),
-            }
-          : undefined,
-    };
-  }, [
-    changes,
-    detail,
-    mateName,
-    person,
-    previews,
-    projectId,
-    report?.work,
-    report?.linked,
-    surface,
-    timestampFormat,
-    userId,
-  ]);
   return {
     groupId,
-    orgId,
-    rows,
-    inventory,
     changes,
-    // The start strip needs a successful read. The standing rows can use held detail.
-    detail: detailRead?.failure === null ? detail : undefined,
+    detail: detailRead?.failure === null ? detailRead.changes : undefined,
     hqLive,
     person,
   };

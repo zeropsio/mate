@@ -12,9 +12,7 @@ import {
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 
-import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 import { workActivity, type WorkActivity } from "./ActivityLine";
-import { workReleaseActivity } from "./mergedStep.logic";
 import { shortAge, workMoment } from "./workTime";
 
 export type WorkRow = AppWorkRow;
@@ -75,74 +73,51 @@ export function workRowLine(
     time: words.time,
   };
 }
-export interface WorkPhase<Row = WorkRow> {
-  readonly count: number;
-  readonly waits: number;
-  readonly activity?: WorkActivity | undefined;
-  readonly items: ReadonlyArray<Row>;
-}
-
-export function workForTabPress(tab: WorkTab, phase: WorkPhase): WorkSelection | undefined {
-  if ((tab !== "draft" && tab !== "preview") || phase.count !== 1) return undefined;
-  const [row] = phase.items;
-  if (row?.change != null) return { repository: row.change.repo, number: row.change.number };
-  if (row?.task != null) return { taskId: row.task };
-  return undefined;
-}
-
-/** Scope membership and the release remainder to the Mate open in this conversation. */
-export function workView(work: AppWorkRead, mateProjectId?: string) {
-  const belongs = (row: WorkRow) => mateProjectId === undefined || row.mate === mateProjectId;
+/** What this reader can follow with the Mate named by HQ. */
+export function workView(
+  work: AppWorkRead,
+  mateProjectId: string,
+  tasks?: {
+    readonly queuedHere: (taskId: string) => boolean;
+    readonly stranded?: ((taskId: string) => boolean) | undefined;
+  },
+) {
+  const belongs = (row: WorkRow) => row.mate === mateProjectId;
+  const mine = (row: WorkRow) => belongs(row) && row.mine;
   const active = appWorkActiveRows(work);
-  const making = active.making.filter(belongs);
-  const notStarted = active.notStarted.filter(belongs);
-  const phase = (rows: ReadonlyArray<WorkRow>, extra?: WorkActivity): WorkPhase => {
-    const report =
-      rows.find((row) => row.failed.length > 0) ?? rows.find((row) => row.busy.length > 0);
-    const activity = report === undefined ? undefined : workActivity(report);
-    return {
-      count: rows.length,
-      waits: rows.filter((row) => row.ask !== null).length,
-      activity: activity?.tone === "failed" ? activity : (extra ?? activity),
-      items: rows,
-    };
-  };
-  const carries = work.answer?.release.carries;
-  const stageRows = (workReleaseRows(work) ?? []).filter(belongs);
-  const releasing = work.answer?.release.inFlight;
-  const release =
-    releasing != null && (mateProjectId === undefined || stageRows.length > 0)
-      ? workReleaseActivity({ tag: releasing, outcome: "releasing" })
-      : undefined;
-  const draft = phase(making);
-  const liveGroups = (work.answer?.phases.live ?? []).flatMap(
-    ({ tag, keys }, index): WorkGroup[] => {
-      const rows = workNewestFirst(appWorkRows(work, keys).filter(belongs));
-      if (index > 0 && rows.length === 0) return [];
-      return [
-        {
-          key: tag,
-          label: WORK_GROUP_WORDS.live(tag),
-          rows,
-          ...(index > 0 ? { fold: "closed" } : {}),
-        },
-      ];
-    },
+  const making = active.making.filter(mine);
+  const checked = active.checked.filter(mine);
+  const notStarted = active.notStarted.filter(
+    (row) =>
+      mine(row) && (tasks === undefined || (row.task !== null && tasks.queuedHere(row.task))),
   );
+  const needsReader = (row: WorkRow) =>
+    row.ask !== null || row.failed.some((code) => code !== "release");
+  const waitsForReader = (row: WorkRow) =>
+    needsReader(row) || (row.task !== null && tasks?.stranded?.(row.task) === true);
+  const delivered = Array.from(work.rows.values()).filter(
+    (row) => belongs(row) && (row.state === "merged" || row.state === "live") && needsReader(row),
+  );
+  const groups = Map.groupBy(workNewestFirst([...making, ...checked, ...delivered]), (row) =>
+    waitsForReader(row) ? "waits" : row.busy.length > 0 ? "busy" : "rest",
+  );
+  const tag = work.releaseAction === "release" ? work.answer?.release.tag : null;
+  const numbers =
+    tag == null
+      ? []
+      : (workReleaseRows(work) ?? []).filter(mine).flatMap((row) => row.change?.number ?? []);
   return {
-    phases: {
-      draft: {
-        ...draft,
-        waits: draft.waits + notStarted.filter((row) => row.ask !== null).length,
-      },
-      preview: phase(active.checked.filter(belongs)),
-      stage: phase(stageRows, release),
-      production: phase(liveGroups.flatMap(({ rows }) => rows)),
-    },
-    liveGroups,
-    notStarted,
-    otherCarries:
-      carries == null || mateProjectId === undefined ? 0 : carries.length - stageRows.length,
+    rows: [
+      ...(groups.get("waits") ?? []),
+      ...(groups.get("busy") ?? []),
+      ...(groups.get("rest") ?? []),
+      ...notStarted,
+    ],
+    making: making.length,
+    checked: checked.length,
+    notStarted: notStarted.length,
+    waits: (groups.get("waits")?.length ?? 0) + notStarted.filter(waitsForReader).length,
+    release: tag == null || numbers.length === 0 ? undefined : { tag, numbers },
   };
 }
 
@@ -162,7 +137,7 @@ export function conversationWork(
   return bound;
 }
 
-/** Merged and the release detail list the same offer, in the same order. */
+/** The release candidate carries the Work keys named by HQ. */
 export function workReleaseRows(work: AppWorkRead): ReadonlyArray<WorkRow> | undefined {
   const carries = work.answer?.release.carries;
   return carries == null ? undefined : workNewestFirst(appWorkRows(work, carries));

@@ -1,6 +1,6 @@
-import type { WorkTab } from "../rightPanelStore";
+import type { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 
-export function workTab(state: string | undefined): WorkTab | undefined {
+export function workPhase(state: string | undefined): keyof typeof PHASE_WORDS | undefined {
   switch (state) {
     case "notStarted":
     case "making":

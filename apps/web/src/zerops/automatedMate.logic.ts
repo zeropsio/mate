@@ -94,31 +94,7 @@ export function conversationTask(
 }
 
 /**
- * Every task a conversation carried, in the order their briefs came, each once (the latest brief
- * of it): a person's Mate is one long conversation that takes task after task, an automated
- * Mate's one a turn per task; empty for a conversation no task came to.
- */
-export function conversationTasks(
-  messages: ReadonlyArray<{
-    readonly role: string;
-    readonly task?: MateTaskSource | undefined;
-    readonly taskId?: string | undefined;
-  }>,
-): ReadonlyArray<ConversationTask> {
-  const byKey = new Map<string, ConversationTask>();
-  for (const message of messages) {
-    if (message.role !== "user" || message.task === undefined) continue;
-    const task = { source: message.task, taskId: message.taskId ?? null };
-    const key = task.taskId ?? message.task.title;
-    byKey.delete(key);
-    byKey.set(key, task);
-  }
-  return [...byKey.values()];
-}
-
-/**
- * The task whose chapter a conversation's latest turn stands in, by its card's key (HQ's id, else
- * its title: `taskCardKey`): the one the latest brief that reached its Mate brought — a brief still
+ * The task whose chapter a conversation's latest turn stands in, by HQ's id or its title: the one the latest brief that reached its Mate brought — a brief still
  * queued behind the turn under way has not opened its chapter; `null` where no task came. While the
  * conversation's run is active, it is the task its Mate works on now.
  */

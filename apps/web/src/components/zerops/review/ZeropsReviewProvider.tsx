@@ -5,8 +5,6 @@
  * reaches the same review: a change, the next release, a roll back, a crew task. Two doors to
  * the same thing open the same review. A conversation's own changes and release open in Work.
  */
-import { useAtomValue } from "@effect/atom-react";
-import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   lazy,
@@ -25,8 +23,6 @@ import {
 import { XIcon } from "lucide-react";
 
 import { LeaveForGitContext } from "../gitBrowser/GitBrowserLink";
-import { workTab } from "~/zerops/workPhase";
-import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
@@ -47,8 +43,6 @@ import {
   type ReviewQueue,
 } from "~/zerops/reviewQueue.logic";
 import { appChunk } from "~/lib/appChunks";
-import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
-import { useAppWork } from "~/zerops/useAppWork";
 
 /**
  * A review's code, fetched by the app's warmer once the page has settled (`appChunks.ts`), so the
@@ -106,17 +100,10 @@ export function ZeropsReviewProvider({
     | { readonly threadRef: ScopedThreadRef; readonly groupId: string }
     | undefined;
 }) {
-  const groupId = conversation?.groupId ?? null;
-  const { changes } = useHeldHqAppDetail(groupId);
-  const navigationChanges = useAtomValue(shownHqAppChangesAtom, (apps) =>
-    groupId === null ? undefined : apps[groupId],
-  );
-  const workRows = useAppWork(groupId).rows;
-  const reviewRead = useRef({ conversation, changes, navigationChanges, workRows });
-  // Review doors read the latest committed data on press and share a stable context value.
+  const conversationRef = useRef(conversation);
   useLayoutEffect(() => {
-    reviewRead.current = { conversation, changes, navigationChanges, workRows };
-  }, [conversation, changes, navigationChanges, workRows]);
+    conversationRef.current = conversation;
+  }, [conversation]);
   const [shown, setShown] = useState<ShownReview | null>(null);
   const [open, setOpen] = useState(false);
   const isOpen = useRef(false);
@@ -125,11 +112,10 @@ export function ZeropsReviewProvider({
   }, [open]);
 
   const openReview = useCallback<OpenReview>((target, options) => {
-    const { conversation, changes, navigationChanges, workRows } = reviewRead.current;
+    const conversation = conversationRef.current;
     if (target.kind === "release" && target.groupId === conversation?.groupId) {
       useRightPanelStore.getState().openWork(conversation.threadRef, {
         groupId: target.groupId,
-        tab: "stage",
         mergedStep: "release",
       });
       setOpen(false);
@@ -137,16 +123,11 @@ export function ZeropsReviewProvider({
     }
     if (target.kind === "change" && target.groupId === conversation?.groupId) {
       const { groupId, repository, number } = target;
-      const matches = (change: { readonly repo: string; readonly number: number }) =>
-        change.repo === repository && change.number === number;
-      const change = changes?.find(matches) ?? navigationChanges?.find(matches);
-      const state = workRows.get(changeWorkKey(repository, number))?.state ?? change?.work?.state;
       const work = { repository, number };
       useRightPanelStore.getState().openWork(conversation.threadRef, {
         groupId,
-        tab: workTab(state) ?? "draft",
         work,
-        ...(options?.openPreview === true ? { look: { work } } : {}),
+        ...(options?.openPreview === true ? { look: {} } : {}),
       });
       setOpen(false);
       return;

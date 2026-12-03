@@ -9,18 +9,13 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { repoUrl, type ChangeMetadataResponse, type HqChange } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
-import {
-  selectThreadRightPanelState,
-  useRightPanelStore,
-  type WorkReference,
-  type WorkTab,
-} from "~/rightPanelStore";
+import { useRightPanelStore, type WorkReference } from "~/rightPanelStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
 import { useChangeReviewPress } from "~/zerops/changeActs";
@@ -62,19 +57,16 @@ import { workRowLine, type WorkRowLineModel } from "./work.logic";
 import { WorkRowLine } from "./WorkRow";
 import { WorkPlace } from "./WorkPlace";
 import { workPlace } from "./workPlace.logic";
-import { workTab } from "~/zerops/workPhase";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardRows } from "../projectAutomation/TaskPanel";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
-import { useWorkRecovery } from "./useWorkRecovery";
+import { useChangeWorkRecovery } from "./useWorkRecovery";
 
 type Mate = ReturnType<BoardChangeMateOf>;
 type Press = ReturnType<typeof useChangeReviewPress>;
 
 interface DetailTarget {
   readonly groupId: string;
-  readonly threadRef: ScopedThreadRef;
-  readonly tab: WorkTab;
   readonly onBack: () => void;
 }
 
@@ -101,7 +93,7 @@ export function WorkDetail({
     readonly row: AppWorkRow | undefined;
     readonly mateOf: BoardChangeMateOf;
   }) {
-  const { groupId, tab, threadRef, onBack } = target;
+  const { groupId, onBack } = target;
   const { read, readAgain, changes } = useChangeReviewRead({
     appId: groupId,
     repo: work.repository,
@@ -121,43 +113,6 @@ export function WorkDetail({
   const published = changes?.find(
     ({ repo, number }) => repo === work.repository && number === work.number,
   );
-  const destination = workTab(workVerdict?.state);
-  const pressed = operation.acknowledged !== undefined;
-  const next =
-    pressed && (destination !== tab || workVerdict?.state === "ended")
-      ? (destination ?? (workVerdict?.state === "ended" ? tab : undefined))
-      : undefined;
-  useEffect(() => {
-    if (next === undefined) return;
-
-    const store = useRightPanelStore.getState();
-    const panel = selectThreadRightPanelState(store.byThreadKey, threadRef);
-    const active = panel.surfaces.find(({ id }) => id === panel.activeSurfaceId);
-    if (
-      !panel.isOpen ||
-      active?.kind !== "work" ||
-      active.groupId !== groupId ||
-      active.work === undefined
-    )
-      return;
-    const selected = active.work;
-    if (
-      "taskId" in selected
-        ? selected.taskId !== taskId
-        : active.tab !== tab ||
-          selected.repository !== work.repository ||
-          selected.number !== work.number
-    )
-      return;
-
-    store.openWork(threadRef, {
-      groupId,
-      tab: next,
-      ...(next === "preview" && next !== tab ? { work } : {}),
-      followed: true,
-    });
-  }, [groupId, next, tab, taskId, threadRef, work]);
-
   const status =
     read.kind === "read" ? null : read.kind === "reading" ? (
       <Loading label="Work details" shape="lines" />
@@ -179,7 +134,6 @@ export function WorkDetail({
         line={<WorkRowLine {...line} />}
         number={work.number}
         onBack={onBack}
-        tab={tab}
         title={row?.title ?? work.repository}
       >
         {status}
@@ -213,11 +167,10 @@ function AdmittedWorkDetail({
   line,
   row,
   groupId,
-  tab,
   onBack,
   onLook,
   look: panelLook,
-}: Omit<DetailTarget, "threadRef"> &
+}: DetailTarget &
   DetailLook & {
     readonly change: HqChange;
     readonly detail: ChangeMetadataResponse | undefined;
@@ -241,18 +194,8 @@ function AdmittedWorkDetail({
     environmentId: row?.conversationEnvironmentId ?? runSource.environmentId,
     threadId: row?.conversationId,
   });
-  const recover = useWorkRecovery(
-    change.mateGone
-      ? undefined
-      : {
-          projectId: mateProjectId,
-          title: look.title,
-          threadId: row?.conversationId,
-          environmentId: row?.conversationEnvironmentId ?? runSource.environmentId,
-          change,
-        },
-  );
-  const openConversation = useWorkConversation(change, tab, task?.route ?? null, workThread);
+  const recover = useChangeWorkRecovery(change, row, runSource.environmentId);
+  const openConversation = useWorkConversation(change, task?.route ?? null, workThread);
   const application = useApplicationPlaces(groupId);
   const { addresses, read } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
@@ -302,7 +245,6 @@ function AdmittedWorkDetail({
                 onOpenThread: (ref) => {
                   useRightPanelStore.getState().openWork(ref, {
                     groupId,
-                    tab,
                     work: { repository: change.repo, number: change.number },
                   });
                 },
@@ -351,14 +293,12 @@ function AdmittedWorkDetail({
           />
         )
       }
-      tab={tab}
     />
   );
 }
 
 function useWorkConversation(
   change: HqChange,
-  tab: WorkTab,
   route: string | null,
   workThread: ScopedThreadRef | null,
 ) {
@@ -366,7 +306,6 @@ function useWorkConversation(
   const open = (thread: ScopedThreadRef) => {
     useRightPanelStore.getState().openWork(thread, {
       groupId: change.appId,
-      tab,
       work: { repository: change.repo, number: change.number },
     });
   };
@@ -452,7 +391,6 @@ function WorkReviewSections({
 }
 
 interface WorkDetailViewProps {
-  readonly tab: WorkTab;
   readonly change: HqChange;
   readonly sections: ReactNode;
   readonly stage?: PlaceLine | undefined;
@@ -479,11 +417,10 @@ interface WorkDetailViewProps {
   };
   readonly operation: Pick<Press, "blocked" | "press" | "reason" | "request" | "reread" | "retry">;
   readonly onBack: () => void;
-  readonly onRecover?: ReturnType<typeof useWorkRecovery>;
+  readonly onRecover?: ReturnType<typeof useChangeWorkRecovery>;
 }
 
 export function WorkDetailView({
-  tab,
   change,
   deployedAddress,
   sections,
@@ -516,16 +453,7 @@ export function WorkDetailView({
     }
   }
 
-  const place =
-    stage === undefined
-      ? workPlace({ kind: "work", view })
-      : workPlace({
-          kind: "stage",
-          stage: undefined,
-          address: placeLineAddress(stage),
-          carries: 0,
-          liveTag: null,
-        });
+  const place = stage === undefined ? workPlace(view) : ({ kind: "quiet" } as const);
   const title = row?.title ?? look.title;
   const openMate = links.ask ?? links.conversation;
   const { reason, request, reread } = operation;
@@ -577,7 +505,6 @@ export function WorkDetailView({
           onStart={preview.onStart}
         />
       }
-      tab={tab}
       title={title}
       bar={
         <>

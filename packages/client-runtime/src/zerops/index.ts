@@ -152,7 +152,6 @@ export {
   WORK_PLACE_WORDS,
   WORK_COUNT_WORDS,
   WORK_CONVERSATION_WORDS,
-  WORK_BATCH_WORDS,
   WORK_PRESS_WORDS,
   workStateWords,
   workActivityWords,
@@ -207,8 +206,6 @@ export {
   changeStandingWords,
   canViewChange,
   flowStandingLine,
-  mateStandingRows,
-  mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
   newerWorkTitle,
@@ -216,26 +213,16 @@ export {
   standingWords,
   startCandidateStanding,
   type ChangeStandingLine,
-  type MateStandingLine,
-  type MateStandingStrip,
   type MateStartQuestion,
   type MateStartingFrom,
 } from "./mateNextStep.ts";
 export {
   waitingHead,
-  waitingTone,
   type WaitingHead,
   type WaitingPress,
   type WaitingThing,
-  type WaitingTone,
 } from "./waitingHead.ts";
-export {
-  draftChatWorking,
-  mateWorkLine,
-  mateWorkRows,
-  mateWorkStandingRows,
-  type MateWorkRows,
-} from "./mateWork.ts";
+export { draftChatWorking } from "./mateWork.ts";
 export {
   SEND_TAKEN_LABEL,
   SENDING_TAKEN_WORDS,

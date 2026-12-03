@@ -11,10 +11,6 @@ import {
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import {
-  colleagueReviewScenario,
-  standingFixture,
-} from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { conversationReadOnly } from "~/components/ChatView.logic";
@@ -28,7 +24,6 @@ import {
   ProjectReviewTags,
   type ProjectReviewItem,
 } from "~/components/zerops/SidebarProjectReview";
-import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
 import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { ReviewContext, reviewTargetKey, type OpenReview } from "~/zerops/review";
@@ -263,14 +258,13 @@ export function ReviewHarness({
     );
   if (state === "single-working-draft") return <WorkingDraftDoors />;
   if (state !== "P-colleague") return <ProjectReviews />;
-  const { mateName, ownerName, strip } = standingFixture(colleagueReviewScenario);
   const readAlong = conversationReadOnly({
-    mateName,
-    owner: ownerName === undefined ? undefined : { isViewer: false, called: ownerName },
+    mateName: "Wren",
+    owner: { isViewer: false, called: "Dana" },
     readOnly: true,
     reason: undefined,
   });
-  if (strip === undefined || readAlong === null) return <ProjectReviews />;
+  if (readAlong === null) return <ProjectReviews />;
   return (
     <TooltipProvider>
       <div
@@ -279,7 +273,6 @@ export function ReviewHarness({
       >
         <div className="w-full max-w-3xl rounded-card border border-rule">
           <ZeropsReadOnlyConversationFooter
-            change={<ZeropsNextStepStrip onOpen={() => {}} strip={strip} tint="olive" />}
             environmentId={EnvironmentId.make("environment-wren")}
             pendingApprovals={[]}
             pendingUserInputs={[]}
@@ -294,7 +287,7 @@ export function ReviewHarness({
 function WorkingDraftDoors() {
   const [opened, setOpened] = useState<string>();
   const changes = [navigationStandingLiteral(3, "Add the contact page", standingLiterals.working)];
-  const { mateName } = standingFixture({ changes, label: "One working Draft" });
+  const mateName = "Wren";
   const items = changes.flatMap((change) => {
     const item = menuStandingItem({
       change,

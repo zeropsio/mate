@@ -12,7 +12,7 @@
 import type { EnvironmentId, MateTaskSource } from "@t3tools/contracts";
 import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
-import { createContext, use, useEffect, useRef } from "react";
+import { createContext, use } from "react";
 
 import { toastManager } from "~/lib/toasts";
 
@@ -62,11 +62,6 @@ export function useTaskSession(
   conversationId: string,
   /** HQ's id of the task its brief carries; `null` where it carries none (an older server's). */
   brief: string | null,
-  /**
-   * This reader says HQ's refusal of the stop: the one surface that stands for the task whatever
-   * scrolled (its bar's host), so a refusal is said once however many surfaces read the session.
-   */
-  announce = false,
 ): TaskSessionView {
   const { projectId, placements } = useMatePlacement(environmentId);
   const working = use(TaskAtWorkContext) === (brief ?? task.title);
@@ -96,14 +91,6 @@ export function useTaskSession(
     canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
     stop,
   });
-  // HQ's refusal of this stop, said once as it lands: one that stood before this view is not news.
-  const said = useRef(stop);
-  useEffect(() => {
-    if (stop === said.current) return;
-    said.current = stop;
-    if (announce && (stop?.kind === "failed" || stop?.kind === "unresolved"))
-      toastManager.add({ type: "error", title: stop.words });
-  }, [announce, stop]);
   const offer = taskId === null ? undefined : offers?.tasks?.[taskId];
   const writes = useBoardTaskWrites(appId);
   // A taken task's chat offers Done and Release; its Stop stays on the Board.
@@ -111,7 +98,10 @@ export function useTaskSession(
   return {
     session,
     appId,
-    stop: session.stoppable && taskId !== null && !taken ? () => stops.stop(taskId) : null,
+    stop:
+      session.stoppable && taskId !== null && !taken
+        ? () => stops.stop(taskId, (words) => toastManager.add({ type: "error", title: words }))
+        : null,
     done:
       offer?.done === true && taskId !== null && writes !== null
         ? () => void writes.done(taskId)

@@ -13,7 +13,6 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -58,7 +57,6 @@ import { mateProjectPage, type ZeropsMateAt } from "~/zerops/mateIdentities";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ZeropsProjectLink } from "../zerops/ZeropsProjectLink";
 import { ConversationOpeningWaits } from "./ConversationOpeningStage";
-import { WorkBubble } from "../zerops/work/WorkBubble";
 import { WorkConversationTitle } from "../zerops/work/WorkConversationTitle";
 import { conversationWork } from "../zerops/work/work.logic";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -113,7 +111,6 @@ interface ChatHeaderProps {
   keybindings: ResolvedKeybindingsConfig;
   availableEditors: ReadonlyArray<EditorId>;
   rightPanelOpen: boolean;
-  workOpen: boolean;
   watching?: boolean;
   /**
    * The terminal drawer's toggle, where there is a terminal to open: on a phone the header's menu
@@ -223,7 +220,6 @@ export const ChatHeader = memo(function ChatHeader({
   keybindings,
   availableEditors,
   rightPanelOpen,
-  workOpen,
   watching = false,
   terminalOpen = false,
   onToggleTerminal,
@@ -679,15 +675,6 @@ export const ChatHeader = memo(function ChatHeader({
                     {isServerThread && projectWork.answer === undefined ? null : (
                       <WorkConversationTitle row={boundWork} />
                     )}
-                    {workOpen ? null : (
-                      <ChatWorkBubble
-                        app={projectPage.projectName ?? mate.name}
-                        groupId={projectPage.groupId}
-                        mateProjectId={mate.projectId}
-                        read={projectWork}
-                        threadRef={activeThreadRef}
-                      />
-                    )}
                   </div>
                 ) : null
               }
@@ -860,32 +847,3 @@ export const ChatHeader = memo(function ChatHeader({
     </MateFaceAsMark.Provider>
   );
 });
-
-function ChatWorkBubble({
-  app,
-  groupId,
-  mateProjectId,
-  read,
-  threadRef,
-}: {
-  readonly app: string;
-  readonly groupId: string;
-  readonly mateProjectId: string | undefined;
-  readonly read: AppWorkRead;
-  readonly threadRef: ReturnType<typeof scopeThreadRef>;
-}) {
-  return (
-    <WorkBubble
-      app={app}
-      read={read}
-      mateProjectId={mateProjectId}
-      onOpen={(tab, work) =>
-        useRightPanelStore.getState().openWork(threadRef, {
-          groupId,
-          tab,
-          ...(work === undefined ? {} : { work }),
-        })
-      }
-    />
-  );
-}

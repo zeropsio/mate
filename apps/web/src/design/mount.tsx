@@ -251,7 +251,6 @@ const workConversationAvailability = resolveRightPanelAvailability({
   gitRepo: true,
   serverThread: true,
   zeropsPanel: "available",
-  workApp: true,
   crewStatus: null,
   matePersona: false,
 });
@@ -267,7 +266,6 @@ export function FixtureWorkConversation({
   readonly addresses: Parameters<typeof useDraftAddresses>[2];
   readonly children: (props: {
     readonly panelOpen: boolean;
-    readonly workOpen: boolean;
     readonly closedPanelControls: ReactElement | null;
     readonly changes: ReturnType<typeof useHeldHqAppDetail>["changes"];
   }) => ReactElement;
@@ -318,7 +316,6 @@ export function FixtureWorkConversation({
       >
         {children({
           panelOpen: panel.isOpen,
-          workOpen: surface?.kind === "work",
           closedPanelControls: panel.isOpen ? null : controls,
           changes,
         })}
@@ -332,10 +329,7 @@ export function FixtureWorkConversation({
             liveAgentCount={0}
             mode="inline"
             onActivate={({ id }) => useRightPanelStore.getState().activateSurface(threadRef, id)}
-            onAdd={(kind) => {
-              if (kind === "work")
-                useRightPanelStore.getState().openWork(threadRef, { groupId, tab: "draft" });
-            }}
+            onAdd={noPanelAction}
             onAddTerminal={noPanelAction}
             onCloseAllSurfaces={() => useRightPanelStore.getState().closeAllSurfaces(threadRef)}
             onCloseOtherSurfaces={noPanelAction}

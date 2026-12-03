@@ -7,7 +7,7 @@ import {
   standingLiterals as standing,
   navigationStandingLiteral,
 } from "./standingLiterals.ts";
-import { mateStandingRows } from "./mateNextStep.ts";
+import { changeStandingLine } from "./mateNextStep.ts";
 
 type Answer = Parameters<typeof navigationStandingLiteral>[2];
 
@@ -99,15 +99,13 @@ it("ZV366: HQ's quiet merger gets Ready to merge and Review while a reader sees 
     number: 1,
   });
   expect(selectedWorkLine([readOnly])).toMatchObject({ key: "waits-for-person", userId: "ada" });
-  expect(mateStandingRows([change], reader)[0]).toMatchObject({
-    asks: false,
+  expect(changeStandingLine(change, reader)).toMatchObject({
+    tone: "quiet",
     button: "Review",
-    words: { title: "Dana's change is ready to merge" },
   });
-  expect(mateStandingRows([readOnly], reader)[0]).toMatchObject({
-    asks: false,
+  expect(changeStandingLine(readOnly, reader)).toMatchObject({
+    tone: "quiet",
     button: "View",
-    words: { detail: "It is a change now · Ada can merge it" },
   });
 });
 

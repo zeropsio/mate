@@ -205,8 +205,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 
 - The Board’s waiting box and the menu’s Needs you list share the account’s Board asks from HQ
   navigation. A failed production release asks the requester named on the release standing.
-  Merged and the menu’s quiet release tag read the available release offer independently of the
-  asks.
+  The Board’s Merged lane and the menu’s quiet release tag read the available offer independently
+  of the asks.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. HQ's task read names each task's current Work key and can link to a dropped Draft in
   its history. The client requests versioned Live groups when HQ Core declares `appWorkHistory: 2`.
@@ -223,19 +223,17 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - Work rows use the conversation id reported by the Mate's work inventory. The conversation head
   and the Work row marker match that id within the same Mate. If more than one row claims the
   conversation, the client leaves it unassociated until the owning read identifies one work.
-- The bubble, lists, Work detail, release step, Board and conversation boxes read the Work
-  projection or the same HQ verdict on a named read. HQ assigns each Work row a living Mate
-  separately from its holder. This assignment scopes the Mate's phases, pinned queue and reader
-  asks. A null assignment keeps the Work row on the Board and its waits mark on the project
-  name. When Navigation reports any application asks, the menu takes its waits mark and count
-  from the same Work phases and queue as the panel. The menu takes its current work key from
-  Navigation and reads that key's failure from application Work. The current release’s carried keys determine the Merged
-  list, count and release step. The Merged note counts the remaining carried keys and links to
-  the Board, where the release can be reviewed for the whole application. The Board includes
-  boxed work in its lane count and draws its row once, in the box. The Board opens the current
-  Live group from its release keys and groups earlier work by its recorded release tag.
-- HQ's Stage deploys and live release entries supply the Merged place's version comparison.
-  The application Work answer owns the release offer independently of a Mate's visible rows.
+- Composer status, Work detail, release review, the Board and conversation boxes read the Work
+  projection or the same HQ verdict on a named read. The composer scopes work by HQ's `mate`
+  assignment, including work held by a person, and uses the Board task's put origin for its
+  conversation queue. A null assignment keeps the Work row on the Board and its waits mark on the
+  project name. The menu takes its waits mark and count from application Work when Navigation
+  reports application asks. The menu takes the current Work key from Navigation and reads that
+  key's failure from application Work. The release row uses the current offer and its carried
+  keys to show the reader's work with this Mate.
+  The Board includes boxed work in its lane count and draws its row once, in the box. The Board
+  opens the current Live group from its release keys and groups earlier work by its recorded tag.
+- The application Work answer owns the release offer independently of a Mate's visible rows.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
   value with the selected row’s title and proved live tag. Earlier Navigation Work can omit the
   title and tag. Older HQ serves inventory in `work.lines` and reader asks on change rows and in
@@ -254,7 +252,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   activity code and renders progress, its start and its reason when HQ supplies those fields.
   The first reported failure supplies the status ahead of an ask or activity in the menu,
   conversation, Board and Work bars. `phaseWords.ts` owns the wording. `workBar.logic.ts` owns
-  the first recovery press, which prepares a request in the affected Mate's writable conversation.
+  the first recovery press in composer status and Work detail. It prepares a request in the
+  affected Mate's writable conversation.
   The bar keeps HQ's pinned Accept choices in its menu during a failed check.
   The Mate bar groups each copy by its serving place. An accepted Preview and a newer Draft
   can both have addresses.

@@ -9,31 +9,22 @@
  * for every other address, so a caller falls through to its normal external open without having
  * to know why. Outside a Zerops session, or until the official HQ is known, it takes nothing.
  */
-import { RegistryContext } from "@effect/atom-react";
-import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
-import { use, useCallback } from "react";
+import { useCallback } from "react";
 
 import { useRightPanelStore, type WorkReference } from "../rightPanelStore";
 import { useHqAddress } from "./projectFlows";
-import { workTab } from "./workPhase";
 
 /** A change opens beside the current conversation, or on its own page. */
 export function useOpenChangePage(threadRef?: ScopedThreadRef | null) {
   const navigate = useNavigate();
-  const registry = use(RegistryContext);
   return useCallback(
     ({ groupId, repository, number }: WorkReference & { readonly groupId: string }) => {
       if (threadRef) {
-        const changes = registry.get(shownHqAppChangesAtom)[groupId];
-        const change = changes?.find(
-          (entry) => entry.repo === repository && entry.number === number,
-        );
         useRightPanelStore.getState().openWork(threadRef, {
           groupId,
-          tab: workTab(change?.work?.state) ?? "draft",
           work: { repository, number },
         });
         return;
@@ -43,7 +34,7 @@ export function useOpenChangePage(threadRef?: ScopedThreadRef | null) {
         params: { groupId, repository, number: String(number) },
       });
     },
-    [navigate, registry, threadRef],
+    [navigate, threadRef],
   );
 }
 

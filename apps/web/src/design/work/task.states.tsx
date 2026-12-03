@@ -154,7 +154,7 @@ export function workTaskFixture(id: keyof typeof taskRecords) {
   return {
     app,
     props: {
-      target: { groupId: app.id, tab: "draft", work: { taskId: task.id } },
+      target: { groupId: app.id, work: { taskId: task.id } },
       threadRef: { environmentId, threadId: ThreadId.make(id) },
     },
     evidence:

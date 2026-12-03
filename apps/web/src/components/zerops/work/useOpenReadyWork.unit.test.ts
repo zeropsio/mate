@@ -71,7 +71,7 @@ it("WK49: A turn that hands over ready work opens it once in the conversation th
   const working = navigationStandingLiteral(work.number, "Checkout", standingLiterals.working);
   expect(decide({ result, standings: [working] })).toBeNull();
   const target = decide({ result });
-  expect(target).toEqual({ groupId, tab: "draft", work });
+  expect(target).toEqual({ groupId, work });
   if (target === null || target === "typing") throw new Error("Expected a Work target");
   store.getState().openWork(thread, target);
   expect(panel().activeSurfaceId).toBe("work:app");
@@ -80,7 +80,7 @@ it("WK49: A turn that hands over ready work opens it once in the conversation th
 
 // witness: apps/web/src/rightPanelStore.ts | openedWorkByThreadKey: state.openedWorkByThreadKey, → openedWorkByThreadKey: {},
 it("WK50: Closing Work keeps the same ready work closed even after reloading the account", async () => {
-  store.getState().openWork(thread, { groupId, tab: "draft", work });
+  store.getState().openWork(thread, { groupId, work });
   store.getState().closeSurface(thread, "work:app");
   const saved = await storage.getItem(storageKey!);
   expect(saved).not.toBeNull();
@@ -101,23 +101,21 @@ it("WK51: Ready work from another conversation leaves this conversation's sideba
 // witness: apps/web/src/components/zerops/work/useOpenReadyWork.ts | if (input.composing) return "typing"; → if (input.composing && work.number === 0) return "typing";
 it("WK52: Ready work waits while the reader is typing in that conversation", () => {
   expect(decide({ composing: true })).toBe("typing");
-  expect(decide()).toEqual({ groupId, tab: "draft", work });
+  expect(decide()).toEqual({ groupId, work });
 });
 
 // witness: apps/web/src/components/zerops/work/useOpenReadyWork.ts | if (input.opened.includes(workPageWorkKey(input.groupId, work))) return null; → if (input.opened.length > 0) return null;
 it("WK53: A second ready work changes what the existing Work page shows", () => {
-  store.getState().openWork(thread, { groupId, tab: "draft", work });
+  store.getState().openWork(thread, { groupId, work });
   const second = { ...work, number: 43 };
   const target = decide({
     result: { threadKey, changes: [second] },
     standings: [ready, navigationStandingLiteral(second.number, "Receipt", standingLiterals.ready)],
   });
-  expect(target).toEqual({ groupId, tab: "draft", work: second });
+  expect(target).toEqual({ groupId, work: second });
   if (target === null || target === "typing") throw new Error("Expected a second Work target");
   store.getState().openWork(thread, target);
 
-  expect(panel().surfaces).toEqual([
-    { id: "work:app", kind: "work", groupId, tab: "draft", work: second },
-  ]);
+  expect(panel().surfaces).toEqual([{ id: "work:app", kind: "work", groupId, work: second }]);
   expect(decide()).toBeNull();
 });

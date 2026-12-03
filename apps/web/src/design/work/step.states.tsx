@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react";
 
 import { MergedStepView } from "~/components/zerops/work/MergedStep";
-import { WorkPageView } from "~/components/zerops/work/WorkPage";
 import type { PutLiveRun } from "~/zerops/putLive.logic";
 
 import { defineFlow, stateElement } from "../mount";
@@ -10,7 +9,6 @@ import { workFixture } from "./fixtures";
 
 const noAction = () => {};
 const counts = { draft: 6, preview: 3, stage: 30 };
-const production = new URL("./stage-preview.htm?no-inline", import.meta.url);
 const { app, offered } = workFixture({ stage: counts.stage }, { production: false });
 const latest = offered[0]!;
 const tag = "v0.1.0";
@@ -19,8 +17,6 @@ const frame = {
   panel: { kind: "work", mate: undefined },
   sheetWidth: 435,
 } as const;
-const phase = (count: number, waits = 0) => ({ count, waits, items: { length: count } });
-
 const proposal: ComponentProps<typeof MergedStepView> = {
   project: app.name,
   changes: offered.map(({ repo, number, title }) => ({
@@ -35,17 +31,6 @@ const proposal: ComponentProps<typeof MergedStepView> = {
   onPutLive: noAction,
   onShape: noAction,
   runActions: {},
-  tabs: {
-    active: "stage",
-    phases: {
-      draft: phase(counts.draft, 1),
-      preview: phase(counts.preview, 1),
-      stage: phase(counts.stage),
-      production: phase(0),
-    },
-    notLiveYet: true,
-    onSelect: noAction,
-  },
   model: {
     title: `Put ${app.name} live`,
     what: { title: `${offered.length} changes`, lines: [latest.title] },
@@ -134,33 +119,9 @@ const steps = defineFlow(
   },
 );
 
-const released = workFixture(
-  { draft: counts.draft, preview: counts.preview, production: counts.stage },
-  { shared: true, arriveAfterPaint: true, merge: { picture: production } },
-);
-const live = defineFlow(
-  {
-    title: workStates.title,
-    area: workStates.area,
-    states: [{ id: "step-first-live", label: "step-first-live" }],
-  },
-  {
-    ...frame,
-    view: WorkPageView,
-    states: {
-      "step-first-live": {
-        kind: "evidence",
-        props: { groupId: released.app.id, tab: "production", show: noAction },
-        evidence: released.evidence,
-      },
-    },
-  },
-);
-
 export default {
   "step-first": stateElement(steps, "step-first"),
   "step-first-chosen": stateElement(steps, "step-first-chosen"),
   "step-first-going": stateElement(steps, "step-first-going"),
   "step-first-failed": stateElement(steps, "step-first-failed"),
-  "step-first-live": stateElement(live, "step-first-live"),
 };

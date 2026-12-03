@@ -3,8 +3,7 @@
  * conversation (`ConversationCard`) — the card of the board ask that proposed it here, once taken
  * here (`TaskAskHead` at its end), else its chapter's own (`TaskChapter`): the task's title, where
  * it came from on one quiet line, where it stands, its press and ··· for the rest, its brief folded
- * under it with how long it worked and what it cost (`TaskHeadingEnd`); the same head pinned over
- * the column while its chapter is read (`MateTaskBar`); an automated Mate's question as the Mate
+ * under it with how long it worked and what it cost (`TaskHeadingEnd`); an automated Mate's question as the Mate
  * asking (`TaskQuestionView`). The words the agent got with it are its brief, never the person's,
  * so they are never drawn; what people say about the task afterwards, told to its Mate, is drawn
  * as theirs, said where (`MateTaskMessageRow`).
@@ -35,7 +34,7 @@ import {
   type ConversationTask,
 } from "~/zerops/automatedMate.logic";
 import { spentWords, type TaskSession } from "~/zerops/taskSession.logic";
-import { isLiveStatus, type TaskTone, workedWords } from "~/zerops/taskStatus";
+import { type TaskTone, workedWords } from "~/zerops/taskStatus";
 import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -44,7 +43,6 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { projectNameInApp, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { taskHeading, putOrigin, TAKEN_TASK_PRESSES } from "./projectAutomation/taskBoard.logic";
-import { taskBarScope, taskCardKey, useTaskBarCard } from "./taskCardSight";
 import { type TaskChapterPress, taskChapterPress } from "./taskChapter.logic";
 import {
   taskMessageOrigin,
@@ -62,7 +60,6 @@ import { GitHubIcon } from "../Icons";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { Separator } from "../ui/separator";
 import { AskCard, AskFooter, ConversationCard } from "../ask/AskCard";
 import { type AskState, askKeyOf } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
@@ -129,12 +126,11 @@ export interface TaskActs {
 
 const NO_ACTS: TaskActs = { board: null };
 
-/** A task's session and its presses, as its card and its bar read them (`useTaskSession`). */
+/** A task's session and its presses, as its card reads them (`useTaskSession`). */
 function useTaskActs(
   task: ConversationTask,
   environmentId: EnvironmentId,
   conversationId: string,
-  announce = false,
 ): { readonly session: TaskSession; readonly appId: string | null; readonly acts: TaskActs } {
   const watching = use(ConversationWatchContext);
   const { session, appId, stop, done, release } = useTaskSession(
@@ -142,7 +138,6 @@ function useTaskActs(
     environmentId,
     conversationId,
     task.taskId,
-    !watching && announce,
   );
   return {
     session,
@@ -450,101 +445,6 @@ export interface ChapterBrief {
 export function useChapterBrief(foldable: boolean): ChapterBrief | undefined {
   const [open, setOpen] = useState(false);
   return foldable ? { open, onToggle: () => setOpen((value) => !value) } : undefined;
-}
-
-/**
- * The heading as the bar pins it: where the task came from as a mark, its title on one line (cut
- * only at its end), where it stands and its next press (`TaskHeadingEnd`).
- */
-function TaskBarRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
-  return (
-    <div className={cn(TEXT_EDGE, "flex min-h-8 min-w-0 items-center gap-2.5")}>
-      <TaskMark />
-      <Text className="min-w-0 flex-1" render={<h3 />} truncate variant="headline">
-        {props.task.title}
-      </Text>
-      <TaskHeadingEnd {...props} />
-    </div>
-  );
-}
-
-/**
- * A conversation's task over the top of its column, while no task's heading is in view: the
- * heading of the chapter being read, the task whose heading stands nearest above what is read
- * (`taskBarCard`, as the timeline says it), while that task is live (any not Done) — the chapter's
- * own heading pinned (`TaskHeadingEnd`). It overlays the timeline on the page's ground and moves
- * nothing in it; it fades and rises in, and is gone again once a heading is in view. A refusal of
- * a task's stop is said here, once: the bar's watch stands for every task of the conversation,
- * its heading mounted or not.
- */
-export function MateTaskBar({
-  tasks,
-  environmentId,
-  conversationId,
-}: {
-  /** Every task the conversation carried, oldest first (`conversationTasks`). */
-  readonly tasks: ReadonlyArray<ConversationTask>;
-  readonly environmentId: EnvironmentId;
-  readonly conversationId: string;
-}) {
-  const named = useTaskBarCard(taskBarScope(environmentId, conversationId));
-  return tasks.map((task) => {
-    const key = taskCardKey({ environmentId, conversationId, ...task });
-    return (
-      <TaskBarWatch
-        acts={{ environmentId, conversationId, task }}
-        key={key}
-        named={key === named}
-      />
-    );
-  });
-}
-
-/** One task's watch: its session read (and its stop's refusal said), and its bar while named. */
-function TaskBarWatch({
-  acts: { task, environmentId, conversationId },
-  named,
-}: {
-  readonly acts: {
-    readonly task: ConversationTask;
-    readonly environmentId: EnvironmentId;
-    readonly conversationId: string;
-  };
-  readonly named: boolean;
-}) {
-  const { session, acts } = useTaskActs(task, environmentId, conversationId, true);
-  const { status } = session;
-  if (!named || status === null || (!isLiveStatus(status) && status !== "review")) return null;
-  return <MateTaskBarView acts={acts} session={session} task={task.source} />;
-}
-
-/**
- * The bar itself: the chapter's heading pinned over the top of the conversation's column, on the
- * page's ground with the heading's rule under it, on the timeline's text edge.
- */
-export function MateTaskBarView({
-  task,
-  session = NOT_KNOWN,
-  acts = NO_ACTS,
-}: {
-  readonly task: MateTaskSource;
-  readonly session?: TaskSession;
-  readonly acts?: TaskActs;
-}) {
-  return (
-    // The timeline's own gutters, so the heading stands where the chapter's does.
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 sm:px-5">
-      <div
-        className="pointer-events-auto mx-auto w-full max-w-3xl bg-background pt-1.5 motion-safe:animate-task-bar-in"
-        data-zerops-surface="mate-task-bar"
-      >
-        <div className="pb-1.5">
-          <TaskBarRow acts={acts} session={session} task={task} />
-        </div>
-        <Separator />
-      </div>
-    </div>
-  );
 }
 
 /**

@@ -53,7 +53,6 @@ import {
   personNoticeArrived,
   resumeCompactionNotice,
   setupFailedNotice,
-  strandedTakeNotice,
 } from "./chat/conversationNotices";
 import { NoticesOverComposer } from "./chat/NoticesOverComposer";
 import type { ConversationNotice } from "./chat/ConversationRows";
@@ -211,7 +210,6 @@ import { RightPanelTabs } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { ServiceBrowserPanels } from "./ServiceBrowserPanel";
 import { usePreviewWindowSource } from "../zerops/previewWindowLocation";
-import { MateTaskBar } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
 import { useCrewAccess } from "../zerops/crew/useCrewAccess";
@@ -223,26 +221,20 @@ import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
 import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { useExpressGate } from "./express/useExpressGate";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
-import { useZeropsStartStrip } from "./zerops/ZeropsNextStepBanner";
+import { useZeropsStartStrip } from "./zerops/ZeropsStartStrip";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
-import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
+import { useZeropsStartReading } from "~/zerops/useZeropsMateNextStep";
 import { formatShortTimestamp } from "~/timestampFormat";
 import { arrivalOffer } from "../zerops/mateArrival";
 import { zeropsMateAt } from "../zerops/mateIdentities";
-import {
-  automatedMateEntries,
-  chapterTaskKey,
-  conversationTask,
-  conversationTasks,
-} from "../zerops/automatedMate.logic";
-import { TaskAtWorkContext } from "../zerops/useTaskSession";
+import { automatedMateEntries, conversationTask } from "../zerops/automatedMate.logic";
 import { mateVoiceSpeaks } from "@t3tools/client-runtime/zerops/environments";
 import { useMateVoice } from "../zerops/mateVoiceContext";
 import { useZeropsMate, useZeropsMateDirectory } from "../zerops/useZeropsMates";
 import { mateMentionNotes, useMentionableMates } from "../zerops/mateMentions";
 import { mirrorAskPlaces, mirrorAskPlacesKey } from "./zerops/mirror/mirrorAsk.logic";
 import { boardAskPlaces, boardAskPlacesKey } from "./zerops/board/boardAsk.logic";
-import { useBoardOffers, useStrandedTakesHere } from "../zerops/useBoardTasks";
+import { useBoardOffers } from "../zerops/useBoardTasks";
 import { useApplicationOfProject } from "./zerops/useGitEnvironmentFormInputs";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
 import { BoardAskWatch } from "./zerops/board/BoardAskWatch";
@@ -576,6 +568,7 @@ import {
 } from "../lib/attachmentUploadQueue";
 import { sanitizeThreadErrorMessage } from "~/rpc/transportError";
 import { RightPanelSheet } from "./RightPanelSheet";
+import { StatusPanel } from "./zerops/work/StatusPanel";
 import { WorkPage } from "./zerops/work/WorkPage";
 import { useOpenReadyWork } from "./zerops/work/useOpenReadyWork";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -1698,11 +1691,6 @@ function ConversationView(props: ChatViewProps) {
     activeThreadMessages,
     expressOn,
   );
-  // Every task it carried: each live one's bar stands while its card is out of sight.
-  const activeThreadTasks = useMemo(
-    () => conversationTasks(activeThreadMessages ?? []),
-    [activeThreadMessages],
-  );
   // An automated Mate runs on the organization's key: no agent a person signs in is offered.
   const automatedHere =
     activeThreadEnvironmentId !== null &&
@@ -2383,7 +2371,7 @@ function ConversationView(props: ChatViewProps) {
   });
   // Whose Mate it is, as HQ records it: a colleague's is read along, never written to.
   const admissionMate = zeropsMateAt(zeropsMates, environmentId);
-  const mateStanding = useZeropsMateStanding(
+  const mateStartReading = useZeropsStartReading(
     admissionMate.kind === "mate" ? admissionMate.mate : undefined,
   );
   const pageMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
@@ -4355,11 +4343,11 @@ function ConversationView(props: ChatViewProps) {
           : undefined;
   const startReading = useMemo(
     () => ({
-      changes: mateStanding.hqLive ? mateStanding.changes : undefined,
-      author: mateStanding.person,
+      changes: mateStartReading.hqLive ? mateStartReading.changes : undefined,
+      author: mateStartReading.person,
       unavailable: startUnavailable,
     }),
-    [mateStanding.hqLive, mateStanding.changes, mateStanding.person, startUnavailable],
+    [mateStartReading.hqLive, mateStartReading.changes, mateStartReading.person, startUnavailable],
   );
   const startLeases = useMemo(() => {
     if (watching || admissionOwner?.isViewer !== true) return [];
@@ -4369,14 +4357,32 @@ function ConversationView(props: ChatViewProps) {
         : [{ lease, handed: changesLeftIn(zeropsThreadModel.entries, lease.acquiredAt) }],
     );
   }, [admissionOwner?.isViewer, mateLeases, watching, zeropsThreadModel.entries]);
-  const startStrip = useZeropsStartStrip(activeThreadRef, mateStanding, {
+  const startStrip = useZeropsStartStrip(activeThreadRef, mateStartReading, {
     pendingAsk: activeThreadShell?.pendingAsk,
     ask: activeStart,
     mayAnswer: startUnavailable === undefined,
     leases: startLeases,
     clock: (iso) => formatShortTimestamp(iso, timestampFormat),
   });
-  const composerTop = threadDetailLoading && !pendingStart ? null : startStrip;
+  const statusPanel =
+    workApp && activeThreadRef !== null && chromeMate.mate.projectId !== undefined ? (
+      <StatusPanel
+        groupId={viewGroupId}
+        key={activeThreadKey}
+        mate={chromeMate.mate}
+        mateProjectId={chromeMate.mate.projectId}
+        threadRef={activeThreadRef}
+      />
+    ) : null;
+  const composerTop =
+    threadDetailLoading && !pendingStart ? null : startStrip === null ? (
+      statusPanel
+    ) : (
+      <>
+        {startStrip}
+        {statusPanel}
+      </>
+    );
   // Typing here while the Mate works in another of its chats, Send's hover says so
   // (`ConversationStrip.tsx`). A crewmate works on its own copy of the code, so another chat's
   // work is no warning there.
@@ -4720,15 +4726,11 @@ function ConversationView(props: ChatViewProps) {
           }),
     [isWorking, pageMateName, setupFailure],
   );
-  // A Take of the person's whose conversation did not open, wherever they land for this Mate.
-  const strandedTakes = useStrandedTakesHere(environmentId);
-  const strandedTakeNotices = useMemo(() => strandedTakes.map(strandedTakeNotice), [strandedTakes]);
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
     if (threadDetailLoading || watching || colleagueReadOnly !== null)
       return EMPTY_CONVERSATION_NOTICES;
     const notices = [
       setupFailedNoticeItem,
-      ...strandedTakeNotices,
       crewNextNotice,
       ...feedbackNotices,
       usageLimitsAnswer,
@@ -4744,7 +4746,6 @@ function ConversationView(props: ChatViewProps) {
     feedbackNotices,
     resumeCompactionNoticeItem,
     setupFailedNoticeItem,
-    strandedTakeNotices,
     threadDetailLoading,
     usageLimitsAnswer,
   ]);
@@ -7114,7 +7115,6 @@ function ConversationView(props: ChatViewProps) {
     gitRepo: isGitRepo,
     serverThread: isServerThread,
     zeropsPanel: zeropsChrome.panel,
-    workApp,
     crewStatus: crew.status,
     chief: chiefConversation,
     matePersona:
@@ -7125,13 +7125,6 @@ function ConversationView(props: ChatViewProps) {
   });
   const onAddRightPanelSurface = (kind: RightPanelLauncherPageKind): void => {
     switch (kind) {
-      case "work":
-        if (activeThreadRef && viewGroupId !== undefined) {
-          useRightPanelStore
-            .getState()
-            .openWork(activeThreadRef, { groupId: viewGroupId, tab: "draft" });
-        }
-        return;
       case "files":
         addFilesSurface();
         return;
@@ -7343,9 +7336,6 @@ function ConversationView(props: ChatViewProps) {
               return (
                 <WorkPage
                   key={activeRightPanelSurface.id}
-                  mateProjectId={
-                    chromeMate?.kind === "mate" ? chromeMate.mate.projectId : undefined
-                  }
                   target={activeRightPanelSurface}
                   threadRef={activeThreadRef}
                 />
@@ -7462,7 +7452,6 @@ function ConversationView(props: ChatViewProps) {
             keybindings={keybindings}
             availableEditors={availableEditors}
             rightPanelOpen={rightPanelOpen && !rightPanelCoversHeader}
-            workOpen={activeRightPanelSurface?.kind === "work"}
             terminalOpen={terminalUiState.terminalOpen}
             onToggleTerminal={
               !watching && activeProject !== null ? toggleTerminalVisibility : undefined
@@ -7629,23 +7618,6 @@ function ConversationView(props: ChatViewProps) {
                 }
                 overlay={
                   <>
-                    {/* The conversation's live tasks over the column's top once their cards scrolled
-                    away, keyed by the conversation so one never shows another's. */}
-                    {activeThreadTasks.length > 0 &&
-                    isServerThread &&
-                    activeThreadEnvironmentId !== null ? (
-                      <TaskAtWorkContext
-                        value={isWorking ? chapterTaskKey(activeThreadMessages ?? []) : null}
-                      >
-                        <MateTaskBar
-                          conversationId={activeThread.id}
-                          environmentId={activeThreadEnvironmentId}
-                          key={routeThreadKey}
-                          tasks={activeThreadTasks}
-                        />
-                      </TaskAtWorkContext>
-                    ) : null}
-
                     <ScrollToEndButton
                       showScrollToBottom={showScrollToBottom}
                       composerOverlayHeight={watching ? 0 : composerOverlayHeight}

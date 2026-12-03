@@ -9,8 +9,7 @@ import { operationFailureWords, type HqOperationStanding } from "@t3tools/client
 import {
   applicationLadder,
   changePressWords,
-  mateStandingRows,
-  mateStandingStrip,
+  changeStandingLine,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
@@ -194,17 +193,7 @@ it("RV30: Review names the recipient of each merge ask, including when another p
     }
   }
   const unread = { ...change, hasHead: true, mergeCandidates: ["unread-merger"] };
-  const reader = {
-    mateName: reviewContext.mateName,
-    userId: reviewContext.viewerId,
-    person: reviewContext.nameOf,
-    clock: () => "08:15",
-  };
-  const strip = mateStandingStrip(mateStandingRows([unread], reader), reader.mateName);
-  expect(strip?.sentence).toBeDefined();
   expect(sheet(unread).writes.find(({ press }) => press === "ask")).toMatchObject({
-    label: strip?.button,
-    sentence: strip?.sentence,
     write: { userId: "unread-merger", expectedVersion: accepted.acceptedVersion.number },
   });
 });
@@ -715,7 +704,7 @@ const mergeWaitsChange = (checks?: "pending"): HqChange => {
 };
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | change.pullRequest?.checks === "pending" → (change.pullRequest?.checks ?? "pending") === "pending"
-it("RV21: The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read", () => {
+it("RV21: The change line and review distinguish running checks from checks GitHub has not reported", () => {
   for (const [checks, expected] of [
     ["pending", "Checks running"],
     [undefined, "Waiting for GitHub checks"],
@@ -728,7 +717,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       person: () => undefined,
       clock: (iso: string) => iso.slice(11, 16),
     };
-    const [line] = mateStandingRows([{ ...change, hasHead: true }], reader, "strip");
+    const line = changeStandingLine(change, reader);
     const verdict = changeSheetVerdict(change, look, {
       canViewBase: false,
       conflictCount: 0,
@@ -739,7 +728,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       viewerId: reader.userId,
     });
 
-    expect([line?.words.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
+    expect(verdict.statusDetail).toBe(expected);
     expect(line?.status.short).toBe(expected.charAt(0).toLowerCase() + expected.slice(1));
   }
 });

@@ -1,13 +1,12 @@
-import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
-import { ChevronLeft } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { PageHeader } from "~/components/ui/page-header";
-import type { WorkTab } from "~/rightPanelStore";
+import { PanelBar } from "~/components/ui/panel-bar";
+import { Text } from "~/components/ui/text";
 
 export function WorkDetailFrame({
-  tab,
   title,
   number,
   line,
@@ -21,7 +20,6 @@ export function WorkDetailFrame({
   focusBack = false,
   onBack,
 }: {
-  readonly tab: WorkTab;
   readonly title: string | undefined;
   readonly number?: number | undefined;
   readonly line?: ReactNode;
@@ -35,9 +33,9 @@ export function WorkDetailFrame({
   readonly focusBack?: boolean;
   readonly onBack: () => void;
 }) {
-  const back = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (focusBack) back.current?.focus();
+    if (focusBack) close.current?.focus();
   }, [focusBack]);
   const lastWord = (title?.lastIndexOf(" ") ?? -1) + 1;
   const heading =
@@ -61,6 +59,20 @@ export function WorkDetailFrame({
       data-slot="work-detail"
       data-zerops-surface={surface}
     >
+      <PanelBar>
+        <Text className="flex-1" truncate variant="label">
+          {title === undefined ? "Work" : `Work · ${title}`}
+        </Text>
+        <Button
+          aria-label="Close Work"
+          onClick={onBack}
+          ref={close}
+          size="icon-sm"
+          variant="ghost-muted"
+        >
+          <XIcon aria-hidden="true" />
+        </Button>
+      </PanelBar>
       {page ?? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <PageHeader
@@ -69,18 +81,6 @@ export function WorkDetailFrame({
             line={line}
             size="panel"
             title={heading}
-            trail={
-              <Button
-                className="-ms-1.5 self-start"
-                onClick={onBack}
-                ref={back}
-                size="sm"
-                variant="ghost-muted"
-              >
-                <ChevronLeft aria-hidden="true" />
-                {PHASE_WORDS[tab]}
-              </Button>
-            }
           />
           <div className="grid min-w-0 gap-3 px-4 py-3">
             {place}

@@ -7,7 +7,6 @@ const WORK: RightPanelSurface = {
   id: "work:app",
   kind: "work",
   groupId: "app",
-  tab: "draft",
   work: { repository: "site", number: 7 },
 };
 const TERMINAL: RightPanelSurface = {

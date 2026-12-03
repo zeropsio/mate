@@ -1,7 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
 import {
-  WORK_BATCH_WORDS,
   WORK_COUNT_WORDS,
   WORK_EMPTY_WORDS,
   WORK_GROUP_WORDS,
@@ -166,7 +165,6 @@ it("ZV511: Work headings and counts name the reader's asks and the release bound
     WORK_COUNT_WORDS.waits(1),
     WORK_COUNT_WORDS.waits(2),
     WORK_COUNT_WORDS.menu(1, "Ready"),
-    WORK_BATCH_WORDS.merge.press,
   ]).toEqual([
     "Waits for you",
     "Checking",
@@ -180,6 +178,5 @@ it("ZV511: Work headings and counts name the reader's asks and the release bound
     "waits for you",
     "2 wait for you",
     "1 ready",
-    "Merge all",
   ]);
 });

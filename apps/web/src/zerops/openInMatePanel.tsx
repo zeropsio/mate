@@ -65,9 +65,9 @@ export function OpenInMatePanelProvider({ children }: { readonly children: React
   return <OpenInMatePanelContext value={open}>{children}</OpenInMatePanelContext>;
 }
 
-/** Opens a named draft on Working on beside the conversation. */
+/** Opens a named draft's Work detail beside the conversation. */
 export function showDraft(conversation: ScopedThreadRef, groupId: string, work: WorkReference) {
-  useRightPanelStore.getState().openWork(conversation, { groupId, tab: "draft", work });
+  useRightPanelStore.getState().openWork(conversation, { groupId, work });
 }
 
 /** A draft opens in Work in its Mate's conversation, or at its public address from elsewhere. */

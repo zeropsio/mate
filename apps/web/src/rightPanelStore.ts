@@ -9,7 +9,6 @@ import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
  * singleton surfaces.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -31,8 +30,6 @@ import { DROPPED_RIGHT_PANEL_KINDS, type RightPanelSingletonKind } from "./right
 import { useClosedViewStore } from "./closedViewStore";
 import type { PreviewRunRequest } from "./zerops/previewWindowLocation";
 
-export type WorkTab = keyof typeof PHASE_WORDS;
-
 export interface WorkReference {
   readonly repository: string;
   readonly number: number;
@@ -40,49 +37,28 @@ export interface WorkReference {
 
 export type WorkSelection = WorkReference | { readonly taskId: string };
 export type MergedWorkStep = "put-live" | "release";
-export type WorkLook =
-  | { readonly host: string; readonly work?: WorkReference }
+export type WorkPageTarget = { readonly groupId: string } & (
   | {
-      readonly host?: undefined;
-      readonly work: WorkReference;
-      readonly runRequest?: PreviewRunRequest | undefined;
-    };
-
-export interface WorkPageTarget {
-  readonly groupId: string;
-  readonly tab: WorkTab;
-  readonly work?: WorkSelection;
-  readonly mergedStep?: MergedWorkStep | undefined;
-  readonly followed?: boolean;
-  readonly look?: WorkLook;
-}
+      readonly work: WorkSelection;
+      readonly look?: { readonly runRequest?: PreviewRunRequest | undefined };
+      readonly mergedStep?: never;
+    }
+  | { readonly mergedStep: MergedWorkStep; readonly work?: never; readonly look?: never }
+);
 
 type WorkSurface = WorkPageTarget & { id: `work:${string}`; kind: "work" };
 
-function workSurface({
-  groupId,
-  tab,
-  work,
-  mergedStep,
-  followed,
-  look,
-}: WorkPageTarget): WorkSurface {
+function workSurface(target: WorkPageTarget): WorkSurface {
+  const { groupId, work, look, mergedStep } = target;
+  const surface = { id: `work:${groupId}`, kind: "work", groupId } as const;
+  if (mergedStep !== undefined) return { ...surface, mergedStep };
   return {
-    id: `work:${groupId}`,
-    kind: "work",
-    groupId,
-    tab,
-    ...(mergedStep === undefined ? {} : { mergedStep }),
-    ...(followed === undefined ? {} : { followed }),
+    ...surface,
+    work:
+      "taskId" in work
+        ? { taskId: work.taskId }
+        : { repository: work.repository, number: work.number },
     ...(look === undefined ? {} : { look }),
-    ...(work === undefined
-      ? {}
-      : {
-          work:
-            "taskId" in work
-              ? { taskId: work.taskId }
-              : { repository: work.repository, number: work.number },
-        }),
   };
 }
 
@@ -127,7 +103,7 @@ export type RightPanelSurface =
   | { id: "vault"; kind: "vault" }
   /** The organization's project cards, in a Chief's conversation. */
   | { id: "overview"; kind: "overview" }
-  /** One application page, with the reader's tab and in-place detail. */
+  /** One Work detail or release step for an application. */
   | WorkSurface
   /**
    * One Board task, beside the conversation that names it: its card there opens it here, so the
@@ -154,7 +130,8 @@ const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 // v23 drops tabs saved with a draft id and a change kind.
 // v24 adds the Work page and the application-scoped Work filter.
 // v25 folds saved Draft and Change pages into Work.
-const RIGHT_PANEL_STORAGE_VERSION = 25;
+// v26 keeps saved Work selections and drops Work pages opened on a list.
+const RIGHT_PANEL_STORAGE_VERSION = 26;
 const FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND = 21;
 
 /** Legacy shared review-workspace panel keys are discarded during migration. */
@@ -292,6 +269,21 @@ const updateThread = (
   return { ...byThreadKey, [threadKey]: next };
 };
 
+function removeSurface(current: ThreadRightPanelState, surfaceId: string): ThreadRightPanelState {
+  const index = current.surfaces.findIndex((surface) => surface.id === surfaceId);
+  if (index < 0) return current;
+  const surfaces = current.surfaces.filter((surface) => surface.id !== surfaceId);
+  return {
+    ...current,
+    isOpen: surfaces.length > 0 && current.isOpen,
+    surfaces,
+    activeSurfaceId:
+      current.activeSurfaceId === surfaceId
+        ? (surfaces[Math.min(index, surfaces.length - 1)]?.id ?? null)
+        : current.activeSurfaceId,
+  };
+}
+
 /**
  * Applies a person's close and remembers the tabs it removed, so they can come
  * back: the one that was showing goes last, so it is the first to return. A
@@ -395,12 +387,17 @@ export function migratePersistedRightPanelState(
                       )
                         return [];
                       const work = { repository, number };
-                      const page = workSurface({ groupId, tab: "draft", work });
+                      const page = workSurface({ groupId, work });
                       workBySavedId.set(surface.id, page);
                       openedWork.add(workPageWorkKey(groupId, work));
                       return [page];
                     }
-                    if (surface.kind === "work") workBySavedId.set(surface.id, surface);
+                    if (surface.kind === "work") {
+                      if (surface.work === undefined) return [];
+                      const page = workSurface({ groupId: surface.groupId, work: surface.work });
+                      workBySavedId.set(surface.id, page);
+                      return [page];
+                    }
                     if (
                       kind !== undefined &&
                       DROPPED_RIGHT_PANEL_KINDS.includes(
@@ -740,21 +737,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           ),
         })),
       closeSurface: (ref, surfaceId) =>
-        closeWith(set, get, ref, (current) => {
-          const index = current.surfaces.findIndex((surface) => surface.id === surfaceId);
-          if (index < 0) return current;
-          const surfaces = current.surfaces.filter((surface) => surface.id !== surfaceId);
-          if (current.activeSurfaceId !== surfaceId) {
-            return { ...current, isOpen: surfaces.length > 0 && current.isOpen, surfaces };
-          }
-          const fallback = surfaces[Math.min(index, surfaces.length - 1)] ?? null;
-          return {
-            ...current,
-            isOpen: surfaces.length > 0 && current.isOpen,
-            surfaces,
-            activeSurfaceId: fallback?.id ?? null,
-          };
-        }),
+        closeWith(set, get, ref, (current) => removeSurface(current, surfaceId)),
       closeOtherSurfaces: (ref, surfaceId) =>
         closeWith(set, get, ref, (current) => {
           const surface = current.surfaces.find((entry) => entry.id === surfaceId);
@@ -860,11 +843,21 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       skipHydration: true,
       storage: createJSONStorage(() => storage, {
         // A release step and a look belong to the open Work page.
-        replacer: (key, value: unknown) =>
-          key === "mergedStep" || key === "look" ? undefined : value,
+        replacer: (key, value: unknown) => (key === "look" ? undefined : value),
       }),
       partialize: (state) => ({
-        byThreadKey: state.byThreadKey,
+        byThreadKey: Object.fromEntries(
+          Object.entries(state.byThreadKey).map(([key, panel]) => [
+            key,
+            panel.surfaces.reduce(
+              (saved, surface) =>
+                surface.kind === "work" && surface.mergedStep !== undefined
+                  ? removeSurface(saved, surface.id)
+                  : saved,
+              panel,
+            ),
+          ]),
+        ),
         openedWorkByThreadKey: state.openedWorkByThreadKey,
       }),
       migrate: migratePersistedRightPanelState,

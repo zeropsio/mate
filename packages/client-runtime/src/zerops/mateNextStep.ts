@@ -1,5 +1,5 @@
 /**
- * The conversation's strip and header share rows from HQ's change standing.
+ * The Mate and change detail share words from HQ's change standing.
  *
  * @module mateNextStep
  */
@@ -9,12 +9,7 @@ import type {
   OrchestrationThreadShell,
   ZeropsLeaseStart,
 } from "@t3tools/contracts";
-import {
-  isActiveChange,
-  type ChangeVersionPin,
-  type HqChangeNext,
-  type HqChangeNotice,
-} from "@t3tools/shared/hqChanges";
+import { isActiveChange, type HqChangeNext, type HqChangeNotice } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
@@ -34,7 +29,6 @@ import {
 } from "./changeStatus.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
 import { changePressWords, type AskToMergeWords } from "./applicationLadder.ts";
-import { waitingHead, type WaitingHead } from "./waitingHead.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
   ACCEPTANCE_MODE_WORDS,
@@ -42,25 +36,16 @@ import {
   changeNumberLabel,
   MERGED_AUTOMATICALLY,
   notMergedReasonWords,
-  readerMove,
   standingRow,
   type ReaderMove,
-  type StandingPhraseKey,
   type StandingRow,
 } from "./standingTable.ts";
-
-/**
- * How many changes the strip lists before it folds the rest behind "Show n more": five, and then
- * the first four, so the fold never hides one row at the cost of a line of its own.
- */
-const MATE_NEXT_STEP_LINES = 5;
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
 type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
 const HAS_NEWER_WORK = "Has newer work";
 
 type RowButton = "Review" | "View";
-type StripButton = RowButton | "Stop" | "Not now" | AskToMergeWords["label"];
 
 interface StandingWords {
   readonly title: string;
@@ -74,34 +59,9 @@ interface StandingWords {
    */
   readonly state?: string;
   readonly listDetail?: string;
-  readonly button?: StripButton | null;
+  readonly button?: RowButton | "Stop" | "Not now" | AskToMergeWords["label"] | null;
   readonly askToMerge?: AskToMergeWords;
   readonly namedAsk?: string;
-}
-
-export interface MateStandingLine {
-  readonly repository: string;
-  readonly number: number;
-  readonly title: string;
-  readonly kind: "draft" | "change";
-  readonly phraseKey: StandingPhraseKey;
-  readonly status: ChangeStatus;
-  /**
-   * Where it stands in a few words, as a row says it after the change's number: whom it asks, whose
-   * draft it is, else its short state; `undefined` where HQ says nothing more than its title.
-   */
-  readonly state: string | undefined;
-  /** The ink its state is said in (`changeLineTone`): trouble, on its way, or quiet. */
-  readonly tone: "attention" | "busy" | "quiet";
-  readonly asks: boolean;
-  readonly busy: boolean;
-  readonly button: RowButton;
-  readonly askMate?: ChangeVersionPin & ReturnType<typeof changePressWords>;
-  readonly waitingVersion?: number;
-  readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
-  /** What the reader does next on it (`readerMove`), in their words: "Accept". */
-  readonly move?: string;
-  readonly words: StandingWords;
 }
 
 type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
@@ -310,7 +270,7 @@ export function canViewChange(row: StandingRow): boolean {
   return row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown");
 }
 
-/** The same reading as the strip's list, including rows it has no reason to surface. */
+/** Wording and the offered Review or View press for a named change. */
 export function changeStandingLine(
   change: ChangeStandingFacts & Pick<Parameters<typeof changeStatus>[0], "merge">,
   reader: StandingReader = unnamedStandingReader,
@@ -357,122 +317,6 @@ export function changeStandingLine(
     askToMerge: words?.askToMerge,
   };
 }
-
-export function mateStandingRows(
-  changes: ReadonlyArray<MateFlowChange>,
-  reader: StandingReader,
-  surface: "pill" | "strip" = "pill",
-  crewmatesFor?: (change: MateFlowChange) => ReadonlyArray<string | undefined> | undefined,
-  previews?: ChangePlacement["previews"],
-): ReadonlyArray<MateStandingLine> {
-  const open = changes.flatMap((change) => {
-    if (change.heldBy !== undefined && change.standing?.draft != null) return [];
-    const row = standingRow(change);
-    return row?.workKind === undefined || (row.tone === "none" && row.phraseKey !== "working")
-      ? []
-      : [{ change, row, kind: row.workKind }];
-  });
-  const lines = open.flatMap(({ change, row, kind }) => {
-    if (row.phraseKey === null) return [];
-    const working = row.phraseKey === "working";
-    const crewmates = working ? crewmatesFor?.(change) : undefined;
-    const { phraseKey, presses } = row;
-    const asks = row.tone === "asks";
-    const github = change.pullRequest;
-    const link = github !== undefined && isBrowsableUrl(github.url) ? github : undefined;
-    const status = changeStatus(change, reader, { previews });
-    const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
-    const readerWords = changeStandingWords(change, row, reader);
-    const words = working
-      ? standingWords(change, { reader, crewmates: crewmates ?? [] })
-      : standingWords(change, { reader, readerWords, github: link, row, surface, status });
-    const title =
-      status.place === "preview" && status.build !== undefined
-        ? previewBuildTitle(change)
-        : displayChangeTitle(change);
-    const titleOf = (number: number) =>
-      reader.relatedChange?.(change.repo, number)?.title ??
-      changes.find((other) => other.repo === change.repo && other.number === number)?.title;
-    const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
-    const said =
-      words.namedAsk ??
-      words.state ??
-      words.summary ??
-      (words.title === title ? undefined : words.title);
-    const state = said === undefined ? undefined : said.charAt(0).toUpperCase() + said.slice(1);
-    const inked = changeLineTone(row);
-    const move = readerMove(change, reader.userId);
-    const line: MateStandingLine = {
-      repository: change.repo,
-      number: change.number,
-      title,
-      kind,
-      phraseKey,
-      status,
-      state,
-      tone: inked === "attention" ? "attention" : inked === "busy" ? "busy" : "quiet",
-      asks,
-      busy: crewmates !== undefined || inked === "busy" || phraseKey.startsWith("sending-"),
-      button: standingButton(row, words),
-      ...(presses.includes("ask-mate") && change.acceptedVersion !== undefined
-        ? {
-            askMate: {
-              expectedVersion: change.acceptedVersion.number,
-              ...changePressWords("ask-mate", { mateName: reader.mateName }),
-            },
-          }
-        : {}),
-      ...(waitingVersion === undefined ? {} : { waitingVersion }),
-      ...(move === undefined
-        ? {}
-        : {
-            move: READER_MOVE_WORD[move],
-          }),
-      ...(viewBase === undefined
-        ? {}
-        : {
-            viewBase: {
-              number: viewBase.number,
-              label: `View ${changeReference(viewBase.number, titleOf)}`,
-            },
-          }),
-      words,
-    };
-    return [{ line, updatedAt: change.updatedAt }];
-  });
-  return lines
-    .sort(
-      (left, right) =>
-        Number(right.line.asks) - Number(left.line.asks) ||
-        Number(right.line.busy) - Number(left.line.busy) ||
-        right.updatedAt.localeCompare(left.updatedAt) ||
-        right.line.number - left.line.number ||
-        left.line.repository.localeCompare(right.line.repository),
-    )
-    .map(({ line }) => line);
-}
-
-/**
- * What stands on top of a Mate's composer: its changes that ask someone, are on their way, or are in
- * trouble. One change is one row: its title and number, then its status, and its
- * one press (`button`). The heading says how many wait for the reader, including one. Several
- * rows have a heading even when none asks, then one line each (`lines`), the rest behind `more`.
- */
-export type MateStandingStrip = {
-  /** Its name to a screen reader: the one change and its state, or the heading and its count. */
-  readonly title: string;
-  /** What heads the list (`waitingHead`), also shown for a single row that asks the reader. */
-  readonly heading: WaitingHead | undefined;
-  readonly button?: StripButton | undefined;
-  readonly sentence?: string | undefined;
-  readonly askMate?: MateStandingLine["askMate"];
-  readonly viewBase?: MateStandingLine["viewBase"];
-  readonly lead: MateStandingLine;
-  readonly rows: ReadonlyArray<MateStandingLine>;
-  readonly lines: ReadonlyArray<MateStandingLine>;
-  readonly more: number;
-  readonly asking: ReadonlyArray<MateStandingLine>;
-};
 
 export function mateStartQuestion(
   pendingAsk: OrchestrationThreadShell["pendingAsk"],
@@ -554,90 +398,23 @@ export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: 
   }
 }
 
-export function mateStandingStrip(
-  rows: ReadonlyArray<MateStandingLine>,
-  mateName: string,
-): MateStandingStrip | undefined {
-  const [lead] = rows;
-  if (lead === undefined) return undefined;
-  const asking = rows.filter((row) => row.asks);
-  const heading = waitingHead(rows, mateName);
-  if (rows.length === 1 && asking.length <= Number(lead.asks)) {
-    const { button, askToMerge } = lead.words;
-    const {
-      askMate,
-      status: { stop },
-    } = lead;
-    const viewBase = askMate === undefined ? lead.viewBase : undefined;
-    const offeredButton = viewBase !== undefined ? "View" : button;
-    const resolvedButton =
-      offeredButton === null
-        ? undefined
-        : offeredButton === "Stop" && stop === undefined
-          ? "View"
-          : offeredButton === "Not now" && lead.waitingVersion === undefined
-            ? lead.button
-            : (offeredButton ?? lead.button);
-    return {
-      title: heading.asks ? `${heading.words} · ${lead.status.sentence}` : lead.status.sentence,
-      heading: heading.asks ? heading : undefined,
-      button: askMate === undefined ? resolvedButton : "Review",
-      sentence: resolvedButton === askToMerge?.label ? askToMerge?.sentence : undefined,
-      askMate,
-      viewBase,
-      lead,
-      rows,
-      lines: [],
-      more: 0,
-      asking,
-    };
-  }
-
-  const lines =
-    rows.length <= MATE_NEXT_STEP_LINES ? rows : rows.slice(0, MATE_NEXT_STEP_LINES - 1);
-  return {
-    title: heading.words,
-    heading,
-    lead,
-    rows,
-    lines,
-    more: rows.length - lines.length,
-    asking,
-  };
-}
-
 export function standingWords(
   change: ChangeStandingFacts,
-  context:
-    | { readonly reader: StandingReader; readonly crewmates: ReadonlyArray<string | undefined> }
-    | {
-        readonly reader: StandingReader;
-        readonly readerWords: ReturnType<typeof changeStandingWords>;
-        readonly github: GitHubLink | undefined;
-        readonly row: StandingRow;
-        readonly surface?: "pill" | "strip";
-        readonly status: ChangeStatus;
-      },
+  {
+    reader,
+    readerWords,
+    github,
+    row,
+    status,
+  }: {
+    readonly reader: StandingReader;
+    readonly readerWords: ReturnType<typeof changeStandingWords>;
+    readonly github: GitHubLink | undefined;
+    readonly row: StandingRow;
+    readonly status: ChangeStatus;
+  },
 ): StandingWords {
   const changeTitle = displayChangeTitle(change);
-  if ("crewmates" in context) {
-    const { crewmates } = context;
-    const names = crewmates.filter((name) => name !== undefined).slice(0, 2);
-    const more = crewmates.length - names.length;
-    const title =
-      names.length > 0
-        ? `${names.join(", ")}${more > 0 ? ` +${more}` : ""} building`
-        : crewmates.length > 0
-          ? "Crew building"
-          : "Working";
-    return {
-      title,
-      detail: changeTitle,
-      summary: title,
-    };
-  }
-
-  const { reader, readerWords, github, row, surface, status } = context;
   const { phraseKey: phrase, noteKey: note, taskWords, tone, presses } = row;
   const asks = tone === "asks";
   const mayAsk = presses.includes("ask");
@@ -695,7 +472,7 @@ export function standingWords(
             : "";
       const facts = [standing, next].filter(Boolean).join(" · ");
       const detail = [changeTitle, facts].filter(Boolean).join(" · ");
-      return { title, detail, ...(surface === "strip" ? { summary: title } : {}) };
+      return { title, detail };
     }
     case "ready-after-failure":
       return {

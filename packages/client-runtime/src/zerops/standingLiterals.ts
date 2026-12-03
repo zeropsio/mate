@@ -1022,12 +1022,10 @@ const crewCopy = {
   writes: "search-box",
   at: overviewAt,
 } as const satisfies HqMateWork["lines"][number];
-const { writes: _writes, ...idleCopy } = crewCopy;
 const searchBox = {
   ...navigationStandingLiteral(2, "Search box", standingLiterals.working),
   branch: "search-box",
 } as const;
-const coloursReady = navigationStandingLiteral(1, "Colours", standingLiterals.ready);
 
 /** Literal Mate values and their changes, as answered by HQ. */
 export const mateWorkLiterals = {
@@ -1037,26 +1035,16 @@ export const mateWorkLiterals = {
     at: overviewAt,
     lines: [footerFix, crewCopy],
   },
-  offline: { at: overviewAt, lines: [footerFix, idleCopy] },
   twoBranches: {
     at: overviewAt,
     lines: [{ ...crewCopy, change: searchBox.number }],
   },
-  listChanges: [
-    coloursReady,
-    navigationStandingLiteral(3, "Layout", standingLiterals.mergeableReader),
-    { ...searchBox, ...standingLiterals.mergedInMate, state: "merged" },
-  ],
-  twoBranchChanges: [coloursReady, searchBox],
   workingDrafts: [navigationStandingLiteral(1, "First page", standingLiterals.working), searchBox],
 } as const satisfies {
   readonly mate: Omit<typeof HqNavigationMate.Type, "work">;
   readonly footer: HqMateWork;
   readonly list: HqMateWork;
-  readonly offline: HqMateWork;
   readonly twoBranches: HqMateWork;
-  readonly listChanges: ReadonlyArray<HqNavigationChange>;
-  readonly twoBranchChanges: ReadonlyArray<HqNavigationChange>;
   readonly workingDrafts: ReadonlyArray<HqNavigationChange>;
 };
 

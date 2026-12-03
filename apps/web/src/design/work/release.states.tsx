@@ -33,20 +33,8 @@ const carries = offered.map(({ repo, number, title }) => {
 });
 const now = "2026-12-02T13:03:00Z";
 const reason = "Build commands from zerops.yml failed";
-const tabs: ComponentProps<typeof MergedReleaseStepView>["tabs"] = {
-  active: "stage",
-  notLiveYet: false,
-  phases: {
-    draft: { count: 6, waits: 1 },
-    preview: { count: 3, waits: 1 },
-    stage: { count: carries.length, waits: 0 },
-    production: { count: 1, waits: 0 },
-  },
-  onSelect: noAction,
-};
-
 const release: ComponentProps<typeof ReleaseReviewView> = {
-  renderPanel: (content) => <MergedReleaseStepView {...content} onBack={noAction} tabs={tabs} />,
+  renderPanel: (content) => <MergedReleaseStepView {...content} onBack={noAction} />,
   name: app.name,
   tag,
   gate: { allowed: true },

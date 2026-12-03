@@ -10,6 +10,7 @@ import { Sidebar, SidebarContent, SidebarProvider } from "~/components/ui/sideba
 import { Text } from "~/components/ui/text";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { StatusPanel } from "~/components/zerops/work/StatusPanel";
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 
 import { contactDraftAddress, draftAddressUrl } from "../change-rows.fixtures";
@@ -125,7 +126,7 @@ function MountState({ draftLink }: { readonly draftLink: boolean }) {
       </Sidebar>
       <ZeropsReviewProvider conversation={conversation}>
         <FixtureWorkConversation addresses={draftAddresses} groupId={app.id} threadRef={threadRef}>
-          {({ changes: read, closedPanelControls, panelOpen, workOpen }) => (
+          {({ changes: read, closedPanelControls, panelOpen }) => (
             <div className="flex min-w-0 flex-1 flex-col">
               <WorkspacePageHeader
                 className="relative bg-toolbar text-toolbar-foreground"
@@ -145,7 +146,6 @@ function MountState({ draftLink }: { readonly draftLink: boolean }) {
                   keybindings={[]}
                   availableEditors={[]}
                   rightPanelOpen={panelOpen}
-                  workOpen={workOpen}
                   onNewThreadInProject={noAction}
                   onEditCrewmateJob={noAction}
                   onEditBrief={noAction}
@@ -188,6 +188,14 @@ function MountState({ draftLink }: { readonly draftLink: boolean }) {
                     outcome={outcome}
                   />
                 )}
+              </div>
+              <div className="mx-auto mt-auto w-full max-w-3xl px-6 pb-6">
+                <StatusPanel
+                  groupId={app.id}
+                  mate={mate}
+                  mateProjectId={mate.projectId}
+                  threadRef={threadRef}
+                />
               </div>
             </div>
           )}

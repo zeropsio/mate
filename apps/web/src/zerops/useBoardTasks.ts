@@ -60,7 +60,7 @@ import { useMateCommand } from "./accountEnvironments";
 import { matesWorkingAtom } from "./mateActivityAtoms";
 import { useOpenMate } from "./useOpenMate";
 import { useHqPictureSource } from "./useProjectedHqPicture";
-import { useAppTaskSource, useBoardTaskWrites } from "./useTaskSourceSettings";
+import { useBoardTaskWrites } from "./useTaskSourceSettings";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "./useZeropsCandidates";
 
 const NO_OFFERS = Atom.make<BoardOffers | undefined>(undefined);
@@ -533,55 +533,6 @@ export function useTakeTask(appId: string | null) {
     [open, writes],
   );
   return { take, open };
-}
-
-/** A stranded Take in the Mate's conversation: its words, and its Open its conversation. */
-export interface StrandedTakeHere {
-  readonly taskId: string;
-  readonly title: string;
-  /** This tab is opening its conversation now. */
-  readonly opening: boolean;
-  /** Opens its conversation; `null` while its Board record (its brief) is not read. */
-  readonly open: (() => void) | null;
-}
-
-const NOTHING_HERE: ReadonlyArray<StrandedTakeHere> = [];
-
-/**
- * The reader's stranded Takes in the Mate of `environmentId` (`strandedTakesAtom`), said where they
- * land for that Mate — its conversations — each with **Open its conversation**, which sends its
- * brief into the Mate's main conversation under the same task; its Board is read for the task's brief only while one is stranded.
- */
-export function useStrandedTakesHere(
-  environmentId: EnvironmentId,
-): ReadonlyArray<StrandedTakeHere> {
-  const all = useAtomValue(strandedTakesAtom);
-  const here = useMemo(
-    () => all.filter((take) => take.environmentId === environmentId),
-    [all, environmentId],
-  );
-  const board = useAppTaskSource("hqAppTasks", here[0]?.appId ?? null);
-  const setting = board.read.setting;
-  const held = setting.state === "known" ? setting.held : null;
-  const pressing = useTakeOpenings();
-  const doors = useTakeDoors();
-  return useMemo(() => {
-    if (here.length === 0) return NOTHING_HERE;
-    return here.map((take) => {
-      const task = held?.find((each) => each.id === take.taskId);
-      return {
-        taskId: take.taskId,
-        title: take.title,
-        opening: pressing.has(take.taskId),
-        open:
-          task === undefined || task.source === undefined
-            ? null
-            : () => {
-                void openTaken(task, () => Promise.resolve(environmentId), doors);
-              },
-      };
-    });
-  }, [doors, environmentId, held, here, pressing]);
 }
 
 /**

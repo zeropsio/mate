@@ -1,5 +1,3 @@
-import { composerStandingStates } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import { standingFixture } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { ApprovalRequestId } from "@t3tools/contracts";
 import type { ComposerTopPlace } from "@t3tools/client-runtime/zerops/composer/pending";
 import type { ReactNode } from "react";
@@ -20,7 +18,7 @@ import {
 import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
 import type { TaskLife } from "~/components/zerops/board/taskLife.logic";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
+import { StatusExample } from "./work/status.fixtures";
 
 import { composerContextArchive } from "./composerTopHarness.fixtures";
 
@@ -52,29 +50,6 @@ const BRIEFS: Readonly<Record<string, string>> = {
   [SORTING]:
     "Let a shopper sort any category by price, low to high and back, and keep the choice while they page through it.",
 };
-
-/** One change of Wren's waits for review: "1 draft waits for you". */
-const ONE_DRAFT = standingFixture(composerStandingStates["S-first"]!).strip;
-/** Two of Wren's changes wait: the strip with a line each. */
-const TWO_DRAFTS = standingFixture(composerStandingStates["S-theo-after"]!);
-
-function changesStrip(inView: boolean, two = false): ReactNode {
-  const strip = two ? TWO_DRAFTS.strip : ONE_DRAFT;
-  if (strip === undefined) return null;
-  return (
-    <ZeropsNextStepStrip
-      inView={inView ? (row) => row === (two ? TWO_DRAFTS.rows[1] : row) : undefined}
-      onAskMate={nothingAsync}
-      onDismiss={nothing}
-      onNotNow={async () => undefined}
-      onOpen={nothing}
-      onReviewAll={nothing}
-      onStop={async () => undefined}
-      strip={strip}
-      tint="sky"
-    />
-  );
-}
 
 const proposalsRow = (proposals: ReadonlyArray<OpenBoardProposal>) => (
   <BoardProposalsRow face={FACE} onOpen={nothing} proposals={proposals} />
@@ -198,25 +173,25 @@ const dialog = (cards: ReactNode) => (
 
 export const stackTwoProposals = composer([
   { key: "board", place: "proposals", node: proposalsRow(PROPOSALS) },
-  { key: "changes", place: "changes", node: changesStrip(false) },
+  { key: "changes", place: "changes", node: <StatusExample count={1} /> },
 ]);
 
 export const stackInView = composer([
   { key: "board", place: "proposals", inView: true, node: proposalsRow(PROPOSALS) },
-  { key: "changes", place: "changes", node: changesStrip(true, true) },
+  { key: "changes", place: "changes", node: <StatusExample count={2} /> },
 ]);
 
 export const stackEverything = composer([
   { key: "turn", place: "turn", node: approvalRow },
   { key: "crew", place: "crew", node: crewRow },
   { key: "board", place: "proposals", node: proposalsRow(PROPOSALS) },
-  { key: "changes", place: "changes", node: changesStrip(false, true) },
+  { key: "changes", place: "changes", node: <StatusExample count={2} /> },
 ]);
 
 export const proposalsOpen = composer(
   [
     { key: "board", place: "proposals", node: proposalsRow(PROPOSALS) },
-    { key: "changes", place: "changes", node: changesStrip(false) },
+    { key: "changes", place: "changes", node: <StatusExample count={1} /> },
   ],
   dialog([card(CATALOGUE, WAITING), card(SORTING, WAITING)]),
 );
@@ -224,7 +199,7 @@ export const proposalsOpen = composer(
 export const proposalsPutting = composer(
   [
     { key: "board", place: "proposals", node: proposalsRow(PROPOSALS) },
-    { key: "changes", place: "changes", node: changesStrip(false) },
+    { key: "changes", place: "changes", node: <StatusExample count={1} /> },
   ],
   dialog([card(CATALOGUE, PUTTING), card(SORTING, WAITING)]),
 );
@@ -232,7 +207,7 @@ export const proposalsPutting = composer(
 export const proposalsPut = composer(
   [
     { key: "board", place: "proposals", node: proposalsRow(PROPOSALS.slice(1)) },
-    { key: "changes", place: "changes", node: changesStrip(false) },
+    { key: "changes", place: "changes", node: <StatusExample count={1} /> },
   ],
   dialog([card(CATALOGUE, PUT), card(SORTING, WAITING)]),
 );
@@ -240,9 +215,9 @@ export const proposalsPut = composer(
 /** The Mate proposes while a Draft waits: the proposals' row opens its room above the strip. */
 export const stackArrives = {
   kind: "arrival" as const,
-  initial: composer([{ key: "changes", place: "changes", node: changesStrip(false) }]),
+  initial: composer([{ key: "changes", place: "changes", node: <StatusExample count={1} /> }]),
   props: composer([
     { key: "board", place: "proposals", node: proposalsRow(PROPOSALS) },
-    { key: "changes", place: "changes", node: changesStrip(false) },
+    { key: "changes", place: "changes", node: <StatusExample count={1} /> },
   ]),
 };

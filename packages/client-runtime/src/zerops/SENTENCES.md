@@ -165,13 +165,11 @@ next: ZV513
 - ZV225 — A Take sends its task's brief into its Mate's main conversation itself, as a turn of that conversation's own model and modes that carries the task; breaks: a brief taken while the Mate works is steered into the turn under way, or never names its task there, so the task stands stranded on the Board
 - ZV226 — Only a failed open-change or describe-change with an error has a refusal to show; breaks: a completed handover or a different tool call shows a change refusal
 - ZV227 — A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it
-- ZV228 — A colleague's Draft adds nothing to Waiting on you or the count behind the menu dot; breaks: the menu tells a colleague a Draft waits on them
+- ZV228 — A colleague's Draft keeps quiet standing when HQ asks its author
 - ZV229 — Each standing takes its phrase key from HQ's reason and note, with the Draft first when HQ answers both sides so a ready Draft keeps its phrase
 - ZV230 — Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row
 - ZV231 — The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action
 - ZV232 — A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
-- ZV233 — The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing
-- ZV234 — A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests
 - ZV236 — The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.
 - ZV237 — A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.
 - ZV238 — HQ's missing-change answer clears the previously shown change; breaks: a revoked change keeps its presses.
@@ -241,13 +239,6 @@ next: ZV513
 - ZV319 — A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague
 - ZV320 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
 - ZV321 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
-- ZV323 — A Mate with no work report contributes zero inventory rows and beads
-- ZV324 — Unsaved files on a lease without a change add a row and a bead
-- ZV325 — A lease joined to a change contributes no inventory row or extra bead
-- ZV326 — An idle clean copy contributes no inventory row or bead
-- ZV327 — Copies and branches keep their kind and counts with writers first and ties by branch
-- ZV328 — An offline Mate keeps rows with unsaved files or unpushed commits in unsaved-count and branch order without naming writers
-- ZV329 — The strip names up to two active crewmates on the Draft they joined and counts any others, leaving another Draft ready for Review
 - ZV330 — A ready Draft with an unfamiliar note keeps the plain ready row and its offers; breaks: a note from a newer HQ blanks a Draft
 - ZV331 — Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build
 - ZV332 — A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1
@@ -275,13 +266,11 @@ next: ZV513
 - ZV357 — Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.
 - ZV358 — Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown
 - ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix
-- ZV361 — The strip of one conflicting change offers Review both while its author can ask the Mate and after the Mate was told
-- ZV362 — A strip row's words come from the standing's words whatever rows stand beside it, and only rows that ask are counted for you
 - ZV364 — Where merged changes stand is asked of HQ at most fifty changes a read, and the answers come back as one list; breaks: a Board with many merged tasks is refused for asking too many at once
 - ZV365 — A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from
 - ZV366 — HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View
-- ZV367 — Working Drafts offer View in both the pill and the strip without asking for review, including when only one is open
-- ZV368 — An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it
+- ZV367 — A working Draft offers View without asking for review
+- ZV368 — An HQ-confirmed Drop keeps its Dropped notice and clears its offered presses
 - ZV369 — An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing
 - ZV370 — A failed Preview check keeps the source diagnostic so distinct failures can be told apart
 - ZV371 — A Take finds its Mate's main conversation only once the Mate's conversations are listed whole and its shell has arrived here, and finds none for a Mate with no conversation; breaks: a Take pressed on a page that never opened the Mate reads it as having no conversation and opens a new one for every task
@@ -308,10 +297,9 @@ next: ZV513
 - ZV397 — A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice
 - ZV398 — A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change
 - ZV401 — A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected
-- ZV402 — The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, also beside a question, Review all for several and no head press for a question alone, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft
+- ZV402 — The waiting list counts reader asks, offers Review for one change and Review all for several, and counts all rows when no one asks
 - ZV403 — The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step
 - ZV404 — A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task
-- ZV412 — A single Draft that asks the reader keeps its count above its own strip press
 - ZV432 — Application addresses use the phase names in ladder order with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
 - ZV421 — Stage contributes an application address only when it has a public web address.

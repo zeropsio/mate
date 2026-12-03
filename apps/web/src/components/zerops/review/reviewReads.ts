@@ -32,8 +32,16 @@ const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 
 /** The held metadata read follows the change while the sheet is open. */
 export function useChangeReviewRead(link: ChangeLink, version?: number, versionsAfter?: string) {
-  const account = useAccountDataOptional();
   const app = useHqAppDetail(link.appId);
+  return { ...app, ...useChangeReviewMetadata(link, version, versionsAfter) };
+}
+
+export function useChangeReviewMetadata(
+  link: ChangeLink,
+  version?: number,
+  versionsAfter?: string,
+) {
+  const account = useAccountDataOptional();
   const owner = changeReadOwner({
     link,
     ...(version === undefined ? {} : { snapshot: { version } }),
@@ -50,15 +58,7 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
     () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
     [owner, retryDetail],
   );
-  return {
-    read,
-    readAgain,
-    openChanges: app.openChanges,
-    changes: app.changes,
-    releaseChanges: app.releaseChanges,
-    releases: app.releases,
-    repos: app.repos,
-  };
+  return { read, readAgain };
 }
 
 /**
