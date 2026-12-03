@@ -8,13 +8,14 @@ import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardItems } from "../projectAutomation/taskBoard.logic";
 import { useAppChanges } from "../projectAutomation/useAppChanges";
 import { workPhases, type WorkPhaseTrack } from "./work.logic";
+import { formatWorkTime } from "./workTime";
 
 /** The bubble and sidebar share the app's Board and its kept Work preference. */
 export function useWorkPhases(groupId: string, track?: WorkPhaseTrack) {
   const mine = useRightPanelStore((state) => state.workByGroupId[groupId]?.mine ?? false);
   const { board } = useAppBoard(groupId);
   const detail = useHqAppDetail(groupId);
-  const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf);
+  const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf, formatWorkTime);
   const nowMs = useNowMs();
   const items = useMemo(
     () => boardItems(board.read, sections, nowMs, stages),

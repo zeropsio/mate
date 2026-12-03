@@ -3,7 +3,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import { WorkPage } from "~/components/zerops/work/WorkPage";
 
-import { defineFlow, stateElement } from "../mount";
+import { defineFlow, fixtureChangeMetadata, stateElement } from "../mount";
 import workStates from "../work.states";
 import { workFixture } from "./fixtures";
 
@@ -35,6 +35,7 @@ const workingOn = workFixture(
 const checked = workFixture(
   { preview: 3 },
   {
+    arriveAfterPaint: true,
     arrange: ({ tasks, changes }) => ({
       tasks: tasks.map((task) =>
         task.id === "task-10"
@@ -64,6 +65,29 @@ const checked = workFixture(
     }),
   },
 );
+const checkedAccount = checked.evidence.account!;
+const checkedEvidence = {
+  ...checked.evidence,
+  account: {
+    ...checkedAccount,
+    arriving: [
+      ...checkedAccount.arriving!,
+      ...checked.changes.map((change) =>
+        fixtureChangeMetadata(checkedAccount.orgId, {
+          change,
+          review: {
+            files: [],
+            commits: [],
+            filesTruncated: false,
+            commitsTruncated: false,
+            conflictPaths: [],
+            mergeBase: null,
+          },
+        }),
+      ),
+    ],
+  },
+};
 
 const environmentId = EnvironmentId.make("work-design");
 const empty = workFixture({}, { arriveAfterPaint: true });
@@ -99,7 +123,7 @@ const flow = defineFlow(
           target: { groupId: checked.app.id, tab: "preview" },
           threadRef: { environmentId, threadId: ThreadId.make("list-checked") },
         },
-        evidence: checked.evidence,
+        evidence: checkedEvidence,
       },
       "list-empty": {
         kind: "evidence",

@@ -8,12 +8,22 @@
  * still centred, easing aside as it does; with less, a sheet over it; on a phone, from the foot.
  * Esc closes it and gives the keyboard back to its row.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { MOTION } from "@t3tools/shared/brand";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
+import { useClientSettings } from "~/hooks/useSettings";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { formatShortTimestamp } from "~/timestampFormat";
 import { useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
@@ -75,7 +85,12 @@ export function BoardPage({
   };
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
-  const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const clock = useCallback(
+    (at: string) => formatShortTimestamp(at, timestampFormat),
+    [timestampFormat],
+  );
+  const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf, clock);
   const changes: BoardChangesView = {
     sections,
     stages,

@@ -1,10 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
-import { flowChange, nameUnderApp } from "@t3tools/client-runtime/zerops";
+import { flowChange, nameUnderApp, type StandingReader } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
-import { useClientSettings } from "~/hooks/useSettings";
-import { formatShortTimestamp } from "~/timestampFormat";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
@@ -17,20 +15,20 @@ import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
 /**
- * The application's changes for this reader, as the Board draws them: HQ's standing of each
- * (`sections`) and the Mate each is by (`mateOf`).
+ * The application's changes for this reader: HQ's standing of each (`sections`) and
+ * the Mate each is by (`mateOf`).
  */
 export function useAppChanges(
   groupId: string,
   detail: HqAppDetailRead,
-  faceOf?: BoardView["faceOf"],
+  faceOf: BoardView["faceOf"],
+  clock: StandingReader["clock"],
 ) {
   const address = useHqAddress();
   const releaseOf = useChangeReleaseStanding(groupId);
   const placement = useChangePlacement(groupId);
   const { user, activeOrganization } = useZeropsSession();
   const person = useHqPersonNames(activeOrganization?.id);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const members = useAtomValue(
     menuTreeAtom,
     (tree) => tree.groups.find(({ id }) => id === groupId)?.members,
@@ -83,20 +81,10 @@ export function useAppChanges(
         reader: {
           userId: user?.id,
           person,
-          clock: (at) => formatShortTimestamp(at, timestampFormat),
+          clock,
         },
       }),
-    [
-      address,
-      changes,
-      mateOf,
-      members,
-      person,
-      placement.ladder,
-      releaseOf,
-      timestampFormat,
-      user?.id,
-    ],
+    [address, changes, clock, mateOf, members, person, placement.ladder, releaseOf, user?.id],
   );
   return { sections, stages, mateOf };
 }

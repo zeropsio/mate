@@ -113,12 +113,6 @@ function scenario(
     },
     reader: {
       mateName,
-      clock: (value) =>
-        new Date(value).toLocaleTimeString("en-GB", {
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: "Europe/Prague",
-        }),
       person: (id) => (id === "theo" ? "Theo" : undefined),
     },
     review: {

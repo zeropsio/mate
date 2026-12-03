@@ -1,4 +1,4 @@
-next: WK63
+next: WK64
 
 - WK1 — Every Work phase counts its visible works for each reader, including Live
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
@@ -61,3 +61,4 @@ next: WK63
 - WK60 — Below twelve active works, Not started shows its queued rows without a count
 - WK61 — At twelve active works, Not started folds with a count of its queued rows
 - WK62 — The tab and bubble both open a phase's only active work directly
+- WK63 — A Checked row and its opened bar show the same 24-hour acceptance time

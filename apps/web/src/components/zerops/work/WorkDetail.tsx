@@ -62,8 +62,7 @@ import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
 import { workOpenOffer, workTabAfterPress, type WorkOpenOffer } from "./work.logic";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
-
-const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+import { formatWorkTime } from "./workTime";
 
 type Mate = ReturnType<BoardChangeMateOf>;
 type Press = ReturnType<typeof useChangeReviewPress>;
@@ -282,7 +281,6 @@ function AdmittedWorkDetail({
         mateName,
         userId: session?.user?.id,
         person: nameOf,
-        clock: (at) => CLOCK.format(new Date(at)),
       }}
       review={{ ...review, comments, hqAddress }}
       tab={tab}
@@ -397,7 +395,7 @@ interface WorkDetailViewProps {
     | "pictures"
   >;
   readonly addresses: ReadonlyArray<AppAddress>;
-  readonly reader: StandingReader;
+  readonly reader: Omit<StandingReader, "clock">;
   readonly placement?: ChangeWorkBarInput["placement"];
   readonly mate: Mate;
   readonly owner: string;
@@ -436,7 +434,8 @@ export function WorkDetailView({
   const look = changeReviewLook(change, undefined);
   const open = workOpenOffer(addresses, change, look, preview?.run);
   const { mateName } = reader;
-  const status = changeStatus(change, reader, placement);
+  const standingReader = { ...reader, clock: formatWorkTime };
+  const status = changeStatus(change, standingReader, placement);
   const failure =
     status.build?.kind === "failed" && status.place === "preview"
       ? {
@@ -546,7 +545,7 @@ export function WorkDetailView({
         change={change}
         onPress={press}
         placement={placement}
-        reader={reader}
+        reader={standingReader}
         request={operation.request}
       />
     </div>
