@@ -308,7 +308,7 @@ it("CM71: A writer's command never kills by pattern: pkill, killall and a kill f
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | SAVED_OUTPUT.exec(path)?.[1] === sessionId → SAVED_OUTPUT.test(path)
-it("CM+1: A crewmate reads Claude Code's saved output of a call only in its own session: another session's saved output, or any when the call names no session, is refused; breaks: a crewmate reads what another crewmate's or the person's commands printed", () => {
+it("CM74: A crewmate reads Claude Code's saved output of a call only in its own session: another session's saved output, or any when the call names no session, is refused; breaks: a crewmate reads what another crewmate's or the person's commands printed", () => {
   const saved = (session: string) =>
     `/home/zerops/.claude/projects/-var-www/${session}/tool-results/b80he10z.txt`;
   const read = (ctx: LiveGateContext, path: string, sessionId?: string) =>

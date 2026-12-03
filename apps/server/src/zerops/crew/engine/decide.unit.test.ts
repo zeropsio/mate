@@ -51,7 +51,13 @@ import { makeTreeStart } from "./effects/treeStart.ts";
 import { stampCrewEvents } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
 import { crewSnapshotOf } from "./project.ts";
-import { appAddressOf, appToOpen, initialCrewState, type CrewState } from "./state.ts";
+import {
+  appAddressOf,
+  appToOpen,
+  diffSourceOf,
+  initialCrewState,
+  type CrewState,
+} from "./state.ts";
 import {
   CrewWorld,
   OPTIONS,
@@ -958,6 +964,20 @@ const underReview = () => {
   w.run("reviewer");
   return w;
 };
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | if (target.kind !== "writer") { → if (target.kind === "lead") {
+it("CD154: crew_diff on a reader or the lead answers that it changes no files, never as a failure, and on a reader names the piece its piece reviews and that piece's writer; breaks: the lead takes a reader's diff for a failed tool and retries it, or never finds the work the reader judged", () => {
+  const w = underReview();
+  expect([
+    diffSourceOf(w.state, "reviewer"),
+    diffSourceOf(w.state, "lead"),
+    diffSourceOf(w.state, "backend"),
+  ]).toEqual([
+    { kind: "changes-nothing", reviews: { number: 1, writer: "backend" } },
+    { kind: "changes-nothing", reviews: null },
+    { kind: "copy", host: "appdev" },
+  ]);
+});
 
 const lands = (w: CrewWorld, handle: string) => w.pending("crew.land", handle) !== undefined;
 

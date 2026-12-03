@@ -1,4 +1,4 @@
-next: CD154
+next: CD155
 
 - CD108 — A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one
 - CD122 — A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes
@@ -151,3 +151,4 @@ next: CD154
 - CD151 — A reader's verdict reaches the lead only with the attempt of the task it judged: the lead's review of that task's next attempt carries none; breaks: the lead reads a reject of a superseded diff as the verdict on the new one
 - CD152 — The person's answer to a crewmate's question during a run reaches the lead too, with the lead's next turn, once; breaks: the lead rejects work the person's decision allowed, because only the asker heard it
 - CD153 — A piece that puts no code in ends reviewed when it reviewed another piece and answered otherwise, never landed, and its run counts it read-only, not as work in the Mate's code; breaks: a review or a one-line message shows as landed and counts as code that went in
+- CD154 — crew_diff on a reader or the lead answers that it changes no files, never as a failure, and on a reader names the piece its piece reviews and that piece's writer; breaks: the lead takes a reader's diff for a failed tool and retries it, or never finds the work the reader judged

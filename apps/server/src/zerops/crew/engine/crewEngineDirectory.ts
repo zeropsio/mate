@@ -45,6 +45,7 @@ import type { CrewAccepted } from "./CrewOwner.ts";
 import {
   appAddressOf,
   appToOpen,
+  diffSourceOf,
   isOpenTask,
   membersInOrder,
   openTaskOf,
@@ -339,10 +340,18 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       Effect.gen(function* () {
         const state = yield* inputs.state;
         const handle = input.handle ?? member.handle;
-        const target = state.members[handle];
-        if (target === undefined) return error(`There is no @${handle} on the crew.`);
-        if (target.host === null) return error(`@${handle} has no copy of the code.`);
-        const changes = yield* inputs.reads.diff(target.host, handle, input.path);
+        const source = diffSourceOf(state, handle);
+        if (source.kind === "refusal") return error(source.refusal);
+        if (source.kind === "changes-nothing") {
+          const { reviews } = source;
+          return text(
+            `@${handle} changes no files, so it has no diff.` +
+              (reviews === null
+                ? ""
+                : ` Its piece reviews #${reviews.number}, @${reviews.writer}'s: read that work with crew_diff handle="${reviews.writer}".`),
+          );
+        }
+        const changes = yield* inputs.reads.diff(source.host, handle, input.path);
         return text(
           changes.trim() === "" ? `@${handle} has no changes against your tree.` : changes,
         );

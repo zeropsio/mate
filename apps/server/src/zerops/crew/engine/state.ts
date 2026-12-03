@@ -713,6 +713,40 @@ export const appToOpen = (
   return { host: target.host, port: target.crewPort };
 };
 
+/**
+ * Where `crew_diff` reads a crewmate's changes: a writer's copy on its host. A reader and the lead
+ * change no files, which is an answer, not a failure: a reader's names the piece its piece reviews,
+ * whose diff holds the work it judges.
+ */
+export const diffSourceOf = (
+  state: CrewState,
+  handle: string,
+):
+  | { readonly kind: "copy"; readonly host: string }
+  | {
+      readonly kind: "changes-nothing";
+      readonly reviews: { readonly number: number; readonly writer: string } | null;
+    }
+  | { readonly kind: "refusal"; readonly refusal: string } => {
+  const target = state.members[handle];
+  if (target === undefined)
+    return { kind: "refusal", refusal: `There is no @${handle} on the crew.` };
+  if (target.kind !== "writer") {
+    const piece = openTaskOf(state, handle) ?? tasksOf(state, handle).at(-1);
+    const reviewed = piece === undefined ? undefined : reviewedWorkOf(state, piece);
+    return {
+      kind: "changes-nothing",
+      reviews:
+        reviewed === undefined
+          ? null
+          : { number: reviewed.task.number, writer: reviewed.owner.handle },
+    };
+  }
+  return target.host === null
+    ? { kind: "refusal", refusal: `@${handle}'s copy of the code is not made yet.` }
+    : { kind: "copy", host: target.host };
+};
+
 export const membersInOrder = (state: CrewState): ReadonlyArray<MemberRecord> =>
   state.order.flatMap((handle) => {
     const member = state.members[handle];
