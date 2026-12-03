@@ -30,7 +30,7 @@ it("ZV122: A project joins an application only where HQ places it, whatever its 
 });
 
 // witness: packages/client-runtime/src/zerops/groups.ts | project.hq?.mateName?.trim() || project.name → project.name
-it("ZV+1: A Mate keeps its own name while HQ and Zerops show different application names", () => {
+it("ZV504: A Mate keeps its own name while HQ and Zerops show different application names", () => {
   const project = { id: "p1", name: "Workshop - Robin - East", status: "ACTIVE" };
   const placement = (appName: string) =>
     placementsOf({

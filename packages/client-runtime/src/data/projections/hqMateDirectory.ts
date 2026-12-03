@@ -6,7 +6,6 @@ import { SHOWN_MATES } from "../families/mateLink.ts";
 import { projectsScope } from "../families/project.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
-import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { hqMateOverview, hqMates } from "./hqMates.ts";
 import { hqMenuNavigation } from "./hqNavigation.ts";
 import { organizationProjects } from "./projects.ts";
@@ -138,19 +137,6 @@ export const hqListNavigation = {
   equals: sameValue,
 } satisfies Projection<string, ReturnType<typeof hqMenuNavigation.derive>>;
 
-export const hqListedMateIdentities: typeof hqMateIdentities = {
-  name: "hqListedMateIdentities",
-  keyOf: (orgId) => orgId,
-  derive: (read, orgId) => {
-    const directory = hqMateDirectory.derive(read, orgId);
-    return Object.fromEntries(
-      Object.entries(hqMateIdentities.derive(read, orgId)).filter(
-        ([id]) => directory.mates[id] !== undefined,
-      ),
-    );
-  },
-  equals: sameValue,
-};
 export const hqListedMates: typeof hqMates = {
   name: "hqListedMates",
   keyOf: (orgId) => orgId,

@@ -663,7 +663,6 @@ export { isListedMateProject, isListedMateEnvironment } from "./projections/hqMa
 export {
   shownHqMateDirectoryAtom,
   shownHqListNavigationAtom,
-  shownHqListedMateIdentitiesAtom,
   shownHqListedMatesAtom,
   shownMateListProjectsAtom,
 } from "./reads.ts";

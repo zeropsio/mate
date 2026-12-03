@@ -6,13 +6,12 @@ import { fixtureOrganization } from "../__fixtures__/account.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
 import {
   accountReadsAtom,
-  shownHqListedMateIdentitiesAtom,
   shownHqListedMatesAtom,
   shownHqListNavigationAtom,
   shownHqMateDirectoryAtom,
 } from "../reads.ts";
 import { makeAccountStore } from "../store.ts";
-import { hqListedMateIdentities, isListedMateEnvironment } from "./hqMateDirectory.ts";
+import { isListedMateEnvironment } from "./hqMateDirectory.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { hqMateOverview } from "./hqMates.ts";
 
@@ -94,9 +93,6 @@ const seeded = () => {
 // witness: packages/client-runtime/src/data/projections/hqMateDirectory.ts | mates: Object.fromEntries(Object.entries(placements).filter(([id]) => !chiefs.has(id))), → mates: placements,
 it("PJ40: No Mate list holds a Chief: the viewer's own Chief reaches the header alone", () => {
   const { registry, store, show } = seeded();
-  expect(Object.keys(registry.get(store.data.project(hqListedMateIdentities, ORG)))).toEqual([
-    "ordinary",
-  ]);
   show();
   expect(registry.get(shownHqMateDirectoryAtom).myChief).toMatchObject({
     kind: "present",
@@ -106,7 +102,6 @@ it("PJ40: No Mate list holds a Chief: the viewer's own Chief reaches the header 
   expect(registry.get(shownHqListNavigationAtom).structure?.apps.map((app) => app.id)).toEqual([
     "work",
   ]);
-  expect(Object.keys(registry.get(shownHqListedMateIdentitiesAtom))).toEqual(["ordinary"]);
   expect(registry.get(shownHqListedMatesAtom).mates).toEqual({});
   expect(registry.get(store.data.project(hqMateIdentities, ORG)).chief?.name).toBe("Chief");
   expect(

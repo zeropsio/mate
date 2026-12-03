@@ -36,8 +36,8 @@ export { assignMateTints, preferredMateTint } from "@t3tools/shared/mateFaces";
 /**
  * The account's Mates, each with its tint, keyed by the project it lives in.
  * Membership is `selectMateEnvironments` — HQ records a Mate in the project —
- * and the name is its project's in Zerops under its application (`projectNameInApp`), what the menu
- * calls the row.
+ * and the name is the Mate's display name under its application (`projectNameInApp`), what the
+ * menu calls the row.
  * A Mate that picked its tint wears it. The rest share the tints their names
  * give them among themselves alone, exactly as before any Mate could pick: a
  * pick — even of a tint another Mate wears — never recolours anybody else. Two

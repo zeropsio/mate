@@ -471,7 +471,7 @@ it("PJ142: A project HQ sends with a blank name or none holds no name, its other
   expect(decoded({ ...sent, name: "Ada" })?.name).toBe("Ada");
 });
 
-// witness: packages/client-runtime/src/data/projections/hqMateIdentity.ts | (zerops.kind === "known" && zerops.value.name?.trim()) || fact.value.name?.trim(); → fact.value.name?.trim();
+// witness: packages/client-runtime/src/data/projections/hqMateIdentity.ts | zerops.value.name?.trim() → placement.name?.trim()
 it("PJ143: A Mate HQ holds no name for takes its identity from the person's own Zerops list, and has none until that list names it; breaks: a Mate without an HQ name loses its name and face wherever its identity is read", () => {
   const placed = apply(read, [
     {
@@ -500,7 +500,7 @@ it("PJ143: A Mate HQ holds no name for takes its identity from the person's own 
   ]);
   expect(hqMateIdentities.derive(readsOfState(placed), ORG).lone).toBeUndefined();
   const listed = apply(placed, liveProjects(ORG, [{ id: "lone", name: "lone-in-zerops" }]));
-  expect(hqMateIdentities.derive(readsOfState(listed), ORG).lone?.fullName).toBe("lone-in-zerops");
+  expect(hqMateIdentities.derive(readsOfState(listed), ORG).lone?.name).toBe("lone-in-zerops");
 });
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | value.changes === undefined ? [] : [[id, value.changes]], → [[id, value.changes]],

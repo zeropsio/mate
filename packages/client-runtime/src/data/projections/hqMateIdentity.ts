@@ -15,7 +15,6 @@ import { sameValue } from "./equal.ts";
 export interface HqMateIdentity {
   readonly projectId: string;
   readonly environmentId?: EnvironmentId | undefined;
-  readonly fullName: string;
   readonly name: string;
   readonly tint: MateTintId;
   readonly shape: MateShapeId;
@@ -38,12 +37,14 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
     for (const projectId of read.members(placementsScope(orgId)).ids) {
       const fact = read.fact("placement", projectId);
       if (fact.kind !== "known") continue;
-      const zerops = read.fact("project", projectId);
-      const name =
-        (zerops.kind === "known" && zerops.value.name?.trim()) || fact.value.name?.trim();
-      if (!name) continue;
       const placement = fact.value;
       if (placement.kind !== "mate" && placement.kind !== "devstage") continue;
+      let projectName = "";
+      if (!placement.name?.trim()) {
+        const zerops = read.fact("project", projectId);
+        projectName = zerops.kind === "known" ? (zerops.value.name?.trim() ?? "") : "";
+        if (projectName === "") continue;
+      }
       const { face, birthId, ...record } = placement.mate ?? {};
       const mate =
         placement.mate == null
@@ -79,7 +80,7 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
         group: "unavailable",
         project: {
           id: projectId,
-          name,
+          name: projectName,
           status: "UNKNOWN",
           hq,
         },
@@ -96,7 +97,6 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
           {
             projectId: project.id,
             environmentId: overview?.identity?.environmentId,
-            fullName: project.name,
             name: projectNameInApp(project),
             tint,
             shape: mateShapeOf(project, tint),

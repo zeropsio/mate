@@ -1,7 +1,6 @@
 import {
   hqListNavigation,
   hqMateDirectory,
-  hqListedMateIdentities,
   hqListedMates,
   organizationMateListProjects,
   EMPTY_MATE_DIRECTORY,
@@ -787,7 +786,7 @@ export const shownHqMenuNavigationAtom = Atom.make(
   },
 );
 
-/** The mounted account's HQ identities; names and faces share no platform listing dependency. */
+/** The mounted account's HQ identities, with the roster as a fallback for unnamed Mates. */
 export const shownHqMateIdentitiesAtom = Atom.make(
   (get): Readonly<Record<string, HqMateIdentity>> => {
     const account = get(accountReadsAtom);
@@ -820,14 +819,6 @@ export const shownHqListNavigationAtom = Atom.make((get) => {
         orgId: account.orgId,
       };
 });
-export const shownHqListedMateIdentitiesAtom = Atom.make(
-  (get): Readonly<Record<string, HqMateIdentity>> => {
-    const account = get(accountReadsAtom);
-    return account?.orgId == null
-      ? {}
-      : get(account.data.project(hqListedMateIdentities, account.orgId));
-  },
-);
 export const shownHqListedMatesAtom = Atom.make((get): HqMatesRead => {
   const account = get(accountReadsAtom);
   return account?.orgId == null

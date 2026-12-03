@@ -1,4 +1,4 @@
-next: ZV504
+next: ZV505
 
 - ZV497 — A failure on the Mate card keeps the attention mark of a ready draft
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
@@ -393,4 +393,4 @@ next: ZV504
 - ZV498 — A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.
 - ZV499 — A Mate below this app's floor offers Restart unless its tooling answered that it installs nothing newer; breaks: a page with nothing to press for a Mate a restart would repair
 - ZV502 — A change keeps the tag of its landed release after a newer one while HQ places the change live
-- ZV+1 — A Mate keeps its own name while HQ and Zerops show different application names
+- ZV504 — A Mate keeps its own name while HQ and Zerops show different application names
