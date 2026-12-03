@@ -564,19 +564,15 @@ function WorkPicture({
   readonly title: string;
 }) {
   if (open.kind !== "open") {
-    return (
-      <PictureFrame className="grid aspect-video place-items-center">
-        {open.kind === "start-and-open" ? (
-          <Tooltip>
-            <TooltipTrigger render={<Button onClick={onStart} size="sm" variant="secondary" />}>
-              Start and open
-            </TooltipTrigger>
-            <TooltipPopup>It runs against today's data and vault values.</TooltipPopup>
-          </Tooltip>
-        ) : (
-          <Text variant="meta">No picture yet</Text>
-        )}
-      </PictureFrame>
+    return open.kind === "start-and-open" ? (
+      <Tooltip>
+        <TooltipTrigger render={<Button onClick={onStart} size="sm" variant="secondary" />}>
+          Start and open
+        </TooltipTrigger>
+        <TooltipPopup>It runs against today's data and vault values.</TooltipPopup>
+      </Tooltip>
+    ) : (
+      <Text variant="meta">No picture yet</Text>
     );
   }
   const frame = previewFrameNavigation(open.address, 0);
