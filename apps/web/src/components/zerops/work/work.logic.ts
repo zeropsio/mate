@@ -1,12 +1,12 @@
 import {
   changeWaitsOnViewer,
   homeOf,
+  workState,
   WORK_STATE_WORDS,
   reviewAddresses,
   type AppAddress,
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
-import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
@@ -253,26 +253,21 @@ export function workTabAfterPress(
 ): WorkTab | undefined {
   const write = action?.write;
   if (write === undefined) return undefined;
-  const { open, row } = changeReviewLook(change, undefined);
-  const standing = row?.phraseKey;
-  const merged = standing === "merged-in-mate" || standing === "merged-on-github";
+  const phase = workState({ kind: "change", change, task: null });
   const accepted = change.acceptedVersion;
   if (write.kind === "accept-revision") {
     if (accepted?.head !== write.expectedHead || accepted.text !== write.expectedText) return;
-    if (merged && write.wish === "merge") return "stage";
-    if (open && tab === "draft") return "preview";
+    if (phase === "merged" && write.wish === "merge") return "stage";
+    if (phase === "checked" && tab === "draft") return "preview";
   }
-  if (write.kind === "merge-reviewed-change" && merged) {
+  if (write.kind === "merge-reviewed-change" && phase === "merged") {
     const matches =
       "expectedVersion" in write
         ? accepted?.number === write.expectedVersion
         : change.landedHead === write.expectedHead;
     if (matches) return "stage";
   }
-  if (
-    write.kind === "close-reviewed-change" &&
-    (standing === "dropped-in-mate" || standing === "dropped-on-github")
-  ) {
+  if (write.kind === "close-reviewed-change" && phase === "ended") {
     return tab;
   }
   return undefined;

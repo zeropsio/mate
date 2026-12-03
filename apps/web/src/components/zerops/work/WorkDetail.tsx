@@ -87,17 +87,25 @@ export function WorkDetail({
   readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
 }) {
   const { groupId, tab, threadRef, onBack } = target;
-  const { read, readAgain } = useChangeReviewRead({
+  const { read, readAgain, changes } = useChangeReviewRead({
     appId: groupId,
     repo: work.repository,
     number: work.number,
   });
   const operation = useChangeReviewPress(read, readAgain);
   const taskId = row?.task?.id;
+  const published = changes?.find(
+    ({ repo, number }) => repo === work.repository && number === work.number,
+  );
+  const standing =
+    read.kind === "read"
+      ? (published ?? read.detail.change)
+      : read.kind === "reading"
+        ? published
+        : undefined;
   useEffect(() => {
-    if (read.kind !== "read" || read.unavailable) return;
-    const change = read.detail.change;
-    const next = workTabAfterPress(operation.acknowledged, change, tab);
+    if (standing === undefined) return;
+    const next = workTabAfterPress(operation.acknowledged, standing, tab);
     if (next === undefined) return;
 
     const store = useRightPanelStore.getState();
@@ -115,8 +123,8 @@ export function WorkDetail({
       "taskId" in selected
         ? selected.taskId !== taskId
         : active.tab !== tab ||
-          selected.repository !== change.repo ||
-          selected.number !== change.number
+          selected.repository !== standing.repo ||
+          selected.number !== standing.number
     )
       return;
 
@@ -126,7 +134,7 @@ export function WorkDetail({
       ...(next === "preview" && next !== tab ? { work } : {}),
       followed: true,
     });
-  }, [groupId, operation.acknowledged, read, tab, taskId, threadRef, work]);
+  }, [groupId, operation.acknowledged, standing, tab, taskId, threadRef, work]);
 
   if (read.kind !== "read") {
     return (

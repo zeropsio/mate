@@ -1,5 +1,4 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { homeOf } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { Failure } from "~/components/ui/failure";
@@ -24,7 +23,6 @@ import { WorkDetail } from "./WorkDetail";
 import { WorkFilter } from "./WorkFilter";
 import { WorkNewTask } from "./WorkNewTask";
 import { WorkingOnTab } from "./WorkingOnTab";
-import { WORK_TAB_OF_HOME } from "~/zerops/workPhase";
 import { WorkTabs } from "./WorkTabs";
 import { WorkTaskDetail } from "./WorkTaskDetail";
 
@@ -65,7 +63,7 @@ export function WorkPage({
 
 export function WorkPageView({
   groupId,
-  tab: targetTab,
+  tab,
   mergedStep,
   selection,
   show,
@@ -98,10 +96,6 @@ export function WorkPageView({
               : row.change.pull.repository === work.repository &&
                 row.change.pull.number === work.number),
         );
-  const tab =
-    taskId !== undefined && selected !== undefined
-      ? (WORK_TAB_OF_HOME[homeOf(selected.change.status.phase)] ?? targetTab)
-      : targetTab;
   const phase = phases[tab];
   const readFailure = board.read.state === "failed" ? board.read.words : detail.failure?.message;
   const reading = board.read.state === "reading" || detail.changes === undefined;

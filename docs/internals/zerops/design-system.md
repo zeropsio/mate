@@ -433,7 +433,8 @@ shows the change the moment it lands.
   result box into view once. The Project page has the Board door.
 - **Check Not started and New task at the foot of Working on.** Open `list-working-on` and
   `scale-working-12` at 435 px. When the rows arrive, the queue is open under twelve active works
-  and folded with its count at twelve. Open `newtask-form` to check the form stays below the queue.
+  and folded with its count at twelve. The section heads use the Work row inset. Open
+  `newtask-form` to check the form stays below the queue.
 - **Look at Accept all in Working on.** Open `list-working-on` for the offer,
   `acceptall-running` for Stop, `acceptall-stopping` while the last Accept settles and
   `acceptall-done` for the refusal at the head of the list.
@@ -442,9 +443,10 @@ shows the change the moment it lands.
   the press or retries the original request, and keeps its receipt in the model until the owning
   read has caught up.
 - **Work detail shares the review read.** Its panel frame opens Description or Brief, and reads
-  Files, Commits and Comments through the same review sections as the sheet. The address
-  belongs to the displayed Draft or accepted version. Accept and Merge follow the pressing
-  reader's open work when the refreshed HQ record confirms the version named by the press.
+  Files, Commits and Comments through the same review sections as the sheet. The picture's
+  address belongs to the displayed Draft, accepted version, or the active production release
+  that contains this work. Accept and Merge follow the pressing reader's open work once HQ
+  acknowledges the press and the application's read confirms the version named by the press.
 - **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
   the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
   and `task-own-mate-asks` for the press to the reader's own Mate's question.

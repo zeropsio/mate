@@ -41,6 +41,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
         read.generation > refreshFrom));
 
   useEffect(() => {
+    if (outcome === "read" && request !== null) setAcknowledged(request.action);
     if (
       (outcome === "read" || outcome === "refused") &&
       refreshFrom === null &&
@@ -50,15 +51,14 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
       setReason(refusal);
       readAgain();
     }
-  }, [generation, outcome, readAgain, refusal, refreshFrom]);
+  }, [generation, outcome, readAgain, refusal, refreshFrom, request]);
 
   useEffect(() => {
     if (!refreshed) return;
-    if (outcome === "read") setAcknowledged(request?.action);
     sending.current = false;
     setRefreshFrom(null);
     setRequest(null);
-  }, [outcome, refreshed, request]);
+  }, [refreshed]);
 
   const press = async (action: ReviewWriteAction) => {
     if (operations === null || orgId == null || sending.current || request !== null) return;
