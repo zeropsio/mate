@@ -20,7 +20,6 @@ const row = (key: string, patch: Partial<AppWorkRow> = {}): WorkRow => ({
   failed: [],
   stands: null,
   ...patch,
-  waits: patch.ask != null,
 });
 const work = (rows: ReadonlyArray<AppWorkRow>) => {
   const keys = (state: string) =>
@@ -38,7 +37,7 @@ const work = (rows: ReadonlyArray<AppWorkRow>) => {
       notStarted: keys("notStarted"),
       release: {
         candidate: "candidate",
-        carries: ["carried"],
+        carries: keys("merged"),
         gate: "open",
         reason: null,
         tag: "v1.0.0",
@@ -50,27 +49,49 @@ const work = (rows: ReadonlyArray<AppWorkRow>) => {
   };
 };
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | phase(show(work.answer?.phases.merged)) → phase(show(work.answer?.release.carries))
-it("WK1: Mine filters the reader’s active rows while Merged counts all of HQ’s merged work", () => {
+// witness: apps/web/src/components/zerops/work/work.logic.ts | row.holder.id === mateProjectId → true
+it("WK+6: A Mate's phases, queue, and asks contain only work its own crew holds", () => {
+  const mate = (id: string) => ({ kind: "mate", id });
+  const a = mate("a");
+  const b = mate("b");
+  const c = mate("c");
   const read = work([
-    row("mine", { mine: true }),
-    row("colleague"),
-    row("carried", { state: "merged" }),
-    row("pending", { state: "merged" }),
+    row("a-asks", { holder: a, ask }),
+    row("a-crew", { holder: { kind: "person", id: "reader" }, mateProjectId: "a" }),
+    row("b-asks", { holder: b, ask, mine: true }),
+    row("c-check", { holder: c, state: "checked", ask }),
+    row("a-check", { holder: a, state: "checked" }),
+    row("a-queue", { holder: a, state: "notStarted" }),
+    row("b-queue", { holder: b, state: "notStarted" }),
+    row("a-release", { holder: a, state: "merged" }),
+    row("b-release", { holder: b, state: "merged" }),
+    row("c-release", { holder: c, state: "merged" }),
+    row("c-live", { holder: c, state: "live" }),
   ]);
-  expect(workView(read, false).phases.draft.count).toBe(2);
-  expect(workView(read, true).phases.draft.count).toBe(1);
-  expect(workView(read, true).phases.stage.count).toBe(2);
+  const { phases, notStarted, otherCarries } = workView(read, "a");
+  const lists = Object.values(phases).map(({ count, waits, items }) => [
+    count,
+    waits,
+    items.map(({ key }) => key),
+  ]);
+  expect(lists).toEqual([
+    [2, 1, ["a-asks", "a-crew"]],
+    [1, 0, ["a-check"]],
+    [1, 0, ["a-release"]],
+    [0, 0, []],
+  ]);
+  expect(notStarted.map(({ key }) => key)).toEqual(["a-queue"]);
+  expect(otherCarries).toBe(2);
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | phase(show(work.answer?.phases.making, filtered), true) → phase(show(work.answer?.phases.checked, filtered), true)
+// witness: apps/web/src/components/zerops/work/work.logic.ts | phase(show(work.answer?.phases.making)) → phase(show(work.answer?.phases.checked))
 it("WK2: Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs", () => {
   const read = work([
     row("newer", { mine: true }),
     row("checked", { state: "checked" }),
     row("ended", { state: "ended" }),
   ]);
-  const { phases } = workView(read, false);
+  const { phases } = workView(read);
   expect(phases.draft.items.map(({ key }) => key)).toEqual(["newer"]);
   expect(phases.preview.items.map(({ key }) => key)).toEqual(["checked"]);
   expect(
@@ -80,39 +101,32 @@ it("WK2: Work counts the newer Draft once in Working on for each reader and leav
   ).not.toContain("ended");
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | const filtered = mine && hasOthers; → const filtered = false;
-it("WK3: A reader's Mine list keeps a colleague's work that needs the reader's answer", () => {
-  const read = work([row("asking", { ask, mine: true }), row("colleague")]);
-  expect(workView(read, true).phases.draft.items.map(({ key, waits }) => [key, waits])).toEqual([
-    ["asking", true],
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/work/work.logic.ts | (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "") → (a.updatedAt ?? "").localeCompare(b.updatedAt ?? "")
-it("WK4: Working on sorts waits, the reader's and others' work newest first within each group", () => {
-  const read = work([
-    row("old", { updatedAt: "2026-02-17" }),
-    row("mine", { updatedAt: "2026-02-18", mine: true }),
-    row("new", { updatedAt: "2026-02-20" }),
-    row("waiting", { ask, updatedAt: "2026-02-16" }),
-  ]);
-  expect(workView(read, false).phases.draft.items.map(({ key }) => key)).toEqual([
-    "waiting",
-    "mine",
-    "new",
-    "old",
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/work/work.logic.ts | const hasOthers = [...work.rows.values()].some((row) => row.mine === false); → const hasOthers = false;
-it("WK5: A colleague's queued task offers Mine without counting as work in progress", () => {
-  const read = work([row("mine", { mine: true }), row("queue", { state: "notStarted" })]);
-  expect(workView(read, false)).toMatchObject({
-    hasOthers: true,
-    phases: { draft: { count: 1 } },
-    notStarted: [{ key: "queue" }],
-  });
-  expect(workView(read, true).notStarted).toEqual([]);
+// witness: apps/web/src/components/zerops/work/work.logic.ts | if (row.ask !== null) return "waits"; → if (row.ask !== null && row.mine) return "waits";
+it("WK+7: Every reader ask comes first, busy works have their own head, and mine does not change it", () => {
+  const holder = { kind: "mate", id: "a" };
+  const rows = [
+    row("elsewhere", { state: "checked", mine: true }),
+    row("older", { holder, updatedAt: "2026-02-17" }),
+    row("newer", { holder, mine: true, updatedAt: "2026-02-20" }),
+    row("merging", { holder, busy: ["merging"] }),
+    row("checking", { holder, busy: ["preview"] }),
+    row("own-failure", { ask, failed: ["preview"], mine: true }),
+    row("answer", { ask, busy: ["preview"] }),
+  ];
+  const queue = [
+    row("first", { state: "notStarted" }),
+    row("second", { state: "notStarted", updatedAt: "2026-02-20" }),
+  ];
+  expect(workGroups(rows, queue).map(({ key, rows }) => [key, rows.map(({ key }) => key)])).toEqual(
+    [
+      ["waits", ["own-failure", "answer"]],
+      ["checking", ["checking"]],
+      ["merging", ["merging"]],
+      ["making", ["newer", "older"]],
+      ["others", ["elsewhere"]],
+      ["queued", ["first", "second"]],
+    ],
+  );
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | failed = rows.find((row) => row.failed.length > 0) → failed = undefined
@@ -121,7 +135,7 @@ it("WK6: A reported build or failure marks the phase containing its work", () =>
     row("build", { state: "checked", busy: ["preview"] }),
     row("failure", { state: "merged", failed: ["stage"] }),
   ]);
-  const { draft, preview, stage, production } = workView(read, false).phases;
+  const { draft, preview, stage, production } = workView(read).phases;
   expect(draft.runs).toBeUndefined();
   expect(preview.runs).toBeDefined();
   expect(stage.failed).toBeDefined();
@@ -133,34 +147,33 @@ const groups = (count: number) =>
   workGroups(
     [
       row("asking", { ask, holder: { kind: "mate", id: "sol" }, holderName: "Sol" }),
-      row("mine", { mine: true }),
+      row("mine", { mine: true, holder: { kind: "mate", id: "a" } }),
       row("sam", { holder: { kind: "person", id: "sam" }, holderName: "Sam" }),
-      ...Array.from({ length: count - 3 }, (_, i) =>
+      ...Array.from({ length: count - 4 }, (_, i) =>
         row(`sol-${i}`, { holder: { kind: "mate", id: "sol" }, holderName: "Sol" }),
       ),
     ],
     queue,
-    "Other work",
   );
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | const grouped = size > FLAT_WORK_LIMIT; → const grouped = size >= FLAT_WORK_LIMIT;
-it("WK41: Twelve active works stay flat and the thirteenth groups the list by holder", () => {
-  expect(groups(12).find(({ key }) => key === "remaining")?.holders).toBeUndefined();
-  expect(groups(13).find(({ key }) => key === "remaining")?.holders).toMatchObject([
-    { key: "yours" },
-    { key: "person:sam" },
+// witness: apps/web/src/components/zerops/work/work.logic.ts | > FLAT_WORK_LIMIT → >= FLAT_WORK_LIMIT
+it("WK41: Twelve works stay flat and the thirteenth groups the list by holder", () => {
+  expect(groups(12).find(({ key }) => key === "making")?.holders).toBeUndefined();
+  expect(groups(13).find(({ key }) => key === "making")?.holders).toMatchObject([
+    { key: "yours", fold: "open" },
+    { key: "person:sam", fold: "closed" },
     { key: "mate:sol", fold: "closed" },
   ]);
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | return [...groups, ...people.values(), ...mates.values()]; → return [...mates.values(), ...people.values(), ...groups];
-it("WK42: A hundred works put waits and yours first and keep each holder and the queue separate", () => {
+// witness: apps/web/src/components/zerops/work/work.logic.ts | grouped && key !== "waits" → grouped
+it("WK42: A hundred works keep waits open and each holder and the queue separate", () => {
   const displayed = groups(100).flatMap((group) => group.holders ?? [group]);
   expect(displayed.map(({ key, fold, rows }) => [key, fold, rows.length])).toEqual([
-    ["waits", "open", 1],
+    ["waits", undefined, 1],
     ["yours", "open", 1],
     ["person:sam", "closed", 1],
-    ["mate:sol", "closed", 97],
+    ["mate:sol", "closed", 96],
     ["queued", "closed", 1],
   ]);
 });
@@ -178,14 +191,14 @@ it("WK48: A single active Work opens directly from its tab and a list of several
   expect(workForTabPress("stage", { count: 1, items: [first], waits: 0 })).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | { hideCount: true } → {}
-it("WK60: Below twelve active works, Not started shows its queued rows without a count", () => {
-  expect(groups(11).at(-1)).toMatchObject({ key: "queued", hideCount: true, rows: queue });
-});
-
-// witness: apps/web/src/components/zerops/work/work.logic.ts | size >= FLAT_WORK_LIMIT ? → size > FLAT_WORK_LIMIT ?
-it("WK61: At twelve active works, Not started folds with a count of its queued rows", () => {
-  expect(groups(12).at(-1)).toMatchObject({ key: "queued", fold: "closed", rows: queue });
+// witness: apps/web/src/components/zerops/work/work.logic.ts | ...(grouped ? { fold: "closed" } : {}), → ...{},
+it("WK61: A queue larger than twelve is folded with its full count", () => {
+  const queued = Array.from({ length: 13 }, (_, index) =>
+    row(`queue-${index}`, { state: "notStarted" }),
+  );
+  expect(workGroups([], queued)).toEqual([
+    { key: "queued", label: "Not started", fold: "closed", rows: queued },
+  ]);
 });
 
 const { repo, number, mateProjectId } = runVersionLiterals.change;

@@ -24,7 +24,6 @@ interface MergedState {
   readonly production?: boolean;
   readonly stage?: boolean;
   readonly building?: boolean;
-  readonly mineCount?: number;
   readonly offerCount?: number;
 }
 
@@ -37,7 +36,6 @@ const cases: Readonly<Record<string, MergedState>> = {
   "merged-prod-30": { count: 30, production: true },
   "merged-prod-100": { count: 100, production: true },
   "merged-building": { count: 2, building: true },
-  "merged-mine-100": { count: 100, production: true, mineCount: 9 },
 };
 const entries = Object.entries(cases);
 const flow = defineFlow(
@@ -73,10 +71,7 @@ const flow = defineFlow(
               groupId: app.id,
               state: id,
             },
-            evidence: {
-              ...evidence,
-              workMine: { groupId: app.id, mine: merge.mineCount !== undefined },
-            },
+            evidence,
           } as const,
         ];
       }),

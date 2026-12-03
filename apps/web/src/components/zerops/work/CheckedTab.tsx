@@ -1,38 +1,23 @@
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import { WORK_EMPTY_WORDS } from "@t3tools/client-runtime/zerops";
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 
-import { EmptyState } from "~/components/ui/empty";
-import { Loading } from "~/components/ui/loading";
-
-import {
-  workBatchBar,
-  workBatchList,
-  workBatchQueue,
-  type WorkBatchState,
-} from "./workBatch.logic";
+import { workBatchBar, workBatchQueue, type WorkBatchState } from "./workBatch.logic";
 import { useWorkBatch } from "./useWorkBatch";
-import { OfferedWorkBar } from "./WorkBar";
+import { WorkBatchPress } from "./WorkGroupHead";
+import { WorkEmptyLine } from "./WorkEmptyLine";
 import { WorkList } from "./WorkList";
 import { WorkTabs } from "./WorkTabs";
 
-interface CheckedRows extends Omit<
-  ComponentProps<typeof WorkList>,
-  "leading" | "notes" | "notStarted" | "remainingLabel" | "waitsAction"
-> {
+interface PhaseRows extends Omit<ComponentProps<typeof WorkList>, "batch"> {
   readonly tabs: ComponentProps<typeof WorkTabs>;
   readonly children?: ReactNode;
   readonly reading?: boolean;
   readonly readFailed?: boolean;
 }
 
-export function CheckedTab({
-  changes,
-  ...props
-}: CheckedRows & {
-  readonly changes: ReadonlyArray<HqChange> | undefined;
-}) {
-  const queue = useMemo(() => workBatchQueue("merge", props.rows, changes), [props.rows, changes]);
-  const mergeAll = useWorkBatch("merge", queue);
+export function CheckedTab(props: PhaseRows) {
+  const queue = useMemo(() => workBatchQueue("merge", props.rows), [props.rows]);
+  const mergeAll = useWorkBatch(queue);
   return (
     <CheckedTabView
       {...props}
@@ -51,33 +36,41 @@ export function CheckedTabView({
   count,
   mergeAll,
   onBatchPress,
-  rows,
-  ...context
-}: CheckedRows & {
+  ...list
+}: PhaseRows & {
   readonly count: number;
   readonly mergeAll: WorkBatchState;
   readonly onBatchPress: ReturnType<typeof useWorkBatch>["press"];
 }) {
-  const bar = workBatchBar("merge", mergeAll, count);
+  const offer = workBatchBar("merge", mergeAll, count);
+  const empty = list.rows.length === 0 && (list.notStarted?.length ?? 0) === 0;
   return (
     <>
       <WorkTabs {...tabs} />
-      <div className="flex min-h-0 flex-1 flex-col" data-slot="checked-tab">
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-4">
-          {children}
-          {rows.length > 0 ? (
-            <WorkList
-              {...context}
-              {...workBatchList("merge", mergeAll, rows)}
-              remainingLabel="Checked work"
-            />
-          ) : readFailed ? null : reading ? (
-            <Loading label="Work" shape="lines" />
-          ) : (
-            <EmptyState size="line">Nothing checked yet</EmptyState>
-          )}
-        </div>
-        {bar === null ? null : <OfferedWorkBar {...bar} edge="top" onPress={onBatchPress} />}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+        {children}
+        {empty && offer === null ? (
+          <WorkEmptyLine
+            readFailed={readFailed}
+            reading={reading}
+            words={WORK_EMPTY_WORDS.preview}
+          />
+        ) : (
+          <WorkList
+            {...list}
+            batch={
+              offer === null
+                ? undefined
+                : {
+                    preferred:
+                      mergeAll.kind === "running" || mergeAll.kind === "stopping"
+                        ? "merging"
+                        : "waits",
+                    action: <WorkBatchPress offer={offer} onPress={onBatchPress} />,
+                  }
+            }
+          />
+        )}
       </div>
     </>
   );

@@ -6,14 +6,13 @@ import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "~/zerops/accountOpe
 import {
   WORK_BATCH_IDLE,
   workBatchSequence,
-  type WorkBatchAction,
   type WorkBatchControl,
   type workBatchQueue,
 } from "./workBatch.logic";
 import type { WorkBarIntent } from "./workBar.logic";
 
 /** Run one sequence for the lifetime of its tab, including while a work is open. */
-export function useWorkBatch(action: WorkBatchAction, queue: ReturnType<typeof workBatchQueue>) {
+export function useWorkBatch(queue: ReturnType<typeof workBatchQueue>) {
   const orgId = useAccountOrgId();
   const operations = useAccountOperationsOptional();
   const readAppWork = useAccountDataOptional()?.readAppWork;
@@ -47,7 +46,7 @@ export function useWorkBatch(action: WorkBatchAction, queue: ReturnType<typeof w
         return;
       }
       if (orgId === null || operations === null || readAppWork === undefined) return;
-      const run = (sequence.current ??= workBatchSequence(action, setState));
+      const run = (sequence.current ??= workBatchSequence(setState));
       void run.start(queue, async (write) => {
         await operations.run({ ...write, orgId }, { orgId, unobserved: HQ_UNFOLLOWED });
         if (sequence.current !== run) return;

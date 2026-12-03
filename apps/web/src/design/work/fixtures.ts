@@ -416,10 +416,19 @@ export function workFixture(
         ? {}
         : { acceptedAt: change.acceptedVersion.acceptedAt }),
       state,
-      ask: change.asks === true ? { kind: "accept", since: change.updatedAt } : null,
+      ask:
+        change.asks === true
+          ? { kind: state === "checked" ? "merge" : "accept", since: change.updatedAt }
+          : null,
       mine: member?.owner === viewerId || putByViewer(task) || change.asks === true,
       holder: { kind: "mate", id: change.mateProjectId },
-      busy: merge?.building === true && state === "merged" ? ["stage"] : [],
+      busy:
+        merge?.building === true && state === "merged"
+          ? ["stage"]
+          : change.standing?.draft?.kind === "accepting" &&
+              change.standing.draft.reason === "building"
+            ? ["preview"]
+            : [],
       failed: [],
       stands:
         state === "merged" || state === "live"

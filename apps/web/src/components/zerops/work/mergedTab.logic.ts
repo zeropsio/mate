@@ -6,21 +6,10 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
-import { RECENT_SHOWN } from "../projectAutomation/taskBoard.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
-import type { WorkPhase } from "./work.logic";
 import type { WorkBarInput, WorkBarPress } from "./workBar.logic";
 
 export type MergedAction = "put-live" | "release" | "add-stage";
-
-/** Fold the release's contents when at least three rows would be hidden. */
-export function mergedList<Row>(phase: WorkPhase<Row>, expanded: boolean) {
-  const limit = phase.count - RECENT_SHOWN > 2 ? RECENT_SHOWN : phase.count;
-  return {
-    rows: expanded ? phase.items : phase.items.slice(0, limit),
-    more: Math.max(0, phase.count - limit),
-  };
-}
 
 /** The picture gives its place to the current merge deploy for the displayed Stage. */
 export function mergedStageBuild(

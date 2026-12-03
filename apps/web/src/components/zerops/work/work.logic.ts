@@ -1,11 +1,6 @@
+import { appWorkRows, type AppWorkRead, type AppWorkRow } from "@t3tools/client-runtime/data";
 import {
-  appWorkRows,
-  changeWorkKey,
-  type AppWorkRead,
-  type AppWorkRow,
-} from "@t3tools/client-runtime/data";
-import {
-  WORK_STATE_WORDS,
+  WORK_GROUP_WORDS,
   reviewAddresses,
   workActivityWords,
   workWords,
@@ -14,10 +9,9 @@ import {
 } from "@t3tools/client-runtime/zerops";
 
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
-import type { RunningMateChat } from "~/zerops/mateActivityAtoms";
 import { shortAge } from "./workTime";
 
-export type WorkRow = AppWorkRow & { readonly waits: boolean };
+export type WorkRow = AppWorkRow;
 
 export interface WorkRowLineModel {
   readonly owner?: string | undefined;
@@ -46,31 +40,6 @@ export function workRowLine(row: AppWorkRow, nowMs?: number): WorkRowLineModel {
     time: at === undefined ? undefined : shortAge(at, nowMs),
   };
 }
-export type RunningWorkChat = RunningMateChat & {
-  readonly projectId: string;
-  readonly title: string;
-};
-
-export function workingChatsWithoutRows(
-  running: ReadonlyArray<RunningWorkChat>,
-  work: AppWorkRead,
-) {
-  const active = new Set([
-    ...(work.answer?.phases.making ?? []),
-    ...(work.answer?.phases.checked ?? []),
-  ]);
-  return running.filter(
-    ({ projectId, ref }) =>
-      !work.observations[projectId]?.work.lines.some(
-        (line) =>
-          line.kind !== "helper" &&
-          line.holder?.conversationId === ref.threadId &&
-          line.change != null &&
-          active.has(changeWorkKey(line.repo, line.change)),
-      ),
-  );
-}
-
 export interface WorkPhase<Row = WorkRow> {
   readonly count: number;
   readonly waits: number;
@@ -87,85 +56,92 @@ export function workForTabPress(tab: WorkTab, phase: WorkPhase): WorkSelection |
   return undefined;
 }
 
-const rank = (row: WorkRow) => (row.waits ? 0 : row.mine ? 1 : 2);
-
-export function workView(work: AppWorkRead, mine: boolean) {
-  const hasOthers = [...work.rows.values()].some((row) => row.mine === false);
-  const filtered = mine && hasOthers;
-  const show = (keys: ReadonlyArray<string> | null | undefined, mine = false) =>
-    appWorkRows(work, keys, mine).map((row): WorkRow => ({ ...row, waits: row.ask !== null }));
-  const phase = (rows: ReadonlyArray<WorkRow>, sort = false): WorkPhase => {
+/** Scope membership and the release remainder to the Mate open in this conversation. */
+export function workView(work: AppWorkRead, mateProjectId?: string) {
+  function belongs(row: WorkRow) {
+    if (mateProjectId === undefined) return true;
+    if (row.holder?.kind === "mate") return row.holder.id === mateProjectId;
+    return row.holder?.kind === "person" && row.mateProjectId === mateProjectId;
+  }
+  const show = (keys: ReadonlyArray<string> | null | undefined) =>
+    appWorkRows(work, keys).filter(belongs);
+  const phase = (rows: ReadonlyArray<WorkRow>): WorkPhase => {
     const running = rows.find((row) => row.busy.length > 0);
     const failed = rows.find((row) => row.failed.length > 0);
     return {
       count: rows.length,
-      waits: rows.filter((row) => row.waits).length,
+      waits: rows.filter((row) => row.ask !== null).length,
       ...(running === undefined ? {} : { runs: workActivityWords(running.busy[0]) }),
       ...(failed === undefined ? {} : { failed: workActivityWords(failed.failed[0], true) }),
-      items: sort
-        ? rows.toSorted(
-            (a, b) => rank(a) - rank(b) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
-          )
-        : rows,
+      items: rows,
     };
   };
+  const carries = work.answer?.release.carries;
   return {
     phases: {
-      draft: phase(show(work.answer?.phases.making, filtered), true),
-      preview: phase(show(work.answer?.phases.checked, filtered), true),
+      draft: phase(show(work.answer?.phases.making)),
+      preview: phase(show(work.answer?.phases.checked)),
       stage: phase(show(work.answer?.phases.merged)),
-      production: phase(show(work.answer?.phases.live, filtered)),
+      production: phase(show(work.answer?.phases.live)),
     },
-    notStarted: show(work.answer?.notStarted, filtered),
-    hasOthers,
-    mine: filtered,
+    notStarted: show(work.answer?.notStarted),
+    otherCarries:
+      carries == null || mateProjectId === undefined ? 0 : carries.length - show(carries).length,
   };
 }
 
 const FLAT_WORK_LIMIT = 12;
+const WORK_GROUP_ORDER = ["waits", "checking", "merging", "making", "others"] as const;
+type ActiveGroup = (typeof WORK_GROUP_ORDER)[number];
 
 export interface WorkGroup {
   readonly key: string;
   readonly label: string;
   readonly fold?: "open" | "closed";
-  readonly hideCount?: true;
   readonly rows: ReadonlyArray<WorkRow>;
   readonly holders?: ReadonlyArray<WorkGroup>;
 }
 
-/** Shape the ordered phase read for the list. The queue sits below the active work. */
+export function workGroupKey(row: WorkRow): ActiveGroup {
+  if (row.ask !== null) return "waits";
+  if (row.failed.length > 0) return "others";
+  if (row.busy.includes("preview")) return "checking";
+  if (row.busy.includes("merging")) return "merging";
+  if (row.state === "making" && row.holder !== null) return "making";
+  return "others";
+}
+
+function newest(row: WorkRow): string {
+  return row.updatedAt ?? row.acceptedAt ?? row.ask?.since ?? "";
+}
+
+/** Draw the phase's answers in action order, followed by HQ's queue in its own order. */
 export function workGroups(
   rows: ReadonlyArray<WorkRow>,
-  notStarted: ReadonlyArray<WorkRow>,
-  remainingLabel: string,
-  leading?: WorkGroup,
+  notStarted: ReadonlyArray<WorkRow> = [],
 ): ReadonlyArray<WorkGroup> {
-  const size = rows.length + (leading?.rows.length ?? 0);
-  const grouped = size > FLAT_WORK_LIMIT;
-  const waiting = rows.filter(({ waits }) => waits);
-  const remaining = rows.filter(({ waits }) => !waits);
-  const groups: WorkGroup[] = leading === undefined ? [] : [leading];
-  if (waiting.length > 0)
-    groups.push({
-      key: "waits",
-      label: "Waits for you",
-      rows: waiting,
-      ...(grouped ? { fold: "open" } : {}),
-    });
-
-  if (remaining.length > 0)
-    groups.push({
-      key: "remaining",
-      label: remainingLabel,
-      rows: remaining,
-      ...(grouped ? { holders: workHolders(remaining) } : {}),
-    });
-
+  const grouped = rows.length + notStarted.length > FLAT_WORK_LIMIT;
+  const byGroup = Map.groupBy(
+    rows.toSorted((a, b) => newest(b).localeCompare(newest(a))),
+    workGroupKey,
+  );
+  const groups = WORK_GROUP_ORDER.flatMap((key): WorkGroup[] => {
+    const rows = byGroup.get(key);
+    if (rows === undefined) return [];
+    return [
+      {
+        key,
+        label: WORK_GROUP_WORDS[key],
+        rows,
+        ...(grouped && key !== "waits" ? { holders: workHolders(rows) } : {}),
+      },
+    ];
+  });
   if (notStarted.length > 0)
     groups.push({
       key: "queued",
-      label: WORK_STATE_WORDS.notStarted,
-      ...(size >= FLAT_WORK_LIMIT ? { fold: "closed" } : { hideCount: true }),
+      label: WORK_GROUP_WORDS.queued,
+      ...(grouped ? { fold: "closed" } : {}),
       rows: notStarted,
     });
   return groups;
@@ -181,18 +157,28 @@ function workHolders(rows: ReadonlyArray<WorkRow>): ReadonlyArray<WorkGroup> {
       yours.push(row);
       continue;
     }
-    const person = row.holder?.kind === "person";
+    const person = row.holder?.kind === "person" || row.holderOwnerId !== undefined;
     const key =
-      row.holderName === undefined ? "unassigned" : `${row.holder?.kind}:${row.holder?.id}`;
-    const label = row.holderName ?? "Unassigned";
+      row.holderOwnerId === undefined
+        ? row.holder === null
+          ? "unassigned"
+          : `${row.holder.kind}:${row.holder.id}`
+        : `person:${row.holderOwnerId}`;
+    const label = row.holderOwner ?? row.holderName ?? WORK_GROUP_WORDS.unassigned;
     const holders = person ? people : mates;
     const group = holders.get(key);
     if (group === undefined) holders.set(key, { key, label, fold: "closed", rows: [row] });
     else group.rows.push(row);
   }
   const groups: WorkGroup[] = [];
-  if (yours.length > 0) groups.push({ key: "yours", label: "Yours", fold: "open", rows: yours });
+  if (yours.length > 0)
+    groups.push({ key: "yours", label: WORK_GROUP_WORDS.yours, fold: "open", rows: yours });
   return [...groups, ...people.values(), ...mates.values()];
+}
+
+export function workRowWindow<Row>(rows: ReadonlyArray<Row>, expanded: boolean) {
+  const more = rows.length - 5 > 2 ? rows.length - 5 : 0;
+  return { rows: expanded || more === 0 ? rows : rows.slice(0, 5), more };
 }
 
 export type WorkOpenOffer =

@@ -1,8 +1,7 @@
 import { buildStepWords, WORK_GROUP_WORDS } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
@@ -21,12 +20,12 @@ import { PlaceDot } from "../projects/ProjectCards";
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { MergedStep } from "./MergedStep";
-import { mergedBar, mergedList, mergedStageBuild, type MergedAction } from "./mergedTab.logic";
+import { mergedBar, mergedStageBuild, type MergedAction } from "./mergedTab.logic";
 import { PlaceLook, STAGE_SUMMARY } from "./PlaceLook";
 import { useMergedDelivery } from "./useMergedDelivery";
 import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
-import { WorkListHead, WorkRows } from "./WorkList";
+import { WorkGroupSection } from "./WorkList";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedRowsProps {
@@ -260,8 +259,6 @@ function MergedRows({
   liveTag,
   onOpenChange,
 }: MergedRowsProps & { readonly liveTag: string | undefined }) {
-  const [expanded, setExpanded] = useState(false);
-  const { rows, more } = mergedList(phase, expanded);
   if (phase.count === 0) {
     if (readFailed) return null;
     return reading ? (
@@ -270,27 +267,14 @@ function MergedRows({
       <EmptyState size="line">Nothing waits to go live</EmptyState>
     );
   }
-  const heading = WORK_GROUP_WORDS.merged(liveTag ?? null);
   return (
-    <div className="space-y-1" data-slot="merged-rows">
-      <WorkListHead count={phase.count} level={3} title={heading} />
-      <WorkRows
-        rows={rows}
-        mateOf={mateOf}
-        onOpen={(work) => {
-          if ("repository" in work) onOpenChange(work);
-        }}
-      />
-      {more === 0 ? null : (
-        <Button
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-          size="sm"
-          variant="link"
-        >
-          {expanded ? "Show less" : `Show all ${phase.count}`}
-        </Button>
-      )}
-    </div>
+    <WorkGroupSection
+      group={{ key: "merged", label: WORK_GROUP_WORDS.merged(liveTag ?? null), rows: phase.items }}
+      mateOf={mateOf}
+      onOpen={(work) => {
+        if ("repository" in work) onOpenChange(work);
+      }}
+      showAll
+    />
   );
 }

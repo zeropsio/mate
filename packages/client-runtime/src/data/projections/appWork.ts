@@ -2,7 +2,10 @@ import { releasePermission } from "@t3tools/shared/zeropsPermissions";
 import { changeWorkKey, workReference, type HqWork, type HqWorkRow } from "@t3tools/shared/hqWork";
 import { APP_WORK_PROTOCOL } from "@t3tools/shared/hqStream";
 import { mayCreateProjects } from "@t3tools/shared/zeropsRoles";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 
+import { changeReviewActions, type ReviewAction } from "../../zerops/changeAct.ts";
+import { changeReviewLook } from "../../zerops/draftLook.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
 import type { Projection } from "../store.ts";
@@ -22,11 +25,42 @@ export type AppWorkRow = HqWorkRow & {
   readonly key: string;
   readonly holderName?: string;
   readonly holderOwner?: string;
+  readonly holderOwnerId?: string;
   readonly holderIsMine?: boolean;
   readonly mateProjectId?: string;
   readonly updatedAt?: string;
   readonly acceptedAt?: string;
+  readonly batch?: AppWorkBatchOffer;
 };
+
+type AppWorkBatchWrite = Extract<
+  Extract<ReviewAction, { readonly write: unknown }>["write"],
+  { readonly kind: "accept-revision" | "merge-reviewed-change" }
+>;
+
+interface AppWorkBatchOffer {
+  readonly write: AppWorkBatchWrite;
+  readonly baseNumber: number | undefined;
+}
+
+/** Batch writes use the same offered revision or version pin as the single-work review. */
+export function appWorkBatchOffer(
+  row: Pick<HqWorkRow, "state" | "ask">,
+  change: HqChange | undefined,
+): AppWorkBatchOffer | undefined {
+  if (row.ask === null || change === undefined) return undefined;
+  const merge = row.state === "checked";
+  const look = changeReviewLook(change, merge ? change.acceptedVersion?.number : undefined);
+  if (!merge && (row.state !== "making" || !look.draft)) return undefined;
+  const write = changeReviewActions(change, look)
+    .map((offer) => ("write" in offer ? offer.write : undefined))
+    .find((write): write is AppWorkBatchWrite =>
+      merge
+        ? write?.kind === "merge-reviewed-change"
+        : write?.kind === "accept-revision" && write.wish === "change",
+    );
+  return write === undefined ? undefined : { write, baseNumber: change.base?.number };
+}
 
 export { changeWorkKey, workReference };
 
@@ -132,17 +166,20 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           holderPerson?.ownerUserId == null
             ? undefined
             : people.get(holderPerson.ownerUserId)?.called;
+        const batch = appWorkBatchOffer(row, change);
         rows.set(key, {
           ...row,
           key,
           ...(mateProjectId === undefined ? {} : { mateProjectId }),
           ...(holderName === undefined ? {} : { holderName }),
           ...(holderOwner === undefined ? {} : { holderOwner }),
+          ...(holderPerson?.ownerUserId == null ? {} : { holderOwnerId: holderPerson.ownerUserId }),
           ...(holderPerson?.mine === undefined ? {} : { holderIsMine: holderPerson.mine }),
           ...(change?.updatedAt === undefined ? {} : { updatedAt: change.updatedAt }),
           ...(change?.acceptedVersion === undefined
             ? {}
             : { acceptedAt: change.acceptedVersion.acceptedAt }),
+          ...(batch === undefined ? {} : { batch }),
         });
       }
 
@@ -191,5 +228,11 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         reconnecting: freshness.reconnecting,
       };
     },
-    equals: sameValue,
+    equals: ({ rows: before, ...restBefore }, { rows: after, ...restAfter }) => {
+      if (before.size !== after.size || !sameValue(restBefore, restAfter)) return false;
+      for (const [key, row] of before) {
+        if (!sameValue(row, after.get(key))) return false;
+      }
+      return true;
+    },
   };

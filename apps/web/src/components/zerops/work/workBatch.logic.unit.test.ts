@@ -1,4 +1,4 @@
-import { OperationStopped } from "@t3tools/client-runtime/data";
+import { appWorkBatchOffer, OperationStopped, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { ZeropsApiError } from "@t3tools/client-runtime/zerops";
 import {
   overviewStandingLiterals,
@@ -10,10 +10,8 @@ import { expect, it } from "vite-plus/test";
 
 import {
   workBatchBar,
-  workBatchList,
   workBatchQueue,
   workBatchSequence,
-  type WorkBatchAction,
   type WorkBatchState,
 } from "./workBatch.logic";
 
@@ -29,10 +27,16 @@ function accepted(number: number, version: number, patch: Partial<HqChange> = {}
   };
 }
 
-function rows(changes: ReadonlyArray<HqChange>, state: "making" | "checked", mine: boolean) {
+function rows(
+  changes: ReadonlyArray<HqChange>,
+  state: "making" | "checked",
+  mine: boolean,
+): ReadonlyArray<AppWorkRow> {
   return changes.flatMap((change) => {
     const own = change.mateProjectId === "sprig-wren" || change.asks === true;
     if (mine && !own) return [];
+    const ask = change.asks ? { kind: "review", since: change.updatedAt } : null;
+    const batch = appWorkBatchOffer({ state, ask }, change);
     return [
       {
         key: `c:${change.repo}:${change.number}`,
@@ -41,8 +45,8 @@ function rows(changes: ReadonlyArray<HqChange>, state: "making" | "checked", min
         state,
         title: change.title,
         mine: own,
-        waits: change.asks === true,
-        ask: change.asks ? { kind: "review", since: change.updatedAt } : null,
+        ask,
+        ...(batch === undefined ? {} : { batch }),
         holder: { kind: "mate", id: change.mateProjectId },
         busy: [],
         failed: [],
@@ -54,12 +58,12 @@ function rows(changes: ReadonlyArray<HqChange>, state: "making" | "checked", min
 
 function checked(changes: ReadonlyArray<HqChange>, mine = false) {
   const items = rows(changes, "checked", mine);
-  return { items, queue: workBatchQueue("merge", items, changes) };
+  return { items, queue: workBatchQueue("merge", items) };
 }
 
 function working(changes: ReadonlyArray<HqChange>) {
   const items = rows(changes, "making", false);
-  return { items, queue: workBatchQueue("accept", items, changes) };
+  return { items, queue: workBatchQueue("accept", items) };
 }
 
 const link = (number: number) => ({ appId: "sprig", repo: "web", number });
@@ -90,13 +94,13 @@ const acceptPin = (number: number) => ({
   wish: "change",
 });
 
-function sequence(action: WorkBatchAction = "merge") {
+function sequence() {
   const states: WorkBatchState[] = [];
-  const run = workBatchSequence(action, (state) => states.push(state));
+  const run = workBatchSequence((state) => states.push(state));
   return { run, states };
 }
 
-// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | if (row.change === null || !row.waits) return []; → if (row.change === null) return [];
+// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | return reviewQueueOrder(entries).map(({ write }) => write); → return entries.map(({ target }) => target.write);
 it("WK43: Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time", async () => {
   const changes = [
     { ...first, base: { number: 8, version: 6 }, updatedAt: "2026-02-19T13:00:00Z" },
@@ -127,8 +131,8 @@ it("WK43: Merge all sends only offered versions waiting for this reader in revie
   });
 });
 
-// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | const lead = outcome.kind === "conflict" || (action === "accept" && outcome.kind === "refused"); → const lead = outcome.kind === "refused";
-it("WK44: A conflict keeps HQ's reason, leads the remaining Checked rows and leaves the next merge free to land", async () => {
+// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | cause.code === "conflict" ? "conflict" : "refused" → "refused"
+it("WK44: A conflict keeps HQ's reason at the head and leaves the next merge free to land", async () => {
   const { queue } = checked([first, second, third]);
   const { run, states } = sequence();
   const conflict = new OperationStopped("It no longer merges cleanly into main.", "conflict", true);
@@ -144,16 +148,10 @@ it("WK44: A conflict keeps HQ's reason, leads the remaining Checked rows and lea
       { link: link(12), outcome: { kind: "succeeded" } },
     ],
   });
-  const { items } = checked([
-    accepted(13, 1, { updatedAt: "2026-02-19T13:00:00Z" }),
-    accepted(8, 6, standingLiterals.notMergedConflict),
-  ]);
-  const list = workBatchList("merge", done!, items);
-  expect([...(list.leading?.rows ?? []), ...list.rows].map(({ key }) => key)).toEqual([
-    "c:web:8",
-    "c:web:13",
-  ]);
-  expect(list.notes?.get("c:web:8")).toEqual({ kind: "failed", words: conflict.message });
+  expect(workBatchBar("merge", done!, 1)).toMatchObject({
+    tone: "failed",
+    reason: conflict.message,
+  });
 });
 
 // witness: apps/web/src/components/zerops/work/workBatch.logic.ts | if (cause.writeNotSent) return { kind: "unsent", reason: cause.message }; → if (cause.writeNotSent) return { kind: "unconfirmed", reason: cause.message };
@@ -200,8 +198,8 @@ it("WK46: Stop lets the Accept or Merge already in flight settle and sends none 
     { action: "merge", ...checked([first, second, third]), current: pin(2, 4) },
     { action: "accept", ...working([ready(2), ready(8), ready(12)]), current: acceptPin(2) },
   ] as const;
-  for (const { action, queue, current } of cases) {
-    const { run, states } = sequence(action);
+  for (const { queue, current } of cases) {
+    const { run, states } = sequence();
     const settled = Promise.withResolvers<void>();
     const sent: unknown[] = [];
     const done = run.start(queue, async (write) => {
@@ -237,7 +235,7 @@ it("WK47: Closing the window while a merge is in flight abandons the other versi
   expect(states.at(-1)).toMatchObject({ kind: "running", current: link(2) });
 });
 
-// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | action === "merge" ? change.acceptedVersion?.number : undefined → change.acceptedVersion?.number
+// witness: packages/client-runtime/src/data/projections/appWork.ts | merge ? change.acceptedVersion?.number : undefined → change.acceptedVersion?.number
 it("WK65: Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin", async () => {
   const { queue } = working([
     ready(12),
@@ -251,7 +249,7 @@ it("WK65: Accept all advances through offered Drafts in review order and accepts
     { ...ready(4), asks: false, may: [] },
     ready(2),
   ]);
-  const { run, states } = sequence("accept");
+  const { run, states } = sequence();
   expect(workBatchBar("accept", { kind: "idle" }, 2)?.presses.map(({ action }) => action)).toEqual([
     "start",
   ]);
@@ -277,10 +275,10 @@ it("WK65: Accept all advances through offered Drafts in review order and accepts
   ]);
 });
 
-// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | const lead = outcome.kind === "conflict" || (action === "accept" && outcome.kind === "refused"); → const lead = outcome.kind === "conflict";
-it("WK66: A refused Accept keeps HQ's reason, leads the remaining works and lets the next Draft be accepted", async () => {
+// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | outcome.kind === "succeeded" ? [] : [outcome.reason] → []
+it("WK66: A refused Accept keeps HQ's reason at the head and lets the next Draft be accepted", async () => {
   const { queue } = working([ready(2), ready(8), ready(12)]);
-  const { run, states } = sequence("accept");
+  const { run, states } = sequence();
   const refusal = new OperationStopped(
     "The Draft changed while you were looking.",
     "revision_moved",
@@ -298,8 +296,16 @@ it("WK66: A refused Accept keeps HQ's reason, leads the remaining works and lets
       { link: link(12), outcome: { kind: "succeeded" } },
     ],
   });
-  const { items } = working([ready(13), ready(8)]);
-  const list = workBatchList("accept", done, items);
-  expect(list.rows.map(({ key }) => key)).toEqual(["c:web:8", "c:web:13"]);
-  expect(list.notes?.get("c:web:8")).toEqual({ kind: "failed", words: refusal.message });
+  expect(workBatchBar("accept", done, 1)).toMatchObject({
+    tone: "failed",
+    reason: refusal.message,
+  });
+});
+
+// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | count < minimum → count < 1
+it("WK+8: A batch press needs two offered rows", () => {
+  for (const action of ["accept", "merge"] as const) {
+    expect(workBatchBar(action, { kind: "idle" }, 1)).toBeNull();
+    expect(workBatchBar(action, { kind: "idle" }, 2)?.presses).toHaveLength(1);
+  }
 });

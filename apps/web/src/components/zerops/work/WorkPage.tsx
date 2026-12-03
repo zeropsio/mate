@@ -1,8 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
-import { shareEqual } from "@t3tools/shared/structuralSharing";
 
 import { Failure } from "~/components/ui/failure";
 import {
@@ -22,39 +19,20 @@ import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
-import { mateRunningChatsAtom } from "~/zerops/mateActivityAtoms";
-import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import {
-  workForTabPress,
-  workingChatsWithoutRows,
-  workView,
-  type RunningWorkChat,
-} from "./work.logic";
+import { workForTabPress, workView } from "./work.logic";
 import { WorkDetail } from "./WorkDetail";
-import { WorkFilter } from "./WorkFilter";
-import { WorkNewTask } from "./WorkNewTask";
 import { WorkingOnTab } from "./WorkingOnTab";
 import { WorkTabs } from "./WorkTabs";
 import { WorkTaskDetail } from "./WorkTaskDetail";
 
-const appRunningChatsAtom = Atom.family((groupId: string) =>
-  Atom.make((get): ReadonlyArray<RunningWorkChat> => {
-    const app = get(menuTreeAtom).groups.find(({ id }) => id === groupId);
-    return (app?.members ?? []).flatMap(({ kind, projectId }) => {
-      if (kind !== "mate" || projectId === null) return [];
-      return get(mateRunningChatsAtom(projectId)).flatMap((chat) =>
-        chat.title === undefined ? [] : [{ ...chat, projectId, title: chat.title }],
-      );
-    });
-  }).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a)),
-);
-
 export function WorkPage({
   target,
   threadRef,
+  mateProjectId,
 }: {
   readonly target: WorkPageTarget;
+  readonly mateProjectId?: string | undefined;
   readonly threadRef: ScopedThreadRef;
 }) {
   const { groupId } = target;
@@ -69,6 +47,7 @@ export function WorkPage({
     <WorkPageView
       groupId={groupId}
       look={look}
+      mateProjectId={mateProjectId}
       mergedStep={mergedStep}
       selection={work === undefined ? undefined : { threadRef, work }}
       show={(next) => useRightPanelStore.getState().openWork(threadRef, { groupId, ...next })}
@@ -84,7 +63,7 @@ export function WorkPageView({
   mergedStep,
   selection,
   show,
-  defaultNewTaskOpen = false,
+  mateProjectId,
 }: {
   readonly groupId: string;
   readonly tab: WorkTab;
@@ -94,12 +73,10 @@ export function WorkPageView({
     | { readonly threadRef: ScopedThreadRef; readonly work: WorkSelection }
     | undefined;
   readonly show: (target: Omit<WorkPageTarget, "groupId">) => void;
-  readonly defaultNewTaskOpen?: boolean;
+  readonly mateProjectId?: string | undefined;
 }) {
   const appWork = useAppWork(groupId);
-  const running = useAtomValue(appRunningChatsAtom(groupId));
-  const preference = useRightPanelStore((state) => state.workByGroupId[groupId]?.mine ?? false);
-  const { phases, notStarted, hasOthers, mine } = workView(appWork, preference);
+  const { phases, notStarted } = workView(appWork, mateProjectId);
   const detail = useHqAppDetail(groupId);
   const mates = useZeropsReviewMates(groupId);
   const mateOf = (id: string) => mates.get(id);
@@ -134,12 +111,8 @@ export function WorkPageView({
     onSelect: selectTab,
   };
 
-  const feedback = (
-    <>
-      <WorkFilter groupId={groupId} hasOthers={hasOthers} mine={mine} />
-      {readFailure === undefined ? null : <Failure cause={readFailure} role="alert" size="line" />}
-    </>
-  );
+  const feedback =
+    readFailure === undefined ? null : <Failure cause={readFailure} role="alert" size="line" />;
   const pull =
     work !== undefined && "taskId" in work
       ? selected?.change == null
@@ -192,7 +165,6 @@ export function WorkPageView({
         <CheckedTab
           {...list}
           rows={phases.preview.items}
-          changes={detail.changes}
           key={groupId}
           reading={reading}
           readFailed={readFailure !== undefined}
@@ -204,10 +176,8 @@ export function WorkPageView({
         <WorkingOnTab
           {...list}
           rows={phases.draft.items}
-          changes={detail.changes}
           key={groupId}
           notStarted={notStarted}
-          running={workingChatsWithoutRows(running, appWork)}
           reading={reading}
           readFailed={readFailure !== undefined}
           tabs={tabs}
@@ -267,12 +237,6 @@ export function WorkPageView({
           )}
         </>
       )}
-      <WorkNewTask
-        active={tab === "draft" && selection === undefined}
-        appId={groupId}
-        defaultOpen={defaultNewTaskOpen}
-        key={`new-task:${groupId}`}
-      />
     </section>
   );
 }

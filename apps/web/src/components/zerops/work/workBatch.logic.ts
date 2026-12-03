@@ -1,35 +1,20 @@
 import { OperationStopped } from "@t3tools/client-runtime/data";
-import { changeReviewActions, ZeropsApiError } from "@t3tools/client-runtime/zerops";
-import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import {
+  WORK_BATCH_WORDS,
+  WORK_PRESS_WORDS,
+  workStepWords,
+  ZeropsApiError,
+} from "@t3tools/client-runtime/zerops";
 
 import { HQ_UNFOLLOWED } from "~/zerops/accountOperations";
 import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
 
-import { changeWorkKey } from "@t3tools/client-runtime/data";
-import type { WorkGroup, WorkRow } from "./work.logic";
+import type { WorkRow } from "./work.logic";
 import type { ChangeWrite, WorkBarInput } from "./workBar.logic";
 
-const batchWords = {
-  accept: {
-    minimum: 2,
-    start: "Accept all",
-    sentence: "Accepts the drafts that wait for you, one at a time.",
-    running: "Accepting",
-    done: "accepted",
-    refused: "Could not accept",
-  },
-  merge: {
-    minimum: 2,
-    start: "Merge all",
-    sentence: "Merges the checked work that waits for you, one at a time.",
-    running: "Merging",
-    done: "merged",
-    refused: "Could not merge",
-  },
-} as const;
+const minimum = 2;
 
-export type WorkBatchAction = keyof typeof batchWords;
+export type WorkBatchAction = keyof typeof WORK_BATCH_WORDS;
 export type WorkBatchControl = "start" | "stop";
 type WorkBatchWrite = Extract<
   ChangeWrite["write"],
@@ -37,37 +22,15 @@ type WorkBatchWrite = Extract<
 >;
 
 /** Queue the reader's offered presses, using the Draft pin for Accept and the version pin for Merge. */
-export function workBatchQueue(
-  action: WorkBatchAction,
-  rows: ReadonlyArray<WorkRow>,
-  changes: ReadonlyArray<HqChange> | undefined,
-) {
-  const reads = new Map(changes?.map((change) => [keyOf(change), change]));
-  const entries = rows.flatMap((row) => {
-    if (row.change === null || !row.waits) return [];
-    const change = reads.get(row.key);
-    if (change === undefined) return [];
-    const look = changeReviewLook(
-      change,
-      action === "merge" ? change.acceptedVersion?.number : undefined,
-    );
-    if (action === "accept" && !look.draft) return [];
-    const write = changeReviewActions(change, look)
-      .map((offer) => ("write" in offer ? offer.write : undefined))
-      .find((write): write is WorkBatchWrite =>
-        action === "merge"
-          ? write?.kind === "merge-reviewed-change"
-          : write?.kind === "accept-revision" && write.wish === "change",
-      );
-    if (write === undefined) return [];
-    const target = {
-      kind: "change" as const,
-      groupId: change.appId,
-      repository: change.repo,
-      number: change.number,
-      write,
-    };
-    return [{ target, baseNumber: change.base?.number }];
+export function workBatchQueue(action: WorkBatchAction, rows: ReadonlyArray<WorkRow>) {
+  const entries = rows.flatMap(({ batch, ask }) => {
+    if (ask === null || batch === undefined) return [];
+    if ((action === "accept") !== (batch.write.kind === "accept-revision")) return [];
+    const { write, baseNumber } = batch;
+    const { appId: groupId, repo: repository, number } = write.link;
+    return [
+      { target: { kind: "change" as const, groupId, repository, number, write }, baseNumber },
+    ];
   });
   return reviewQueueOrder(entries).map(({ write }) => write);
 }
@@ -107,10 +70,7 @@ export type WorkBatchState =
 export const WORK_BATCH_IDLE: WorkBatchState = { kind: "idle" };
 
 /** A Work tab owns its queue. Closing it abandons the remaining presses. */
-export function workBatchSequence(
-  action: WorkBatchAction,
-  publish: (state: WorkBatchState) => void,
-) {
+export function workBatchSequence(publish: (state: WorkBatchState) => void) {
   type State = WorkBatchState | { readonly kind: "closed" };
   let state: State = WORK_BATCH_IDLE;
   const read = (): State => state;
@@ -123,7 +83,7 @@ export function workBatchSequence(
       queue: ReadonlyArray<WorkBatchWrite>,
       run: (write: WorkBatchWrite) => Promise<void>,
     ) {
-      if (read().kind !== "idle" || queue.length < batchWords[action].minimum) return;
+      if (read().kind !== "idle" || queue.length < minimum) return;
       const results: BatchResult[] = [];
       for (const [index, write] of queue.entries()) {
         show({
@@ -158,11 +118,11 @@ export function workBatchBar(
   action: WorkBatchAction,
   state: WorkBatchState,
   count: number,
-): WorkBarInput<WorkBatchControl> | null {
-  const copy = batchWords[action];
+): (WorkBarInput<WorkBatchControl> & { readonly reason?: string | undefined }) | null {
+  const copy = WORK_BATCH_WORDS[action];
   switch (state.kind) {
     case "idle":
-      return count < copy.minimum
+      return count < minimum
         ? null
         : {
             state: "",
@@ -171,25 +131,24 @@ export function workBatchBar(
               {
                 id: "start",
                 action: "start",
-                label: `${copy.start} (${count})`,
-                sentence: copy.sentence,
+                label: `${copy.press} (${count})`,
               },
             ],
           };
     case "running":
     case "stopping":
       return {
-        state: `${copy.running} ${state.position} of ${state.total}`,
+        state: `${action === "accept" ? "Accepting" : "Merging"} · ${workStepWords(state.position, state.total, true)}`,
         tone: "busy",
         blocked: state.kind === "stopping",
-        presses: [{ id: "stop", action: "stop", label: "Stop" }],
+        presses: [{ id: "stop", action: "stop", label: WORK_PRESS_WORDS.stop }],
       };
     case "done": {
       const succeeded = state.results.filter(({ outcome }) => outcome.kind === "succeeded").length;
       const conflicts = state.results.filter(({ outcome }) => outcome.kind === "conflict");
       const refused = state.results.filter(({ outcome }) => outcome.kind === "refused");
       const last = state.results.at(-1);
-      const words = [`${succeeded} ${copy.done}`];
+      const words = [`${succeeded} ${copy.completed}`];
       const [conflict] = conflicts;
       if (conflict !== undefined)
         words.push(
@@ -205,57 +164,15 @@ export function workBatchBar(
       if (last?.outcome.kind === "unsent") words.push(`#${last.link.number} was not sent`);
       if (last?.outcome.kind === "unconfirmed")
         words.push(`#${last.link.number} has no confirmed result`);
-      return { state: words.join(" · "), tone: words.length > 1 ? "failed" : "quiet", presses: [] };
+      return {
+        state: words.join(" · "),
+        reason:
+          state.results
+            .flatMap(({ outcome }) => (outcome.kind === "succeeded" ? [] : [outcome.reason]))
+            .join(" · ") || undefined,
+        tone: words.length > 1 ? "failed" : "quiet",
+        presses: [],
+      };
     }
   }
-}
-
-function keyOf({ repo, number }: Pick<WorkBatchWrite["link"], "repo" | "number">) {
-  return changeWorkKey(repo, number);
-}
-
-export type WorkBatchRowNote =
-  | { readonly kind: "running"; readonly words: string }
-  | { readonly kind: "failed"; readonly words: string };
-
-export function workBatchList(
-  action: WorkBatchAction,
-  state: WorkBatchState,
-  rows: ReadonlyArray<WorkRow>,
-): {
-  readonly rows: ReadonlyArray<WorkRow>;
-  readonly notes?: ReadonlyMap<string, WorkBatchRowNote>;
-  readonly leading?: WorkGroup;
-} {
-  if (state.kind === "idle") return { rows };
-  const copy = batchWords[action];
-  const notes = new Map<string, WorkBatchRowNote>();
-  const first = new Set<string>();
-  if (state.kind !== "done") {
-    const key = keyOf(state.current);
-    first.add(key);
-    notes.set(key, { kind: "running", words: copy.running.toLowerCase() });
-  }
-  for (const { link, outcome } of state.results) {
-    const key = keyOf(link);
-    if (outcome.kind === "succeeded") continue;
-    notes.set(key, { kind: "failed", words: outcome.reason });
-    const lead = outcome.kind === "conflict" || (action === "accept" && outcome.kind === "refused");
-    if (state.kind === "done" && lead) first.add(key);
-  }
-  const leads = (row: WorkRow) => row.change !== null && first.has(row.key);
-  const leading = rows.filter(leads);
-  if (leading.length === 0) return { rows, notes };
-  const remaining = rows.filter((row) => !leads(row));
-  if ((action === "accept" || state.kind === "done") && leading.every((row) => row.waits))
-    return { rows: [...leading, ...remaining], notes };
-  return {
-    rows: remaining,
-    notes,
-    leading: {
-      key: "leading",
-      label: state.kind === "done" ? copy.refused : copy.running,
-      rows: leading,
-    },
-  };
 }

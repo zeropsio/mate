@@ -176,7 +176,6 @@ export interface FlowEvidence {
   }>;
   /** The application the person pressed Add a Mate on. */
   readonly addMateTo?: string;
-  readonly workMine?: { readonly groupId: string; readonly mine: boolean };
 }
 
 /** Use the conversation's projections for a transcript fixture supplied as thread evidence. */
@@ -525,23 +524,6 @@ function FixtureStopServices({
   return children;
 }
 
-function FixtureWorkPreference({
-  preference,
-  children,
-}: {
-  readonly preference: NonNullable<FlowEvidence["workMine"]>;
-  readonly children: ReactElement;
-}) {
-  useLayoutEffect(() => {
-    const { workByGroupId, setWorkMine } = useRightPanelStore.getState();
-    setWorkMine(preference.groupId, preference.mine);
-    return () => {
-      useRightPanelStore.setState({ workByGroupId });
-    };
-  }, [preference]);
-  return children;
-}
-
 const decodeUsageQuery = Schema.decodeUnknownSync(Schema.fromJsonString(UsageReportQuery));
 const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
@@ -589,7 +571,7 @@ function FixtureAccountArrival({
 }
 
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
-  const { addMateTo, atomSeeds, viewer, running, workMine } = evidence;
+  const { addMateTo, atomSeeds, viewer, running } = evidence;
   if (addMateTo !== undefined) useNewMateDialog.getState().ask(addMateTo);
   const seeds = [
     ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
@@ -686,12 +668,6 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     ...viewer,
   };
   const arriving = evidence.account?.arriving;
-  const surface =
-    workMine === undefined ? (
-      view
-    ) : (
-      <FixtureWorkPreference preference={workMine}>{view}</FixtureWorkPreference>
-    );
   return (
     <RegistryContext value={registry}>
       {/* The fixture supplies the viewer's facts. It has no session to change. */}
@@ -703,10 +679,10 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
                 <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
                   <FixtureStopServices seeds={atomSeeds?.stopServices}>
                     {arriving === undefined ? (
-                      surface
+                      view
                     ) : (
                       <FixtureAccountArrival commits={arriving} store={store}>
-                        {surface}
+                        {view}
                       </FixtureAccountArrival>
                     )}
                   </FixtureStopServices>

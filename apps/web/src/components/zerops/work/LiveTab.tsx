@@ -1,7 +1,5 @@
 import { WORK_GROUP_WORDS, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
-import { useState } from "react";
 
-import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
@@ -16,9 +14,8 @@ import { lookTarget } from "../preview/preview.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { placeLineView } from "../system/PlaceLine.logic";
-import { mergedList } from "./mergedTab.logic";
 import type { WorkRow } from "./work.logic";
-import { WorkListHead, WorkRows } from "./WorkList";
+import { WorkGroupSection } from "./WorkList";
 
 function CurrentRelease({
   tag,
@@ -31,29 +28,15 @@ function CurrentRelease({
   readonly mateOf: BoardChangeMateOf;
   readonly onSelect: ((change: WorkReference) => void) | undefined;
 }) {
-  const [all, setAll] = useState(false);
-  const { rows, more } = mergedList({ count: items.length, items, waits: 0 }, all);
   return (
-    <div className="space-y-1">
-      <WorkListHead count={items.length} title={WORK_GROUP_WORDS.live(tag)} />
-      <WorkRows
-        mateOf={mateOf}
-        rows={rows}
-        onOpen={(work) => {
-          if ("repository" in work) onSelect?.(work);
-        }}
-      />
-      {more > 0 ? (
-        <Button
-          aria-expanded={all}
-          onClick={() => setAll((value) => !value)}
-          size="sm"
-          variant="ghost"
-        >
-          {all ? "Show fewer" : `Show all ${items.length}`}
-        </Button>
-      ) : null}
-    </div>
+    <WorkGroupSection
+      group={{ key: "live", label: WORK_GROUP_WORDS.live(tag), rows: items }}
+      mateOf={mateOf}
+      onOpen={(work) => {
+        if ("repository" in work) onSelect?.(work);
+      }}
+      showAll
+    />
   );
 }
 

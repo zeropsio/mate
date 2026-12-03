@@ -1,10 +1,6 @@
 next: WK69
 
-- WK1 — Mine filters the reader’s active rows while Merged counts all of HQ’s merged work
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
-- WK3 — A reader's Mine list keeps a colleague's work that needs the reader's answer
-- WK4 — Working on sorts waits, the reader's and others' work newest first within each group
-- WK5 — A colleague's queued task offers Mine without counting as work in progress
 - WK6 — A reported build or failure marks the phase containing its work
 - WK7 — The work picture opens the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
@@ -30,18 +26,16 @@ next: WK69
 - WK28 — A moved revision keeps the stale presses disabled until the bar receives the newer read
 - WK29 — Acknowledgement keeps the pressed slot waiting for the refreshed standing
 - WK30 — Opening a different Work target in a conversation retargets that application's page without adding a tab
-- WK31 — The Work page's tab and change and the application's Mine preference survive reloading the account
+- WK31 — The Work page's tab and change survive reloading the account
 - WK32 — A saved draft or change page remains open when its conversation adopts the Work page
 - WK33 — Work leads the launcher in a conversation that belongs to an app
 - WK34 — Merged folds to the first five merged works when it hides at least three rows
-- WK36 — Checked shows the reader's waiting changes first and preserves their Board order
+- WK36 — Checked shows the reader's waiting changes first and sorts them newest first
 - WK37 — The waiting heading counts only the rows that wait for the reader
-- WK39 — The Work filter is absent when the application only lists the reader's work
-- WK40 — Choosing Mine scopes personal Work counts and keeps the full HQ offer in the tab and bubble
-- WK41 — Twelve active works stay flat and the thirteenth groups the list by holder
-- WK42 — A hundred works put waits and yours first and keep each holder and the queue separate
+- WK41 — Twelve works stay flat and the thirteenth groups the list by holder
+- WK42 — A hundred works keep waits open and each holder and the queue separate
 - WK43 — Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time
-- WK44 — A conflict keeps HQ's reason, leads the remaining Checked rows and leaves the next merge free to land
+- WK44 — A conflict keeps HQ's reason at the head and leaves the next merge free to land
 - WK45 — Merge all advances after an HQ refusal and ends with the specific status and reason for an unsent or unconfirmed merge
 - WK46 — Stop lets the Accept or Merge already in flight settle and sends none of the rest
 - WK47 — Closing the window while a merge is in flight abandons the other versions
@@ -57,14 +51,15 @@ next: WK69
 - WK57 — Board and Work draw an answer only while HQ names the reader to answer a task
 - WK58 — The release bar uses the review's own submit and keeps it disabled until the reviewed plan allows release
 - WK59 — Migrating a closed draft page keeps that work closed when its ready result arrives again
-- WK60 — Below twelve active works, Not started shows its queued rows without a count
-- WK61 — At twelve active works, Not started folds with a count of its queued rows
-- WK62 — The tab and bubble both open a phase's only active work directly
-- WK64 — Working on counts waiting and in-progress work separately and leaves a single Draft to its own Accept
+- WK61 — A queue larger than twelve is folded with its full count
+- WK64 — Working on groups every row and offers the batch press only on the waiting head
 - WK65 — Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin
-- WK66 — A refused Accept keeps HQ's reason, leads the remaining works and lets the next Draft be accepted
+- WK66 — A refused Accept keeps HQ's reason at the head and lets the next Draft be accepted
 - WK+1 — The Work row uses an age until day eight, then shows the date
 - WK+2 — The Work moment identifies the day for an older event
 - WK+3 — Activity elapsed keeps the seconds from the activity's own start
 - WK+4 — A Work row without a holder does not attribute it to a Mate
 - WK+5 — A row omits the state already named by its head
+- WK+6 — A Mate's phases, queue, and asks contain only work its own crew holds
+- WK+7 — Every reader ask comes first, busy works have their own head, and mine does not change it
+- WK+8 — A batch press needs two offered rows

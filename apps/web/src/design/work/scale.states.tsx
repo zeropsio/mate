@@ -70,7 +70,7 @@ const working = workFixture(
 );
 
 const twelve = workFixture(
-  { draft: 12, preview: 12, stage: 12, queued: 4 },
+  { draft: 8, preview: 12, stage: 12, queued: 4 },
   { shared: true, arriveAfterPaint: true },
 );
 const checked = workFixture(
@@ -119,7 +119,7 @@ const workingFlow = defineFlow(
           target: { groupId: twelve.app.id, tab: "draft" },
           threadRef: { environmentId, threadId: ThreadId.make("scale-working-12") },
         },
-        evidence: { ...twelve.evidence, workMine: { groupId: twelve.app.id, mine: false } },
+        evidence: twelve.evidence,
       },
       "scale-working-100": {
         kind: "evidence",
@@ -130,10 +130,7 @@ const workingFlow = defineFlow(
             threadId: ThreadId.make("scale-working-100"),
           },
         },
-        evidence: {
-          ...working.evidence,
-          workMine: { groupId: working.app.id, mine: false },
-        },
+        evidence: working.evidence,
       },
       "scale-checked-100": {
         kind: "evidence",
@@ -141,7 +138,7 @@ const workingFlow = defineFlow(
           target: { groupId: checked.app.id, tab: "preview" },
           threadRef: { environmentId, threadId: ThreadId.make("scale-checked-100") },
         },
-        evidence: { ...checked.evidence, workMine: { groupId: checked.app.id, mine: false } },
+        evidence: checked.evidence,
       },
     },
   },

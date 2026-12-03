@@ -26,7 +26,7 @@ const hundred = {
   production: live,
 };
 
-function bubble(phases: Phases, { mine = false, narrow = false } = {}) {
+function bubble(phases: Phases, { narrow = false } = {}) {
   return (
     <main className="mx-auto max-w-6xl px-6 py-8">
       <PanelBar className={narrow ? "max-w-96" : undefined}>
@@ -34,7 +34,7 @@ function bubble(phases: Phases, { mine = false, narrow = false } = {}) {
         <Text className="shrink-0" variant="heading">
           Anya
         </Text>
-        <WorkBubbleView app="Delete me" onOpen={() => {}} work={{ phases, mine }} />
+        <WorkBubbleView app="Delete me" onOpen={() => {}} work={{ phases }} />
       </PanelBar>
     </main>
   );
@@ -67,9 +67,5 @@ export default {
     production: phase(0, 0, { runs: "Going live" }),
   }),
   "bubble-hundred": bubble(hundred),
-  "bubble-mine": bubble(
-    { draft: phase(21, 12), preview: phase(45, 26), stage: phase(9), production: live },
-    { mine: true },
-  ),
   "bubble-short": bubble(hundred, { narrow: true }),
 } satisfies WorkStates;

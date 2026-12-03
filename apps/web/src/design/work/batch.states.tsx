@@ -3,7 +3,6 @@ import type { ComponentProps } from "react";
 import { CheckedTabView } from "~/components/zerops/work/CheckedTab";
 import type { WorkBatchState } from "~/components/zerops/work/workBatch.logic";
 import type { WorkRow } from "~/components/zerops/work/work.logic";
-import { WorkFilter } from "~/components/zerops/work/WorkFilter";
 import { WorkingOnTabView } from "~/components/zerops/work/WorkingOnTab";
 
 import { defineFlow, stateElement } from "../mount";
@@ -26,7 +25,6 @@ function row(
   return {
     key: `c:${repo}:${number}`,
     task: null,
-    waits,
     mine: waits,
     change: { repo, number },
     title,
@@ -76,7 +74,6 @@ function shown(
     rows,
     count: waits,
     mergeAll,
-    children: <WorkFilter groupId={appId} hasOthers mine={false} />,
   };
   return {
     kind: "arrival" as const,
@@ -127,7 +124,7 @@ const sequenceFlow = defineFlow(
         },
         [restore, search],
         1,
-        [{ ...undo, waits: false }],
+        [{ ...undo, ask: null }],
       ),
       "mergeall-unsent": shown(
         {

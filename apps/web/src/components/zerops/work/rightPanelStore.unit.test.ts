@@ -46,9 +46,8 @@ it("WK30: Opening a different Work target in a conversation retargets that appli
   });
 });
 
-// witness: apps/web/src/rightPanelStore.ts | workByGroupId: state.workByGroupId, → workByGroupId: {},
-it("WK31: The Work page's tab and change and the application's Mine preference survive reloading the account", async () => {
-  store.getState().setWorkMine(app, true);
+// witness: apps/web/src/rightPanelStore.ts | byThreadKey: state.byThreadKey, → byThreadKey: {},
+it("WK31: The Work page's tab and change survive reloading the account", async () => {
   const work = { ...change, title: "Work title held by HQ" };
   store.getState().openWork(thread, { groupId: app, tab: "preview", work });
   const saved = await storage.getItem(storageKey!);
@@ -62,7 +61,6 @@ it("WK31: The Work page's tab and change and the application's Mine preference s
     activeSurfaceId: "work:recipes",
     surfaces: [{ id: "work:recipes", kind: "work", groupId: app, tab: "preview", work: change }],
   });
-  expect(store.getState().workByGroupId).toEqual({ [app]: { mine: true } });
 });
 
 // witness: apps/web/src/rightPanelStore.ts | workBySavedId.set(surface.id, page); → workBySavedId.set(page.id, page);

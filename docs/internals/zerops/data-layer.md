@@ -203,7 +203,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   candidate. The client’s `appWork` projection joins those records with names, Mate observations
   and Zerops’ release permission. It retains the last complete Work answer and the last read
   roster during rereads. Each Work row decodes independently. A row whose details cannot be read
-  still occupies its place in HQ’s membership and shows an unavailable state.
+  still occupies its place in HQ’s membership and shows an unavailable state. The projection
+  compares row entries as well as phase membership so a change to an ask, activity or offered
+  press reaches subscribers without a key moving between phases.
 - The bubble, lists, Work detail, release step, Board and conversation boxes read the Work
   projection or the same HQ verdict on a named read. The menu reads HQ’s selected Work key and
   the application’s Navigation asks. Phase membership determines the Merged count, while only

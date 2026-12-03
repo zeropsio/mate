@@ -1,5 +1,5 @@
 import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
-import { LoaderCircleIcon, UsersRoundIcon } from "lucide-react";
+import { LoaderCircleIcon } from "lucide-react";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -12,12 +12,10 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 
 import { PLACE_COLOR, showsWorkPhaseCount } from "./phaseLook";
-import { useRightPanelStore } from "~/rightPanelStore";
 import { useAppWork } from "~/zerops/useAppWork";
 import { workForTabPress, workView, type WorkPhase } from "./work.logic";
 
 type BubbleWork = {
-  readonly mine: boolean;
   readonly phases: Readonly<Record<WorkTab, Omit<WorkPhase, "items">>>;
 };
 
@@ -33,13 +31,14 @@ interface WorkBubbleViewProps {
 export function WorkBubble({
   app,
   groupId,
+  mateProjectId,
   onOpen,
 }: Pick<WorkBubbleViewProps, "app"> & {
   readonly groupId: string;
+  readonly mateProjectId: string | undefined;
   readonly onOpen: (tab: WorkTab, work?: WorkSelection) => void;
 }) {
-  const mine = useRightPanelStore((state) => state.workByGroupId[groupId]?.mine ?? false);
-  const work = workView(useAppWork(groupId), mine);
+  const work = workView(useAppWork(groupId), mateProjectId);
   return (
     <WorkBubbleView
       app={app}
@@ -67,7 +66,7 @@ export function WorkBubbleView({ app, work, onOpen }: WorkBubbleViewProps) {
     return () => observer.disconnect();
   }, []);
 
-  const title = `${app} · ${work.mine ? "my work" : "everyone's work"}`;
+  const title = app;
   return (
     <div ref={room} className="grid w-fit min-w-0 max-w-full grid-cols-1" data-work-bubble="">
       {/* Keep the full width measurable when folded, including changes to counts and fonts. */}
@@ -96,15 +95,6 @@ function BubbleStrip({
 }) {
   return (
     <Toolbar aria-label={title} role="group">
-      {work.mine && (
-        <>
-          <span className="flex shrink-0 items-center gap-1 px-2 text-muted-foreground">
-            <UsersRoundIcon aria-hidden="true" className="size-3" />
-            {compact || <Text variant="label">Mine</Text>}
-          </span>
-          <Separator aria-hidden="true" className="h-4" orientation="vertical" />
-        </>
-      )}
       {tabs.map((tab, index) => {
         const { count, waits, runs, failed } = work.phases[tab];
         const checking = tab === "preview" && runs === "Checking" && failed === undefined;

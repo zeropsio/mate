@@ -7343,6 +7343,9 @@ function ConversationView(props: ChatViewProps) {
               return (
                 <WorkPage
                   key={activeRightPanelSurface.id}
+                  mateProjectId={
+                    chromeMate?.kind === "mate" ? chromeMate.mate.projectId : undefined
+                  }
                   target={activeRightPanelSurface}
                   threadRef={activeThreadRef}
                 />

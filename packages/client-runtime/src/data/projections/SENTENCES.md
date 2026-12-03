@@ -170,3 +170,4 @@ next: PJ196
 - PJ193 — Work keeps its last complete answer and the reader’s release permission during a reread
 - PJ194 — Work counts HQ’s exact membership and keeps a bad row beside the readable rows
 - PJ195 — Reopening the same release candidate keeps its review and a new candidate reads once
+- PJ+1 — Work publishes a changed row even when HQ keeps the same phase lists

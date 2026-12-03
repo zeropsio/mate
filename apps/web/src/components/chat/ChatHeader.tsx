@@ -669,6 +669,7 @@ export const ChatHeader = memo(function ChatHeader({
                   <ChatWorkBubble
                     app={projectPage.projectName ?? mate.name}
                     groupId={projectPage.groupId}
+                    mateProjectId={mate.projectId}
                     threadRef={activeThreadRef}
                   />
                 ) : null
@@ -848,16 +849,19 @@ export const ChatHeader = memo(function ChatHeader({
 function ChatWorkBubble({
   app,
   groupId,
+  mateProjectId,
   threadRef,
 }: {
   readonly app: string;
   readonly groupId: string;
+  readonly mateProjectId: string | undefined;
   readonly threadRef: ReturnType<typeof scopeThreadRef>;
 }) {
   return (
     <WorkBubble
       app={app}
       groupId={groupId}
+      mateProjectId={mateProjectId}
       onOpen={(tab, work) =>
         useRightPanelStore.getState().openWork(threadRef, {
           groupId,

@@ -234,3 +234,22 @@ it.effect(
       }),
     ),
 );
+
+// witness: packages/client-runtime/src/data/projections/appWork.ts | if (!sameValue(row, after.get(key))) return false; → if (!after.has(key)) return false;
+it("PJ+1: Work publishes a changed row even when HQ keeps the same phase lists", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  start(store, workScope);
+  readWork(store, work, [row]);
+  const view = store.data.project(appWork, { orgId: ORG, appId });
+  const seen: Array<ReadonlyArray<string> | undefined> = [];
+  const stop = registry.subscribe(view, ({ rows }) => seen.push(rows.get(key(1))?.busy), {
+    immediate: true,
+  });
+  try {
+    readWork(store, work, [{ ...row, busy: ["stage"] }], 2);
+    expect(seen).toEqual([[], ["stage"]]);
+  } finally {
+    stop();
+  }
+});

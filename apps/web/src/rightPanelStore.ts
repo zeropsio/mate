@@ -168,9 +168,7 @@ export interface ThreadRightPanelState {
 
 interface RightPanelStoreState {
   byThreadKey: Record<string, ThreadRightPanelState>;
-  workByGroupId: Record<string, { readonly mine: boolean }>;
   openedWorkByThreadKey: Record<string, ReadonlyArray<string>>;
-  setWorkMine: (groupId: string, mine: boolean) => void;
   open: (ref: ScopedThreadRef, kind: RightPanelSingletonKind) => void;
   openWork: (ref: ScopedThreadRef, target: WorkPageTarget) => void;
   openService: (ref: ScopedThreadRef, service: string, url: string) => void;
@@ -338,11 +336,11 @@ export function migratePersistedRightPanelState(
   persistedState: unknown,
   /** The version the state was stored at; `undefined` reads it as the current one. */
   version?: number,
-): Pick<RightPanelStoreState, "byThreadKey" | "workByGroupId" | "openedWorkByThreadKey"> {
+): Pick<RightPanelStoreState, "byThreadKey" | "openedWorkByThreadKey"> {
   const dropsAddressTabs =
     version !== undefined && version < FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND;
   if (!persistedState || typeof persistedState !== "object") {
-    return { byThreadKey: {}, workByGroupId: {}, openedWorkByThreadKey: {} };
+    return { byThreadKey: {}, openedWorkByThreadKey: {} };
   }
   const openedWorkByThreadKey =
     "openedWorkByThreadKey" in persistedState &&
@@ -520,33 +518,14 @@ export function migratePersistedRightPanelState(
             }),
         )
       : {};
-  const workByGroupId =
-    "workByGroupId" in persistedState &&
-    persistedState.workByGroupId &&
-    typeof persistedState.workByGroupId === "object"
-      ? Object.fromEntries(
-          Object.entries(persistedState.workByGroupId as Record<string, unknown>).flatMap(
-            ([groupId, value]) =>
-              value &&
-              typeof value === "object" &&
-              "mine" in value &&
-              typeof value.mine === "boolean"
-                ? [[groupId, { mine: value.mine }] as const]
-                : [],
-          ),
-        )
-      : {};
-  return { byThreadKey, workByGroupId, openedWorkByThreadKey };
+  return { byThreadKey, openedWorkByThreadKey };
 }
 
 export const useRightPanelStore = create<RightPanelStoreState>()(
   persist(
     (set, get) => ({
       byThreadKey: {},
-      workByGroupId: {},
       openedWorkByThreadKey: {},
-      setWorkMine: (groupId, mine) =>
-        set((state) => ({ workByGroupId: { ...state.workByGroupId, [groupId]: { mine } } })),
       open: (ref, kind) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
@@ -886,7 +865,6 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       }),
       partialize: (state) => ({
         byThreadKey: state.byThreadKey,
-        workByGroupId: state.workByGroupId,
         openedWorkByThreadKey: state.openedWorkByThreadKey,
       }),
       migrate: migratePersistedRightPanelState,

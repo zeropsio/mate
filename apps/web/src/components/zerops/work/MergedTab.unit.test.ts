@@ -2,13 +2,12 @@ import { expect, it } from "vite-plus/test";
 
 import { workFixture } from "~/design/work/fixtures";
 
-import { workView } from "./work.logic";
-import { mergedList } from "./mergedTab.logic";
+import { workRowWindow, workView } from "./work.logic";
 
-// witness: apps/web/src/components/zerops/work/mergedTab.logic.ts | phase.items.slice(0, limit) → phase.items.slice(0, phase.count)
+// witness: apps/web/src/components/zerops/work/work.logic.ts | rows.slice(0, 5) → rows
 it("WK34: Merged folds to the first five merged works when it hides at least three rows", () => {
   const { work } = workFixture({ stage: 100 });
-  const rows = workView(work, false).phases.stage.items;
+  const rows = workView(work).phases.stage.items;
   for (const [count, initial] of [
     [2, 2],
     [7, 7],
@@ -17,11 +16,10 @@ it("WK34: Merged folds to the first five merged works when it hides at least thr
     [100, 5],
   ] as const) {
     const items = rows.slice(0, count);
-    const phase = { count, waits: 0, items };
-    expect(mergedList(phase, false)).toEqual({
+    expect(workRowWindow(items, false)).toEqual({
       rows: items.slice(0, initial),
       more: count - initial,
     });
-    expect(mergedList(phase, true).rows).toEqual(items);
+    expect(workRowWindow(items, true).rows).toEqual(items);
   }
 });
