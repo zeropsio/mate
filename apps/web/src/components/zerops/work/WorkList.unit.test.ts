@@ -31,7 +31,7 @@ async function show(state: keyof typeof listStates) {
 }
 
 // witness: apps/web/src/components/zerops/work/WorkList.tsx | rows.slice(0, waits) → rows.slice(0, waits).toReversed()
-it("WK+1: Checked shows the reader's waiting changes first and preserves their Board order", async () => {
+it("WK36: Checked shows the reader's waiting changes first and preserves their Board order", async () => {
   const page = await show("list-checked");
   const groups = Array.from(page.querySelectorAll("ul"), (list) =>
     Array.from(list.querySelectorAll('[data-slot="row-meta"]'), (number) => number.textContent),
@@ -40,7 +40,7 @@ it("WK+1: Checked shows the reader's waiting changes first and preserves their B
 });
 
 // witness: apps/web/src/components/zerops/work/WorkList.tsx | <span>Waits for you · {waits}</span> → <span>Waits for you · {rows.length}</span>
-it("WK+2: The Working on heading counts only the rows that wait for the reader", async () => {
+it("WK37: The Working on heading counts only the rows that wait for the reader", async () => {
   const page = await show("list-working-on");
   const waiting = page.querySelector("ul");
   const heading = waiting?.previousElementSibling;
@@ -50,7 +50,7 @@ it("WK+2: The Working on heading counts only the rows that wait for the reader",
 });
 
 // witness: apps/web/src/components/zerops/work/WorkList.tsx | {waits > 0 ? ( → {waits >= 0 ? (
-it("WK+3: The Not started rows have no waiting heading when none waits for the reader", async () => {
+it("WK38: The Not started rows have no waiting heading when none waits for the reader", async () => {
   const page = await show("list-working-on");
   const queue = page.querySelector("section section");
   expect(queue?.querySelectorAll("li")).toHaveLength(2);

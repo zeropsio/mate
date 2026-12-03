@@ -13,7 +13,7 @@ export function useWorkPhases(groupId: string, track: WorkPhaseTrack | undefined
   const { board } = useAppBoard(groupId);
   const detail = useHqAppDetail(groupId);
   const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf);
-  const nowMs = useNowMs(false);
+  const nowMs = useNowMs();
   const lanes = useMemo(
     () => boardLanes(board.read, sections, "work", nowMs, stages),
     [board.read, nowMs, sections, stages],
