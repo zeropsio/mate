@@ -35,6 +35,8 @@ const taken = {
   brief,
   createdAt: minutesAgo(40),
   takenAt: minutesAgo(20),
+  // Its brief reached Anya, which answered it: Mark done is the reader's move.
+  startedAt: minutesAgo(20),
   state: "taken",
   taker: { kind: "person", userId: reader, mateProjectId: "anya" },
   link: "https://mate.zerops.io/mate/anya",

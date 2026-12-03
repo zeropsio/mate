@@ -513,13 +513,13 @@ function TaskItem({
   const verb =
     verbs === undefined ||
     primary === null ||
-    !(inBox || primary === "open" || LANE_VERBS.has(primary)) ? null : (
+    !(primary === "open" || LANE_VERBS.has(primary)) ? null : (
       <VerbPress board={board} row={row} variant="secondary" verb={primary} verbs={verbs} />
     );
   const pick = board.onPick;
-  // Picked, its panel holds the press: one press for one act, the row's room kept. In the box the
-  // row is the press, opening the task's panel, whose head holds its verb.
-  const boxed = inBox && pick !== undefined;
+  // Picked, its panel holds the press: one press for one act, the row's room kept. In the box a
+  // row with no press of its own is the press, opening the task's panel, whose head holds its verb.
+  const boxed = inBox && pick !== undefined && verb === null;
   const end = boxed ? (
     CHEVRON
   ) : verb === null ? null : (

@@ -692,7 +692,17 @@ export function boardOf(
       route: taskConversationRoute(task, carried),
       briefQueued,
       atWork,
-      answered: answeredByItsMate({ status, change, briefQueued, workingOnIt: atWork }),
+      // A crew still at it, waiting on someone or paused has not answered it either.
+      answered: answeredByItsMate({
+        status,
+        change,
+        briefQueued,
+        workingOnIt:
+          atWork ||
+          task.progress?.state === "working" ||
+          task.progress?.state === "waiting" ||
+          task.progress?.state === "paused",
+      }),
       change,
       ...(changeKeys.length === 0 ? {} : { changeKeys }),
       ...(status === "unreleased" && context.onStage?.(task) === true ? { onStage: true } : {}),
@@ -1241,7 +1251,7 @@ export type TaskVerb = "open" | "drop" | "take" | "review" | "done";
 /**
  * What the reader may do with a task, as its row and its panel offer it: the one press that is
  * their next act (`primary`, the row's only press) — open a Take whose conversation did not open,
- * drop a need that broke, Take, Review its change, Mark done, Answer its Mate — and beside it in
+ * drop a need that broke, Take, Review its change, Mark done once its Mate answered it — and beside it in
  * the panel, the rest the rules let them: Put back, Mark done, Stop, and opening its conversation. A
  * write under way offers nothing until it lands.
  */
@@ -1276,7 +1286,9 @@ export function taskVerbs(input: {
         ? "take"
         : row.status === "review" && row.change !== null
           ? "review"
-          : offer.done
+          : // Mark done is the taker's move once its Mate answered it; while its Mate works on it,
+            // it stays beside the rest (`done`).
+            offer.done && row.answered
             ? "done"
             : null;
   return {

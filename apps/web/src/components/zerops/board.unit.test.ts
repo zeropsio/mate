@@ -22,6 +22,7 @@ import {
   rowLead,
   rowLook,
   taskConversationRoute,
+  taskVerbs,
 } from "./projectAutomation/taskBoard.logic.ts";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
 import { boardAsksOpen } from "./board/boardAsk.logic.ts";
@@ -926,7 +927,7 @@ it("MN367: A task's crew is counted on its line only where its Mate told HQ how 
 });
 
 // witness: packages/client-runtime/src/zerops/work/works.ts |     const task = tasksById.get(change.task?.id ?? "") ?? tasksByChange.get(workChangeKey(change)); →     const task = tasksById.get(change.task?.id ?? "");
-it("MN+1: A task and the Draft it made stand as one row, titled by the task, in the Draft's lane, wherever HQ links them; a Draft no task carries is a row of its own; breaks: one piece of work shows twice on the Board, once as a task and once as its Draft", () => {
+it("MN385: A task and the Draft it made stand as one row, titled by the task, in the Draft's lane, wherever HQ links them; a Draft no task carries is a row of its own; breaks: one piece of work shows twice on the Board, once as a task and once as its Draft", () => {
   const [unlinked, checked] = overviewStandingLiterals.author;
   const brief = { ...linked, change: { repo: checked.repo, number: checked.number } };
   const board = { state: "known", board: boardOf([brief], NOW, {}) } as const;
@@ -946,7 +947,7 @@ it("MN+1: A task and the Draft it made stand as one row, titled by the task, in 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         : life.yours && !input.pressed →         : life.yours
-it("MN+2: A row says at most one word beside its line, and only where something is wrong or waits on the reader with no press of theirs on the row — a failure in the failure's ink, a wait on the reader in the attention's ink — while what it could say besides stands on its line's hover; breaks: rows read as chains of words, or a word repeats what the row's press already says", () => {
+it("MN386: A row says at most one word beside its line, and only where something is wrong or waits on the reader with no press of theirs on the row — a failure in the failure's ink, a wait on the reader in the attention's ink — while what it could say besides stands on its line's hover; breaks: rows read as chains of words, or a word repeats what the row's press already says", () => {
   const life = (patch: Partial<ReturnType<typeof taskLife>>) => ({
     stops: ["notStarted", "making", "checked", "merged", "live"] as const,
     at: 1,
@@ -982,7 +983,7 @@ it("MN+2: A row says at most one word beside its line, and only where something 
 });
 
 // witness: apps/web/src/zerops/taskStatus.ts |     input.status === "taken" && input.change === null && !input.briefQueued && !input.workingOnIt →     input.status === "taken" && input.change === null && !input.briefQueued
-it("MN+3: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered, its line says Answered short of Done on the shorter line, and the Board's box and Work file it with what waits for them, never In the making; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
+it("MN387: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered, its line says Answered short of Done on the shorter line, and the Board's box and Work file it with what waits for them, never In the making; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
   const mine = task({
     id: "a",
     state: "taken",
@@ -1041,7 +1042,7 @@ it("MN+3: A taken task its Mate answered without code — no change linked, its 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           inHandOf(holder.projectId) === task.id; →           inHandOf(holder.projectId) !== null;
-it("MN+4: A task a person took reads as worked on, on the Board and in Work, only while its Mate works and it is that Mate's task in hand: of the tasks people took into it, the one whose brief reached it last, never one still waiting behind the turn under way nor another Mate's; breaks: a task its Mate answered reads as still being worked on whenever that Mate works on a later one, while its chapter says Answered", () => {
+it("MN388: A task a person took reads as worked on, on the Board and in Work, only while its Mate works and it is that Mate's task in hand: of the tasks people took into it, the one whose brief reached it last, never one still waiting behind the turn under way nor another Mate's; breaks: a task its Mate answered reads as still being worked on whenever that Mate works on a later one, while its chapter says Answered", () => {
   const took = (id: string, mateProjectId: string, startedAt: string | null) =>
     task({
       id,
@@ -1075,5 +1076,41 @@ it("MN+4: A task a person took reads as worked on, on the Board and in Work, onl
     onlyWaiting: null,
     none: null,
     board: { first: "Answered", second: "Fern is at work" },
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |             offer.done && row.answered →             offer.done
+it("MN389: Mark done is a taken task's one press, on its panel, its row and its box row alike, only once its Mate answered it; while its Mate works on it, or its crew is at it, Mark done stays among its taker's other choices and the row offers no press; breaks: a task its Mate is still working on offers Mark done as the reader's next move", () => {
+  const mine = task({
+    id: "m",
+    state: "taken",
+    source: put,
+    taker: { ...ivo, userId: "u-mara" },
+    takenAt: "2026-11-27T10:00:00Z",
+    startedAt: "2026-11-27T10:00:00Z",
+  });
+  const offer = {
+    takeInto: [],
+    release: true,
+    done: true,
+    stop: false,
+    dropNeed: false,
+    words: "none" as const,
+  };
+  const presses = (record: HqAppTask, working: boolean) => {
+    const [row] = lifeRows([record], undefined, undefined, () => working);
+    if (row === undefined) return null;
+    const can = taskVerbs({ row, offer, press: { kind: "idle" }, stranded: false });
+    return [can.primary, can.done];
+  };
+  const crew = { state: "working" as const, done: 2, total: 5, at: "2026-11-27T10:30:00Z" };
+  expect({
+    answered: presses(mine, false),
+    atWork: presses(mine, true),
+    crewAtIt: presses({ ...mine, progress: crew }, false),
+  }).toEqual({
+    answered: ["done", false],
+    atWork: [null, true],
+    crewAtIt: [null, true],
   });
 });

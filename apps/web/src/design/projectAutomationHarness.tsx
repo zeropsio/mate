@@ -541,10 +541,11 @@ const FERTILISER = task({
   taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
   takenAt: ago(30),
 });
+/** Taken into Quill, its Draft #47 open: HQ reads it under review, its move the Draft's. */
 const WISHLIST = task({
   id: "54",
   title: "Let people keep a wishlist",
-  state: "taken",
+  state: "review",
   createdAt: ago(4 * DAY),
   link: null,
   ...putFrom(ME, "p-quill", "Let people keep a wishlist"),
@@ -1898,22 +1899,24 @@ const PAGE_STATES: ReadonlyArray<{
   },
   ...(
     [
-      ["page-answered", "a task Lark answered for you, Lark at rest: Mark done", [], false],
-      ["page-answered-at-work", "the task you took, Lark at work on it", ["p-lark"], false],
+      ["page-answered", "a task Lark answered for you, Lark at rest: Mark done", [], false, null],
+      ["page-answered-open", "a task Lark answered for you, its panel open", [], false, REPOT.id],
+      ["page-answered-at-work", "the task you took, Lark at work on it", ["p-lark"], false, null],
       [
         "page-answered-working-later",
         "a task Lark answered while Lark works on one you took after it",
         ["p-lark"],
         true,
+        null,
       ],
     ] as const
-  ).map(([id, what, working, later]) => ({
+  ).map(([id, what, working, later, open]) => ({
     id,
     title: `The Board's page, ${what}`,
     view: (
       <BoardPageAt
         admin={ADMIN}
-        open={REPOT.id}
+        open={open}
         view={board(later ? [...ANSWERED_TASKS, CARE_REMINDER] : ANSWERED_TASKS, "$9.12 of $50", {
           live: new Map(),
           working,
