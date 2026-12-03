@@ -8,7 +8,7 @@ const person: TurnPrincipal = { kind: "session", subject: SessionSubject.make("z
 const ada = ZeropsUserId.make("u-ada");
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts | if (asker === null || asker.kind !== "session") return { kind: "refused", text: NOBODY_ASKED }; → if (asker === null || asker.kind === "task") return { kind: "refused", text: NOBODY_ASKED };
-it("CM+2: A Mate's verb on its crew acts only for the person whose own message runs the calling turn: a turn of the crew's report, another Mate's message, a task or a stand-up, or no turn at all, presses nothing", () => {
+it("CM68: A Mate's verb on its crew acts only for the person whose own message runs the calling turn: a turn of the crew's report, another Mate's message, a task or a stand-up, or no turn at all, presses nothing", () => {
   const others: ReadonlyArray<TurnPrincipal | null> = [
     { kind: "crew", startedBy: ada },
     { kind: "mate", messageId: "m-1", ownerUserId: ada },
@@ -34,7 +34,7 @@ it("CM+2: A Mate's verb on its crew acts only for the person whose own message r
 });
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts | press: { _tag: verb.verb, runId: crewRun }, → press: { _tag: "stop", runId: crewRun },
-it("CM+3: A Mate's verb is the asking person's own press: telling the lead is Tell the crew with no mentions carrying the person's words, and stop and finish name the run the crew is on and are refused while it has none", () => {
+it("CM69: A Mate's verb is the asking person's own press: telling the lead is Tell the crew with no mentions carrying the person's words, and stop and finish name the run the crew is on and are refused while it has none", () => {
   const tell = crewMatePress({ verb: "tell", words: "Keep going with the plan." }, person, null);
   expect(tell).toMatchObject({ kind: "press", as: person, press: { _tag: "tell", mentions: [] } });
   expect(tell.kind === "press" && tell.press._tag === "tell" ? tell.press.text : "").toContain(

@@ -134,7 +134,7 @@ it.effect(
 
 // witness: apps/server/src/spi/claudeThreadProfile.ts | setup !== undefined → setup === undefined
 it.effect(
-  "SP+1: A person's Claude thread gets the policy's tools for it as a tool server of its own beside zcp's, and a crewmate's thread only the tools its profile carries",
+  "SP9: A person's Claude thread gets the policy's tools for it as a tool server of its own beside zcp's, and a crewmate's thread only the tools its profile carries",
   () =>
     Effect.scoped(
       Effect.gen(function* () {

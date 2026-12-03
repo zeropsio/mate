@@ -1,4 +1,4 @@
-next: CM67
+next: CM70
 
 - CM1 — A task the lead plans waits as a proposal for the person's Start unless the run lets the lead start tasks; a task from the person or from a message is queued at once, and Start queues a proposal
 - CM2 — A crewmate's turn that fails for infrastructure queues its task again once, as its next attempt; a second such ending parks the task
@@ -66,6 +66,6 @@ next: CM67
 - CM64 — The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row
 - CM65 — The landing's final paragraph carries both crew trailers in the form HQ's and GitHub's squash retain, so a Mate can find the same assignments on main
 - CM66 — The person's discard of a started task keeps its attempt under a ref name git accepts whatever the run's id, so the discard never fails on the name
-- CM+1 — A person's thread in a Mate with a crew gets the Mate's verbs on its crew (tell the lead, stop the run, finish it) and a crewmate's thread none of them; each verb reaches the crew with the thread that called it
-- CM+2 — A Mate's verb on its crew acts only for the person whose own message runs the calling turn: a turn of the crew's report, another Mate's message, a task or a stand-up, or no turn at all, presses nothing
-- CM+3 — A Mate's verb is the asking person's own press: telling the lead is Tell the crew with no mentions carrying the person's words, and stop and finish name the run the crew is on and are refused while it has none
+- CM67 — A person's thread in a Mate with a crew gets the Mate's verbs on its crew (tell the lead, stop the run, finish it) and a crewmate's thread none of them; each verb reaches the crew with the thread that called it
+- CM68 — A Mate's verb on its crew acts only for the person whose own message runs the calling turn: a turn of the crew's report, another Mate's message, a task or a stand-up, or no turn at all, presses nothing
+- CM69 — A Mate's verb is the asking person's own press: telling the lead is Tell the crew with no mentions carrying the person's words, and stop and finish name the run the crew is on and are refused while it has none

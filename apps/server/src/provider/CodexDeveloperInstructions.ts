@@ -1,7 +1,7 @@
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { MATE_PLACES_INSTRUCTIONS } from "../matePlacesInstructions.ts";
-import { CREW_ASK_INSTRUCTIONS } from "../crewAskInstructions.ts";
+import { CREW_ASK_INSTRUCTIONS, CREW_STEER_INSTRUCTIONS } from "../crewAskInstructions.ts";
 import { PICTURE_ASK_INSTRUCTIONS } from "../pictureAskInstructions.ts";
 import { SCHEDULE_ASK_INSTRUCTIONS } from "../scheduleAskInstructions.ts";
 import { buildRuntimeInstructions } from "./RuntimeInstructions.ts";
@@ -184,6 +184,7 @@ export function buildCodexAdditionalContext(
     mate_places: { kind: "application", value: MATE_PLACES_INSTRUCTIONS },
     mate_picture_ask: { kind: "application", value: PICTURE_ASK_INSTRUCTIONS },
     mate_crew_ask: { kind: "application", value: CREW_ASK_INSTRUCTIONS },
+    mate_crew_steer: { kind: "application", value: CREW_STEER_INSTRUCTIONS },
     mate_schedule_ask: { kind: "application", value: SCHEDULE_ASK_INSTRUCTIONS },
     ...(persona === undefined ? {} : codexPersonaEntries(persona)),
   };
