@@ -6,7 +6,7 @@ import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from ".
 import { BUILD_SUMMARY_WORDS, buildWords, shortBuildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
-import { WORK_STATE_WORDS } from "./phaseWords.ts";
+import { CHECKING_WORD, WORK_STATE_WORDS } from "./phaseWords.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
 import type { ReleaseStanding } from "./releaseStanding.ts";
 import { changeOnStage } from "./stageMarks.ts";
@@ -353,7 +353,7 @@ const OPEN_WORDS: Partial<Record<StandingPhraseKey, string>> = {
 /** The Work surfaces name an active check without exposing its pipeline steps. */
 export function changeCheckingWords(status: ChangeStatus | undefined) {
   const build = status?.build;
-  return build?.kind === "building" || build?.kind === "waiting" ? "Checking" : undefined;
+  return build?.kind === "building" || build?.kind === "waiting" ? CHECKING_WORD : undefined;
 }
 
 /** What this reader can see and do at the change's current place. */

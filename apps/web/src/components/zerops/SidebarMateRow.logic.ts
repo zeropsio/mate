@@ -19,6 +19,7 @@ import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   matePose,
+  WORK_STATE_WORDS,
   type FlowPullRequest,
   type MateLineStanding,
   type MateLife,
@@ -1566,7 +1567,9 @@ export function mateRowSecond(input: {
   /** It asks something — a question, an approval, a plan — not only that its change waits. */
   readonly asks?: boolean;
   readonly change?: MateLineStanding | undefined;
-  readonly landed?: Pick<FlowPullRequest, "number" | "mergedAt"> | undefined;
+  readonly landed?:
+    | (Pick<FlowPullRequest, "number" | "mergedAt"> & { readonly live?: boolean })
+    | undefined;
   readonly activityAt?: string | undefined;
   /**
    * An automated Mate, and the task HQ says it is on: at work, asking, stopped or at its limit it
@@ -1614,7 +1617,10 @@ export function mateRowSecond(input: {
     Date.parse(input.landed.mergedAt) >= Date.parse(input.activityAt) &&
     reply?.kind === "words" &&
     (view.state === "idle" || view.state === "unread")
-      ? { kind: "landed", text: `Merged #${input.landed.number}` }
+      ? {
+          kind: "landed",
+          text: `${WORK_STATE_WORDS[input.landed.live === true ? "live" : "merged"]} #${input.landed.number}`,
+        }
       : undefined;
   const asked = automated === undefined && askLine !== undefined && askLine.kind !== "sign-in";
   const said = (tone: "muted" | "ink" | "failed" | undefined): MateRowSecond => {

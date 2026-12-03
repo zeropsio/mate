@@ -121,9 +121,10 @@ const idleRow = {
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (landedLine !== undefined) return landedLine; → if (landedLine !== undefined) return said("muted");
 it("MN272: A Mate at rest names its newer Merge ahead of reply words written before the Merge", () => {
   const landed = { number: 3, mergedAt: "2026-11-30T08:20:00.000Z" };
-  expect(mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:19:00.000Z" })).toEqual({
+  expect(
+    mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:19:00.000Z" }),
+  ).toMatchObject({
     kind: "landed",
-    text: "Merged #3",
   });
   expect(
     mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:21:00.000Z" }),

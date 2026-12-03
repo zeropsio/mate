@@ -1,4 +1,5 @@
 import type { FlowPullRequest } from "./projectFlow.ts";
+import { CHECKING_WORD, WORK_STATE_WORDS } from "./phaseWords.ts";
 import { standingRow } from "./standingTable.ts";
 import { waitingHead } from "./waitingHead.ts";
 
@@ -142,11 +143,11 @@ export function mateLineWords(standing: MateLineStanding, person?: string): stri
     case "rebuild-failed":
       return "Did not pass on the current main";
     case "ready":
-      return standing.count === 1 ? "Draft ready" : `${String(standing.count)} drafts ready`;
+      return standing.count === 1 ? "Ready" : `Ready · ${String(standing.count)}`;
     case "mergeable":
       return standing.count === 1
-        ? "Ready to merge"
-        : `${String(standing.count)} changes ready to merge`;
+        ? WORK_STATE_WORDS.checked
+        : `${WORK_STATE_WORDS.checked} · ${String(standing.count)}`;
     case "conflict":
       return "Conflicts with main";
     case "blocked":
@@ -155,7 +156,7 @@ export function mateLineWords(standing: MateLineStanding, person?: string): stri
       return "Has newer work";
     case "accepting":
     case "rebuilding":
-      return "On its way to the Preview";
+      return CHECKING_WORD;
     case "merging":
       return "Merging";
     case "waits-for-person":

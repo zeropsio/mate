@@ -1,5 +1,7 @@
 import type { WorkState } from "./work/workState.ts";
 
+export const CHECKING_WORD = "Checking";
+
 export const PHASE_WORDS = {
   draft: "Working on",
   preview: "Checked",

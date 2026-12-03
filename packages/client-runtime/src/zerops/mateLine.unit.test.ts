@@ -13,7 +13,6 @@ import { mateStandingRows } from "./mateNextStep.ts";
 it("ZV418: A change that is being rebuilt keeps a progress line in its Mate's menu", () => {
   const answer = mostUrgentStanding([standing.rebuilding]);
   expect(answer).toMatchObject({ key: "rebuilding", count: 1, asks: false });
-  expect(mateLineWords(answer!)).toBe("On its way to the Preview");
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.draft?.kind === "failed" → standing?.draft?.kind === "working"

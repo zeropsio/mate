@@ -3,6 +3,7 @@ import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
 import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
+import { useChangeReleaseStanding } from "~/zerops/useReleaseStanding";
 import { useOrgOffers } from "../../zerops/useHqOffers";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { useAddMateDoor, type AddMateDoor } from "../../zerops/addMateDoor";
@@ -3106,7 +3107,7 @@ function GroupRowWords<T extends RosterCandidate>({
                   second={state.second}
                   standingLine={
                     state.second.kind === "change"
-                      ? sidebarMateLineWords(state.second.standing, lead.changePerson)
+                      ? mateLineWords(state.second.standing, lead.changePerson)
                       : undefined
                   }
                   view={state.view}
@@ -3764,6 +3765,7 @@ function useMateRowState<T extends RosterCandidate>({
   const automatedKey = useAutomatedKey();
   const hq = candidate.project.hq;
   const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
+  const released = useChangeReleaseStanding(landed === undefined ? null : (hq?.appId ?? null));
   const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
   // The one line under the name (round 5, `mateRowSecond`).
   const second = mateRowSecond({
@@ -3783,7 +3785,7 @@ function useMateRowState<T extends RosterCandidate>({
     startQuestion: activity?.asksFor === "start",
     asks,
     change: watch.updating || status?.kind === "limit" ? undefined : change,
-    landed,
+    landed: landed === undefined ? undefined : { ...landed, live: released(landed) === "live" },
     activityAt: activity?.at,
     automated,
   });
@@ -3980,7 +3982,7 @@ function MateRowView<T extends RosterCandidate>({
       : mateCrewItem({ status: crewStatus, owner, mayChange: setUpAccess.crew === null });
   const unread = activity?.unread === true;
   const standingLine =
-    second.kind === "change" ? sidebarMateLineWords(second.standing, changePerson) : undefined;
+    second.kind === "change" ? mateLineWords(second.standing, changePerson) : undefined;
   const dotStanding = second.dotStanding;
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
   const dot = dotStanding === undefined ? conversationDot : standingDot;
@@ -4477,13 +4479,6 @@ function withProjectParts(
   );
 }
 
-/** The one line under a Mate's name, as `mateRowSecond` chose it. */
-function sidebarMateLineWords(standing: MateLineStanding, person?: string): string {
-  return standing.key === "accepting" || standing.key === "rebuilding"
-    ? (standing.waitingWords ?? "Checking")
-    : mateLineWords(standing, person);
-}
-
 function MateSecondLine({
   second,
   view,
@@ -4612,7 +4607,7 @@ function MateSecondLine({
           )}
           data-zerops-surface="sidebar-mate-change"
         >
-          {standingLine ?? sidebarMateLineWords(second.standing)}
+          {standingLine ?? mateLineWords(second.standing)}
         </span>
       );
     case "ask":
