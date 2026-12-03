@@ -80,7 +80,7 @@ export function WorkBubbleView({ app, work, onOpen }: WorkBubbleViewProps) {
           <BubbleStrip compact={false} title={title} work={work} />
         </div>
       </div>
-      <div className="col-start-1 row-start-1 w-max">
+      <div className="col-start-1 row-start-1 min-w-0 overflow-x-auto">
         <BubbleStrip compact={compact} onOpen={onOpen} title={title} work={work} />
       </div>
     </div>

@@ -295,7 +295,10 @@ function MatePill({
     <div
       // A control's corners, on the menu's selected band while its chat is open; the band coming and
       // going changes no width.
-      className="flex h-8 min-w-0 shrink-0 items-center rounded-control data-opens:hover:bg-sidebar-row-hover"
+      className={cn(
+        "flex h-8 min-w-0 items-center rounded-control data-opens:hover:bg-sidebar-row-hover",
+        trailing == null && "shrink-0",
+      )}
       data-conversation-mate
       data-on={band ? "" : undefined}
       data-opens={opens ? "" : undefined}
