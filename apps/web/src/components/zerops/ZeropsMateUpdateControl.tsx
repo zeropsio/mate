@@ -43,6 +43,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateUpdateLine, MateUpdateStatusText } from "./MateUpdateLine";
 import { ZeropsMateVerb } from "./ZeropsMateCard";
 import type { ZeropsMenuAction } from "./ZeropsProjectMenu";
+import type { MateSettingsServerRow } from "./project/MateSettings";
 
 /** An update already under way: zcp's own. */
 function busy(update: ExecutionEnvironmentUpdate): boolean {
@@ -56,7 +57,7 @@ function restartOf(update: ExecutionEnvironmentUpdate): { readonly zcp?: string 
 
 export interface ZeropsMateUpdateView {
   readonly line: ReactNode;
-  readonly checkUnavailable: string | undefined;
+  readonly settings: MateSettingsServerRow | null;
   /** The menu's items for this control — "Check for updates" plus, when
       available, "Update to x.y.z" — in the order they should appear. */
   readonly menuActions: ReadonlyArray<ZeropsMenuAction>;
@@ -132,13 +133,14 @@ export function ZeropsMateUpdateControl({
     else ask(null);
   }, [ask, canCheck, checkThenAsk]);
 
-  if (environment === undefined) return children({ line: null, menuActions: [], checkUnavailable });
+  if (environment === undefined) return children({ line: null, menuActions: [], settings: null });
   // The RPC's on-demand answer, once one has run; otherwise the descriptor's
   // own field. Either way this is the server's answer, relayed as-is — MU-1:
   // nothing here compares versions.
   const effectiveUpdate =
     mateUpdate.checked === undefined ? environment.update : mateUpdate.checked;
   const line = mateUpdateLine(effectiveUpdate ?? undefined, environment.serverVersion);
+  const title = `Server ${effectiveUpdate?.installed ?? environment.serverVersion}`;
   const { state } = mateUpdate;
   const automaticBusy = effectiveUpdate != null && busy(effectiveUpdate);
   const running = state.phase === "checking" || state.phase === "updating" || automaticBusy;
@@ -169,7 +171,7 @@ export function ZeropsMateUpdateControl({
     return children({
       line: <MateUpdateLine line={line} />,
       menuActions: checkActions,
-      checkUnavailable,
+      settings: { title, line: line.detail },
     });
   }
 
@@ -183,10 +185,8 @@ export function ZeropsMateUpdateControl({
   // What was asked is answered where the verb stands; a failure keeps the
   // verb, to try again, and says why under the line.
   const status = automaticBusy ? null : mateUpdateStatusBeside(line, state);
-  const verb =
-    status !== null && state.phase !== "failed" ? (
-      <MateUpdateStatusText className="text-muted-foreground" status={status} />
-    ) : !offered || automaticBusy ? undefined : restartWhy === null ? (
+  const updateVerb =
+    !offered || running ? undefined : restartWhy === null ? (
       <ZeropsMateVerb label="Update" onClick={pressUpdate} />
     ) : (
       <Tooltip>
@@ -196,6 +196,10 @@ export function ZeropsMateUpdateControl({
         <TooltipPopup side="top">{restartWhy}</TooltipPopup>
       </Tooltip>
     );
+  const shownStatus =
+    status !== null && state.phase !== "failed" ? (
+      <MateUpdateStatusText className="text-muted-foreground" status={status} />
+    ) : null;
   const updateAction: ZeropsMenuAction | null =
     !offered || running
       ? null
@@ -206,19 +210,34 @@ export function ZeropsMateUpdateControl({
           ...(restartWhy === null ? {} : { why: restartWhy }),
         };
 
+  const notice = mateUpdate.notice && !automaticBusy ? <span>{mateUpdate.notice}</span> : null;
+  const error =
+    state.phase === "failed" && effectiveUpdate?.automatic?.phase !== "postponed" ? (
+      <Text data-zerops-surface="mate-update-error" variant="error">
+        {state.message}
+      </Text>
+    ) : null;
+  const detail = shownStatus ?? line.detail;
   return children({
     line: (
       <>
-        <MateUpdateLine line={line} verb={verb} />
-        {mateUpdate.notice && !automaticBusy ? <span>{mateUpdate.notice}</span> : null}
-        {state.phase === "failed" && effectiveUpdate?.automatic?.phase !== "postponed" ? (
-          <Text data-zerops-surface="mate-update-error" variant="error">
-            {state.message}
-          </Text>
-        ) : null}
+        <MateUpdateLine line={line} verb={shownStatus ?? updateVerb} />
+        {notice}
+        {error}
       </>
     ),
     menuActions: updateAction === null ? checkActions : [...checkActions, updateAction],
-    checkUnavailable,
+    settings: {
+      title,
+      line:
+        detail == null && notice === null && error === null ? undefined : (
+          <span className="grid gap-1">
+            {detail}
+            {notice}
+            {error}
+          </span>
+        ),
+      control: updateVerb,
+    },
   });
 }

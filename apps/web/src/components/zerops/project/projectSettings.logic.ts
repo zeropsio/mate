@@ -22,44 +22,37 @@ export function projectSettingsSection(value: unknown): ProjectSettingsSection |
   return SECTIONS.find(({ id }) => id === value)?.id;
 }
 
-const MATE_LIFECYCLE_ACTIONS = new Set(["start", "stop", "restart", "update", "open-in-platform"]);
-const MATE_CONFIGURATION_ACTIONS = new Set([
-  "rename-agent",
-  "face",
-  "assign",
-  "move",
-  "leave",
-  "access",
-]);
+const MATE_LIFECYCLE_ACTIONS = new Set(["start", "stop", "restart"]);
 
-export function mateSettingsActions(
-  actions: MateRowActions | undefined,
-  checkUnavailable?: string,
-) {
+export function mateSettingsActions(actions: MateRowActions | undefined) {
   const entries =
     actions?.entries.filter((entry): entry is ZeropsMenuAction => !("separator" in entry)) ?? [];
   const lifecycle = entries.filter(
     ({ id }) =>
       MATE_LIFECYCLE_ACTIONS.has(id) || id.startsWith("continue-") || id.startsWith("end-"),
   );
-  const rows = entries.filter(({ id }) => MATE_CONFIGURATION_ACTIONS.has(id));
-  const check =
-    entries.find(({ id }) => id === "check-for-updates") ??
-    (checkUnavailable === undefined || actions?.setupOnly === true
-      ? undefined
-      : {
-          id: "check-for-updates",
-          label: "Check for updates",
-          disabled: true,
-          why: checkUnavailable,
-        });
+  const identity = entries.find(({ id }) => id === "identity");
+  const projectChange = entries.find(({ id }) => id === "move");
+  const handOver = entries.find(({ id }) => id === "assign");
+  const leave = entries.find(({ id }) => id === "leave");
+  const access = entries.some(({ id }) => id === "access");
+  const platform = entries.some(({ id }) => id === "open-in-platform");
   const deletion = entries.find(({ id }) => id === "delete" || id === "delete-held");
-  const version = entries.find(({ id }) => id === "server-version")?.label;
   const notifications =
     actions?.toggleMute === undefined
       ? undefined
       : { enabled: !actions.muted, toggle: actions.toggleMute };
-  return { lifecycle, rows, check, deletion, version, notifications };
+  return {
+    lifecycle,
+    identity,
+    projectChange,
+    handOver,
+    leave,
+    access,
+    platform,
+    deletion,
+    notifications,
+  };
 }
 
 export interface SettingsAttention {

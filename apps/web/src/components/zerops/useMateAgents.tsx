@@ -1,7 +1,7 @@
 import { mateLoginRows } from "@t3tools/client-runtime/zerops/logins";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import type { CrewSnapshot, EnvironmentId, ZeropsAgentId } from "@t3tools/contracts";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
@@ -28,6 +28,7 @@ export function useMateAgents({
   mate,
   crew,
   density,
+  renderAutomated,
   signInDemanded,
   conversationAgentId,
 }: {
@@ -35,6 +36,7 @@ export function useMateAgents({
   readonly mate: { readonly name: string; readonly automated?: boolean | undefined } | undefined;
   readonly crew: CrewSnapshot | null;
   readonly density: "card" | "compact";
+  readonly renderAutomated?: (line: string) => ReactNode;
   readonly signInDemanded?: boolean | undefined;
   readonly conversationAgentId?: ZeropsAgentId | undefined;
 }) {
@@ -88,9 +90,10 @@ export function useMateAgents({
   );
 
   if (mate?.automated === true) {
-    const agents = (
+    const line = automatedAgentsLine(mate.name, automatedKey);
+    const agents = renderAutomated?.(line) ?? (
       <Text render={<p />} variant="description" data-zerops-surface="automated-mate-agents">
-        {automatedAgentsLine(mate.name, automatedKey)}
+        {line}
       </Text>
     );
     return { agents, dialogs };

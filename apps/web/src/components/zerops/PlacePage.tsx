@@ -116,7 +116,7 @@ import {
 import { usePlaceServiceMap } from "./place/usePlaceServiceMap";
 import { placeServiceTable, environmentTitle, rollBackTarget } from "./place/place.logic";
 import { PlaceSummaryDisclosure, PlaceSummaryRow } from "./place/PlaceSummary";
-import { columnAnchor } from "./projects/ProjectAccessTable";
+import { accessColumnAnchor } from "./projects/accessTable.logic";
 import { usePlaceAccessPeople } from "./projects/ProjectPeople";
 import type { PlaceVault } from "./vault/placeVault.logic";
 import { vaultGroups } from "./vault/vaultGroups.logic";
@@ -720,7 +720,7 @@ function PlaceAccessRow({
       line="In People and access"
       render={
         <Link
-          hash={columnAnchor(projectId)}
+          hash={accessColumnAnchor(projectId)}
           params={{ groupId }}
           search={{ setup: "people" }}
           to="/group/$groupId/flow"

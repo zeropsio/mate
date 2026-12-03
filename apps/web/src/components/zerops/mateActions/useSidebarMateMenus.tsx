@@ -7,7 +7,6 @@ import { createSharer, shareEqual } from "@t3tools/shared/structuralSharing";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { MateRowActions, SharedBirthRow } from "./mateRowActions";
-import type { ZeropsMenuEntry } from "~/components/zerops/ZeropsProjectMenu";
 import { toastManager } from "~/lib/toasts";
 import { hqMatesAtom } from "~/state/zerops";
 
@@ -115,13 +114,12 @@ export function useSidebarMateMenus(input: { readonly settings?: boolean } = {})
   readonly getMateActions: (
     candidate: ZeropsCandidatePresentation,
     activity: ZeropsAgentActivity | undefined,
-    updates?: ReadonlyArray<ZeropsMenuEntry>,
   ) => MateRowActions | undefined;
   readonly dialogs: ReactNode;
   readonly getBirth: (birthId: string) => SharedBirthRow | undefined;
 } {
   const { serverVersions, levels } = useZeropsContainers();
-  const mateActions = useMateActions({ serverVersions, levels });
+  const mateActions = useMateActions({ serverVersions, levels, settings: input.settings });
   const { muted, toggle } = useMutedMates();
   const stopConversation = useStopConversation();
   const hq = useAtomValue(hqMatesAtom);
@@ -142,53 +140,48 @@ export function useSidebarMateMenus(input: { readonly settings?: boolean } = {})
   // A row's menu stands while its Mate and its activity do: a memoised row redraws only when its
   // own menu changes.
   const getMateActions = useMemo(
-    () =>
-      (
-        candidate: ZeropsCandidatePresentation,
-        activity: ZeropsAgentActivity | undefined,
-        updates?: ReadonlyArray<ZeropsMenuEntry>,
-      ) => {
-        const environmentId = candidate.environmentId ?? environments[candidate.project.id];
-        return readActions(
-          candidate,
-          [activity, environmentId, actionsFor, stopConversation, muted, toggle, updates],
-          () => {
-            const menu = actionsFor(candidate, readZeropsMembership(candidate.project), updates);
-            if (menu.setupOnly) return { setupOnly: true, muted: false, entries: menu.entries };
-            const name = projectNameInApp(candidate.project);
-            return {
-              muted: environmentId !== undefined && muted.includes(environmentId),
-              toggleMute:
-                environmentId === undefined
-                  ? undefined
-                  : () => {
-                      toggle(environmentId);
-                    },
-              // The one Stop every control sends: the turn and everything it started.
-              stop:
-                environmentId === undefined || activity?.face !== "working"
-                  ? undefined
-                  : () => {
-                      void stopConversation({
-                        environmentId,
-                        threadId: activity.threadId,
-                        turnId: activity.turnId ?? null,
-                      }).then((answer) => {
-                        if (answer.kind === "refused") {
-                          toastManager.add({
-                            type: "error",
-                            title: `Could not stop ${name}`,
-                            description: answer.reason,
-                          });
-                        }
-                      });
-                    },
-              entries: input.settings === true ? menu.entries : [],
-              environmentId,
-            };
-          },
-        );
-      },
+    () => (candidate: ZeropsCandidatePresentation, activity: ZeropsAgentActivity | undefined) => {
+      const environmentId = candidate.environmentId ?? environments[candidate.project.id];
+      return readActions(
+        candidate,
+        [activity, environmentId, actionsFor, stopConversation, muted, toggle],
+        () => {
+          const menu = actionsFor(candidate, readZeropsMembership(candidate.project));
+          if (menu.setupOnly) return { setupOnly: true, muted: false, entries: menu.entries };
+          const name = projectNameInApp(candidate.project);
+          return {
+            muted: environmentId !== undefined && muted.includes(environmentId),
+            toggleMute:
+              environmentId === undefined
+                ? undefined
+                : () => {
+                    toggle(environmentId);
+                  },
+            // The one Stop every control sends: the turn and everything it started.
+            stop:
+              environmentId === undefined || activity?.face !== "working"
+                ? undefined
+                : () => {
+                    void stopConversation({
+                      environmentId,
+                      threadId: activity.threadId,
+                      turnId: activity.turnId ?? null,
+                    }).then((answer) => {
+                      if (answer.kind === "refused") {
+                        toastManager.add({
+                          type: "error",
+                          title: `Could not stop ${name}`,
+                          description: answer.reason,
+                        });
+                      }
+                    });
+                  },
+            entries: input.settings === true ? menu.entries : [],
+            environmentId,
+          };
+        },
+      );
+    },
     [actionsFor, environments, input.settings, muted, readActions, stopConversation, toggle],
   );
 

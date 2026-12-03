@@ -51,6 +51,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { PersonAvatar } from "../primitives";
 import {
+  accessColumnAnchor,
   CELL_WORDS,
   cellIsSetHere,
   rowSummary,
@@ -82,9 +83,6 @@ import { SectionHeader } from "~/components/ui/section";
 /** The key a cell's write is held under while it saves, and its refusal said by. */
 export const cellKey = (row: Pick<AccessRow, "key">, projectId: string): string =>
   `${row.key}:${projectId}`;
-
-/** The id a column's header carries: a place's page links to it (`#access-<projectId>`). */
-export const columnAnchor = (projectId: string): string => `access-${projectId}`;
 
 interface ProjectAccessTableProps {
   readonly view: AccessTableView;
@@ -140,6 +138,8 @@ export function ProjectAccessTable({
   const rows = view.kind === "table" ? view.rows : [];
   const columns = view.kind === "table" ? view.columns : [];
   const person = personId === undefined ? undefined : rows.find(({ key }) => key === personId);
+  const phoneFocusIndex = phone ? columns.findIndex(({ projectId }) => projectId === focus) : -1;
+  const phoneFocus = columns[phoneFocusIndex];
 
   const chooseCell = (row: AccessRow, column: AccessColumn, choice: CellChoice) => {
     const cell = row.cells.find(({ projectId }) => projectId === column.projectId);
@@ -186,7 +186,14 @@ export function ProjectAccessTable({
       data-zerops-surface="access-table"
     >
       {personId === undefined ? (
-        <SectionHeader action={action} level={3} size="panel" title={label} />
+        <SectionHeader
+          action={action}
+          id={phoneFocus === undefined ? undefined : accessColumnAnchor(phoneFocus.projectId)}
+          level={3}
+          line={phoneFocus === undefined ? undefined : `Access to ${phoneFocus.label}`}
+          size="panel"
+          title={label}
+        />
       ) : (
         <WorkspaceBreadcrumb ariaLabel="People and access">
           <WorkspaceBreadcrumbItem>
@@ -224,7 +231,13 @@ export function ProjectAccessTable({
       ) : phone ? (
         <List aria-label={label} edges render={<ul />}>
           {rows.map((row) => (
-            <PersonAccessLink columns={columns} groupId={groupId} key={row.key} row={row} />
+            <PersonAccessLink
+              columns={columns}
+              focusedCell={row.cells[phoneFocusIndex]}
+              groupId={groupId}
+              key={row.key}
+              row={row}
+            />
           ))}
         </List>
       ) : (
@@ -307,7 +320,7 @@ function AccessGrid({
   useEffect(() => {
     if (focus === undefined) return;
     scroller.current
-      ?.querySelector(`#${CSS.escape(columnAnchor(focus))}`)
+      ?.querySelector(`#${CSS.escape(accessColumnAnchor(focus))}`)
       ?.scrollIntoView({ block: "center", inline: "center" });
   }, [focus]);
   return (
@@ -329,7 +342,7 @@ function AccessGrid({
                 className="min-w-28"
                 data-focus={focus === column.projectId || undefined}
                 data-kind={column.kind}
-                id={columnAnchor(column.projectId)}
+                id={accessColumnAnchor(column.projectId)}
                 key={column.projectId}
                 scope="col"
               >
@@ -640,14 +653,16 @@ function Cell({
 /** A phone's person row opens their access within this project. */
 function PersonAccessLink({
   columns,
+  focusedCell,
   groupId,
   row,
 }: {
   readonly columns: ReadonlyArray<AccessColumn>;
+  readonly focusedCell: AccessCell | undefined;
   readonly groupId: string;
   readonly row: AccessRow;
 }) {
-  const { line, setHere } = rowSummary(row, columns);
+  const { line, setHere } = rowSummary(row, columns, focusedCell);
   return (
     <li>
       <Row

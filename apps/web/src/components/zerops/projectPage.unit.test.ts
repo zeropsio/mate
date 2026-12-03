@@ -7,38 +7,33 @@ import { putLiveProgress } from "~/zerops/putLive.logic";
 import { mateSettingsActions, projectSettingsSections } from "./project/projectSettings.logic";
 import { projectSettingsReads } from "./project/projectSettingsReads";
 
-// witness: apps/web/src/components/zerops/project/projectSettings.logic.ts | return { lifecycle, rows, check, deletion, version, notifications }; → return { lifecycle: actions?.stop === undefined ? lifecycle : [...lifecycle, { id: "stop-run", label: "Stop the run", onSelect: actions.stop }], rows, check, deletion, version, notifications };
+// witness: apps/web/src/components/zerops/project/projectSettings.logic.ts | lifecycle, → lifecycle: actions?.stop === undefined ? lifecycle : [...lifecycle, { id: "stop-run", label: "Stop the run", onSelect: actions.stop }],
 it("MN397: Mate Settings offers configuration for a running Mate with an active run", () => {
   const press = () => {};
   const reason = "Finish the current operation first.";
-  const { lifecycle, rows, check, deletion, notifications } = mateSettingsActions({
-    entries: [
-      { id: "restart", label: "Restart", onSelect: press },
-      { id: "stop", label: "Stop", onSelect: press },
-      { id: "update", label: "Update", onSelect: press },
-      { id: "quick", separator: true },
-      { id: "rename-agent", label: "Rename Mate", onSelect: press },
-      { id: "assign", label: "Hand over", onSelect: press },
-      { id: "continue-move", label: "Continue", onSelect: press },
-      { id: "end-move", label: "End", onSelect: press, variant: "destructive" },
-      { id: "move", label: "Move", onSelect: press, disabled: true, why: reason },
-      { id: "check-for-updates", label: "Check for updates", onSelect: press },
-      { id: "delete", label: "Delete", onSelect: press, variant: "destructive" },
-    ],
-    muted: false,
-    toggleMute: press,
-    stop: press,
-  });
-  expect(lifecycle.map(({ id }) => id)).toEqual([
-    "restart",
-    "stop",
-    "update",
-    "continue-move",
-    "end-move",
-  ]);
-  expect(rows.map(({ id }) => id)).toEqual(["rename-agent", "assign", "move"]);
-  expect(rows.at(-1)).toMatchObject({ disabled: true, why: reason });
-  expect(check?.id).toBe("check-for-updates");
+  const { lifecycle, identity, handOver, projectChange, deletion, notifications } =
+    mateSettingsActions({
+      entries: [
+        { id: "restart", label: "Restart", onSelect: press },
+        { id: "stop", label: "Stop", onSelect: press },
+        { id: "update", label: "Update", onSelect: press },
+        { id: "quick", separator: true },
+        { id: "identity", label: "Name and face", onSelect: press },
+        { id: "assign", label: "Hand over", onSelect: press },
+        { id: "continue-move", label: "Continue", onSelect: press },
+        { id: "end-move", label: "End", onSelect: press, variant: "destructive" },
+        { id: "move", label: "Move", onSelect: press, disabled: true, why: reason },
+        { id: "check-for-updates", label: "Check for updates", onSelect: press },
+        { id: "delete", label: "Delete", onSelect: press, variant: "destructive" },
+      ],
+      muted: false,
+      toggleMute: press,
+      stop: press,
+    });
+  expect(lifecycle.map(({ id }) => id)).toEqual(["restart", "stop", "continue-move", "end-move"]);
+  expect(identity?.id).toBe("identity");
+  expect(handOver?.id).toBe("assign");
+  expect(projectChange).toMatchObject({ disabled: true, why: reason });
   expect(deletion?.id).toBe("delete");
   expect(notifications).toEqual({ enabled: true, toggle: press });
 });

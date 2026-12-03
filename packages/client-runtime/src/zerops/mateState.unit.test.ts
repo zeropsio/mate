@@ -48,6 +48,27 @@ const facts = (over: Partial<MateFacts> = {}): MateFacts => ({
   ...over,
 });
 
+// witness: packages/client-runtime/src/zerops/mateState.ts | assign: viewer?.handsOver === true && candidate.project.hq?.mate?.automated !== true, → assign: viewer?.handsOver === true,
+it("ZV513: An automated Mate offers no hand over; breaks: an organization admin is invited to give an automated Mate to a person", () => {
+  const rows = [
+    { automated: false, handsOver: true, offered: true },
+    { automated: true, handsOver: true, offered: false },
+    { automated: false, handsOver: false, offered: false },
+  ];
+  for (const { automated, handsOver, offered } of rows) {
+    const candidate: ZeropsCandidate = {
+      ...RUNNING,
+      project: {
+        ...RUNNING.project,
+        hq: { appId: "app-bakery", appName: "Bakery", kind: "mate", mate: { automated } },
+      },
+    };
+    expect(mateState(facts({ candidate, viewer: { ...OWNER, handsOver } })).verbs.assign).toBe(
+      offered,
+    );
+  }
+});
+
 // witness: packages/client-runtime/src/zerops/mateState.ts | return going || PROJECT_GOING_STATUSES.has(status); → return PROJECT_GOING_STATUSES.has(status);
 it("ZV155: A Mate whose deletion HQ runs is not offered Delete again while the listing still holds it; breaks: a second Delete pressed on a Mate whose first one is under way", () => {
   expect(mateState(facts()).verbs.delete).toBe(true);

@@ -78,7 +78,7 @@ export interface MateVerbs {
   /** Renaming the Mate and its Zerops project through HQ. */
   readonly rename: boolean;
   readonly face: HqVerb;
-  /** Handing it over: an organization owner's or admin's. */
+  /** Handing a personal Mate over: an organization owner's or admin's. */
   readonly assign: boolean;
   /** Who reaches its project: anyone may look. */
   readonly access: boolean;
@@ -251,7 +251,7 @@ export function mateState(facts: MateFacts): MateState {
       (level === undefined || !COMING_UP.has(level.level) || level.overdue),
     rename: operates && mate && reach === "administer",
     face: record !== undefined && mate ? hqVerb(record.edit) : "no",
-    assign: viewer?.handsOver === true,
+    assign: viewer?.handsOver === true && candidate.project.hq?.mate?.automated !== true,
     access: viewer !== null,
     move: record === undefined ? "no" : hqVerb(record.edit),
     leave:

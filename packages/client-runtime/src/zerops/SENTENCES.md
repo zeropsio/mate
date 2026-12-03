@@ -1,4 +1,4 @@
-next: ZV513
+next: ZV514
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -376,3 +376,4 @@ next: ZV513
 - ZV510 — The place words distinguish Stage at the live version from first production
 - ZV511 — Work headings and counts name the reader's asks and the release boundary
 - ZV512 — A Mate's menu uses the title and proved release tag of HQ's selected Work
+- ZV513 — An automated Mate offers no hand over; breaks: an organization admin is invited to give an automated Mate to a person

@@ -131,13 +131,17 @@ export function useVaultWriter(project: VaultProject | undefined, view: VaultVie
 
 /**
  * One Zerops project's vault as the account reads it, held while its caller is drawn: the project's
- * variables, its services' variables and its process history (without which no reader's state is
- * known), shared with every other holder and let go by the last. Unread for `null`.
+ * variables and its services' variables, shared with every other holder and let go by the last.
+ * Process history tells whether readers have started with the current values. A value count
+ * needs only the variables. Unread for `null`.
  */
-export function useProjectVault(projectId: string | null): VaultView {
+export function useProjectVault(
+  projectId: string | null,
+  { history = true }: { readonly history?: boolean } = {},
+): VaultView {
   useDetailDemand("projectVariables", undefined, projectId);
   useDetailDemand("serviceVariable", undefined, projectId);
-  useDetailDemand("process", "history", projectId);
+  useDetailDemand("process", "history", history ? projectId : null);
   return useAtomValue(projectId === null ? UNREAD : vaultAtom(projectId));
 }
 

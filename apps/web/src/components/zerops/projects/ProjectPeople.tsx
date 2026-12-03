@@ -88,6 +88,8 @@ import {
   type ProjectPerson,
 } from "./projectPeople.logic";
 import {
+  accessColumnAnchor,
+  accessColumnFromHash,
   accessTable,
   cellChange,
   columnPeople,
@@ -99,7 +101,6 @@ import {
 import {
   AccessUnread,
   cellKey,
-  columnAnchor,
   PlaceAccessSummary,
   ProjectAccessTable,
 } from "./ProjectAccessTable";
@@ -533,8 +534,7 @@ const placeLinkWords = (groupName: string | undefined, editable: boolean): strin
 
 /** The column a place's page linked to (`#access-<projectId>`), if any. */
 function useFocusedColumn(): string | undefined {
-  const hash = useRouterState({ select: (state) => state.location.hash });
-  return hash.startsWith("access-") ? hash.slice("access-".length) : undefined;
+  return useRouterState({ select: (state) => accessColumnFromHash(state.location.hash) });
 }
 
 /**
@@ -694,7 +694,7 @@ export function PlaceAccess({
           <InlineButton
             render={
               <Link
-                hash={columnAnchor(projectId)}
+                hash={accessColumnAnchor(projectId)}
                 onClick={onLeave}
                 params={{ groupId }}
                 to="/group/$groupId/flow"

@@ -37,10 +37,20 @@
   from that repository appears once in the group.
   Mates holds each Mate's configuration and workspace. Read the full Add a Mate reason on the list
   when its setup files are missing. In the detail, check the Mate's state and lifecycle actions
-  together, including Continue beside End when an operation waits. Configuration rows show the
-  reason for a held action, and Notify me is a switch. In Agents, compare the state and action on
-  each row with the same Mate's agents in the conversation's Zerops panel. Read failures in full on
-  both the list and the detail. Automation holds the pool, its organization's budget status, and task sources.
+  together, including Continue beside End when an operation waits. Read failures in full on
+  both the list and the detail. Name and face opens a single sheet. Compare the project and role
+  beside Change and follow Who has access to the Mate's column in People and access. On a phone the
+  list names the Mate and each person's row gives their level there. Read the held reason next to
+  Change when an operation waits. In Workspace, read the version, Vault value count and Platform
+  service count, each on its own row. Notify me is a switch in Only for you. The delete row opens
+  the existing review from Danger zone.
+  In Agents, compare the state and action on each row with the same Mate's agents in the
+  conversation's Zerops panel. On an automated Mate follow the single row to Automation settings.
+  Read the own Mate, automated Mate, operation waiting, and not connected states in `mate-settings`
+  at 390 px and in the desktop column. The grouped configuration uses rows at least 48 px tall
+  with room for one control. While the Mate connects, read the pending state in Agents and
+  Workspace alongside the Project rows.
+  Automation holds the pool, its organization's budget status, and task sources.
   Scroll a wide People table within its section at `/design-people.html?state=many`. Match its
   column names to Places and Mates and look for the `set here` badge beside an override. At 390 px,
   press a person’s row in Settings and compare their summary with the levels on their own screen.

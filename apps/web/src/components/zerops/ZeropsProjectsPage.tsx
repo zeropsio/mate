@@ -1,7 +1,4 @@
-import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { RealName } from "../ui/real-name";
-import { Section } from "../ui/section";
 import { changeWorkKey, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
@@ -87,12 +84,7 @@ import {
   useEnvironmentCreation,
   type EnvironmentCreationChoice,
 } from "~/zerops/useEnvironmentCreation";
-import {
-  useConnectMate,
-  useMateScreenLease,
-  type MateConnectTarget,
-} from "~/zerops/accountEnvironments";
-import { useCrewValue } from "~/zerops/crew/useCrew";
+import { useConnectMate, type MateConnectTarget } from "~/zerops/accountEnvironments";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { useAccountData, useAccountOrgId } from "~/zerops/accountData";
 import { placeVaults, type PlaceVault } from "./vault/placeVault.logic";
@@ -169,10 +161,7 @@ import {
   useMatesLinkedInHq,
 } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
-import { useSidebarMateMenus } from "./mateActions/useSidebarMateMenus";
-import { MateSettings } from "./project/MateSettings";
-import { useMateAgents } from "./useMateAgents";
-import { mateSettingsActions } from "./project/projectSettings.logic";
+import { MateOperationalSettings } from "./project/MateOperationalSettings";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
@@ -2180,29 +2169,15 @@ export function ZeropsProjectsContent({
   const renderMateSettings = (candidate: ZeropsCandidatePresentation) => {
     const vault = workspaceVault(candidate);
     const openVault = placeVault.open;
-    const render = (
-      updates: ReadonlyArray<ZeropsMenuEntry>,
-      checkUnavailable: string | undefined,
-    ) => {
-      return (
-        <MateOperationalSettings
-          candidate={candidate}
-          checkUnavailable={checkUnavailable}
-          header={(actions) =>
-            renderMate(candidate, { layout: "page-card", parts: [], settings: { actions } })
-          }
-          key={candidate.key}
-          onVault={openVault === undefined ? undefined : () => openVault(vault)}
-          updates={updates}
-        />
-      );
-    };
-    return candidate.group === "connected" && candidate.environmentId !== undefined ? (
-      <ZeropsMateUpdateControl environmentId={candidate.environmentId} mateName={vault.name}>
-        {({ menuActions, checkUnavailable }) => render(menuActions, checkUnavailable)}
-      </ZeropsMateUpdateControl>
-    ) : (
-      render([], "Available when this browser connects to the Mate.")
+    return (
+      <MateOperationalSettings
+        candidate={candidate}
+        header={(actions) =>
+          renderMate(candidate, { layout: "page-card", parts: [], settings: { actions } })
+        }
+        key={candidate.key}
+        onVault={openVault === undefined ? undefined : () => openVault(vault)}
+      />
     );
   };
 
@@ -2720,101 +2695,6 @@ export function ZeropsProjectsContent({
         />
       ) : null}
       {body}
-    </>
-  );
-}
-
-function MateOperationalSettings({
-  candidate,
-  checkUnavailable,
-  header,
-  onVault,
-  updates,
-}: {
-  readonly candidate: ZeropsCandidatePresentation;
-  readonly checkUnavailable: string | undefined;
-  readonly header: (actions: React.ReactNode) => React.ReactNode;
-  readonly onVault: (() => void) | undefined;
-  readonly updates: ReadonlyArray<ZeropsMenuEntry>;
-}) {
-  const { getMateActions, dialogs } = useSidebarMateMenus({ settings: true });
-  const orgId = useAccountOrgId();
-  const openAddresses = useAddressesSheet((state) => state.open);
-  const actions = getMateActions(candidate, undefined, updates);
-  const environmentId = actions?.environmentId;
-  useMateScreenLease(actions?.setupOnly ? null : candidate.project.id);
-  return (
-    <>
-      <MateSettings
-        actions={mateSettingsActions(actions, checkUnavailable)}
-        agents={
-          actions?.setupOnly ? null : (
-            <MateSettingsAgents
-              candidate={candidate}
-              environmentId={environmentId ?? null}
-              key={environmentId}
-            />
-          )
-        }
-        renderHeader={header}
-        workspace={
-          actions?.setupOnly ? null : (
-            <span className="flex flex-wrap gap-2">
-              <Button
-                render={
-                  <a
-                    href={zeropsProjectUrl(candidate.project.id)}
-                    rel="noreferrer"
-                    target="_blank"
-                  />
-                }
-                size="sm"
-                variant="secondary"
-              >
-                Open in Platform
-              </Button>
-              {orgId === null ? null : (
-                <Button
-                  onClick={() => openAddresses({ orgId, projectId: candidate.project.id })}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Addresses
-                </Button>
-              )}
-              {onVault === undefined ? null : (
-                <Button onClick={onVault} size="sm" variant="secondary">
-                  Vault
-                </Button>
-              )}
-            </span>
-          )
-        }
-      />
-      {dialogs}
-    </>
-  );
-}
-
-function MateSettingsAgents({
-  candidate,
-  environmentId,
-}: {
-  readonly candidate: ZeropsCandidatePresentation;
-  readonly environmentId: EnvironmentId | null;
-}) {
-  const { project } = candidate;
-  const { snapshot } = useCrewValue(environmentId);
-  const { agents, dialogs } = useMateAgents({
-    environmentId,
-    mate: { name: projectNameInApp(project), automated: project.hq?.mate?.automated },
-    crew: snapshot,
-    density: "compact",
-  });
-  return (
-    <>
-      {agents === null ? null : <Section title="Agents">{agents}</Section>}
-      {dialogs}
     </>
   );
 }

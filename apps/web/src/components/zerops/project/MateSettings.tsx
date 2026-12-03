@@ -1,10 +1,10 @@
-import { ChevronRightIcon } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
+import { useId, type ReactElement, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
-import { SectionHeader } from "~/components/ui/section";
+import { Section } from "~/components/ui/section";
 import { Switch } from "~/components/ui/switch";
 import { Text } from "~/components/ui/text";
 import type { ZeropsMenuAction } from "../ZeropsProjectMenu";
@@ -12,22 +12,46 @@ import type { mateSettingsActions } from "./projectSettings.logic";
 
 type MateSettingsRead = ReturnType<typeof mateSettingsActions>;
 
+export interface MateSettingsServerRow {
+  readonly title: string;
+  readonly line?: ReactNode;
+  readonly control?: ReactNode;
+}
+
 export function MateSettings({
   actions,
   agents,
+  dialogs,
+  project,
+  access,
   renderHeader,
   workspace,
 }: {
   readonly actions: MateSettingsRead;
   readonly agents?: ReactNode;
+  readonly dialogs?: ReactNode;
+  readonly project?: { readonly name: string; readonly role: string | null };
+  readonly access?: ReactNode;
   readonly renderHeader: (lifecycle: ReactNode) => ReactNode;
-  readonly workspace?: ReactNode;
+  readonly workspace?: {
+    readonly server?: MateSettingsServerRow;
+    readonly addresses?: (() => void) | undefined;
+    readonly vault?: { readonly open: () => void; readonly count: number | undefined } | undefined;
+    readonly platformUrl: string;
+    readonly services?: number | undefined;
+  };
 }) {
-  const { lifecycle, rows, check, deletion, version, notifications } = actions;
-  const showRows =
-    rows.length > 0 || check !== undefined || notifications !== undefined || workspace != null;
+  const { lifecycle, identity, projectChange, handOver, leave, deletion, notifications } = actions;
+  const hasProject = project !== undefined || projectChange !== undefined;
+  const showProject = hasProject || handOver !== undefined || access != null || leave !== undefined;
+  const projectLine = [
+    project?.role == null ? undefined : `Role: ${project.role}`,
+    projectChange?.why,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div className="grid min-w-0 gap-4" data-zerops-surface="mate-settings">
+    <div className="grid min-w-0 max-w-[720px] gap-6" data-zerops-surface="mate-settings">
       <ul>
         {renderHeader(
           lifecycle.length === 0
@@ -35,13 +59,79 @@ export function MateSettings({
             : lifecycle.map((action) => <LifecyclePress action={action} key={action.id} />),
         )}
       </ul>
-      {showRows ? (
-        <List edges>
-          {rows.map((action) => (
-            <MateSettingsRow action={action} key={action.id} />
-          ))}
-          {check === undefined ? null : <MateSettingsRow action={check} />}
-          {notifications === undefined ? null : (
+      {agents == null ? null : (
+        <Section title="Agents">
+          <List edges>{agents}</List>
+        </Section>
+      )}
+      {identity === undefined ? null : (
+        <Section title="Mate">
+          <List edges>
+            <MateSettingsAction action={identity} />
+          </List>
+        </Section>
+      )}
+      {showProject ? (
+        <Section title="Project">
+          <List edges>
+            {hasProject ? (
+              <Row
+                control={
+                  projectChange === undefined ? undefined : (
+                    <Button
+                      data-mate-settings-action={projectChange.id}
+                      disabled={projectChange.disabled}
+                      onClick={projectChange.onSelect}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      Change
+                    </Button>
+                  )
+                }
+                controlStays
+                line={projectLine || undefined}
+                lineWraps
+                setting
+                size="sm"
+                title={project?.name ?? "Project or role"}
+              />
+            ) : null}
+            {handOver === undefined ? null : <MateSettingsAction action={handOver} />}
+            {access}
+            {leave === undefined ? null : <MateSettingsAction action={leave} />}
+          </List>
+        </Section>
+      ) : null}
+      {workspace === undefined ? null : (
+        <Section title="Workspace">
+          <List edges>
+            {workspace.server === undefined ? null : (
+              <Row controlStays lineWraps setting size="sm" {...workspace.server} />
+            )}
+            {workspace.addresses === undefined ? null : (
+              <MateSettingsAction
+                action={{ id: "addresses", label: "Addresses", onSelect: workspace.addresses }}
+              />
+            )}
+            {workspace.vault === undefined ? null : (
+              <MateSettingsAction
+                action={{ id: "vault", label: "Vault", onSelect: workspace.vault.open }}
+                line={countLine(workspace.vault.count, "value", "values")}
+              />
+            )}
+            <MateSettingsLink
+              external
+              line={countLine(workspace.services, "service", "services")}
+              render={<a href={workspace.platformUrl} rel="noreferrer" target="_blank" />}
+              title="Open in Platform"
+            />
+          </List>
+        </Section>
+      )}
+      {notifications === undefined ? null : (
+        <Section title="Only for you">
+          <List edges>
             <Row
               control={
                 <Switch
@@ -50,35 +140,32 @@ export function MateSettings({
                   onCheckedChange={notifications.toggle}
                 />
               }
+              controlStays
+              setting
               size="sm"
               title="Notify me"
             />
-          )}
-          {workspace == null ? null : (
-            <Row control={workspace} line={version} lineWraps size="sm" title="Workspace" />
-          )}
-        </List>
-      ) : null}
-      {agents}
-      {deletion === undefined ? null : (
-        <section className="grid gap-1" data-mate-danger-zone="">
-          <SectionHeader title="Danger zone" />
-          <div>
-            <Button
-              data-mate-settings-action={deletion.id}
-              disabled={deletion.disabled}
-              onClick={deletion.onSelect}
-              size="sm"
-              variant="destructive"
-            >
-              {deletion.label}
-            </Button>
-          </div>
-          {deletion.why === undefined ? null : <Text variant="note">{deletion.why}</Text>}
-        </section>
+          </List>
+        </Section>
       )}
+      {deletion === undefined ? null : (
+        <Section data-mate-danger-zone="" title="Danger zone">
+          <List edges>
+            <MateSettingsAction action={deletion} />
+          </List>
+        </Section>
+      )}
+      {dialogs}
     </div>
   );
+}
+
+function countLine(
+  count: number | undefined,
+  singular: string,
+  plural: string,
+): string | undefined {
+  return count === undefined ? undefined : `${count} ${count === 1 ? singular : plural}`;
 }
 
 function LifecyclePress({ action }: { readonly action: ZeropsMenuAction }) {
@@ -105,10 +192,12 @@ function LifecyclePress({ action }: { readonly action: ZeropsMenuAction }) {
   );
 }
 
-function MateSettingsRow({
+function MateSettingsAction({
   action,
+  line,
 }: {
-  readonly action: MateSettingsRead["rows"][number] | NonNullable<MateSettingsRead["check"]>;
+  readonly action: ZeropsMenuAction;
+  readonly line?: string | undefined;
 }) {
   return (
     <Row
@@ -118,19 +207,48 @@ function MateSettingsRow({
           <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
         )
       }
+      controlStays
       data-mate-settings-action={action.id}
-      line={action.why}
+      line={action.why ?? line}
       lineWraps
       pressable
-      render={
-        <Button
-          disabled={action.disabled}
-          onClick={"onSelect" in action ? action.onSelect : undefined}
-          variant="bare"
-        />
-      }
+      render={<Button disabled={action.disabled} onClick={action.onSelect} variant="bare" />}
+      setting
       size="sm"
-      title={action.label}
+      title={
+        action.variant === "destructive" ? (
+          <span className="text-destructive">{action.label}</span>
+        ) : (
+          action.label
+        )
+      }
+    />
+  );
+}
+
+export function MateSettingsLink({
+  external,
+  line,
+  render,
+  title,
+}: {
+  readonly external?: boolean;
+  readonly line?: ReactNode;
+  readonly render: ReactElement;
+  readonly title: string;
+}) {
+  const Icon = external === true ? ArrowUpRightIcon : ChevronRightIcon;
+  return (
+    <Row
+      control={<Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
+      controlStays
+      line={line}
+      lineWraps
+      pressable
+      render={render}
+      setting
+      size="sm"
+      title={title}
     />
   );
 }

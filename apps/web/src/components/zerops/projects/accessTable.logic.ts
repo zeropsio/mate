@@ -37,6 +37,15 @@ import {
   type ProjectPeopleInput,
 } from "./projectPeople.logic";
 
+const ACCESS_COLUMN_PREFIX = "access-";
+
+/** A place or Mate's link into its column in People and access. */
+export const accessColumnAnchor = (projectId: string): string =>
+  `${ACCESS_COLUMN_PREFIX}${projectId}`;
+
+export const accessColumnFromHash = (hash: string): string | undefined =>
+  hash.startsWith(ACCESS_COLUMN_PREFIX) ? hash.slice(ACCESS_COLUMN_PREFIX.length) : undefined;
+
 /** A place's column: Production, a Stage, or a Mate with its owner's face. */
 export interface AccessColumn {
   readonly projectId: string;
@@ -398,8 +407,19 @@ export function cellIsSetHere(cell: AccessCell, role: ZeropsOrgRole): boolean {
   );
 }
 
-/** Summarize ownership and the first other place the person reaches, in column order. */
-export function rowSummary(row: AccessRow, columns: ReadonlyArray<AccessColumn>) {
+/** Summarize the focused place or Mate, or ownership and the first other place the person reaches. */
+export function rowSummary(
+  row: AccessRow,
+  columns: ReadonlyArray<AccessColumn>,
+  focusedCell?: AccessCell,
+) {
+  const invited = row.pending ? ["Invited"] : [];
+  if (focusedCell !== undefined) {
+    return {
+      line: [...invited, CELL_WORDS[focusedCell.level]].join(" · "),
+      setHere: cellIsSetHere(focusedCell, row.roleCode),
+    };
+  }
   const owned = columns.filter((_, index) => row.cells[index]?.level === "owner");
   const next = row.cells.findIndex(
     ({ level }) => level === "full" || level === "basic" || level === "read",
@@ -409,7 +429,7 @@ export function rowSummary(row: AccessRow, columns: ReadonlyArray<AccessColumn>)
   const ownership = owned.length === 1 ? owned[0]!.label : owned.length;
   return {
     line: [
-      ...(row.pending ? ["Invited"] : []),
+      ...invited,
       ...(owned.length === 0 ? [] : [`Owner of ${ownership}`]),
       ...(cell === undefined || place === undefined
         ? []
