@@ -128,13 +128,13 @@ export function WorkChangeRow({
     ? null
     : (whose({ holder: workTaskHolder(row) }, name) ??
       (mate?.automated || who === name ? name : mateHolderName(name, who === "You" ? "you" : who)));
-  const parts = [
-    holder,
-    merged
-      ? lowerFirst(row.stage?.short ?? status.short)
-      : (note?.words ?? lowerFirst(status.accepted ?? status.short)),
-    merged || (note === undefined && status.accepted === undefined) ? row.age : null,
-  ];
+  const parts = merged
+    ? [holder, row.age]
+    : [
+        holder,
+        note?.words ?? lowerFirst(status.accepted ?? status.short),
+        note === undefined && status.accepted === undefined ? row.age : null,
+      ];
   return (
     <WorkListRow
       failure={note?.kind === "failed"}
