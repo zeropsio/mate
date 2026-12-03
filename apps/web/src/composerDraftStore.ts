@@ -10,7 +10,7 @@ import {
   DEFAULT_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
   type EnvironmentId,
-  type MessageAbout,
+  MessageAbout,
   type TakenTask,
   MessageId,
   ModelSelection,
@@ -71,6 +71,7 @@ import {
 const isRuntimeMode = Schema.is(RuntimeMode);
 const isProviderDriverKind = Schema.is(ProviderDriverKind);
 const isReviewCommentContext = Schema.is(ReviewCommentContextSchema);
+const isMessageAbout = Schema.is(MessageAbout);
 
 export const COMPOSER_DRAFT_STORAGE_KEY = "t3code:composer-drafts:v2";
 /** The whole store as one value, one copy per page load (see `foldDraftBranches`). */
@@ -237,6 +238,7 @@ const PersistedComposerFileAttachment = Schema.Struct({
 
 const persistedContentFields = {
   prompt: Schema.String,
+  about: Schema.optionalKey(MessageAbout),
   attachments: Schema.Array(PersistedComposerImageAttachment),
   // The draft's pictures in the order they sat, kept or not: a reload puts
   // each kept one back in its own place, and takes the place of one that
@@ -372,6 +374,7 @@ type PersistedComposerDraftStoreState = typeof PersistedComposerDraftStoreState.
  */
 type ComposerContent = {
   prompt: string;
+  about?: MessageAbout | undefined;
   images: ComposerImageAttachment[];
   nonPersistedImageIds: string[];
   persistedAttachments: PersistedComposerImageAttachment[];
@@ -405,8 +408,8 @@ export interface ComposerThreadDraftState extends ComposerContent {
 }
 
 /**
- * True when the user has invested real content in the draft: typed text or
- * any attachment/context. Model selection and mode choices alone do not
+ * True when the user has invested real content in the draft: typed text, a
+ * work reference, an attachment or context. Model selection and mode choices alone do not
  * count — those are ambient defaults, not work in progress. Used by the
  * sidebar draft rows (which draft sessions deserve a row) and by new-thread
  * resurrection (a draft with content keeps its settings instead of being
@@ -420,6 +423,7 @@ export function composerDraftHasUserContent(
   }
   return (
     draft.prompt.trim().length > 0 ||
+    draft.about !== undefined ||
     draft.images.length > 0 ||
     draft.files.length > 0 ||
     draft.persistedAttachments.length > 0 ||
@@ -504,6 +508,8 @@ interface ComposerSendRequest {
  */
 interface ComposerDraftStoreState {
   draftsByThreadKey: Record<string, ComposerThreadDraftState>;
+  /** The conversation whose editor a page asked to focus, held only until it opens. */
+  focusRequestKey: string | null;
   /**
    * Prompts a surface has asked the composer to send, by thread. Never
    * persisted: a send the app did not get to before a reload is a send the
@@ -587,6 +593,9 @@ interface ComposerDraftStoreState {
   clearDraftThread: (threadRef: ComposerThreadTarget) => void;
   setStickyModelSelection: (modelSelection: ModelSelection | null | undefined) => void;
   setPrompt: (threadRef: ComposerThreadTarget, prompt: string) => void;
+  setAbout: (threadRef: ComposerThreadTarget, about: MessageAbout | undefined) => void;
+  requestFocus: (threadRef: ComposerThreadTarget) => void;
+  takeFocusRequest: (threadRef: ComposerThreadTarget) => boolean;
   /**
    * Writes a prompt and asks the composer to send it, rather than leaving it
    * for a person to press send.
@@ -826,6 +835,7 @@ const EMPTY_COMPOSER_DRAFT_MODEL_STATE = Object.freeze<ComposerDraftModelState>(
 
 const EMPTY_THREAD_DRAFT = Object.freeze<ComposerThreadDraftState>({
   prompt: "",
+  about: undefined,
   images: EMPTY_IMAGES,
   nonPersistedImageIds: EMPTY_IDS,
   persistedAttachments: EMPTY_PERSISTED_ATTACHMENTS,
@@ -934,6 +944,7 @@ function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
   return (
     !draft.pendingSends?.length &&
     draft.prompt.length === 0 &&
+    draft.about === undefined &&
     draft.images.length === 0 &&
     draft.files.length === 0 &&
     draft.persistedAttachments.length === 0 &&
@@ -1893,6 +1904,7 @@ function normalizePersistedDraftsByThreadId(
       continue;
     }
     const draftCandidate = draftValue as PersistedComposerThreadDraftState;
+    const about = isMessageAbout(draftCandidate.about) ? draftCandidate.about : undefined;
     const pendingSends = Array.isArray(draftCandidate.pendingSends)
       ? draftCandidate.pendingSends.filter(isPersistedPendingSend)
       : [];
@@ -1997,6 +2009,7 @@ function normalizePersistedDraftsByThreadId(
     if (
       pendingSends.length === 0 &&
       promptCandidate.length === 0 &&
+      about === undefined &&
       attachments.length === 0 &&
       terminalContexts.length === 0 &&
       reviewComments.length === 0 &&
@@ -2021,6 +2034,7 @@ function normalizePersistedDraftsByThreadId(
     nextDraftsByThreadKey[normalizedThreadKey] = {
       ...(pendingSends.length > 0 ? { pendingSends } : {}),
       prompt,
+      ...(about === undefined ? {} : { about }),
       attachments: restored.attachments,
       ...(restoredFiles.files.length > 0 ? { files: restoredFiles.files } : {}),
       ...(terminalContexts.length > 0 ? { terminalContexts } : {}),
@@ -2096,6 +2110,7 @@ function migratePersistedComposerDraftStoreState(
 function joinComposerContent(first: ComposerContent, second: ComposerContent): ComposerContent {
   return {
     prompt: [first.prompt, second.prompt].filter(Boolean).join("\n\n"),
+    about: second.about ?? first.about,
     images: [...first.images, ...second.images],
     persistedAttachments: [...first.persistedAttachments, ...second.persistedAttachments],
     nonPersistedImageIds: [...first.nonPersistedImageIds, ...second.nonPersistedImageIds],
@@ -2108,6 +2123,7 @@ function joinComposerContent(first: ComposerContent, second: ComposerContent): C
 function persistedComposerContent(draft: ComposerContent) {
   return {
     prompt: draft.prompt,
+    ...(draft.about === undefined ? {} : { about: draft.about }),
     attachments: draft.persistedAttachments,
     ...(draft.images.length > 0 ? { pictureIds: draft.images.map((image) => image.id) } : {}),
     ...(draft.files.length > 0
@@ -2179,6 +2195,7 @@ export function partializeComposerDraftStoreState(
     if (
       !draft.pendingSends?.length &&
       draft.prompt.length === 0 &&
+      draft.about === undefined &&
       draft.persistedAttachments.length === 0 &&
       draft.terminalContexts.length === 0 &&
       draft.reviewComments.length === 0 &&
@@ -2486,6 +2503,7 @@ function hydrateComposerContent(
   );
   return {
     prompt: restoredFiles.prompt,
+    about: persistedDraft.about,
     images: hydrateImagesFromPersisted(pictures.attachments),
     nonPersistedImageIds: [],
     persistedAttachments: pictures.attachments,
@@ -2564,6 +2582,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 
       return {
         draftsByThreadKey: {},
+        focusRequestKey: null,
         draftThreadsByThreadKey: {},
         logicalProjectDraftThreadKeyByLogicalProjectKey: {},
         sendRequestsByThreadKey: {},
@@ -2979,6 +2998,28 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             }
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
+        },
+        setAbout: (threadRef, about) => {
+          set((state) => {
+            const key = resolveComposerDraftKey(state, threadRef);
+            if (key === null) return state;
+            const current = state.draftsByThreadKey[key];
+            if (current?.about === about) return state;
+            const nextDraft = { ...(current ?? createEmptyThreadDraft()), about };
+            const draftsByThreadKey = { ...state.draftsByThreadKey };
+            if (shouldRemoveDraft(nextDraft)) delete draftsByThreadKey[key];
+            else draftsByThreadKey[key] = nextDraft;
+            return { draftsByThreadKey };
+          });
+        },
+        requestFocus: (threadRef) => {
+          set({ focusRequestKey: resolveComposerDraftKey(get(), threadRef) });
+        },
+        takeFocusRequest: (threadRef) => {
+          const key = resolveComposerDraftKey(get(), threadRef);
+          if (key === null || key !== get().focusRequestKey) return false;
+          set({ focusRequestKey: null });
+          return true;
         },
         requestSend: (threadRef, prompt, ids) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
@@ -3856,6 +3897,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   }
                 : {}),
               prompt: "",
+              about: undefined,
               images: [],
               nonPersistedImageIds: [],
               persistedAttachments: [],
@@ -4148,6 +4190,10 @@ export function clearComposerDraftsEnvironment(environmentId: EnvironmentId): vo
       draftThreadsByThreadKey: nextDraftThreads,
       logicalProjectDraftThreadKeyByLogicalProjectKey: nextLogicalMappings,
       backgroundSubmissionThreadKeys: nextBackgroundSubmissionThreadKeys,
+      focusRequestKey:
+        state.focusRequestKey !== null && removedThreadKeys.has(state.focusRequestKey)
+          ? null
+          : state.focusRequestKey,
     };
   });
   composerDebouncedStorage.flush();
@@ -4157,6 +4203,14 @@ export function useComposerThreadDraft(threadRef: ComposerThreadTarget): Compose
   return useComposerDraftStore((state) => {
     return getComposerDraftState(state, threadRef) ?? EMPTY_THREAD_DRAFT;
   });
+}
+
+export function useComposerFocusRequest(threadRef: ComposerThreadTarget): boolean {
+  return useComposerDraftStore(
+    (state) =>
+      state.focusRequestKey !== null &&
+      state.focusRequestKey === resolveComposerDraftKey(state, threadRef),
+  );
 }
 
 /**
@@ -4174,6 +4228,7 @@ export function useComposerThreadDraftBesideWords(
       // as before it, so that key draws its reader once (for the words there now are), not again
       // for each list.
       return {
+        about: draft.about,
         images: draft.images.length === 0 ? EMPTY_IMAGES : draft.images,
         nonPersistedImageIds:
           draft.nonPersistedImageIds.length === 0 ? EMPTY_IDS : draft.nonPersistedImageIds,

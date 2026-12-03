@@ -6,6 +6,7 @@ import type {
   MateMessageItem,
   MateTaskMessage,
   MateTaskSource,
+  MessageAbout,
   OrchestrationMessage,
   OrchestrationProposedPlan,
   OrchestrationSession,
@@ -52,6 +53,8 @@ export function isImageAttachment(attachment: ChatAttachment): attachment is Cha
 
 export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
+  /** The change the person referenced when they sent this message. */
+  readonly about?: MessageAbout;
   /** On an engine conversation, the crew's typed card this message opens its run with. */
   readonly crewCard?: ContractCrewCard | undefined;
   /** A task's first message on an automated Mate: the issue it brings, drawn as its card. */

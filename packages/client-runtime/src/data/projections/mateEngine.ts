@@ -27,6 +27,7 @@ import {
   type MateMessageItem,
   type MateTaskMessage,
   type MateTaskSource,
+  type MessageAbout,
   type CrewSeam,
   type ConversationHeader,
   type Item,
@@ -161,6 +162,7 @@ interface EngineMessage extends OrchestrationMessage {
   readonly mateAnswerTo?: MateMessageFrom;
   /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
   readonly fromPanel?: true;
+  readonly about?: MessageAbout;
   /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
   readonly forBoard?: true;
   /**
@@ -271,6 +273,7 @@ function messageOf(
             }),
         ...(item.taskId === undefined ? {} : { taskId: item.taskId }),
         ...(item.fromPanel === undefined ? {} : { fromPanel: true as const }),
+        ...(item.about?.kind === "change" ? { about: item.about } : {}),
         ...(item.forBoard === undefined ? {} : { forBoard: true as const }),
         attachments: item.attachments.filter(
           (attachment): attachment is Extract<ChatAttachment, { type: "image" | "file" }> =>

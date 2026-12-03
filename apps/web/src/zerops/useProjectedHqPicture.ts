@@ -9,7 +9,7 @@ import {
   type AccountStore,
   type HqPictureKey,
 } from "@t3tools/client-runtime/data";
-import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
+import { parseAttachmentUrl, type AttachmentLink } from "@t3tools/shared/hqChanges";
 import type { HqPictureLink } from "@t3tools/shared/taskPictures";
 import { Atom } from "effect/reactivity";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -26,7 +26,7 @@ export type ChangePictureState =
 export interface HqPictureSource {
   readonly data: AccountStore["data"];
   /** A description's picture by its link to the official HQ; `null` for any other link. */
-  readonly key: (url: string) => HqPictureKey | null;
+  readonly key: (url: string) => (HqPictureKey & { readonly link: AttachmentLink }) | null;
   /** A picture a brief names (`briefPictures`). */
   readonly keyOf: (link: HqPictureLink) => HqPictureKey;
   readonly demand: (ownerId: string) => () => void;
@@ -62,10 +62,10 @@ export function useHqPictureSource(): HqPictureSource | undefined {
 /** A description's picture by its link (`HqPictureSource.key`). */
 export function useProjectedHqPicture(
   source: HqPictureSource | undefined,
-  url: string,
+  url: string | null,
   visible = true,
 ): ChangePictureState {
-  return useProjectedPicture(source, source?.key(url) ?? null, visible);
+  return useProjectedPicture(source, url === null ? null : (source?.key(url) ?? null), visible);
 }
 
 /** A picture a task's brief names. */

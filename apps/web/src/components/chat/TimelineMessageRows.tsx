@@ -58,6 +58,7 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { AnswerReport } from "./TimelineWorkingRows";
 import type { OutcomeModel } from "./conversation.logic";
 import { wordsShowPicture } from "./runResult.logic";
+import { ChatMessageAbout } from "./ChatMessageAbout";
 
 /**
  * A message waiting for the running turn: a dashed user bubble with icon
@@ -84,6 +85,12 @@ export function QueuedMessageTimelineRow({
   return (
     <div className="flex flex-col items-end" data-queued-message-id={queuedMessage.id}>
       <MessageBubble className="max-w-4/5" queued>
+        {queuedMessage.about === undefined ? null : (
+          <ChatMessageAbout
+            about={queuedMessage.about}
+            environmentId={ctx.activeThreadEnvironmentId}
+          />
+        )}
         {text.length > 0 ? (
           <UserMessageBody
             text={text}
@@ -318,6 +325,12 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           queued={row.receipt === "queued"}
         >
           <MessageAuthorHeading>{ctx.asker ?? "You"}</MessageAuthorHeading>
+          {row.message.about === undefined ? null : (
+            <ChatMessageAbout
+              about={row.message.about}
+              environmentId={ctx.activeThreadEnvironmentId}
+            />
+          )}
           {imagesAbove.length > 0 && (
             <div className="mb-2 grid max-w-[420px] grid-cols-2 gap-2">
               {imagesAbove.map((image: ChatImageAttachment) => {

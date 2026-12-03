@@ -4,6 +4,8 @@ import {
   agentUsage,
   makeAccountStore,
   mateFeedReadsAtom,
+  pictureId,
+  pictureScope,
   shownHqAppChangesAtom,
   type AccountStore,
   type OperationExecutor,
@@ -22,11 +24,13 @@ import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
 import {
   UsageReportQuery,
   type EnvironmentId,
+  type MessageAbout,
   type OrchestrationThread,
   type OrchestrationThreadActivity,
   type ScopedThreadRef,
   type UsageReport,
 } from "@t3tools/contracts";
+import { attachmentPath, type AttachmentLink } from "@t3tools/shared/hqChanges";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -39,15 +43,23 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
+import {
+  ComposerPromptEditor,
+  type ComposerPromptEditorHandle,
+} from "~/components/ComposerPromptEditor";
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { PreviewPanelShell } from "~/components/RightPanelShell";
+import { ComposerDraftAbout } from "~/components/chat/ChatMessageAbout";
+import { UserTimelineRow } from "~/components/chat/TimelineMessageRows";
 import { TEXT_EDGE } from "~/components/chat/runTray";
+import { TimelineRowCtx, type TimelineRowSharedState } from "~/components/chat/timelineContext";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
+import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
 import { cn } from "~/lib/utils";
 import { deriveTimelineEntries } from "~/session-logic";
 import { environmentThreadStateAtom } from "~/state/threads";
@@ -60,6 +72,7 @@ import {
   type AccountOperationExecutors,
 } from "~/zerops/accountOperations";
 import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
+import { askInComposer } from "~/zerops/askMateComposer";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { useNewMateDialog } from "~/zerops/newMate";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
@@ -191,6 +204,92 @@ export function fixtureMateLink(
       },
     ],
   };
+}
+
+/** A description's link and the account read that answers it. */
+export function fixtureChangePicture(orgId: string, link: AttachmentLink, blob: Blob) {
+  const key = { orgId, link };
+  const id = pictureId(key);
+  const read = {
+    kind: "baseline-commit",
+    scope: pictureScope(key),
+    generation: 0,
+    via: "hq-stream",
+    members: [id],
+    rows: [
+      {
+        family: "hqPicture",
+        id,
+        value: blob,
+        revision: { kind: "hq", incarnation: id, revision: 1 },
+      },
+    ],
+  } satisfies StoreCommit;
+  return { path: attachmentPath(link.appId, link.repo, link.number, link.id), read };
+}
+
+/** Mount the editor on a fixture conversation's own draft. */
+export function FixtureDraftEditor({
+  thread,
+  about,
+  prompt,
+  placeholder,
+}: {
+  readonly thread: ScopedThreadRef;
+  readonly about: MessageAbout;
+  readonly prompt: string;
+  readonly placeholder: string;
+}) {
+  const draft = useComposerThreadDraft(thread);
+  const editorRef = useRef<ComposerPromptEditorHandle>(null);
+  const [cursor, setCursor] = useState(prompt.length);
+  useEffect(() => {
+    const drafts = useComposerDraftStore.getState();
+    askInComposer(thread, "", false, undefined, about);
+    drafts.setPrompt(thread, prompt);
+    drafts.takeFocusRequest(thread);
+    return () => drafts.clearComposerContent(thread);
+  }, [thread, about, prompt]);
+  return (
+    <>
+      <ComposerDraftAbout
+        about={draft.about}
+        target={thread}
+        environmentId={thread.environmentId}
+        editorRef={editorRef}
+      />
+      <ComposerPromptEditor
+        editorRef={editorRef}
+        ariaLabel="Message"
+        value={draft.prompt}
+        cursor={cursor}
+        terminalContexts={[]}
+        skills={[]}
+        disabled={false}
+        placeholder={placeholder}
+        onRemoveTerminalContext={ignore}
+        onChange={(next, nextCursor) => {
+          useComposerDraftStore.getState().setPrompt(thread, next);
+          setCursor(nextCursor);
+        }}
+        onPaste={ignore}
+      />
+    </>
+  );
+}
+
+export function FixtureUserMessage({
+  shared,
+  row,
+}: {
+  readonly shared: TimelineRowSharedState;
+  readonly row: ComponentProps<typeof UserTimelineRow>["row"];
+}) {
+  return (
+    <TimelineRowCtx value={shared}>
+      <UserTimelineRow row={row} />
+    </TimelineRowCtx>
+  );
 }
 
 interface FlowRoute {

@@ -36,6 +36,7 @@ import { mateLimitAtom } from "@t3tools/client-runtime/data";
 import { useThreadModelSelection } from "../zerops/useThreadModelSelection";
 import type {
   ChatAttachment as ContractChatAttachment,
+  MessageAbout,
   UploadChatAttachment,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
@@ -325,7 +326,6 @@ import { cn, randomHex } from "~/lib/utils";
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { newCommandId, newDraftId, newMessageId, newThreadId } from "~/lib/utils";
-import { askAboutOf, forgetAskAbout } from "~/zerops/askAbout";
 import { getProviderModelCapabilities } from "../providerModels";
 import {
   applyProviderInstanceSettings,
@@ -5195,8 +5195,9 @@ function ConversationView(props: ChatViewProps) {
     // overflow goes back into the queue so nothing is lost, its places out of
     // the text; the user can send the first batch and the rest follows as a
     // queued message.
-    const heldFiles =
-      useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.files ?? [];
+    const drafts = useComposerDraftStore.getState();
+    const currentDraft = drafts.getComposerDraft(composerDraftTarget);
+    const heldFiles = currentDraft?.files ?? [];
     const {
       prompt: nextPrompt,
       images: restoredImages,
@@ -5212,6 +5213,9 @@ function ConversationView(props: ChatViewProps) {
     });
     promptRef.current = nextPrompt;
     setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+    if (currentDraft?.about === undefined) {
+      drafts.setAbout(composerDraftTarget, messages.find((message) => message.about)?.about);
+    }
     if (restoredFiles.length > 0) {
       const files = [...heldFiles, ...restoredFiles];
       useComposerDraftStore.getState().syncFiles(
@@ -5378,16 +5382,14 @@ function ConversationView(props: ChatViewProps) {
     const promptTyped = queuedMessage ? queuedMessage.prompt : promptRef.current;
     const boardWords = boardCommandWords(promptTyped);
     const promptForSend = boardWords ?? promptTyped;
-    // A request a review left in the composer goes about its change while its words still hold it
-    // (`askAbout.ts`): its Mate's row then says it works on that change.
-    const leftAbout =
-      queuedMessage === undefined && sendIds === undefined && activeThreadKey !== null
-        ? askAboutOf(activeThreadKey, promptForSend)
+    const draftAbout =
+      queuedMessage === undefined && sendIds === undefined
+        ? useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.about
         : undefined;
     const ids: ComposerSendIds | undefined =
-      leftAbout === undefined
+      draftAbout === undefined
         ? sendIds
-        : { commandId: newCommandId(), messageId: newMessageId(), about: leftAbout };
+        : { commandId: newCommandId(), messageId: newMessageId(), about: draftAbout };
     const {
       trimmedPrompt: trimmed,
       sendableTerminalContexts: sendableComposerTerminalContexts,
@@ -5470,15 +5472,26 @@ function ConversationView(props: ChatViewProps) {
       });
       const followUpRefused = composerRef.current?.validateProviderInput(outgoingFollowUpText);
       if (followUpRefused) return declined(followUpRefused);
+      const accountStillOpen = captureAccountLifetime();
       promptRef.current = "";
       clearComposerDraftContent(composerDraftTarget);
       composerRef.current?.resetCursorState();
-      return (await onSubmitPlanFollowUp({
+      const sent = await onSubmitPlanFollowUp({
         text: followUp.text,
         interactionMode: followUp.interactionMode,
-      }))
-        ? "sent"
-        : declined("The plan's follow-up did not go out.");
+        about: ids?.about,
+      });
+      if (sent) return "sent";
+      const drafts = useComposerDraftStore.getState();
+      if (
+        accountStillOpen() &&
+        ids?.about !== undefined &&
+        !composerDraftHasUserContent(drafts.getComposerDraft(composerDraftTarget))
+      ) {
+        drafts.setPrompt(composerDraftTarget, promptTyped);
+        drafts.setAbout(composerDraftTarget, ids.about);
+      }
+      return declined("The plan's follow-up did not go out.");
     }
     // Providers without the legacy toggle receive their native commands unchanged.
     const standaloneSlashCommand =
@@ -5492,7 +5505,8 @@ function ConversationView(props: ChatViewProps) {
     if (standaloneSlashCommand && !queuedMessage) {
       handleInteractionModeChange(standaloneSlashCommand);
       promptRef.current = "";
-      clearComposerDraftContent(composerDraftTarget);
+      if (draftAbout === undefined) clearComposerDraftContent(composerDraftTarget);
+      else setComposerDraftPrompt(composerDraftTarget, "");
       composerRef.current?.resetCursorState();
       return declined(LOCAL_COMMAND);
     }
@@ -5657,6 +5671,7 @@ function ConversationView(props: ChatViewProps) {
         store.settleComposerSend(routeThreadRef, messageId, "restore", retryComposerImages);
       } else {
         setComposerDraftPrompt(composerDraftTarget, promptTyped);
+        store.setAbout(composerDraftTarget, attemptIds?.about);
         addComposerDraftImages(composerDraftTarget, retryComposerImages);
         store.syncFiles(
           composerDraftTarget,
@@ -5829,6 +5844,7 @@ function ConversationView(props: ChatViewProps) {
           activeThread.messages.findLast((message) => message.turnId !== null)?.id ?? null,
         content: {
           prompt: promptTyped,
+          about: attemptIds?.about,
           images: composerImagesSnapshot,
           persistedAttachments: savedPictures,
           nonPersistedImageIds: [],
@@ -5907,6 +5923,7 @@ function ConversationView(props: ChatViewProps) {
         id: messageIdForSend,
         role: "user",
         text: outgoingMessageText,
+        ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
         ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {}),
         ...(boardWords === null ? {} : { forBoard: true as const }),
         turnId: null,
@@ -6123,8 +6140,6 @@ function ConversationView(props: ChatViewProps) {
             .getState()
             .settleComposerSend(routeThreadRef, messageIdForSend, "accepted");
         }
-        // Gone with its turn: a send that failed went back to the composer still about it.
-        if (!queuedMessage && activeThreadKey !== null) forgetAskAbout(activeThreadKey);
         vaultTurn.told(toldVault);
         mcpTurn.told(turnAgentNotes);
         addressTurn.told(turnAgentNotes);
@@ -6621,9 +6636,11 @@ function ConversationView(props: ChatViewProps) {
     async ({
       text,
       interactionMode: nextInteractionMode,
+      about,
     }: {
       text: string;
       interactionMode: "default" | "plan";
+      about: MessageAbout | undefined;
     }): Promise<boolean> => {
       if (
         !activeThread ||
@@ -6675,6 +6692,7 @@ function ConversationView(props: ChatViewProps) {
           id: messageIdForSend,
           role: "user",
           text: outgoingMessageText,
+          ...(about === undefined ? {} : { about }),
           turnId: null,
           createdAt: messageCreatedAt,
           updatedAt: messageCreatedAt,
@@ -6717,6 +6735,7 @@ function ConversationView(props: ChatViewProps) {
             titleSeed: activeThread.title,
             runtimeMode,
             interactionMode: nextInteractionMode,
+            ...(about === undefined ? {} : { about }),
             ...(nextInteractionMode === "default" && activeProposedPlan
               ? {
                   sourceProposedPlan: {

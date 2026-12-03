@@ -16,6 +16,7 @@ import { changeReadOwner, hqChangeMetadata } from "@t3tools/client-runtime/data"
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import { useCallback, useMemo } from "react";
 import { useOfficialHq } from "./accountHq";
+import { useAppsChanges } from "./projectFlows";
 import { useAccountDataOptional, useProjection, useDetailDemand } from "./ZeropsAccountData";
 
 export type LinkedChangeState =
@@ -24,6 +25,21 @@ export type LinkedChangeState =
   | { readonly kind: "read"; readonly pull: FlowPullRequest }
   | { readonly kind: "gone" }
   | { readonly kind: "refused" | "unavailable"; readonly reason: string };
+
+/** The change in its application's flow, with the held read for older links. */
+export function useChangeFromFlow(link: ChangeLink | null, withDescription = false) {
+  const appId = link?.appId;
+  const appIds = useMemo(() => (appId === undefined ? [] : [appId]), [appId]);
+  // Only application detail carries the descriptions of open changes.
+  useDetailDemand("hqAppDetail", undefined, withDescription ? (appId ?? null) : null);
+  const { hqAddress, changes } = useAppsChanges(appIds);
+  const flow = appId === undefined ? undefined : changes.get(appId);
+  const named = (entry: FlowPullRequest) =>
+    entry.repository === link?.repo && entry.number === link.number;
+  const held = flow?.pullRequests.find(named) ?? flow?.merged.find(named);
+  const linked = useLinkedChange(held === undefined ? link : null);
+  return { hqAddress, pull: held ?? (linked.kind === "read" ? linked.pull : undefined), linked };
+}
 
 const READING = { kind: "reading" } as const;
 const UNREAD = Atom.make<import("@t3tools/client-runtime/data").HqChangeMetadata>(READING);

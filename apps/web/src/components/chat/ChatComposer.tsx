@@ -115,6 +115,7 @@ import {
   persistableImageAttachments,
   composerDraftWords,
   readComposerDraftWords,
+  useComposerFocusRequest,
   useComposerDraftStore,
   useComposerThreadDraftBesideWords,
   useComposerDraftWordsChange,
@@ -123,6 +124,7 @@ import {
 } from "../../composerDraftStore";
 import { usePromptStashStore } from "../../promptStashStore";
 import { ComposerStashBadge } from "./ComposerStashBadge";
+import { ComposerDraftAbout } from "./ChatMessageAbout";
 import { FULL_COMPOSER_MS, fullComposerHeight } from "./fullComposer.logic";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
@@ -639,6 +641,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // reads what it shows of them and no more — that there are any, that they could be sent, that
   // they set the effort — so a key typed draws none of it again.
   const composerDraft = useComposerThreadDraftBesideWords(composerDraftTarget);
+  const focusRequested = useComposerFocusRequest(composerDraftTarget);
   const promptHasText = useComposerDraftStore(
     (store) => composerDraftWords(store, composerDraftTarget).trim().length > 0,
   );
@@ -1397,6 +1400,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion = composerWaits.openQuestion === "choice-only";
   const fieldCarriesDraft = promptFieldCarriesDraft(composerWaits);
+  const editorDisabled = composerInputClosed("editor", {
+    connecting: isConnecting,
+    projectMissing: projectSelectionRequired,
+    waits: composerWaits,
+  });
   // A value the Mate asked for waits after any approval or question: one ask at a time. Its card
   // stands in the conversation; it docks here too once the Mate's turn has stopped on it, while
   // that card is out of view.
@@ -2481,6 +2489,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
   }, []);
 
+  useEffect(() => {
+    if (!focusRequested || !fieldCarriesDraft || editorDisabled) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (!useComposerDraftStore.getState().takeFocusRequest(composerDraftTarget)) return;
+      if (isComposerCollapsedMobile) expandMobileComposer();
+      else composerEditorRef.current?.focusAtEnd();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    composerDraftTarget,
+    editorDisabled,
+    expandMobileComposer,
+    fieldCarriesDraft,
+    focusRequested,
+    isComposerCollapsedMobile,
+  ]);
+
   // ------------------------------------------------------------------
   // Prompt history (ArrowUp / ArrowDown)
   // ------------------------------------------------------------------
@@ -3380,6 +3405,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     />
                   )}
 
+                {fieldCarriesDraft ? (
+                  <ComposerDraftAbout
+                    about={composerDraft.about}
+                    target={composerDraftTarget}
+                    environmentId={environmentId}
+                    editorRef={composerEditorRef}
+                  />
+                ) : null}
                 <div className="relative">
                   <ComposerVaultKeysContext value={vaultKeys}>
                     <ComposerEditorOnWords
@@ -3414,11 +3447,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onCommandKeyDown={onComposerCommandKey}
                       onPaste={onComposerPaste}
                       placeholder={promptFieldWords}
-                      disabled={composerInputClosed("editor", {
-                        connecting: isConnecting,
-                        projectMissing: projectSelectionRequired,
-                        waits: composerWaits,
-                      })}
+                      disabled={editorDisabled}
                     />
                   </ComposerVaultKeysContext>
                   {isMobileViewport || isComposerApprovalState ? null : (

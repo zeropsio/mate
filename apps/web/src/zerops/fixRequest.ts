@@ -110,10 +110,9 @@ export function fixMateChoice<T extends FixMate>(mates: ReadonlyArray<T>): Reado
 }
 
 /**
- * Opens the Mate's conversation with the problem written into its composer,
- * not sent: the person reads what goes and presses Send themselves. A change's
- * problem names its branch: the conversation bound to a lease of it is opened
- * while it is not archived, else the main chat, and the words say the branch.
+ * Opens the Mate's conversation for the person to write about a named change
+ * or send the prepared problem. A branch directs the ask to its leased
+ * conversation while it is open, otherwise to the main chat.
  */
 export function useAskMateToFix(): (
   mateProjectId: string,

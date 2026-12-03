@@ -12,9 +12,8 @@
  * press would be asking twice (the owner, 2026-09-19: "not only put the text
  * into an agent, but actually send it").
  *
- * Left unsent (`send: false`) where the person still writes: a review's "Ask
- * Nova to fix it" and "Ask Nova for changes" put the request in the composer,
- * after whatever the person had typed there, never over it (`askedDraft`).
+ * Left unsent (`send: false`) where the person still writes. A change reference
+ * goes beside their words. A request without a reference follows those words.
  *
  * One seam for every surface that hands work over — a change's page, the
  * crew, the review — so each asks the same way.
@@ -29,23 +28,22 @@
  * conversation it hands over to. Only an ask that names no Mate goes to the
  * projects screen.
  */
-import type { EnvironmentId, MessageAbout, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, MessageAbout } from "@t3tools/contracts";
 import {
   leaseOfRepository,
   resolvePrimaryConversation,
   type ZeropsConversationCandidate,
 } from "@t3tools/client-runtime/zerops";
 import { findCandidate, type CandidateLookup } from "@t3tools/client-runtime/zerops/projections";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { conversationOfBranch } from "@t3tools/shared/primaryConversation";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import { newCommandId, newMessageId } from "../lib/utils";
 import { useThreadShells } from "../state/entities";
 import { buildThreadRouteParams } from "../threadRoutes";
-import { useComposerDraftStore, type ComposerSendIds } from "../composerDraftStore";
-import { leaveAskAbout } from "./askAbout";
+import type { ComposerSendIds } from "../composerDraftStore";
+import { askInComposer } from "./askMateComposer";
 import { useOpenMate } from "./useOpenMate";
 import { useZeropsDetailCandidates } from "./useZeropsCandidates";
 
@@ -53,9 +51,8 @@ import { useZeropsDetailCandidates } from "./useZeropsCandidates";
  * Writes `ask` into the Mate's composer and goes there: the person chat
  * `options.threadId` names (*Deliver* asks in the chat you are in), else the one
  * bound to a lease of `options.branch` (a change's), else its main chat.
- * Sent at once, unless `options.send` is false: then it waits in the composer,
- * after anything the person had typed, for them to read and send ("Ask <your
- * Mate> to fix it").
+ * Sent at once, unless `options.send` is false: then it leaves `about` beside
+ * the person's words, or appends the request's words when it has no reference.
  */
 export type AskMate = (
   mateProjectId: string | undefined,
@@ -71,23 +68,11 @@ export type AskMate = (
     readonly ids?: ComposerSendIds | undefined;
     /**
      * What the ask is about (a review's fix: its change): its send says so, and the Mate's row
-     * names it while it works on it — sent now, or once the person sends it (`askAbout.ts`).
+     * names it while it works on it, sent now or once the person sends their draft.
      */
     readonly about?: MessageAbout | undefined;
   },
 ) => void;
-
-/**
- * What the composer holds once a request is left in it unsent: the request alone in an empty box;
- * after what the person had typed, a blank line apart, where they go on writing. Their words are
- * never replaced, and the same request asked again is not written twice.
- */
-export function askedDraft(draft: string | undefined, ask: string): string {
-  const kept = draft?.trimEnd() ?? "";
-  if (kept.length === 0) return ask;
-  if (kept.endsWith(ask.trimEnd())) return draft ?? ask;
-  return `${kept}\n\n${ask}`;
-}
 
 /**
  * The chat an ask goes to among a Mate's threads: the one named when it is a
@@ -137,39 +122,6 @@ export function askMateTarget(
   return environmentId === undefined ? { kind: "mate" } : { kind: "environment", environmentId };
 }
 
-/**
- * The ids a page's ask is sent with: its asker's, or new ones — marked as the page's, so the
- * conversation is never named by words the person did not type.
- */
-export function pageSendIds(
-  ids: ComposerSendIds | undefined,
-  mint: () => ComposerSendIds,
-): ComposerSendIds {
-  return { ...(ids ?? mint()), fromPanel: true };
-}
-
-/**
- * Writes an ask in a conversation's composer: sent where the person already decided (spec §5.4
- * retired for those surfaces by the owner, 2026-09-19); a request left to be read joins what they
- * had typed.
- */
-function askIn(
-  threadRef: ScopedThreadRef,
-  ask: string,
-  send: boolean,
-  ids: ComposerSendIds | undefined,
-  about: MessageAbout | undefined,
-): void {
-  const drafts = useComposerDraftStore.getState();
-  if (!send) {
-    drafts.setPrompt(threadRef, askedDraft(drafts.getComposerDraft(threadRef)?.prompt, ask));
-    if (about !== undefined) leaveAskAbout(scopedThreadKey(threadRef), ask, about);
-  } else {
-    const sent = pageSendIds(ids, () => ({ commandId: newCommandId(), messageId: newMessageId() }));
-    drafts.requestSend(threadRef, ask, about === undefined ? sent : { ...sent, about });
-  }
-}
-
 export function useAskMate(
   options: { readonly onNavigate?: (() => void) | undefined } = {},
 ): AskMate {
@@ -201,16 +153,23 @@ export function useAskMate(
       if (target.kind === "mate" || chat === undefined) {
         // Its door: the conversation it opens — now, or once its own view hands over — is asked.
         openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, (opened) => {
-          askIn(opened, ask, send, options?.ids, options?.about);
+          askInComposer(opened, ask, send, options?.ids, options?.about);
         });
         return;
       }
       const threadRef = scopeThreadRef(target.environmentId, chat.id);
-      askIn(threadRef, ask, send, options?.ids, options?.about);
-      void router.navigate({
-        to: "/$environmentId/$threadId",
+      askInComposer(threadRef, ask, send, options?.ids, options?.about);
+      const view = {
+        to: "/$environmentId/$threadId" as const,
         params: buildThreadRouteParams(threadRef),
-      });
+      };
+      if (
+        send ||
+        options?.about === undefined ||
+        router.buildLocation(view).pathname !== router.state.location.pathname
+      ) {
+        void router.navigate(view);
+      }
     },
     [listing, onNavigate, openMate, router, threads],
   );
