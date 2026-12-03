@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { EMPTY_APP_WORK, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { runVersionOffer, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { runVersionLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { releaseOfferRows } from "../review/ZeropsReview.logic";
 import { mergedBar } from "./mergedTab.logic";
 import { workForTabPress, workGroups, workOpenOffer, workView, type WorkRow } from "./work.logic";
 
@@ -85,7 +86,7 @@ it("WK74: A Mate's phases, queue, and asks contain only work its own crew holds"
   expect(otherCarries).toBe(2);
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | const stageRows = show(carries); → const stageRows = show(work.answer?.phases.merged);
+// witness: apps/web/src/components/zerops/work/work.logic.ts | workNewestFirst(appWorkRows(work, carries)) → workNewestFirst(appWorkRows(work, work.answer?.phases.merged))
 it("WK78: Merged lists and counts the release carries, with no release bar for an empty list", () => {
   const { answer, ...read } = work([
     row("unoffered", { state: "merged" }),
@@ -107,6 +108,20 @@ it("WK78: Merged lists and counts the release carries, with no release bar for a
   const empty = merged([]);
   expect(empty.stage.count).toBe(0);
   expect(empty.bar).toBeNull();
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | work: row, → work: undefined,
+it("WK+2: The release detail carries the same row evidence as Merged", () => {
+  const read = work([
+    row("older", { state: "merged", updatedAt: "2026-02-19" }),
+    row("newer", { state: "merged", updatedAt: "2026-02-20" }),
+    row("left-out", { state: "merged", updatedAt: "2026-02-21" }),
+  ]);
+  read.answer.release.carries = ["older", "newer"];
+
+  const carried = releaseOfferRows(read);
+  expect(carried?.map(({ key }) => key)).toEqual(["newer", "older"]);
+  expect(carried?.map(({ work }) => work)).toEqual(workView(read).phases.stage.items);
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | phase(show(work.answer?.phases.making)) → phase(show(work.answer?.phases.checked))

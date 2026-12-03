@@ -66,3 +66,6 @@ next: WK79
 - WK77 — A Work activity uses only reported progress and a failure supersedes it
 - WK78 — Merged lists and counts the release carries, with no release bar for an empty list
 - WK+1 — Only a different Stage or a Stage being built leads with a picture
+- WK+2 — The release detail carries the same row evidence as Merged
+- WK+3 — The first release plan counts equal kinds together
+- WK+4 — The release bar holds its state and presses through the receipt, then shows activity or the way out

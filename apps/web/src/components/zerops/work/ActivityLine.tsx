@@ -62,15 +62,17 @@ export function ActivityMark({ tone }: Pick<WorkActivity, "tone">) {
 export function ActivityLine({
   activity,
   mark = true,
+  wrap = false,
 }: {
   readonly activity: WorkActivity;
   readonly mark?: boolean;
+  readonly wrap?: boolean;
 }) {
   const { tone, words, reason } = activity;
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top">
       {mark ? <ActivityMark tone={tone} /> : null}
-      <Text title={reason ?? words} truncate variant={tone === "failed" ? "error" : "meta"}>
+      <Text title={reason ?? words} truncate={!wrap} variant={tone === "failed" ? "error" : "meta"}>
         {words}
         {reason === undefined ? null : ` · ${reason}`}
       </Text>

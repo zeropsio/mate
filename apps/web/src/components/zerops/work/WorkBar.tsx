@@ -100,6 +100,19 @@ export function WorkBar<Action>({
   layout,
 }: WorkBarProps<Action>) {
   const { state, tone, activity, primary, secondary, menu, pending } = model;
+  if (
+    state === "" &&
+    activity === undefined &&
+    primary === undefined &&
+    secondary === undefined &&
+    menu.length === 0 &&
+    primaryControl === undefined &&
+    leading === undefined &&
+    tools === undefined &&
+    overflowItems === undefined &&
+    layout === undefined
+  )
+    return null;
   const click = ({ intent }: WorkBarButton<Action>) =>
     intent === null
       ? undefined
@@ -127,13 +140,13 @@ export function WorkBar<Action>({
       {activity === undefined ? (
         <>
           {tone === "busy" && !pressSpins ? <ActivityMark tone="busy" /> : null}
-          <Text role="status" title={state} truncate variant={tone === "failed" ? "error" : "meta"}>
+          <Text role="status" title={state} variant={tone === "failed" ? "error" : "meta"}>
             {state}
           </Text>
         </>
       ) : (
         <span className="min-w-0" role="status">
-          <ActivityLine activity={activity} mark={!pressSpins} />
+          <ActivityLine activity={activity} mark={!pressSpins} wrap />
         </span>
       )}
     </div>
@@ -148,6 +161,7 @@ export function WorkBar<Action>({
   return (
     <>
       <PanelBar
+        className={atFoot ? undefined : "h-auto min-h-10 py-1"}
         data-slot={atFoot ? "panel-bar" : "work-bar"}
         data-tone={atFoot ? undefined : tone}
         edge={edge}
@@ -178,7 +192,7 @@ export function WorkBar<Action>({
       </PanelBar>
       {layout?.body}
       {atFoot ? (
-        <PanelBar data-slot="work-bar" data-tone={tone} edge="top">
+        <PanelBar className="h-auto min-h-10 py-1" data-slot="work-bar" data-tone={tone} edge="top">
           {standing}
           {actions}
         </PanelBar>

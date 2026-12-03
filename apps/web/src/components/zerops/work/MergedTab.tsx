@@ -11,7 +11,6 @@ import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 
 import { Text } from "~/components/ui/text";
 import type { MergedWorkStep, WorkLook, WorkReference } from "~/rightPanelStore";
-import { useOpenReview } from "~/zerops/review";
 import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
@@ -77,7 +76,6 @@ export function MergedTab({
   const stage =
     places.find((line) => line.kind === "stage" && line.projectId === stageId) ??
     places.find((line) => line.kind === "stage");
-  const openReview = useOpenReview();
   const navigate = useNavigate();
   const addEnvironment = useAddEnvironment();
   const factsOf = useApplicationEnvironmentFacts();
@@ -102,8 +100,7 @@ export function MergedTab({
       return;
     }
     opener.current = from;
-    if (action === "put-live") onMergedStep("put-live");
-    else openReview({ kind: "release", groupId }, { from });
+    onMergedStep(action);
   }
 
   const empty = phase.count === 0;

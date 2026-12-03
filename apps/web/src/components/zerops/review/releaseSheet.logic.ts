@@ -679,10 +679,14 @@ export function releaseStepWords(input: {
   readonly outcome: ReleaseOutcome;
   readonly startedAt: string | undefined;
   readonly nowMs: number;
-}): { readonly note: string; readonly tone: "quiet" | "failed" | "attention" } {
+}): {
+  readonly note: string;
+  readonly tone: "quiet" | "failed" | "attention";
+  readonly step?: number;
+} {
   const { steps, outcome } = input;
   const open = steps.findIndex((step) => step.mark !== "done");
-  const at = String(open === -1 ? steps.length : open + 1);
+  const at = open === -1 ? steps.length : open + 1;
   switch (outcome.kind) {
     case "releasing": {
       const clock =
@@ -696,12 +700,17 @@ export function releaseStepWords(input: {
       return {
         note: `Step ${at} of ${String(steps.length)}${clock === undefined ? "" : ` · ${clock}`}${late}`,
         tone: "quiet",
+        ...(at === 0 ? {} : { step: at }),
       };
     }
     case "failed":
-      return { note: `Stopped at step ${at}`, tone: "failed" };
+      return { note: `Stopped at step ${at}`, tone: "failed", ...(at === 0 ? {} : { step: at }) };
     case "stalled":
-      return { note: `Stopped at step ${at}`, tone: "attention" };
+      return {
+        note: `Stopped at step ${at}`,
+        tone: "attention",
+        ...(at === 0 ? {} : { step: at }),
+      };
     default:
       return { note: "", tone: "quiet" };
   }

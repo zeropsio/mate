@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { HqWork } from "@t3tools/shared/hqWork";
 
-import { workActivity } from "./ActivityLine";
+import { workReleaseActivity } from "./mergedStep.logic";
 import type { WorkBarInput } from "./workBar.logic";
 
 export type MergedAction = "put-live" | "release";
@@ -22,14 +22,12 @@ export function mergedBar(
   { release, action, liveTag }: MergedDelivery,
   empty: boolean,
 ): WorkBarInput<MergedAction> | null {
-  if (empty || release === undefined) return null;
+  if (release === undefined) return null;
   if (release.inFlight !== null) {
-    const activity = workActivity({
-      busy: [{ kind: "release", tag: release.inFlight }],
-      failed: [],
-    });
-    return { state: activity?.words ?? "", tone: "busy", activity, presses: [] };
+    const activity = workReleaseActivity({ tag: release.inFlight, outcome: "releasing" });
+    return { state: "", tone: "busy", activity, presses: [] };
   }
+  if (empty) return null;
   const state = liveTag === null ? WORK_PLACE_WORDS.first : WORK_PLACE_WORDS.release(liveTag);
   if (action === "put-live") {
     return {

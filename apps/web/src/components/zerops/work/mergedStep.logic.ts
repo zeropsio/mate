@@ -1,4 +1,8 @@
-import { releaseEndedWords, type ReleaseOutcome } from "@t3tools/client-runtime/zerops";
+import {
+  releaseEndedWords,
+  WORK_PLACE_WORDS,
+  type ReleaseOutcome,
+} from "@t3tools/client-runtime/zerops";
 
 import {
   putLiveDisabled,
@@ -8,7 +12,33 @@ import {
 } from "~/zerops/putLive.logic";
 
 import type { ReviewButton, ReviewPrimaryButton } from "../review/ZeropsReviewSurface";
+import { workActivity } from "./ActivityLine";
 import type { WorkBarButton, WorkBarInput, WorkBarModel } from "./workBar.logic";
+
+export function workReleaseActivity({
+  tag,
+  outcome,
+  since,
+  step,
+  of,
+  now,
+}: {
+  readonly tag: string;
+  readonly outcome: ReleaseOutcome["kind"];
+  readonly since?: string | undefined;
+  readonly step?: number | undefined;
+  readonly of?: number | undefined;
+  readonly now?: number | undefined;
+}) {
+  if (outcome === "releasing") {
+    return workActivity({ busy: [{ kind: "release", tag, since, step, of }], failed: [] }, now);
+  }
+  if (outcome === "failed" || outcome === "stalled") {
+    const reason = step === undefined ? undefined : WORK_PLACE_WORDS.stoppedAt(step);
+    return workActivity({ busy: [], failed: [{ kind: "release", tag, reason }] });
+  }
+  return undefined;
+}
 
 export function firstReleaseBar(
   project: string,
@@ -17,11 +47,16 @@ export function firstReleaseBar(
 ): WorkBarInput<"put-live"> {
   switch (run?.kind) {
     case "pending":
-      return { state: `Putting ${run.tag} live…`, tone: "busy", presses: [] };
     case "going":
       return {
-        state: `Putting ${run.tag ?? project} live · Step ${run.step} of 2`,
+        state: "",
         tone: "busy",
+        activity: workReleaseActivity({
+          tag: run.tag ?? project,
+          outcome: "releasing",
+          step: run.kind === "going" ? run.step : undefined,
+          of: 2,
+        }),
         presses: [],
       };
     case "stopped": {
@@ -53,6 +88,7 @@ export function releaseStepBar({
   outcome,
   state,
   tone = "quiet",
+  activity,
   primary,
   ask,
   next,
@@ -61,6 +97,7 @@ export function releaseStepBar({
   readonly outcome: ReleaseOutcome["kind"];
   readonly state: string;
   readonly tone?: WorkBarModel<() => void>["tone"];
+  readonly activity?: WorkBarModel<() => void>["activity"];
   readonly primary: ReviewPrimaryButton | undefined;
   readonly ask: ReviewButton | undefined;
   readonly next?: ReviewButton | undefined;
@@ -81,6 +118,7 @@ export function releaseStepBar({
     return {
       state,
       tone: "busy",
+      activity,
       primary: undefined,
       secondary: undefined,
       menu: [],
@@ -88,18 +126,20 @@ export function releaseStepBar({
     };
   }
   const stopped = outcome === "failed" || outcome === "stalled";
+  const pending = primary?.busy === true ? "release" : null;
   const main =
     primary === undefined
       ? undefined
       : button("release", primary, primary.enabled && primary.busy !== true, sentence);
-  const fix = ask === undefined ? undefined : button("fix", ask);
-  const more = next === undefined ? [] : [button("next", next)];
+  const fix = ask === undefined ? undefined : button("fix", ask, pending === null);
+  const more = next === undefined ? [] : [button("next", next, pending === null)];
   return {
     state,
     tone: stopped ? "failed" : tone,
+    activity,
     primary: stopped ? (fix ?? main) : (main ?? fix),
     secondary: stopped || main === undefined ? undefined : fix,
     menu: stopped && fix !== undefined && main !== undefined ? [main, ...more] : more,
-    pending: null,
+    pending,
   };
 }

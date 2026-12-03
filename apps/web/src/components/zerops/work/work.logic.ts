@@ -73,18 +73,24 @@ export function workView(work: AppWorkRead, mateProjectId?: string) {
     };
   };
   const carries = work.answer?.release.carries;
-  const stageRows = show(carries);
+  const stageRows = (workReleaseRows(work) ?? []).filter(belongs);
   return {
     phases: {
       draft: phase(show(work.answer?.phases.making)),
       preview: phase(show(work.answer?.phases.checked)),
-      stage: phase(workNewestFirst(stageRows)),
+      stage: phase(stageRows),
       production: phase(workNewestFirst(show(work.answer?.phases.live))),
     },
     notStarted: show(work.answer?.notStarted),
     otherCarries:
       carries == null || mateProjectId === undefined ? 0 : carries.length - stageRows.length,
   };
+}
+
+/** Merged and the release detail list the same offer, in the same order. */
+export function workReleaseRows(work: AppWorkRead): ReadonlyArray<WorkRow> | undefined {
+  const carries = work.answer?.release.carries;
+  return carries == null ? undefined : workNewestFirst(appWorkRows(work, carries));
 }
 
 const FLAT_WORK_LIMIT = 12;

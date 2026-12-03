@@ -1,4 +1,4 @@
-import { appWorkRows, type AppWorkRead } from "@t3tools/client-runtime/data";
+import type { AppWorkRead, AppWorkRow } from "@t3tools/client-runtime/data";
 /**
  * The review's own decisions that are about drawing it, not about the change:
  * its kind line, where it opens from, which key presses it, whose words say
@@ -19,6 +19,8 @@ import {
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
+
+import { workReleaseRows } from "../work/work.logic";
 
 export type ReviewKind = "change" | "release" | "rollback" | "crew-task";
 
@@ -338,6 +340,7 @@ export type ReleaseStageMark = "on-stage" | "deploying-on-stage" | "failed-on-st
 
 export interface ReleaseChangeRow {
   readonly key: string;
+  readonly work?: AppWorkRow | undefined;
   /** The change's title, or the commit's own words: never HQ's number for the change. */
   readonly title: string;
   /** The change it landed as, whose review the row opens; none for a commit nobody reviewed. */
@@ -351,10 +354,9 @@ export interface ReleaseChangeRow {
 
 /** Rows for HQ's current offer, before the release has a recorded history. */
 export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChangeRow> | undefined {
-  const keys = work.answer?.release.carries;
-  if (keys == null) return undefined;
-  return appWorkRows(work, keys).map((row) => ({
+  return workReleaseRows(work)?.map((row) => ({
     key: row.key,
+    work: row,
     title: row.title,
     change:
       row.change === null ? undefined : { repository: row.change.repo, number: row.change.number },

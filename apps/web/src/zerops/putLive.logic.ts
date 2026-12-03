@@ -581,6 +581,14 @@ export const putLiveCorePackage = (shape: ProductionShape): ZeropsCorePackage =>
   shape === "available" ? "SERIOUS" : "LIGHT";
 
 const LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
+
+export function putLiveCreatesLine(services: ReadonlyArray<PutLiveService>) {
+  const counts = new Map<string, number>();
+  for (const { kind } of services) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  const kinds = Array.from(counts, ([kind, count]) => (count === 1 ? kind : `${count} × ${kind}`));
+  return `${LIST.format(kinds)} · billed by Zerops`;
+}
+
 const copies = (count: number) => `${count} running ${count === 1 ? "copy" : "copies"}`;
 const capitalise = (words: string) => words.charAt(0).toLocaleUpperCase("en-GB") + words.slice(1);
 

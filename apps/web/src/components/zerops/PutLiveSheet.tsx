@@ -14,9 +14,9 @@ import { GitMergeIcon, GlobeIcon } from "lucide-react";
 import { useId, useRef } from "react";
 
 import {
+  putLiveCreatesLine,
   putLiveDisabled,
   type PutLiveRun,
-  type PutLiveService,
   type PutLiveSheetModel,
 } from "~/zerops/putLive.logic";
 
@@ -52,16 +52,6 @@ const STOP_LINE = "text-body leading-4.5 text-muted-foreground text-pretty";
 /** Who production is for, asked in its stop: its question over the kit's RadioRows. */
 const ASK = "mt-2.5 grid gap-2.5";
 const ASK_TITLE = "text-body font-medium leading-4.5 text-foreground";
-
-const LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
-
-/** "Bun 1.4, PostgreSQL 18 and Object storage · billed by Zerops". */
-function createsLine(services: ReadonlyArray<PutLiveService>) {
-  const counts = new Map<string, number>();
-  for (const { kind } of services) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  const kinds = Array.from(counts, ([kind, count]) => (count === 1 ? kind : `${count} × ${kind}`));
-  return `${LIST.format(kinds)} · billed by Zerops`;
-}
 
 export function PutLiveSheet({
   model,
@@ -250,7 +240,7 @@ export function PutLiveBody({
           <Skeleton className="my-0.75 h-3 w-56" shape="pill" />
         </p>
       ) : where.creates.length === 0 ? null : (
-        <p className={STOP_LINE}>{createsLine(where.creates)}</p>
+        <p className={STOP_LINE}>{putLiveCreatesLine(where.creates)}</p>
       )}
       {where.shapes === undefined ? (
         // Who it is for, still read: both answers' room held.

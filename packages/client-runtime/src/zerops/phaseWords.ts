@@ -55,6 +55,7 @@ export const WORK_PLACE_WORDS = {
   none: "not added",
   live: (tag: string, moment?: string) => (moment ? `${tag} · since ${moment}` : tag),
   release: (tag: string) => `Production runs ${tag}`,
+  stoppedAt: (step: number) => `stopped at step ${step}`,
   first: "Not live yet",
   unavailable: "unavailable",
 } as const;

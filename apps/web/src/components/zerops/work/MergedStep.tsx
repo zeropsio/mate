@@ -1,8 +1,7 @@
 import { WORK_GROUP_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 
-import { Card } from "~/components/ui/card";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
@@ -29,6 +28,7 @@ import { WorkDetailFrame } from "./WorkDetailFrame";
 import { WorkGroupHead } from "./WorkGroupHead";
 import { WorkRow } from "./WorkRow";
 import { WorkTabs } from "./WorkTabs";
+import { workRowLine } from "./work.logic";
 import { shortAge } from "./workTime";
 
 interface MergedStepNavigation {
@@ -157,6 +157,7 @@ export function MergedStepView({
           change.mateProjectId === undefined ? undefined : mates?.get(change.mateProjectId);
         return {
           key: change.key,
+          work: change.work,
           title: change.title,
           number: change.change?.number,
           mergedAt: change.mergedAt,
@@ -167,14 +168,12 @@ export function MergedStepView({
       tabs={tabs}
       title={model.title}
     >
-      <Card size="sm" variant="inset">
-        <PutLiveBody
-          fix={fix}
-          model={model}
-          onShape={onShape}
-          run={run === undefined ? undefined : { state: run, project, actions: runActions }}
-        />
-      </Card>
+      <PutLiveBody
+        fix={fix}
+        model={model}
+        onShape={onShape}
+        run={run === undefined ? undefined : { state: run, project, actions: runActions }}
+      />
       {run !== undefined || model.later === undefined ? null : (
         <Text render={<p />} variant="note">
           {model.later}
@@ -212,7 +211,6 @@ function MergedStepFrame({
   children,
   onBack,
   otherChanges,
-  since,
   status,
   tabs,
   title,
@@ -222,7 +220,6 @@ function MergedStepFrame({
   readonly changes: ReleasePanelContent["changes"];
   readonly children: ReactNode;
   readonly otherChanges?: ReactNode;
-  readonly since?: string | undefined;
   readonly status?: ReactNode;
   readonly title: string;
   readonly titleAction?: ReactNode;
@@ -246,7 +243,7 @@ function MergedStepFrame({
         {changes === undefined ? (
           <Loading label={WORK_GROUP_WORDS.carries} shape="line" />
         ) : (
-          <WhatGoesOut changes={changes} otherChanges={otherChanges} since={since} />
+          <WhatGoesOut changes={changes} otherChanges={otherChanges} />
         )}
         {children}
       </WorkDetailFrame>
@@ -257,34 +254,21 @@ function MergedStepFrame({
 function WhatGoesOut({
   changes,
   otherChanges,
-  since,
 }: {
   readonly changes: NonNullable<ReleasePanelContent["changes"]>;
   readonly otherChanges: ReactNode;
-  readonly since: string | undefined;
 }) {
-  const [open, setOpen] = useState(false);
-  const latest = changes[0];
-  const summary =
-    latest === undefined
-      ? undefined
-      : (since === undefined ? "Changes going live." : `Changes since ${since}.`) +
-        (open || changes.length === 1 ? "" : ` The latest: ${latest.title}`);
+  const hasRows = changes.length > 0 || otherChanges !== undefined;
   return (
-    <Collapsible onOpenChange={setOpen} open={open}>
+    <Collapsible defaultOpen>
       <WorkGroupHead
         count={changes.length}
         group={{
           key: "carries",
           label: WORK_GROUP_WORDS.carries,
-          ...(latest === undefined && otherChanges === undefined ? {} : { fold: "closed" }),
+          ...(hasRows ? { fold: "open" } : {}),
         }}
       />
-      {summary === undefined ? null : (
-        <Text className="block ps-6" title={summary} truncate variant="remark">
-          {summary}
-        </Text>
-      )}
       <CollapsiblePanel>
         {changes.length === 0 ? null : (
           <ul
@@ -301,10 +285,15 @@ function WhatGoesOut({
                   }
                   number={change.number === undefined ? undefined : `#${change.number}`}
                   title={change.title}
-                  line={{
-                    owner: change.mate,
-                    time: change.mergedAt === undefined ? undefined : shortAge(change.mergedAt),
-                  }}
+                  line={
+                    change.work === undefined
+                      ? {
+                          owner: change.mate,
+                          time:
+                            change.mergedAt === undefined ? undefined : shortAge(change.mergedAt),
+                        }
+                      : { ...workRowLine(change.work), words: undefined }
+                  }
                 />
               </li>
             ))}

@@ -57,6 +57,8 @@ import {
   shortCommit,
   stageRead,
   stageStandings,
+  WORK_PLACE_WORDS,
+  WORK_PRESS_WORDS,
   type CompareRead,
   type Moved,
   type ProductionRun,
@@ -122,7 +124,7 @@ import {
   type ReleaseStepLog,
 } from "./ZeropsReleasePlan";
 import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
-import { releaseStepBar } from "../work/mergedStep.logic";
+import { releaseStepBar, workReleaseActivity } from "../work/mergedStep.logic";
 import type { WorkBarModel } from "../work/workBar.logic";
 import {
   inProductionWords,
@@ -185,10 +187,9 @@ type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollbac
 export interface ReleasePanelContent {
   readonly title: string;
   readonly titleAction?: ReactNode;
-  readonly since?: string | undefined;
   readonly changes:
     | ReadonlyArray<
-        Pick<ReviewReleaseRow, "key" | "title" | "face" | "mate" | "mergedAt"> & {
+        Pick<ReviewReleaseRow, "key" | "title" | "face" | "mate" | "mergedAt" | "work"> & {
           readonly number?: number | undefined;
           readonly sub?: string | undefined;
         }
@@ -1711,6 +1712,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const primary: ReviewPrimaryButton | undefined = offered
     ? {
         label: press1,
+        busy: press.kind === "running",
         enabled:
           model.primary?.enabled === true &&
           !reading &&
@@ -1790,7 +1792,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     (offered || (stopped && keyStop === undefined)) &&
     fix !== undefined &&
     props.fixer !== undefined
-      ? { label: `Ask ${props.fixer} to ${fix.verb}`, onPress: () => props.onFix(fix.problem) }
+      ? {
+          label:
+            stopped && renderPanel !== undefined
+              ? WORK_PRESS_WORDS.fix(props.fixer)
+              : `Ask ${props.fixer} to ${fix.verb}`,
+          onPress: () => props.onFix(fix.problem),
+        }
       : undefined;
   const outsideList =
     props.outside === undefined ? undefined : (
@@ -1982,7 +1990,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       version !== undefined && !changing && checkedVersion?.error === undefined ? (
         <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
       ) : undefined,
-    since: props.replaces.kind === "release" ? props.replaces.tag : undefined,
     changes:
       props.changesPending === true
         ? undefined
@@ -1992,7 +1999,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           })),
     otherChanges: outsideList,
     status:
-      !stopped && outcome.kind !== "superseded" ? undefined : (
+      outcome.kind !== "superseded" ? undefined : (
         <>
           {model.verdict.title} · <WordsOf words={subtitle} />
         </>
@@ -2000,10 +2007,15 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     body,
     bar: releaseStepBar({
       outcome: outcome.kind,
-      state:
-        outcome.kind === "releasing"
-          ? `Putting ${tag} live · ${where.note}`
-          : barNote || (runs === undefined ? "" : `Production runs ${runs}`),
+      state: barNote || (runs === undefined ? "" : WORK_PLACE_WORDS.release(runs)),
+      activity: workReleaseActivity({
+        tag,
+        outcome: outcome.kind,
+        since: props.started?.at,
+        step: where.step,
+        of: steps.length,
+        now: props.now,
+      }),
       tone: note.tone === "failed" ? "failed" : "quiet",
       primary,
       ask,
@@ -2178,7 +2190,7 @@ function GitReleaseView(
           {outsideList}
         </ReviewSection>
       )}
-      {version === undefined ? null : inWords ? (
+      {version === undefined || (inWords && renderPanel !== undefined) ? null : inWords ? (
         <p
           className="flex items-center gap-1.5 text-caption leading-4.5 text-muted-foreground"
           data-zerops-surface="release-version"
@@ -2208,7 +2220,10 @@ function GitReleaseView(
   if (renderPanel === undefined) return body;
   return renderPanel({
     title: `Release ${tag}`,
-    since: props.replaces.kind === "release" ? props.replaces.tag : undefined,
+    titleAction:
+      version !== undefined && inWords ? (
+        <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
+      ) : undefined,
     changes:
       props.changesPending === true
         ? undefined
@@ -2221,6 +2236,12 @@ function GitReleaseView(
     bar: releaseStepBar({
       outcome: outcome.kind,
       state: refused ?? model.verdict.why,
+      activity: workReleaseActivity({
+        tag,
+        outcome: outcome.kind,
+        since: props.started?.at,
+        now: props.now,
+      }),
       tone: refused === undefined ? "quiet" : "failed",
       primary,
       ask,
