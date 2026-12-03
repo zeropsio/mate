@@ -44,6 +44,10 @@ export interface WorkPageTarget {
   readonly followed?: boolean;
 }
 
+export function workPageWorkKey(groupId: string, work: WorkReference): string {
+  return JSON.stringify([groupId, work.repository, work.number]);
+}
+
 export type RightPanelSurface =
   | {
       id: `terminal:${string}`;
@@ -140,6 +144,7 @@ export interface ThreadRightPanelState {
 interface RightPanelStoreState {
   byThreadKey: Record<string, ThreadRightPanelState>;
   workByGroupId: Record<string, { readonly mine: boolean }>;
+  openedWorkByThreadKey: Record<string, ReadonlyArray<string>>;
   setWorkMine: (groupId: string, mine: boolean) => void;
   open: (ref: ScopedThreadRef, kind: RightPanelSingletonKind) => void;
   openWork: (ref: ScopedThreadRef, target: WorkPageTarget) => void;
@@ -469,6 +474,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
     (set, get) => ({
       byThreadKey: {},
       workByGroupId: {},
+      openedWorkByThreadKey: {},
       setWorkMine: (groupId, mine) =>
         set((state) => ({ workByGroupId: { ...state.workByGroupId, [groupId]: { mine } } })),
       open: (ref, kind) =>
@@ -478,8 +484,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           ),
         })),
       openWork: (ref, { groupId, tab, work, followed }) =>
-        set((state) => ({
-          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+        set((state) => {
+          const threadKey = scopedThreadKey(ref);
+          const byThreadKey = updateThread(state.byThreadKey, threadKey, (current) => {
             const surface: RightPanelSurface = {
               id: `work:${groupId}`,
               kind: "work",
@@ -491,8 +498,20 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 : { work: { repository: work.repository, number: work.number } }),
             };
             return upsertSurface(current, surface, { replace: true });
-          }),
-        })),
+          });
+          if (work === undefined) return { byThreadKey };
+          const key = workPageWorkKey(groupId, work);
+          const opened = state.openedWorkByThreadKey[threadKey] ?? [];
+          return opened.includes(key)
+            ? { byThreadKey }
+            : {
+                byThreadKey,
+                openedWorkByThreadKey: {
+                  ...state.openedWorkByThreadKey,
+                  [threadKey]: [...opened, key],
+                },
+              };
+        }),
       openService: (ref, service, url) => {
         if (!isBrowsableUrl(url)) return;
         set((state) => ({
@@ -822,9 +841,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       removeThread: (ref) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
-          if (!(threadKey in state.byThreadKey)) return state;
+          if (!(threadKey in state.byThreadKey) && !(threadKey in state.openedWorkByThreadKey))
+            return state;
           const { [threadKey]: _removed, ...rest } = state.byThreadKey;
-          return { byThreadKey: rest };
+          const { [threadKey]: _opened, ...openedWork } = state.openedWorkByThreadKey;
+          return { byThreadKey: rest, openedWorkByThreadKey: openedWork };
         }),
     }),
     {
@@ -832,7 +853,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       version: RIGHT_PANEL_STORAGE_VERSION,
       skipHydration: true,
       storage: createJSONStorage(() => storage),
-      partialize: ({ byThreadKey, workByGroupId }) => ({ byThreadKey, workByGroupId }),
+      partialize: (state) => ({
+        byThreadKey: state.byThreadKey,
+        workByGroupId: state.workByGroupId,
+        openedWorkByThreadKey: state.openedWorkByThreadKey,
+      }),
       migrate: migratePersistedRightPanelState,
     },
   ),

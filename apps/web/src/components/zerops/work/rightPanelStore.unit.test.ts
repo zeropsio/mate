@@ -46,7 +46,7 @@ it("WK30: Opening a different Work target in a conversation retargets that appli
   });
 });
 
-// witness: apps/web/src/rightPanelStore.ts | partialize: ({ byThreadKey, workByGroupId }) => ({ byThreadKey, workByGroupId }), → partialize: ({ byThreadKey }) => ({ byThreadKey, workByGroupId: {} }),
+// witness: apps/web/src/rightPanelStore.ts | workByGroupId: state.workByGroupId, → workByGroupId: {},
 it("WK31: The Work page's tab and change and the application's Mine preference survive reloading the account", async () => {
   store.getState().setWorkMine(app, true);
   const work = { ...change, title: "Work title held by HQ" };

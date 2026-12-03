@@ -573,6 +573,7 @@ import {
 import { sanitizeThreadErrorMessage } from "~/rpc/transportError";
 import { RightPanelSheet } from "./RightPanelSheet";
 import { WorkPage } from "./zerops/work/WorkPage";
+import { useOpenReadyWork } from "./zerops/work/useOpenReadyWork";
 import { useAtomCommand } from "../state/use-atom-command";
 import { Button } from "./ui/button";
 import { useAssetUrls } from "../assets/assetUrls";
@@ -3136,6 +3137,16 @@ function ConversationView(props: ChatViewProps) {
   const viewGroupId = chromeMate?.kind === "mate" ? chromeMate.mate.groupId : undefined;
   const workApp =
     chromeMate?.kind === "mate" && chromeMate.mate.chief !== true && viewGroupId !== undefined;
+  useOpenReadyWork({
+    threadRef: routeThreadRef,
+    resultThreadKey: activeThreadKey,
+    groupId: workApp ? viewGroupId : undefined,
+    latestTurn: isLocalDraftThread ? null : activeServerThread?.latestTurn,
+    timeline: timelineEntries,
+    composer: composerOverlayElement,
+    composerRef,
+    draftTarget: composerDraftTarget,
+  });
   const resolveDraftAddress = useDraftAddresses(
     activeThreadRef,
     viewGroupId,

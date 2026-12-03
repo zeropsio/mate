@@ -1,4 +1,4 @@
-next: WK49
+next: WK54
 
 - WK1 — The counted phases include all their Board rows for each reader and Live supplies rows without a count
 - WK2 — A waiting task with a change occupies one row in the Work tabs
@@ -48,3 +48,8 @@ next: WK49
 - WK46 — Stop lets the merge already in flight settle and sends none of the rest
 - WK47 — Closing the window while a merge is in flight abandons the other versions
 - WK48 — Review opens a merged change in its listed phase before HQ supplies its review standing
+- WK49 — A turn that hands over ready work opens it once in the conversation the reader is in
+- WK50 — Closing Work keeps the same ready work closed even after reloading the account
+- WK51 — Ready work from another conversation leaves this conversation's sidebar alone
+- WK52 — Ready work waits while the reader is typing in that conversation
+- WK53 — A second ready work changes what the existing Work page shows
