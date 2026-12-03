@@ -1,5 +1,5 @@
 import { OperationStopped } from "@t3tools/client-runtime/data";
-import { flowChange } from "@t3tools/client-runtime/zerops";
+import { flowChange, ZeropsApiError } from "@t3tools/client-runtime/zerops";
 import {
   runVersionLiterals,
   standingLiterals,
@@ -61,7 +61,7 @@ function sequence() {
 }
 
 // witness: apps/web/src/components/zerops/work/mergeAll.logic.ts | if (row.kind !== "change" || !row.waits) return []; → if (row.kind !== "change") return [];
-it("WK+1: Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time", async () => {
+it("WK43: Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time", async () => {
   const changes = [
     { ...first, base: { number: 8, version: 6 }, updatedAt: "2026-02-19T13:00:00Z" },
     second,
@@ -92,7 +92,7 @@ it("WK+1: Merge all sends only offered versions waiting for this reader in revie
 });
 
 // witness: apps/web/src/components/zerops/work/mergeAll.logic.ts | if (state.kind === "done" && outcome.kind === "conflict") first.add(key); → if (state.kind === "done" && outcome.kind === "refused") first.add(key);
-it("WK+2: A conflict keeps HQ's reason, leads the remaining Checked rows and leaves the next merge free to land", async () => {
+it("WK44: A conflict keeps HQ's reason, leads the remaining Checked rows and leaves the next merge free to land", async () => {
   const { queue } = checked([first, second, third]);
   const { run, states } = sequence();
   const conflict = new OperationStopped("It no longer merges cleanly into main.", "conflict", true);
@@ -120,29 +120,46 @@ it("WK+2: A conflict keeps HQ's reason, leads the remaining Checked rows and lea
   expect(list.notes?.get("web#8")).toEqual({ kind: "failed", words: conflict.message });
 });
 
-// witness: apps/web/src/components/zerops/work/mergeAll.logic.ts | if (current.kind === "stopping" || outcome.kind === "unconfirmed") break; → if (current.kind === "stopping" || outcome.kind === "refused") break;
-it("WK+3: An HQ refusal keeps its reason and the queue submits the next pinned version", async () => {
+// witness: apps/web/src/components/zerops/work/mergeAll.logic.ts | if (cause.writeNotSent) return { kind: "unsent", reason: cause.message }; → if (cause.writeNotSent) return { kind: "unconfirmed", reason: cause.message };
+it("WK45: Merge all advances after an HQ refusal and ends with the specific status and reason for an unsent or unconfirmed merge", async () => {
   const { queue } = checked([first, second, third]);
-  const { run, states } = sequence();
-  const refusal = new OperationStopped("The version changed.", "revision_moved", true);
-  const sent: unknown[] = [];
-  await run.start(queue, async (write) => {
-    sent.push(write);
-    if (write.link.number === 8) throw refusal;
-  });
-  expect(sent).toEqual([pin(2, 4), pin(8, 6), pin(12, 9)]);
-  expect(states.at(-1)).toEqual({
-    kind: "done",
-    results: [
-      { link: link(2), outcome: { kind: "merged" } },
-      { link: link(8), outcome: { kind: "refused", reason: refusal.message } },
-      { link: link(12), outcome: { kind: "merged" } },
-    ],
-  });
+  const cases = [
+    {
+      cause: new OperationStopped("The version changed.", "revision_moved", true),
+      kind: "refused",
+      follows: [pin(8, 6), pin(12, 9)],
+    },
+    {
+      cause: new OperationStopped("HQ is restarting. Try again shortly.", undefined, false, true),
+      kind: "unsent",
+      follows: [],
+    },
+    {
+      cause: new ZeropsApiError("HQ may have taken it anyway.", "uncertain"),
+      kind: "unconfirmed",
+      follows: [],
+    },
+  ] as const;
+  for (const { cause, kind, follows } of cases) {
+    const { run, states } = sequence();
+    const attempted: unknown[] = [];
+    await run.start(queue, async (write) => {
+      attempted.push(write);
+      if (write.link.number === 2) throw cause;
+    });
+    expect(attempted).toEqual([pin(2, 4), ...follows]);
+    expect(states.at(-1)).toEqual({
+      kind: "done",
+      results: [
+        { link: link(2), outcome: { kind, reason: cause.message } },
+        ...follows.map(({ link }) => ({ link, outcome: { kind: "merged" } })),
+      ],
+    });
+  }
 });
 
-// witness: apps/web/src/components/zerops/work/mergeAll.logic.ts | if (current.kind === "stopping" || outcome.kind === "unconfirmed") break; → if (outcome.kind === "unconfirmed") break;
-it("WK+4: Stop lets the merge already in flight settle and sends none of the rest", async () => {
+// witness: apps/web/src/components/zerops/work/mergeAll.logic.ts | if (current.kind === "stopping" || interrupted) break; → if (interrupted) break;
+it("WK46: Stop lets the merge already in flight settle and sends none of the rest", async () => {
   const { queue } = checked([first, second, third]);
   const { run, states } = sequence();
   const landed = Promise.withResolvers<void>();
@@ -163,7 +180,7 @@ it("WK+4: Stop lets the merge already in flight settle and sends none of the res
 });
 
 // witness: apps/web/src/components/zerops/work/mergeAll.logic.ts | state = { kind: "closed" }; → state = MERGE_ALL_IDLE;
-it("WK+5: Closing the window while a merge is in flight abandons the other versions", async () => {
+it("WK47: Closing the window while a merge is in flight abandons the other versions", async () => {
   const { queue } = checked([first, second, third]);
   const { run, states } = sequence();
   const landed = Promise.withResolvers<void>();

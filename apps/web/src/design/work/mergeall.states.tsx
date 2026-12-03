@@ -114,6 +114,7 @@ const sequenceFlow = defineFlow(
       { id: "mergeall-idle", label: "mergeall-idle" },
       { id: "mergeall-running", label: "mergeall-running" },
       { id: "mergeall-done", label: "mergeall-done" },
+      { id: "mergeall-unsent", label: "mergeall-unsent" },
     ],
   },
   {
@@ -142,6 +143,19 @@ const sequenceFlow = defineFlow(
         1,
         [{ ...undo, waits: false }],
       ),
+      "mergeall-unsent": shown(
+        {
+          kind: "done",
+          results: [
+            {
+              link: link(2),
+              outcome: { kind: "unsent", reason: "HQ is restarting. Try again shortly." },
+            },
+          ],
+        },
+        [undo, restore, search],
+        2,
+      ),
     },
   },
 );
@@ -150,4 +164,5 @@ export default {
   "mergeall-idle": stateElement(sequenceFlow, "mergeall-idle"),
   "mergeall-running": stateElement(sequenceFlow, "mergeall-running"),
   "mergeall-done": stateElement(sequenceFlow, "mergeall-done"),
+  "mergeall-unsent": stateElement(sequenceFlow, "mergeall-unsent"),
 } satisfies WorkStates;

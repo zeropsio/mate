@@ -1,4 +1,4 @@
-next: OP136
+next: OP137
 
 - OP67 — A birth deletion sends its own id, follows its HQ navigation outcome and presents an unconfirmed-setup warning once before acknowledging it, staying ended afterward; breaks: an accepted start is mistaken for completion, another deletion is followed, the warning repeats, or an acknowledged deletion reopens
 - OP1 — A second retry press while its answer is pending sends no second write
@@ -103,4 +103,4 @@ next: OP136
 - OP133 — A base repair reaches the Mate once before HQ first answers and is refused without a handoff when HQ is restarting
 - OP134 — Each draft settings choice sends one value before HQ first answers and is refused without a write when HQ is away
 - OP135 — A New task's pictures are kept before its put and its brief names each where its label stood, and a picture that is not kept puts nothing and refuses the put as never sent, so the next press puts it whole; breaks: a task goes on the Board without its pictures or with them swapped, or a refused picture reads as a put whose answer was lost
-- OP+1 — A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason
+- OP136 — A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason

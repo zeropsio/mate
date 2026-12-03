@@ -1,4 +1,4 @@
-next: WK43
+next: WK48
 
 - WK1 — The counted phases include all their Board rows for each reader and Live supplies rows without a count
 - WK2 — A waiting task with a change occupies one row in the Work tabs
@@ -42,8 +42,8 @@ next: WK43
 - WK40 — Choosing Mine scopes all four Work tabs and the bubble to the same application preference
 - WK41 — Twelve active works stay flat and the thirteenth groups the list by holder
 - WK42 — A hundred works put waits and yours first and keep each holder and the queue separate
-- WK+1 — Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time
-- WK+2 — A conflict keeps HQ's reason, leads the remaining Checked rows and leaves the next merge free to land
-- WK+3 — An HQ refusal keeps its reason and the queue submits the next pinned version
-- WK+4 — Stop lets the merge already in flight settle and sends none of the rest
-- WK+5 — Closing the window while a merge is in flight abandons the other versions
+- WK43 — Merge all sends only offered versions waiting for this reader in review order, one settled merge at a time
+- WK44 — A conflict keeps HQ's reason, leads the remaining Checked rows and leaves the next merge free to land
+- WK45 — Merge all advances after an HQ refusal and ends with the specific status and reason for an unsent or unconfirmed merge
+- WK46 — Stop lets the merge already in flight settle and sends none of the rest
+- WK47 — Closing the window while a merge is in flight abandons the other versions

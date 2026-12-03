@@ -391,7 +391,7 @@ function changeOperations(
 
 // witness: packages/client-runtime/src/data/operations/flowWrites.ts | if (latest?.id !== attempt.id) return null; → if (latest === undefined) return null;
 it.effect(
-  "OP+1: A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason",
+  "OP136: A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());

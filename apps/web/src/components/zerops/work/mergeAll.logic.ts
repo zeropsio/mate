@@ -48,17 +48,18 @@ export function mergeAllQueue(
 
 type MergeOutcome =
   | { readonly kind: "merged" }
-  | { readonly kind: "conflict" | "refused" | "unconfirmed"; readonly reason: string };
+  | { readonly kind: "conflict" | "refused" | "unsent" | "unconfirmed"; readonly reason: string };
 
 function mergeAllFailure(cause: unknown): MergeOutcome {
-  if (cause instanceof OperationStopped && !cause.writeNotSent)
+  if (cause instanceof OperationStopped) {
+    if (cause.writeNotSent) return { kind: "unsent", reason: cause.message };
     return { kind: cause.code === "conflict" ? "conflict" : "refused", reason: cause.message };
-  const reason =
-    cause instanceof OperationStopped ||
-    (cause instanceof ZeropsApiError && cause.kind === "uncertain")
-      ? cause.message
-      : HQ_UNFOLLOWED;
-  return { kind: "unconfirmed", reason };
+  }
+  return {
+    kind: "unconfirmed",
+    reason:
+      cause instanceof ZeropsApiError && cause.kind === "uncertain" ? cause.message : HQ_UNFOLLOWED,
+  };
 }
 
 interface MergeResult {
@@ -107,7 +108,8 @@ export function mergeAllSequence(publish: (state: MergeAllState) => void) {
         const current = read();
         if (current.kind === "closed") return;
         results.push({ link: write.link, outcome });
-        if (current.kind === "stopping" || outcome.kind === "unconfirmed") break;
+        const interrupted = outcome.kind === "unsent" || outcome.kind === "unconfirmed";
+        if (current.kind === "stopping" || interrupted) break;
       }
       show({ kind: "done", results });
     },
@@ -154,7 +156,7 @@ export function mergeAllBar(
       const merged = state.results.filter(({ outcome }) => outcome.kind === "merged").length;
       const conflicts = state.results.filter(({ outcome }) => outcome.kind === "conflict");
       const refused = state.results.filter(({ outcome }) => outcome.kind === "refused");
-      const unconfirmed = state.results.find(({ outcome }) => outcome.kind === "unconfirmed");
+      const last = state.results.at(-1);
       const words = [`${merged} merged`];
       const [conflict] = conflicts;
       if (conflict !== undefined)
@@ -168,8 +170,9 @@ export function mergeAllBar(
         words.push(
           refused.length === 1 ? `#${refusal.link.number} refused` : `${refused.length} refused`,
         );
-      if (unconfirmed !== undefined)
-        words.push(`#${unconfirmed.link.number} has no confirmed result`);
+      if (last?.outcome.kind === "unsent") words.push(`#${last.link.number} was not sent`);
+      if (last?.outcome.kind === "unconfirmed")
+        words.push(`#${last.link.number} has no confirmed result`);
       return { state: words.join(" · "), tone: words.length > 1 ? "failed" : "quiet", presses: [] };
     }
   }

@@ -65,6 +65,7 @@ export default {
     { id: "mergeall-done", label: "mergeall-done" },
     { id: "mergeall-idle", label: "mergeall-idle" },
     { id: "mergeall-running", label: "mergeall-running" },
+    { id: "mergeall-unsent", label: "mergeall-unsent" },
     { id: "merged-100", label: "merged-100" },
     { id: "merged-2", label: "merged-2" },
     { id: "merged-30", label: "merged-30" },
