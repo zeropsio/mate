@@ -188,7 +188,7 @@ export interface ReleasePanelContent {
   readonly since?: string | undefined;
   readonly changes:
     | ReadonlyArray<
-        Pick<ReviewReleaseRow, "key" | "title" | "face"> & {
+        Pick<ReviewReleaseRow, "key" | "title" | "face" | "mate" | "mergedAt"> & {
           readonly number?: number | undefined;
           readonly sub?: string | undefined;
         }

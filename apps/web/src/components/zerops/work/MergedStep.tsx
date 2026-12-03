@@ -1,3 +1,4 @@
+import { shortAge } from "./workTime";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -26,7 +27,7 @@ import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import { ZeropsReleaseReview, type ReleasePanelContent } from "../review/ZeropsReleaseReview";
 import { firstReleaseBar } from "./mergedStep.logic";
 import { OfferedWorkBar, WorkBar } from "./WorkBar";
-import { WorkListRow } from "./WorkList";
+import { WorkRow } from "./WorkRow";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedStepNavigation {
@@ -157,8 +158,8 @@ export function MergedStepView({
           key: change.key,
           title: change.title,
           number: change.change?.number,
-          sub: mate?.name,
-          ...(mate === undefined ? {} : { face: mate }),
+          mergedAt: change.mergedAt,
+          ...(mate === undefined ? {} : { face: mate, mate: mate.name }),
         };
       })}
       onBack={onBack}
@@ -296,7 +297,7 @@ function WhatGoesOut({
           <ul className="my-2 max-h-48 list-none overflow-y-auto p-0" aria-label="What goes out">
             {changes.map((change) => (
               <li key={change.key}>
-                <WorkListRow
+                <WorkRow
                   mate={
                     change.face === undefined
                       ? undefined
@@ -304,7 +305,10 @@ function WhatGoesOut({
                   }
                   number={change.number === undefined ? undefined : `#${change.number}`}
                   title={change.title}
-                  words={change.sub ?? ""}
+                  line={{
+                    owner: change.mate,
+                    time: change.mergedAt === undefined ? undefined : shortAge(change.mergedAt),
+                  }}
                 />
               </li>
             ))}

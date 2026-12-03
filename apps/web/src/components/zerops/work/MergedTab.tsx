@@ -1,4 +1,4 @@
-import { buildStepWords, workActivityWords } from "@t3tools/client-runtime/zerops";
+import { buildStepWords, WORK_GROUP_WORDS } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
@@ -26,7 +26,7 @@ import { PlaceLook, STAGE_SUMMARY } from "./PlaceLook";
 import { useMergedDelivery } from "./useMergedDelivery";
 import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
-import { WorkListHead, WorkListRow } from "./WorkList";
+import { WorkListHead, WorkRows } from "./WorkList";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedRowsProps {
@@ -270,48 +270,17 @@ function MergedRows({
       <EmptyState size="line">Nothing waits to go live</EmptyState>
     );
   }
-  const heading = liveTag === undefined ? "Merged so far" : `Merged since ${liveTag}`;
+  const heading = WORK_GROUP_WORDS.merged(liveTag ?? null);
   return (
-    <div className="space-y-1">
+    <div className="space-y-1" data-slot="merged-rows">
       <WorkListHead count={phase.count} level={3} title={heading} />
-      <ul aria-label={heading} className="m-0 list-none p-0" data-slot="merged-rows">
-        {rows.map(({ key, change, title, mateProjectId, stands, busy, failed }) => {
-          const mate = mateProjectId ? mateOf(mateProjectId) : undefined;
-          const status =
-            failed.length > 0
-              ? workActivityWords(failed[0], true)
-              : busy.length > 0
-                ? workActivityWords(busy[0])
-                : stands?.stage === true
-                  ? "On Stage"
-                  : undefined;
-          const membership =
-            stands?.release === "carried"
-              ? "Goes out in the release"
-              : stands?.release === "pending"
-                ? "Release membership pending"
-                : stands?.release === "not-carried"
-                  ? "Not carried"
-                  : "Release status unavailable";
-          return (
-            <li key={key}>
-              <WorkListRow
-                mate={
-                  mate === undefined ? undefined : { shape: mate.shape, tint: mate.tint ?? "slate" }
-                }
-                number={change === null ? undefined : `#${change.number}`}
-                onOpen={
-                  change === null
-                    ? undefined
-                    : () => onOpenChange({ repository: change.repo, number: change.number })
-                }
-                title={title}
-                words={[mate?.name, status, membership].filter(Boolean).join(" · ")}
-              />
-            </li>
-          );
-        })}
-      </ul>
+      <WorkRows
+        rows={rows}
+        mateOf={mateOf}
+        onOpen={(work) => {
+          if ("repository" in work) onOpenChange(work);
+        }}
+      />
       {more === 0 ? null : (
         <Button
           aria-expanded={expanded}

@@ -1,93 +1,42 @@
-import { workActivityWords, workStateWords } from "@t3tools/client-runtime/zerops";
 import { Fragment, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
-import { Dot } from "~/components/ui/dot";
-import { Row } from "~/components/ui/row";
 import { SectionHeader } from "~/components/ui/section";
 import { Separator } from "~/components/ui/separator";
-import { Spinner } from "~/components/ui/spinner";
-import { Text } from "~/components/ui/text";
 import type { WorkSelection } from "~/rightPanelStore";
-import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import { ChangeGlyph } from "../board/ChangeGlyph";
-import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import { RECENT_SHOWN } from "../projectAutomation/taskBoard.logic";
 import type { BoardView } from "../projectAutomation/boardView";
 import type { WorkBatchRowNote } from "./workBatch.logic";
-import { workGroups, type WorkGroup, type WorkRow } from "./work.logic";
-import { formatWorkTime } from "./workTime";
+import { workGroups, workRowLine, type WorkGroup, type WorkRow as WorkEntry } from "./work.logic";
+import { WorkRow } from "./WorkRow";
 
-const noWorkRows: ReadonlyArray<WorkRow> = [];
+const noWorkRows: ReadonlyArray<WorkEntry> = [];
 
 interface WorkListContext {
-  readonly faceOf: BoardView["faceOf"];
+  readonly faceOf?: BoardView["faceOf"];
   readonly mateOf: BoardChangeMateOf;
   readonly onOpen: (work: WorkSelection) => void;
   readonly notes?: ReadonlyMap<string, WorkBatchRowNote> | undefined;
 }
 
-export function WorkListRow({
-  title,
-  number,
-  mate,
-  words,
-  working = false,
-  failure,
-  onOpen,
-}: {
-  readonly title: string;
-  readonly number: string | undefined;
-  readonly mate: Pick<BoardFace, "shape" | "tint"> | undefined;
-  readonly words: string;
-  readonly working?: boolean;
-  readonly failure?: boolean;
-  readonly onOpen?: (() => void) | undefined;
-}) {
-  const row = {
-    lead:
-      mate === undefined ? (
-        <Dot hollow />
-      ) : (
-        <MateFace shape={mate.shape} size={24} state="idle" tint={mate.tint} />
-      ),
-    line: (
-      <span className="flex min-w-0 items-center gap-1.5">
-        {working ? (
-          <Spinner aria-label="Working now" className="shrink-0" size="xs" tone="busy" />
-        ) : null}
-        {failure === true ? (
-          <Text variant="error">{words}</Text>
-        ) : (
-          <span className="truncate">{words}</span>
-        )}
-      </span>
-    ),
-    lineWraps: failure === true,
-    meta: number,
-    title,
-  };
-  if (onOpen === undefined) return <Row {...row} />;
-  return <Row {...row} pressable render={<button onClick={onOpen} type="button" />} />;
-}
-
-function WorkRows({
+export function WorkRows({
   rows,
   notes,
   faceOf,
   mateOf,
   onOpen,
-}: WorkListContext & { readonly rows: ReadonlyArray<WorkRow> }) {
+}: WorkListContext & { readonly rows: ReadonlyArray<WorkEntry> }) {
   if (rows.length === 0) return null;
   return (
     <ul className="m-0 list-none p-0">
       {rows.map((row) => {
-        const { change, task, mateProjectId, failed, busy } = row;
+        const { change, task, mateProjectId } = row;
         const mate =
-          mateProjectId === undefined
+          row.holder === null || mateProjectId === undefined
             ? undefined
             : (faceOf?.(mateProjectId) ?? mateOf(mateProjectId));
         const open =
@@ -97,27 +46,25 @@ function WorkRows({
               ? undefined
               : () => onOpen({ taskId: task });
         const note = notes?.get(row.key);
-        const words =
-          note?.words ??
-          (failed.length > 0
-            ? workActivityWords(failed[0], true)
-            : workStateWords(row.state, busy));
-        const time =
-          row.state === "checked" && row.acceptedAt !== undefined
-            ? formatWorkTime(row.acceptedAt)
-            : undefined;
+        const line = workRowLine(row);
         return (
           <li key={row.key}>
-            <WorkListRow
-              failure={note?.kind === "failed" || failed.length > 0}
+            <WorkRow
+              line={
+                note === undefined
+                  ? line
+                  : {
+                      owner: line.owner,
+                      words: note.words,
+                      tone: note.kind === "running" ? "busy" : "failed",
+                    }
+              }
               mate={
                 mate === undefined ? undefined : { shape: mate.shape, tint: mate.tint ?? "slate" }
               }
               number={change === null ? undefined : `#${change.number}`}
               onOpen={open}
               title={row.title}
-              words={[row.holderName, words, time].filter(Boolean).join(" · ")}
-              working={note?.kind === "running" || busy.length > 0}
             />
           </li>
         );
@@ -208,8 +155,8 @@ export function WorkList({
   waitsAction,
   ...context
 }: WorkListContext & {
-  readonly rows: ReadonlyArray<WorkRow>;
-  readonly notStarted?: ReadonlyArray<WorkRow>;
+  readonly rows: ReadonlyArray<WorkEntry>;
+  readonly notStarted?: ReadonlyArray<WorkEntry>;
   readonly leading?: WorkGroup;
   readonly remainingLabel: string;
   readonly waitsAction?: ReactNode;

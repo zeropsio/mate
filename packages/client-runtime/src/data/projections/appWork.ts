@@ -21,6 +21,8 @@ import { platformMembership } from "./platformCapabilities.ts";
 export type AppWorkRow = HqWorkRow & {
   readonly key: string;
   readonly holderName?: string;
+  readonly holderOwner?: string;
+  readonly holderIsMine?: boolean;
   readonly mateProjectId?: string;
   readonly updatedAt?: string;
   readonly acceptedAt?: string;
@@ -124,11 +126,19 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
             : mate?.kind === "known"
               ? mate.value.name
               : undefined;
+        const holderPerson =
+          row.holder?.kind === "mate" && mate?.kind === "known" ? mate.value.person : undefined;
+        const holderOwner =
+          holderPerson?.ownerUserId == null
+            ? undefined
+            : people.get(holderPerson.ownerUserId)?.called;
         rows.set(key, {
           ...row,
           key,
           ...(mateProjectId === undefined ? {} : { mateProjectId }),
           ...(holderName === undefined ? {} : { holderName }),
+          ...(holderOwner === undefined ? {} : { holderOwner }),
+          ...(holderPerson?.mine === undefined ? {} : { holderIsMine: holderPerson.mine }),
           ...(change?.updatedAt === undefined ? {} : { updatedAt: change.updatedAt }),
           ...(change?.acceptedVersion === undefined
             ? {}

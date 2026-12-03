@@ -104,7 +104,7 @@ export function WorkPageView({
   const mates = useZeropsReviewMates(groupId);
   const mateOf = (id: string) => mates.get(id);
   const application = useApplicationPlaces(groupId);
-  const { places, groupRead, flow } = application;
+  const { places, groupRead } = application;
   const production = places.find(({ kind }) => kind === "production");
   const work = selection?.work;
   const taskId = work !== undefined && "taskId" in work ? work.taskId : undefined;
@@ -258,12 +258,9 @@ export function WorkPageView({
                   live={appWork.answer?.live}
                   liveKnown={appWork.answer?.phases.live != null}
                   mateOf={mateOf}
-                  merged={flow?.merged}
-                  mine={mine}
                   onLook={(look) => show({ tab, look })}
                   onSelect={(work) => show({ tab, work })}
                   place={production}
-                  releases={flow?.releasesKnown === true ? flow.releases : undefined}
                 />
               </div>
             </div>

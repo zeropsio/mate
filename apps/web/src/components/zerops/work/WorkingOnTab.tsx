@@ -16,7 +16,8 @@ import {
   workBatchQueue,
   type WorkBatchState,
 } from "./workBatch.logic";
-import { WorkList, WorkListRow } from "./WorkList";
+import { WorkList } from "./WorkList";
+import { WorkRow } from "./WorkRow";
 import { WorkTabs } from "./WorkTabs";
 
 interface WorkingRows extends Omit<
@@ -93,7 +94,7 @@ export function WorkingOnTabView({
                   const mate = context.mateOf(projectId);
                   return (
                     <li key={scopedThreadKey(ref)}>
-                      <WorkListRow
+                      <WorkRow
                         mate={
                           mate === undefined
                             ? undefined
@@ -102,8 +103,7 @@ export function WorkingOnTabView({
                         number={undefined}
                         onOpen={onOpenChat === undefined ? undefined : () => onOpenChat(ref)}
                         title={title}
-                        words={`${mate?.name ?? "Mate"} works on it now`}
-                        working
+                        line={{ owner: mate?.name, words: "Making", tone: "busy" }}
                       />
                     </li>
                   );

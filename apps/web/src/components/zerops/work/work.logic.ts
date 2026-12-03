@@ -8,14 +8,44 @@ import {
   WORK_STATE_WORDS,
   reviewAddresses,
   workActivityWords,
+  workWords,
   type AppAddress,
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 import type { RunningMateChat } from "~/zerops/mateActivityAtoms";
+import { shortAge } from "./workTime";
 
 export type WorkRow = AppWorkRow & { readonly waits: boolean };
+
+export interface WorkRowLineModel {
+  readonly owner?: string | undefined;
+  readonly words?: string | undefined;
+  readonly time?: string | undefined;
+  readonly tone?: "busy" | "failed" | undefined;
+}
+
+/** Use the row's attribution and age even while its detail is still loading. */
+export function workRowLine(row: AppWorkRow, nowMs?: number): WorkRowLineModel {
+  const { holder, holderName, holderOwner, holderIsMine, state, ask, busy, failed } = row;
+  let owner = holder === null ? undefined : holderName;
+  if (owner !== undefined && holder?.kind === "mate") {
+    if (holderIsMine === true) owner = `your ${owner}`;
+    else if (holderOwner !== undefined) owner = `${holderOwner}’s ${owner}`;
+  }
+  const failure = failed[0];
+  const activity = busy[0];
+  if (failure !== undefined)
+    return { owner, words: workActivityWords(failure, true), tone: "failed" };
+  if (activity !== undefined) return { owner, words: workActivityWords(activity), tone: "busy" };
+  const at = row.updatedAt ?? row.acceptedAt ?? ask?.since;
+  return {
+    owner,
+    words: workWords({ state, ask: ask?.kind }).row,
+    time: at === undefined ? undefined : shortAge(at, nowMs),
+  };
+}
 export type RunningWorkChat = RunningMateChat & {
   readonly projectId: string;
   readonly title: string;

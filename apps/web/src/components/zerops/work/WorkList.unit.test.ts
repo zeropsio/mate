@@ -60,22 +60,6 @@ it("WK37: The waiting heading counts only the rows that wait for the reader", as
   expect(waiting?.children).toHaveLength(2);
 });
 
-// witness: apps/web/src/components/zerops/work/workTime.ts | workClock.format(date) → workClock.format(date) + " PM"
-it("WK63: A Checked row and its opened bar show the same 24-hour acceptance time", async () => {
-  const page = await show("list-checked");
-  const row = page.querySelector<HTMLButtonElement>('button[data-slot="row"]')!;
-  const clock = /\d{1,2}:\d{2}(?: [AP]M)?$/u;
-  const rowTime = row.querySelector('[data-slot="row-line"]')?.textContent?.match(clock)?.[0];
-
-  await act(() => row.click());
-
-  const barTime = page
-    .querySelector('[data-slot="work-bar"] [role="status"]')
-    ?.textContent?.match(clock)?.[0];
-  expect(barTime).toMatch(/^\d{2}:\d{2}$/u);
-  expect(rowTime).toBe(barTime);
-});
-
 // witness: apps/web/src/components/zerops/work/WorkList.tsx | level={nested ? 3 : 2} → level={nested || group.key === "remaining" ? 3 : 2}
 it("WK64: Working on counts waiting and in-progress work separately and leaves a single Draft to its own Accept", async () => {
   const page = await show("list-working-on");

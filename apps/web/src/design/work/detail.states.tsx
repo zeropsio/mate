@@ -102,7 +102,7 @@ const noAction = () => {};
 function scenario(
   change: HqChange,
   mateName: string,
-  props: Pick<Detail, "tab" | "owner" | "task" | "working" | "links">,
+  props: Pick<Detail, "tab" | "line" | "task" | "links">,
 ) {
   const shown: Detail = {
     ...props,
@@ -151,22 +151,22 @@ function scenario(
 
 const readyScenario = scenario(ready, "Amos", {
   tab: "draft",
-  owner: "your Amos",
-  working: false,
+  line: { owner: "your Amos" },
+
   task: null,
   links: { ask: noAction },
 });
 const colleagueScenario = scenario(colleague, "Vira", {
   tab: "preview",
-  owner: "Theo’s Vira",
-  working: false,
+  line: { owner: "Theo’s Vira" },
+
   task: null,
   links: { conversation: noAction },
 });
 const failed = scenario({ ...changeBarFixtures["bar-did-not-pass"].change, ...common }, "Amos", {
   tab: "draft",
-  owner: "your Amos",
-  working: false,
+  line: { owner: "your Amos" },
+
   task: null,
   links: { ask: noAction },
 });
@@ -208,8 +208,8 @@ const flow = defineFlow(
       "detail-ready": readyScenario,
       "detail-making": scenario(making, "Anya", {
         tab: "draft",
-        owner: "your Anya",
-        working: true,
+        line: { owner: "your Anya" },
+
         task: { age: "12m", worked: null, brief: "Keep the weather summary readable on phones." },
         links: { ask: noAction },
       }),

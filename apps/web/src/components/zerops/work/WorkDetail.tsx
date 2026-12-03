@@ -1,9 +1,7 @@
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
-import { useAtomValue } from "@effect/atom-react";
 import {
   buildWords,
   changeStatus,
-  draftChatWorking,
   PHASE_WORDS,
   type AppAddress,
   type StandingReader,
@@ -21,7 +19,6 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { PageHeader } from "~/components/ui/page-header";
-import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import {
   selectThreadRightPanelState,
@@ -32,7 +29,6 @@ import {
 import { buildThreadRouteParams, resolveThreadRouteRef } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
 import { useChangeReviewPress } from "~/zerops/changeActs";
-import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
 import { awaitMateConversation } from "~/zerops/mateOpening";
 import {
   previewWindowLocation,
@@ -42,7 +38,6 @@ import {
 import { useChangePlacement } from "~/zerops/projectFlows";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { useAskMate } from "~/zerops/useAskMate";
-import type { BoardFace } from "~/zerops/useBoardTasks";
 import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
@@ -50,8 +45,6 @@ import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwne
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
-import { useTaskLife } from "../board/TaskLine";
-import { whose } from "../board/taskLife.logic";
 import type { PreviewLocation } from "../preview/PreviewFoot";
 import { PreviewFrame } from "../preview/PreviewFrame";
 import {
@@ -69,6 +62,8 @@ import { placeLineAddress } from "../system/PlaceLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
+import { workRowLine, type WorkRowLineModel } from "./work.logic";
+import { WorkRowLine } from "./WorkRow";
 import { workTab } from "~/zerops/workPhase";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardRows } from "../projectAutomation/TaskPanel";
@@ -99,7 +94,6 @@ export function WorkDetail({
   work,
   row,
   mateOf,
-  faceOf,
   onLook,
   look,
   ...target
@@ -108,7 +102,6 @@ export function WorkDetail({
     readonly work: WorkReference;
     readonly row: AppWorkRow | undefined;
     readonly mateOf: BoardChangeMateOf;
-    readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
   }) {
   const { groupId, tab, threadRef, onBack } = target;
   const { read, readAgain, changes } = useChangeReviewRead({
@@ -118,6 +111,7 @@ export function WorkDetail({
   });
   const operation = useChangeReviewPress(read, readAgain, groupId);
   const { board } = useAppBoard(groupId);
+  const line = row === undefined ? {} : workRowLine(row);
   const taskId = row?.task ?? undefined;
   const task = taskId === undefined ? null : (boardRows(board).get(taskId) ?? null);
   const workVerdict =
@@ -172,7 +166,7 @@ export function WorkDetail({
         {...target}
         change={{ ...published, ...(workVerdict === undefined ? {} : { work: workVerdict }) }}
         mate={mateOf(published.mateProjectId)}
-        task={task}
+        line={line}
       />
     );
   }
@@ -185,7 +179,7 @@ export function WorkDetail({
           tab={tab}
           title={row?.title ?? work.repository}
           number={work.number}
-          owner={null}
+          line={line}
           mate={undefined}
         />
         <div className="p-4">
@@ -222,27 +216,8 @@ export function WorkDetail({
       look={look}
       onLook={onLook}
       task={task}
-      face={task?.holder == null ? undefined : (faceOf ?? board.faceOf)?.(task.holder.projectId)}
+      line={line}
     />
-  );
-}
-
-function workByline(
-  change: HqChange,
-  mate: Mate,
-  task: BoardRow | null,
-  person: ReturnType<typeof useHqProjectPerson>,
-): string | null {
-  if (mate === undefined || change.mateGone) return null;
-  const owner = person?.owner?.called;
-  const mateLine =
-    (person?.mine ?? mate.mine) === true
-      ? `your ${mate.name}`
-      : owner === undefined
-        ? mate.name
-        : `${owner}’s ${mate.name}`;
-  return (
-    (task?.holder?.projectId === change.mateProjectId ? whose(task, mate.name) : null) ?? mateLine
   );
 }
 
@@ -250,17 +225,16 @@ function workByline(
 function PendingWorkDetail({
   change,
   mate,
-  task,
+  line,
   groupId,
   tab,
   onBack,
 }: Omit<DetailTarget, "threadRef"> & {
   readonly change: HqChange;
   readonly mate: Mate;
-  readonly task: BoardRow | null;
+  readonly line: WorkRowLineModel;
 }) {
   const session = useZeropsSessionOptional();
-  const person = useHqProjectPerson(change.mateProjectId);
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
   const placement = useChangePlacement(groupId, change.mateProjectId);
   return (
@@ -270,7 +244,7 @@ function PendingWorkDetail({
           mate={mate}
           number={change.number}
           onBack={onBack}
-          owner={workByline(change, mate, task, person)}
+          line={line}
           tab={tab}
           title={changeReviewLook(change, undefined).title}
         />
@@ -299,7 +273,7 @@ function AdmittedWorkDetail({
   mate,
   operation,
   task,
-  face,
+  line,
   groupId,
   tab,
   onBack,
@@ -311,7 +285,7 @@ function AdmittedWorkDetail({
     readonly mate: Mate;
     readonly operation: Press;
     readonly task: BoardRow | null;
-    readonly face: BoardFace | undefined;
+    readonly line: WorkRowLineModel;
   }) {
   const { change } = detail;
   const { mateProjectId } = change;
@@ -329,7 +303,6 @@ function AdmittedWorkDetail({
   const runSource = useRunVersionSource(mateProjectId);
   const conversation = useMateConversationOffers(runSource.environmentId ?? null, person?.entry);
   const askMate = useAskMate();
-  const { life } = useTaskLife(task, face, null);
   const workLines = useHqAppMateWork(groupId)[mateProjectId]?.work.lines;
   const conversationId = workLines?.find(
     (line) => line.repo === change.repo && line.change === change.number && line.kind !== "helper",
@@ -339,10 +312,6 @@ function AdmittedWorkDetail({
     threadId: conversationId,
   });
   const openConversation = useWorkConversation(change, tab, task?.route ?? null, workThread);
-  const chatsWorking = useAtomValue(mateChatsWorkingAtom(mateProjectId));
-  const chatWorking = draftChatWorking(workLines, change.repo, change.number, (id) =>
-    chatsWorking.has(id),
-  );
   const application = useApplicationPlaces(groupId);
   const { addresses, read } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
@@ -356,7 +325,6 @@ function AdmittedWorkDetail({
   const mateName = mate?.name ?? "the Mate";
   const mine = person?.mine === true;
   const canAskMate = mine && conversation.write && mate !== undefined && look.open;
-  const owner = workByline(change, mate, task, person);
   const previewSource = usePreviewWindowSource();
   const run = useWorkVersionRun(change, runSource, session?.user?.id, panelLook?.runRequest);
   const liveAddress = livePlace === undefined ? undefined : placeLineAddress(livePlace);
@@ -398,7 +366,7 @@ function AdmittedWorkDetail({
       mate={mate}
       onBack={onBack}
       operation={operation}
-      owner={owner}
+      line={line}
       placement={placement}
       preview={{
         location: {
@@ -421,7 +389,6 @@ function AdmittedWorkDetail({
       review={{ ...review, comments, hqAddress }}
       tab={tab}
       task={task}
-      working={tab === "draft" && (task === null ? chatWorking === true : life.pulse)}
     />
   );
 }
@@ -480,26 +447,26 @@ function WorkHeading({
   onBack,
   title,
   number,
-  owner,
+  line,
   mate,
 }: {
   readonly tab: WorkTab;
   readonly onBack: () => void;
   readonly title: string;
   readonly number: number;
-  readonly owner: string | null;
+  readonly line: WorkRowLineModel;
   readonly mate: Mate;
 }) {
   return (
     <PageHeader
       count={`#${number}`}
       line={
-        owner === null ? undefined : (
+        Object.values(line).every((part) => part === undefined) ? undefined : (
           <span className="inline-flex items-center gap-1.5">
             {mate?.tint === undefined ? null : (
               <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} />
             )}
-            {owner}
+            <WorkRowLine {...line} />
           </span>
         )
       }
@@ -535,8 +502,7 @@ interface WorkDetailViewProps {
   readonly placement?: ChangeWorkBarInput["placement"];
   readonly liveAddress?: AppAddress | undefined;
   readonly mate: Mate;
-  readonly owner: string | null;
-  readonly working: boolean;
+  readonly line: WorkRowLineModel;
   readonly preview: {
     readonly location: PreviewLocation;
     readonly read: AppAddressesRead;
@@ -565,8 +531,7 @@ export function WorkDetailView({
   reader,
   placement,
   mate,
-  owner,
-  working,
+  line,
   preview,
   task,
   links,
@@ -596,7 +561,6 @@ export function WorkDetailView({
           }).detail,
         }
       : undefined;
-  const age = task?.worked ?? task?.age;
   function press(intent: WorkBarIntent<ChangeWrite>) {
     if (intent.kind === "retry") {
       void operation.retry?.();
@@ -612,7 +576,7 @@ export function WorkDetailView({
           mate={mate}
           number={change.number}
           onBack={onBack}
-          owner={owner}
+          line={line}
           tab={tab}
           title={look.title}
         />
@@ -630,14 +594,8 @@ export function WorkDetailView({
         size="picture"
         work={view}
       />
-      {working || links.ask !== undefined || links.conversation !== undefined ? (
+      {links.ask !== undefined || links.conversation !== undefined ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          {working ? (
-            <Text className="inline-flex items-center gap-1.5" role="status" variant="meta">
-              <Spinner aria-hidden="true" size="xs" tone="busy" />
-              {mateName} works on it now{age ? ` · ${age}` : ""}
-            </Text>
-          ) : null}
           {links.ask !== undefined ? (
             <Text className="ms-auto" variant="label">
               <InlineButton onClick={links.ask}>Ask {mateName} to change it</InlineButton>
