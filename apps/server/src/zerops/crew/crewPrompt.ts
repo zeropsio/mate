@@ -19,6 +19,7 @@
 import type { CrewBrief } from "@t3tools/shared/crewHome";
 
 import type { CrewLane } from "./CrewDefinition.ts";
+import { CREW_PAYLOAD_TIMEOUT_SECONDS } from "./CrewPolicy.ts";
 
 export type CrewPromptMember =
   | { readonly handle: string; readonly kind: "writer"; readonly lane: CrewLane }
@@ -50,6 +51,8 @@ const writerRules = (handle: string, lane: CrewLane, crewTools: boolean): Readon
   `- Your copy is branch ${lane.branch}, checked out at ${lane.mountDir}/ (on ${lane.host}: ${lane.remoteDir}).`,
   `- Where the project guidance says ${lane.mountRoot}/, use ${lane.mountDir}/. Write and edit files only there.`,
   `- Run commands as ssh ${lane.host} "<command>". They already run in your copy: leave out any cd ${lane.remoteRoot}.`,
+  `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: ssh ${lane.host} "nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!". Look in on it in later commands, waiting at most five minutes in each: timeout 300 sh -c 'while kill -0 <pid> 2>/dev/null; do sleep 5; done'; tail -n 40 /tmp/<name>.log.`,
+  "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill or killall: a pattern also matches the ssh session it runs in.",
   "- Git is the engine's: it commits your work at the end of every turn. You may read history (git status, log, diff, show); never commit, reset, merge or push.",
   ...(crewTools
     ? [

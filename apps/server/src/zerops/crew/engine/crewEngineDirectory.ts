@@ -31,7 +31,7 @@ import type { ZeropsRepository } from "../../ZeropsRepositorySource.ts";
 import { crewLane } from "../CrewDefinition.ts";
 import { CREW_ID } from "../CrewHome.ts";
 import type { CrewMemoryService, CrewMemoryTask } from "../CrewMemory.ts";
-import { type GateContext, type GateTurn } from "../CrewPolicy.ts";
+import { CREW_PAYLOAD_TIMEOUT_SECONDS, type GateContext, type GateTurn } from "../CrewPolicy.ts";
 import type { CrewPromptMember } from "../crewPrompt.ts";
 import type { CrewReadsService } from "../CrewReads.ts";
 import type {
@@ -54,9 +54,6 @@ import {
   type CrewState,
   type MemberRecord,
 } from "./state.ts";
-
-/** A crew turn's commands run at most this long in the crewmate's copy. */
-const CREW_PAYLOAD_TIMEOUT_SECONDS = 600;
 
 /** The context window when `crew.yaml` names none. */
 const CREW_CONTEXT_DEFAULT = 200_000;

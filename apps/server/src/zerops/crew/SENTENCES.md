@@ -70,3 +70,4 @@ next: CM70
 - CM68 — A Mate's verb on its crew acts only for the person whose own message runs the calling turn: a turn of the crew's report, another Mate's message, a task or a stand-up, or no turn at all, presses nothing
 - CM69 — A Mate's verb is the asking person's own press: telling the lead is Tell the crew with no mentions carrying the person's words, and stop and finish name the run the crew is on and are refused while it has none
 - CM+1 — A writer's command reads anywhere but changes only its copy or /tmp: a path in the service's tree outside the copy, absolute or climbing with .., is refused unless a reading program only reads it, a cd goes only within the copy or /tmp, a here-document's content is not taken for paths unless a shell reads it, and Git's internals stay refused
+- CM+2 — A writer's command never kills by pattern: pkill and killall are refused, as the pattern also matches the ssh session they run in, while a kill by PID and a wait on one run

@@ -47,6 +47,9 @@ import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import type { CrewLane } from "./CrewDefinition.ts";
 import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "./crewShowOnDev.ts";
 
+/** A crew turn's commands run at most this long in the crewmate's copy. */
+export const CREW_PAYLOAD_TIMEOUT_SECONDS = 600;
+
 /** The SPI's `ToolDecision` shape (`spi/threadToolPolicy.ts`). */
 export type GateDecision =
   | { readonly kind: "allow"; readonly updatedInput?: Record<string, unknown> }
@@ -595,6 +598,18 @@ const laneEscape = (payload: string, lane: CrewLane): string | undefined => {
   return undefined;
 };
 
+/**
+ * A kill by pattern, if the payload has one: `pkill -f` and `killall` also match the ssh session
+ * whose command line holds the pattern, and end it.
+ */
+const killRefusal = (payload: string): string | undefined =>
+  payloadCommands(payload).some((words) => {
+    const program = programOf(words.map((word) => word.text));
+    return program === "pkill" || program === "killall";
+  })
+    ? "pkill and killall match by pattern, and the pattern also matches the ssh session running them. Note a process's PID when you start it (… & echo $!) and stop it with kill <pid>."
+    : undefined;
+
 /** Single-quoted for sh whatever it holds, so a payload has one lane form. */
 const singleQuoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
@@ -699,7 +714,7 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
     );
   }
   const commands = withoutHereDocuments(payload);
-  const refused = laneEscape(commands, lane) ?? gitRefusal(commands, lane);
+  const refused = laneEscape(commands, lane) ?? gitRefusal(commands, lane) ?? killRefusal(commands);
   if (refused) return deny(refused);
   // Already its lane form: it runs as it is, so a driver that cannot rewrite a call runs it too.
   if (laneForm !== undefined) return allow;
