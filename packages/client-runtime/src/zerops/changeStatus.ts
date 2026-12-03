@@ -350,6 +350,12 @@ const OPEN_WORDS: Partial<Record<StandingPhraseKey, string>> = {
   unknown: "status unknown",
 };
 
+/** The Work surfaces name an active check without exposing its pipeline steps. */
+export function changeCheckingWords(status: ChangeStatus | undefined) {
+  const build = status?.build;
+  return build?.kind === "building" || build?.kind === "waiting" ? "Checking" : undefined;
+}
+
 /** What this reader can see and do at the change's current place. */
 export function changeStatus(
   change: ChangeFacts,

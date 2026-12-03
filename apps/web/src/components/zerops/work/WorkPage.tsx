@@ -71,8 +71,18 @@ export function WorkPageView({
   readonly show: (target: Omit<WorkPageTarget, "groupId">) => void;
   readonly defaultNewTaskOpen?: boolean;
 }) {
-  const { phases, notStarted, board, detail, items, mateOf, hasOthers, mine, readingRelease } =
-    useWorkPhases(groupId);
+  const {
+    phases,
+    notStarted,
+    board,
+    detail,
+    items,
+    stages,
+    mateOf,
+    hasOthers,
+    mine,
+    readingRelease,
+  } = useWorkPhases(groupId);
   const application = useApplicationPlaces(groupId);
   const { places, groupRead, flow } = application;
   const production = places.find(({ kind }) => kind === "production");
@@ -207,6 +217,7 @@ export function WorkPageView({
           onMergedStep={(step) => show({ tab: "stage", mergedStep: step })}
           onOpenChange={(pull) => show({ tab, work: pull })}
           phase={phases.stage}
+          stages={stages}
           reading={readingRelease}
           readFailed={detail.failure !== null}
           tabs={tabs}

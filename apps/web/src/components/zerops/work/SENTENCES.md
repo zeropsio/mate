@@ -11,7 +11,7 @@ next: WK67
 - WK9 — The bubble's phase counts include work that does not wait for the reader
 - WK10 — Both Accept choices stay inline in the reader's preferred order
 - WK11 — A bar can offer only a menu while keeping its standing visible
-- WK12 — Checking says whether the change merges afterwards and pins Stop to that build
+- WK12 — A running check has one standing and pins Stop to that build for either Accept choice
 - WK13 — A check failure keeps the offered rule restart and uses the failed tone
 - WK14 — A colleague's accepted work names the acceptor from the version and keeps the reader's Merge
 - WK15 — A merge ask keeps the other recipients in the menu and targets only the chosen recipient

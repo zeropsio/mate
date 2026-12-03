@@ -149,6 +149,7 @@ export { homeOf, workState, type WorkHome, type WorkState } from "./work/workSta
 export { works } from "./work/works.ts";
 export {
   changeAcceptedWords,
+  changeCheckingWords,
   changeStatus,
   changeMerger,
   changeNextActor,

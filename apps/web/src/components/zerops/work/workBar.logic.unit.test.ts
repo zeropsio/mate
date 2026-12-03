@@ -50,13 +50,13 @@ it("WK11: A bar can offer only a menu while keeping its standing visible", () =>
   expect(stage.menu.map(({ id }) => id)).toEqual(["add-stage"]);
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | row?.noteKey === "then-merges" → row?.noteKey === undefined
-it("WK12: Checking says whether the change merges afterwards and pins Stop to that build", () => {
+// witness: apps/web/src/components/zerops/work/workBar.logic.ts | state: checking → state: row?.noteKey === "then-merges" ? status.short : checking
+it("WK12: A running check has one standing and pins Stop to that build for either Accept choice", () => {
   const checking = changeBarFixtures["bar-checking"];
   const bar = changeWorkBar(checking);
   const automatic = changeWorkBar(changeBarFixtures["bar-checking-merge"]);
   expect(bar.tone).toBe("busy");
-  expect(automatic.state.startsWith(`${bar.state} · `)).toBe(true);
+  expect(automatic.state).toBe(bar.state);
   expect(automatic.primary?.intent).toEqual(bar.primary?.intent);
   expect(bar.primary?.intent).toMatchObject({
     kind: "press",

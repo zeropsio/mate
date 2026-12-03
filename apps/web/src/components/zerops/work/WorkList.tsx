@@ -1,4 +1,4 @@
-import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
+import { changeCheckingWords, displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import { Fragment, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -128,7 +128,7 @@ export function WorkChangeRow({
       (mate?.automated || who === name ? name : mateHolderName(name, who === "You" ? "you" : who)));
   const parts = [
     holder,
-    note?.words ?? lowerFirst(status.accepted ?? status.short),
+    note?.words ?? changeCheckingWords(status) ?? lowerFirst(status.accepted ?? status.short),
     note === undefined && status.accepted === undefined ? row.age : null,
   ];
   return (

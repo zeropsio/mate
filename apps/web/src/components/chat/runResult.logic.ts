@@ -22,6 +22,7 @@
  * left it until its fact is known.
  */
 import {
+  changeCheckingWords,
   changeLineTone,
   changeLiveRelease,
   changeMerger,
@@ -569,11 +570,10 @@ export function chatStandingRow(
   if (line === undefined) return null;
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
   const { status } = line;
-  const checking =
-    status.place === "preview" && (status.kind === "building" || status.kind === "waiting");
+  const checking = changeCheckingWords(status);
   let summary: NonNullable<ResultRow["change"]>["summary"];
-  if (checking) {
-    summary = { phase: "Checking" };
+  if (checking !== undefined) {
+    summary = { phase: checking };
   } else if (status.phase === "live") {
     summary = { phase: "Live", detail: live?.tag };
   } else if (status.phase === "merged" && status.kind === "arrived") {

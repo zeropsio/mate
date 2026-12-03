@@ -1,4 +1,4 @@
-import { buildStepWords } from "@t3tools/client-runtime/zerops";
+import { buildStepWords, changeCheckingWords } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
@@ -16,6 +16,7 @@ import { placeAddress } from "../place/place.logic";
 import { PreviewFrame } from "../preview/PreviewFrame";
 import { lookTarget } from "../preview/preview.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
+import type { BoardStages } from "../projectAutomation/taskBoard.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PlaceDot } from "../projects/ProjectCards";
 import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
@@ -34,6 +35,7 @@ import { shortAge } from "./workTime";
 interface MergedRowsProps {
   readonly phase: WorkPhase<ReleaseChangeRow>;
   readonly mateOf: BoardChangeMateOf;
+  readonly stages: BoardStages;
   readonly reading?: boolean;
   readonly readFailed?: boolean;
   readonly onOpenChange: (change: WorkReference) => void;
@@ -257,6 +259,7 @@ function StagePicture({
 function MergedRows({
   phase,
   mateOf,
+  stages,
   reading,
   readFailed,
   liveTag,
@@ -279,6 +282,7 @@ function MergedRows({
       <ul aria-label={heading} className="m-0 list-none p-0" data-slot="merged-rows">
         {rows.map(({ key, change, title, mateProjectId, mergedAt }) => {
           const mate = mateProjectId ? mateOf(mateProjectId) : undefined;
+          const checking = changeCheckingWords(stages.get(key));
           return (
             <li key={key}>
               <WorkListRow
@@ -288,7 +292,7 @@ function MergedRows({
                 number={change === undefined ? undefined : `#${change.number}`}
                 onOpen={change === undefined ? undefined : () => onOpenChange(change)}
                 title={title}
-                words={[mate?.name, mergedAt ? shortAge(mergedAt) : undefined]
+                words={[mate?.name, checking ?? (mergedAt ? shortAge(mergedAt) : undefined)]
                   .filter(Boolean)
                   .join(" · ")}
               />

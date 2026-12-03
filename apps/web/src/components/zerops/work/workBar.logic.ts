@@ -1,7 +1,7 @@
 import type { OperationProgress } from "@t3tools/client-runtime/data";
 import {
-  BUILD_PHASE_WORDS,
   changeAcceptedWords,
+  changeCheckingWords,
   changePastActor,
   changeReviewReceipt,
   changeStatus,
@@ -171,17 +171,8 @@ function changeBarStanding(
   if (status.phase === "merged" && status.kind === "arrived") {
     return { state: status.place === "stage" ? "Merged · on Stage" : "Merged", tone: "quiet" };
   }
-  if (status.place === "preview" && (status.kind === "building" || status.kind === "waiting")) {
-    const phase = status.build?.kind === "building" ? status.build.step?.phase : undefined;
-    const step =
-      status.kind === "waiting"
-        ? status.short
-        : phase === undefined
-          ? undefined
-          : BUILD_PHASE_WORDS[phase];
-    const next = row?.noteKey === "then-merges" ? "then it merges" : undefined;
-    return { state: ["Checking", step, next].filter(Boolean).join(" · "), tone: "busy" };
-  }
+  const checking = changeCheckingWords(status);
+  if (checking !== undefined) return { state: checking, tone: "busy" };
 
   const short = key == null && status.kind === "open" ? "status unknown" : status.short;
   const busy = status.kind === "building" || key === "merging-claimed" || key === "merging-unknown";
