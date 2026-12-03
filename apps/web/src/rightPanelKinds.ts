@@ -22,6 +22,7 @@ export const RIGHT_PANEL_KINDS = [
   "zerops",
   "browser",
   "mac",
+  "work",
   "git",
   "agents",
   "crew",
@@ -68,6 +69,8 @@ const CHIEF_PANEL_KINDS: ReadonlySet<RightPanelKind> = new Set([
 ]);
 
 interface RightPanelKindMeta {
+  /** A page's tab label when it has no launcher card. */
+  readonly label?: string;
   readonly launcher: {
     readonly label: string;
     readonly description: string;
@@ -180,6 +183,12 @@ export const RIGHT_PANEL_KIND_META = {
     launcher: null,
     page: null,
     availability: projectAvailability,
+  },
+  work: {
+    label: "Work",
+    launcher: null,
+    page: null,
+    availability: () => "hidden",
   },
   // Where the Mate's work is and what changed: its project and changes, then the diff. One page
   // for both, so a change and its lines are never two tabs apart (the owner, 2026-11-09). The kind
@@ -308,11 +317,13 @@ export function isRightPanelSite(
 
 export const DROPPED_RIGHT_PANEL_KINDS = ["plan", "pull-request", "preview"] as const;
 
-type RightPanelLauncherKind = {
+export type RightPanelLauncherKind = {
   [Kind in RightPanelKind]: (typeof RIGHT_PANEL_KIND_META)[Kind]["launcher"] extends null
     ? never
     : Kind;
 }[RightPanelKind];
+
+export type RightPanelSingletonKind = Exclude<RightPanelKind, "file" | "terminal" | "work">;
 
 const rightPanelKindHasLauncher = (kind: RightPanelKind): kind is RightPanelLauncherKind =>
   RIGHT_PANEL_KIND_META[kind].launcher !== null;

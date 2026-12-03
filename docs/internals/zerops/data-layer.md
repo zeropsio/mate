@@ -12,6 +12,9 @@ browser storage holds local preferences, drafts and sign-in state under their ow
 A family may declare a display label safe to retain after deletion or denial.
 A remembered value grants no access. Each write is authorized by its owner when it runs.
 
+- The right panel keeps Work's tab and selected change per conversation. Mine belongs to the
+  application so its conversations share the filter. Both are local to the account on the device.
+
 Keep value, authority, source order, coverage, freshness and access separate. A working transport
 does not prove that a scope is current or authorized. Missing, partial, stale and refused evidence
 are different states. Absence and deletion need affirmative owner evidence; silence, omitted data,

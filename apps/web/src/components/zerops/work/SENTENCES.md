@@ -1,4 +1,4 @@
-next: WK30
+next: WK34
 
 - WK1 — The counted phases include all their Board rows for each reader and Live supplies rows without a count
 - WK2 — A waiting task with a change occupies one row in the Work tabs
@@ -29,3 +29,7 @@ next: WK30
 - WK27 — An unresolved request keeps the presses off and passes along its reason
 - WK28 — A moved revision keeps the stale presses disabled until the bar receives the newer read
 - WK29 — Acknowledgement keeps the pressed slot waiting for the refreshed standing
+- WK30 — Opening a different Work target in a conversation retargets that application's page without adding a tab
+- WK31 — The Work page's tab and change and the application's Mine preference survive reloading the account
+- WK32 — A saved draft or change page remains open when its conversation adopts the Work page
+- WK33 — Work is hidden from the panel launcher before the sidebar mounts

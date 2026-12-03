@@ -197,7 +197,7 @@ import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
 import {
   isRightPanelSite,
   resolveRightPanelAvailability,
-  type RightPanelKind,
+  type RightPanelSingletonKind,
 } from "../rightPanelKinds";
 import {
   selectThreadRightPanelState,
@@ -572,6 +572,7 @@ import {
 } from "../lib/attachmentUploadQueue";
 import { sanitizeThreadErrorMessage } from "~/rpc/transportError";
 import { RightPanelSheet } from "./RightPanelSheet";
+import { WorkPage } from "./zerops/work/WorkPage";
 import { useAtomCommand } from "../state/use-atom-command";
 import { Button } from "./ui/button";
 import { useAssetUrls } from "../assets/assetUrls";
@@ -7092,7 +7093,7 @@ function ConversationView(props: ChatViewProps) {
         : attachmentEnvironmentConfig.environment.capabilities.matePersona === true,
     express: expressOn,
   });
-  const onAddRightPanelSurface = (kind: Exclude<RightPanelKind, "file" | "terminal">): void => {
+  const onAddRightPanelSurface = (kind: RightPanelSingletonKind): void => {
     switch (kind) {
       case "files":
         addFilesSurface();
@@ -7303,6 +7304,14 @@ function ConversationView(props: ChatViewProps) {
                     <ZeropsProjectsPage inPanel />
                   </MateFaceAsMark.Provider>
                 </div>
+              );
+            case "work":
+              return (
+                <WorkPage
+                  groupId={activeRightPanelSurface.groupId}
+                  key={activeRightPanelSurface.id}
+                  threadRef={activeThreadRef}
+                />
               );
             case "change":
               return (

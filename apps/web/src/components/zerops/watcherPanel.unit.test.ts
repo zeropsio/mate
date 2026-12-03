@@ -29,6 +29,7 @@ const FILE: RightPanelSurface = {
 };
 const DRAWN: ReadonlyArray<RightPanelSurface> = [
   CHANGE,
+  { id: "work:app", kind: "work", groupId: "app", tab: "draft" },
   { id: "service:app", kind: "browser", service: "app", url: "https://app.example" },
 ];
 const UNDRAWN: ReadonlyArray<RightPanelSurface> = [

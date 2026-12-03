@@ -9,6 +9,7 @@ import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
  * singleton surfaces.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -26,8 +27,21 @@ const storage = {
     if (!resettingAccount) accountLocalStorage.setItem(key, value);
   },
 };
-import { DROPPED_RIGHT_PANEL_KINDS, type RightPanelKind } from "./rightPanelKinds";
+import { DROPPED_RIGHT_PANEL_KINDS, type RightPanelSingletonKind } from "./rightPanelKinds";
 import { useClosedViewStore } from "./closedViewStore";
+
+export type WorkTab = keyof typeof PHASE_WORDS;
+
+export interface WorkReference {
+  readonly repository: string;
+  readonly number: number;
+}
+
+export interface WorkPageTarget {
+  readonly groupId: string;
+  readonly tab: WorkTab;
+  readonly work?: WorkReference;
+}
 
 export type RightPanelSurface =
   | {
@@ -66,6 +80,8 @@ export type RightPanelSurface =
   | { id: "vault"; kind: "vault" }
   /** The organization's project cards, in a Chief's conversation. */
   | { id: "overview"; kind: "overview" }
+  /** One application page, with the reader's tab and in-place detail. */
+  | (WorkPageTarget & { id: `work:${string}`; kind: "work"; followed?: boolean })
   /**
    * One change, drawn where the reader already is.
    *
@@ -107,7 +123,8 @@ const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 // v21 drops the address tabs Browser opened by itself: a tab exists only for an address a person opened.
 // v22 folds the "diff" surface into Code (`git`): an open Diff tab opens Code.
 // v23 drops tabs saved with a draft id and a change kind.
-const RIGHT_PANEL_STORAGE_VERSION = 23;
+// v24 adds the Work page and the application-scoped Work filter.
+const RIGHT_PANEL_STORAGE_VERSION = 24;
 const FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND = 21;
 
 /** Legacy shared review-workspace panel keys are discarded during migration. */
@@ -121,7 +138,9 @@ export interface ThreadRightPanelState {
 
 interface RightPanelStoreState {
   byThreadKey: Record<string, ThreadRightPanelState>;
-  open: (ref: ScopedThreadRef, kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
+  workByGroupId: Record<string, { readonly mine: boolean }>;
+  open: (ref: ScopedThreadRef, kind: RightPanelSingletonKind) => void;
+  openWork: (ref: ScopedThreadRef, target: WorkPageTarget) => void;
   openService: (ref: ScopedThreadRef, service: string, url: string) => void;
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
@@ -161,7 +180,7 @@ interface RightPanelStoreState {
   show: (ref: ScopedThreadRef) => void;
   close: (ref: ScopedThreadRef) => void;
   toggleVisibility: (ref: ScopedThreadRef) => void;
-  toggle: (ref: ScopedThreadRef, kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
+  toggle: (ref: ScopedThreadRef, kind: RightPanelSingletonKind) => void;
   removeThread: (ref: ScopedThreadRef) => void;
 }
 
@@ -171,9 +190,7 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
   surfaces: [],
 };
 
-const singletonSurface = (
-  kind: Exclude<RightPanelKind, "file" | "terminal">,
-): RightPanelSurface => {
+const singletonSurface = (kind: RightPanelSingletonKind): RightPanelSurface => {
   switch (kind) {
     case "files":
       return { id: "files", kind };
@@ -227,14 +244,17 @@ const terminalSurface = (terminalId: string): RightPanelSurface => ({
 const upsertSurface = (
   current: ThreadRightPanelState,
   surface: RightPanelSurface,
-  activate = true,
-): ThreadRightPanelState => ({
-  isOpen: true,
-  surfaces: current.surfaces.some((entry) => entry.id === surface.id)
-    ? current.surfaces
-    : [...current.surfaces, surface],
-  activeSurfaceId: activate ? surface.id : current.activeSurfaceId,
-});
+  { replace = false } = {},
+): ThreadRightPanelState => {
+  const index = current.surfaces.findIndex((entry) => entry.id === surface.id);
+  const surfaces =
+    index === -1
+      ? [...current.surfaces, surface]
+      : replace
+        ? current.surfaces.with(index, surface)
+        : current.surfaces;
+  return { isOpen: true, surfaces, activeSurfaceId: surface.id };
+};
 
 const updateThread = (
   byThreadKey: Record<string, ThreadRightPanelState>,
@@ -290,13 +310,11 @@ export function migratePersistedRightPanelState(
   persistedState: unknown,
   /** The version the state was stored at; `undefined` reads it as the current one. */
   version?: number,
-): {
-  byThreadKey: Record<string, ThreadRightPanelState>;
-} {
+): Pick<RightPanelStoreState, "byThreadKey" | "workByGroupId"> {
   const dropsAddressTabs =
     version !== undefined && version < FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND;
   if (!persistedState || typeof persistedState !== "object") {
-    return { byThreadKey: {} };
+    return { byThreadKey: {}, workByGroupId: {} };
   }
   const byThreadKey =
     "byThreadKey" in persistedState &&
@@ -425,18 +443,50 @@ export function migratePersistedRightPanelState(
             }),
         )
       : {};
-  return { byThreadKey };
+  const workByGroupId =
+    "workByGroupId" in persistedState &&
+    persistedState.workByGroupId &&
+    typeof persistedState.workByGroupId === "object"
+      ? Object.fromEntries(
+          Object.entries(persistedState.workByGroupId as Record<string, unknown>).flatMap(
+            ([groupId, value]) =>
+              value &&
+              typeof value === "object" &&
+              "mine" in value &&
+              typeof value.mine === "boolean"
+                ? [[groupId, { mine: value.mine }] as const]
+                : [],
+          ),
+        )
+      : {};
+  return { byThreadKey, workByGroupId };
 }
 
 export const useRightPanelStore = create<RightPanelStoreState>()(
   persist(
     (set, get) => ({
       byThreadKey: {},
+      workByGroupId: {},
       open: (ref, kind) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
             upsertSurface(current, singletonSurface(kind)),
           ),
+        })),
+      openWork: (ref, { groupId, tab, work }) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const surface: RightPanelSurface = {
+              id: `work:${groupId}`,
+              kind: "work",
+              groupId,
+              tab,
+              ...(work === undefined
+                ? {}
+                : { work: { repository: work.repository, number: work.number } }),
+            };
+            return upsertSurface(current, surface, { replace: true });
+          }),
         })),
       openService: (ref, service, url) => {
         if (!isBrowsableUrl(url)) return;
@@ -777,7 +827,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       version: RIGHT_PANEL_STORAGE_VERSION,
       skipHydration: true,
       storage: createJSONStorage(() => storage),
-      partialize: (state) => ({ byThreadKey: state.byThreadKey }),
+      partialize: ({ byThreadKey, workByGroupId }) => ({ byThreadKey, workByGroupId }),
       migrate: migratePersistedRightPanelState,
     },
   ),

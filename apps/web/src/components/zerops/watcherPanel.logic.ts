@@ -11,6 +11,7 @@ export type PanelTarget = { readonly kind: RightPanelSurface["kind"]; readonly u
 export function watcherDraws(surface: PanelTarget): boolean {
   switch (surface.kind) {
     // HQ's records, which the watcher reads as the Mate's person does.
+    case "work":
     case "change":
     case "task":
       return true;
