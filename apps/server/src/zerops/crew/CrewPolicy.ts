@@ -17,7 +17,8 @@
  *   reader's browser on the own app of the writer whose task it reviews.
  * - **Writers:** `Write`/`Edit`/`MultiEdit`/`NotebookEdit` only inside their
  *   own copy by realpath, never on another crewmate's `migrations:` paths.
- *   `Bash` only as `ssh <host> <payload>` to their own host: a leading
+ *   `Bash` as `ssh <host> <payload>` to their own host, or as a plain
+ *   command whose mount paths become the host's (`onTheHost`): a leading
  *   `cd <remoteRoot> &&` (or `;`) is dropped — the form the reloaded project
  *   guidance teaches — a payload changes only its copy or `/tmp` and names the
  *   rest of the service's tree only to read it (`laneEscape`), git runs only
@@ -32,7 +33,8 @@
  * - **Inside the code:** a crewmate reads only under the Mate's tree, in its
  *   services' trees and the crewmates' copies there: never the tree's dot
  *   entries (the crew home, zcp's state), anything outside it (the agents'
- *   homes and logs, `/proc`, `/tmp`), or a `.git` internal.
+ *   homes and logs, `/proc`, `/tmp`), or a `.git` internal. The one exception
+ *   is Claude Code's saved output of a call (`SAVED_OUTPUT`).
  * - **Deny-all:** a crew thread without a live stint gets nothing.
  *
  * `zerops_deploy` is refused: previews by `sha=` are phase D.
@@ -160,9 +162,17 @@ const refusal = (ctx: LiveGateContext, path: string): string | undefined => {
     : undefined;
 };
 
+/**
+ * Claude Code keeps a call's output too long for the conversation in its session's
+ * `tool-results/` and tells the model to read it there: the one file of an agent's home a
+ * crewmate reads.
+ */
+const SAVED_OUTPUT = /\/\.claude\/projects\/[^/]+\/[^/]+\/tool-results\/[^/]+$/u;
+
 const decideRead = (ctx: LiveGateContext, raw: unknown): GateDecision => {
   const paths = resolvePaths(ctx, raw);
   if (!paths) return deny("Give the file's absolute path.");
+  if (SAVED_OUTPUT.test(paths.lexical) && SAVED_OUTPUT.test(paths.real)) return allow;
   const refused = refusal(ctx, paths.lexical) ?? refusal(ctx, paths.real);
   return refused ? deny(refused) : allow;
 };
@@ -597,6 +607,16 @@ const laneRunPrefix = (ctx: LiveGateContext, lane: CrewLane): string =>
     `timeout ${ctx.payloadTimeoutSeconds} sh -c`,
   ].join(" ");
 
+/**
+ * A plain command as its payload: the model wrote it as if it ran here, so the paths it names
+ * through the zcp container's mount become the host's own (`/var/www/<host>/…` → `/var/www/…`).
+ */
+const onTheHost = (command: string, lane: CrewLane): string =>
+  command.replace(
+    new RegExp(`${escapeRegExp(lane.mountRoot)}(?=/|$|[${PATH_END}])`, "gu"),
+    lane.remoteRoot,
+  );
+
 /** A payload's lane form: the one command the gate runs for it. */
 const laneCommand = (ctx: LiveGateContext, lane: CrewLane, payload: string): string =>
   `ssh ${shellQuote(lane.host)} ${shellQuote(`${laneRunPrefix(ctx, lane)} ${singleQuoted(payload)}`)}`;
@@ -656,23 +676,20 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
   if (ctx.member.kind !== "writer" || lane === undefined) {
     return deny("A read-only crewmate runs no commands.");
   }
-  const form = `Run commands as ssh ${lane.host} "<command>"; they run in your copy.`;
+  const form = `ssh goes only to ${lane.host}, with no options: ssh ${lane.host} "<command>". A plain command runs there too, in your copy.`;
   const command = typeof args.command === "string" ? args.command : "";
   const claimCommand = claimTurnCommand(ctx, lane);
   if (claimCommand !== undefined && command === claimCommand) return allow;
-  const words = shellWords(command);
-  if (!words || words[0] !== "ssh" || words.length < 3) return deny(form);
-  if (words[1] !== lane.host) return deny(form);
-  const laneForm = lanePayload(ctx, lane, command, words);
+  const plain = !/^\s*ssh(?:\s|$)/u.test(command);
+  const words = plain ? undefined : shellWords(command);
+  if (!plain && (!words || words.length < 3 || words[1] !== lane.host)) return deny(form);
+  const laneForm = words === undefined ? undefined : lanePayload(ctx, lane, command, words);
   const payload =
     laneForm ??
-    words
-      .slice(2)
-      .join(" ")
-      .replace(
-        new RegExp(`^\\s*cd\\s+${escapeRegExp(lane.remoteRoot)}/?\\s*(?:&&|;)\\s*`, "u"),
-        "",
-      );
+    (words === undefined ? onTheHost(command, lane) : words.slice(2).join(" ")).replace(
+      new RegExp(`^\\s*cd\\s+${escapeRegExp(lane.remoteRoot)}/?\\s*(?:&&|;)\\s*`, "u"),
+      "",
+    );
   // The supervisor serves the person's dev server: a crewmate drives it only by its claim command.
   if (/(?:^|[\s;&|(])zcp-devsup(?:$|[\s;&|)])/u.test(payload)) {
     return deny(

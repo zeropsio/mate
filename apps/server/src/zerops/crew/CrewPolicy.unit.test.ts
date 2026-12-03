@@ -50,7 +50,7 @@ const decision = (ctx: LiveGateContext, toolName: string, input: Record<string, 
   decideCrewTool(ctx, { toolName, input });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (hasGitSegment(path)) return → if (path.endsWith("/.git")) return
-it("CM43: A crewmate reads and searches only inside the services' trees and the crewmates' copies: the crew home, zcp's state, the agents' homes, /proc and Git's internals are refused, through a symlink or .. too, and a search with no path is refused", () => {
+it("CM43: A crewmate reads and searches only inside the services' trees and the crewmates' copies, and Claude Code's saved output of a call: the crew home, zcp's state, the rest of the agents' homes, /proc and Git's internals are refused, through a symlink or .. too, and a search with no path is refused", () => {
   expect(decision(reader, "Read", { file_path: "/var/www/appdev/src/app.ts" }).kind).toBe("allow");
   expect(
     decision(reader, "Read", { file_path: "/var/www/appdev/.crew/backend/src/app.ts" }).kind,
@@ -76,6 +76,12 @@ it("CM43: A crewmate reads and searches only inside the services' trees and the 
     "deny",
   );
   expect(decision(reader, "Read", { file_path: "/proc/1/environ" }).kind).toBe("deny");
+  const saved = "/home/zerops/.claude/projects/-var-www/5f1c/tool-results/b80he10z.txt";
+  expect(decision(writer, "Read", { file_path: saved }).kind).toBe("allow");
+  expect(
+    decision(reader, "Read", { file_path: "/home/zerops/.claude/projects/-var-www/5f1c.jsonl" })
+      .kind,
+  ).toBe("deny");
   for (const outside of [
     "/home/zerops/.gemini/settings.json",
     "/home/zerops/.cursor/cli-config.json",
@@ -166,8 +172,8 @@ it("CM45: A crewmate uses only zcp's read-only tools and the workflow's status: 
   expect(decision(writer, "mcp__t3-code__browser_open", {}).kind).toBe("deny");
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (words[1] !== lane.host) return deny(form); → if (words[1]?.startsWith("-")) return deny(form);
-it("CM46: A writer's command runs only through ssh into its own copy on its own service, rewritten to run there; a command on the zcp container, on another host, with ssh options, after a second command or through an unquoted expansion is refused, and a reader and the lead run no command", () => {
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | words[1] !== lane.host)) return deny(form); → words[1]?.startsWith("-"))) return deny(form);
+it("CM46: A writer's command runs in its own copy on its own service: an ssh command to that service or a plain command, its mount paths made the host's, is rewritten to run there; one to another host, with ssh options, after a second command or through an unquoted expansion is refused, and a reader and the lead run no command", () => {
   expect(
     decideCrewTool(writer, {
       toolName: "Bash",
@@ -180,7 +186,18 @@ it("CM46: A writer's command runs only through ssh into its own copy on its own 
         "ssh appdev 'cd /var/www/.crew/backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''npm test'\\'''",
     },
   });
-  expect(decision(writer, "Bash", { command: "npm test" }).kind).toBe("deny");
+  expect(
+    decideCrewTool(writer, {
+      toolName: "Bash",
+      input: { command: "cd /var/www/appdev && ls /var/www/appdev/.crew/backend/src | head" },
+    }),
+  ).toEqual({
+    kind: "allow",
+    updatedInput: {
+      command:
+        "ssh appdev 'cd /var/www/.crew/backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''ls /var/www/.crew/backend/src | head'\\'''",
+    },
+  });
   expect(decision(writer, "Bash", { command: 'ssh apidev "npm test"' }).kind).toBe("deny");
   expect(decision(writer, "Bash", { command: 'ssh -o ProxyCommand=x appdev "ls"' }).kind).toBe(
     "deny",
