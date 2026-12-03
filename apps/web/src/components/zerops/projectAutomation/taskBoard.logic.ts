@@ -622,8 +622,8 @@ export function boardOf(
       origin: originOf(task, context),
       holder,
       position:
-        lane === "notStarted" && status !== "held" && context.inLine !== false
-          ? (task.position ?? lanes.notStarted.length + 1)
+        lane === "notStarted" && status === "queued"
+          ? (task.position ?? (context.inLine === false ? null : lanes.notStarted.length + 1))
           : null,
       // Its putter drops the need or stops it (an owner or admin may too).
       state:
