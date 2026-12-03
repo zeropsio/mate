@@ -14,7 +14,7 @@ it("WK84: The conversation names its bound work and only that row is marked in t
     title: `Change ${number}`,
     change: { repo: "web", number },
     conversationId: `thread-${number}`,
-    mateProjectId: "anya",
+    mate: "anya",
     task: null,
     state: "checked",
     ask: null,

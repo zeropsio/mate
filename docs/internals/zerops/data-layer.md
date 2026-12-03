@@ -212,11 +212,14 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   and the Work row marker match that id within the same Mate. If more than one row claims the
   conversation, the client leaves it unassociated until the owning read identifies one work.
 - The bubble, lists, Work detail, release step, Board and conversation boxes read the Work
-  projection or the same HQ verdict on a named read. The menu reads HQ’s selected Work key and
-  the application’s Navigation asks. The current release’s carried keys determine the Merged
-  list, count and release step. Inside a Mate the phase rows, queue and reader asks are scoped
-  to that Mate and its crew. The Merged note counts the remaining carried keys and links to the
-  Board, where the release can be reviewed for the whole application.
+  projection or the same HQ verdict on a named read. HQ assigns each Work row a living Mate
+  separately from its holder. This assignment scopes the Mate's phases, pinned queue and reader
+  asks. A null assignment keeps the Work row on the Board and its waits mark on the project
+  name. When Navigation reports any application asks, the menu reads Work to count waits
+  against the same phase and queue memberships as the panel. Navigation's selected Work still
+  owns the menu's current-work line. The current release’s carried keys determine the Merged
+  list, count and release step. The Merged note counts the remaining carried keys and links to
+  the Board, where the release can be reviewed for the whole application.
 - HQ's Stage deploys and live release entries supply the Merged place's version comparison.
   The application Work answer owns the release offer independently of a Mate's visible rows.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`

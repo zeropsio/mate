@@ -73,6 +73,7 @@ export type { DetailDemand } from "./demand.ts";
 export {
   appWork,
   appWorkRows,
+  appWorkActiveRows,
   appWorkBatchOffer,
   changeWorkKey,
   EMPTY_APP_WORK,

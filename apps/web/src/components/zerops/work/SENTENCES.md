@@ -60,7 +60,7 @@ next: WK87
 - WK71 — Activity elapsed keeps the seconds from the activity's own start
 - WK72 — A Work row without a holder does not attribute it to a Mate
 - WK73 — A grouped Work row can omit its state while the Making detail names it
-- WK74 — A Mate's phases, queue, and asks contain only work its own crew holds
+- WK74 — A Mate's phases, queue and asks follow HQ's Mate assignment
 - WK75 — Every reader ask comes first, busy works have their own head, and mine does not change it
 - WK76 — A batch press needs two offered rows
 - WK77 — A Work activity uses only reported progress and a failure supersedes it

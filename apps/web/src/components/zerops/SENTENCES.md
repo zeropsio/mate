@@ -273,7 +273,7 @@ next: MN401
 - MN306 — The result box opens Review for the exact change when HQ offers a merge request and View after it is sent.
 - MN307 — The result names your setting from matching detail and keeps navigation's press while it reads.
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
-- MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
+- MN311 — The project counts Board-only waits and its Mate counts its own Work waits
 - MN312 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
 - MN313 — Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves
 - MN314 — The turn result says Checking and offers View while the Preview is getting ready.

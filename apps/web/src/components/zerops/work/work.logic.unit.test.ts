@@ -52,24 +52,27 @@ const work = (rows: ReadonlyArray<AppWorkRow>, inFlight: string | null = null) =
   };
 };
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | row.holder.id === mateProjectId → true
-it("WK74: A Mate's phases, queue, and asks contain only work its own crew holds", () => {
+// witness: apps/web/src/components/zerops/work/work.logic.ts | row.mate === mateProjectId → row.holder?.id === mateProjectId
+it("WK74: A Mate's phases, queue and asks follow HQ's Mate assignment", () => {
   const mate = (id: string) => ({ kind: "mate", id });
   const a = mate("a");
   const b = mate("b");
   const c = mate("c");
   const read = work([
-    row("a-asks", { holder: a, ask }),
-    row("a-crew", { holder: { kind: "person", id: "reader" }, mateProjectId: "a" }),
-    row("b-asks", { holder: b, ask, mine: true }),
-    row("c-check", { holder: c, state: "checked", ask }),
-    row("a-check", { holder: a, state: "checked" }),
-    row("a-queue", { holder: a, state: "notStarted" }),
-    row("b-queue", { holder: b, state: "notStarted" }),
-    row("a-release", { holder: a, state: "merged" }),
-    row("b-release", { holder: b, state: "merged" }),
-    row("c-release", { holder: c, state: "merged" }),
-    row("c-live", { holder: c, state: "live" }),
+    row("a-asks", { holder: a, mate: "a", ask }),
+    row("a-crew", { holder: { kind: "person", id: "reader" }, mate: "a" }),
+    row("b-asks", { holder: b, mate: "b", ask, mine: true }),
+    row("c-check", { holder: c, mate: "c", state: "checked", ask }),
+    row("a-check", { holder: a, mate: "a", state: "checked" }),
+    row("board-check", { holder: c, mate: null, state: "checked", ask }),
+    row("a-queue", { mate: "a", state: "notStarted" }),
+    row("b-queue", { mate: "b", state: "notStarted" }),
+    row("board-queue", { mate: null, state: "notStarted" }),
+    row("a-blocked", { mate: "a", state: "notStarted", ask: { ...ask, kind: "broken-need" } }),
+    row("a-release", { holder: a, mate: "a", state: "merged" }),
+    row("b-release", { holder: b, mate: "b", state: "merged" }),
+    row("c-release", { holder: c, mate: "c", state: "merged" }),
+    row("c-live", { holder: c, mate: "c", state: "live" }),
   ]);
   const { phases, notStarted, otherCarries } = workView(read, "a");
   const lists = Object.values(phases).map(({ count, waits, items }) => [
@@ -78,12 +81,24 @@ it("WK74: A Mate's phases, queue, and asks contain only work its own crew holds"
     items.map(({ key }) => key),
   ]);
   expect(lists).toEqual([
-    [2, 1, ["a-asks", "a-crew"]],
+    [2, 2, ["a-asks", "a-crew"]],
     [1, 0, ["a-check"]],
     [1, 0, ["a-release"]],
     [0, 0, []],
   ]);
-  expect(notStarted.map(({ key }) => key)).toEqual(["a-queue"]);
+  expect(notStarted.map(({ key }) => key)).toEqual(["a-queue", "a-blocked"]);
+  expect(
+    workGroups(phases.draft.items, notStarted).map(({ key, rows }) => [
+      key,
+      rows.map((row) => row.key),
+    ]),
+  ).toEqual([
+    ["waits", ["a-asks", "a-blocked"]],
+    ["making", ["a-crew"]],
+    ["queued", ["a-queue"]],
+  ]);
+  expect(workView(read).phases.preview.items.map(({ key }) => key)).toContain("board-check");
+  expect(workView(read).notStarted.map(({ key }) => key)).toContain("board-queue");
   expect(otherCarries).toBe(2);
 });
 
@@ -134,7 +149,7 @@ it("WK80: The release detail carries the same row evidence as Merged", () => {
   expect(carried?.map(({ work }) => work)).toEqual(workView(read).phases.stage.items);
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | phase(show(work.answer?.phases.making)) → phase(show(work.answer?.phases.checked))
+// witness: apps/web/src/components/zerops/work/work.logic.ts | const draft = phase(making); → const draft = phase(active.checked.filter(belongs));
 it("WK2: Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs", () => {
   const read = work([
     row("newer", { mine: true }),

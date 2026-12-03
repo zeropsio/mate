@@ -1751,6 +1751,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const allMateIds = new Set(everyMate.map(({ item }) => item.project.id));
     const standings = applicationChangeStandings(flow?.changeStandings) ?? [];
     const workAsks = navigationApps?.find((app) => app.id === id)?.asks;
+    const hasWorkAsks = workAsks !== undefined && Object.keys(workAsks).length > 0;
     const changesByMate = new Map<string, HqNavigationChange[]>();
     for (const standing of standings) {
       const projectId = standing.mateProjectId;
@@ -2126,7 +2127,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         order,
         folds: false,
         render: () => (
-          <RowMarksScope review={review} soloMateProjectId={only?.projectId}>
+          <RowMarksScope
+            hasWorkAsks={hasWorkAsks}
+            review={review}
+            soloMateProjectId={only?.projectId}
+          >
             {demand}
             {only === undefined
               ? coming[0] === undefined
@@ -2143,7 +2148,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         order,
         folds: false,
         render: () => (
-          <RowMarksScope review={review}>
+          <RowMarksScope hasWorkAsks={hasWorkAsks} review={review}>
             {demand}
             <ProjectBareRow
               groupId={id}
@@ -2341,12 +2346,13 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       folds: true,
       render: () =>
         !kidsDrawn ? (
-          <RowMarksScope review={review}>
+          <RowMarksScope hasWorkAsks={hasWorkAsks} review={review}>
             {demand}
             {row}
           </RowMarksScope>
         ) : (
           <RowMarksScope
+            hasWorkAsks={hasWorkAsks}
             mateRows={open ? ordered.map((entry) => entry.projectId) : undefined}
             review={review}
           >

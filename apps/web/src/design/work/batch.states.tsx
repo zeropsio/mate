@@ -32,7 +32,7 @@ function row(
     ask: waits ? { kind: phase === "checked" ? "merge" : "accept", since: "" } : null,
     holder: { kind: "mate", id: mateProjectId },
     holderName: who,
-    mateProjectId,
+    mate: mateProjectId,
     busy: [],
     failed: [],
     stands: null,

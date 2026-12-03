@@ -19,9 +19,8 @@ import { sidebarReviewMarksFixture } from "~/design/sidebar-review-marks.fixture
 import {
   applicationChangeStandings,
   menuStandingItem,
-  reviewItemsByRow,
-  reviewMarkOf,
   reviewTagOf,
+  workWaitsByMate,
 } from "./SidebarProjectReview.logic";
 
 function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
@@ -47,34 +46,12 @@ it("MN212: A combination counts as one draft in the strip even when HQ lists all
   expect(strip).toMatchObject({ more: 0 });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | const allOnMate = items.every(({ mateProjectId }) => mateProjectId === soloMateProjectId); → const allOnMate = items.some(({ mateProjectId }) => mateProjectId === soloMateProjectId);
-it("MN311: A solo Mate row draws one review mark counting both the application's and its Mate's review requests", () => {
-  const { groupId, projectName, mateProjectId, changeStandings } = sidebarReviewMarksFixture;
-  const items = changeStandings.flatMap((change) => {
-    const item = menuStandingItem({
-      change,
-      among: changeStandings,
-      groupId,
-      by: undefined,
-      reader,
-    });
-    return item === undefined ? [] : [item];
-  });
-  const solo = reviewItemsByRow(items, new Set(), mateProjectId);
-  expect([...solo.keys()]).toEqual([undefined]);
-  expect(reviewMarkOf(solo.get(undefined) ?? [], projectName)).toMatchObject({
-    asks: true,
-    count: 2,
-  });
-
-  const mateOnly = items.filter((item) => item.mateProjectId === mateProjectId);
-  expect([...reviewItemsByRow(mateOnly, new Set(), mateProjectId)]).toEqual([
-    [mateProjectId, mateOnly],
-  ]);
-  expect([...reviewItemsByRow(items, new Set([mateProjectId]), undefined).keys()]).toEqual([
-    undefined,
-    mateProjectId,
-  ]);
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | (row) => row.mate ?? null, → () => null,
+it("MN311: The project counts Board-only waits and its Mate counts its own Work waits", () => {
+  const { mateProjectId, work } = sidebarReviewMarksFixture;
+  const waits = workWaitsByMate(work);
+  expect(waits.get(null)?.map(({ key }) => key)).toEqual(["c:web:1"]);
+  expect(waits.get(mateProjectId)?.map(({ key }) => key)).toEqual(["c:web:2"]);
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | count: quiet ? countPast(counted) : counted, → count: countPast(counted),

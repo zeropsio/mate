@@ -6,7 +6,9 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { RocketIcon, UsersIcon } from "lucide-react";
+import type { AppWorkRow } from "@t3tools/client-runtime/data";
+import { WORK_COUNT_WORDS } from "@t3tools/client-runtime/zerops";
+import { CircleIcon, RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -226,8 +228,10 @@ export function ProjectReviewMarks({
   projectName,
   items,
   release,
+  waits,
   withRun = false,
 }: Parameters<typeof ProjectReviewTags>[0] & {
+  readonly waits?: ReadonlyArray<Pick<AppWorkRow, "title">> | undefined;
   /**
    * The project's own row: HQ's Put it live of it stands on it in the release mark's place,
    * wherever the person is — under way with its step on hover, stopped with why.
@@ -237,8 +241,21 @@ export function ProjectReviewMarks({
   const openReview = useOpenReview();
   const standing = usePutLiveStanding(groupId);
   const run = withRun ? putLiveMark(projectName, standing) : undefined;
-  if (items.length === 0 && release === undefined && run === undefined) return null;
-  const mark = items.length === 0 ? undefined : reviewMarkOf(items, projectName);
+  const [firstWait] = waits ?? [];
+  const waiting = waits?.length ?? 0;
+  const mark =
+    firstWait === undefined
+      ? items.length === 0
+        ? undefined
+        : reviewMarkOf(items, projectName)
+      : {
+          count: waiting,
+          label:
+            waiting === 1
+              ? `${firstWait.title} ${WORK_COUNT_WORDS.waits(waiting)}`
+              : WORK_COUNT_WORDS.waits(waiting),
+        };
+  if (mark === undefined && release === undefined && run === undefined) return null;
   const [first] = items;
   const draft =
     items.length === 1 &&
@@ -263,11 +280,13 @@ export function ProjectReviewMarks({
                 }
           }
           onPointerDown={draft === undefined ? undefined : stopPress}
-          // Its Mate still works on every change it stands for, or every one waits on the people
-          // who merge: a plain fact, asking the person nothing.
-          tone={mark.asks ? "info" : "neutral"}
+          tone={
+            waiting > 0 || items.some((item) => item.target.kind === "crew-task" && item.asks)
+              ? "info"
+              : "neutral"
+          }
         >
-          <ChangeGlyph />
+          {waiting > 0 ? <ChangeGlyph /> : <CircleIcon aria-hidden="true" />}
           {mark.count > 1 ? <span className="tabular-nums">{mark.count}</span> : null}
         </Badge>
       )}

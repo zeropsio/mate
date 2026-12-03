@@ -169,5 +169,6 @@ next: PJ197
 - PJ192 — An application read that leaves its release offer unsaid keeps the release offered until HQ withdraws it
 - PJ193 — Work keeps its last complete answer and the reader’s release permission during a reread
 - PJ194 — Work counts HQ’s exact membership and keeps a bad row beside the readable rows
+- PJ+1 — Work keeps HQ's living Mate assignment separate from its holder
 - PJ195 — Reopening the same release candidate keeps its review and a new candidate reads once
 - PJ196 — Work publishes a changed row even when HQ keeps the same phase lists

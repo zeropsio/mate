@@ -1,4 +1,9 @@
-import { appWorkRows, type AppWorkRead, type AppWorkRow } from "@t3tools/client-runtime/data";
+import {
+  appWorkActiveRows,
+  appWorkRows,
+  type AppWorkRead,
+  type AppWorkRow,
+} from "@t3tools/client-runtime/data";
 import {
   WORK_GROUP_WORDS,
   reviewAddresses,
@@ -69,13 +74,10 @@ export function workForTabPress(tab: WorkTab, phase: WorkPhase): WorkSelection |
 
 /** Scope membership and the release remainder to the Mate open in this conversation. */
 export function workView(work: AppWorkRead, mateProjectId?: string) {
-  function belongs(row: WorkRow) {
-    if (mateProjectId === undefined) return true;
-    if (row.holder?.kind === "mate") return row.holder.id === mateProjectId;
-    return row.holder?.kind === "person" && row.mateProjectId === mateProjectId;
-  }
-  const show = (keys: ReadonlyArray<string> | null | undefined) =>
-    appWorkRows(work, keys).filter(belongs);
+  const belongs = (row: WorkRow) => mateProjectId === undefined || row.mate === mateProjectId;
+  const active = appWorkActiveRows(work);
+  const making = active.making.filter(belongs);
+  const notStarted = active.notStarted.filter(belongs);
   const phase = (rows: ReadonlyArray<WorkRow>, extra?: WorkActivity): WorkPhase => {
     const report =
       rows.find((row) => row.failed.length > 0) ?? rows.find((row) => row.busy.length > 0);
@@ -94,14 +96,20 @@ export function workView(work: AppWorkRead, mateProjectId?: string) {
     releasing != null && (mateProjectId === undefined || stageRows.length > 0)
       ? workReleaseActivity({ tag: releasing, outcome: "releasing" })
       : undefined;
+  const draft = phase(making);
   return {
     phases: {
-      draft: phase(show(work.answer?.phases.making)),
-      preview: phase(show(work.answer?.phases.checked)),
+      draft: {
+        ...draft,
+        waits: draft.waits + notStarted.filter((row) => row.ask !== null).length,
+      },
+      preview: phase(active.checked.filter(belongs)),
       stage: phase(stageRows, release),
-      production: phase(workNewestFirst(show(work.answer?.phases.live))),
+      production: phase(
+        workNewestFirst(appWorkRows(work, work.answer?.phases.live).filter(belongs)),
+      ),
     },
-    notStarted: show(work.answer?.notStarted),
+    notStarted,
     otherCarries:
       carries == null || mateProjectId === undefined ? 0 : carries.length - stageRows.length,
   };
@@ -116,7 +124,7 @@ export function conversationWork(
   if (mateId === undefined || threadId === undefined) return undefined;
   let bound: AppWorkRow | undefined;
   for (const row of read.rows.values()) {
-    if (row.mateProjectId !== mateId || row.conversationId !== threadId) continue;
+    if (row.mate !== mateId || row.conversationId !== threadId) continue;
     if (bound !== undefined) return undefined;
     bound = row;
   }
@@ -164,7 +172,9 @@ export function workGroups(
   notStarted: ReadonlyArray<WorkRow> = [],
 ): ReadonlyArray<WorkGroup> {
   const grouped = rows.length + notStarted.length > FLAT_WORK_LIMIT;
-  const byGroup = Map.groupBy(workNewestFirst(rows), workGroupKey);
+  const queue = notStarted.filter((row) => row.ask === null);
+  const waitingQueue = notStarted.filter((row) => row.ask !== null);
+  const byGroup = Map.groupBy(workNewestFirst([...rows, ...waitingQueue]), workGroupKey);
   const groups = WORK_GROUP_ORDER.flatMap((key): WorkGroup[] => {
     const rows = byGroup.get(key);
     if (rows === undefined) return [];
@@ -177,12 +187,12 @@ export function workGroups(
       },
     ];
   });
-  if (notStarted.length > 0)
+  if (queue.length > 0)
     groups.push({
       key: "queued",
       label: WORK_GROUP_WORDS.queued,
       ...(grouped ? { fold: "closed" } : {}),
-      rows: notStarted,
+      rows: queue,
     });
   return groups;
 }

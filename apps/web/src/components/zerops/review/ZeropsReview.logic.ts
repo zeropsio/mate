@@ -360,7 +360,7 @@ export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChange
     title: row.title,
     change:
       row.change === null ? undefined : { repository: row.change.repo, number: row.change.number },
-    mateProjectId: row.mateProjectId,
+    mateProjectId: row.mate ?? undefined,
     mergedAt: row.updatedAt,
     stage:
       row.stands?.stage === true

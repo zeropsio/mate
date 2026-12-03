@@ -59,7 +59,12 @@ function readWork(
   supplied: ReadonlyArray<HqWorkRow | null>,
   rev = 1,
 ) {
-  const keys = ["work", ...supplied.map((_, i) => `work:${key(i + 1)}`)];
+  const keys = [
+    "work",
+    ...supplied.map((row, i) =>
+      row?.task != null && row.change === null ? `work:t:${row.task}` : `work:${key(i + 1)}`,
+    ),
+  ];
   const owner = { orgId: ORG, ownerId: appId };
   const raws = [value, ...supplied];
   store.dispatch({
@@ -169,6 +174,38 @@ it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the re
     [key(3), "future-state"],
   ]);
   expect(carried.map((entry) => entry.key)).toEqual([key(1), key(3)]);
+});
+
+// witness: packages/client-runtime/src/data/projections/appWork.ts | : row.mate; → : row.holder?.id ?? null;
+it("PJ+1: Work keeps HQ's living Mate assignment separate from its holder", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  start(store, workScope);
+  const holder = { kind: "person", id: "reader" };
+  readWork(
+    store,
+    {
+      ...work,
+      phases: { making: ["t:taken"], checked: [key(3)], merged: [], live: [] },
+      notStarted: ["t:queued"],
+      release: { ...work.release, carries: [] },
+    },
+    [
+      { ...row, change: null, task: "taken", state: "making", holder, mate: "theo" },
+      { ...row, change: null, task: "queued", state: "notStarted", mate: "theo" },
+      {
+        ...row,
+        change: { repo: "api", number: 3 },
+        state: "checked",
+        holder: { kind: "mate", id: "departed" },
+        mate: null,
+      },
+    ],
+  );
+  expect([...projected(store).rows].map(([key, { mate, holder }]) => [key, mate, holder])).toEqual([
+    ["t:queued", "theo", null],
+    ["t:taken", "theo", holder],
+    [key(3), null, { kind: "mate", id: "departed" }],
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/adapters/hqPictures.ts | readsOfState(store.state()).fact(family, id).kind === "known" → false

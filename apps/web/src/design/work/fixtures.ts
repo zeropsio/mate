@@ -404,7 +404,8 @@ export function workFixture(
   const carries = offered.map(({ repo, number }) => changeWorkKey(repo, number));
   const tasksById = new Map(rows.tasks.map((task) => [task.id, task]));
   const putByViewer = (task: HqAppTask | undefined) =>
-    task?.source?.kind === "board" && task.source.putBy === viewerId;
+    (task?.source?.kind === "board" || task?.source?.kind === "conversation") &&
+    task.source.putBy === viewerId;
   for (const change of rows.changes) {
     const key = changeWorkKey(change.repo, change.number);
     const phase = phaseOf.get(change.number);
@@ -430,6 +431,7 @@ export function workFixture(
           : null,
       mine: member?.owner === viewerId || putByViewer(task) || change.asks === true,
       holder: { kind: "mate", id: change.mateProjectId },
+      mate: member?.projectId ?? null,
       busy:
         merge?.building === true && state === "merged"
           ? ["stage"]
@@ -453,17 +455,26 @@ export function workFixture(
   for (const task of rows.tasks) {
     if (task.change != null) continue;
     const projectId = task.taker?.mateProjectId;
+    const queued = task.state === "queued";
+    const assigned =
+      queued && task.source?.kind === "conversation" ? task.source.mateProjectId : projectId;
     workRows.set(`t:${task.id}`, {
       task: task.id,
       change: null,
       title: task.title,
-      state: task.state === "queued" ? "notStarted" : "making",
+      state: queued ? "notStarted" : "making",
       ask:
         task.state === "waiting" && putByViewer(task)
           ? { kind: "answer", since: task.startedAt ?? task.createdAt }
           : null,
       mine: putByViewer(task) || (task.taker?.kind === "person" && task.taker.userId === viewerId),
-      holder: projectId == null ? null : { kind: "mate", id: projectId },
+      holder:
+        task.taker?.kind === "person"
+          ? { kind: "person", id: task.taker.userId }
+          : projectId == null
+            ? null
+            : { kind: "mate", id: projectId },
+      mate: members.find(({ projectId }) => projectId === assigned)?.projectId ?? null,
       busy: [],
       failed: [],
       stands: null,

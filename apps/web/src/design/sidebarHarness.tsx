@@ -1775,10 +1775,39 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     // The tree and its row details arrive with the same HQ answer.
     const registry = AtomRegistry.make();
     const store = makeAccountStore(registry);
+    const marks = MENU_STATE === "review-release-marks" ? sidebarReviewMarksFixture : undefined;
     seedHqNavigation(store, ORGANIZATION.id, {
       structure: answered,
       ...(FIXTURES.person === undefined ? {} : { person: FIXTURES.person }),
+      ...(marks === undefined ? {} : { changes: { [marks.groupId]: marks.changeStandings } }),
     });
+    if (marks !== undefined) {
+      const { groupId, work } = marks;
+      const summaryId = `${groupId}/work`;
+      const revision = { kind: "hq" as const, incarnation: "design", revision: 1 };
+      const rows = [...work.rows].map(([key, row]) => ({
+        family: "hqAppWork" as const,
+        id: `${summaryId}:${key}`,
+        revision,
+        value: { kind: "row" as const, value: row },
+      }));
+      store.dispatch({
+        kind: "baseline-commit",
+        scope: `hq:${ORGANIZATION.id}:hq-app-work:${groupId}`,
+        via: "hq-stream",
+        generation: 0,
+        members: [summaryId, ...rows.map(({ id }) => id)],
+        rows: [
+          {
+            family: "hqAppWork",
+            id: summaryId,
+            revision,
+            value: { kind: "summary", value: work.answer },
+          },
+          ...rows,
+        ],
+      });
+    }
     registry.set(accountReadsAtom, {
       organization: fixtureOrganization(ORGANIZATION.id),
       data: store.data,

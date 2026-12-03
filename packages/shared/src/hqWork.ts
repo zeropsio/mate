@@ -25,6 +25,7 @@ export const HqWorkRow = Schema.Struct({
   ask: Schema.NullOr(HqWorkAsk),
   mine: Schema.Boolean,
   holder: Schema.NullOr(Schema.Struct({ kind: Schema.String, id: Schema.String })),
+  mate: Schema.optionalKey(Schema.NullOr(Schema.String)),
   busy: Schema.Array(Schema.String),
   failed: Schema.Array(Schema.String),
   stands: Schema.NullOr(HqWorkStands),

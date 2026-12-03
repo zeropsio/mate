@@ -31,7 +31,6 @@ export type AppWorkRow = HqWorkRow & {
   readonly holderOwner?: string;
   readonly holderOwnerId?: string;
   readonly holderIsMine?: boolean;
-  readonly mateProjectId?: string;
   readonly conversationId?: string;
   readonly conversationEnvironmentId?: EnvironmentId;
   readonly updatedAt?: string;
@@ -111,6 +110,15 @@ export function appWorkRows(
 ) {
   const rows = (keys ?? []).map((key) => work.rows.get(key) ?? unreadRow(key));
   return mine ? rows.filter((row) => row.mine) : rows;
+}
+
+/** The memberships shown by Working on and Checked. */
+export function appWorkActiveRows(work: AppWorkRead) {
+  return {
+    making: appWorkRows(work, work.answer?.phases.making),
+    checked: appWorkRows(work, work.answer?.phases.checked),
+    notStarted: appWorkRows(work, work.answer?.notStarted),
+  };
 }
 
 /** Use the Mate's reported holder of each work copy. A helper is never the work's conversation. */
@@ -198,12 +206,16 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           continue;
         }
         const change = details.get(key);
-        const mateProjectId = row.holder?.kind === "mate" ? row.holder.id : change?.mateProjectId;
-        const threads =
-          mateProjectId === undefined ? undefined : holders.get(mateProjectId)?.get(key);
+        const mateProjectId =
+          row.mate === undefined
+            ? row.holder?.kind === "mate"
+              ? row.holder.id
+              : change?.mateProjectId
+            : row.mate;
+        const threads = mateProjectId == null ? undefined : holders.get(mateProjectId)?.get(key);
         const conversationId = threads?.size === 1 ? threads.values().next().value : undefined;
         const conversationEnvironmentId =
-          mateProjectId === undefined || conversationId === undefined
+          mateProjectId == null || conversationId === undefined
             ? undefined
             : environments.get(mateProjectId);
         const mateHolderId = row.holder?.kind === "mate" ? row.holder.id : undefined;
@@ -234,7 +246,7 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         rows.set(key, {
           ...row,
           key,
-          ...(mateProjectId === undefined ? {} : { mateProjectId }),
+          ...(mateProjectId === undefined ? {} : { mate: mateProjectId }),
           ...(conversationId === undefined ? {} : { conversationId }),
           ...(conversationEnvironmentId === undefined ? {} : { conversationEnvironmentId }),
           ...(holderName === undefined ? {} : { holderName }),

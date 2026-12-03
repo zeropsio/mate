@@ -73,6 +73,7 @@ export default {
     { id: "list-checked", label: "list-checked" },
     { id: "list-checked-empty", label: "list-checked-empty" },
     { id: "list-empty", label: "list-empty" },
+    { id: "list-mate-scope", label: "list-mate-scope" },
     { id: "list-working-on", label: "list-working-on" },
     { id: "live", label: "live" },
     { id: "live-look", label: "live-look" },

@@ -3,6 +3,7 @@
  * once), *Review N* (a popover of them), *Release* (what waits for production).
  */
 import type { EnvironmentId } from "@t3tools/contracts";
+import { appWorkActiveRows, type AppWorkRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -186,6 +187,17 @@ export function reviewTagOf(
 export function reviewMarkOf(items: ReadonlyArray<ProjectReviewItem>, projectName: string) {
   const tag = reviewTagOf(items, projectName);
   return { asks: !tag.quiet, count: tag.counted, label: tag.label };
+}
+
+/** Only the Work that asks this reader earns a waits mark at its assigned row. */
+export function workWaitsByMate(work: AppWorkRead) {
+  const { making, checked, notStarted } = appWorkActiveRows(work);
+  return Map.groupBy(
+    [...making, ...checked, ...notStarted].filter(
+      (row) => row.ask !== null && row.mate !== undefined,
+    ),
+    (row) => row.mate ?? null,
+  );
 }
 
 /**

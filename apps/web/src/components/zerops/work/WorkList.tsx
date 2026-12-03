@@ -37,9 +37,9 @@ export function WorkRows({
   return (
     <ul className="m-0 list-none p-0">
       {rows.map((row) => {
-        const { change, task, mateProjectId } = row;
+        const { change, task, mate: mateProjectId } = row;
         const mate =
-          row.holder === null || mateProjectId === undefined
+          row.holder === null || mateProjectId == null
             ? undefined
             : (faceOf?.(mateProjectId) ?? mateOf(mateProjectId));
         const open =

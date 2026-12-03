@@ -85,6 +85,30 @@ const checkedEvidence = {
 };
 
 const environmentId = EnvironmentId.make("work-design");
+const mateScope = "anya";
+const pinnedQueue = workFixture(
+  { queued: 2 },
+  {
+    arriveAfterPaint: true,
+    arrange: ({ changes, tasks }) => ({
+      changes,
+      tasks: tasks.map((task) =>
+        task.position !== 1
+          ? task
+          : {
+              ...task,
+              source: {
+                kind: "conversation",
+                putBy: "work-reader",
+                mateProjectId: mateScope,
+                conversationId: "list-mate-scope",
+                title: task.title,
+              },
+            },
+      ),
+    }),
+  },
+);
 const empty = workFixture({}, { arriveAfterPaint: true });
 const checkedEmpty = workFixture({ draft: 3, stage: 2 }, { arriveAfterPaint: true });
 const flow = defineFlow(
@@ -93,6 +117,7 @@ const flow = defineFlow(
     area: workStates.area,
     states: [
       { id: "list-working-on", label: "list-working-on" },
+      { id: "list-mate-scope", label: "list-mate-scope" },
       { id: "list-checked", label: "list-checked" },
       { id: "list-empty", label: "list-empty" },
       { id: "list-checked-empty", label: "list-checked-empty" },
@@ -111,6 +136,15 @@ const flow = defineFlow(
           threadRef: { environmentId, threadId: ThreadId.make("list-working-on") },
         },
         evidence: workingOn.evidence,
+      },
+      "list-mate-scope": {
+        kind: "evidence",
+        props: {
+          target: { groupId: pinnedQueue.app.id, tab: "draft" },
+          mateProjectId: mateScope,
+          threadRef: { environmentId, threadId: ThreadId.make("list-mate-scope") },
+        },
+        evidence: pinnedQueue.evidence,
       },
       "list-checked": {
         kind: "evidence",
@@ -142,6 +176,7 @@ const flow = defineFlow(
 
 export default {
   "list-working-on": stateElement(flow, "list-working-on"),
+  "list-mate-scope": stateElement(flow, "list-mate-scope"),
   "list-checked": stateElement(flow, "list-checked"),
   "list-empty": stateElement(flow, "list-empty"),
   "list-checked-empty": stateElement(flow, "list-checked-empty"),
