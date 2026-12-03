@@ -52,6 +52,8 @@ function row(
         line: `${repo} #${number}`,
         updatedAt: undefined,
       },
+      holder: waits ? { kind: "person", userId: "u-harness", name: "you" } : { kind: "mate" },
+      endsMerged: false,
       numberLabel: `#${number}`,
       who,
       status: {

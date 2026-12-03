@@ -66,6 +66,8 @@ import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
 import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { askAct } from "~/zerops/waiting.logic";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import {
@@ -1521,6 +1523,8 @@ const waitingChange = (
     line: `shop #${String(number)}`,
     updatedAt: ago(40),
   },
+  holder: { kind: "person", userId: ME, name: "you" },
+  endsMerged: false,
   who,
   numberLabel: `#${String(number)}`,
   status: {
@@ -1594,6 +1598,244 @@ const ONE_WAITING_CHANGE: BoardChangesView = {
 };
 
 /**
+ * A busy application's Board in one grammar, every lane at once: a task and the Draft it made (HQ's
+ * link, the task's change) as one row in Working on, Checked (one that conflicts with main), Merged and Live; Drafts no task
+ * carries; a task Lark answered without code, waiting on Mara's Mark done; no-code tasks in Done;
+ * queued and held tasks in Not started.
+ */
+const grammarChange = (input: {
+  readonly number: number;
+  readonly title: string;
+  readonly mate: string;
+  readonly who: string;
+  readonly phase: ChangeStatus["phase"];
+  readonly kind?: ChangeStatus["kind"];
+  readonly short: string;
+  readonly holder: BoardChangeRow["holder"];
+  readonly press?: string;
+  readonly stuck?: boolean;
+  readonly next?: string;
+  readonly minutes: number;
+  readonly endsMerged?: boolean;
+}): BoardChangeRow => {
+  const merged = input.phase === "merged" || input.phase === "live";
+  return {
+    pull: {
+      repository: "shop",
+      number: input.number,
+      title: input.title,
+      kind: "code",
+      mateProjectId: input.mate,
+      url: undefined,
+      merged,
+      mergedAt: merged ? ago(input.minutes) : undefined,
+      headSha: undefined,
+      baseBranch: "main",
+      line: `shop #${String(input.number)}`,
+      updatedAt: ago(input.minutes),
+    },
+    holder: input.holder,
+    endsMerged: input.endsMerged ?? false,
+    who: input.who,
+    numberLabel: `#${String(input.number)}`,
+    status: {
+      place: input.phase === "checked" ? "preview" : merged ? "stage" : "draft",
+      phase: input.phase,
+      kind: input.kind ?? (input.press === undefined ? "open" : "asks"),
+      short: input.short,
+      sentence: `${input.title} · ${WORK_STATE_WORDS[input.phase]} · ${input.short}`,
+    },
+    next: input.next,
+    asks: input.press !== undefined,
+    button: input.press === undefined ? undefined : "Review",
+    ...(input.press === undefined
+      ? {}
+      : { act: askAct({ kind: "change", change: { press: input.press } }) }),
+    stuck: input.stuck === true,
+  };
+};
+const mine = { kind: "person", userId: ME, name: "you" } as const;
+const takenByMe = (mateProjectId: string, minutes: number) => ({
+  taker: { kind: "person" as const, userId: ME, mateProjectId },
+  takenAt: ago(minutes),
+  startedAt: ago(minutes),
+  link: null,
+});
+const GRAMMAR_TASKS: ReadonlyArray<HqAppTask> = [
+  task({
+    id: "g1",
+    title: "Show care tips on each plant",
+    state: "review",
+    ...putFrom(ME, "p-lark", "Show care tips on each plant"),
+    ...takenByMe("p-lark", 3 * HOUR),
+    change: { repo: "shop", number: 21 },
+  }),
+  task({
+    id: "g2",
+    title: "Show delivery dates in the cart",
+    state: "working",
+    mate: by(SOL),
+    taker: { kind: "pool", mateProjectId: SOL.projectId },
+    startedAt: ago(14),
+    spentUsd: 0.4,
+  }),
+  task({
+    id: "g3",
+    title: "Explain when to repot a cactus",
+    state: "taken",
+    ...putFrom(ME, "p-lark", "Explain when to repot a cactus"),
+    ...takenByMe("p-lark", 40),
+  }),
+  task({
+    id: "g4",
+    title: "Let people keep a wishlist",
+    state: "review",
+    ...putFrom(ME, "p-quill", "Let people keep a wishlist"),
+    ...takenByMe("p-quill", DAY),
+    change: { repo: "shop", number: 9 },
+  }),
+  ended("g5", "Sort plants by light needs", PIM, "merged", 4 * HOUR, 0.31, pr(38)),
+  ended("g6", "Fix the watering guide’s broken images", WREN, "merged", DAY, 0.22, pr(36)),
+  ended("g7", "Show stock levels on each plant", BO, "merged", 2 * DAY, 0.18, pr(33)),
+  task({
+    id: "g8",
+    title: "Explain which soil suits cacti",
+    state: "done",
+    ...putFrom(ME, "p-lark", "Explain which soil suits cacti"),
+    ...takenByMe("p-lark", 6 * HOUR),
+    endedAt: ago(5 * HOUR),
+  }),
+  ended("g9", "Answer whether we ship to Norway", SOL, "done", 7 * HOUR, 0.05),
+  ended("g10", "Import the autumn catalogue", BO, "failed", DAY, 0.4, {
+    detail: "The catalogue file was not in the repository.",
+  }),
+  ended("g11", "Translate the care guides", PIM, "stopped", 2 * DAY, 0.12, {
+    detail: "Mara stopped it.",
+  }),
+  task({ id: "g12", title: "Offer gift wrapping at checkout", state: "queued", position: 1 }),
+  task({ id: "g13", title: "Add gift notes at checkout", state: "queued", position: 2 }),
+  task({ id: "g14", title: "Weekly dependency update", state: "queued", position: 3 }),
+  task({
+    id: "g15",
+    title: "Send a gift receipt by e-mail",
+    state: "held",
+    needs: [{ taskId: "g12", state: "waiting" }],
+  }),
+];
+const GRAMMAR_CHANGES: BoardChangesView = {
+  sections: {
+    rows: [
+      grammarChange({
+        number: 21,
+        title: "Care tips on plant pages",
+        mate: "p-lark",
+        who: "You",
+        phase: "making",
+        short: "ready",
+        holder: mine,
+        press: "Accept",
+        minutes: 20,
+      }),
+      grammarChange({
+        number: 23,
+        title: "Tidy the footer links",
+        mate: "p-quill",
+        who: "You",
+        phase: "making",
+        kind: "building",
+        short: "building",
+        holder: { kind: "mate" },
+        minutes: 5,
+      }),
+      grammarChange({
+        number: 9,
+        title: "Wishlist",
+        mate: "p-quill",
+        who: "You",
+        phase: "checked",
+        kind: "stuck",
+        short: "conflicts with main",
+        holder: mine,
+        press: "Ask Quill to merge main",
+        stuck: true,
+        minutes: 50,
+      }),
+      grammarChange({
+        number: 19,
+        title: "Round prices the same way everywhere",
+        mate: "p-moss",
+        who: "Rhea",
+        phase: "checked",
+        short: "ready to merge",
+        holder: { kind: "person", userId: RHEA, name: "Rhea" },
+        next: "Rhea merges it",
+        minutes: 90,
+      }),
+      grammarChange({
+        number: 12,
+        title: "Compress the plant photos",
+        mate: "p-lark",
+        who: "You",
+        phase: "checked",
+        short: "ready to merge",
+        holder: mine,
+        press: "Merge",
+        minutes: 2 * HOUR,
+      }),
+      grammarChange({
+        number: 38,
+        title: "Light filter",
+        mate: PIM.projectId,
+        who: "Pim",
+        phase: "merged",
+        kind: "arrived",
+        short: "waits for a release",
+        holder: { kind: "nobody" },
+        minutes: 4 * HOUR,
+      }),
+      grammarChange({
+        number: 36,
+        title: "Watering guide images",
+        mate: WREN.projectId,
+        who: "Wren",
+        phase: "live",
+        kind: "live",
+        short: "live",
+        holder: { kind: "nobody" },
+        minutes: DAY,
+      }),
+      grammarChange({
+        number: 35,
+        title: "Add a sitemap",
+        mate: "p-lark",
+        who: "You",
+        phase: "live",
+        kind: "live",
+        short: "live",
+        holder: { kind: "nobody" },
+        minutes: 30 * HOUR,
+      }),
+    ],
+  },
+  mateOf: (projectId) => {
+    const face = faceOf(projectId);
+    return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
+  },
+  onOpenChange: nothing,
+  onReviewAll: nothing,
+};
+/** The shop's one source: a webhook. */
+const ONE_WEBHOOK = sourceRows({
+  intake: null,
+  slack: known({ channel: null }),
+  discord: known({ channel: null }),
+  webhooks: known([{ id: "w1" }]),
+  schedules: known([]),
+  slackConnected: true,
+  discordConnected: true,
+});
+
+/**
  * The Board's page, a task's panel open on each kind of task, by the name `?state=` draws it under:
  * what the reader answers here or in its conversation, Takes, works, reviews; what waits for others
  * or on a need that broke; what ended; a Stop asked; and as a member reads it.
@@ -1625,6 +1867,20 @@ const PAGE_STATES: ReadonlyArray<{
       />
     ),
   })),
+  {
+    id: "page-grammar",
+    title:
+      "The Board's page in one grammar: a task and its Draft one row in every lane, Drafts with no task, Done and Not started, one webhook",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        changes={GRAMMAR_CHANGES}
+        open={null}
+        sources={ONE_WEBHOOK}
+        view={board(GRAMMAR_TASKS, "$9.12 of $50", { live: new Map() })}
+      />
+    ),
+  },
   {
     id: "beside",
     title: "A conversation's Board card, its task open beside it",
@@ -2058,10 +2314,13 @@ function BoardPageAt({
   open,
   admin,
   changes,
+  sources = SOURCES(2),
 }: {
   readonly view: BoardView;
   readonly open: string | null;
   readonly admin?: AutomationControls | undefined;
+  /** Where its tasks come from; the shop's two by default. */
+  readonly sources?: ReturnType<typeof SOURCES>;
   /** The open changes HQ answered, for the box's changes. */
   readonly changes?: BoardChangesView | undefined;
 }) {
@@ -2086,7 +2345,7 @@ function BoardPageAt({
               admin={admin}
               board={board}
               changes={changes}
-              sources={SOURCES(2)}
+              sources={sources}
             />
           }
           newTask={
@@ -2303,10 +2562,22 @@ function Routed({ view }: { readonly view: ReactNode }) {
   return <RouterProvider router={router} />;
 }
 
+/** The signed-in reader a row's ask reads (its way into a Mate's conversation); nothing signs in. */
+const VIEWER = {
+  user: { id: ME },
+  activeOrganization: null,
+  status: "signed-in",
+  organizationStatus: "selected",
+} as unknown as ZeropsSessionValue;
+
 function Harness() {
   const page = PAGE_STATES.find((state) => state.id === STATE);
   if (page !== undefined)
-    return page.id.startsWith("beside") ? <Routed view={page.view} /> : page.view;
+    return (
+      <ZeropsSessionContext.Provider value={VIEWER}>
+        <Routed view={page.view} />
+      </ZeropsSessionContext.Provider>
+    );
   const states = STATE === null ? STATES : STATES.filter((state) => state.id === STATE);
   return (
     <div className={COLUMNS}>

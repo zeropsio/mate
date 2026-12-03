@@ -14,7 +14,7 @@ import {
   boardOf,
   boardRowKey,
   boardStagesOf,
-  changeLine,
+  rowLook,
   type BoardItem,
 } from "./projectAutomation/taskBoard.logic";
 import { boardPreviewChanges, boardStageEvidence } from "../../design/project-board.fixtures";
@@ -29,6 +29,16 @@ const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
     },
     reader: { userId, person: () => undefined, clock: (at) => at },
   });
+/** A change's row as the Board draws it (`rowLook`): its one word, and what its line says on hover. */
+const lookOf = (change: BoardChangeRow, status = change.status) => {
+  const look = rowLook({
+    item: { kind: "change", change, status },
+    press: { kind: "idle" },
+    pressed: change.act !== undefined,
+    age: "",
+  });
+  return { word: look.word, said: look.said };
+};
 const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => pull.number);
 const activeRows = (rows: ReadonlyArray<BoardChangeRow>) =>
   rows.filter(({ status }) => status.phase === "making" || status.phase === "checked");
@@ -49,7 +59,7 @@ function stageLines(environments: typeof boardStageEvidence.environments | undef
   const items = lanes.find(({ id }) => id === "merged")?.items ?? [];
   const lines = new Map(
     items.flatMap(({ change, stage }) =>
-      change === undefined ? [] : [[change.pull.number, changeLine(change, stage)] as const],
+      change === undefined ? [] : [[change.pull.number, lookOf(change, stage)] as const],
     ),
   );
   return { lines, stages };
@@ -62,14 +72,12 @@ it("MN320: The Board gives a queued or building Stage deploy to its merged chang
   expect([...unread.keys()]).toEqual([...read.keys()]);
   const queued = stages.get("web#31");
   expect(queued?.kind).toBe("waiting");
-  expect(read.get(31)?.slice(-2)).toEqual([
-    { text: WORK_STATE_WORDS.merged },
-    { text: queued?.short },
-  ]);
+  expect(read.get(31)?.said.startsWith(WORK_STATE_WORDS.merged)).toBe(true);
+  expect(read.get(31)?.said).toContain(queued?.short);
   const building = stages.get("web#32");
   expect(building?.kind).toBe("building");
-  expect(unread.get(32)).not.toContainEqual({ text: building?.short });
-  expect(read.get(32)?.at(-1)).toEqual({ text: building?.short });
+  expect(unread.get(32)?.said).not.toContain(building?.short);
+  expect(read.get(32)?.said).toContain(building?.short);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (stage.place === "stage" && stage.build !== undefined) → if (stage.place === "stage" && stage.build !== undefined && stage.kind !== "arrived")
@@ -77,20 +85,20 @@ it("MN321: The Board marks the merged change whose Stage deploy went live while 
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const live = stages.get("web#33");
   expect(live?.build?.kind).toBe("live");
-  expect(lines.get(33)?.at(-1)).toEqual({ text: live?.short });
+  expect(lines.get(33)?.said).toContain(live?.short);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const tone = status.kind === "failed" ? "failed" : change.stuck ? "attention" : undefined; → const tone = change.stuck ? "attention" : undefined;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           ? { text: capitalized(status.short), tone: "failed" } →           ? { text: capitalized(status.short), tone: "attention" }
 it("MN322: The Board marks a failed Stage deploy on its own merged change with its reported reason", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const failure = stages.get("web#34")?.build;
   expect(failure?.kind).toBe("failed");
   if (failure?.kind !== "failed") throw new Error("Missing failed Stage job");
-  expect(lines.get(34)?.at(-1)?.text).toContain(failure.reason);
-  expect(lines.get(34)?.at(-1)?.tone).toBe("failed");
+  expect(lines.get(34)?.word?.text).toContain(failure.reason);
+  expect(lines.get(34)?.word?.tone).toBe("failed");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ongoing ? undefined : change.next → change.next
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ongoing ? null : change.next → change.next
 it("MN323: The Board shows the Preview underway for both Accept and a rebuild without adding who builds it", () => {
   const { rows } = read(boardPreviewChanges);
   for (const [phase, number] of [
@@ -102,12 +110,9 @@ it("MN323: The Board shows the Preview underway for both Accept and a rebuild wi
     expect(row.status.place).toBe("preview");
     expect(row.status.kind).toBe("building");
     if (number === 41) expect(row.next).toBeDefined();
-    expect(changeLine(row).map(({ text }) => text)).toEqual([
-      row.who,
-      `#${number}`,
-      WORK_STATE_WORDS[phase],
-      row.status.short,
-    ]);
+    expect(lookOf(row).said).toBe(
+      [WORK_STATE_WORDS[phase], row.who, `#${number}`, row.status.short].join(" · "),
+    );
   }
 });
 
@@ -357,22 +362,6 @@ it("MN205: The Board's box keeps questions before change asks and each joined wo
   ).toEqual([
     ["merged", "web#30", task.id],
     ["live", "web#31", task.id],
-  ]);
-  expect(
-    separate.lanes.flatMap(({ items }) =>
-      items.flatMap(({ change, stage }) =>
-        change === undefined
-          ? []
-          : [
-              changeLine(change, stage)
-                .slice(1, 3)
-                .map(({ text }) => text),
-            ],
-      ),
-    ),
-  ).toEqual([
-    ["#30", WORK_STATE_WORDS.merged],
-    ["#31", WORK_STATE_WORDS.live],
   ]);
 });
 

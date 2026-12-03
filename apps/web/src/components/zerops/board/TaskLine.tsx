@@ -1,10 +1,10 @@
 /**
- * A Board task's life drawn (`taskLife`), the same on its card in a conversation, its row on the
- * Board and its opened panel's head: who put it, then its five stops (`Stops`) with where it stands
- * in a few words and the one fact under them on demand, then its crew's count as a short meter.
- * Its lead is the face of the Mate that has it, in the mood the reader's menu draws that Mate in
- * (a neutral face where the menu does not list it), else the task's own mark. Every mark names
- * itself on hover.
+ * A Board task's life drawn (`taskLife`), on its card in a conversation and its opened panel's
+ * head: who put it, then its line of the Board's lanes (`Stops`) with where it stands in a few
+ * words and the one fact under them on demand, then its crew's count as a short meter. Its lead is
+ * who holds it (`HolderMark`): the face of the Mate that has it, in the mood the reader's menu
+ * draws that Mate in (a neutral face where the menu does not list it), else nobody's seat. Every
+ * mark names itself on hover.
  */
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { useAtomValue } from "@effect/atom-react";
@@ -29,7 +29,7 @@ import { Stops } from "../../ui/stops";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFace, PersonAvatar } from "../primitives";
-import type { BoardOrigin, BoardRow } from "../projectAutomation/taskBoard.logic";
+import type { BoardOrigin, BoardRow, RowLead } from "../projectAutomation/taskBoard.logic";
 import { rowLead } from "../projectAutomation/taskBoard.logic";
 import { TaskGlyph } from "./TaskGlyph";
 import {
@@ -203,10 +203,68 @@ export function TaskStopsNamed({ life }: { readonly life: TaskLife }) {
   );
 }
 
+/** A person who holds a piece of work: their face as the member list has it, else their letter. */
+function PersonHolder({
+  userId,
+  name,
+  size,
+}: {
+  readonly userId: string;
+  readonly name: string;
+  readonly size: 20 | 24;
+}) {
+  const person = usePersonFace(userId);
+  if (person !== null)
+    return <PersonAvatar name={person.name} picture={person.picture} size={size} />;
+  return <PersonAvatar name={name === "you" ? "You" : name} size={size} />;
+}
+
+/**
+ * Who holds a piece of work now, at its row's lead (`RowLead`): a Mate's face in the mood the
+ * reader's menu draws it in (`state`), a person's avatar, nobody's empty seat, or a task's own mark
+ * where the Board does not hold it; who, named on hover (`words`).
+ */
+export function HolderMark({
+  lead,
+  face,
+  state,
+  words,
+  size,
+}: {
+  readonly lead: RowLead;
+  readonly face: BoardFace | undefined;
+  readonly state: MateMarkState;
+  readonly words: string | null;
+  readonly size: 20 | 24;
+}) {
+  const drawn: ReactNode =
+    lead.kind === "mate" ? (
+      <MateFace shape={face?.shape} size={size} state={state} tint={face?.tint ?? "slate"} />
+    ) : lead.kind === "person" ? (
+      <PersonHolder name={lead.name} size={size} userId={lead.userId} />
+    ) : lead.kind === "nobody" ? (
+      <PersonAvatar nobody size={size} />
+    ) : (
+      <TaskGlyph glyph={lead.glyph} />
+    );
+  const named = words ?? (lead.kind === "nobody" ? (lead.words ?? null) : null);
+  if (named === null) return drawn;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        aria-label={named}
+        render={<span className="pointer-events-auto flex" role="img" />}
+      >
+        {drawn}
+      </TooltipTrigger>
+      <TooltipPopup>{named}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
 /**
  * What leads a task (`rowLead`): the face of the Mate that has it in its menu's mood, named on
- * hover, else `board` — the task's own mark (`TaskGlyph`) on the Board, the Board's mark on a
- * conversation's card.
+ * hover, else nobody's seat — on a conversation's card, the Board's mark instead.
  */
 export function TaskLeadMark({
   row,
@@ -224,25 +282,16 @@ export function TaskLeadMark({
   readonly size: 20 | 24;
   readonly board: "glyph" | "mark";
 }) {
-  const lead = row === null ? null : rowLead(row);
-  if (lead === null || lead.kind === "glyph") {
-    if (board === "mark") return <SquareKanbanIcon aria-hidden="true" />;
-    return <TaskGlyph glyph={lead?.glyph ?? "queued"} />;
-  }
-  const drawn: ReactNode = (
-    <MateFace shape={face?.shape} size={size} state={state} tint={face?.tint ?? "slate"} />
-  );
-  if (holderWords === null) return drawn;
+  const lead: RowLead = row === null ? { kind: "nobody" } : rowLead(row);
+  if (lead.kind !== "mate" && board === "mark") return <SquareKanbanIcon aria-hidden="true" />;
   return (
-    <Tooltip>
-      <TooltipTrigger
-        aria-label={holderWords}
-        render={<span className="pointer-events-auto flex" role="img" />}
-      >
-        {drawn}
-      </TooltipTrigger>
-      <TooltipPopup>{holderWords}</TooltipPopup>
-    </Tooltip>
+    <HolderMark
+      face={face}
+      lead={lead}
+      size={size}
+      state={state}
+      words={lead.kind === "mate" ? holderWords : null}
+    />
   );
 }
 

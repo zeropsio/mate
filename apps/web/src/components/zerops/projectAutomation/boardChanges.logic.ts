@@ -18,8 +18,22 @@ import { readerMove, standingRow } from "@t3tools/client-runtime/zerops/standing
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { askAct, type AskAction } from "~/zerops/waiting.logic";
 
+/**
+ * Who holds a change now, as its row's lead draws them: the Mate whose Draft it is, the person
+ * whose move it is (the reader where it asks them, else the people HQ names next), or nobody — a
+ * change that merged or ended, or one that waits for whichever merger takes it (`words`).
+ */
+export type ChangeHolder =
+  | { readonly kind: "mate" }
+  | { readonly kind: "person"; readonly userId: string; readonly name: string }
+  | { readonly kind: "nobody"; readonly words?: string };
+
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
+  /** Who holds it now (`changeHolder`). */
+  readonly holder: ChangeHolder;
+  /** Merged, and nothing says it goes live: its line ends at Merged (`workLine`). */
+  readonly endsMerged: boolean;
   readonly who: string;
   /** Its number as every lane says it: "#8". */
   readonly numberLabel: string;
@@ -52,6 +66,32 @@ export type BoardChangeMateOf = (projectId: string) =>
   | undefined;
 
 /**
+ * Who holds an open change now: the reader where it asks them; else the first person HQ names
+ * next — the reader where it names them among others; nobody where it waits for any merger; and
+ * its Mate otherwise, the Draft being its own.
+ */
+export function changeHolder(
+  pull: Pick<FlowPullRequest, "next">,
+  reader: Pick<StandingReader, "userId" | "person">,
+  asks: boolean,
+): ChangeHolder {
+  const { userId } = reader;
+  if (asks && userId !== undefined) return { kind: "person", userId, name: "you" };
+  const who = pull.next?.who;
+  if (Array.isArray(who)) {
+    const id = userId !== undefined && who.includes(userId) ? userId : who[0];
+    if (id !== undefined)
+      return {
+        kind: "person",
+        userId: id,
+        name: id === userId ? "you" : (reader.person(id) ?? "someone"),
+      };
+  }
+  if (who === "mergers") return { kind: "nobody", words: "Waits for a merger" };
+  return { kind: "mate" };
+}
+
+/**
  * The application's change rows, newest first. Their phase comes from the same HQ facts as
  * their status line. The Board's box reads their asks separately, once every open row is read.
  */
@@ -72,6 +112,8 @@ export function overviewSections(input: {
       if (pull.merged && release === undefined) continue;
       terminal.push({
         pull,
+        holder: { kind: "nobody" },
+        endsMerged: phase === "merged" && release !== "waiting",
         who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
         numberLabel: `#${pull.number}`,
         status: changeStatus({ ...pull, repo: pull.repository, release }, undefined, {
@@ -114,6 +156,8 @@ export function overviewSections(input: {
       const press = asks ? standingRow(pull)?.presses[0] : undefined;
       rows.push({
         pull,
+        holder: changeHolder(pull, reader, asks),
+        endsMerged: false,
         who,
         numberLabel: `#${pull.number}`,
         status: line.status,
