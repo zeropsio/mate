@@ -68,24 +68,24 @@ const states = [
 ] as const;
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | ...(actor === undefined ? {} : { row: `put by ${actor}` }), → ...{},
-it("ZV+1: A row can leave out the phase already named by its head", () => {
+it("ZV505: A row can leave out the phase already named by its head", () => {
   expect(states.map(([facts]) => workWords(facts).row)).toEqual(states.map(([, row]) => row));
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | bar: tag == null ? PHASE_WORDS.production : `Live in ${tag}`, → bar: PHASE_WORDS.production,
-it("ZV+2: A Work bar names the accepted actor or live version when it is known", () => {
+it("ZV506: A Work bar names the accepted actor or live version when it is known", () => {
   expect(states.map(([facts]) => workWords(facts).bar)).toEqual(states.map(([, , bar]) => bar));
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | return sentence(`asked ${actor} to merge`, PHASE_WORDS.preview); → return sentence(`asked ${actor} to merge`);
-it("ZV+3: The menu's Work wording can fit both an ask and a version", () => {
+it("ZV507: The menu's Work wording can fit both an ask and a version", () => {
   expect(states.map(([facts]) => workWords(facts).menu)).toEqual(
     states.map(([, , , menu]) => menu),
   );
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | return tag === undefined ? "Putting work live" : `Putting ${tag} live`; → return "Putting work live";
-it("ZV+4: The Work activity words name the action and the target release", () => {
+it("ZV508: The Work activity words name the action and the target release", () => {
   expect(
     ["making", "preview", "merging", "stage", "release", "future"].map((kind) =>
       workActivityWords(kind, false, "v2"),
@@ -103,7 +103,7 @@ it("ZV+4: The Work activity words name the action and the target release", () =>
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | return tag === undefined ? "Release did not go live" : `${tag} didn’t go live`; → return "Release did not go live";
-it("ZV+5: A Work failure names what failed, including the target release", () => {
+it("ZV509: A Work failure names what failed, including the target release", () => {
   expect(
     ["check", "draft", "merge", "stage", "release", "future"].map((kind) =>
       workActivityWords(kind, true, "v2"),
@@ -124,7 +124,7 @@ it("ZV+5: A Work failure names what failed, including the target release", () =>
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | first: "Not live yet", → first: "Production",
-it("ZV+6: The place words distinguish Stage at the live version from first production", () => {
+it("ZV510: The place words distinguish Stage at the live version from first production", () => {
   expect([
     WORK_PLACE_WORDS.ahead(3, "v2"),
     WORK_PLACE_WORDS.building,
@@ -147,7 +147,7 @@ it("ZV+6: The place words distinguish Stage at the live version from first produ
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | total === 1 ? "waits for you" → false ? "waits for you"
-it("ZV+7: Work headings and counts name the reader's asks and the release boundary", () => {
+it("ZV511: Work headings and counts name the reader's asks and the release boundary", () => {
   expect([
     WORK_GROUP_WORDS.waits,
     WORK_GROUP_WORDS.checking,

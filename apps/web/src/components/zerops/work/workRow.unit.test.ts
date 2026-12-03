@@ -20,13 +20,13 @@ const row: AppWorkRow = {
 };
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | let owner = holder === null ? undefined : holderName; → let owner = holderName;
-it("WK+4: A Work row without a holder does not attribute it to a Mate", () => {
+it("WK72: A Work row without a holder does not attribute it to a Mate", () => {
   expect(workRowLine({ ...row, holder: null }).owner).toBeUndefined();
   expect(workRowLine(row).owner).toBe("Alex’s Robin");
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | workWords({ state, ask: ask?.kind }).row → workWords({ state, ask: ask?.kind }).bar
-it("WK+5: A row omits the state already named by its head", () => {
+it("WK73: A row omits the state already named by its head", () => {
   for (const state of ["making", "merged", "live"])
     expect(workRowLine({ ...row, state }).words).toBeUndefined();
   expect(workRowLine({ ...row, ask: { kind: "accept", since: "" } }).words).toBe("ready");

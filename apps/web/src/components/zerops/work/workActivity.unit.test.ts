@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { workActivity } from "./ActivityLine";
 
 // witness: apps/web/src/components/zerops/work/ActivityLine.tsx | fact.step === undefined || fact.of === undefined → fact.step === undefined && fact.of === undefined
-it("WK+9: A Work activity uses only reported progress and a failure supersedes it", () => {
+it("WK77: A Work activity uses only reported progress and a failure supersedes it", () => {
   const since = "2026-01-19T11:50:00Z";
   const now = Date.parse("2026-01-19T11:51:20Z");
   const checking = { kind: "checking", step: 2, of: 3, since };

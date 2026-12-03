@@ -1,4 +1,4 @@
-next: WK69
+next: WK79
 
 - WK2 — Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs
 - WK6 — A reported build or failure marks the phase containing its work
@@ -55,13 +55,13 @@ next: WK69
 - WK64 — Working on groups every row and offers the batch press only on the waiting head
 - WK65 — Accept all advances through offered Drafts in review order and accepts newer work with its own revision pin
 - WK66 — A refused Accept keeps HQ's reason at the head and lets the next Draft be accepted
-- WK+1 — The Work row uses an age until day eight, then shows the date
-- WK+2 — The Work moment identifies the day for an older event
-- WK+3 — Activity elapsed keeps the seconds from the activity's own start
-- WK+4 — A Work row without a holder does not attribute it to a Mate
-- WK+5 — A row omits the state already named by its head
-- WK+6 — A Mate's phases, queue, and asks contain only work its own crew holds
-- WK+7 — Every reader ask comes first, busy works have their own head, and mine does not change it
-- WK+8 — A batch press needs two offered rows
-- WK+9 — A Work activity uses only reported progress and a failure supersedes it
-- WK+10 — Merged lists and counts the release carries, with no release bar for an empty list
+- WK69 — The Work row uses an age until day eight, then shows the date
+- WK70 — The Work moment identifies the day for an older event
+- WK71 — Activity elapsed keeps the seconds from the activity's own start
+- WK72 — A Work row without a holder does not attribute it to a Mate
+- WK73 — A row omits the state already named by its head
+- WK74 — A Mate's phases, queue, and asks contain only work its own crew holds
+- WK75 — Every reader ask comes first, busy works have their own head, and mine does not change it
+- WK76 — A batch press needs two offered rows
+- WK77 — A Work activity uses only reported progress and a failure supersedes it
+- WK78 — Merged lists and counts the release carries, with no release bar for an empty list

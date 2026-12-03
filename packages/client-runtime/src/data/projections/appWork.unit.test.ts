@@ -236,7 +236,7 @@ it.effect(
 );
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | if (!sameValue(row, after.get(key))) return false; → if (!after.has(key)) return false;
-it("PJ+1: Work publishes a changed row even when HQ keeps the same phase lists", () => {
+it("PJ196: Work publishes a changed row even when HQ keeps the same phase lists", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   start(store, workScope);

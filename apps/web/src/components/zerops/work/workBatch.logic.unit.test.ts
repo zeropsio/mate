@@ -303,7 +303,7 @@ it("WK66: A refused Accept keeps HQ's reason at the head and lets the next Draft
 });
 
 // witness: apps/web/src/components/zerops/work/workBatch.logic.ts | count < minimum → count < 1
-it("WK+8: A batch press needs two offered rows", () => {
+it("WK76: A batch press needs two offered rows", () => {
   for (const action of ["accept", "merge"] as const) {
     expect(workBatchBar(action, { kind: "idle" }, 1)).toBeNull();
     expect(workBatchBar(action, { kind: "idle" }, 2)?.presses).toHaveLength(1);

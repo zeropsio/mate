@@ -51,7 +51,7 @@ const work = (rows: ReadonlyArray<AppWorkRow>) => {
 };
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | row.holder.id === mateProjectId → true
-it("WK+6: A Mate's phases, queue, and asks contain only work its own crew holds", () => {
+it("WK74: A Mate's phases, queue, and asks contain only work its own crew holds", () => {
   const mate = (id: string) => ({ kind: "mate", id });
   const a = mate("a");
   const b = mate("b");
@@ -86,7 +86,7 @@ it("WK+6: A Mate's phases, queue, and asks contain only work its own crew holds"
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | const stageRows = show(carries); → const stageRows = show(work.answer?.phases.merged);
-it("WK+10: Merged lists and counts the release carries, with no release bar for an empty list", () => {
+it("WK78: Merged lists and counts the release carries, with no release bar for an empty list", () => {
   const { answer, ...read } = work([
     row("unoffered", { state: "merged" }),
     row("older", { state: "merged", updatedAt: "2026-02-19" }),
@@ -127,7 +127,7 @@ it("WK2: Work counts the newer Draft once in Working on for each reader and leav
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | if (row.ask !== null) return "waits"; → if (row.ask !== null && row.mine) return "waits";
-it("WK+7: Every reader ask comes first, busy works have their own head, and mine does not change it", () => {
+it("WK75: Every reader ask comes first, busy works have their own head, and mine does not change it", () => {
   const holder = { kind: "mate", id: "a" };
   const rows = [
     row("elsewhere", { state: "checked", mine: true }),
