@@ -6,7 +6,13 @@
  *
  * @module data/projections/projectSpend
  */
-import { addDays, projectSpendScope, SPEND_DAYS, type SpendDay } from "../families/projectSpend.ts";
+import {
+  addDays,
+  projectSpendScope,
+  spendMonthStart,
+  SPEND_DAYS,
+  type SpendDay,
+} from "../families/projectSpend.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 
@@ -24,6 +30,8 @@ export type ComputeSpendRead =
       readonly days: ReadonlyArray<SpendDay>;
       /** Each day's compute cost, in dollars, aligned with `days`. */
       readonly usd: ReadonlyArray<number>;
+      /** Project compute cost since the first day of this month, where the read covers it. */
+      readonly monthToDateUsd?: number | undefined;
     };
 
 export const computeSpend: Projection<ComputeSpendKey, ComputeSpendRead> = {
@@ -40,16 +48,24 @@ export const computeSpend: Projection<ComputeSpendKey, ComputeSpendRead> = {
     const spend = fact.value;
     if (!spend.complete && projectIds.some((id) => spend.byProject[id] === undefined))
       return { kind: "unknown" };
-    const days = Array.from({ length: SPEND_DAYS }, (_, at) =>
-      addDays(spend.lastDay, at + 1 - SPEND_DAYS),
-    );
+    const start = addDays(spend.lastDay, 1 - SPEND_DAYS);
+    const days = Array.from({ length: SPEND_DAYS }, (_, at) => addDays(start, at));
     const projects = [...new Set(projectIds)];
+    const usdOn = (day: SpendDay) =>
+      projects.reduce((sum, id) => sum + (spend.byProject[id]?.[day] ?? 0), 0);
+    const usd = days.map(usdOn);
+    const monthStart = spendMonthStart(spend.lastDay);
+    const monthToDateUsd =
+      spend.complete && spend.firstDay <= monthStart
+        ? usd
+            .slice(Math.max(0, days.indexOf(monthStart)))
+            .reduce((total, cost) => total + cost, monthStart < start ? usdOn(monthStart) : 0)
+        : undefined;
     return {
       kind: "read",
       days,
-      usd: days.map((day) =>
-        projects.reduce((sum, id) => sum + (spend.byProject[id]?.[day] ?? 0), 0),
-      ),
+      usd,
+      monthToDateUsd,
     };
   },
 };

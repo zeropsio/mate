@@ -50,8 +50,8 @@ export function ProjectSettingsFrame({
         title="Settings"
         trail={<PageTrail trail={trail} />}
       />
-      <div className="grid min-w-0 items-start gap-6 min-[821px]:grid-cols-[180px_minmax(0,1fr)]">
-        <nav aria-label="Project settings" className="grid gap-1 max-[820px]:hidden">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-6 min-[821px]:grid-cols-[180px_minmax(0,1fr)]">
+        <nav aria-label="Project settings" className="hidden gap-1 min-[821px]:grid">
           {sections.map((item) => (
             <Button
               className="min-w-0 justify-start gap-1.5 whitespace-normal text-start"
@@ -104,7 +104,7 @@ export function ProjectSettingsFrame({
         </div>
         <section
           aria-labelledby="project-settings-section"
-          className="grid min-w-0 gap-4"
+          className="grid min-w-0 grid-cols-1 gap-4"
           data-settings-section={section}
           key={section}
         >

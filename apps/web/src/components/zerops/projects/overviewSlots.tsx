@@ -63,7 +63,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
   const stageOf = (entry: ProjectsFlowGroup<T>) => applicationStage(flows.get(entry.group.groupId));
 
   const cardPlaces = (entry: ProjectsFlowGroup<T>) => {
-    const { chip, stageChips, down, addressPending, rollsBackTo, productionSince, read } =
+    const { chip, stageChips, down, addressPending, rollsBackTo, productionSince, releases, read } =
       placesOf(entry);
     return {
       chip,
@@ -72,6 +72,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
       addressPending,
       rollsBackTo,
       productionSince,
+      releaseFailure: releases.kind === "answered" ? releases.failure : undefined,
       read,
       releaseOnStage: stageOf(entry)?.runsRelease,
     };

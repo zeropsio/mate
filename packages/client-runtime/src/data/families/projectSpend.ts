@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off -- calendar days of a time zone, and the read's window built when the sampled read runs, are wall-clock arithmetic.
 /**
- * What every project of the organization cost on Zerops, day by day over the last 30 days, as
+ * What every project of the organization cost on Zerops, day by day over the last 30 days and this month, as
  * billing answers it (`POST /transaction-debit/group-by-search`, grouped by project, by the day in
  * the viewer's time zone). One read serves every project: the overview's cards and a project's page
  * share it. Cost moves by the hour, so a new demand reads it again only once the last read is an
@@ -42,7 +42,7 @@ declare module "../model.ts" {
   }
 }
 
-/** The window read: 30 days, today the last of them. */
+/** The rolling chart's window: 30 days, today the last of them. */
 export const SPEND_DAYS = 30;
 /** Cost moves by the hour: a read younger than this answers a new demand. */
 export const SPEND_FRESH_MS = 3_600_000;
@@ -96,15 +96,20 @@ export function midnightIn(day: SpendDay, timeZone: string): number {
   return wall - offsetAt(first, timeZone);
 }
 
-/**
- * The read's window, in the viewer's zone: from the midnight 29 days before today to the midnight
- * that ends today. Billing answers today's partial bucket only for a window that reaches the start
- * of tomorrow (measured live: a `till` of 23:59:59 today answers 29 buckets).
- */
+export const spendMonthStart = (day: SpendDay): SpendDay => `${day.slice(0, 7)}-01`;
+
+/** One read covers the rolling chart and the current month, including day 31. */
+export function projectSpendStart(today: SpendDay): SpendDay {
+  const rolling = addDays(today, 1 - SPEND_DAYS);
+  const month = spendMonthStart(today);
+  return month < rolling ? month : rolling;
+}
+
+/** Billing answers today's partial bucket when the window reaches the start of tomorrow. */
 function spendWindow(now: number, timeZone: string) {
   const today = dayIn(now, timeZone);
   return {
-    from: new Date(midnightIn(addDays(today, 1 - SPEND_DAYS), timeZone)).toISOString(),
+    from: new Date(midnightIn(projectSpendStart(today), timeZone)).toISOString(),
     till: new Date(midnightIn(addDays(today, 1), timeZone)).toISOString(),
   };
 }

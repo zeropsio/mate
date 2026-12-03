@@ -1,9 +1,8 @@
-/** Order and wording for project changes, places and automated Mates. */
+/** Order and wording for project changes, and places. */
 import { type EnvironmentSlotRow, type GroupFlow } from "@t3tools/client-runtime/zerops";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
-import { costWords, listed } from "../projectAutomation/taskBoard.logic";
 import { applicationStage } from "../system/applicationPlaces.logic";
 import { cardChanges, type CardChange, type PlaceLine } from "../projects/projectCard.logic";
 
@@ -48,19 +47,4 @@ export function linesProductionFirst(lines: ReadonlyArray<PlaceLine>): ReadonlyA
     ...lines.filter((line) => line.kind === "production"),
     ...lines.filter((line) => line.kind === "stage"),
   ];
-}
-
-/**
- * What the project's automated Mates do, under its Mates' heading, by name: "Odo takes tasks from
- * the Board by itself", "Odo and Tess take tasks from the Board by themselves".
- */
-export function automatedMatesLine(names: ReadonlyArray<string>): string {
-  return names.length === 1
-    ? `${names[0] ?? ""} takes tasks from the Board by itself`
-    : `${listed(names)} take tasks from the Board by themselves`;
-}
-
-/** What one automated Mate spent this month, at its card's line end: "$2.10 this month". */
-export function automatedMateSpent(usd: number): string {
-  return `${costWords(usd)} this month`;
 }

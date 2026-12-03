@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { GlobeIcon } from "lucide-react";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   ENVIRONMENT_NOT_ADDED,
@@ -8,7 +8,7 @@ import {
   type EnvironmentSlotRow,
   type FirstDeploy,
 } from "@t3tools/client-runtime/zerops";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { List } from "~/components/ui/list";
@@ -19,8 +19,6 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import { environmentDoorLabel } from "~/zerops/putLive.logic";
-import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { GitDeliveryStatus } from "../GitDeliveryStatus";
 import { ZeropsStopDetailPage } from "../PlacePage";
 import { StopLine } from "../ZeropsGroupDetail";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
@@ -39,19 +37,17 @@ import type {
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
 import { PlaceLine } from "../system";
-import { placeLineAddress } from "../system/PlaceLine.logic";
+import { placeLineAddress, settingsPlaceMoment } from "../system/PlaceLine.logic";
 import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { placeVaults } from "../vault/placeVault.logic";
-import { HERO, HERO_ICON, HERO_TEXT, HERO_WHY, PAGE_GROUP } from "./pageLayout";
-import { automatedMatesLine, linesProductionFirst, productionFirst } from "./projectPage.logic";
+import { HERO, HERO_ICON, HERO_TEXT, HERO_TITLE, HERO_WHY, PAGE_GROUP } from "./pageLayout";
+import { linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { ProjectSettingsFrame } from "./ProjectSettingsFrame";
 import type { ProjectSettingsSection, SettingsAttention } from "./projectSettings.logic";
 import type { SettingsPlace } from "./projectSettingsReads";
 
 export interface ProjectPageFacts {
-  /** Its repositories, as a git place's delivery names them. */
-  readonly repos: ZeropsProjectFlow["repos"];
   readonly environments: ReadonlyArray<EnvironmentRow>;
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
@@ -80,81 +76,6 @@ export interface ProjectPageFacts {
    */
   readonly outside?: OutsideControl | undefined;
 }
-
-/**
- * The project's automated Mates, as the Automation section says them: what they do, what the
- * organization's automated Mates spent this month against what they may and the press that adds
- * one (`line`), and what each spent, by its project (`spentOf`).
- */
-export interface ProjectPageAutomated {
-  readonly line: ReactNode;
-  readonly spentOf: (projectId: string) => string | undefined;
-}
-
-/**
- * The automated Mates' line in Automation: what they do, by name, then what the
- * organization's automated Mates spent this month against what they may (`spend`, `spendLine`;
- * `null` while unread), the press that adds another (`onAdd`, where the reader may), then for an
- * Owner or Admin the way to Settings › Automation (`settings`, the link it renders as), where what
- * they may spend, their model and its key are set. With none yet, the line is the press that adds
- * the first, saying what one does.
- */
-export function AutomatedMatesLine({
-  names,
-  spend,
-  onAdd,
-  settings,
-}: {
-  readonly names: ReadonlyArray<string>;
-  readonly spend: string | null;
-  readonly onAdd?: (() => void) | undefined;
-  readonly settings?: ReactElement | undefined;
-}) {
-  if (names.length === 0)
-    return (
-      <span data-zerops-surface="project-automated-line">
-        <InlineButton data-zerops-surface="add-automated-mate" onClick={onAdd}>
-          {ADD_AUTOMATED_MATE}
-        </InlineButton>{" "}
-        {AUTOMATED_MATE_GIVES}
-      </span>
-    );
-  return (
-    <span data-zerops-surface="project-automated-line">
-      {automatedMatesLine(names)}
-      {/* Each dot goes with what follows it: a wrapped line never ends on one. */}
-      {spend === null ? null : (
-        <>
-          {" "}
-          <span className="whitespace-nowrap tabular-nums">· {spend}</span>
-        </>
-      )}
-      {onAdd === undefined ? null : (
-        <>
-          {" "}
-          <span className="whitespace-nowrap">
-            ·{" "}
-            <InlineButton data-zerops-surface="add-automated-mate" onClick={onAdd}>
-              Add another
-            </InlineButton>
-          </span>
-        </>
-      )}
-      {settings === undefined ? null : (
-        <>
-          {" "}
-          <span className="whitespace-nowrap">
-            · <InlineButton render={settings}>Automation settings</InlineButton>
-          </span>
-        </>
-      )}
-    </span>
-  );
-}
-
-const ADD_AUTOMATED_MATE = "Add an automated Mate";
-/** What an automated Mate does, after the press that adds the first. */
-const AUTOMATED_MATE_GIVES = "to take tasks from the Board by itself";
 
 interface ProjectPageBodyProps<T> {
   readonly entry: ProjectsFlowGroup<T>;
@@ -187,21 +108,14 @@ export function ProjectPageBody<T>({
   setup,
   placeReads,
 }: ProjectPageBodyProps<T>) {
-  const { group, flow } = entry;
-  const lines = linesProductionFirst(usePlaceLines(flow, props.cardPlaces?.(entry)));
+  const { group } = entry;
   const content = () => {
     switch (section) {
       case "vault":
         return <ProjectVaults entry={entry} props={props} />;
       case "places":
         return place === undefined ? (
-          <ProjectPlaces
-            entry={entry}
-            facts={facts}
-            lines={lines}
-            props={props}
-            placeReads={placeReads}
-          />
+          <ProjectPlaces entry={entry} facts={facts} props={props} placeReads={placeReads} />
         ) : (
           <>
             <div>
@@ -276,7 +190,9 @@ function ProjectVaults<T>({
       <List render={<ul />}>
         {vaults.map((vault) => (
           <li className="flex items-center justify-between gap-3 px-4 py-2" key={vault.projectId}>
-            <RealName>{vault.name}</RealName>
+            <Text className="min-w-0 wrap-anywhere" variant="heading">
+              {vault.name}
+            </Text>
             <Button onClick={() => open(vault)} size="sm" variant="secondary">
               Open vault
             </Button>
@@ -291,17 +207,17 @@ function ProjectPlaces<T>({
   entry,
   props,
   facts,
-  lines,
   placeReads,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
   readonly facts: ProjectPageFacts;
-  readonly lines: ReadonlyArray<PlaceLineData>;
   readonly placeReads: ReadonlyArray<SettingsPlace>;
 }) {
   const groupId = entry.group.groupId;
   const { environments } = facts;
+  const placeFacts = props.cardPlaces?.(entry);
+  const lines = linesProductionFirst(usePlaceLines(entry.flow, placeFacts, settingsPlaceMoment));
   const productionLine = lines.find(({ kind }) => kind === "production");
   const { slots } = facts;
   const lineOf = (projectId: string) => lines.find((line) => line.projectId === projectId);
@@ -332,6 +248,7 @@ function ProjectPlaces<T>({
               trouble: false,
               addresses: [],
             }}
+            settings={{}}
             trailing={
               slot.add ? (
                 <Button
@@ -364,6 +281,7 @@ function ProjectPlaces<T>({
               trouble: false,
               addresses: [],
             }}
+            settings={{}}
             trailing={
               slot.kind === "half-made" && slot.finish ? (
                 <Button
@@ -387,21 +305,31 @@ function ProjectPlaces<T>({
     }
     const environment = environments.find((row) => row.id === slot.id);
     if (environment === undefined) return null;
-    if (environment.target.kind === "git")
+    if (environment.target.kind === "git") {
+      const line: PlaceLineData = lineOf(environment.id) ?? {
+        projectId: undefined,
+        kind: environment.tier,
+        name: environment.name,
+        dot: "unknown",
+        words: environment.git === undefined ? [] : [environment.git.line],
+        trouble: false,
+        addresses: [],
+      };
       return (
         <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
-          <StopLine environment={environment} groupId={groupId} notice={null} />
-          <GitDeliveryStatus
-            delivery={environment.git}
-            environment={{ target: environment.target, tier: environment.tier }}
-            repos={facts.repos}
-            showExpiry={false}
+          <PlaceLine
+            density="row"
+            groupId={groupId}
+            line={line}
+            settings={{ environmentId: environment.id, kind: "git" }}
+            sites
           />
         </PlaceCard>
       );
+    }
     const { projectId } = environment.target;
     const count = placeReads.find(({ id }) => id === environment.id)?.addressCount;
-    const line = lineOf(projectId);
+    const line = lineOf(environment.id) ?? lineOf(projectId);
     const notice = facts.withheldNotice?.(projectId) ?? null;
     return (
       <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
@@ -417,7 +345,8 @@ function ProjectPlaces<T>({
           <PlaceLine
             density="row"
             groupId={groupId}
-            line={{ ...line, projectId: environment.id }}
+            line={line}
+            settings={{ environmentId: environment.id, releaseFailure: placeFacts?.releaseFailure }}
             sites
             trailing={
               count === undefined ? undefined : (
@@ -450,7 +379,6 @@ function ProjectPlaces<T>({
             entry.flow.production.kind === "outside"
               ? {
                   address: entry.flow.production.address,
-                  line: productionLine?.addressVersion?.line ?? [],
                   offeredAddress:
                     productionLine === undefined ? undefined : placeLineAddress(productionLine),
                 }
@@ -472,7 +400,19 @@ function ProjectPlaces<T>({
                     data-zerops-place={line.kind}
                     key={`${line.kind}:${line.projectId ?? line.name}`}
                   >
-                    <PlaceLine density="row" groupId={groupId} line={line} sites />
+                    <PlaceLine
+                      density="row"
+                      groupId={groupId}
+                      line={line}
+                      settings={{
+                        kind:
+                          line.kind === "production" && entry.flow.production.kind === "outside"
+                            ? "outside"
+                            : undefined,
+                        releaseFailure: placeFacts?.releaseFailure,
+                      }}
+                      sites
+                    />
                   </PlaceCard>
                 ))
               )
@@ -504,7 +444,6 @@ function GoingLive({
   readonly productionOutside:
     | {
         readonly address: string | null;
-        readonly line: ReadonlyArray<string>;
         readonly offeredAddress: ReturnType<typeof placeLineAddress>;
       }
     | undefined;
@@ -537,6 +476,7 @@ function GoingLive({
               <GlobeIcon className="size-5" />
             </span>
             <div className={HERO_TEXT}>
+              <p className={HERO_TITLE}>Not live yet</p>
               <p className={HERO_WHY}>
                 Putting it live gives {name} a production of its own: its own address, and every
                 release after it.
@@ -556,10 +496,7 @@ function GoingLive({
             ) : null}
           </div>
         ) : (
-          <ProductionOutside
-            address={productionOutside.offeredAddress}
-            line={productionOutside.line}
-          />
+          <ProductionOutside address={productionOutside.offeredAddress} />
         )}
         {/* What is under way (a first deploy); nothing under way draws no strip. */}
         {drawn(run) ? <div className="px-5 pb-4 empty:hidden max-sm:px-4">{run}</div> : null}

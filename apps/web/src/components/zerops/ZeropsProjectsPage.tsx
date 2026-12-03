@@ -2186,9 +2186,7 @@ export function ZeropsProjectsContent({
 
   const renderProjectSettings = ({ group }: ProjectsFlowGroup<ZeropsCandidatePresentation>) => (
     <ProjectIdentitySettings
-      deletion={deleteProject(group.groupId).find(
-        (action): action is ZeropsMenuAction => !("separator" in action),
-      )}
+      deletion={orgOffer("delete_app").kind}
       group={group}
       rename={orgOffer("rename_app").kind}
     />
@@ -2910,13 +2908,16 @@ function ProjectIdentitySettings({
 }: {
   readonly group: ProjectsFlowGroup<unknown>["group"];
   readonly rename: ReturnType<ReturnType<typeof useOrgOffers>>["kind"];
-  readonly deletion: ZeropsMenuAction | undefined;
+  readonly deletion: ReturnType<ReturnType<typeof useOrgOffers>>["kind"];
 }) {
   const [renaming, setRenaming] = useState(false);
+  const navigate = useNavigate();
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <RealName>{group.name}</RealName>
+        <Text className="min-w-0 wrap-anywhere" variant="heading">
+          {group.name}
+        </Text>
         {rename === "refused" ? null : (
           <Button
             disabled={rename !== "allowed"}
@@ -2931,11 +2932,24 @@ function ProjectIdentitySettings({
       {renaming ? (
         <ZeropsRenameProjectDialog group={group} onClose={() => setRenaming(false)} />
       ) : null}
-      {deletion === undefined ? null : (
+      {deletion === "refused" ? null : (
         <div className="grid gap-2 border-t pt-3">
           <SectionHeader title="Danger zone" />
           <div>
-            <SettingsAction action={deletion} />
+            <Button
+              disabled={deletion !== "allowed"}
+              onClick={() => {
+                void navigate({
+                  params: { projectKey: group.groupId },
+                  search: {},
+                  to: "/projects/$projectKey/delete",
+                });
+              }}
+              size="sm"
+              variant="destructive"
+            >
+              Delete project…
+            </Button>
           </div>
         </div>
       )}

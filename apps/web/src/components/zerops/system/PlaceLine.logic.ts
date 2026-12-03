@@ -9,6 +9,7 @@
  * Pure: no React.
  */
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type { ReleaseFailure } from "@t3tools/client-runtime/zerops/releaseFacts";
 import { environmentTitle, placeAddress } from "../place/place.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PLACE_RUNNING_WORD } from "../SidebarProductionChip.logic";
@@ -86,4 +87,37 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
         facts: line.words,
       };
   }
+}
+
+/** Setup names the kind and standing before the reader opens the place and its actions. */
+export function settingsPlaceWords(
+  line: PlaceLine,
+  view: PlaceLineView,
+  releaseFailure: ReleaseFailure | undefined,
+  kind: "git" | "outside" | undefined,
+): ReadonlyArray<string> {
+  if (kind === "outside") return ["Runs outside Mate"];
+  if (kind === "git" || line.git !== undefined) return ["Git-delivered", ...line.words];
+  if (line.kind === "production" && (line.dot === "failed" || line.dot === "down")) {
+    const failed =
+      releaseFailure === undefined
+        ? line.words
+        : [
+            ...(line.dot === "down" ? line.words : []),
+            `Release ${releaseFailure.tag} ${releaseFailure.kind === "deploy-failed" ? "failed" : "didn't go live"}`,
+          ];
+    return [...failed, "See what failed"];
+  }
+  if (line.kind === "production" && line.nothingDeployed) return ["Not live yet"];
+  if (line.dot === "running")
+    return ["Runs on Zerops", ...view.addressLine.slice(1), ...view.facts];
+  return line.words;
+}
+
+const placeDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+
+/** Setup keeps the activation date visible even on the day the release went live. */
+export function settingsPlaceMoment(at: string | undefined, prefix = "since "): string | undefined {
+  const date = at === undefined ? Number.NaN : Date.parse(at);
+  return Number.isFinite(date) ? prefix + placeDay.format(date) : undefined;
 }

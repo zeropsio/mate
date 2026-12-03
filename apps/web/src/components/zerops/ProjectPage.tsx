@@ -1,4 +1,5 @@
 import { appEnvironments, hqNavigation } from "@t3tools/client-runtime/data";
+import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
 import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
@@ -17,28 +18,22 @@ import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import { useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Loading } from "../ui/loading";
-import { RealName } from "../ui/real-name";
+import { SectionHeader } from "../ui/section";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ProjectRepositories } from "./github/GithubRepoRows";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
-import {
-  AutomatedMatesLine,
-  ProjectPageBody,
-  type ProjectPageAutomated,
-  type ProjectPageFacts,
-} from "./project/ProjectPageBody";
+import { ProjectPageBody, type ProjectPageFacts } from "./project/ProjectPageBody";
 import { ProjectSettingsFrame } from "./project/ProjectSettingsFrame";
-import { automatedMateSpent } from "./project/projectPage.logic";
 import type { ProjectSettingsSection } from "./project/projectSettings.logic";
 import { useProjectSettings, useProjectSettingsReads } from "./project/useProjectSettings";
 import { ProjectCreditLine } from "./projects/ProjectCreditLine";
 import { ProjectPeople } from "./projects/ProjectPeople";
-import { ProjectSpendRow, useAutomatedSpend } from "./projects/ProjectSpend";
+import { ProjectSpendRow } from "./projects/ProjectSpend";
 import { HiddenEnvironmentAsks, useHiddenEnvironments } from "./projects/ReadAccessRequests";
 import { spendPartsOf, spendProjectIds } from "./projects/projectSpend.logic";
 import type {
@@ -145,6 +140,7 @@ function ProjectSettings<T>({
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   const asks = useHiddenEnvironments(groupId) ?? NO_ASKS;
+  const role = useZeropsSession().activeOrganization?.roleCode;
   const release = useReleaseOffer(groupId);
   const settings = useProjectSettings(groupId, flow, release.offered);
   const { withheldNotice } = useWithheldStops(settings.environments);
@@ -152,7 +148,6 @@ function ProjectSettings<T>({
   const addEnvironment = useAddEnvironment();
   const openPutLive = useOpenPutLive();
   const facts: ProjectPageFacts = {
-    repos: flow?.repos,
     environments: settings.environments,
     slots: settings.slots,
     onAdd: (tier) => {
@@ -175,7 +170,7 @@ function ProjectSettings<T>({
     accessAsks: asks.length === 0 ? undefined : <HiddenEnvironmentAsks hidden={asks} />,
   };
   const groupName = entry.group.name;
-  const repos = flow?.codeRepos ?? flow?.repos;
+  const repos = flow?.repos;
   return (
     <ProjectPageBody
       addMateHidden={addMateDoor(groupId).kind === "none"}
@@ -190,16 +185,22 @@ function ProjectSettings<T>({
       props={props}
       section={section}
       setup={{
-        automation: <ProjectAutomationSettings groupId={groupId} name={groupName} repos={repos} />,
+        automation: (
+          <ProjectAutomationSettings
+            groupId={groupId}
+            name={groupName}
+            repos={flow?.codeRepos ?? repos}
+          />
+        ),
         people: <ProjectPeople groupId={groupId} />,
         merging: <ProjectMergingSettings flow={flow} groupId={groupId} />,
         code: <ProjectRepositories groupId={groupId} groupName={groupName} repos={repos} />,
         project: (
           <>
             <ProjectCreditLine projectIds={spendProjectIds(entry.flow)} />
-            <Card size="md">
+            {mayReadBilling(role) ? (
               <ProjectSpendRow appId={groupId} parts={spendPartsOf(entry.flow)} />
-            </Card>
+            ) : null}
             {props.renderProjectSettings(entry)}
           </>
         ),
@@ -233,79 +234,75 @@ function ProjectAutomationSettings({
   const addMateDoor = useAddMateDoor();
   const addAutomatedMates = useAddAutomatedMates();
   const pool = useAutomatedMates(groupId);
+  const hasPool = pool.length > 0;
+  const { read: limits } = useOrgTaskSource("hqTaskLimits", hasPool);
+  const admin = roleAtLeast(useZeropsSession().activeOrganization?.roleCode, "ADMIN");
   const mayAdd = projectMateOffers({
     door: addMateDoor(groupId),
     automatedMates: true,
   }).automatedMates;
-  const automated = useProjectAutomated(
-    groupId,
-    pool,
-    mayAdd ? () => addAutomatedMates(groupId) : undefined,
-  );
   return (
     <>
-      {automated === undefined ? null : (
+      {hasPool || mayAdd ? (
         <Card size="md">
-          <Text render={<div />} variant="description">
-            {automated.line}
-          </Text>
-          <ul className="grid gap-1">
-            {pool.map(({ name, projectId }) => (
-              <li className="flex items-center justify-between gap-3 text-body" key={projectId}>
-                <Link
-                  params={{ groupId }}
-                  search={{ setup: "mates", mate: projectId }}
-                  to="/group/$groupId/flow"
+          <SectionHeader
+            action={
+              mayAdd ? (
+                <Button
+                  data-zerops-surface="add-automated-mate"
+                  onClick={() => addAutomatedMates(groupId)}
+                  size="sm"
+                  variant="secondary"
                 >
-                  <RealName>{name}</RealName>
-                </Link>
-                {automated.spentOf(projectId)}
-              </li>
-            ))}
-          </ul>
+                  Add automated Mates…
+                </Button>
+              ) : undefined
+            }
+            actionWraps
+            title="Automated Mates"
+          />
+          {hasPool ? (
+            <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+              {pool.map(({ name, projectId }) => (
+                <li className="min-w-0" key={projectId}>
+                  <InlineButton
+                    className="min-w-0 whitespace-normal wrap-anywhere text-start"
+                    render={
+                      <Link
+                        params={{ groupId }}
+                        search={{ setup: "mates", mate: projectId }}
+                        to="/group/$groupId/flow"
+                      />
+                    }
+                    tone="plain"
+                  >
+                    {name}
+                  </InlineButton>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Text variant="description">Automated Mates take tasks from the Board.</Text>
+          )}
+          {hasPool ? (
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              {limits.setting.state === "known" ? (
+                <Text variant="description">
+                  Organization spend · {spendLine(limits.setting.held)}
+                </Text>
+              ) : null}
+              {admin ? (
+                <InlineButton render={<Link to="/settings/automation" />}>
+                  Automation settings
+                </InlineButton>
+              ) : null}
+            </div>
+          ) : null}
         </Card>
-      )}
+      ) : null}
       <ProjectTaskSources groupId={groupId} name={name} repos={repos} />
     </>
   );
-}
-
-const AUTOMATION_SETTINGS = "/settings/automation" as const;
-
-/**
- * The project's automated Mates, as its Automation section says them: what they do, what the
- * organization's automated Mates spent this month against what they may, the press that adds one
- * (`onAdd`, where the reader may), the way to Settings › Automation for an Owner or Admin, and what
- * each spent this month. Its spend is read only while the project has one; with none and nothing
- * to add, the section says nothing of them.
- */
-function useProjectAutomated(
-  groupId: string,
-  pool: ReturnType<typeof useAutomatedMates>,
-  onAdd: (() => void) | undefined,
-): ProjectPageAutomated | undefined {
-  const shown = pool.length > 0;
-  const limits = useOrgTaskSource("hqTaskLimits", shown);
-  const spent = useAutomatedSpend(groupId, shown);
-  const admin = roleAtLeast(useZeropsSession().activeOrganization?.roleCode, "ADMIN");
-  if (!shown && onAdd === undefined) return undefined;
-  return {
-    line: (
-      <AutomatedMatesLine
-        names={pool.map(({ name }) => name)}
-        onAdd={onAdd}
-        settings={shown && admin ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
-        spend={
-          shown && limits.read.setting.state === "known"
-            ? spendLine(limits.read.setting.held)
-            : null
-        }
-      />
-    ),
-    // A Mate the month's report holds nothing of spent nothing; no report, no figure.
-    spentOf: (projectId) =>
-      spent === undefined ? undefined : automatedMateSpent(spent.get(projectId) ?? 0),
-  };
 }
 
 function UnreadSettings({

@@ -83,6 +83,7 @@ const columnAnchor = (projectId: string): string => `access-${projectId}`;
 interface ProjectAccessTableProps {
   readonly view: AccessTableView;
   readonly label?: string;
+  readonly action?: ReactNode;
   /** Cells (`cellKey`) and rows (their key) being written now. */
   readonly saving?: ReadonlySet<string>;
   /** What a refusal said, by cell or row key; `add` for adding people. */
@@ -113,6 +114,7 @@ const lowersOwn = (row: AccessRow, choice: CellChoice, cells: ReadonlyArray<Acce
 export function ProjectAccessTable({
   view,
   label = "People",
+  action,
   saving,
   troubles,
   onCell,
@@ -159,8 +161,12 @@ export function ProjectAccessTable({
   const lower = selfLowerWords("ADMIN");
 
   return (
-    <section aria-label={label} className={CARD_SECTION} data-zerops-surface="access-table">
-      <SectionHeader level={3} size="panel" title={label} />
+    <section
+      aria-label={label}
+      className={cn(CARD_SECTION, "min-w-0 grid-cols-1")}
+      data-zerops-surface="access-table"
+    >
+      <SectionHeader action={action} level={3} size="panel" title={label} />
       {view.kind === "reading" ? (
         <Loading count={3} label="Who has access" shape="rows" />
       ) : view.kind === "unreadable" ? (
@@ -274,7 +280,7 @@ function AccessGrid({
     // it holds its own screen-reader words, which would otherwise widen the page. The column a
     // place's page linked to is lit.
     <div
-      className="relative -mx-2 mt-0.5 max-w-full [&_[data-focus]]:bg-item-picked [&_thead_th[data-focus]]:text-foreground"
+      className="relative -mx-2 mt-0.5 min-w-0 max-w-full [&_[data-focus]]:bg-item-picked [&_thead_th[data-focus]]:text-foreground"
       ref={scroller}
     >
       <Table aria-label={label} size="md">

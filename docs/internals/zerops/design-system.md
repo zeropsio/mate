@@ -438,15 +438,19 @@ shows the change the moment it lands.
   `page-production-trouble` in `/design-project-automation.html` to check the project title,
   Settings count and Places link under the pool line.
 - **Project configuration opens in Settings.** From the Board, open Settings and check that
-  Vault is first. Places opens a titled environment with its verdict and actions inline.
-  The address groups put each service's domains, Zerops addresses and direct access together.
-  In a Zerops Production place, Deploys lists each recent service job and opens its log when
-  the platform has a handle. Releases holds the changes carried by each release.
+  Vault is first. Open a named vault from its row. In Places check the standing and known address
+  count. Open a Zerops or Git-delivered environment to see its title, verdict and actions inline,
+  including recovery after a failed release. The address groups put each service's domains,
+  Zerops addresses and direct access together. In a Zerops Production place, Deploys lists each
+  recent service job and opens its log when the platform has a handle. Releases holds the changes
+  carried by each release.
   Mates holds each Mate's configuration and workspace. Use the Mate's menu row to stop a run or
-  mark its conversation read or unread. Automation holds the pool and task sources. People and
-  access, Merging and releasing, Code, and Project hold the project's shared
-  controls. A section is marked when an action there needs attention. At 820 px choose the section
-  from the select. Back to Board returns to work.
+  mark its conversation read or unread. Automation holds the pool, its organization's budget status,
+  and task sources. Scroll a wide People table within its section, invite from People, and grant read
+  access from a pending request. Code lists the application's repositories. In Project, follow Usage
+  to the project report and Delete project to the existing deletion review. A section is marked
+  when an action there needs attention. At 820 px the select is the section switcher. Back to Board
+  returns to work.
 - **Compose a task in the conversation.** Open `/design-composer-mode.html` in Chat or Task.
   Look beside the paperclip for Chat | Task when the application offers a direct Board put.
   Task mode keeps pictures in the Brief and returns to Chat when HQ's Board read holds the task.

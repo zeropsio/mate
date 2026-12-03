@@ -14,6 +14,7 @@ import type {
   AppPlaceAddressRead,
   FlowPullRequest,
   GroupFlow,
+  ReleaseFailure,
   ZeropsEnvironmentRole,
   CanonicalGroup,
 } from "@t3tools/client-runtime/zerops";
@@ -157,7 +158,7 @@ export interface ZeropsProjectsFlowProps<T> {
        * never lifted and carries no verb of its own.
        */
       readonly quiet?: boolean | undefined;
-      /** On its project's page, what an automated Mate spent this month (`automatedMateSpent`). */
+      /** An optional spend readout at the end of a Mate's line. */
       readonly spent?: string | undefined;
       /** In Settings the card opens its configuration and the detail holds its verbs. */
       readonly settings?: { readonly onOpen?: () => void };
@@ -207,6 +208,8 @@ export interface ZeropsProjectsFlowProps<T> {
         readonly chip?: ProductionChip | undefined;
         readonly stageChips?: ReadonlyMap<string, ProductionChip | undefined> | undefined;
         readonly productionSince?: string | undefined;
+        /** The newest release that failed since what production runs now. */
+        readonly releaseFailure?: ReleaseFailure | undefined;
         readonly read?: AppPlaceAddressRead["flow"];
         readonly down?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
         /** Whether each stage has a publication in progress (`placeLines`). */

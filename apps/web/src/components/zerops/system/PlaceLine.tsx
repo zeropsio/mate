@@ -7,6 +7,7 @@
  *   as a list's row does — a chevron at its end.
  * - `header` (the place's own page, beside its title): the title is already drawn by the page.
  */
+import type { ReleaseFailure } from "@t3tools/client-runtime/zerops/releaseFacts";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
@@ -18,7 +19,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import type { PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
-import { placeLineView } from "./PlaceLine.logic";
+import { placeLineView, settingsPlaceWords } from "./PlaceLine.logic";
 
 type PlaceLineDensity = "compact" | "row" | "header";
 
@@ -29,6 +30,7 @@ type PlaceLineDensity = "compact" | "row" | "header";
  * chevron — *Add stage* on a missing stage, a place's Sites and Vault (`PlaceDoors`) — which then
  * stands outside the line's press); `sites` (its Sites door stands at its end, the caller's: the
  * line then prints no address, which is the door's to open — an address is said once).
+ * A Settings row says the place's standing as prose and can open its inline detail by environment ID.
  */
 export function PlaceLine({
   line,
@@ -36,12 +38,18 @@ export function PlaceLine({
   density = "compact",
   trailing,
   sites = false,
+  settings,
 }: {
   readonly line: PlaceLineData;
   readonly groupId?: string | undefined;
   readonly density?: PlaceLineDensity;
   readonly trailing?: ReactNode;
   readonly sites?: boolean;
+  readonly settings?: {
+    readonly environmentId?: string | undefined;
+    readonly kind?: "git" | "outside" | undefined;
+    readonly releaseFailure?: ReleaseFailure | undefined;
+  };
 }) {
   const view = placeLineView(line);
   const { facts } = view;
@@ -49,27 +57,45 @@ export function PlaceLine({
   // reads whole, where the address would cut both. The place's page still carries it.
   const address =
     sites || (density === "compact" && view.pill !== undefined) ? undefined : view.address;
-  const projectId = line.projectId;
-  const opens = groupId !== undefined && projectId !== undefined;
+  const environmentId = settings?.environmentId;
+  const door =
+    groupId === undefined
+      ? undefined
+      : environmentId !== undefined
+        ? {
+            params: { groupId },
+            search: { setup: "places" as const, place: environmentId },
+            to: "/group/$groupId/flow" as const,
+          }
+        : line.projectId === undefined
+          ? undefined
+          : {
+              params: { groupId, projectId: line.projectId },
+              to: "/group/$groupId/$projectId" as const,
+            };
   const header = density === "header";
   const [versionWord, ...versionFacts] = view.addressLine.slice(1);
-  const name = header ? null : opens ? (
+  const nameClass = cn(
+    "font-medium text-foreground",
+    settings === undefined ? "shrink-0" : "min-w-0 wrap-anywhere",
+  );
+  const name = header ? null : door !== undefined ? (
     <Link
+      {...door}
       className={cn(
-        "shrink-0 font-medium text-foreground outline-none",
+        nameClass,
+        "outline-none",
         density === "row"
           ? "after:absolute after:inset-0 after:rounded-control focus-visible:after:ring-2 focus-visible:after:ring-ring"
           : "rounded-mark underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring",
       )}
       data-zerops-place-name=""
-      params={{ groupId, projectId }}
       preload="intent"
-      to="/group/$groupId/$projectId"
     >
       {view.title}
     </Link>
   ) : (
-    <span className="shrink-0 font-medium text-foreground" data-zerops-place-name="">
+    <span className={nameClass} data-zerops-place-name="">
       {view.title}
     </span>
   );
@@ -150,19 +176,32 @@ export function PlaceLine({
           "@container/place relative flex min-h-8 min-w-0 items-center gap-2 rounded-control text-body",
           // What opens answers the pointer as a list's row does; its address and its verbs are
           // their own presses and leave it still.
-          opens &&
+          door !== undefined &&
             "-mx-2 px-2 transition-colors duration-150 has-[[data-zerops-place-name]:hover]:bg-item-hover has-[[data-zerops-place-name]:focus-visible]:bg-item-hover motion-reduce:transition-none",
         )}
         data-zerops-place-line="row"
         data-zerops-place={line.kind}
       >
         {dot}
-        {name}
-        <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">{words}</span>
+        {settings === undefined ? (
+          <>
+            {name}
+            <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">
+              {words}
+            </span>
+          </>
+        ) : (
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 py-1">
+            {name}
+            <span className="min-w-0 wrap-anywhere text-muted-foreground">
+              {settingsPlaceWords(line, view, settings.releaseFailure, settings.kind).join(" · ")}
+            </span>
+          </div>
+        )}
         {trailing === undefined || trailing === null ? null : (
           <span className="relative z-10 flex shrink-0 items-center">{trailing}</span>
         )}
-        {opens ? (
+        {door !== undefined ? (
           <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         ) : null}
       </div>

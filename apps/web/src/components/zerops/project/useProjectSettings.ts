@@ -4,6 +4,7 @@ import {
   productionRunsOf,
   releaseContentsSummary,
 } from "@t3tools/client-runtime/zerops";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
@@ -81,7 +82,6 @@ export function useProjectSettings(
           releaseAvailable: releaseOffered,
           releasing: flow.release.inFlight,
         });
-  const repos = flow?.codeRepos ?? flow?.repos;
   const attention: SettingsAttention = {
     ...settings,
     accessRequest:
@@ -90,7 +90,10 @@ export function useProjectSettings(
       access.requests.some(({ projectId }) =>
         settings.places.some((place) => place.projectId === projectId),
       ),
-    codeKey: repos?.some(({ remote }) => remote?.invalidSince != null) === true,
+    codeKey:
+      flow?.repos?.some(
+        ({ name, remote }) => name !== RECIPE_REPO && remote?.invalidSince != null,
+      ) === true,
     finishSetup: slots.some((slot) => slot.kind === "half-made" && slot.finish),
   };
   return { attention, environments, slots, placeReads: settings.places, halfMadeHere, finishing };

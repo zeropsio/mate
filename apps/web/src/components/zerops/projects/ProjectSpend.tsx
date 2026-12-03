@@ -12,9 +12,11 @@ import {
   type AgentUsageRead,
   type ComputeSpendRead,
 } from "@t3tools/client-runtime/data";
+import { Link } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
+import { InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { SectionHeader } from "~/components/ui/section";
 import { ChartReadout, ChartReadoutRow } from "~/components/ui/chart";
@@ -30,8 +32,6 @@ import { cn } from "~/lib/utils";
 import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
 
 import {
-  automatedMonthQuery,
-  automatedSpendByMate,
   formatUsd,
   moneyParts,
   spendBarPx,
@@ -286,13 +286,16 @@ function SpendLegend({ series }: { readonly series: SpendSeries }) {
 export function ProjectSpendRowView({
   state,
   split,
+  usage,
 }: {
   readonly state: SpendState;
   /** Where it went: production, the stages, the Mates — the same projects the figure sums. */
   readonly split?: ReadonlyArray<SpendPart> | undefined;
+  readonly usage?: ReactNode;
 }) {
   if (state.kind === "unknown") return null;
   const series = state.kind === "loading" ? undefined : state.series;
+  const monthToDateUsd = state.kind === "loaded" ? state.monthToDateUsd : undefined;
   return (
     <section
       aria-busy={series === undefined ? true : undefined}
@@ -302,6 +305,14 @@ export function ProjectSpendRowView({
     >
       <SectionHeader size="panel" title="Spend" />
       <Card size="md">
+        {monthToDateUsd !== undefined || usage !== undefined ? (
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-body">
+            {monthToDateUsd === undefined ? null : (
+              <Text variant="description">This month · {formatUsd(monthToDateUsd)} spent</Text>
+            )}
+            {usage}
+          </div>
+        ) : null}
         <div className="flex items-center gap-3.5">
           <div className="grid min-w-0 flex-1 gap-3">
             {series === undefined ? (
@@ -352,32 +363,17 @@ export function ProjectSpendRowView({
   );
 }
 
-/**
- * What each of the project's automated Mates spent this month, by its project
- * (`automatedSpendByMate`), read while `shown`: the project page has automated Mates to say it of.
- */
-export function useAutomatedSpend(
-  appId: string,
-  shown: boolean,
-): ReadonlyMap<string, number> | undefined {
-  const orgId = useAccountOrgId();
-  const timeZone = useMemo(() => new Intl.DateTimeFormat().resolvedOptions().timeZone, []);
-  // The moment the screen opened on: a new month's window comes with the next screen.
-  const [openedMs] = useState(() => Date.now());
-  const owner = useMemo(
-    () => agentUsageOwner(automatedMonthQuery(appId, openedMs, timeZone)),
-    [appId, openedMs, timeZone],
-  );
-  useDetailDemand("agentUsage", undefined, shown ? owner : null);
-  const read = useProjection(
-    agentUsage,
-    orgId === null || !shown ? null : { orgId, owner },
-    READING_TOKENS,
-  );
-  return useMemo(() => automatedSpendByMate(read), [read]);
-}
-
 export function ProjectSpendRow(input: ProjectSpendInput) {
   const { state, split } = useProjectSpend(input);
-  return <ProjectSpendRowView split={split} state={state} />;
+  return (
+    <ProjectSpendRowView
+      split={split}
+      state={state}
+      usage={
+        <InlineButton render={<Link search={{ app: input.appId }} to="/usage" />}>
+          Usage
+        </InlineButton>
+      }
+    />
+  );
 }

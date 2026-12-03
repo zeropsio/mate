@@ -53,6 +53,7 @@ import {
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 
@@ -101,7 +102,7 @@ import {
   PlaceAccessSummary,
   ProjectAccessTable,
 } from "./ProjectAccessTable";
-import { InlineButton } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 
 /** Outside an account nothing is read: every project's grants are still to come. */
 const UNREAD_GRANTS = Atom.make<Readonly<Record<string, ProjectGrantsRead>>>({});
@@ -540,6 +541,7 @@ function useFocusedColumn(): string | undefined {
  * level changed at a time, or the same everywhere from a person's row.
  */
 export function ProjectPeople({ groupId }: { groupId: string }) {
+  const { invite } = useTeamOffers();
   const projects = useGroupProjects(groupId);
   const hidden = useHiddenPlaces(groupId);
   const { base, clientId } = useAccessReads(projects);
@@ -610,6 +612,17 @@ export function ProjectPeople({ groupId }: { groupId: string }) {
   return (
     <>
       <ProjectAccessTable
+        action={
+          invite ? (
+            <Button
+              render={<Link search={{ project: groupId }} to="/settings/team/invite" />}
+              size="sm"
+              variant="secondary"
+            >
+              Invite people
+            </Button>
+          ) : undefined
+        }
         adding={addingNow(busy, view.kind === "table" ? view.candidates : NO_CANDIDATES)}
         focus={focus}
         saving={busy}

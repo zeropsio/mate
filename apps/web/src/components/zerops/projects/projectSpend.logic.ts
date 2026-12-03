@@ -4,8 +4,13 @@
  * organization's key (model tokens), joined day by day. Subscriptions (a person's Claude or Codex
  * sign-in) bill no tokens and are not in the figure.
  */
-import type { ComputeSpendRead, SpendDay } from "@t3tools/client-runtime/data";
-import type { AgentUsageRead } from "@t3tools/client-runtime/data";
+import {
+  projectSpendStart,
+  spendMonthStart,
+  type AgentUsageRead,
+  type ComputeSpendRead,
+  type SpendDay,
+} from "@t3tools/client-runtime/data";
 import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { USAGE_AUTOMATED_OWNER, type UsageReport, type UsageReportQuery } from "@t3tools/contracts";
 
@@ -39,14 +44,18 @@ export interface SpendSeries {
 export type SpendState =
   | { readonly kind: "loading" }
   | { readonly kind: "unknown" }
-  | { readonly kind: "loaded"; readonly series: SpendSeries };
+  | {
+      readonly kind: "loaded";
+      readonly series: SpendSeries;
+      readonly monthToDateUsd?: number | undefined;
+    };
 
 const DAY_MS = 86_400_000;
 const addDays = (day: SpendDay, count: number): SpendDay =>
   new Date(Date.parse(`${day}T00:00:00.000Z`) + count * DAY_MS).toISOString().slice(0, 10);
 
 /**
- * The report of a project's model tokens on the organization's key, by day, over the same 30
+ * The report of a project's model tokens on the organization's key, by day, over the same
  * calendar days as the compute read (HQ keeps tokens by UTC day: each joins the compute day of
  * the same date).
  */
@@ -56,7 +65,7 @@ export function tokenSpendQuery(
   timeZone: string,
 ): UsageReportQuery {
   return {
-    since: `${addDays(today, -29)}T00:00:00.000Z`,
+    since: `${projectSpendStart(today)}T00:00:00.000Z`,
     until: `${addDays(today, 1)}T00:00:00.000Z`,
     mode: "utc-days",
     timezone: timeZone,
@@ -79,46 +88,6 @@ export function tokenSpendByDay(report: UsageReport): ReadonlyMap<SpendDay, numb
     byDay.set(day, (byDay.get(day) ?? 0) + Number(group.costUsdNanos ?? 0) / 1e9);
   }
   return byDay;
-}
-
-/**
- * The report of what each automated Mate of a project spent this calendar month on the
- * organization's key, by its project: the month (UTC) HQ holds what they may spend against
- * (`HqTaskLimitsView.monthlyBudgetUsd`), from its first day to the end of today, UTC.
- */
-export function automatedMonthQuery(
-  appId: string,
-  nowMs: number,
-  timeZone: string,
-): UsageReportQuery {
-  const today = new Date(nowMs).toISOString().slice(0, 10);
-  return {
-    since: `${today.slice(0, 8)}01T00:00:00.000Z`,
-    until: `${addDays(today, 1)}T00:00:00.000Z`,
-    mode: "utc-days",
-    timezone: timeZone,
-    projectId: null,
-    appId,
-    mateId: null,
-    ownerUserId: USAGE_AUTOMATED_OWNER,
-    provider: null,
-    model: null,
-    groupBy: "project",
-  };
-}
-
-/**
- * What each automated Mate spent, by its project, from `automatedMonthQuery`'s report; `undefined`
- * while it reads, where it cannot be read, or where HQ hides costs from this reader: no figure is
- * then shown, never a zero.
- */
-export function automatedSpendByMate(
-  read: AgentUsageRead,
-): ReadonlyMap<string, number> | undefined {
-  if (read.kind !== "read" || usageCostsHidden(read.report)) return undefined;
-  return new Map(
-    read.report.groups.map((group) => [group.key, Number(group.costUsdNanos ?? 0) / 1e9] as const),
-  );
 }
 
 /** The two halves joined on the compute read's days. */
@@ -155,7 +124,16 @@ export function spendState(
   if (compute.kind === "reading" || tokens.kind === "reading") return { kind: "loading" };
   // Token costs HQ hides from this reader are no zero: the spend is not known to them.
   if (usageCostsHidden(tokens.report)) return { kind: "unknown" };
-  return { kind: "loaded", series: joinSpend(compute, tokenSpendByDay(tokens.report), today) };
+  const byDay = tokenSpendByDay(tokens.report);
+  const monthStart = spendMonthStart(today);
+  const monthToDateUsd =
+    compute.monthToDateUsd === undefined || compute.days.at(-1) !== today
+      ? undefined
+      : [...byDay].reduce(
+          (total, [day, usd]) => (day >= monthStart && day <= today ? total + usd : total),
+          compute.monthToDateUsd,
+        );
+  return { kind: "loaded", series: joinSpend(compute, byDay, today), monthToDateUsd };
 }
 
 const USD = new Intl.NumberFormat("en-US", {

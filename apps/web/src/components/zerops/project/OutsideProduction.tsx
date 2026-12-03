@@ -177,13 +177,7 @@ export function OutsideProductionForm({
  * means in one line, and its address where one was given. Nothing on it is pressed: *Change* is
  * its section's.
  */
-export function ProductionOutside({
-  address,
-  line,
-}: {
-  readonly address: AppAddress | undefined;
-  readonly line: ReadonlyArray<string>;
-}) {
+export function ProductionOutside({ address }: { readonly address: AppAddress | undefined }) {
   return (
     <div className={HERO} data-zerops-outside-production="">
       {/* Production outside Mate says a fact: its mark is quiet, nothing on it acts. */}
@@ -191,7 +185,7 @@ export function ProductionOutside({
         <GlobeIcon className="size-5" />
       </span>
       <div className={HERO_TEXT}>
-        <p className={HERO_TITLE}>{line.join(" · ")}</p>
+        <p className={HERO_TITLE}>Runs outside Mate</p>
         <p className={HERO_WHY}>
           {OUTSIDE_MATE_MEANS}
           {address === undefined ? null : (
