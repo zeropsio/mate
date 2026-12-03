@@ -6,12 +6,10 @@ import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
 
 import { fixtureOrganization } from "../__fixtures__/account.ts";
-import { recorded } from "../__fixtures__/recorded.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
 import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
 import type { DoorRequest } from "../accountRuntime/environments.ts";
 import { detailScopeOf } from "../demand.ts";
-import { placementFamily, placementsScope } from "../families/hqNavigation.ts";
 import { projectsScope } from "../families/project.ts";
 import { activeScope } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
@@ -79,19 +77,14 @@ const reopened = (store: AccountStore, fixture: ReturnType<typeof fixtureWire>) 
     yield* settle;
   });
 
-// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | if (updatePreview(routedProject ?? onScreen, routedProject !== null)) return listingsChanged(); → if (updatePreview(routedProject, routedProject !== null)) return listingsChanged();
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | if (updatePreview(routedProject ?? onScreen)) return listingsChanged(); → if (updatePreview(routedProject)) return listingsChanged();
 it.effect(
-  "AD+1: Opening a Mate named by HQ starts its door exchange while the organization's service search is pending; breaks: no door request goes out before the search answers.",
+  "AD+1: Opening a Mate by its project starts its door exchange while HQ navigation and the organization's service search are pending; breaks: no door request goes out before either answers.",
   () =>
     Effect.gen(function* () {
       const registry = AtomRegistry.make();
       const store = makeAccountStore(registry);
       const organization = fixtureOrganization(ORG);
-      const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
-      const placementKey = "project:v33";
-      const raw = frame.values.find(({ key }) => key === placementKey)?.value;
-      const placement = placementFamily.hq?.decode(raw, placementKey);
-      if (placement == null) throw new Error("The recorded Mate placement is unreadable.");
       const fixture = fixtureWire(
         (request) => {
           switch (request.path) {
@@ -110,17 +103,20 @@ it.effect(
                   zeropsSubdomainHost: "shop",
                 },
               });
-            case "/service-stack/v243":
+            case "/project/v33/service-stack?limit=500":
               return Effect.succeed({
                 status: 200,
                 body: {
-                  id: "v243",
-                  projectId: "v33",
-                  name: "renamed",
-                  status: "ACTIVE",
-                  base: "zcp@1",
-                  subdomainAccess: true,
-                  ports: [{ port: 8080 }],
+                  list: [
+                    {
+                      id: "v243",
+                      name: "renamed",
+                      status: "ACTIVE",
+                      base: "zcp@1",
+                      subdomainAccess: true,
+                      ports: [{ port: 8080 }],
+                    },
+                  ],
                 },
               });
             default:
@@ -167,22 +163,6 @@ it.effect(
       account.environments.setActiveOrganization(ORG);
       account.environments.setOnScreen("v33");
       yield* TestClock.adjust(1_000);
-      const scope = placementsScope(ORG);
-      store.dispatch({
-        kind: "delivery",
-        scopes: [{ scope, generation: 0 }],
-        via: "hq-stream",
-        reset: false,
-        rows: [
-          {
-            family: "placement",
-            id: "v33",
-            value: placement,
-            revision: { kind: "hq", incarnation: frame.incarnation, revision: frame.revision },
-          },
-        ],
-        removals: [],
-      });
       yield* settle;
       yield* account.close("application-close");
       yield* Fiber.interrupt(fiber);
@@ -196,6 +176,9 @@ it.effect(
         origin: "https://renamed-shop-8080.prg1.zerops.app",
         asked: true,
       });
+      expect(
+        fixture.requests.filter(({ path }) => path === "/project/v33/service-stack?limit=500"),
+      ).toHaveLength(1);
     }),
 );
 

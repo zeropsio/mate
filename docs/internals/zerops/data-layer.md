@@ -74,8 +74,10 @@ live HQ.
 
 HQ owns a Mate's online presence through its link. The browser's own probe supplies reachability
 of the Mate's public address from that browser, since it takes a separate path.
-HQ placement names the Mate's service. The account can read that service and its project directly
-to resolve the Mate's public origin while the organization catalogue is still loading.
+
+- The account reads the opened Mate's project directly. It reads the service HQ names when
+  placement has arrived, or the project's own services when it is still pending. The Mate's
+  public origin resolves while the organization catalogue loads for the listing views.
 
 Every birth (a New project, an added Mate, a Chief) submits one birth intent to HQ. The HQ client
 adds the person's Zerops access token and its expiry at send. An HQ operation runs on that token

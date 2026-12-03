@@ -589,56 +589,40 @@ export const hqMateServiceIdAtom = Atom.family((projectId: string) =>
 export function holdRoutePreview(
   registry: AtomRegistry.AtomRegistry,
   projectId: string,
-  allowProjectServices: boolean,
 ): () => void {
-  const wanted = Atom.make((get) => {
-    const serviceId = get(hqMateServiceIdAtom(projectId));
-    const account = get(accountReadsAtom);
-    return {
-      demandDetail: serviceId !== null || allowProjectServices ? account?.demandDetail : undefined,
-      serviceId,
-    };
-  });
-  let held: {
-    readonly demandDetail: AccountReads["demandDetail"];
-    readonly serviceId: string | null;
-    readonly release: () => void;
-  } | null = null;
+  let demandHeld: AccountReads["demandDetail"] | undefined;
+  let release: (() => void) | null = null;
   const unsubscribe = registry.subscribe(
-    wanted,
-    ({ demandDetail, serviceId }) => {
-      if (held?.demandDetail === demandDetail && held?.serviceId === serviceId) return;
-      const before = held;
-      held = null;
-      if (demandDetail !== undefined) {
-        // Keep the project read held if HQ names the service while it is under way.
-        const project = demandDetail({
-          family: "project",
-          listing: ROUTE_PROJECT,
-          ownerId: projectId,
-        });
-        const services = demandDetail({
-          family: "service",
-          listing: serviceId === null ? ROUTE_SERVICES : ROUTE_SERVICE,
-          ownerId: serviceId ?? projectId,
-        });
-        held = {
-          demandDetail,
-          serviceId,
-          release: () => {
-            project();
-            services();
-          },
-        };
-      }
-      before?.release();
+    accountReadsAtom,
+    (account) => {
+      if (demandHeld === account?.demandDetail) return;
+      release?.();
+      release = null;
+      demandHeld = account?.demandDetail;
+      if (account === null) return;
+      // Use HQ's named service if known. Otherwise the project's own services answer this hold,
+      // even if HQ names the service while that read is underway.
+      const serviceId = registry.get(hqMateServiceIdAtom(projectId));
+      const project = account.demandDetail({
+        family: "project",
+        listing: ROUTE_PROJECT,
+        ownerId: projectId,
+      });
+      const services = account.demandDetail({
+        family: "service",
+        listing: serviceId === null ? ROUTE_SERVICES : ROUTE_SERVICE,
+        ownerId: serviceId ?? projectId,
+      });
+      release = () => {
+        project();
+        services();
+      };
     },
     { immediate: true },
   );
   return () => {
     unsubscribe();
-    held?.release();
-    held = null;
+    release?.();
   };
 }
 

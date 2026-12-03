@@ -275,7 +275,6 @@ const RECENT_MS = 5 * 60_000;
 /** The route's project read ahead of the listing: the hold on its reads, and what they hold. */
 interface HeldPreview {
   readonly projectId: string;
-  readonly allowProjectServices: boolean;
   readonly stop: () => void;
   rows: RoutePreview | null;
 }
@@ -665,18 +664,16 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
    * the hold moves with the route, and goes once the listing reads the project itself. Whether
    * what the preview holds changed.
    */
-  const updatePreview = (projectId: string | null, allowProjectServices: boolean): boolean => {
+  const updatePreview = (projectId: string | null): boolean => {
     const wanted = projectId !== null && !listsProjectRows(listed, projectId) ? projectId : null;
-    if (preview?.projectId === wanted && preview.allowProjectServices === allowProjectServices)
-      return false;
+    if ((preview?.projectId ?? null) === wanted) return false;
     const before = preview?.rows ?? null;
     preview?.stop();
     preview = null;
     if (wanted !== null) {
-      const releaseReads = holdRoutePreview(atomRegistry, wanted, allowProjectServices);
+      const releaseReads = holdRoutePreview(atomRegistry, wanted);
       const held: HeldPreview = {
         projectId: wanted,
-        allowProjectServices,
         rows: atomRegistry.get(routePreviewAtom(wanted)),
         stop: () => {
           stopFollowing();
@@ -698,7 +695,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     if (adapter === null || closed) return;
     const routedProject = route === null ? null : projectOfEnvironment(route);
     // What the route's project read ahead holds is part of the listing: it is fed again, once.
-    if (updatePreview(routedProject ?? onScreen, routedProject !== null)) return listingsChanged();
+    if (updatePreview(routedProject ?? onScreen)) return listingsChanged();
     const actionProjects = [...actions].map(({ environmentId }) =>
       projectOfEnvironment(environmentId),
     );
