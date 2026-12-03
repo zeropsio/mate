@@ -59,6 +59,7 @@ import { appOwner } from "../../settings/automationSettings.logic";
 import { KeyField } from "../../settings/ConnectFlow";
 import { PersonAvatar } from "../primitives";
 import {
+  githubConnectLocation,
   hostWords,
   mirrorAuthorityLine,
   mirrorGateLine,
@@ -178,12 +179,7 @@ export function GithubConnectPicker({
   // Back from GitHub, the project's page opens this dialog again.
   const back = () =>
     returnWithSeen(
-      returnTo ??
-        router.buildLocation({
-          to: "/group/$groupId/flow",
-          params: { groupId: project },
-          search: { mirror: project, repo },
-        }).publicHref,
+      returnTo ?? router.buildLocation(githubConnectLocation(project, repo)).publicHref,
       project,
       repo,
       apps,

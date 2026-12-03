@@ -378,6 +378,10 @@ export const HqAcceptedChangeStanding = Schema.Union([
     reason: Schema.Literals(["claimed", "unknown"]),
   }),
   Schema.Struct({
+    kind: Schema.Literal("blocked"),
+    reason: Schema.Literal("GitHub disconnected"),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("sending"),
     reason: Schema.Literals(["pending", "behind", "diverged"]),
   }),
@@ -436,11 +440,15 @@ const HqChangePresses = Schema.Array(Schema.String).pipe(
 
 const HqChangeNext = Schema.Struct({
   who: Schema.NullOr(
-    Schema.Union([Schema.Array(Schema.String), Schema.Literals(["mate", "mergers"])]),
+    Schema.Union([
+      Schema.Array(Schema.String),
+      Schema.Literals(["mate", "mergers", "structure-writers"]),
+    ]),
   ),
   move: Schema.Union([
     HqChangePress,
     Schema.Literals([
+      "reconnect",
       "describe",
       "merge-main",
       "build-preview",

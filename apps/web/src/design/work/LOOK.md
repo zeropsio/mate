@@ -25,6 +25,8 @@
   `detail-dropped-by`, which names the person who dropped it, and `detail-merged`, whose menu
   offers a new request to take the work out of main. `status-dropped` shows the receipt that
   lasts until the next message in the conversation.
+- **Look at disconnected GitHub work.** Open `bar-github-reconnect` for the Owner or Admin's
+  reconnect press and `bar-github-wait` for the reader who sees who can reconnect it.
 - **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
   the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
   and `task-own-mate-asks` for the press to the reader's own Mate's question. Use `task-removable`

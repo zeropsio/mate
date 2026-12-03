@@ -18,6 +18,8 @@ export default {
     { id: "bar-conflict", label: "bar-conflict" },
     { id: "bar-did-not-pass", label: "bar-did-not-pass" },
     { id: "bar-dropped", label: "bar-dropped" },
+    { id: "bar-github-reconnect", label: "bar-github-reconnect" },
+    { id: "bar-github-wait", label: "bar-github-wait" },
     { id: "bar-making", label: "bar-making" },
     { id: "bar-menu", label: "bar-menu" },
     { id: "bar-merge-first", label: "bar-merge-first" },

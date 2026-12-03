@@ -3,7 +3,7 @@ import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
 import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useProjection } from "~/zerops/accountData";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
@@ -71,13 +71,12 @@ export function ZeropsGroupDetailPage({
   place,
   mate,
   person,
-  connectReturned = null,
+  mirror,
 }: SettingsTarget & {
   readonly groupId: string;
-  readonly connectReturned?: { readonly repo?: string | undefined } | null;
+  readonly mirror?: { readonly repo: string | undefined; readonly close: () => void } | undefined;
 }) {
   const groupName = useGroupName(groupId);
-  const [mirroring, setMirroring] = useState(connectReturned !== null);
   const addMate = useAddMate();
   const project = useMemo(
     (): ProjectPageSlot => ({
@@ -104,12 +103,13 @@ export function ZeropsGroupDetailPage({
   return (
     <ZeropsHostedFrame bar={false} width="page">
       <ZeropsProjectsContent project={project} search={NO_SEARCH} />
-      {mirroring && section === "code" && groupName !== undefined ? (
+      {mirror !== undefined && section === "code" && groupName !== undefined ? (
         <GitMirrorDialog
           appId={groupId}
           appName={groupName}
-          onClose={() => setMirroring(false)}
-          repo={connectReturned?.repo}
+          key={mirror.repo}
+          onClose={mirror.close}
+          repo={mirror.repo}
         />
       ) : null}
     </ZeropsHostedFrame>

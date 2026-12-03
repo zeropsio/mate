@@ -1,4 +1,5 @@
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { useNavigate } from "@tanstack/react-router";
 import { EllipsisIcon } from "lucide-react";
 import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 
@@ -23,6 +24,7 @@ import { ActivityLine, ActivityMark } from "./ActivityLine";
 import {
   changeWorkBar,
   workBar,
+  type ChangeBarAction,
   type ChangeWorkBarInput,
   type ChangeWrite,
   type WorkBarButton,
@@ -229,6 +231,24 @@ export function WorkBar<Action>({
 
 type BarControls<Action> = Omit<WorkBarProps<Action>, "model" | "primaryControl">;
 
+export function useChangeWorkBarPress(
+  onPress: WorkBarProps<ChangeWrite>["onPress"],
+  onRecover: ((recovery: WorkRecovery) => void) | undefined,
+) {
+  const navigate = useNavigate();
+  return (intent: WorkBarIntent<ChangeBarAction>, from: HTMLElement) => {
+    if (intent.kind === "retry") {
+      onPress(intent, from);
+    } else if ("kind" in intent.action) {
+      onRecover?.(intent.action);
+    } else if (intent.action.press === "reconnect") {
+      void navigate(intent.action.location);
+    } else {
+      onPress({ kind: "press", action: intent.action }, from);
+    }
+  };
+}
+
 export function ChangeWorkBar({
   onPress,
   onDrop,
@@ -254,6 +274,14 @@ export function ChangeWorkBar({
           pullRequest: input.change.pullRequest,
           task: input.change.task !== undefined || input.row?.task != null,
         });
+  const press = useChangeWorkBarPress((intent, from) => {
+    if (intent.kind === "press" && intent.action.press === "drop") {
+      if (onDrop === undefined) setDrop({ action: intent.action, from });
+      else onDrop(intent.action);
+    } else {
+      onPress(intent, from);
+    }
+  }, onRecover);
   return (
     <>
       <WorkBar
@@ -263,18 +291,7 @@ export function ChangeWorkBar({
         overflowItems={overflowItems}
         tools={tools}
         model={changeWorkBar({ ...input, canRecover: onRecover !== undefined })}
-        onPress={(intent, from) => {
-          if (intent.kind === "retry") {
-            onPress(intent, from);
-          } else if ("kind" in intent.action) {
-            onRecover?.(intent.action);
-          } else if (intent.action.press === "drop") {
-            if (onDrop === undefined) setDrop({ action: intent.action, from });
-            else onDrop(intent.action);
-          } else {
-            onPress({ kind: "press", action: intent.action }, from);
-          }
-        }}
+        onPress={press}
       />
       <AlertDialog
         open={drop !== null}

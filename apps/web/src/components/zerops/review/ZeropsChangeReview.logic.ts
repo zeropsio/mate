@@ -32,12 +32,15 @@ import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook"
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
 import {
   ACCEPTANCE_MODE_WORDS,
+  changeReconnect,
+  GITHUB_DISCONNECTED,
   notMergedReasonWords,
+  WAIT_FOR_GITHUB_RECONNECT,
   type StandingPhraseKey,
 } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import { changeReviewWriteOffers } from "~/zerops/changeReviewOffers";
-import { reconcileMirrorAsk } from "../gitMirror.logic";
+import { githubConnectLocation, reconcileMirrorAsk } from "../gitMirror.logic";
 import type { ProcessStep } from "../primitives";
 
 /** GitHub's aggregate belongs to the published version served by the metadata read. */
@@ -258,6 +261,7 @@ export function changeSheetVerdict(
   const changeSide = change.standing?.change;
   const mergeableNotes = changeSide?.kind === "mergeable" ? (changeSide.notes ?? []) : [];
   const { repo } = change;
+  const reconnect = changeReconnect(change);
   const ladder = delivery?.ladder;
   const context = { ...ladder, repo, mergeRoute: change.mergeRoute };
   const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
@@ -323,6 +327,7 @@ export function changeSheetVerdict(
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
     writes,
+    reconnect: reconnect === "reconnect" ? githubConnectLocation(change.appId, repo) : undefined,
     firstAccept,
     draftSite,
     previewLinks,
@@ -356,6 +361,13 @@ export function changeSheetVerdict(
     describes === undefined
       ? "This work has no description yet."
       : `${describes.name} ${describes.plural ? "have" : "has"} not described this work yet.`;
+  if (key === "blocked-github-disconnected") {
+    return sheet({
+      title: GITHUB_DISCONNECTED,
+      body: reconnect === "wait" ? WAIT_FOR_GITHUB_RECONNECT : "",
+      whySaid: true,
+    });
+  }
   if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
     return sheet({
       title: newerWork,

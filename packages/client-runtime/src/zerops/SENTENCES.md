@@ -166,7 +166,7 @@ next: ZV514
 - ZV226 — Only a failed open-change or describe-change with an error has a refusal to show; breaks: a completed handover or a different tool call shows a change refusal
 - ZV227 — A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it
 - ZV228 — A colleague's Draft keeps quiet standing when HQ asks its author
-- ZV229 — Each standing takes its phrase key from HQ's reason and note, with the Draft first when HQ answers both sides so a ready Draft keeps its phrase
+- ZV229 — Each standing takes its phrase key from HQ's reason and note, and a ready Draft keeps its phrase when the Change has newer work
 - ZV230 — Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row
 - ZV231 — The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action
 - ZV232 — A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts

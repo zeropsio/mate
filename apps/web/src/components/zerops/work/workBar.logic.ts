@@ -8,10 +8,12 @@ import {
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { changeReviewWriteOffers } from "~/zerops/changeReviewOffers";
 
+import { githubConnectLocation } from "../gitMirror.logic";
 import { workActivity, type WorkActivity } from "./ActivityLine";
 import { workChangeStanding } from "./workActivity.logic";
 import { DROP_WORK } from "./workDrop.logic";
@@ -115,6 +117,10 @@ export function workBar<Action>({
 }
 
 export type ChangeWrite = Extract<ReviewAction, { readonly write: unknown }>;
+export type ChangeBarAction =
+  | ChangeWrite
+  | WorkRecovery
+  | { readonly press: "reconnect"; readonly location: ReturnType<typeof githubConnectLocation> };
 
 export type WorkRecovery = {
   readonly kind: "recover";
@@ -169,11 +175,23 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
     : writes.find(({ press }) => press === "ask");
   const standing = workChangeStanding(change, reader, { row, activity });
   const recovery = workRecoveryPress(standing.activity?.failure, reader.mateName);
-  const bar = workBar<ChangeWrite | WorkRecovery>({
+  const bar = workBar<ChangeBarAction>({
     state: standing.words,
     tone: standing.activity?.tone ?? "quiet",
     activity: standing.activity,
     presses: [
+      ...(standing.reconnect === true
+        ? [
+            {
+              id: "reconnect",
+              label: RECONNECT_GITHUB,
+              action: {
+                press: "reconnect" as const,
+                location: githubConnectLocation(change.appId, change.repo),
+              },
+            },
+          ]
+        : []),
       ...(input.canRecover && recovery !== undefined ? [recovery] : []),
       ...writes.map((action) => ({
         ...action,

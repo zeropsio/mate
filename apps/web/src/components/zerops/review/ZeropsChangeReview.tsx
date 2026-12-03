@@ -31,6 +31,7 @@ import {
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   previewBuildParts,
   reviewPreviewOf,
@@ -1216,7 +1217,9 @@ export function ChangeReviewView({
     writeRefused: refused !== undefined,
   });
   const { basePresses, draftSite, firstAccept, writes } = copy;
-  const openDraftSite = reviewFrameParts(frame).openDraft ? props.onOpenDraft : undefined;
+  const frameParts = reviewFrameParts(frame);
+  const reconnect = frameParts.foot ? copy.reconnect : undefined;
+  const openDraftSite = frameParts.openDraft ? props.onOpenDraft : undefined;
   const draftPress =
     draftSite === undefined || openDraftSite === undefined
       ? undefined
@@ -1260,6 +1263,7 @@ export function ChangeReviewView({
     action.press === "not-now" ||
     action.press === "try-again";
   const hasFooterPresses =
+    reconnect !== undefined ||
     writes.length > 0 ||
     basePresses.length > 0 ||
     githubRecovery !== undefined ||
@@ -1543,6 +1547,11 @@ export function ChangeReviewView({
                         variant={leads(action) ? "primary" : "secondary"}
                       />
                     ))}
+                  {reconnect === undefined ? null : (
+                    <Button render={<Link {...reconnect} onClick={props.onClose} />}>
+                      {RECONNECT_GITHUB}
+                    </Button>
+                  )}
                 </div>
               </div>
             ) : null}

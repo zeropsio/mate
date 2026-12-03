@@ -13,6 +13,7 @@ import type {
   WorkBarInput,
 } from "~/components/zerops/work/workBar.logic";
 import type { WorkStates } from "../workHarness";
+import { legacyStateElement } from "../mount";
 import { checking } from "./activity.fixtures";
 
 const names = new Map([
@@ -38,6 +39,10 @@ const accepted = {
   ...checked,
   ...standingLiterals.mergeableAuthor,
   acceptedVersion: { ...checked.acceptedVersion, acceptedBy: "dana" },
+} satisfies HqChange;
+const disconnected = {
+  ...accepted,
+  ...standingLiterals.blockedGitHubDisconnected,
 } satisfies HqChange;
 const previewBuild = {
   id: "accept-build",
@@ -132,6 +137,8 @@ export const changeBarFixtures = {
     { ...accepted, ...standingLiterals.mergedInMate, state: "merged" },
     "stage",
   ),
+  "bar-github-reconnect": changeBar({ ...disconnected, asks: true }),
+  "bar-github-wait": changeBar({ ...disconnected, asks: false }),
   "bar-accepted": changeBar(accepted),
   "bar-colleague": changeBar({
     ...accepted,
@@ -223,7 +230,10 @@ export default {
   ...Object.fromEntries(
     Object.entries(changeBarFixtures).map(([id, input]) => [
       id,
-      frame(id, <ChangeWorkBar {...input} onPress={() => {}} onRecover={() => {}} />),
+      legacyStateElement(
+        frame(id, <ChangeWorkBar {...input} onPress={() => {}} onRecover={() => {}} />),
+        { viewer: { user: null, activeOrganization: null } },
+      ),
     ]),
   ),
   ...Object.fromEntries(

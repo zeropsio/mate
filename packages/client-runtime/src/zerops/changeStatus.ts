@@ -9,7 +9,12 @@ import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import { CHECKING_WORD } from "./phaseWords.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
 import { changeOnStage } from "./stageMarks.ts";
-import { standingRow, type StandingPhraseKey, type StandingRow } from "./standingTable.ts";
+import {
+  GITHUB_DISCONNECTED,
+  standingRow,
+  type StandingPhraseKey,
+  type StandingRow,
+} from "./standingTable.ts";
 
 export interface StandingReader {
   readonly mateName: string;
@@ -223,6 +228,7 @@ export function changeNextActor(
   if (who == null) return undefined;
   if (who === "mate") return { name: reader.mateName, plural: false };
   if (who === "mergers") return { name: "a merger", plural: false };
+  if (who === "structure-writers") return { name: "an Owner or Admin", plural: false };
   if (who.length === 0) return undefined;
   const names = who.map((id) =>
     id === reader.userId ? "you" : (reader.person(id) ?? "a teammate"),
@@ -318,6 +324,7 @@ const STUCK_WORDS: Partial<Record<StandingPhraseKey, string>> = {
   "base-first": "its base must merge first",
   "blocked-base-not-accepted": "built on a draft",
   "blocked-base-dropped": "its base was dropped",
+  "blocked-github-disconnected": GITHUB_DISCONNECTED,
   "blocked-holds-other-work": "contains other work",
   "rule-stopped": "automatic accept stopped",
   "ready-could-not-build": "could not go on the Preview",

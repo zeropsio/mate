@@ -34,9 +34,12 @@ import {
   ACCEPTANCE_MODE_WORDS,
   acceptanceMode,
   changeNumberLabel,
+  changeReconnect,
+  GITHUB_DISCONNECTED,
   MERGED_AUTOMATICALLY,
   notMergedReasonWords,
   standingRow,
+  WAIT_FOR_GITHUB_RECONNECT,
   type ReaderMove,
   type StandingRow,
 } from "./standingTable.ts";
@@ -156,12 +159,14 @@ function mergeRecipient(change: ChangeStandingFacts, reader: StandingReader): st
 
 /** Name the next move where HQ gives a reader, a Mate, or a stage holder. */
 export function changeNextWords(
-  change: Pick<ChangeStandingFacts, "next" | "repo">,
+  change: Pick<ChangeStandingFacts, "asks" | "next" | "repo">,
   reader: NextReader,
   alreadyNamed?: string,
 ): string | undefined {
   const { next } = change;
   if (next == null) return undefined;
+  const reconnect = changeReconnect(change);
+  if (reconnect !== undefined) return reconnect === "wait" ? WAIT_FOR_GITHUB_RECONNECT : undefined;
   const holder = previewStageHolder(next, change.repo);
   if (holder !== undefined) return `Waits for ${holder} on the Preview stage`;
   if (next.who === "mergers" && next.move === "merge") return "Waits for a merger";
@@ -530,6 +535,12 @@ export function standingWords(
         detail: change.previewBuild?.state === "failed" ? "It did not pass on the Preview." : "",
         summary: "automatic accept stopped",
         button: "Review",
+      };
+    case "blocked-github-disconnected":
+      return {
+        title: GITHUB_DISCONNECTED,
+        detail: changeNextWords(change, reader) ?? "",
+        summary: GITHUB_DISCONNECTED,
       };
     case "blocked-base-not-accepted":
       return {

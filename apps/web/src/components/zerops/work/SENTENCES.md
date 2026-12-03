@@ -1,4 +1,4 @@
-next: WK94
+next: WK95
 
 - WK7 — The work picture opens the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
@@ -57,3 +57,4 @@ next: WK94
 - WK91 — The Work menu offers a pinned Drop only where HQ offered it for the reader, even on the reader's own work
 - WK92 — A person sees their Drop's way back as a new work, and a watcher sees who dropped it
 - WK93 — A not-started task from the reader's conversation gets a Remove choice in Work and Board
+- WK94 — GitHub-disconnected work offers its repository's reconnect only to the Owner or Admin HQ asks, and other readers see who it waits for

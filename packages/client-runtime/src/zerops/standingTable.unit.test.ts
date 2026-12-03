@@ -109,6 +109,7 @@ const phrases = {
   rebuilding: "rebuilding",
   unknownDraft: "unknown",
   unknownChange: "unknown",
+  blockedGitHubDisconnected: "blocked-github-disconnected",
   question: "question",
   running: "running",
   previewBirth: "preview-birth",
@@ -152,7 +153,7 @@ it("ZV369: An Accepted change with a newer revision stays a numbered Change whil
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | stopped: "ready-stopped" → stopped: "ready-after-failure"
-it("ZV229: Each standing takes its phrase key from HQ's reason and note, with the Draft first when HQ answers both sides so a ready Draft keeps its phrase", () => {
+it("ZV229: Each standing takes its phrase key from HQ's reason and note, and a ready Draft keeps its phrase when the Change has newer work", () => {
   expectTypeOf<NonNullable<ChangeLiteral["standing"]["draft"]>["kind"]>().toEqualTypeOf<
     HqDraftStanding["kind"]
   >();

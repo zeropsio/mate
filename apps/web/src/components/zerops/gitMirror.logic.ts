@@ -287,10 +287,18 @@ export function mirrorAuthorityLine(offer: HqOfferState): string | null {
   }
 }
 
+/** The project's Code settings with the named repository's GitHub picker open. */
+export function githubConnectLocation(appId: string, repo: string) {
+  return {
+    to: "/group/$groupId/flow",
+    params: { groupId: appId },
+    search: { mirror: appId, repo },
+  } as const;
+}
+
 /**
- * `?mirror=<appId>&repo=<name>` on a project's page: the connect dialog the person left for
- * GitHub's install page from, opened again over it for that repository once HQ's trip brings them
- * back, with the installations there before they left (`connect-seen`) and what GitHub said:
+ * `?mirror=<appId>&repo=<name>` on a project's page opens its connect dialog. An install trip
+ * also carries the installations there before the person left (`connect-seen`) and what GitHub said:
  * it asked an owner of the account to approve (`github=requested`), or what was added waits for an
  * Owner or Admin's OK (`github=waiting`).
  */

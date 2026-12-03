@@ -39,11 +39,16 @@ type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
 
 const withoutTone = new Set<ItemStanding["kind"]>(["working", "merged", "dropped", "unknown"]);
 
+export const GITHUB_DISCONNECTED = "GitHub disconnected";
+export const RECONNECT_GITHUB = "Reconnect GitHub";
+export const WAIT_FOR_GITHUB_RECONNECT = "Waits for an Owner or Admin to reconnect GitHub";
+
 const blockedPhrases = {
   "base not accepted": "blocked-base-not-accepted",
   "base dropped": "blocked-base-dropped",
   "holds other work": "blocked-holds-other-work",
-} as const satisfies Record<Extract<HqDraftStanding, { kind: "blocked" }>["reason"], string>;
+  [GITHUB_DISCONNECTED]: "blocked-github-disconnected",
+} as const satisfies Record<Extract<ItemStanding, { kind: "blocked" }>["reason"], string>;
 
 const readyPhrases = {
   "first version": "ready-first-version",
@@ -300,6 +305,16 @@ function isReaderMove(move: string): move is ReaderMove {
   return (READER_MOVES as ReadonlyArray<string>).includes(move);
 }
 
+/** HQ's ask on a reconnect is the reader's structure permission for this change. */
+export function changeReconnect(change: {
+  readonly next?: HqChangeNext | null | undefined;
+  readonly asks?: boolean | undefined;
+}) {
+  if (change.next?.who !== "structure-writers" || change.next.move !== "reconnect")
+    return undefined;
+  return change.asks === true ? "reconnect" : "wait";
+}
+
 /**
  * What the reader does next on a change, said after where it stands: the press HQ names them for
  * next; else, where the change asks them, the first press they may make that moves it on.
@@ -314,6 +329,7 @@ export function readerMove(
 ): ReaderMove | undefined {
   const who = change.next?.who;
   const move = change.next?.move;
+  if (move === "reconnect") return undefined;
   if (
     userId !== undefined &&
     typeof who === "object" &&
@@ -327,7 +343,7 @@ export function readerMove(
   return change.may?.find(isReaderMove);
 }
 
-/** The displayed Draft takes the row when HQ's answer has both sides. */
+/** A disconnected change takes the row before its open Draft, following HQ's next move. */
 export function standingRow(
   value: StandingAnswer | HqPreview | null | undefined,
   mayAskMate = false,
@@ -349,7 +365,12 @@ export function standingRow(
   if (standing === undefined || may === undefined || asks === undefined) return undefined;
   const draft = "draft" in standing && standing.draft !== null;
   const accepted = hasAcceptedVersion(value);
-  const item = "draft" in standing ? (standing.draft ?? standing.change) : standing;
+  const item =
+    "draft" in standing
+      ? standing.change?.kind === "blocked"
+        ? standing.change
+        : (standing.draft ?? standing.change)
+      : standing;
   // Closed before it was ever accepted: dropped, whether its Mate or a person dropped it.
   const droppedDraft = item === null && value.state === "closed" && !accepted;
   const kind = item?.kind;

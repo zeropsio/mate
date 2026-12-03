@@ -263,7 +263,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   The Mate bar groups each copy by its serving place. An accepted Preview and a newer Draft
   can both have addresses.
 - Named standing also provides the next move and actor. The shared standing table names and
-  orders the presses HQ authorizes. `acceptedBy` belongs to the selected Accepted version and
+  orders the presses HQ authorizes. HQ's reconnect ask carries the reader's organization structure
+  permission. `acceptedBy` belongs to the selected Accepted version and
   `stoppedBy` to the selected Preview build, including after a handover.
 
 A conversation's code folder is its checkout when it holds exactly one lease. With zero or several

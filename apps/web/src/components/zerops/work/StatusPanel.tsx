@@ -26,7 +26,8 @@ import { boardQueueWords, taskVerbs, type BoardRow } from "../projectAutomation/
 import { boardRows } from "../projectAutomation/TaskPanel";
 import { useChangeReviewMetadata } from "../review/reviewReads";
 import { useChangeWorkRecovery, useTaskWorkRecovery } from "./useWorkRecovery";
-import { WorkBarPressButton } from "./WorkBar";
+import { workDisconnectedStanding } from "./workActivity.logic";
+import { useChangeWorkBarPress, WorkBarPressButton } from "./WorkBar";
 import { conversationWork, workRowLine, workView, type WorkRowLineModel } from "./work.logic";
 import { changeWorkBar, workRecoveryPress, type ChangeWorkBarInput } from "./workBar.logic";
 import { WorkRow } from "./WorkRow";
@@ -192,7 +193,7 @@ function StatusReading({
             }
             compact
             current={row.key === bound?.key}
-            line={statusLine(row, taskRow, stranded, mate.name)}
+            line={statusLine(row, taskRow, stranded, mate.name, published)}
             mate={mate}
             number={change === null ? undefined : `#${change.number}`}
             onOpen={openDetail}
@@ -209,9 +210,12 @@ function statusLine(
   task: BoardRow | undefined,
   stranded: boolean,
   mate: string,
+  change: ChangeWorkBarInput["change"] | undefined,
 ): WorkRowLineModel {
   const { words, time, activity } = workRowLine(row);
   if (stranded) return { activity: { words: STRANDED_TAKE_WORDS, tone: "failed" } };
+  const disconnected = change === undefined ? undefined : workDisconnectedStanding(change);
+  if (disconnected !== undefined) return { words: disconnected.words, time };
   const queue = task === undefined ? null : boardQueueWords(task, mate);
   if (queue === null) return { words, time, activity };
   return {
@@ -241,6 +245,10 @@ function StatusChangePress({
     input.row,
     environmentId,
   );
+  const press = useChangeWorkBarPress((intent) => {
+    if (intent.kind === "retry") void operation.retry?.();
+    else void operation.press(intent.action);
+  }, recover);
   if (read.kind === "gone" || change === undefined) return null;
   const { primary, pending } = changeWorkBar({
     ...input,
@@ -255,16 +263,7 @@ function StatusChangePress({
         Read again
       </Button>
     ) : primary === undefined ? null : (
-      <WorkBarPressButton
-        busy={pending === primary.id}
-        onPress={(intent) => {
-          if (intent.kind === "retry") void operation.retry?.();
-          else if ("kind" in intent.action) recover?.(intent.action);
-          else void operation.press(intent.action);
-        }}
-        press={primary}
-        size="xs"
-      />
+      <WorkBarPressButton busy={pending === primary.id} onPress={press} press={primary} size="xs" />
     );
   if (operation.reason === undefined) return control;
   return (

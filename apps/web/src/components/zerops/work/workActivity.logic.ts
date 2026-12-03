@@ -6,7 +6,13 @@ import {
   workWords,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
-import { notMergedReasonWords, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import {
+  changeReconnect,
+  GITHUB_DISCONNECTED,
+  notMergedReasonWords,
+  standingRow,
+  WAIT_FOR_GITHUB_RECONNECT,
+} from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
@@ -17,12 +23,28 @@ import { workMoment } from "./workTime";
 type NamedChange = (HqChange | HqNavigationChange) & {
   readonly mergedAt?: string | null | undefined;
 };
-type WorkStanding = { readonly words: string; readonly activity?: WorkActivity | undefined };
+type WorkStanding = {
+  readonly words: string;
+  readonly activity?: WorkActivity | undefined;
+  readonly reconnect?: true;
+};
 
 interface WorkStandingEvidence {
   readonly row?: AppWorkRow | undefined;
   readonly reading?: boolean | undefined;
   readonly activity?: WorkActivity | undefined;
+}
+
+export function workDisconnectedStanding(change: NamedChange): WorkStanding | undefined {
+  if (change.standing?.change?.kind !== "blocked") return undefined;
+  const reconnect = changeReconnect(change);
+  return {
+    words:
+      reconnect === "wait"
+        ? `${GITHUB_DISCONNECTED} · ${WAIT_FOR_GITHUB_RECONNECT}`
+        : GITHUB_DISCONNECTED,
+    ...(reconnect === "reconnect" ? { reconnect: true } : {}),
+  };
 }
 
 /** A named read supplies the quieter standing for a bar or result box. */
@@ -31,13 +53,15 @@ export function workChangeStanding(
   reader: Pick<StandingReader, "mateName" | "userId" | "person">,
   { row: read, reading, activity: observed }: WorkStandingEvidence = {},
 ): WorkStanding {
+  const disconnected = workDisconnectedStanding(change);
+  if (disconnected !== undefined) return disconnected;
   const state = read?.state ?? change.work?.state;
   const standing = change.standing;
   const draft = standing?.draft;
   const accepted = change.acceptedVersion;
   const merge = standing?.change;
-  const ask = read?.ask?.kind;
   const phrase = standingRow(change)?.phraseKey;
+  const ask = read?.ask?.kind;
   const reason = phrase == null ? undefined : notMergedReasonWords(phrase);
   const reported = workActivity(read ?? workStandingActivity(standing));
   const activity = reported?.tone === "failed" ? reported : (observed ?? reported);

@@ -1,12 +1,16 @@
 import { appWorkBatchOffer, type AppWorkRow } from "@t3tools/client-runtime/data";
 import {
   changePressWords,
+  changeStandingLine,
   flowChange,
   mateLineWithFailure,
   mateLineWords,
   workStateWords,
 } from "@t3tools/client-runtime/zerops";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { HqChange } from "@t3tools/shared/hqChanges";
+import { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
 import { changeBarFixtures, offeredBarFixtures } from "~/design/work/bar.states";
@@ -64,6 +68,51 @@ it("WK91: The Work menu offers a pinned Drop only where HQ offered it for the re
       const readOnly = changeWorkBar({ ...fixture, change: { ...change, may } });
       expect([...inline(readOnly), ...readOnly.menu].map(({ id }) => id)).not.toContain("drop");
     }
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | return change.asks === true ? "reconnect" : "wait"; → return change.asks === true ? "wait" : "reconnect";
+it("WK94: GitHub-disconnected work offers its repository's reconnect only to the Owner or Admin HQ asks, and other readers see who it waits for", () => {
+  const writer = changeBarFixtures["bar-github-reconnect"];
+  const reader = changeBarFixtures["bar-github-wait"];
+  const decode = Schema.decodeUnknownSync(HqChange);
+  const decodeNavigation = Schema.decodeUnknownSync(HqNavigationChange);
+  const change = decode(writer.change);
+  const navigation = {
+    ...reader.change,
+    hasHead: true,
+    standing: { ...reader.change.standing, draft: { kind: "ready" } },
+  };
+  const compact = decodeNavigation(navigation);
+  expect(compact.next).toEqual({ who: "structure-writers", move: "reconnect" });
+  expect(changeStandingLine(compact)?.words).toBe("GitHub disconnected");
+  const offered = changeWorkBar({ ...writer, change });
+  expect(offered.state).toBe("GitHub disconnected");
+  expect(offered.primary).toMatchObject({
+    label: "Reconnect GitHub",
+    intent: {
+      kind: "press",
+      action: {
+        press: "reconnect",
+        location: {
+          to: "/group/$groupId/flow",
+          params: { groupId: change.appId },
+          search: { mirror: change.appId, repo: change.repo },
+        },
+      },
+    },
+  });
+  const waiting = changeWorkBar({ ...reader, change: decode(reader.change) });
+  expect(waiting.state).toBe(
+    "GitHub disconnected · Waits for an Owner or Admin to reconnect GitHub",
+  );
+  expect(intents(waiting)).toEqual([]);
+  for (const next of [
+    { who: "everyone", move: "reconnect" },
+    { who: "structure-writers", move: "replace" },
+  ]) {
+    expect(() => decode({ ...change, next })).toThrow();
+    expect(() => decodeNavigation({ ...navigation, next })).toThrow();
   }
 });
 

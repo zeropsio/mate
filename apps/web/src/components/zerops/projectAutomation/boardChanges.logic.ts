@@ -157,7 +157,11 @@ export function boardChangeRows(input: {
       next:
         terminal || asks || line?.phraseKey === "mergeable"
           ? undefined
-          : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
+          : changeNextWords(
+              { repo: pull.repository, asks: pull.asks, next: pull.next },
+              reader,
+              who,
+            ),
       button: review ? line?.button : undefined,
       ...(review
         ? {

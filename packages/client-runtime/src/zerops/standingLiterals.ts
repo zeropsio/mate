@@ -231,6 +231,10 @@ export const standingLiterals = {
   rebuilding: change({ kind: "rebuilding" }, ["review", "stop", "drop"], false),
   unknownDraft: draft({ kind: "unknown" }, [], false),
   unknownChange: change({ kind: "unknown" }, [], false),
+  blockedGitHubDisconnected: {
+    ...change({ kind: "blocked", reason: "GitHub disconnected" }, review, true),
+    next: { who: "structure-writers", move: "reconnect" },
+  },
   question: { standing: { kind: "question" }, may: [], asks: true },
   running: { standing: { kind: "running" }, may: [], asks: false },
 

@@ -1,18 +1,14 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
 
 import { ZeropsGroupDetailPage } from "../components/zerops/ProjectPage";
 import { parseMirrorSearch } from "../components/zerops/gitMirror.logic";
-import { rememberSeen } from "../components/zerops/github/githubConnect.logic";
 import { DRAFT_MODE_HASH } from "../components/zerops/projectMerging/projectMerging.logic";
-import {
-  projectSettingsSection,
-  type ProjectSettingsSection,
-} from "../components/zerops/project/projectSettings.logic";
+import { projectSettingsSection } from "../components/zerops/project/projectSettings.logic";
 
 function GroupFlowPage() {
   const { groupId } = Route.useParams();
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const hash = useLocation({ select: (location) => location.hash });
   const section =
     search.setup ??
@@ -23,33 +19,19 @@ function GroupFlowPage() {
         : hash === DRAFT_MODE_HASH
           ? "merging"
           : undefined);
-  return <SettingsRoute groupId={groupId} key={groupId} section={section} />;
-}
-
-function SettingsRoute({
-  groupId,
-  section,
-}: {
-  readonly groupId: string;
-  readonly section: ProjectSettingsSection | undefined;
-}) {
-  const search = Route.useSearch();
-  const [connectReturned] = useState(() => {
-    if (search.mirror !== groupId) return null;
-    rememberSeen(search["connect-seen"], search.github);
-    return { repo: search.repo };
-  });
-  const navigate = Route.useNavigate();
-  useEffect(() => {
-    if (search.mirror !== undefined) {
-      void navigate({ search: { setup: "code" }, replace: true });
-    }
-  }, [navigate, search.mirror]);
+  const mirror =
+    search.mirror === groupId
+      ? {
+          repo: search.repo,
+          close: () => void navigate({ search: { setup: "code" }, replace: true }),
+        }
+      : undefined;
   return (
     <ZeropsGroupDetailPage
-      connectReturned={connectReturned}
       groupId={groupId}
+      key={groupId}
       mate={search.mate}
+      mirror={mirror}
       person={search.person}
       place={search.place}
       section={section}
