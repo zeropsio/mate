@@ -1,11 +1,12 @@
-import {
-  CHANGE_PLACE_WORDS as PLACE,
-  changePressWords,
-  REVIEW_RELEASE_LABEL,
-} from "@t3tools/client-runtime/zerops";
+import { changePressWords, REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops";
 
 export { ZEROPS_CONNECTED_COMPOSER_PLACEHOLDER as COMPOSER_PLACEHOLDER } from "~/composerPlaceholder";
-export { PLACE };
+export const PLACE = {
+  draft: "Draft",
+  preview: "Preview",
+  stage: "Stage",
+  production: "Production",
+} as const;
 
 export const PRESS = {
   accept: changePressWords("accept").label,

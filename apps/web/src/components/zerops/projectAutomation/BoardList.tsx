@@ -429,6 +429,7 @@ function BoardItemRow({
           if (onOpen === undefined) return;
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
           event.preventDefault();
+          option.onFocus();
           onOpen(event.currentTarget);
         }}
         onFocus={option.onFocus}
@@ -457,18 +458,21 @@ const LANE_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "done"]);
  * has it or its own mark, its title, and its life drawn beside it (`TaskLine`).
  */
 function TaskItem({
-  row,
+  item,
+  rowKey,
   board,
   inBox,
   option,
   stages,
 }: {
-  readonly row: BoardRow;
+  readonly item: Extract<BoardItem, { kind: "task" }>;
+  readonly rowKey: string;
   readonly board: BoardView;
   readonly inBox: boolean;
   readonly option: RowOption;
   readonly stages: BoardStages | undefined;
 }) {
+  const { row, change, stage } = item;
   const { verbs } = board;
   const face = faceOfRow(row, board);
   const { life, state, holderWords } = useTaskLife(row, face, null, taskStageWords(row, stages));
@@ -515,6 +519,8 @@ function TaskItem({
           <LineWords parts={[{ text: press.words, tone: "failed" }]} />
         ) : press.kind === "working" ? (
           <LineWords parts={[{ text: press.words ?? "…" }]} />
+        ) : change !== undefined ? (
+          <LineWords parts={changeLine(change, stage)} />
         ) : (
           <TaskLine life={life} putBy={{ kind: "origin", origin: row.origin }} />
         )
@@ -528,7 +534,7 @@ function TaskItem({
       }
       option={option}
       picked={picked}
-      rowKey={row.id}
+      rowKey={rowKey}
       state={`${row.lane}:${row.status}`}
       task={row.id}
       title={row.title}
@@ -544,11 +550,15 @@ function TaskItem({
  */
 function ChangeItem({
   item,
+  rowKey,
+  inBox,
   board,
   changes,
   option,
 }: {
   readonly item: BoardChangeItem;
+  readonly rowKey: string;
+  readonly inBox: boolean;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
   readonly option: RowOption;
@@ -562,13 +572,15 @@ function ChangeItem({
   return (
     <BoardItemRow
       // In the box, where it asks the reader, the row is the press: its chevron says so.
-      end={change.button === undefined ? <Age age={task?.age ?? item.age ?? ""} /> : CHEVRON}
+      end={
+        inBox && change.button !== undefined ? CHEVRON : <Age age={task?.age ?? item.age ?? ""} />
+      }
       lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}
       line={<LineWords parts={changeLine(change, item.stage)} />}
       onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}
-      rowKey={item.key}
+      rowKey={rowKey}
       state={`change:${String(pull.number)}`}
       task={task?.id}
       title={task?.title ?? displayChangeTitle(pull)}
@@ -683,31 +695,27 @@ export function BoardLanes({
     readonly stop: string | null;
   }>({ shown: [], stop: null });
   useRowMotion(list, read.state === "known");
-  const selected = board.selected ?? null;
-  const onPick = board.onPick;
-  // A task opened by a press is where the keyboard stands from then on; one the address opened,
-  // until it moves.
-  const view: BoardView =
-    onPick === undefined
-      ? board
-      : {
-          ...board,
-          onPick: (taskId, answer) => {
-            setCursor(taskId);
-            onPick(taskId, answer);
-          },
-        };
   const { box, lanes } = boardLanes(read, changes?.sections, opened, undefined, changes?.stages);
   const release =
     board.release !== undefined && boardReleaseRow(board.release) !== null
       ? board.release
       : undefined;
-  const keyOf = (item: BoardItem) => item.key;
+  const boxKey = (item: BoardItem) => `box:${item.key}`;
+  const laneItems = lanes.flatMap(({ items }) => items);
   const shown = [
-    ...box.items.map(keyOf),
+    ...box.items.map(boxKey),
     ...(release === undefined ? [] : [RELEASE_KEY]),
-    ...lanes.flatMap((lane) => lane.items.map(keyOf)),
+    ...laneItems.map(({ key }) => key),
   ];
+  const isSelected = (item: BoardItem) =>
+    (item.kind === "task" ? item.row.id : item.task?.id) === board.selected;
+  const selectedAsk = board.selected === undefined ? undefined : box.items.find(isSelected);
+  const selected =
+    selectedAsk !== undefined
+      ? boxKey(selectedAsk)
+      : board.selected === undefined
+        ? null
+        : (laneItems.find(isSelected)?.key ?? null);
   const stop = activeTask(shown, cursor, selected);
   useLayoutEffect(() => {
     keys.current = { shown, stop };
@@ -758,25 +766,32 @@ export function BoardLanes({
       setCursor(key);
     },
   });
-  const itemRow = (item: BoardItem, inBox: boolean) =>
-    item.kind === "task" ? (
-      <TaskItem
-        board={view}
-        inBox={inBox}
-        key={item.key}
-        option={optionOf(item.key)}
-        row={item.row}
-        stages={changes?.stages}
-      />
-    ) : changes === undefined ? null : (
+  const itemRow = (item: BoardItem, inBox: boolean) => {
+    const rowKey = inBox ? boxKey(item) : item.key;
+    if (item.kind === "task")
+      return (
+        <TaskItem
+          board={board}
+          inBox={inBox}
+          item={item}
+          key={rowKey}
+          option={optionOf(rowKey)}
+          rowKey={rowKey}
+          stages={changes?.stages}
+        />
+      );
+    return changes === undefined ? null : (
       <ChangeItem
-        board={view}
+        board={board}
         changes={changes}
+        inBox={inBox}
         item={item}
-        key={item.key}
-        option={optionOf(item.key)}
+        key={rowKey}
+        option={optionOf(rowKey)}
+        rowKey={rowKey}
       />
     );
+  };
   const waits = box.items.length + (release === undefined ? 0 : 1);
   // The box's changes that wait for the reader's review, for the one press that walks them all.
   const reviewed = box.items.flatMap((item) =>

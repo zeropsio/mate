@@ -1,4 +1,4 @@
-import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
+import { PHASE_WORDS, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
 import { ChevronLeft } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
@@ -89,8 +89,11 @@ export function WorkTaskDetail({
   const askingYou = row.asks === "you" && row.question !== null;
   const origin = [row.origin.words, row.age].filter(Boolean).join(" · ");
   const standing =
-    row.lane === "queued"
-      ? ["Not started", row.position === null ? null : queuePositionWords(row.position)]
+    row.lane === "notStarted"
+      ? [
+          WORK_STATE_WORDS.notStarted,
+          row.position === null ? null : queuePositionWords(row.position),
+        ]
           .filter(Boolean)
           .join(" · ")
       : askingYou

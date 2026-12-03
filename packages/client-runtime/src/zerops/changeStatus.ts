@@ -6,11 +6,12 @@ import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from ".
 import { BUILD_SUMMARY_WORDS, buildWords, shortBuildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
-import { PHASE_WORDS as CHANGE_PLACE_WORDS } from "./phaseWords.ts";
+import { WORK_STATE_WORDS } from "./phaseWords.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
 import type { ReleaseStanding } from "./releaseStanding.ts";
 import { changeOnStage } from "./stageMarks.ts";
 import { standingRow, type StandingPhraseKey, type StandingRow } from "./standingTable.ts";
+import { workState, type WorkState } from "./work/workState.ts";
 
 export interface StandingReader {
   readonly mateName: string;
@@ -121,11 +122,10 @@ export interface ChangePlacement {
   readonly stageScope?: Parameters<typeof changeOnStage>[2];
 }
 
-export { CHANGE_PLACE_WORDS };
-
 export interface ChangeStatus {
+  readonly phase: WorkState;
   /** The place reported for the change, or the destination of its displayed build. */
-  readonly place?: keyof typeof CHANGE_PLACE_WORDS;
+  readonly place?: "draft" | "preview" | "stage" | "production";
   readonly kind:
     | "asks"
     | "open"
@@ -357,13 +357,15 @@ export function changeStatus(
   placement: ChangePlacement = {},
 ): ChangeStatus {
   const title = displayChangeTitle(change);
-  if (change.state === "merged") {
+  const phase = workState({ kind: "change", change, task: null }, change.release);
+  if (phase === "merged" || phase === "live") {
     const merged = changeMergedWords(change, reader);
     const by = merged === undefined ? {} : { merged };
     const after = merged === undefined ? "" : `, ${merged}`;
     if (change.release === "live") {
       const release = change.liveIn;
       return {
+        phase,
         place: "production",
         kind: "live",
         short: release === undefined ? "live" : `live ${release}`,
@@ -378,8 +380,9 @@ export function changeStatus(
     if (build === undefined) {
       // Merged and nowhere further: how it was merged is its state.
       return releaseWait === undefined && merged !== undefined
-        ? { kind: "arrived", short: merged, sentence: `"${title}" ${merged}` }
+        ? { phase, kind: "arrived", short: merged, sentence: `"${title}" ${merged}` }
         : {
+            phase,
             kind: "arrived",
             short: releaseWait ?? "merged",
             ...by,
@@ -389,6 +392,7 @@ export function changeStatus(
     const input = { place: "stage", title, state: build } as const;
     const words = buildWords(input);
     return {
+      phase,
       place: "stage",
       kind: build.kind === "live" ? "arrived" : build.kind,
       build,
@@ -426,6 +430,7 @@ export function changeStatus(
     const place = build.kind === "stopped" ? "draft" : "preview";
     const short = shortBuildWords(input);
     return {
+      phase,
       place,
       kind: build.kind,
       build,
@@ -480,7 +485,11 @@ export function changeStatus(
       ? "dropped"
       : (stuck ??
         checks ??
-        (phrase == null ? undefined : OPEN_WORDS[phrase]) ??
+        (change.standing?.change?.kind === "newer-work"
+          ? OPEN_WORDS["newer-work"]
+          : phrase == null
+            ? undefined
+            : OPEN_WORDS[phrase]) ??
         (draft
           ? "ready"
           : previewNote === OFF_PREVIEW
@@ -489,15 +498,14 @@ export function changeStatus(
               ? "ready to merge"
               : `waits for ${merger} to merge`));
   return {
+    phase,
     ...(place === undefined ? {} : { place }),
     kind,
     short,
     ...(phrase === "mergeable" && change.acceptedVersion !== undefined
       ? { accepted: changeAcceptedWords(change.acceptedVersion, reader) }
       : {}),
-    sentence: [`"${title}"`, place === undefined ? undefined : CHANGE_PLACE_WORDS[place], short]
-      .filter(Boolean)
-      .join(" · "),
+    sentence: [`"${title}"`, WORK_STATE_WORDS[phase], short].join(" · "),
     ...(previewNote === undefined ? {} : { previewNote }),
     ...(asks ? { press: "Review" as const } : {}),
   };

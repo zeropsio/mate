@@ -92,7 +92,7 @@ export function TaskPanel({
   const asker = holder ?? "Its Mate";
   const route = row.route;
   const openCrew = crewPress(row, board);
-  const asking = row.question !== null && row.lane === "waiting";
+  const asking = row.question !== null && row.status === "waiting";
   const editing = words.kind === "editing" && verbs !== undefined && offer?.words === "edit";
   // Its putter tells its Mate where no question already holds a box for them.
   const tells = offer?.words === "tell" && !asking;
@@ -174,7 +174,7 @@ export function TaskPanel({
                     board="glyph"
                     face={face}
                     holderWords={null}
-                    row={{ lane: "progress", status: "taken", holder: row.holder }}
+                    row={{ lane: "making", status: "taken", holder: row.holder }}
                     size={20}
                     state={faceState}
                   />
@@ -804,7 +804,7 @@ function PressWords({ press }: { readonly press: RowPress }) {
 
 /** What Stop asks: who stops, and what of it is lost. */
 function stopQuestion(row: BoardRow, holder: string | null): string {
-  if (row.lane === "queued" || row.status === "held")
+  if (row.lane === "notStarted" || row.status === "held")
     return "Stop this task? Nobody has taken it yet.";
   if (row.holder?.kind === "person") return "Stop this task? It leaves the Board.";
   return `Stop this task? ${holder ?? "Its Mate"} stops where it got to.`;

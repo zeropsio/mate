@@ -51,7 +51,7 @@ export function WorkTabs({
       color,
       label,
       suffix,
-      icon: <Dot hollow={phase.items.length === 0} style={{ color }} tone="current" />,
+      icon: <Dot hollow={phase.count === 0} style={{ color }} tone="current" />,
       phase,
     };
   });

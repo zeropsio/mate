@@ -5,12 +5,12 @@
  * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
  * when it ended (`endedWords`).
  */
-import { PHASE_WORDS, type ReleaseStanding } from "@t3tools/client-runtime/zerops";
 import {
-  TASK_CHANGE_WORDS,
-  taskChangeStanding,
-  type TaskChangeStanding,
-} from "@t3tools/client-runtime/zerops/standingTable";
+  WORK_STATE_WORDS,
+  workState,
+  type ReleaseStanding,
+  type WorkState,
+} from "@t3tools/client-runtime/zerops";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
@@ -34,20 +34,20 @@ export type TaskStatus =
 
 /**
  * Each status in a word or two, as every surface says it beside its dot: the Board's lane words
- * where a lane holds it, so a task a person took says In progress wherever it is drawn.
+ * where a lane holds it, including the phase words for its work.
  */
 export const TASK_STATUS_WORDS: Readonly<Record<Exclude<TaskStatus, "review">, string>> = {
   held: "Waits for other tasks",
   queued: "Queued",
-  taken: "In progress",
+  taken: WORK_STATE_WORDS.making,
   starting: "Starting",
   working: "Working",
   waiting: "Waiting for you",
   stopping: "Stopping",
-  merged: PHASE_WORDS.stage,
-  unreleased: PHASE_WORDS.stage,
-  live: PHASE_WORDS.production,
-  final: PHASE_WORDS.stage,
+  merged: WORK_STATE_WORDS.merged,
+  unreleased: WORK_STATE_WORDS.merged,
+  live: WORK_STATE_WORDS.live,
+  final: WORK_STATE_WORDS.merged,
   closed: "Closed",
   done: "Done",
   failed: "Failed",
@@ -62,16 +62,17 @@ export type OpenTaskChange = Pick<
 export function linkedTaskStanding(
   link: HqAppTask["change"] | undefined,
   changes: ReadonlyArray<OpenTaskChange> | undefined,
-): TaskChangeStanding | undefined {
+): WorkState | undefined {
   if (link == null) return undefined;
-  return taskChangeStanding(
-    changes?.find((change) => change.repo === link.repo && change.number === link.number),
+  const change = changes?.find(
+    (change) => change.repo === link.repo && change.number === link.number,
   );
+  return change === undefined ? undefined : workState({ kind: "change", change, task: null });
 }
 
-export function taskStatusWords(status: TaskStatus, standing?: TaskChangeStanding): string {
+export function taskStatusWords(status: TaskStatus, standing?: WorkState): string {
   if (status !== "review") return TASK_STATUS_WORDS[status];
-  return standing === undefined ? TASK_STATUS_WORDS.taken : TASK_CHANGE_WORDS[standing];
+  return WORK_STATE_WORDS[standing ?? "making"];
 }
 
 /** What a status's dot means: its Mate at work, a person needed, a change to look at, a failure, or quiet. */

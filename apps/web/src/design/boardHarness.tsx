@@ -733,7 +733,7 @@ const TAKEN_ACTS = { board: TAKEN_ON_BOARD, onDone: nothing, onRelease: nothing 
 const TAKEN_IN_REVIEW: TaskSession = {
   ...TAKEN_SESSION,
   status: "review",
-  linkedStanding: "draft",
+  linkedStanding: "making",
   change: { repo: "shop", number: 47 },
 };
 /** A task Rhea put on the Board itself (New task): no conversation behind it. */

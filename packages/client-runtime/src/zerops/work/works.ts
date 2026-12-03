@@ -9,7 +9,7 @@ export type Work<Task, Change> =
   | { readonly kind: "task"; readonly task: Task }
   | { readonly kind: "change"; readonly task: Task | null; readonly change: Change };
 
-export const workChangeKey = ({ repository, number }: Pick<ChangeLink, "repository" | "number">) =>
+const workChangeKey = ({ repository, number }: Pick<ChangeLink, "repository" | "number">) =>
   `${repository}#${String(number)}`;
 
 /** A change carries its brief. Each task with no change in the read supplies its own work. */

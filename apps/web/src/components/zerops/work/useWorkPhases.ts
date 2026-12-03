@@ -5,7 +5,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import { boardLanes } from "../projectAutomation/taskBoard.logic";
+import { boardItems } from "../projectAutomation/taskBoard.logic";
 import { useAppChanges } from "../projectAutomation/useAppChanges";
 import { workPhases, type WorkPhaseTrack } from "./work.logic";
 
@@ -16,13 +16,13 @@ export function useWorkPhases(groupId: string, track?: WorkPhaseTrack) {
   const detail = useHqAppDetail(groupId);
   const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf);
   const nowMs = useNowMs();
-  const lanes = useMemo(
-    () => boardLanes(board.read, sections, "work", nowMs, stages),
+  const items = useMemo(
+    () => boardItems(board.read, sections, nowMs, stages),
     [board.read, nowMs, sections, stages],
   );
   const work = useMemo(
-    () => workPhases(lanes, track, { mateOf }, mine),
-    [lanes, track, mateOf, mine],
+    () => workPhases(items, track, { mateOf }, mine),
+    [items, track, mateOf, mine],
   );
-  return { ...work, board, detail, lanes, stages, mateOf };
+  return { ...work, board, detail, items, stages, mateOf };
 }

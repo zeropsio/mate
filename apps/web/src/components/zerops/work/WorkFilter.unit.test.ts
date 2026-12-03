@@ -78,10 +78,10 @@ it("WK40: Choosing Mine scopes all four Work tabs and the bubble to the same app
   );
   expect(host.querySelector(everyone)?.getAttribute("aria-pressed")).toBe("true");
   expect(rows()).toBe(8);
-  expect(bubbleCounts()).toEqual([8, 6, 6]);
+  expect(bubbleCounts()).toEqual([8, 6, 6, 6]);
 
   press(mine);
-  expect(bubbleCounts()).toEqual([4, 2, 2]);
+  expect(bubbleCounts()).toEqual([4, 2, 2, 2]);
   const tabs: ReadonlyArray<WorkTab> = ["draft", "preview", "stage", "production"];
   const visible = tabs.map((tab) => {
     press(`[data-tab-id="${tab}"] button`);
@@ -99,6 +99,6 @@ it("WK40: Choosing Mine scopes all four Work tabs and the bubble to the same app
 
   press(everyone);
   expect(rows()).toBe(8);
-  expect(bubbleCounts()).toEqual([8, 6, 6]);
+  expect(bubbleCounts()).toEqual([8, 6, 6, 6]);
   expect(store.getState().workByGroupId["another-app"]?.mine).toBe(true);
 });

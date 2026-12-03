@@ -111,7 +111,7 @@ const ONE_CONVERSATION: ReadonlyArray<{
     text: "Receipts still show the old warehouse address.",
     session: {
       status: "review",
-      linkedStanding: "accepted",
+      linkedStanding: "checked",
       taskId: "task-11",
       stoppable: false,
       workedMs: 540_000,
@@ -226,7 +226,7 @@ function Panel({ title, children }: { readonly title: string; readonly children:
 
 const UP_FOR_REVIEW: TaskSession = {
   status: "review",
-  linkedStanding: "accepted",
+  linkedStanding: "checked",
   taskId: "task-8",
   stoppable: false,
   workedMs: 420_000,

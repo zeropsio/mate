@@ -9,7 +9,7 @@ import {
 } from "../../zerops/lastKnownMate.logic";
 import { pullRequestName, type AutomatedKeyState } from "../../zerops/automatedMate.logic";
 import { mateStatus } from "../../zerops/mateStatus.logic";
-import type { TaskChangeStanding } from "@t3tools/client-runtime/zerops/standingTable";
+import type { WorkState } from "@t3tools/client-runtime/zerops";
 import { TASK_STATUS_WORDS, taskStatusWords } from "../../zerops/taskStatus";
 import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
 /**
@@ -1169,7 +1169,7 @@ export interface MateAutomationLine {
     readonly stopping?: true | undefined;
     /** Its Mate finished it; its change waits for review. */
     readonly done?: true | undefined;
-    readonly linkedStanding?: TaskChangeStanding | undefined;
+    readonly linkedStanding?: WorkState | undefined;
     readonly checksGivenUp?: HqChange["checksGivenUp"];
     readonly pullRequest?: MateTaskPullRequest | undefined;
   } | null;
@@ -1303,7 +1303,7 @@ export function mateAutomation(
   key?: AutomatedKeyState,
   /** How many of its changes wait for review (`mateReviewCount`). */
   inReview?: number,
-  linkedStanding?: TaskChangeStanding,
+  linkedStanding?: WorkState,
 ): MateAutomationLine | undefined {
   if (mate?.automated !== true) return undefined;
   // A task that ended is HQ's record of the Mate's last one: the Mate is free for the next.

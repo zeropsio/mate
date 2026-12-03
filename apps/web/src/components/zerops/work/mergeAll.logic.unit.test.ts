@@ -8,7 +8,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
 import { overviewSections } from "../projectAutomation/boardChanges.logic";
-import { boardLanes, boardOf } from "../projectAutomation/taskBoard.logic";
+import { boardItems, boardOf } from "../projectAutomation/taskBoard.logic";
 import {
   mergeAllList,
   mergeAllQueue,
@@ -39,8 +39,8 @@ function checked(changes: ReadonlyArray<HqChange>, mine = false) {
     reader: { userId: "dana", person: () => undefined, clock: (at) => at },
   });
   const board = boardOf([], now, { viewerId: "dana" });
-  const lanes = boardLanes({ state: "known", board }, sections, "work", now);
-  const { items } = workPhases(lanes, undefined, { mateOf }, mine).phases.preview;
+  const rows = boardItems({ state: "known", board }, sections, now);
+  const { items } = workPhases(rows, undefined, { mateOf }, mine).phases.preview;
   return { items, queue: mergeAllQueue(items, changes) };
 }
 

@@ -1,4 +1,4 @@
-import { CHANGE_PLACE_WORDS, type ChangeStatus } from "@t3tools/client-runtime/zerops";
+import { WORK_STATE_WORDS, type ChangeStatus } from "@t3tools/client-runtime/zerops";
 
 import { CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Spinner } from "~/components/ui/spinner";
@@ -93,15 +93,14 @@ export function ChangeStatusLine({
    */
   readonly still?: boolean;
 }) {
-  const placeWord =
-    place === "shown" && status.place !== undefined ? CHANGE_PLACE_WORDS[status.place] : undefined;
+  const phaseWord = place === "shown" ? WORK_STATE_WORDS[status.phase] : undefined;
   const subjectTitle = typeof subject === "string" ? subject : subject?.title;
   const numberLabel = typeof subject === "object" ? `#${subject.number}` : undefined;
   const state = (
     <>
-      {placeWord === undefined ? null : (
+      {phaseWord === undefined ? null : (
         <>
-          <span className="font-medium text-foreground">{placeWord}</span> ·{" "}
+          <span className="font-medium text-foreground">{phaseWord}</span> ·{" "}
         </>
       )}
       {still ? withoutCount(status) : status.short}

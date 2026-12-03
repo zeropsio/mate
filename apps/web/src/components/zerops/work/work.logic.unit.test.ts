@@ -1,4 +1,11 @@
-import { flowChange, runVersionOffer, type AppAddress } from "@t3tools/client-runtime/zerops";
+import {
+  flowChange,
+  homeOf,
+  runVersionOffer,
+  works,
+  workState,
+  type AppAddress,
+} from "@t3tools/client-runtime/zerops";
 import {
   overviewStandingLiterals,
   readyDraftReader,
@@ -10,12 +17,12 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
 import { overviewSections } from "../projectAutomation/boardChanges.logic";
-import { boardLanes, boardOf, type BoardItem } from "../projectAutomation/taskBoard.logic";
+import { boardItems, boardOf, type BoardItem } from "../projectAutomation/taskBoard.logic";
 import {
   workGroups,
   workOpenOffer,
   workPhases,
-  workTabForChange,
+  WORK_TAB_OF_HOME,
   type WorkPhaseTrack,
 } from "./work.logic";
 
@@ -106,8 +113,8 @@ const readers = [
   },
 ];
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | item.kind === "change" ? workTabForChange(item.change.pull, item.change.release) : taskTab; → item.kind === "change" && taskTab !== "draft" ? workTabForChange(item.change.pull, item.change.release) : taskTab;
-it("WK1: The counted phases include all their Board rows for each reader and Live supplies rows without a count", () => {
+// witness: apps/web/src/components/zerops/work/work.logic.ts | count: items.length + extra.length, → count: id === "production" ? 0 : items.length + extra.length,
+it("WK1: Every Work phase counts its visible works for each reader, including Live", () => {
   for (const role of readers) {
     for (const size of [0, 1, 3, 12, 100]) {
       const numbers = Array.from({ length: size }, (_, index) => index + 1);
@@ -121,15 +128,15 @@ it("WK1: The counted phases include all their Board rows for each reader and Liv
         change(number + 100, { ...role.checked, acceptedVersion }),
       ]);
       const { read, sections, viewer } = readBoard(role.id, tasks, changes);
-      const lanes = boardLanes(read, sections, "work", NOW);
-      const everyone = Object.values(workPhases(lanes, undefined, viewer, false).phases);
-      const mineOnly = workPhases(lanes, undefined, viewer, true);
+      const items = boardItems(read, sections, NOW);
+      const everyone = Object.values(workPhases(items, undefined, viewer, false).phases);
+      const mineOnly = workPhases(items, undefined, viewer, true);
       const mine = Object.values(mineOnly.phases);
       const scenario = `${role.id}, ${size} works per phase`;
       expect(
         everyone.map(({ count }) => count),
         scenario,
-      ).toEqual([size, size, size, 0]);
+      ).toEqual([size, size, size, size]);
       expect(
         everyone.map(({ items }) => items.length),
         scenario,
@@ -149,18 +156,13 @@ it("WK1: The counted phases include all their Board rows for each reader and Liv
       expect(
         mine.map(({ count }) => count),
         scenario,
-      ).toEqual(
-        role.mine
-          .slice(0, 3)
-          .map((n) => n * size)
-          .concat(0),
-      );
+      ).toEqual(role.mine.map((n) => n * size));
       expect(mineOnly.mergedOthers, scenario).toBe(size - mineOnly.phases.stage.count);
     }
   }
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | if (isMergedChange(change)) return "stage"; → if (isMergedChange(change) && change?.standing?.change?.kind === "merged") return "stage";
+// witness: apps/web/src/components/zerops/work/work.logic.ts | merged: "stage", → merged: "draft",
 it("WK48: Review opens a merged change in its listed phase before HQ supplies its review standing", () => {
   const merged = change(8, {
     state: "merged",
@@ -180,36 +182,54 @@ it("WK48: Review opens a merged change in its listed phase before HQ supplies it
       reader: { userId: "dana", person: () => undefined, clock: (at) => at },
       releaseOf: () => release,
     });
-    const { phases } = workPhases(
-      boardLanes(read, sections, "work", NOW),
-      undefined,
-      viewer,
-      false,
-    );
-    expect(workTabForChange(merged, release)).toBe(tab);
+    const { phases } = workPhases(boardItems(read, sections, NOW), undefined, viewer, false);
+    expect(
+      WORK_TAB_OF_HOME[homeOf(workState({ kind: "change", change: merged, task: null }, release))],
+    ).toBe(tab);
     expect(keys(phases[tab].items)).toEqual(["web#8"]);
   }
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | !work || !absorbed.has(row.id) → !work || absorbed.has(row.id)
-it("WK2: A waiting task with a change occupies one row in the Work tabs", () => {
-  const { read, sections, viewer } = readBoard(
-    "dana",
-    [task("task-for-8", "waiting", { change: { repo: "web", number: 8 } })],
-    [change(8, standingLiterals.ready)],
-  );
-  const phases = workPhases(
-    boardLanes(read, sections, "work", NOW),
-    undefined,
-    viewer,
-    false,
-  ).phases;
-  expect(keys(phases.draft.items)).toEqual(["web#8"]);
-  expect(phases.draft.items[0]).toMatchObject({ task: { id: "task-for-8" } });
-  expect(keys(boardLanes(read, sections, new Set(), NOW).box.items)).toEqual([
-    "task-for-8",
-    "web#8",
-  ]);
+// witness: apps/web/src/components/zerops/work/work.logic.ts | const state = item.kind === "task" ? item.row.lane : item.change.status.phase; → const state = item.kind === "task" ? item.row.lane : item.change.pull.acceptedVersion === undefined ? "making" : "checked";
+it("WK2: Work counts the newer Draft once in Working on for each reader and leaves ended work out of the tabs", () => {
+  const tasks = [
+    task("task-for-8", "waiting", { change: { repo: "web", number: 8 } }),
+    task("queued", "queued"),
+    task("done", "done"),
+    task("live-10", "merged", { endedAt: MERGED_AT }),
+  ];
+  for (const [reader, newer] of [
+    ["dana", standingLiterals.newerWorkAuthorWorking],
+    ["sam", standingLiterals.newerWorkMerger],
+    ["lee", standingLiterals.newerWorkReader],
+  ] as const) {
+    const changes = [
+      change(8, { ...newer, acceptedVersion }),
+      change(9, { ...standingLiterals.mergeableReader, acceptedVersion }),
+    ];
+    const { read, sections, viewer } = readBoard(reader, tasks, changes);
+    const joined = works({
+      tasks: Object.values(read.board.lanes).flat(),
+      changes: sections.rows.map(({ pull }) => pull),
+    });
+    const { phases, notStarted } = workPhases(
+      boardItems(read, sections, NOW),
+      undefined,
+      viewer,
+      false,
+    );
+    expect(keys(phases.draft.items), reader).toEqual(["web#8"]);
+    expect(phases.draft.items[0], reader).toMatchObject({
+      task: { id: "task-for-8" },
+      change: { status: { short: "has newer work" } },
+    });
+    expect(keys(notStarted), reader).toEqual(["queued"]);
+    expect(keys(phases.preview.items), reader).toEqual(["web#9"]);
+    expect(
+      Object.values(phases).reduce((sum, { count }) => sum + count, 0),
+      reader,
+    ).toBe(joined.length - 1);
+  }
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | taskLife({ row: item.row, proposal: null, holder: null, mood: null }).yours → item.row.origin.putBy === "you"
@@ -218,7 +238,7 @@ it("WK3: A reader's Mine list keeps a colleague's work that needs the reader's a
     task("a-question-to-me", "waiting", { detail: "Which format?" }),
     task("a-question-to-dana", "waiting", { source: boardSource("dana") }),
   ]);
-  const lanes = boardLanes(read, sections, "work", NOW);
+  const lanes = boardItems(read, sections, NOW);
   const mine = workPhases(lanes, undefined, viewer, true).phases.draft;
   expect(mine.items.map(({ key, waits, mine }) => ({ key, waits, mine }))).toEqual([
     { key: "a-question-to-me", waits: true, mine: true },
@@ -257,7 +277,7 @@ it("WK4: Working on sorts waits, the reader's and others' work newest first with
       }),
     ],
   );
-  const { phases } = workPhases(boardLanes(read, sections, "work", NOW), undefined, viewer, false);
+  const { phases } = workPhases(boardItems(read, sections, NOW), undefined, viewer, false);
   expect(keys(phases.draft.items)).toEqual([
     "wait-task",
     "web#1",
@@ -303,7 +323,7 @@ function groupsForReader(reader: string, count: number, leadingCount = 0) {
   ];
   const { read, sections, viewer } = readBoard(reader, tasks, changes);
   const { phases, notStarted } = workPhases(
-    boardLanes(read, sections, "work", NOW),
+    boardItems(read, sections, NOW),
     undefined,
     viewer,
     false,
@@ -395,7 +415,7 @@ it("WK42: A hundred works put waits and yours first and keep each holder and the
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | othersWork(draft, preview, stage, production, queued) → othersWork(draft, preview, stage, production)
-it("WK5: A colleague's queued task can offer Mine without increasing the Working on count", () => {
+it("WK5: A colleague's queued task counts in Working on and offers Mine", () => {
   const tasks = [
     task("third", "queued", { position: 3, source: boardSource("dana") }),
     task("first", "queued", { position: 1, source: boardSource("sam") }),
@@ -404,14 +424,14 @@ it("WK5: A colleague's queued task can offer Mine without increasing the Working
   ];
   const readAsDana = (show: ReadonlyArray<HqAppTask>, mine: boolean) => {
     const { read, sections, viewer } = readBoard("dana", show);
-    return workPhases(boardLanes(read, sections, "work", NOW), undefined, viewer, mine);
+    return workPhases(boardItems(read, sections, NOW), undefined, viewer, mine);
   };
   const everyone = readAsDana(tasks, false);
   const mine = readAsDana(tasks, true);
   expect(everyone.hasOthers).toBe(true);
   expect(keys(everyone.notStarted)).toEqual(["first", "second", "third"]);
   expect(keys(mine.notStarted)).toEqual(["second", "third"]);
-  expect(mine.phases.draft.count).toBe(0);
+  expect(mine.phases.draft.count).toBe(2);
   expect(
     readAsDana(
       tasks.filter(({ id }) => id !== "first"),
@@ -423,7 +443,7 @@ it("WK5: A colleague's queued task can offer Mine without increasing the Working
 // witness: apps/web/src/components/zerops/work/work.logic.ts | ({ dot }) => dot === "here" → ({ dot }) => dot === "passed"
 it("WK6: Only the phase where the track says a build runs or failed receives its mark", () => {
   const { read, sections, viewer } = readBoard("lee", []);
-  const lanes = boardLanes(read, sections, "work", NOW);
+  const lanes = boardItems(read, sections, NOW);
   const building = {
     face: { kind: "building", word: "Checking" },
     dots: [

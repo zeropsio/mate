@@ -322,13 +322,13 @@ function predictedFor(groupId: string, predicted: Predicted): Predicted {
   if (last === undefined) return predicted;
   return {
     ...predicted,
-    queued: predicted.queued + last.held,
-    waiting: predicted.waiting + last.broken,
+    notStarted: predicted.notStarted + last.held,
+    box: predicted.box + last.broken,
     merged: last.merged,
     mergedMore: last.mergedMore,
     live: last.live,
     liveMore: last.liveMore,
-    done: last.done,
+    ended: last.done,
     doneMore: last.doneMore,
   };
 }
@@ -435,10 +435,10 @@ function useTaskBoard(
       mergedMore: made.lanes.merged.length > made.shown.merged,
       live: Math.min(made.lanes.live.length, made.shown.live),
       liveMore: made.lanes.live.length > made.shown.live,
-      done: Math.min(made.lanes.done.length, made.shown.done),
-      doneMore: made.lanes.done.length > made.shown.done,
-      held: made.lanes.queued.filter((row) => row.status === "held").length,
-      broken: made.lanes.waiting.filter((row) => row.broken.length > 0).length,
+      done: Math.min(made.lanes.ended.length, made.shown.ended),
+      doneMore: made.lanes.ended.length > made.shown.ended,
+      held: made.lanes.notStarted.filter((row) => row.status === "held").length,
+      broken: made.waitingTasks.filter((row) => row.broken.length > 0).length,
     });
     return made;
   }, [

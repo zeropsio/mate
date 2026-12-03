@@ -293,7 +293,11 @@ function MergedRows({
           if (row.kind === "task")
             return (
               <li key={row.key}>
-                <Row title={row.row.title} meta={row.row.age} size="sm" />
+                <Row
+                  title={row.row.title}
+                  meta={row.change?.numberLabel ?? row.row.age}
+                  size="sm"
+                />
               </li>
             );
           const { pull, who, status, numberLabel } = row.change;

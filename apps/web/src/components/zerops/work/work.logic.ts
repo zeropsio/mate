@@ -1,21 +1,20 @@
 import {
   changeWaitsOnViewer,
+  homeOf,
+  WORK_STATE_WORDS,
+  type WorkHome,
   reviewAddresses,
   type AppAddress,
-  type FlowPullRequest,
-  type ReleaseStanding,
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { isMergedChange } from "@t3tools/client-runtime/zerops/projectFlow";
-import { taskChangeStanding } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { WorkTab } from "~/rightPanelStore";
 
 import { taskLife } from "../board/taskLife.logic";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
-import type { boardLanes, BoardItem, Lane } from "../projectAutomation/taskBoard.logic";
+import type { BoardItem } from "../projectAutomation/taskBoard.logic";
 import type { TrackStopId, WorkTrack } from "../workTrack/workTrack.logic";
 import type { ChangeWrite } from "./workBar.logic";
 
@@ -147,49 +146,41 @@ export function workGroups(
   }
 
   if (notStarted.length > 0)
-    groups.push({ key: "queued", label: "Not started", fold: "closed", rows: notStarted });
+    groups.push({
+      key: "queued",
+      label: WORK_STATE_WORDS.notStarted,
+      fold: "closed",
+      rows: notStarted,
+    });
   return groups;
 }
 
-/** A change belongs to the same Work phase from its list or from Review. */
-export function workTabForChange(
-  change: Pick<FlowPullRequest, "state" | "standing" | "acceptedVersion"> | undefined,
-  release: ReleaseStanding | undefined,
-): WorkTab {
-  if (release === "live") return "production";
-  if (isMergedChange(change)) return "stage";
-  return taskChangeStanding(change) === "accepted" ? "preview" : "draft";
-}
+export const WORK_TAB_OF_HOME = {
+  working: "draft",
+  checked: "preview",
+  merged: "stage",
+  live: "production",
+  ended: undefined,
+} as const satisfies Record<WorkHome, WorkTab | undefined>;
 
 /** The bubble and the tabs read one count and the same rows for the app. */
 export function workPhases(
-  board: ReturnType<typeof boardLanes>,
+  items: ReadonlyArray<BoardItem>,
   track: WorkPhaseTrack | undefined,
   viewer: WorkViewer,
   mine: boolean,
 ) {
-  const lanes = new Map(board.lanes.map(({ id, items }) => [id, items]));
-  const lane = (id: Lane) => lanes.get(id) ?? [];
-  const row = (item: BoardItem, waits: boolean): WorkRow => ({
-    ...item,
-    waits,
-    mine: isMine(item, viewer, waits),
-  });
   const byTab: Record<WorkTab, WorkRow[]> = { draft: [], preview: [], stage: [], production: [] };
-  const add = (items: ReadonlyArray<BoardItem>, taskTab: WorkTab) => {
-    for (const item of items) {
-      const tab =
-        item.kind === "change" ? workTabForChange(item.change.pull, item.change.release) : taskTab;
-      byTab[tab].push(row(item, (tab === "draft" || tab === "preview") && waitsOnViewer(item)));
-    }
-  };
-  add(lane("review"), "preview");
-  add(board.box.items, "draft");
-  add(lane("progress"), "draft");
-  add(lane("merged"), "stage");
-  add(lane("live"), "production");
+  const queued: WorkRow[] = [];
+  for (const item of items) {
+    const state = item.kind === "task" ? item.row.lane : item.change.status.phase;
+    const home = homeOf(state);
+    if (home === "ended") continue;
+    const waits = (home === "working" || home === "checked") && waitsOnViewer(item);
+    const row: WorkRow = { ...item, waits, mine: isMine(item, viewer, waits) };
+    (state === "notStarted" ? queued : byTab[WORK_TAB_OF_HOME[home]]).push(row);
+  }
   const { draft, preview, stage, production } = byTab;
-  const queued = lane("queued").map((item) => row(item, false));
   const hasOthers = othersWork(draft, preview, stage, production, queued);
   const showMine = mine && hasOthers;
   const visible = (items: ReadonlyArray<WorkRow>) =>
@@ -197,22 +188,27 @@ export function workPhases(
 
   const active = track?.dots.find(({ dot }) => dot === "here")?.id;
   const face = track?.face;
-  const phase = (id: TrackStopId, items: ReadonlyArray<WorkRow>): WorkPhase => ({
-    count: id === "production" ? 0 : items.length,
-    waits: items.filter((item) => item.waits).length,
+  const notStarted = visible(queued);
+  const phase = (
+    id: TrackStopId,
+    items: ReadonlyArray<WorkRow>,
+    extra: ReadonlyArray<WorkRow> = [],
+  ): WorkPhase => ({
+    count: items.length + extra.length,
+    waits: items.filter((item) => item.waits).length + extra.filter((item) => item.waits).length,
     ...(id === active && face?.kind === "building" ? { runs: face.word } : {}),
     ...(id === active && face?.kind === "failed" ? { failed: face.word } : {}),
     items,
   });
   const phases = {
-    draft: phase("draft", workRowOrder(visible(draft))),
+    draft: phase("draft", workRowOrder(visible(draft)), notStarted),
     preview: phase("preview", workRowOrder(visible(preview))),
     stage: phase("stage", visible(stage)),
     production: phase("production", visible(production)),
   };
   return {
     phases,
-    notStarted: visible(queued),
+    notStarted,
     hasOthers,
     mine: showMine,
     mergedOthers: stage.length - phases.stage.count,

@@ -101,9 +101,9 @@ function BubbleStrip({
         </>
       )}
       {tabs.map((tab, index) => {
-        const { count, waits, runs, failed, items } = work.phases[tab];
+        const { count, waits, runs, failed } = work.phases[tab];
         const phase = PHASE_WORDS[tab];
-        const empty = items.length === 0 && runs === undefined && failed === undefined;
+        const empty = count === 0 && runs === undefined && failed === undefined;
         const waitLine =
           waits === 0
             ? undefined

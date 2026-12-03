@@ -49,7 +49,7 @@ it("WK37: The Working on heading counts only the rows that wait for the reader",
   expect(waiting?.children).toHaveLength(2);
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | label: "Not started", fold: "closed" → label: "Not started", fold: "open"
+// witness: apps/web/src/components/zerops/work/work.logic.ts |       fold: "closed", →       fold: "open",
 it("WK38: Not started is folded below active work and opens to its queued rows", async () => {
   const page = await show("list-working-on");
   const queue = page.querySelector("section section");

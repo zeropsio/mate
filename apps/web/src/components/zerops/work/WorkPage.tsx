@@ -1,4 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { homeOf } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { Failure } from "~/components/ui/failure";
@@ -20,7 +21,7 @@ import { useWorkPhases } from "./useWorkPhases";
 import { WorkDetail } from "./WorkDetail";
 import { WorkFilter } from "./WorkFilter";
 import { WorkingOnTab } from "./WorkingOnTab";
-import { workTabForChange } from "./work.logic";
+import { WORK_TAB_OF_HOME } from "./work.logic";
 import { WorkTabs } from "./WorkTabs";
 import { WorkTaskDetail } from "./WorkTaskDetail";
 
@@ -72,7 +73,7 @@ export function WorkPageView({
   readonly show: (tab: WorkTab, work?: WorkSelection) => void;
   readonly defaultNewTaskOpen?: boolean;
 }) {
-  const { phases, notStarted, board, detail, lanes, mateOf, hasOthers, mine, mergedOthers } =
+  const { phases, notStarted, board, detail, items, mateOf, hasOthers, mine, mergedOthers } =
     useWorkPhases(groupId);
   const application = useApplicationPlaces(groupId);
   const { places, groupRead, flow } = application;
@@ -82,19 +83,17 @@ export function WorkPageView({
   const selected =
     work === undefined
       ? undefined
-      : [lanes.box, ...lanes.lanes]
-          .flatMap(({ items }) => items)
-          .find(
-            (row): row is BoardChangeItem =>
-              row.kind === "change" &&
-              ("taskId" in work
-                ? row.task?.id === work.taskId
-                : row.change.pull.repository === work.repository &&
-                  row.change.pull.number === work.number),
-          );
+      : items.find(
+          (row): row is BoardChangeItem =>
+            row.kind === "change" &&
+            ("taskId" in work
+              ? row.task?.id === work.taskId
+              : row.change.pull.repository === work.repository &&
+                row.change.pull.number === work.number),
+        );
   const tab =
     taskId !== undefined && selected !== undefined
-      ? workTabForChange(selected.change.pull, selected.change.release)
+      ? (WORK_TAB_OF_HOME[homeOf(selected.change.status.phase)] ?? targetTab)
       : targetTab;
   const phase = phases[tab];
   const readFailure = board.read.state === "failed" ? board.read.words : detail.failure?.message;
@@ -102,8 +101,10 @@ export function WorkPageView({
 
   function selectTab(nextTab: WorkTab) {
     const nextPhase = phases[nextTab];
-    const first = nextPhase.items[0];
-    const only = nextTab !== "stage" && nextPhase.count === 1 ? first : undefined;
+    const only =
+      (nextTab === "draft" || nextTab === "preview") && nextPhase.items.length === 1
+        ? nextPhase.items[0]
+        : undefined;
     show(nextTab, only?.kind === "task" ? { taskId: only.row.id } : only?.change.pull);
   }
 

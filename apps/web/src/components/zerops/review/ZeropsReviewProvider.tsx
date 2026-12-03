@@ -25,7 +25,8 @@ import {
 import { XIcon } from "lucide-react";
 
 import { LeaveForGitContext } from "../gitBrowser/GitBrowserLink";
-import { workTabForChange } from "../work/work.logic";
+import { WORK_TAB_OF_HOME } from "../work/work.logic";
+import { homeOf, workState } from "@t3tools/client-runtime/zerops";
 import { ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
@@ -129,10 +130,11 @@ export function ZeropsReviewProvider({
       const { groupId, repository, number } = target;
       const matches = (change: { readonly repo: string; readonly number: number }) =>
         change.repo === repository && change.number === number;
-      const change = changes?.find(matches) ?? navigationChanges?.find(matches);
+      const change = changes?.find(matches) ?? navigationChanges?.find(matches) ?? {};
+      const home = homeOf(workState({ kind: "change", change, task: null }, releaseOf(target)));
       useRightPanelStore.getState().openWork(conversation.threadRef, {
         groupId,
-        tab: workTabForChange(change, releaseOf(target)),
+        tab: WORK_TAB_OF_HOME[home] ?? WORK_TAB_OF_HOME.working,
         work: { repository, number },
       });
       setOpen(false);

@@ -35,7 +35,7 @@ import {
   type ConversationTask,
 } from "~/zerops/automatedMate.logic";
 import { spentWords, type TaskSession } from "~/zerops/taskSession.logic";
-import { type TaskTone, workedWords } from "~/zerops/taskStatus";
+import { isLiveStatus, type TaskTone, workedWords } from "~/zerops/taskStatus";
 import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -43,13 +43,7 @@ import { useHqPersonNames, useViewerCalled } from "~/zerops/useZeropsMateOwners"
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { projectNameInApp, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import {
-  isEndedLane,
-  laneOf,
-  laneState,
-  putOrigin,
-  TAKEN_TASK_PRESSES,
-} from "./projectAutomation/taskBoard.logic";
+import { taskHeading, putOrigin, TAKEN_TASK_PRESSES } from "./projectAutomation/taskBoard.logic";
 import { taskBarScope, taskCardKey, useTaskBarCard } from "./taskCardSight";
 import { type TaskChapterPress, taskChapterPress } from "./taskChapter.logic";
 import {
@@ -175,7 +169,7 @@ interface TaskCardOrigin {
 
 /**
  * The end of a task's head: where it stands, in the word of the lane its Board stands it in and
- * that lane's tone (`laneState`); its one next press (`taskChapterPress`); and ··· with the rest —
+ * that lane's tone (`taskHeading`); its one next press (`taskChapterPress`); and ··· with the rest —
  * Mark done and Put back for a task a person took, Stop (asked first, in place), Open on the
  * Board, the chat it was put from, where it came from, its pull request. One for the task's card
  * and the bar pinning it, so both say the same words. Until where it stands is read, the word
@@ -217,12 +211,7 @@ export function TaskHeadingEnd({
       ? null
       : session.answered === true
         ? { words: "Answered", tone: "needs" as const }
-        : laneState(
-            laneOf(status, session.linkedStanding),
-            status,
-            session.briefQueued === true,
-            session.linkedStanding,
-          );
+        : taskHeading(status, session.briefQueued === true, session.linkedStanding);
   const [asking, setAsking] = useState(false);
   const { board, onStop, onDone, onRelease } = acts;
   const press = taskChapterPress(session, onOpenChange !== undefined, onDone !== undefined);
@@ -473,7 +462,7 @@ function TaskBarWatch({
 }) {
   const { session, acts } = useTaskActs(task, environmentId, conversationId, true);
   const { status } = session;
-  if (!named || status === null || isEndedLane(laneOf(status))) return null;
+  if (!named || status === null || (!isLiveStatus(status) && status !== "review")) return null;
   return <MateTaskBarView acts={acts} session={session} task={task.source} />;
 }
 

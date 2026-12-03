@@ -6,7 +6,7 @@
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { ReleaseStanding } from "@t3tools/client-runtime/zerops";
-import type { TaskChangeStanding } from "@t3tools/client-runtime/zerops/standingTable";
+import type { WorkState } from "@t3tools/client-runtime/zerops";
 import {
   MATE_TASKS_CONVERSATION_ID,
   mateTaskIdOfConversation,
@@ -53,7 +53,7 @@ export interface TaskSessionInput {
 export interface TaskSession {
   /** Not known: nothing is said. */
   readonly status: TaskStatus | null;
-  readonly linkedStanding?: TaskChangeStanding | undefined;
+  readonly linkedStanding?: WorkState | undefined;
   /** HQ's task, to stop it by. */
   readonly taskId: string | null;
   readonly stoppable: boolean;
@@ -63,7 +63,7 @@ export interface TaskSession {
   readonly pullRequest: HqPullRequest | null;
   /**
    * A task the person took whose brief still waits behind the turn under way, as HQ's record says
-   * (`nextOnItsMate`): it says Next (`laneState`). Absent: not.
+   * (`nextOnItsMate`): it says Next (`taskHeading`). Absent: not.
    */
   readonly briefQueued?: true;
   /**

@@ -8,7 +8,7 @@ import type { WorkRow } from "./work.logic";
 
 // witness: apps/web/src/components/zerops/work/mergedTab.logic.ts | phase.items.slice(0, limit) → phase.items.slice(0, phase.count)
 it("WK34: Merged starts with the latest five or two of the reader's, and expands in place", () => {
-  const { merged } = overviewSections({
+  const { rows: changes } = overviewSections({
     changes: Array.from({ length: 100 }, (_, index) =>
       flowChange(
         { ...overviewStandingLiterals.empty[0]!, number: 100 - index },
@@ -18,7 +18,7 @@ it("WK34: Merged starts with the latest five or two of the reader's, and expands
     reader: { userId: "reader", person: () => undefined, clock: (at) => at },
     releaseOf: () => "waiting",
   });
-  const rows = merged.map((change, index): WorkRow => ({
+  const rows = changes.map((change, index): WorkRow => ({
     kind: "change",
     key: String(change.pull.number),
     change,

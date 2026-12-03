@@ -326,7 +326,7 @@ const TAKEN_TASK: MateTaskSource = {
 };
 const TAKEN_SESSION: TaskSession = {
   status: "review",
-  linkedStanding: "draft",
+  linkedStanding: "making",
   taskId: "task-50",
   stoppable: false,
   workedMs: null,

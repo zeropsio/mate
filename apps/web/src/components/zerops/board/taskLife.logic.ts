@@ -4,7 +4,7 @@
  * work runs there now, whether it waits on the reader, its one fact and its crew's count. One
  * answer: the surfaces only lay it out; what leads it is the Board's row's lead (`rowLead`).
  */
-import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
+import { PHASE_WORDS, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 
 /** The stops of a task's life, in order. */
@@ -213,8 +213,8 @@ function standingOf(
       };
     }
     case "review":
-      return row.linkedStanding === "accepted"
-        ? { stop: "draft", words: "Ready to merge", tone: "success", fact: change }
+      return row.linkedStanding === "checked"
+        ? { stop: "draft", words: WORK_STATE_WORDS.checked, tone: "success", fact: change }
         : { stop: "draft", words: "Draft ready", tone: "info", fact: change };
     case "stopping":
       return { stop: reached, words: "Stopping", tone: "neutral", fact: null };

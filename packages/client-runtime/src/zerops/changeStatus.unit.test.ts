@@ -8,7 +8,8 @@ import { recordedValue } from "../data/__fixtures__/recorded.ts";
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
 import { stageNoticeEvidence, stageNoticePlacement } from "./__fixtures__/changeNotices.ts";
 import { applicationLadder } from "./applicationLadder.ts";
-import { changeStatus, CHANGE_PLACE_WORDS } from "./changeStatus.ts";
+import { changeStatus } from "./changeStatus.ts";
+import { WORK_STATE_WORDS } from "./phaseWords.ts";
 import type { HqJob } from "./hq/environments.ts";
 import { changeReleaseStanding } from "./releaseStanding.ts";
 import { rebuildingPreviewLiteral, standingLiterals } from "./standingLiterals.ts";
@@ -245,6 +246,7 @@ it("ZV482: A merged change reads the build and failure of its matching Stage dep
   expect(
     changeStatus(merged, reader, { ladder, environments: [history], stageScope: "current" }),
   ).toEqual({
+    phase: "merged",
     kind: "arrived",
     short: "merged",
     sentence: 'Merged "About us"',
@@ -341,7 +343,7 @@ it("ZV492: A merged change names Stage only for a matching deploy to a Stage tha
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | place: "production", → place: "stage",
-it("ZV501: A standing line gives each phase its own name, including Live once a release carries the work", () => {
+it("ZV501: A standing line reads its work phase independently of the place where a copy runs", () => {
   const environments = [stage];
   const ladder = applicationLadder({ environments });
   const statuses = [
@@ -350,9 +352,17 @@ it("ZV501: A standing line gives each phase its own name, including Live once a 
     changeStatus(mergedChange, reader, { ladder, environments }),
     changeStatus({ ...mergedChange, release: "live", liveIn: "v1.8.0" }, reader),
   ];
-  expect(
-    statuses.map(({ place }) => (place === undefined ? undefined : CHANGE_PLACE_WORDS[place])),
-  ).toEqual(["Working on", "Checked", "Merged", "Live"]);
+  expect(statuses.map(({ phase }) => WORK_STATE_WORDS[phase])).toEqual([
+    "Working on",
+    "Checked",
+    "Merged",
+    "Live",
+  ]);
+  expect(statuses.map(({ place }) => place)).toEqual(["draft", "preview", "stage", "production"]);
+  const accepting = changeStatus(building, reader);
+  expect([accepting.phase, accepting.place]).toEqual(["making", "preview"]);
+  const offPreview = changeStatus(acceptedChange, reader, { previews: [] });
+  expect([offPreview.phase, offPreview.place]).toEqual(["checked", undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | build.kind === "live" && releaseWait !== undefined ? releaseWait : shortBuildWords(input) → build.kind === "live" ? "waits for a release" : shortBuildWords(input)

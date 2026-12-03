@@ -89,7 +89,7 @@ function WorkTaskRow({ row, onOpen, faceOf, mateOf }: WorkListContext & { readon
   const mate = projectId === undefined ? undefined : mateOf(projectId);
   const { life } = useTaskLife(row, face, null);
   const parts =
-    row.lane === "queued"
+    row.lane === "notStarted"
       ? [row.why ?? row.origin.words, row.age]
       : [
           whose(row, mate?.name ?? null),

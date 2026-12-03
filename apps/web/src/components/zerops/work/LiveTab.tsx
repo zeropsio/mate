@@ -1,4 +1,8 @@
-import type { AppAddress, FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import {
+  WORK_STATE_WORDS,
+  type AppAddress,
+  type FlowPullRequest,
+} from "@t3tools/client-runtime/zerops";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -80,10 +84,8 @@ function LiveChanges({
   const work = useMemo(
     () =>
       new Set(
-        items.flatMap((item) =>
-          item.kind === "change"
-            ? [changeKey(item.change.pull.repository, item.change.pull.number)]
-            : [],
+        items.flatMap(({ change }) =>
+          change === undefined ? [] : [changeKey(change.pull.repository, change.pull.number)],
         ),
       ),
     [items],
@@ -183,7 +185,7 @@ export function LiveTab({
   if (place?.nothingDeployed === true) return <EmptyState size="line">Nothing live yet</EmptyState>;
   if (place === undefined)
     return groupRead === "reading" ? (
-      <Loading label="Live" shape="lines" />
+      <Loading label={WORK_STATE_WORDS.live} shape="lines" />
     ) : (
       <EmptyState size="line">Production is unavailable</EmptyState>
     );

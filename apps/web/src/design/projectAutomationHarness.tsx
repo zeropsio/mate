@@ -17,7 +17,7 @@
  */
 import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import {
-  CHANGE_PLACE_WORDS,
+  WORK_STATE_WORDS,
   STRANDED_TAKE_WORDS,
   type ChangeStatus,
   type ReleaseStanding,
@@ -1355,13 +1355,13 @@ const STATES: ReadonlyArray<{
           read: {
             state: "reading",
             predicted: {
-              queued: 2,
-              progress: 1,
-              waiting: 1,
-              review: 0,
+              notStarted: 2,
+              making: 2,
+              box: 1,
+              checked: 0,
               merged: 1,
               live: 2,
-              done: 3,
+              ended: 3,
             },
           },
         }}
@@ -1494,6 +1494,7 @@ const waitingChange = (
   mateProjectId: string,
   who: string,
   place: NonNullable<ChangeStatus["place"]>,
+  phase: ChangeStatus["phase"],
   short: string,
   move: string | undefined,
   stuck = false,
@@ -1516,26 +1517,38 @@ const waitingChange = (
   numberLabel: `#${String(number)}`,
   status: {
     place,
+    phase,
     kind: stuck ? "stuck" : "asks",
     short,
-    sentence: `${title} · ${CHANGE_PLACE_WORDS[place]} · ${short}`,
+    sentence: `${title} · ${WORK_STATE_WORDS[phase]} · ${short}`,
   },
   next: undefined,
+  asks: true,
   button: "Review",
   stuck,
   ...(move === undefined ? {} : { move }),
 });
-/** Three of the shop's changes that ask Mara, the Board's box alone: a merge, a conflict, a Draft. */
+/** Three of the shop's changes that ask Mara, the Board's box and their own lanes: a merge, a conflict, a Draft. */
 const WAITING_CHANGES: BoardChangesView = {
   sections: {
-    waiting: [
-      waitingChange(47, WISHLIST.title, "p-quill", "You", "preview", "ready to merge", "Merge it"),
+    rows: [
+      waitingChange(
+        47,
+        WISHLIST.title,
+        "p-quill",
+        "You",
+        "preview",
+        "checked",
+        "ready to merge",
+        "Merge it",
+      ),
       waitingChange(
         56,
         "Fix the search on phones",
         SOL.projectId,
         "Sol",
         "preview",
+        "checked",
         "conflicts with main",
         undefined,
         true,
@@ -1546,13 +1559,11 @@ const WAITING_CHANGES: BoardChangesView = {
         "p-lark",
         "You",
         "draft",
+        "making",
         "ready",
         "Accept it",
       ),
     ],
-    inProgress: [],
-    inReview: [],
-    merged: [],
   },
   mateOf: (projectId) => {
     const face = faceOf(projectId);
@@ -1565,7 +1576,7 @@ const WAITING_CHANGES: BoardChangesView = {
 /** One change waiting for the reader, the first of `WAITING_CHANGES`, beside the Mates' questions. */
 const ONE_WAITING_CHANGE: BoardChangesView = {
   ...WAITING_CHANGES,
-  sections: { ...WAITING_CHANGES.sections, waiting: WAITING_CHANGES.sections.waiting.slice(0, 1) },
+  sections: { rows: WAITING_CHANGES.sections.rows.slice(0, 1) },
 };
 
 /**
@@ -1869,7 +1880,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
     {
       ...AT,
       status: "review",
-      linkedStanding: "draft",
+      linkedStanding: "making",
       workedMs: 1_200_000,
       spentUsd: 1.37,
       change: { repo: "web", number: 3 },
@@ -1880,7 +1891,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
     {
       ...AT,
       status: "review",
-      linkedStanding: "accepted",
+      linkedStanding: "checked",
       workedMs: 1_200_000,
       spentUsd: 1.37,
       change: { repo: "web", number: 3 },
