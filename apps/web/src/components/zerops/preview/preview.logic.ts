@@ -36,7 +36,7 @@ export function previewPlaceLocation(
 
 export type PlaceSwitcherWork = Pick<ChangeWorkBarInput, "change" | "release">;
 
-/** Group the shown work by its current phase and keep its serving copies selectable. */
+/** Use the open work phase. Copies of landed work keep their serving place. */
 export function placeSwitcherView(
   addresses: ReadonlyArray<AppAddress>,
   currentHost: string | undefined,
@@ -48,9 +48,10 @@ export function placeSwitcherView(
     change === undefined
       ? undefined
       : WORK_TAB_OF_HOME[homeOf(workState({ kind: "change", change, task: null }, work?.release))];
+  const workPlace = phase === "draft" || phase === "preview" ? phase : undefined;
   const groups = addressGroups(addresses, ({ change: link }) =>
     change !== undefined && link?.repo === change.repo && link.number === change.number
-      ? phase
+      ? workPlace
       : undefined,
   );
   const places = groups.map(({ place, title, rows }) => {

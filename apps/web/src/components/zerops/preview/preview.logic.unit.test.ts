@@ -57,20 +57,28 @@ const thirdDraft = {
   change: { ...draft.change, number: 23 },
 };
 
-// witness: apps/web/src/components/zerops/preview/preview.logic.ts | ? phase → ? (phase === "draft" ? undefined : phase)
-it("PF+1: The Mate bar marks an accepted copy as Working on when its change has newer work and as Checked when it has none.", () => {
+// witness: apps/web/src/components/zerops/preview/preview.logic.ts | const workPlace = phase === "draft" || phase === "preview" ? phase : undefined; → const workPlace = phase;
+it("PF7: The Mate bar marks an open accepted copy Working on with newer work and Checked without it, and keeps the copy in its serving place after merge.", () => {
   const [, accepted] = overviewStandingLiterals.author;
-  const copy = { ...preview, change: { repo: accepted.repo, number: accepted.number } };
-  for (const [standing, phase] of [
-    [standingLiterals.newerWorkReader, "draft"],
-    [standingLiterals.mergeableReader, "preview"],
+  const merged = overviewStandingLiterals.empty[0]!;
+  for (const [change, release, place] of [
+    [{ ...accepted, ...standingLiterals.newerWorkReader }, undefined, "draft"],
+    [{ ...accepted, ...standingLiterals.mergeableReader }, undefined, "preview"],
+    [merged, "merged", "preview"],
+    [merged, "live", "preview"],
   ] as const) {
-    const mark = placeSwitcherView([draft, copy], copy.host, false, {
-      change: { ...accepted, ...standing },
+    const copy = { ...preview, change: { repo: change.repo, number: change.number } };
+    const mark = placeSwitcherView([copy, stage, production], copy.host, false, {
+      change,
+      release,
     });
     expect(mark).toMatchObject({
       kind: "segments",
-      places: expect.arrayContaining([expect.objectContaining({ place: phase, selected: copy })]),
+      places: [
+        { place, kind: "choice", address: copy, selected: copy },
+        { place: "stage", kind: "choice", address: stage, selected: undefined },
+        { place: "production", kind: "choice", address: production, selected: undefined },
+      ],
     });
   }
 });
