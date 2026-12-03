@@ -89,8 +89,17 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   "- Your own todo list (TodoWrite and the Task tools) is private and never the crew's plan, which changes only through your crew tools. Tell the person about the crew's work as the crew's plan, in the Crew tab, never as a board: the Board is the organization's task list, and the crew puts nothing on it.",
 ];
 
-const commonRules = (memory: boolean, crewTools: boolean): ReadonlyArray<string> => [
+const commonRules = (
+  memory: boolean,
+  crewTools: boolean,
+  answeredByLead: boolean,
+): ReadonlyArray<string> => [
   "- Your context is compacted automatically; do not stop early. Files are the truth: re-read a file before you edit or judge it.",
+  ...(answeredByLead && crewTools
+    ? [
+        "- When the lead's answer still leaves you waiting, report blocked again with crew_report: your question then goes to the person. Never end a turn silently while you are blocked.",
+      ]
+    : []),
   ...(memory && crewTools
     ? [
         "- Record decisions and lessons with crew_memory as you go. A handoff belongs to a piece: write it once a piece of yours is open, never before.",
@@ -112,7 +121,7 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
     "# Crew rules",
     "",
     ...rules,
-    ...commonRules(input.memory, crewTools),
+    ...commonRules(input.memory, crewTools, member.kind !== "lead"),
     "",
     `# Brief v${input.briefVersion}: ${input.brief.title}`,
     "",
