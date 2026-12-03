@@ -97,7 +97,7 @@ import { CREW_ID, CrewHome, refusalOf } from "../CrewHome.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
-import { crewMatePress } from "../crewMateVerbs.ts";
+import { crewMatePress, crewPlanWords } from "../crewMateVerbs.ts";
 import { CrewMateHost, CrewThreadDirectory, CrewToolHost } from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
@@ -1449,6 +1449,9 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             current.starting?.run.id ?? current.run?.id ?? null,
           );
           if (decided.kind === "refused") return { text: decided.text, isError: true };
+          if (decided.kind === "read") {
+            return { text: crewPlanWords(yield* Ref.get(latest)), isError: false };
+          }
           return yield* command(decided.press, decided.as).pipe(
             Effect.match({
               onFailure: (error) => ({

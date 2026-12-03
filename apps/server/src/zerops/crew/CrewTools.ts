@@ -18,7 +18,7 @@
  *
  * The Mate's own verbs on its crew (`crewMateTools`) are served the same way
  * to a person's thread: tell the lead the person's words, stop the run, finish
- * it. Each hands its verb to `CrewMateHost` with the thread that called it.
+ * it, read the crew's plan. Each hands its verb to `CrewMateHost` with the thread that called it.
  *
  * @module CrewTools
  */
@@ -85,7 +85,11 @@ interface CrewToolDefinition<A> {
 }
 
 /** The Mate's own verbs on its crew, which a person's thread gets. */
-export type CrewMateToolName = "crew_tell_lead" | "crew_stop_run" | "crew_finish_run";
+export type CrewMateToolName =
+  | "crew_tell_lead"
+  | "crew_stop_run"
+  | "crew_finish_run"
+  | "crew_read_plan";
 
 const refusal = (
   tool: CrewToolName | CrewMateToolName,
@@ -545,6 +549,14 @@ const finishRun: CrewMateToolDefinition<object> = {
   verb: () => ({ verb: "finish" }),
 };
 
+const readPlan: CrewMateToolDefinition<object> = {
+  name: "crew_read_plan",
+  description:
+    "Read your crew's plan as it stands: the run, each piece with its state, its crewmate and what it waits for, and what waits on the person. It changes nothing.",
+  input: Schema.Struct({}),
+  verb: () => ({ verb: "read" }),
+};
+
 /** A Mate's tool bound to its host and the thread that calls it. */
 type CrewMateToolBinding = (host: CrewMateHost["Service"], threadId: ThreadId) => ThreadTool;
 
@@ -569,6 +581,7 @@ const MATE_TOOLS: ReadonlyArray<CrewMateToolBinding> = [
   prepareMate(tellLead),
   prepareMate(stopRun),
   prepareMate(finishRun),
+  prepareMate(readPlan),
 ];
 
 /** The Mate's own verbs on its crew, for a person's thread. */

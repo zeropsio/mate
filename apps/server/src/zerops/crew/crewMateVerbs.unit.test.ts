@@ -2,7 +2,18 @@ import { SessionSubject, ZeropsUserId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
-import { crewMatePress } from "./crewMateVerbs.ts";
+import { crewMatePress, crewPlanWords } from "./crewMateVerbs.ts";
+import {
+  CrewWorld,
+  OPTIONS,
+  OTHER,
+  PERSON,
+  home,
+  lead,
+  newTask,
+  writer,
+} from "./engine/crewDecideFixture.ts";
+import { crewSnapshotOf } from "./engine/project.ts";
 
 const person: TurnPrincipal = { kind: "session", subject: SessionSubject.make("zerops:u-ada") };
 const ada = ZeropsUserId.make("u-ada");
@@ -48,4 +59,20 @@ it("CM69: A Mate's verb is the asking person's own press: telling the lead is Te
   });
   expect(crewMatePress({ verb: "stop" }, person, null).kind).toBe("refused");
   expect(crewMatePress({ verb: "finish" }, person, null).kind).toBe("refused");
+});
+
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |         .filter((dependency) => !CREW_FINISHED_TASK_STATES.has(dependency.state)) →         .filter((dependency) => CREW_FINISHED_TASK_STATES.has(dependency.state))
+it("CM+2: The Mate reads its crew's plan from the snapshot the crew's card draws: each piece with its state, its crewmate and the pieces it still waits for, and what waits on the person; breaks: asked how the crew stands, the Mate guesses, or says a piece waits on work that already went in", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), writer("frontend")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);
+  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const lines = crewPlanWords(crewSnapshotOf(w.state, view)).split("\n");
+  expect([
+    lines.find((line) => line.startsWith("- #1 ")),
+    lines.find((line) => line.startsWith("- #2 ")),
+  ]).toEqual(["- #1 Endpoint: Backend, working", "- #2 Page: Frontend, queued, waits for #1"]);
 });

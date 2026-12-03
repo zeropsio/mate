@@ -189,11 +189,15 @@ export class CrewToolHost extends Context.Service<
   }
 >()("t3/zerops/crew/crewSeams/CrewToolHost") {}
 
-/** A verb of the Mate's on its own crew (`crewMateTools`): the person's words for the lead, Stop or Finish. */
+/**
+ * A verb of the Mate's on its own crew (`crewMateTools`): the person's words for the lead, Stop or
+ * Finish, or reading the crew's plan.
+ */
 export type CrewMateVerb =
   | { readonly verb: "tell"; readonly words: string }
   | { readonly verb: "stop" }
-  | { readonly verb: "finish" };
+  | { readonly verb: "finish" }
+  | { readonly verb: "read" };
 
 export class CrewMateHost extends Context.Service<
   CrewMateHost,

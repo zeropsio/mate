@@ -7,10 +7,16 @@
  * command, judged at the same door and decided the same way as their press on the crew's card. A
  * turn nobody at the keyboard asked for (a crew's report, another Mate's message, a task, a wake)
  * never steers the crew, and neither does the crew's own work: a crewmate's thread has no verb.
+ * Reading the crew's plan presses nothing, so any turn may read it (`crewPlanWords`).
  *
  * @module crewMateVerbs
  */
-import type { CrewCommand } from "@t3tools/contracts";
+import {
+  CREW_FINISHED_TASK_STATES,
+  type CrewCommand,
+  type CrewLandingMode,
+  type CrewSnapshot,
+} from "@t3tools/contracts";
 
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
 import type { CrewMateVerb } from "./crewSeams.ts";
@@ -23,7 +29,9 @@ export type CrewMatePress =
       /** What the model reads back once the crew took the press. */
       readonly done: string;
     }
-  | { readonly kind: "refused"; readonly text: string };
+  | { readonly kind: "refused"; readonly text: string }
+  /** The crew's plan, read: no press. */
+  | { readonly kind: "read" };
 
 const NOBODY_ASKED =
   "Only the person's own message in this conversation can ask this of the crew, and this turn " +
@@ -42,6 +50,7 @@ export const crewMatePress = (
   asker: TurnPrincipal | null,
   crewRun: string | null,
 ): CrewMatePress => {
+  if (verb.verb === "read") return { kind: "read" };
   if (asker === null || asker.kind !== "session") return { kind: "refused", text: NOBODY_ASKED };
   switch (verb.verb) {
     case "tell":
@@ -69,4 +78,58 @@ export const crewMatePress = (
             : "The crew's run is finishing. Its report, with what landed, comes to the conversation that started it.",
       };
   }
+};
+
+const LANDS: Readonly<Record<CrewLandingMode, string>> = {
+  person: "a finished piece waits for the person to add it",
+  lead: "a finished piece goes in once the lead accepts it",
+  check: "a finished piece goes in once its check passes",
+};
+
+/**
+ * The crew as the Mate reads it: its run, each piece of its plan in order with its state, its
+ * builder and the pieces it still waits for, and what waits on the person. Every fact comes from the
+ * crew's snapshot (`crewSnapshotOf`), the projection the crew's card and the Crew tab draw.
+ */
+export const crewPlanWords = (crew: CrewSnapshot): string => {
+  if (crew.crew === null) return "This Mate has no crew.";
+  const named = (handle: string | null) =>
+    handle === null
+      ? "the crew"
+      : (crew.crewmates.find((mate) => mate.handle === handle)?.displayName ?? `@${handle}`);
+  const byId = new Map(crew.board.tasks.map((task) => [task.id, task]));
+  const run = crew.run;
+  const where =
+    run?.draft !== undefined
+      ? `, in Draft #${run.draft.number} (branch ${run.draft.branch})`
+      : run?.lands !== undefined && run.lands.length > 0
+        ? `, landing in ${run.lands
+            .map(({ host, branch }) => `${host}'s tree${branch === null ? "" : ` on ${branch}`}`)
+            .join(" and ")}`
+        : "";
+  const runLine =
+    run === null || run.state === "finished" || run.state === "stopped"
+      ? "No run is on: the crew works on what it is given."
+      : `The run is ${run.state}${run.reason === null ? "" : ` (${run.reason})`}${where}; ${LANDS[run.options.landing]}.`;
+  const pieces = crew.board.tasks
+    .filter((task) => task.state !== "discarded")
+    .map((task) => {
+      const waits = task.dependsOn
+        .map((id) => byId.get(id))
+        .filter((dependency) => dependency !== undefined)
+        .filter((dependency) => !CREW_FINISHED_TASK_STATES.has(dependency.state))
+        .map((dependency) => `#${dependency.number}`);
+      return `- #${task.number} ${task.title}: ${named(task.owner)}, ${task.state}${waits.length > 0 ? `, waits for ${waits.join(", ")}` : ""}`;
+    });
+  const needs = crew.attention.map((row) => {
+    const task = row.taskId === null ? undefined : byId.get(row.taskId);
+    return `- ${named(row.handle)}${task === undefined ? "" : ` on #${task.number}`}: ${row.kind}${row.text === null ? "" : `: ${row.text}`}`;
+  });
+  return [
+    runLine,
+    "Pieces:",
+    ...(pieces.length === 0 ? ["- none"] : pieces),
+    "Waiting on the person:",
+    ...(needs.length === 0 ? ["- nothing"] : needs),
+  ].join("\n");
 };
