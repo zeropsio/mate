@@ -27,7 +27,6 @@ import {
   organizationMembers,
   projectsGrants,
   shownHqProjectPeopleAtom,
-  shownProjectsAtom,
   type AccessOperationRow as AccessOperation,
   type MembersRead,
   type ProjectGrantsRead,
@@ -52,6 +51,7 @@ import {
 } from "~/zerops/accountData";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
+import { useMateNames } from "~/zerops/projectFlows";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
@@ -194,19 +194,19 @@ function useAccessReads(projects: AccessProjects) {
   return { base, clientId };
 }
 
-/** The projects of the group `groupId`, each with its own name, as HQ's structure places them. */
+/** The projects HQ places in the group, with their display names from the inventory. */
 function useGroupProjects(groupId: string | null): AccessProjects {
   const { registry } = useZeropsRegistry();
-  const roster = useAtomValue(shownProjectsAtom).projects;
+  const names = useMateNames();
   return useMemo(
     () =>
       (registry.groups.find((one) => one.groupId === groupId)?.projects ?? []).map(
         ({ projectId, kind }) => {
-          const name = roster.find(({ id }) => id === projectId)?.name;
-          return { projectId, kind, ...(name === undefined ? {} : { name }) };
+          const name = names.get(projectId);
+          return { projectId, kind, ...(!name ? {} : { name }) };
         },
       ),
-    [groupId, registry, roster],
+    [groupId, registry, names],
   );
 }
 
@@ -540,7 +540,13 @@ function useFocusedColumn(): string | undefined {
  * The People on an app's page, for the group `groupId`: its people by its places, one place's
  * level changed at a time, or the same everywhere from a person's row.
  */
-export function ProjectPeople({ groupId }: { groupId: string }) {
+export function ProjectPeople({
+  groupId,
+  personId,
+}: {
+  readonly groupId: string;
+  readonly personId: string | undefined;
+}) {
   const { invite } = useTeamOffers();
   const projects = useGroupProjects(groupId);
   const hidden = useHiddenPlaces(groupId);
@@ -611,6 +617,9 @@ export function ProjectPeople({ groupId }: { groupId: string }) {
 
   return (
     <>
+      {personId === undefined ? (
+        <ReadAccessRequests changes={changes} orgId={clientId} view={view} {...presses} />
+      ) : null}
       <ProjectAccessTable
         action={
           invite ? (
@@ -625,14 +634,19 @@ export function ProjectPeople({ groupId }: { groupId: string }) {
         }
         adding={addingNow(busy, view.kind === "table" ? view.candidates : NO_CANDIDATES)}
         focus={focus}
+        groupId={groupId}
+        personId={personId}
         saving={busy}
         troubles={troubles}
         view={view}
         {...(view.kind === "table" && view.invite ? { personPage: LINKED } : {})}
         {...(writable && clientId !== null ? { onCell, onEverywhere, onWithdraw, onAdd } : {})}
       />
-      <AccessChangeLines changes={here} people={people} {...presses} />
-      <ReadAccessRequests changes={changes} orgId={clientId} view={view} {...presses} />
+      <AccessChangeLines
+        changes={here}
+        people={personId === undefined ? people : people.filter(({ key }) => key === personId)}
+        {...presses}
+      />
     </>
   );
 }

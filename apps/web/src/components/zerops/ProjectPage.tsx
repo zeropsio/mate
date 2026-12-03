@@ -63,6 +63,7 @@ interface SettingsTarget {
   readonly section?: ProjectSettingsSection | undefined;
   readonly place?: string | undefined;
   readonly mate?: string | undefined;
+  readonly person?: string | undefined;
 }
 
 /** Project configuration, with the same account reads and writes as the overview's cards. */
@@ -71,6 +72,7 @@ export function ZeropsGroupDetailPage({
   section,
   place,
   mate,
+  person,
   connectReturned = null,
 }: SettingsTarget & {
   readonly groupId: string;
@@ -89,14 +91,17 @@ export function ZeropsGroupDetailPage({
           groupId={groupId}
           mate={mate}
           onAddMate={() => addMate(groupId)}
+          person={person}
           place={place}
           props={props}
           section={section}
         />
       ),
-      unread: (undrawn) => <UnreadSettings groupId={groupId} section={section} undrawn={undrawn} />,
+      unread: (undrawn) => (
+        <UnreadSettings groupId={groupId} person={person} section={section} undrawn={undrawn} />
+      ),
     }),
-    [addMate, groupId, mate, place, section],
+    [addMate, groupId, mate, person, place, section],
   );
   return (
     <ZeropsHostedFrame bar={false} width="page">
@@ -124,6 +129,7 @@ function ProjectSettings<T>({
   onAddMate,
   section,
   mate,
+  person,
   place,
 }: {
   readonly groupId: string;
@@ -133,6 +139,7 @@ function ProjectSettings<T>({
   readonly onAddMate: () => void;
   readonly section: ProjectSettingsSection | undefined;
   readonly mate: string | undefined;
+  readonly person: string | undefined;
   readonly place: string | undefined;
 }) {
   const recipeFailure = useHqAppFailure(groupId);
@@ -192,7 +199,7 @@ function ProjectSettings<T>({
             repos={flow?.codeRepos ?? repos}
           />
         ),
-        people: <ProjectPeople groupId={groupId} />,
+        people: <ProjectPeople groupId={groupId} personId={person} />,
         merging: <ProjectMergingSettings flow={flow} groupId={groupId} />,
         code: <ProjectRepositories groupId={groupId} groupName={groupName} repos={repos} />,
         project: (
@@ -307,10 +314,12 @@ function ProjectAutomationSettings({
 
 function UnreadSettings({
   groupId,
+  person,
   section,
   undrawn,
 }: {
   readonly groupId: string;
+  readonly person: string | undefined;
   readonly section: ProjectSettingsSection | undefined;
   readonly undrawn: boolean;
 }) {
@@ -342,7 +351,7 @@ function UnreadSettings({
           activeSection === "places" && noPlace ? (
             <HiddenEnvironmentAsks hidden={hidden} />
           ) : activeSection === "people" && noPlace ? (
-            <ProjectPeople groupId={groupId} />
+            <ProjectPeople groupId={groupId} personId={person} />
           ) : activeSection === "code" ? (
             <ProjectRepositories
               groupId={groupId}

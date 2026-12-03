@@ -50,6 +50,7 @@ function SettingsRoute({
       connectReturned={connectReturned}
       groupId={groupId}
       mate={search.mate}
+      person={search.person}
       place={search.place}
       section={section}
     />
@@ -68,6 +69,7 @@ export const Route = createFileRoute("/_chat/group/$groupId/flow")({
       ...(setup === undefined ? {} : { setup }),
       ...(setup === "places" && typeof raw.place === "string" ? { place: raw.place } : {}),
       ...(setup === "mates" && typeof raw.mate === "string" ? { mate: raw.mate } : {}),
+      ...(setup === "people" && typeof raw.person === "string" ? { person: raw.person } : {}),
     };
   },
   component: GroupFlowPage,

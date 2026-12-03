@@ -125,10 +125,6 @@ const editableEdit = {
   ...orgEdit,
   choices: [option(full), option(read), option(none), option(defaultEdit, true)],
 };
-const developerRead = {
-  ...givenRead,
-  choices: [option(full), option(read, true), option(none), option(defaultEdit)],
-};
 const editableRead = {
   ...orgRead,
   choices: [option(full), option(none), option(defaultRead, true)],
@@ -204,9 +200,9 @@ const janRow = row(jan, "NO_ACCESS", [guestRead, guestFull, editableNone, guestF
 const milanRow = row(
   milan,
   "BASIC_USER",
-  [developerRead, editableEdit, editableEdit, editableEdit],
+  [editableEdit, editableEdit, editableEdit, editableEdit],
   {
-    everywhere: [full, read, none, defaultEdit],
+    everywhere: [full, read, none],
   },
 );
 const tomasRow = row(
@@ -354,7 +350,9 @@ const wideTable: Table = {
 };
 
 const ignore = () => {};
+const project = { groupId: "tea-shop" };
 const editable = {
+  ...project,
   view: ownerTable,
   onAdd: ignore,
   onCell: ignore,
@@ -379,6 +377,9 @@ export const peopleFixtures = {
   many: { ...ownerWithWrites, view: wideTable },
   focus: { ...ownerWithWrites, focus: "stage" },
   pick: editable,
+  person: { ...ownerWithWrites, personId: adminRow.key },
+  "person-read-only": { ...project, view: readerTable, personId: evaRow.key },
+  "person-unavailable": { ...project, view: readerTable, personId: "former-member" },
   admin: {
     ...editable,
     view: {
@@ -390,15 +391,18 @@ export const peopleFixtures = {
       ],
     },
   },
-  "read-only": { view: readerTable },
-  reading: { view: { kind: "reading" } },
+  "read-only": { ...project, view: readerTable },
+  reading: { ...project, view: { kind: "reading" } },
   refused: {
+    ...project,
     view: { kind: "unreadable", line: "Zerops doesn’t show you this organization’s members." },
   },
   failed: {
+    ...project,
     view: { kind: "unreadable", line: "Couldn’t read this organization’s members." },
   },
   "unavailable-place": {
+    ...project,
     view: {
       ...readerTable,
       columns: [{ ...production, unread: true }, stage, rhea, otto],
@@ -409,6 +413,7 @@ export const peopleFixtures = {
     },
   },
   empty: {
+    ...project,
     view: {
       ...readerTable,
       columns: [production, stage, { ...rhea, owner: null }, { ...otto, owner: null }],

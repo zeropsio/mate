@@ -386,14 +386,33 @@ export function columnPeople(
   };
 }
 
-const SUMMARY_ORDER: ReadonlyArray<CellLevel> = ["owner", "full", "basic", "read"];
+/** An explicit grant is marked where it gives a different level from the organization. */
+export function cellIsSetHere(cell: AccessCell, role: ZeropsOrgRole): boolean {
+  return (
+    !cell.byDefault &&
+    cell.level !== "owner" &&
+    cell.level !== "unknown" &&
+    cell.level !== defaultLevel(role)
+  );
+}
 
-/** A row in one line, where its cells don't fit: "Owner: Fen · Full: Production, Stage". */
-export function rowSummary(row: AccessRow, columns: ReadonlyArray<AccessColumn>): string {
-  return SUMMARY_ORDER.flatMap((level) => {
-    const where = row.cells.flatMap((cell, index) =>
-      cell.level === level ? [columns[index]?.label ?? ""] : [],
-    );
-    return where.length === 0 ? [] : [`${CELL_WORDS[level]}: ${where.join(", ")}`];
-  }).join(" · ");
+/** Summarize ownership and the first other place the person reaches, in column order. */
+export function rowSummary(row: AccessRow, columns: ReadonlyArray<AccessColumn>) {
+  const owned = columns.filter((_, index) => row.cells[index]?.level === "owner");
+  const next = row.cells.findIndex(
+    ({ level }) => level === "full" || level === "basic" || level === "read",
+  );
+  const cell = row.cells[next];
+  const place = columns[next];
+  const ownership = owned.length === 1 ? owned[0]!.label : owned.length;
+  return {
+    line: [
+      ...(row.pending ? ["Invited"] : []),
+      ...(owned.length === 0 ? [] : [`Owner of ${ownership}`]),
+      ...(cell === undefined || place === undefined
+        ? []
+        : [`${CELL_WORDS[cell.level]} on ${place.label}`]),
+    ].join(" · "),
+    setHere: cell !== undefined && cellIsSetHere(cell, row.roleCode),
+  };
 }
