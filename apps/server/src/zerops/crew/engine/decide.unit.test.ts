@@ -2705,3 +2705,51 @@ it.effect(
       expect(loaded.run?.from).toEqual(FOR_TASK);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
+
+/** A run whose lead starts its own pieces, its builder at work on the person's #1. */
+const leadPlans = (...plan: ReadonlyArray<{ readonly title: string; dependsOn?: string[] }>) => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS, leadMayStart: true }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Mine");
+  w.start("backend");
+  w.tool("lead", {
+    tool: "propose",
+    plan: plan.map((piece) => ({ owner: "backend", brief: `${piece.title}.`, ...piece })),
+  });
+  return w;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |   if (task.source !== "lead") →   if (task.source === "lead")
+it("CD+1: The lead withdraws pieces it planned that have not landed, as the person's discard takes them, and its builder goes on to the next piece; a call that names the person's piece withdraws nothing; breaks: an obsolete plan holds a builder's queue until the person discards it by hand, or the lead drops the person's own work", () => {
+  const w = leadPlans({ title: "Stories" }, { title: "Catalogue" });
+  w.tool("lead", { tool: "withdraw", tasks: [1, 2] });
+  const refused = [w.reply()?.isError, w.task(1).state, w.task(2).state];
+  w.tool("lead", { tool: "withdraw", tasks: [2] });
+  finish(w, "backend");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  w.settle("crew.land", "backend", LANDED);
+  w.start("backend");
+  expect([...refused, w.task(2).state, w.task(3).state]).toEqual([
+    true,
+    "working",
+    "queued",
+    "discarded",
+    "working",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |     if (waitsOn(b.state, on.id, task.id)) { →     if (on.id === task.id) {
+it("CD+2: The lead changes what a piece it planned waits for until the piece starts, which changes the order its builder takes them in; a change that has two pieces wait on each other is refused, and a started piece is not changed; breaks: a piece starts before the piece it builds on exists, or two pieces wait on each other and neither ever starts", () => {
+  const w = leadPlans({ title: "Fixtures" }, { title: "App" });
+  w.tool("lead", { tool: "edit", input: { task: 2, dependsOn: [3] } });
+  w.tool("lead", { tool: "edit", input: { task: 3, dependsOn: [2] } });
+  const looped = w.reply()?.isError;
+  finish(w, "backend");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  w.settle("crew.land", "backend", LANDED);
+  w.tool("lead", { tool: "edit", input: { task: 3, brief: "Something else." } });
+  const starting = (number: number) => w.task(number).starting !== null;
+  expect([looped, starting(2), starting(3), w.reply()?.isError]).toEqual([true, false, true, true]);
+});

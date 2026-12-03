@@ -79,6 +79,16 @@ export interface CrewProposedTask {
   readonly reviews?: string;
 }
 
+/** `crew_edit`: a lead's piece that has not started, changed; what it leaves out stays. */
+export interface CrewEditInput {
+  readonly task: number;
+  readonly title?: string;
+  readonly brief?: string;
+  readonly doneWhen?: string;
+  /** The pieces it waits for, by number; it replaces the piece's list. */
+  readonly dependsOn?: ReadonlyArray<number>;
+}
+
 export interface CrewReviewInput {
   readonly task: number;
   readonly verdict: "accept" | "reject";
@@ -132,6 +142,13 @@ export class CrewToolHost extends Context.Service<
       member: CrewThreadMember,
       tasks: ReadonlyArray<CrewProposedTask>,
     ) => Effect.Effect<CrewToolText>;
+    /** The lead only: its pieces that have not landed, out of the crew's plan. */
+    readonly withdraw: (
+      member: CrewThreadMember,
+      tasks: ReadonlyArray<number>,
+    ) => Effect.Effect<CrewToolText>;
+    /** The lead only: one of its pieces that has not started. */
+    readonly edit: (member: CrewThreadMember, input: CrewEditInput) => Effect.Effect<CrewToolText>;
     /** Phase C, the lead or a reader. */
     readonly review: (
       member: CrewThreadMember,

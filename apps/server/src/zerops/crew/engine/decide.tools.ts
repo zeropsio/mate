@@ -1,10 +1,16 @@
 /**
- * A crewmate's tool calls: a report, a proposed plan, a question for the lead, and the replies they get.
+ * A crewmate's tool calls: a report, the lead's plan and its changes, a question for the lead, and
+ * the replies they get.
  *
  * @module crew/engine/decide.tools
  */
 import { initialTaskState } from "../crewMachines.ts";
-import type { CrewProposedTask, CrewReportInput, CrewReviewInput } from "../crewSeams.ts";
+import type {
+  CrewEditInput,
+  CrewProposedTask,
+  CrewReportInput,
+  CrewReviewInput,
+} from "../crewSeams.ts";
 import { type CrewToolCall } from "./command.ts";
 import {
   leadAnswered,
@@ -12,6 +18,7 @@ import {
   questionKey,
   runningRun,
   tasksInOrder,
+  type CrewState,
   type MemberRecord,
   type TaskRecord,
 } from "./state.ts";
@@ -19,6 +26,7 @@ import { type Builder, step, createTask, requireApplied } from "./decide.step.ts
 import { reviewTask } from "./decide.land.ts";
 import { finishRun } from "./decide.run.ts";
 import { requestClaim, releaseClaim } from "./decide.claims.ts";
+import { discard, editTask } from "./decide.presses.ts";
 
 /** How long a crewmate's question waits on the lead before the person sees it too. */
 export const QUESTION_TO_PERSON_MS = 15 * 60_000;
@@ -60,6 +68,10 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
     }
     case "propose":
       return propose(b, call.plan);
+    case "withdraw":
+      return withdraw(b, call.tasks);
+    case "edit":
+      return edit(b, call.input);
     case "finish": {
       const run = runningRun(b.state);
       if (run === undefined) return replyError(b, "No run is on.");
@@ -307,4 +319,96 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
       ? `Proposed ${listed}. They wait for the person to start them.`
       : `Queued ${listed}. Each starts when its crewmate is free and what it depends on has landed; a review once the piece it reviews is in review.`,
   );
+};
+
+/** A piece of the lead's own plan by its number, or why the lead may not change it. */
+const leadPiece = (state: CrewState, number: number): TaskRecord | string => {
+  const task = tasksInOrder(state).find((row) => row.number === number);
+  if (task === undefined) return `There is no #${number} in the crew's plan.`;
+  if (task.source !== "lead")
+    return `#${number} is the person's piece: only the person changes it.`;
+  if (task.state === "landed" || task.state === "discarded") return `#${number} is ${task.state}.`;
+  return task;
+};
+
+/**
+ * `crew_withdraw`: the lead's pieces out of the plan as the person's discard takes them, all or
+ * none; the answer names the pieces still waiting on one, which would otherwise never start.
+ */
+const withdraw = (b: Builder, numbers: ReadonlyArray<number>): void => {
+  const tasks: Array<TaskRecord> = [];
+  for (const number of new Set(numbers)) {
+    const task = leadPiece(b.state, number);
+    if (typeof task === "string") return replyError(b, task);
+    tasks.push(task);
+  }
+  for (const task of tasks) discard(b, task);
+  const gone = new Set(tasks.map((task) => task.id));
+  const numberOf = (id: string) => `#${b.state.tasks[id]?.number ?? "?"}`;
+  const waiting = tasksInOrder(b.state).flatMap((task) => {
+    if (gone.has(task.id) || task.state === "landed" || task.state === "discarded") return [];
+    const on = [...task.dependsOn, ...(task.reviews === undefined ? [] : [task.reviews])].filter(
+      (id) => gone.has(id),
+    );
+    return on.length === 0 ? [] : [`#${task.number} waits on ${on.map(numberOf).join(", ")}`];
+  });
+  const later = tasks.filter((task) => b.state.tasks[task.id]?.state !== "discarded");
+  replyText(
+    b,
+    [
+      `Withdrawn: ${tasks.map((task) => `#${task.number}`).join(", ")}.`,
+      ...(later.length === 0
+        ? []
+        : [
+            `${later.map((task) => `#${task.number}`).join(", ")} leave the plan once their work is kept aside.`,
+          ]),
+      ...(waiting.length === 0
+        ? []
+        : [`${waiting.join("; ")}: change them with crew_edit, or withdraw them too.`]),
+    ].join(" "),
+  );
+};
+
+/** Whether `from` waits, through its dependencies, on `target`. */
+const waitsOn = (
+  state: CrewState,
+  from: string,
+  target: string,
+  seen = new Set<string>(),
+): boolean => {
+  if (from === target) return true;
+  if (seen.has(from)) return false;
+  seen.add(from);
+  return (state.tasks[from]?.dependsOn ?? []).some((id) => waitsOn(state, id, target, seen));
+};
+
+/** `crew_edit`: a lead's piece that has not started, as the person's edit changes it. */
+const edit = (b: Builder, input: CrewEditInput): void => {
+  const task = leadPiece(b.state, input.task);
+  if (typeof task === "string") return replyError(b, task);
+  const started =
+    task.state !== "proposed" && task.state !== "queued"
+      ? task.state
+      : task.starting === null
+        ? null
+        : "starting";
+  if (started !== null) {
+    return replyError(b, `#${task.number} has started (${started}): it is @${task.owner}'s now.`);
+  }
+  const dependsOn: Array<string> = [];
+  for (const number of new Set(input.dependsOn ?? [])) {
+    const on = tasksInOrder(b.state).find((row) => row.number === number);
+    if (on === undefined) return replyError(b, `There is no #${number} in the crew's plan.`);
+    if (waitsOn(b.state, on.id, task.id)) {
+      return replyError(b, `#${number} waits on #${task.number}: it can't also go first.`);
+    }
+    dependsOn.push(on.id);
+  }
+  editTask(b, task, {
+    title: input.title,
+    brief: input.brief,
+    doneWhen: input.doneWhen,
+    dependsOn: input.dependsOn === undefined ? undefined : dependsOn,
+  });
+  replyText(b, `#${task.number} is changed.`);
 };

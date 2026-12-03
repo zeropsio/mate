@@ -1,7 +1,8 @@
 /**
  * CrewTools — the crew's in-process tools (CONCEPT §5, PRD §5.4): what a
  * crewmate calls to report, read the crew's plan and the crew's changes, open a
- * writer's app, ask for Show on dev, and — the lead — plan, review and finish.
+ * writer's app, ask for Show on dev, and — the lead — plan, change the plan,
+ * review and finish.
  *
  * Each tool decodes its input with a Schema and hands it to `CrewToolHost`
  * as the calling crewmate. The caller is resolved at every call, not when
@@ -35,13 +36,15 @@ export type CrewToolName =
   | "crew_open_app"
   | "crew_show_on_dev"
   | "crew_propose"
+  | "crew_withdraw"
+  | "crew_edit"
   | "crew_review"
   | "crew_finish"
   | "crew_memory";
 
 /**
- * The crew's plan is read-only here, so every kind reads it; only the lead proposes and finishes. Those who
- * review open the app a writer runs from its copy.
+ * Every kind reads the crew's plan; only the lead changes it and finishes.
+ * Those who review open the app a writer runs from its copy.
  */
 export const CREW_TOOLS_BY_KIND: Readonly<Record<CrewMemberKind, ReadonlyArray<CrewToolName>>> = {
   writer: ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev"],
@@ -52,6 +55,8 @@ export const CREW_TOOLS_BY_KIND: Readonly<Record<CrewMemberKind, ReadonlyArray<C
     "crew_diff",
     "crew_open_app",
     "crew_propose",
+    "crew_withdraw",
+    "crew_edit",
     "crew_review",
     "crew_finish",
   ],
@@ -202,9 +207,42 @@ const ProposeInput = Schema.Struct({
 const propose: CrewToolDefinition<typeof ProposeInput.Type> = {
   name: "crew_propose",
   description:
-    "Propose pieces for the crew's plan to the person, one area of the code per crewmate. They wait for the person to start them unless the run lets you start pieces without asking. This is the only way to change the crew's plan.",
+    "Propose pieces for the crew's plan to the person, one area of the code per crewmate. They wait for the person to start them unless the run lets you start pieces without asking. This is the only way to add pieces to the crew's plan.",
   input: ProposeInput,
   run: (host, member, input) => host.propose(member, input.tasks),
+};
+
+const WithdrawInput = Schema.Struct({
+  tasks: Schema.Array(Schema.Int)
+    .check(Schema.isMinLength(1))
+    .annotate({ description: "The pieces' numbers, #N in the crew's plan." }),
+});
+const withdraw: CrewToolDefinition<typeof WithdrawInput.Type> = {
+  name: "crew_withdraw",
+  description:
+    "Take pieces you planned out of the crew's plan before they land, when the goal no longer needs them. A piece in progress has its work kept aside and its owner's copy reset, once its owner's turn has ended. The answer names the pieces that wait on a withdrawn one: change them with crew_edit or withdraw them too.",
+  input: WithdrawInput,
+  run: (host, member, input) => host.withdraw(member, input.tasks),
+};
+
+const EditInput = Schema.Struct({
+  task: Schema.Int.annotate({ description: "The piece's number, #N in the crew's plan." }),
+  title: Schema.optionalKey(Schema.String.annotate({ description: "A new title." })),
+  brief: Schema.optionalKey(Schema.String.annotate({ description: "A new brief." })),
+  doneWhen: Schema.optionalKey(Schema.String.annotate({ description: "A new Done when." })),
+  dependsOn: Schema.optionalKey(
+    Schema.Array(Schema.Int).annotate({
+      description:
+        "The pieces that must land before it starts, by number; it replaces the list, and [] waits for none.",
+    }),
+  ),
+});
+const edit: CrewToolDefinition<typeof EditInput.Type> = {
+  name: "crew_edit",
+  description:
+    "Change a piece you planned that has not started: its title, brief, Done when, or the pieces it waits for, which is how you change the order pieces start in. What you leave out stays. A piece that has started is its owner's.",
+  input: EditInput,
+  run: (host, member, input) => host.edit(member, input),
 };
 
 const ReviewInput = Schema.Struct({
@@ -381,6 +419,8 @@ const TOOLS: Readonly<Record<CrewToolName, CrewToolBinding>> = {
   crew_open_app: prepare(openApp),
   crew_show_on_dev: prepare(showOnDev),
   crew_propose: prepare(propose),
+  crew_withdraw: prepare(withdraw),
+  crew_edit: prepare(edit),
   crew_review: prepare(review),
   crew_finish: prepare(finish),
   crew_memory: prepare(memory),

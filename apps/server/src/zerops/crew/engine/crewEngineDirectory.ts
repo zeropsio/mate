@@ -293,7 +293,8 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       .filter((task) => task.state !== "discarded")
       .map((task) => {
         const done = task.card.doneWhen.trim();
-        return `- #${task.number} ${task.title} — @${task.owner} — ${task.state}${done === "" ? "" : ` — done when: ${done}`}`;
+        const after = task.dependsOn.map((id) => `#${state.tasks[id]?.number ?? "?"}`).join(", ");
+        return `- #${task.number} ${task.title} — @${task.owner} — ${task.state}${after === "" ? "" : ` — after ${after}`}${done === "" ? "" : ` — done when: ${done}`}`;
       });
     return text(
       [
@@ -350,6 +351,8 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       }).pipe(Effect.catch((failure) => Effect.succeed(error(failure.message)))),
     showOnDev: (member, input) => tool(member, { tool: "show-on-dev", reason: input.reason }),
     propose: (member, plan) => tool(member, { tool: "propose", plan }),
+    withdraw: (member, tasks) => tool(member, { tool: "withdraw", tasks }),
+    edit: (member, input) => tool(member, { tool: "edit", input }),
     review: (member, input) => tool(member, { tool: "review", input }),
     finish: (member) => tool(member, { tool: "finish" }),
     memory: (member, op) =>

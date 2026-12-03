@@ -186,19 +186,7 @@ export const pressed = (
       if (seen !== undefined && (seen.state !== task.state || seen.attempts !== attemptsOf(task))) {
         throw wrongState(`#${task.number} is ${task.state}`);
       }
-      b.emit({
-        _tag: "TaskUpdated",
-        taskId: task.id,
-        set: {
-          ...(press.title === undefined ? {} : { title: press.title }),
-          card: {
-            ...task.card,
-            ...(press.brief === undefined ? {} : { brief: press.brief }),
-            ...(press.doneWhen === undefined ? {} : { doneWhen: press.doneWhen }),
-          },
-          ...(press.dependsOn === undefined ? {} : { dependsOn: press.dependsOn }),
-        },
-      });
+      editTask(b, task, press);
       if (press.dependsOn !== undefined && task.state === "queued") {
         pump(b, task.owner, { taskId: task.id, principal: as });
       }
@@ -537,8 +525,34 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
   }
 };
 
+/** A task's title, brief, Done when or dependencies changed: what the edit leaves out stays. */
+export const editTask = (
+  b: Builder,
+  task: TaskRecord,
+  edit: {
+    readonly title?: string | undefined;
+    readonly brief?: string | undefined;
+    readonly doneWhen?: string | undefined;
+    readonly dependsOn?: ReadonlyArray<string> | undefined;
+  },
+): void => {
+  b.emit({
+    _tag: "TaskUpdated",
+    taskId: task.id,
+    set: {
+      ...(edit.title === undefined ? {} : { title: edit.title }),
+      card: {
+        ...task.card,
+        ...(edit.brief === undefined ? {} : { brief: edit.brief }),
+        ...(edit.doneWhen === undefined ? {} : { doneWhen: edit.doneWhen }),
+      },
+      ...(edit.dependsOn === undefined ? {} : { dependsOn: edit.dependsOn }),
+    },
+  });
+};
+
 /** Discards a task; an open one's work is kept aside and its copy reset first. */
-const discard = (b: Builder, task: TaskRecord): void => {
+export const discard = (b: Builder, task: TaskRecord): void => {
   if (task.state === "landed" || task.state === "discarded") {
     throw wrongState(`#${task.number} is ${task.state}`);
   }
