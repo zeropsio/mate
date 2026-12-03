@@ -1,4 +1,4 @@
-next: MN414
+next: MN415
 
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
@@ -326,3 +326,4 @@ next: MN414
 - MN411 — A project group and a solo Mate each show one Board press
 - MN412 — A named vault row shows the number of vault values and the ones still to set from its own project's vault read
 - MN413 — Choosing who decides applies without Save
+- MN414 — A Board batch press needs two offers pinned to Drafts or Accepted versions

@@ -1,5 +1,9 @@
-import type { BoardAsk } from "@t3tools/client-runtime/data";
-import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
+import {
+  appWorkBatchOffer,
+  changeWorkKey,
+  type AppWorkRow,
+  type BoardAsk,
+} from "@t3tools/client-runtime/data";
 import {
   applicationLadder,
   BUILD_SUMMARY_WORDS,
@@ -24,6 +28,8 @@ import {
   type BoardItem,
 } from "./projectAutomation/taskBoard.logic";
 import { boardPreviewChanges, boardStageEvidence } from "../../design/project-board.fixtures";
+import { changeBarFixtures } from "../../design/work/bar.states";
+import { WORK_BATCH_IDLE, workBatchBar, workBatchQueue } from "./work/workBatch.logic";
 
 function published(changes: ReadonlyArray<HqChange> | undefined, taskId?: string) {
   return new Map(
@@ -77,6 +83,49 @@ const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
 const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => pull.number);
 const activeRows = (rows: ReadonlyArray<BoardChangeRow>) =>
   rows.filter(({ lane }) => lane === "making" || lane === "checked");
+
+// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | count < minimum → count < 1
+it("MN414: A Board batch press needs two offers pinned to Drafts or Accepted versions", () => {
+  const ready = changeBarFixtures["bar-ready"].change;
+  const checked = changeBarFixtures["bar-accepted"].change;
+  const revision = ready.revision!;
+  const version = checked.acceptedVersion!;
+  for (const [action, state, first, pin] of [
+    [
+      "accept",
+      "making",
+      ready,
+      {
+        kind: "accept-revision",
+        expectedHead: revision.head,
+        expectedText: revision.text,
+        wish: "change",
+      },
+    ],
+    [
+      "merge",
+      "checked",
+      checked,
+      { kind: "merge-reviewed-change", expectedVersion: version.number },
+    ],
+  ] as const) {
+    const changes = [first, { ...first, number: first.number + 1 }];
+    const reads = published(changes);
+    const rows = changes.map((change) => {
+      const row = reads.get(changeWorkKey(change.repo, change.number))!;
+      const waiting = { ...row, state, ask: { kind: action, since: change.updatedAt } };
+      const batch = appWorkBatchOffer(waiting, change);
+      return { ...waiting, ...(batch === undefined ? {} : { batch }) };
+    });
+    const single = workBatchQueue(action, rows.slice(0, 1));
+    const both = workBatchQueue(action, rows);
+    expect(workBatchBar(action, WORK_BATCH_IDLE, single.length)).toBeNull();
+    expect(workBatchBar(action, WORK_BATCH_IDLE, both.length)?.presses).toHaveLength(1);
+    expect(both).toMatchObject(
+      changes.map(({ appId, repo, number }) => ({ ...pin, link: { appId, repo, number } })),
+    );
+  }
+});
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const source = ask.kind === "task" ? byTask.get(ask.taskId) : byChange.get(ask.key); → const source = byChange.get(ask.key);
 it("MN401: A task with an open Draft keeps its question and answer field in the Board's waiting box; breaks: its question is replaced by a bare row and its Draft is listed again in a lane", () => {
