@@ -215,6 +215,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   list, count and release step. Inside a Mate the phase rows, queue and reader asks are scoped
   to that Mate and its crew. The Merged note counts the remaining carried keys and links to the
   Board, where the release can be reviewed for the whole application.
+- HQ's Stage deploys and live release entries supply the Merged place's version comparison.
+  The application Work answer owns the release offer independently of a Mate's visible rows.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
   value. Older HQ serves inventory in `work.lines` and reader asks on change rows and in
   `asksYou`. The client accepts those fields while HQ is upgraded. An empty `asks` record and

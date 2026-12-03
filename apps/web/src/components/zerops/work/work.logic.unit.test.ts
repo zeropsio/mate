@@ -87,28 +87,37 @@ it("WK74: A Mate's phases, queue, and asks contain only work its own crew holds"
   expect(otherCarries).toBe(2);
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | workNewestFirst(appWorkRows(work, carries)) → workNewestFirst(appWorkRows(work, work.answer?.phases.merged))
-it("WK78: Merged lists and counts the release carries, with no release bar for an empty list", () => {
+// witness: apps/web/src/components/zerops/work/mergedTab.logic.ts | if (action === "release") { → if (action === "release" && release.carries?.length !== 0) {
+it("WK78: Merged lists and counts the release carries and keeps the application's release offer when the Mate's list is empty", () => {
+  const holder = { kind: "mate", id: "other" };
   const { answer, ...read } = work([
     row("unoffered", { state: "merged" }),
-    row("older", { state: "merged", updatedAt: "2026-02-19" }),
-    row("newer", { state: "merged", updatedAt: "2026-02-20" }),
+    row("older", { state: "merged", holder, updatedAt: "2026-02-19" }),
+    row("newer", { state: "merged", holder, updatedAt: "2026-02-20" }),
   ]);
-  const merged = (carries: ReadonlyArray<string>) => {
-    const release = { ...answer.release, carries };
-    const { stage } = workView({ ...read, answer: { ...answer, release } }).phases;
-    return {
-      stage,
-      bar: mergedBar({ release, action: "release", liveTag: "v0.1.0" }, stage.count === 0),
-    };
-  };
-  const offered = merged(["older", "newer"]);
-  expect(offered.stage.count).toBe(2);
-  expect(offered.stage.items.map(({ key }) => key)).toEqual(["newer", "older"]);
-  expect(offered.bar?.presses).toHaveLength(1);
-  const empty = merged([]);
-  expect(empty.stage.count).toBe(0);
-  expect(empty.bar).toBeNull();
+  const release = { ...answer.release, carries: ["older", "newer"] };
+  const offered = { ...read, answer: { ...answer, release }, releaseAction: "release" as const };
+  const { stage } = workView(offered).phases;
+  expect(stage.count).toBe(2);
+  expect(stage.items.map(({ key }) => key)).toEqual(["newer", "older"]);
+
+  const scoped = workView(offered, "this-mate");
+  expect(scoped.phases.stage.count).toBe(0);
+  expect(scoped.otherCarries).toBe(2);
+  const delivery = { release, action: offered.releaseAction, liveTag: "v0.1.0" };
+  expect(mergedBar(delivery)?.presses.map(({ action }) => action)).toEqual(["release"]);
+  expect(
+    mergedBar({ ...delivery, release: { ...release, carries: [], outside: 1 } })?.presses.map(
+      ({ action }) => action,
+    ),
+  ).toEqual(["release"]);
+  expect(
+    mergedBar({
+      ...delivery,
+      action: undefined,
+      release: { ...release, gate: "closed", candidate: null, carries: [], reason: "nothing-new" },
+    }),
+  ).toBeNull();
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | work: row, → work: undefined,

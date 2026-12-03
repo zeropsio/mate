@@ -23,7 +23,6 @@ import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { conversationWork, workForTabPress, workView } from "./work.logic";
-import type { WorkStageStanding } from "./workPlace.logic";
 import { WorkDetail } from "./WorkDetail";
 import { WorkingOnTab } from "./WorkingOnTab";
 import { WorkTabs } from "./WorkTabs";
@@ -33,11 +32,9 @@ export function WorkPage({
   target,
   threadRef,
   mateProjectId,
-  stageStanding,
 }: {
   readonly target: WorkPageTarget;
   readonly mateProjectId?: string | undefined;
-  readonly stageStanding?: WorkStageStanding | undefined;
   readonly threadRef: ScopedThreadRef;
 }) {
   const { groupId } = target;
@@ -55,7 +52,6 @@ export function WorkPage({
       mateProjectId={mateProjectId}
       mergedStep={mergedStep}
       show={(next) => useRightPanelStore.getState().openWork(threadRef, { groupId, ...next })}
-      stageStanding={stageStanding}
       tab={tab}
       threadRef={threadRef}
       work={work}
@@ -70,7 +66,6 @@ export function WorkPageView({
   mergedStep,
   show,
   mateProjectId,
-  stageStanding,
   threadRef,
   work,
 }: {
@@ -80,7 +75,6 @@ export function WorkPageView({
   readonly mergedStep?: WorkPageTarget["mergedStep"];
   readonly show: (target: Omit<WorkPageTarget, "groupId">) => void;
   readonly mateProjectId?: string | undefined;
-  readonly stageStanding?: WorkStageStanding | undefined;
   readonly threadRef?: ScopedThreadRef | undefined;
   readonly work?: WorkSelection | undefined;
 }) {
@@ -246,7 +240,6 @@ export function WorkPageView({
           phase={phases.stage}
           reading={reading}
           readFailed={readFailure !== undefined}
-          stageStanding={stageStanding}
           tabs={tabs}
         >
           {feedback}

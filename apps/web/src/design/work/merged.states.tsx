@@ -2,7 +2,6 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 import { WorkPage } from "~/components/zerops/work/WorkPage";
-import type { WorkStageStanding } from "~/components/zerops/work/workPlace.logic";
 
 import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
@@ -14,16 +13,20 @@ const environmentId = EnvironmentId.make("work-design");
 function MergedWork({
   groupId,
   state,
-  standing,
+  mateProjectId,
 }: {
   readonly groupId: string;
   readonly state: string;
-  readonly standing: WorkStageStanding;
+  readonly mateProjectId?: string | undefined;
 }) {
   const threadRef = { environmentId, threadId: ThreadId.make(state) };
   return (
     <ZeropsReviewProvider conversation={{ groupId, threadRef }}>
-      <WorkPage stageStanding={standing} target={{ groupId, tab: "stage" }} threadRef={threadRef} />
+      <WorkPage
+        mateProjectId={mateProjectId}
+        target={{ groupId, tab: "stage" }}
+        threadRef={threadRef}
+      />
     </ZeropsReviewProvider>
   );
 }
@@ -34,10 +37,12 @@ interface MergedState {
   readonly stage?: boolean;
   readonly building?: boolean;
   readonly offerCount?: number;
+  readonly mateScoped?: boolean;
 }
 
 const cases: Readonly<Record<string, MergedState>> = {
   "merged-none": { count: 0, production: true },
+  "merged-other-mates": { count: 1, production: true, mateScoped: true },
   "merged-2": { count: 2 },
   "merged-30": { count: 30 },
   "merged-100": { count: 100 },
@@ -62,36 +67,31 @@ const flow = defineFlow(
     sheetWidth: 435,
     panel: { kind: "work", mate: undefined },
     states: Object.fromEntries(
-      entries.map(([id, { count, production = false, stage = true, ...merge }]) => {
-        const { app, evidence } = workFixture(
-          { stage: count, production: production ? 1 : 0 },
-          {
-            production,
-            stage,
-            arriveAfterPaint: id === "merged-prod-2" || id === "merged-none",
-            merge: { picture, ...merge },
-          },
-        );
-        const standing = !stage
-          ? "none"
-          : merge.building === true
-            ? "building"
-            : count === 0
-              ? "same"
-              : "ahead";
-        return [
-          id,
-          {
-            kind: "evidence",
-            props: {
-              groupId: app.id,
-              state: id,
-              standing,
+      entries.map(
+        ([id, { count, production = false, stage = true, mateScoped = false, ...merge }]) => {
+          const { app, evidence, mates } = workFixture(
+            { stage: count, production: production ? 1 : 0 },
+            {
+              production,
+              stage,
+              arriveAfterPaint: id === "merged-prod-2" || id === "merged-none" || mateScoped,
+              merge: { picture, ...merge, ...(mateScoped ? { mineCount: 0 } : {}) },
             },
-            evidence,
-          } as const,
-        ];
-      }),
+          );
+          return [
+            id,
+            {
+              kind: "evidence",
+              props: {
+                groupId: app.id,
+                state: id,
+                mateProjectId: mateScoped ? mates[0]?.projectId : undefined,
+              },
+              evidence,
+            } as const,
+          ];
+        },
+      ),
     ),
   },
 );

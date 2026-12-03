@@ -17,14 +17,19 @@ import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic"
 import { placeLineAddress } from "../system/PlaceLine.logic";
 import type { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { MergedStep } from "./MergedStep";
-import { mergedBar, type MergedAction, type MergedDelivery } from "./mergedTab.logic";
+import {
+  mergedBar,
+  mergedStageStanding,
+  type MergedAction,
+  type MergedDelivery,
+} from "./mergedTab.logic";
 import { PlaceLook } from "./PlaceLook";
 import { workActivity, type WorkActivity } from "./ActivityLine";
 import { OfferedWorkBar } from "./WorkBar";
 import { WorkEmptyLine } from "./WorkEmptyLine";
 import { WorkGroupSection } from "./WorkList";
 import { ApplicationWorkPlace } from "./WorkPlace";
-import { workPlace, type WorkStageStanding } from "./workPlace.logic";
+import { workPlace } from "./workPlace.logic";
 import type { WorkPhase, WorkRow } from "./work.logic";
 import { WorkTabs } from "./WorkTabs";
 
@@ -32,7 +37,6 @@ interface MergedTabProps {
   readonly application: ReturnType<typeof useApplicationPlaces>;
   readonly groupId: string;
   readonly phase: WorkPhase;
-  readonly stageStanding?: WorkStageStanding | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly currentWorkKey?: string | undefined;
   readonly mateScoped: boolean;
@@ -56,7 +60,6 @@ export function MergedTab({
   currentWorkKey,
   groupId,
   phase,
-  stageStanding,
   mateOf,
   mateScoped,
   otherCarries,
@@ -73,11 +76,15 @@ export function MergedTab({
   onMergedStep,
   tabs,
 }: MergedTabProps) {
-  const { places, groupRead, groupFlow, flow } = application;
-  const stageId = groupFlow?.mainStages?.[0]?.id;
-  const stage =
-    places.find((line) => line.kind === "stage" && line.projectId === stageId) ??
-    places.find((line) => line.kind === "stage");
+  const { places, groupRead, flow } = application;
+  const stageRead =
+    flow?.ladder.mainStages[0] ?? flow?.environmentInputs.find(({ tier }) => tier === "stage");
+  const stageTarget = stageRead?.target;
+  const stage = places.find(
+    (line) =>
+      line.kind === "stage" &&
+      (stageTarget?.kind !== "zerops" || line.projectId === stageTarget.projectId),
+  );
   const navigate = useNavigate();
   const addEnvironment = useAddEnvironment();
   const factsOf = useApplicationEnvironmentFacts();
@@ -107,7 +114,7 @@ export function MergedTab({
 
   const empty = phase.count === 0;
   const unknown = delivery.release?.carries === null;
-  const bar = mergedBar(delivery, empty && !unknown);
+  const bar = mergedBar(delivery);
   const stageWork =
     phase.items.find((row) => row.failed.includes("stage")) ??
     phase.items.find((row) => row.busy.includes("stage"));
@@ -120,9 +127,13 @@ export function MergedTab({
         });
   const choice = workPlace({
     kind: "stage",
-    stage: stageStanding ?? (stage === undefined && groupRead === "known" ? "none" : undefined),
+    stage: mergedStageStanding({
+      stage: stageRead ?? (flow?.ladder.stageHeld === false ? null : undefined),
+      liveTag: delivery.liveTag,
+      releases: flow?.releases,
+    }),
     liveTag: delivery.liveTag,
-    carries: phase.count,
+    carries: delivery.release?.carries?.length ?? 0,
     address: stage === undefined ? undefined : placeLineAddress(stage),
   });
   const stageBlock =

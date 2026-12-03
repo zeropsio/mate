@@ -38,7 +38,7 @@ export function workPlace(source: WorkPlaceSource): WorkPlaceChoice | null {
           ? WORK_PLACE_WORDS.same(liveTag)
           : stage === "building"
             ? WORK_PLACE_WORDS.building
-            : stage === "ahead" && liveTag !== null
+            : stage === "ahead" && liveTag !== null && carries > 0
               ? WORK_PLACE_WORDS.ahead(carries, liveTag)
               : stage === "none"
                 ? WORK_PLACE_WORDS.none

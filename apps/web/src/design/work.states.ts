@@ -86,6 +86,7 @@ export default {
     { id: "merged-30", label: "merged-30" },
     { id: "merged-building", label: "merged-building" },
     { id: "merged-none", label: "merged-none" },
+    { id: "merged-other-mates", label: "merged-other-mates" },
     { id: "merged-prod-100", label: "merged-prod-100" },
     { id: "merged-prod-2", label: "merged-prod-2" },
     { id: "merged-prod-30", label: "merged-prod-30" },

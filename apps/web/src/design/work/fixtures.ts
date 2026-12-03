@@ -111,7 +111,7 @@ function pictureRoute(picture: URL, projectId: string, service: string) {
   };
 }
 
-function mergedPlaceEvidence(picture: URL, production: boolean) {
+function mergedPlaceEvidence(picture: URL, stageHead: string) {
   const at = minutesAgo(180);
   const service = `${stageId}-web`;
   return {
@@ -122,15 +122,17 @@ function mergedPlaceEvidence(picture: URL, production: boolean) {
         name: "web",
         status: "ACTIVE",
         base: "nodejs@22",
-        activeAppVersion: { id: "delete-me-stage-version", source: "CLI", status: "ACTIVE" },
+        activeAppVersion: {
+          id: "delete-me-stage-version",
+          name: `main ${stageHead.slice(0, 7)}`,
+          source: "CLI",
+          status: "ACTIVE",
+        },
       },
     ],
     routings: [pictureRoute(picture, stageId, service)],
     stopServices: {
-      [stageId]: stopServices(stageId, deployment(at, releaseHead)),
-      ...(production
-        ? { [productionId]: stopServices(productionId, deployment(at, productionHead, releaseTag)) }
-        : {}),
+      [stageId]: stopServices(stageId, deployment(at, stageHead)),
     },
   } satisfies Pick<Parameters<typeof projectEvidence>[0], "services" | "routings" | "stopServices">;
 }
@@ -189,6 +191,8 @@ export function workFixture(
   const offered: typeof released = [];
   const productionTag = merge === undefined ? "v1.2.0" : releaseTag;
   const releasedAt = minutesAgo(350);
+  const stageHead =
+    (counts.stage ?? 0) === 0 || merge?.building === true ? productionHead : releaseHead;
   const environments = boardStageEvidence.environments
     .filter(({ tier }) => (tier === "stage" ? stage : production))
     .map(({ tier, jobs, ...environment }) => {
@@ -197,21 +201,19 @@ export function workFixture(
         merge?.building === true && tier === "stage"
           ? jobs.find(({ kind, state }) => kind === "deploy" && state === "building")
           : undefined;
+      const live =
+        merge !== undefined && tier === "stage"
+          ? jobs.find(({ kind, state }) => kind === "deploy" && state === "live")
+          : undefined;
       return {
         ...environment,
         tier,
         id: HqEnvironmentId.make(projectId),
         target: { kind: "zerops", projectId: ProjectId.make(projectId) } as const,
-        jobs:
-          build === undefined
-            ? []
-            : [
-                {
-                  ...build,
-                  sha: "3".padStart(40, "0"),
-                  ref: "3".padStart(40, "0"),
-                },
-              ],
+        jobs: [
+          ...(build === undefined ? [] : [{ ...build, sha: releaseHead, ref: releaseHead }]),
+          ...(live === undefined ? [] : [{ ...live, sha: stageHead, ref: stageHead }]),
+        ],
         release:
           tier === "production" && (counts.production ?? 0) > 0
             ? {
@@ -368,7 +370,9 @@ export function workFixture(
   });
   const rows = arrange?.({ tasks, changes }) ?? { tasks, changes };
   const release: Release | undefined =
-    (shared || livePicture !== undefined) && production && released.length > 0
+    (shared || livePicture !== undefined || merge !== undefined) &&
+    production &&
+    released.length > 0
       ? {
           tag: productionTag,
           sha: productionHead,
@@ -504,9 +508,7 @@ export function workFixture(
     ],
   };
   const places =
-    merge === undefined || !stage
-      ? undefined
-      : mergedPlaceEvidence(merge.picture, production && release === undefined);
+    merge === undefined || !stage ? undefined : mergedPlaceEvidence(merge.picture, stageHead);
   const placements = members.map(({ projectId, name, owner }) => {
     const mine = owner === viewerId;
     const placement = matePlacement(appId, projectId, projectName(name), {
