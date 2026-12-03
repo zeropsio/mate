@@ -440,10 +440,9 @@ function BoardItemRow({
         onFocus={option.onFocus}
         picked={picked}
         pressable={onOpen !== undefined}
-        render={<div />}
+        render={<div title={description} />}
         role="option"
         tabIndex={option.tabIndex}
-        title={description}
       >
         <span className={LEAD}>{lead}</span>
         <span className={ONE_LINE}>

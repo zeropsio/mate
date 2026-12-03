@@ -5,7 +5,7 @@ import type { ComposerModeView } from "~/components/chat/ComposerModeView";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
-import { DraftId } from "~/composerDraftStore";
+import type { DraftId } from "~/composerDraftStore";
 
 type ModeProps = ComponentProps<typeof ComposerModeView>;
 const nothing = () => {};
@@ -30,7 +30,7 @@ function task(put: TaskWriteAction): ModeProps {
         onBrief={nothing}
         onPut={nothing}
         onTitle={nothing}
-        pictures={DraftId.make("postcards:new-task")}
+        pictures={"postcards:new-task" as DraftId}
         put={put}
         title="Group postcard replies"
       />
