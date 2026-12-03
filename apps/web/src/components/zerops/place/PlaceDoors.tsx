@@ -6,7 +6,7 @@ import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
 
 import { Button } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { MateSites, PlaceSites } from "../SidebarProjectSites";
+import { MateSites, PlaceSites } from "../ProjectPlaceSites";
 import type { MateSitesDoor, PlaceSitesDoor } from "./placeDoors.logic";
 
 type Look = "line" | "card";

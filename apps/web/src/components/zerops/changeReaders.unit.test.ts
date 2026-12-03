@@ -45,7 +45,7 @@ import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
 import { menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
 import { ProjectReviewMarks } from "./SidebarProjectReview";
-import { mateSitesRows } from "./SidebarProjectSites.logic";
+import { mateSitesRows } from "./ProjectPlaceSites.logic";
 import { releaseOfferView } from "./proposal/productionAsk.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
 

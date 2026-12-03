@@ -253,8 +253,8 @@ import {
   type CrewRowFacts,
   type SidebarCrewRead,
 } from "./crew/SidebarCrewMinis";
-import { ProjectSites, type ProjectSitesInput, type SitesMate } from "./SidebarProjectSites";
-import { stageMergeDeploys } from "./SidebarProjectSites.logic";
+import { ProjectSites, type ProjectSitesInput, type SitesMate } from "./ProjectPlaceSites";
+import { stageMergeDeploys } from "./ProjectPlaceSites.logic";
 import {
   menuStandingItem,
   crewTaskReviewItem,

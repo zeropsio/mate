@@ -18,7 +18,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
  * (`c`, ⌘C, or the button an address row's hover shows). Open uses the current conversation's
  * panel or the Mate bar window. The arrow and new-tab gestures open the address directly.
  *
- * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
+ * What it says is `ProjectPlaceSites.logic.ts`'s; this draws it.
  */
 import {
   addressOpenTarget,
@@ -102,7 +102,7 @@ import {
   type SitesStageDeploy,
   type SitesStatus,
   type SitesTone,
-} from "./SidebarProjectSites.logic";
+} from "./ProjectPlaceSites.logic";
 import { StopPublicAccessStatus } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";

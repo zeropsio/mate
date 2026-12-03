@@ -1,6 +1,6 @@
 /**
  * What a project's places are doing as this tab watches them (D′): what landed stands for
- * `LANDING_MS`, for the environment tag on the project's row (`SidebarProjectSites.tsx`). What it
+ * `LANDING_MS`, for the environment tag on the project's row (`ProjectPlaceSites.tsx`). What it
  * says is `SidebarHeadingLine.logic.ts`'s.
  */
 import { useEffect, useState } from "react";

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import type { ProjectSitesInput } from "~/components/zerops/SidebarProjectSites";
+import type { ProjectSitesInput } from "~/components/zerops/ProjectPlaceSites";
 
 /** One project’s places as the menu drew them. */
 interface ProjectParts {

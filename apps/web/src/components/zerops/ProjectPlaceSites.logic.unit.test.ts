@@ -52,7 +52,7 @@ import {
   sitesRows,
   stageMergeDeploys,
   type SitesMateFacts,
-} from "./SidebarProjectSites.logic.ts";
+} from "./ProjectPlaceSites.logic.ts";
 
 const AT = "2026-11-23T10:00:00.000Z";
 const { value: lease } = pooledDraftRead;
@@ -99,7 +99,7 @@ function readMate(mate: MateFacts) {
 
 const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return standing === "going" || standing === "waiting"; → return standing === "going";
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | return standing === "going" || standing === "waiting"; → return standing === "going";
 it("MN26: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, of Put it live, or of none; breaks: a second device's menu shows no stage being added", () => {
   const cases: ReadonlyArray<readonly [HqOperation | undefined, string | undefined]> = [
     [operation("environment"), "An environment is being set up"],
@@ -136,7 +136,7 @@ const stageAlreadyServing = {
   landing: undefined,
 };
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | busy ??= status("busy", "Deploying on Stage", words.line, section); → if (state.kind === "waiting") busy ??= status("busy", "Deploying on Stage", words.line, section);
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | busy ??= status("busy", "Deploying on Stage", words.line, section); → if (state.kind === "waiting") busy ??= status("busy", "Deploying on Stage", words.line, section);
 it("MN312: Sites shows a busy Stage tag when another merged change deploys to an already serving Stage", () => {
   const { building } = sidebarStageJobs;
   const changes = [sidebarStageChange];
@@ -157,7 +157,7 @@ it("MN312: Sites shows a busy Stage tag when another merged change deploys to an
   ).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (state.kind === "failed") return status("amber", words.title, words.line, section); → if (state.kind === "failed") return status("amber", words.title, words.title, section);
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | if (state.kind === "failed") return status("amber", words.title, words.line, section); → if (state.kind === "failed") return status("amber", words.title, words.title, section);
 it("MN313: Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
   const { building, failed } = sidebarStageJobs;
   const mergeDeploys = stageMergeDeploys([
@@ -243,7 +243,7 @@ it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; break
   ]);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (kind !== "draft" && kind !== "crew" && kind !== "preview") return []; → if (kind !== "crew" && kind !== "preview") return [];
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | if (kind !== "draft" && kind !== "crew" && kind !== "preview") return []; → if (kind !== "crew" && kind !== "preview") return [];
 it("MN189: All sites lists and counts Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.", () => {
   const markup = renderToStaticMarkup(stateElement(sites, "all-sites-with-drafts"));
   const rows = [
@@ -266,7 +266,7 @@ it("MN189: All sites lists and counts Preview, open Draft and shared environment
   expect(heading?.[0]).toMatch(/>5\b/u);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return sectionOrder.flatMap((place) => sections[place]); → return [...sections.production, ...sections.stage, ...sections.draft, ...sections.preview, ...sections.tools];
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | return sectionOrder.flatMap((place) => sections[place]); → return [...sections.production, ...sections.stage, ...sections.draft, ...sections.preview, ...sections.tools];
 it("MN335: Sites shows every Draft before Preview, Stage and Production, with the reader's Mate first within each place", () => {
   const markup = renderToStaticMarkup(stateElement(sites, "D-all"));
   const hosts = [
@@ -301,7 +301,7 @@ it("MN135: Sites lists a Mate's paired build as Preview on its own address; brea
   ]);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | addressLine: primary?.address.line ?? input.placeVersions?.find(belongs)?.line, → addressLine: input.placeVersions?.find(belongs)?.line,
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | addressLine: primary?.address.line ?? input.placeVersions?.find(belongs)?.line, → addressLine: input.placeVersions?.find(belongs)?.line,
 it("MN303: Production's Sites row keeps the active release's time and distinguishes an outside address", () => {
   const outside = outsideProductionMenu("https://outside.sprig.example");
   const live: ChipMenuStop = {
@@ -417,7 +417,7 @@ const route = (service: string, host: string) => ({
   port: 443,
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | address.place === "production" && offered(address) → address.place === "production"
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | address.place === "production" && offered(address) → address.place === "production"
 it("MN336: The Sites globe has a direct shortcut only for a single offered Production address", () => {
   const place = {
     role: "production",
@@ -445,7 +445,7 @@ it("MN336: The Sites globe has a direct shortcut only for a single offered Produ
   ).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (kind !== "draft" && kind !== "crew" && kind !== "preview") return []; → if (kind !== "draft" && kind !== "preview") return [];
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | if (kind !== "draft" && kind !== "crew" && kind !== "preview") return []; → if (kind !== "draft" && kind !== "preview") return [];
 it("MN333: Sites opens the same Draft and crew hosts offered by the shared address list", () => {
   const draft: AppAddress = {
     key: "draft-8.example",
@@ -475,7 +475,7 @@ it("MN333: Sites opens the same Draft and crew hosts offered by the shared addre
   );
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | url: offered(address) ? address.url : undefined, → url: address.url,
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | url: offered(address) ? address.url : undefined, → url: address.url,
 it("MN334: Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link", () => {
   const preview: AppAddress = {
     key: previewRoute.host,
@@ -702,7 +702,7 @@ it("MN246: Sites keeps the Preview HQ names when the Mate has no local part pair
   });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (input.answering && kind === "production" && addresses?.length === 0) return []; → if (input.answering && addresses?.length === 0) return [];
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | if (input.answering && kind === "production" && addresses?.length === 0) return []; → if (input.answering && addresses?.length === 0) return [];
 it("MN247: Sites keeps a declared Stage visible while its addresses are unread or empty", () => {
   const base = {
     answering: true,
@@ -755,7 +755,7 @@ it("MN197: Unsaved files or unpushed commits keep the running Draft in Sites; br
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | for (const run of runs) { → for (const run of runs.filter(() => false)) {
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | for (const run of runs) { → for (const run of runs.filter(() => false)) {
 it("MN198: Accepting a new version moves the Preview and leaves the Running version row; breaks: the Running version row leaves Sites once a new version is accepted", () => {
   const facts = { versionRuns: [R.running], runVersions: [R.change], viewerId: R.running.person };
   const before = rows(L.version, facts);
@@ -788,7 +788,7 @@ it("MN198: Accepting a new version moves the Preview and leaves the Running vers
   );
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | baseNoteWords(has.change.notes, → baseNoteWords([],
+// witness: apps/web/src/components/zerops/ProjectPlaceSites.logic.ts | baseNoteWords(has.change.notes, → baseNoteWords([],
 it("MN213: The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out", () => {
   const { layout } = baseStandingLiterals;
   const titleOf = (number: number) => (number === layout.number ? layout.title : undefined);

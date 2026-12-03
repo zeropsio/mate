@@ -1,5 +1,5 @@
 /**
- * What a project's places offer in the globe's popover (`SidebarProjectSites.tsx`): a stop's dot,
+ * What a project's places offer in the globe's popover (`ProjectPlaceSites.tsx`): a stop's dot,
  * the way to Zerops, and "Ask <your Mate> to fix it" (S6) — and the portal the popovers open in.
  *
  * What a place says is `SidebarProductionChip.logic.ts`'s; this draws its parts.

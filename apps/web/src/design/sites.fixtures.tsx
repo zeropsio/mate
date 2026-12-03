@@ -33,7 +33,7 @@ import {
   ApplicationSitesPanel,
   SitesPanel,
   type SitesMate,
-} from "~/components/zerops/SidebarProjectSites";
+} from "~/components/zerops/ProjectPlaceSites";
 import type { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
