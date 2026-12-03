@@ -380,3 +380,28 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/zerops/crew/CrewTools.ts | : name === "crew_memory" && crewmate.kind === "lead" → : name === "crew_memory" && crewmate.kind === "reader"
+it.effect(
+  "CM+1: The lead's crew_memory offers no handoff, which belongs to a piece and the lead takes none: a handoff from the lead is refused before it reaches the memory, and a builder's is kept; breaks: a lead that keeps its notes as a handoff fails every first memory call",
+  () =>
+    Effect.gen(function* () {
+      const calls = yield* Ref.make<ReadonlyArray<HostCall>>([]);
+      const host = makeHost(calls);
+      const handoff = { op: "add", kind: "handoff", topic: "plan", text: "Theo builds the count." };
+      const answers = [];
+      for (const member of [{ ...backend, handle: "lead", kind: "lead" as const }, backend]) {
+        const tools = crewThreadTools(
+          { kind: member.kind, memory: true },
+          host,
+          Effect.succeedSome(member),
+        );
+        const memory = tools.find((tool) => tool.name === "crew_memory")!;
+        answers.push((yield* memory.run(handoff)).isError);
+      }
+      expect([
+        answers,
+        (yield* Ref.get(calls)).map(([method, handle]) => `${method}:${handle}`),
+      ]).toEqual([[true, false], ["memory:backend"]]);
+    }),
+);

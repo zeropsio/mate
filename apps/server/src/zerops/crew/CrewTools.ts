@@ -312,36 +312,47 @@ const finish: CrewToolDefinition<typeof FinishInput.Type> = {
 
 const chars = (value: number): string => value.toLocaleString("en-US");
 
-const MemoryInput = Schema.Struct({
-  op: Schema.Literals(["list", "add", "update", "remove"]).annotate({
-    description:
-      '"list": your entries. "add": a new entry (kind, topic, text). "update": replace an entry\'s text (id, text). "remove": drop an entry (id).',
-  }),
-  kind: Schema.optionalKey(
-    Schema.Literals(["decision", "lesson", "fact", "open", "note", "handoff"]).annotate({
+const MEMORY_KINDS = ["decision", "lesson", "fact", "open", "note", "handoff"] as const;
+
+/**
+ * `crew_memory`'s input. A handoff belongs to a crewmate's open piece and the lead takes no pieces,
+ * so the lead's input offers no handoff: one it could never keep would only be refused.
+ */
+const memoryInput = (handoff: boolean) =>
+  Schema.Struct({
+    op: Schema.Literals(["list", "add", "update", "remove"]).annotate({
       description:
-        "With add. handoff: where your piece stands for whoever continues it — state, tried and failed, next step, open questions.",
+        '"list": your entries. "add": a new entry (kind, topic, text). "update": replace an entry\'s text (id, text). "remove": drop an entry (id).',
     }),
-  ),
-  topic: Schema.optionalKey(
-    Schema.String.annotate({
-      description: "With add: what the entry is about. With list: only this topic.",
-    }),
-  ),
-  text: Schema.optionalKey(
-    Schema.String.annotate({
-      description: `With add and update: the entry, at most ${chars(TEXT_MAX.decision)} characters; a note ${chars(TEXT_MAX.note)}, a handoff ${chars(TEXT_MAX.handoff)}.`,
-    }),
-  ),
-  paths: Schema.optionalKey(
-    Schema.Array(Schema.String).annotate({
-      description: "With add, for a fact about files: the files it is about.",
-    }),
-  ),
-  id: Schema.optionalKey(
-    Schema.String.annotate({ description: "With update and remove: the entry's id." }),
-  ),
-});
+    kind: Schema.optionalKey(
+      Schema.Literals(MEMORY_KINDS.filter((kind) => handoff || kind !== "handoff")).annotate({
+        description: handoff
+          ? "With add. handoff: where your piece stands for whoever continues it — state, tried and failed, next step, open questions."
+          : "With add.",
+      }),
+    ),
+    topic: Schema.optionalKey(
+      Schema.String.annotate({
+        description: "With add: what the entry is about. With list: only this topic.",
+      }),
+    ),
+    text: Schema.optionalKey(
+      Schema.String.annotate({
+        description:
+          `With add and update: the entry, at most ${chars(TEXT_MAX.decision)} characters; a note ${chars(TEXT_MAX.note)}` +
+          (handoff ? `, a handoff ${chars(TEXT_MAX.handoff)}.` : "."),
+      }),
+    ),
+    paths: Schema.optionalKey(
+      Schema.Array(Schema.String).annotate({
+        description: "With add, for a fact about files: the files it is about.",
+      }),
+    ),
+    id: Schema.optionalKey(
+      Schema.String.annotate({ description: "With update and remove: the entry's id." }),
+    ),
+  });
+const MemoryInput = memoryInput(true);
 
 /** The flat input as the seam's operation, or the first key the operation lacks. */
 const memoryOp = (
@@ -373,18 +384,20 @@ const memoryOp = (
   }
 };
 
-const memory: CrewToolDefinition<typeof MemoryInput.Type> = {
+const memory = (
+  input: Schema.Decoder<typeof MemoryInput.Type>,
+): CrewToolDefinition<typeof MemoryInput.Type> => ({
   name: "crew_memory",
   description:
     "Your memory across pieces and conversations: it outlasts compaction and fresh starts, the conversation does not. One fact per entry; keep nothing git or the crew's plan already records. The brief outranks your memory.",
-  input: MemoryInput,
-  run: (host, member, input) => {
-    const decoded = memoryOp(input);
-    return "missing" in decoded
-      ? Effect.succeed(refusal("crew_memory", decoded.missing, `Missing key for op "${input.op}"`))
-      : host.memory(member, decoded.op);
+  input,
+  run: (host, member, decoded) => {
+    const op = memoryOp(decoded);
+    return "missing" in op
+      ? Effect.succeed(refusal("crew_memory", op.missing, `Missing key for op "${decoded.op}"`))
+      : host.memory(member, op.op);
   },
-};
+});
 
 /** What a crew thread without a live stint is told, as the gate's deny-all says it. */
 export const CREW_RETIRED = "This crew conversation is retired; nothing runs in it.";
@@ -463,9 +476,10 @@ const TOOLS: Readonly<Record<CrewToolName, CrewToolBinding>> = {
   crew_message: prepare(message),
   crew_review: prepare(review),
   crew_finish: prepare(finish),
-  crew_memory: prepare(memory),
+  crew_memory: prepare(memory(MemoryInput)),
 };
 const REPORT_WITH_LESSONS = prepare(reportTool(ReportWithLessonsInput));
+const LEAD_MEMORY = prepare(memory(memoryInput(false)));
 
 /**
  * A crewmate's tools. `caller` resolves the calling crewmate at each call;
@@ -480,7 +494,11 @@ export const crewThreadTools = (
     ? [...CREW_TOOLS_BY_KIND[crewmate.kind], "crew_memory"]
     : CREW_TOOLS_BY_KIND[crewmate.kind];
   return names.map((name) =>
-    (name === "crew_report" && crewmate.memory ? REPORT_WITH_LESSONS : TOOLS[name])(host, caller),
+    (name === "crew_report" && crewmate.memory
+      ? REPORT_WITH_LESSONS
+      : name === "crew_memory" && crewmate.kind === "lead"
+        ? LEAD_MEMORY
+        : TOOLS[name])(host, caller),
   );
 };
 
