@@ -519,7 +519,19 @@ it("MN337: Within a Working on or Checked group the Board lists recent change ro
     work: { key: `t:${boardStageEvidence.stageTask.id}`, state: "making", stands: null },
   } as const;
   const board = boardOf([task], 0, {});
-  const { lanes } = boardLanes({ state: "known", board }, sections, new Set());
+  const { lanes } = boardLanes({ state: "known", board }, sections, new Set(), {
+    asks: [
+      {
+        kind: "change",
+        appId: "postcards",
+        appName: "Postcards",
+        key: changeWorkKey("web", 25),
+        title: "Change #25",
+        change: { repo: "web", number: 25 },
+        mateProjectId: undefined,
+      },
+    ],
+  });
   expect(lanes.find(({ id }) => id === "making")?.items.map(({ key }) => key)).toEqual([
     "web#27",
     task.id,

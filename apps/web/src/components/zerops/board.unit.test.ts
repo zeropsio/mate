@@ -277,7 +277,7 @@ it("MN136: A task that waits for others stands under Not started after the tasks
 const sol = { projectId: "p-sol", name: "Sol" };
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const QUEUE_SHOWN = 10; → const QUEUE_SHOWN = 11;
-it("MN+1: Not started keeps HQ queue positions and shows ten rows until the reader opens the fold", () => {
+it("MN404: Not started keeps HQ queue positions and shows ten rows until the reader opens the fold", () => {
   const positions = [11, 3, 1, 2, 4, 5, 6, 7, 8, 9, 10];
   const next = task({
     id: "next",

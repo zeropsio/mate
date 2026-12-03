@@ -71,7 +71,14 @@ function board(
         projectApp(appId, appName, {
           projectIds: projects.map(({ id }) => id),
           environments,
-          changes: changes ?? [],
+          asks: Object.fromEntries(
+            (changes ?? [])
+              .filter(({ asks }) => asks)
+              .map(({ repo, number, next, updatedAt }) => [
+                changeWorkKey(repo, number),
+                { kind: next?.move ?? "review", since: updatedAt },
+              ]),
+          ),
         }),
       ],
       placements: members.map(({ projectId, name, owner }) => {
