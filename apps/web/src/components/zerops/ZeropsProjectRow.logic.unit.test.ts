@@ -242,7 +242,7 @@ it("MN353: A Mate whose crew waits on the viewer gives its menu line to the crew
       noContainer: false,
       mine: true,
       waitsOn: undefined,
-      change: { key, count: 1, asks: true },
+      change: { key, asks: true, title: "Colours" },
     });
     return [second.kind, crewMayTakeLine(second, view as Parameters<typeof crewMayTakeLine>[1])];
   };

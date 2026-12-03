@@ -2,7 +2,10 @@ import { ConversationRow, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { mostUrgentStanding } from "@t3tools/client-runtime/zerops";
-import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import {
   initialContainer,
   transitionContainer,
@@ -90,7 +93,9 @@ it("MN227: A Mate's menu line is its standing while a Draft or change asks the r
         mine,
         waitsOn,
         asks: state === "needs",
-        change: mostUrgentStanding(answers),
+        change: mostUrgentStanding(
+          answers.map((answer, index) => navigationStandingLiteral(index + 1, "Colours", answer)),
+        ),
       });
       if (expected !== undefined) {
         expect(line).toMatchObject({ kind: "change", standing: { key: expected, asks: true } });
@@ -133,7 +138,9 @@ it("MN272: A Mate at rest names its newer Merge ahead of reply words written bef
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (view.state === "working") return { ...second, dotStanding: change }; → if (view.state === "working") return { kind: "change", standing: waiting };
 it("MN273: A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark", () => {
-  const change = mostUrgentStanding([standingLiterals.ready]);
+  const change = mostUrgentStanding([
+    navigationStandingLiteral(1, "Colours", standingLiterals.ready),
+  ]);
   expect(
     mateRowSecond({
       ...idleRow,
@@ -167,7 +174,7 @@ it("MN229: A Draft or change that waits on someone else leaves the Mate's questi
   const onTask = { ...idle, automated: { task: { number: 12, title: "Fix the checkout total" } } };
 
   for (const key of ["failed", "ready", "blocked", "newer-work", "accepting"] as const) {
-    const change = { key, count: 1, asks: false };
+    const change = { key, asks: false, title: "Colours" };
     expect(mateRowSecond({ ...needs, change }), key).toEqual({
       kind: "reply",
       tone: "ink",
@@ -196,7 +203,7 @@ it("MN229: A Draft or change that waits on someone else leaves the Mate's questi
     ).toEqual({ kind: "ask", pending: false, dotStanding: change });
   }
 
-  const change = { key: "ready", count: 1, asks: true } as const;
+  const change = { key: "ready", asks: true, title: "Colours" } as const;
   for (const input of [needs, onTask]) {
     expect(mateRowSecond({ ...input, change })).toEqual({
       kind: "change",

@@ -96,7 +96,7 @@ it("MN215: An open Draft takes the same Mate line for a colleague without asking
   const author = navigationOfOverviewLiteral(authorDraft);
   const colleague = navigationOfOverviewLiteral(menuStandingLiterals.colleagueDraft);
   const line = mostUrgentStanding([colleague]);
-  expect(line).toMatchObject({ key: mostUrgentStanding([author])?.key, count: 1 });
+  expect(line).toMatchObject({ key: mostUrgentStanding([author])?.key });
   expect(mateDot(line, false)).toBeUndefined();
 });
 
@@ -110,7 +110,6 @@ it("MN230: The application menu takes its Mate standings from code changes", () 
   const codeStandings = applicationChangeStandings([change]);
   expect(mostUrgentStanding(codeStandings ?? [])).toMatchObject({
     key: "ready",
-    count: 1,
     asks: true,
   });
 });

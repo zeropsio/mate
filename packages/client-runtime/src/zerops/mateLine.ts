@@ -1,9 +1,10 @@
-import type { FlowPullRequest } from "./projectFlow.ts";
 import { CHECKING_WORD, WORK_STATE_WORDS } from "./phaseWords.ts";
+import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
 import { standingRow } from "./standingTable.ts";
-import { waitingHead } from "./waitingHead.ts";
 
-type MateStanding = Pick<FlowPullRequest, "standing" | "may" | "asks" | "next">;
+/** A change as HQ answers this reader, with what names it (`displayChangeTitle`). */
+type MateStanding = Pick<FlowPullRequest, "standing" | "may" | "asks" | "next"> &
+  Parameters<typeof displayChangeTitle>[0];
 
 const urgency = [
   ["failed", ({ standing }) => standing?.draft?.kind === "failed"],
@@ -29,14 +30,15 @@ const failureUrgency = [
   ["rebuild-failed", ({ standing }) => standing?.change?.kind === "rebuild-failed"],
 ] as const satisfies ReadonlyArray<readonly [string, (change: MateStanding) => boolean]>;
 
-type Waiting =
+type Waiting = (
   | { readonly key: "waits-for-person"; readonly userId: string }
-  | { readonly key: "waits-for-checks" | "waits-for-github-review" | "waits-for-merge" };
+  | { readonly key: "waits-for-checks" | "waits-for-github-review" | "waits-for-merge" }
+) & { readonly title: string };
 
 type Standing<T> = T & {
-  readonly count: number;
   readonly asks: boolean;
-  readonly waitingWords?: string;
+  /** The first change in this standing, the one its line names. */
+  readonly title: string;
 };
 
 type MarkedStanding = Standing<{ readonly key: (typeof urgency)[number][0] } | Waiting>;
@@ -52,15 +54,20 @@ export type MateLineStanding = (
   readonly askedStanding?: MarkedStanding;
 };
 
-function waitingFor({ standing, next }: MateStanding): Waiting | undefined {
+function waitingFor(item: MateStanding): Waiting | undefined {
+  const { standing, next } = item;
+  const title = displayChangeTitle(item);
   const change = standing?.change;
   if (change?.kind === "github-wait") {
-    return { key: change.reason === "checks" ? "waits-for-checks" : "waits-for-github-review" };
+    const key = change.reason === "checks" ? "waits-for-checks" : "waits-for-github-review";
+    return { key, title };
   }
   if (change?.kind !== "mergeable") return undefined;
   const who = next?.move === "merge" ? next.who : undefined;
   const userId = Array.isArray(who) && who.length === 1 ? who[0] : undefined;
-  return userId === undefined ? { key: "waits-for-merge" } : { key: "waits-for-person", userId };
+  return userId === undefined
+    ? { key: "waits-for-merge", title }
+    : { key: "waits-for-person", userId, title };
 }
 
 function firstStanding<Key extends string>(
@@ -69,8 +76,10 @@ function firstStanding<Key extends string>(
 ): Standing<{ readonly key: Key }> | undefined {
   for (const [key, matches] of order) {
     const selected = changes.filter(matches);
-    if (selected.length > 0) {
-      return { key, count: selected.length, asks: selected.some((change) => change.asks === true) };
+    const [first] = selected;
+    if (first !== undefined) {
+      const asks = selected.some((change) => change.asks === true);
+      return { key, asks, title: displayChangeTitle(first) };
     }
   }
 }
@@ -78,14 +87,17 @@ function firstStanding<Key extends string>(
 function markedStanding(answers: ReadonlyArray<MateStanding>): MarkedStanding | undefined {
   const standing = firstStanding(answers, urgency);
   if (standing !== undefined) return standing;
-  const mergeable = answers.filter(
+  const mergeable = answers.find(
     ({ standing, may }) => standing?.change?.kind === "mergeable" && may?.includes("merge"),
   );
-  if (mergeable.length > 0) return { key: "mergeable", count: mergeable.length, asks: false };
-  const waits = answers.flatMap((change) => waitingFor(change) ?? []);
-  const [first] = waits;
-  if (first === undefined) return undefined;
-  return { ...first, count: waits.filter((wait) => wait.key === first.key).length, asks: false };
+  if (mergeable !== undefined) {
+    return { key: "mergeable", asks: false, title: displayChangeTitle(mergeable) };
+  }
+  for (const change of answers) {
+    const wait = waitingFor(change);
+    if (wait !== undefined) return { ...wait, asks: false };
+  }
+  return undefined;
 }
 
 /** The card and menu use HQ's standing for this reader. The menu keeps its existing dot. */
@@ -97,27 +109,13 @@ export function mostUrgentStanding(
   const answers = changes.filter((change) => standingRow(change) !== undefined);
   const dotStanding = markedStanding(answers);
   const asking = answers.filter((change) => change.asks === true);
-  const waiting =
-    asking.length > 1
-      ? {
-          waitingWords: waitingHead(
-            asking.map((change) => ({
-              kind: standingRow(change)?.workKind ?? "other",
-              asks: true,
-              busy: false,
-            })),
-          ).words,
-        }
-      : {};
-  if (dotStanding?.key === "failed" && dotStanding.asks) return { ...dotStanding, ...waiting };
+  if (dotStanding?.key === "failed" && dotStanding.asks) return dotStanding;
   const failure = firstStanding(asking, failureUrgency);
-  if (failure !== undefined) return { ...failure, ...waiting, dotStanding };
+  if (failure !== undefined) return { ...failure, dotStanding };
   if (dotStanding === undefined) return undefined;
-  if (dotStanding.asks) return { ...dotStanding, ...waiting };
+  if (dotStanding.asks) return dotStanding;
   const askedStanding = firstStanding(asking, urgency);
-  return askedStanding === undefined
-    ? dotStanding
-    : { ...dotStanding, askedStanding: { ...askedStanding, ...waiting } };
+  return askedStanding === undefined ? dotStanding : { ...dotStanding, askedStanding };
 }
 
 const needsADot = new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]);
@@ -130,9 +128,12 @@ export function mateDot(line: MateLineStanding | undefined, unseen: boolean) {
   return unseen ? "unread" : undefined;
 }
 
-/** The menu and the application overview say the same standing in the same words. */
-export function mateLineWords(standing: MateLineStanding, person?: string): string {
-  if (standing.waitingWords !== undefined) return standing.waitingWords;
+/**
+ * What a standing says that the Mate's change mark and dot cannot draw: a failure's reason, what
+ * it waits on or what moves it. Absent where it only waits on the reader: the mark draws that, and
+ * how many.
+ */
+function standingFact(standing: MateLineStanding, person?: string): string | undefined {
   switch (standing.key) {
     case "failed":
       return "Did not pass on the Preview";
@@ -143,15 +144,13 @@ export function mateLineWords(standing: MateLineStanding, person?: string): stri
     case "rebuild-failed":
       return "Did not pass on the current main";
     case "ready":
-      return standing.count === 1 ? "Ready" : `Ready · ${String(standing.count)}`;
+      return standing.asks ? undefined : "Ready";
     case "mergeable":
-      return standing.count === 1
-        ? WORK_STATE_WORDS.checked
-        : `${WORK_STATE_WORDS.checked} · ${String(standing.count)}`;
+      return standing.asks ? undefined : WORK_STATE_WORDS.checked;
     case "conflict":
       return "Conflicts with main";
     case "blocked":
-      return standing.asks ? "Needs you" : "Draft blocked";
+      return "Draft blocked";
     case "newer-work":
       return "Has newer work";
     case "accepting":
@@ -168,4 +167,13 @@ export function mateLineWords(standing: MateLineStanding, person?: string): stri
     case "waits-for-github-review":
       return "Waits for a review on GitHub";
   }
+}
+
+/**
+ * The menu and the application overview say the same standing in the same words: the change's
+ * title, after what the mark cannot draw of it.
+ */
+export function mateLineWords(standing: MateLineStanding, person?: string): string {
+  const fact = standingFact(standing, person);
+  return fact === undefined ? standing.title : `${fact} · ${standing.title}`;
 }
