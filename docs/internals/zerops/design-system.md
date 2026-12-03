@@ -429,6 +429,8 @@ shows the change the moment it lands.
   name. Use `mount-open` to see the result and its ready draft side by side. In either state the
   result's Review opens Work on the change in the same phase that lists it. The Project page still
   has the Board door.
+- **Check New task at the foot of Working on.** Open `newtask-bar` and `newtask-form` at 435 px.
+  Let the Board rows arrive, then check that the bar or form stays below Not started.
 - **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press
   sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
   the press or retries the original request, and keeps its receipt in the model until the owning

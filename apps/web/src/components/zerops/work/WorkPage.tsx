@@ -2,7 +2,6 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { Failure } from "~/components/ui/failure";
-import { Loading } from "~/components/ui/loading";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -59,6 +58,7 @@ export function WorkPageView({
   tab,
   selection,
   show,
+  defaultNewTaskOpen = false,
 }: {
   readonly groupId: string;
   readonly tab: WorkTab;
@@ -66,6 +66,7 @@ export function WorkPageView({
     | { readonly threadRef: ScopedThreadRef; readonly work: WorkReference }
     | undefined;
   readonly show: (tab: WorkTab, work?: WorkReference) => void;
+  readonly defaultNewTaskOpen?: boolean;
 }) {
   const { phases, notStarted, board, detail, lanes, mateOf, hasOthers, mine, mergedOthers } =
     useWorkPhases(groupId);
@@ -101,15 +102,6 @@ export function WorkPageView({
     notLiveYet: production?.nothingDeployed === true,
     onSelect: selectTab,
   };
-
-  function renderWorkingOn() {
-    if (phase.items.length === 0 && notStarted.length === 0) {
-      if (readFailure !== undefined) return null;
-      if (reading) return <Loading label="Work" shape="lines" />;
-    }
-
-    return <WorkingOnTab {...list} notStarted={notStarted} />;
-  }
 
   const selected =
     work === undefined
@@ -147,9 +139,9 @@ export function WorkPageView({
         work={selection.work}
       />
     );
-  if (tab === "preview") {
-    return (
-      <section aria-label="Work" className="flex h-full min-h-0 min-w-0 flex-col">
+  return (
+    <section aria-label="Work" className="flex h-full min-h-0 min-w-0 flex-col">
+      {tab === "preview" ? (
         <CheckedTab
           {...list}
           changes={detail.changes}
@@ -161,34 +153,30 @@ export function WorkPageView({
         >
           {feedback}
         </CheckedTab>
-      </section>
-    );
-  }
-
-  return (
-    <section aria-label="Work" className="flex h-full min-h-0 min-w-0 flex-col">
-      <WorkTabs {...tabs} />
-      {selection === undefined && tab === "stage" ? (
-        <MergedTab
-          application={application}
-          changes={detail.changes}
-          groupId={groupId}
-          key={groupId}
-          mine={mine}
-          onOpenChange={(pull) => show(tab, pull)}
-          others={mergedOthers}
-          phase={phase}
-          reading={reading}
-          readFailed={readFailure !== undefined}
-        >
-          {feedback}
-        </MergedTab>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {workDetail ?? (
-            <div className="space-y-2 px-4 py-4">
+        <>
+          <WorkTabs {...tabs} />
+          {workDetail !== undefined ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">{workDetail}</div>
+          ) : tab === "stage" ? (
+            <MergedTab
+              application={application}
+              changes={detail.changes}
+              groupId={groupId}
+              key={groupId}
+              mine={mine}
+              onOpenChange={(pull) => show(tab, pull)}
+              others={mergedOthers}
+              phase={phase}
+              reading={reading}
+              readFailed={readFailure !== undefined}
+            >
               {feedback}
-              {tab === "production" ? (
+            </MergedTab>
+          ) : tab === "production" ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="space-y-2 px-4 py-4">
+                {feedback}
                 <LiveTab
                   groupId={groupId}
                   groupRead={groupRead}
@@ -200,13 +188,21 @@ export function WorkPageView({
                   place={production}
                   releases={flow?.releasesKnown === true ? flow.releases : undefined}
                 />
-              ) : (
-                renderWorkingOn()
-              )}
+              </div>
             </div>
-          )}
-        </div>
+          ) : null}
+        </>
       )}
+      <WorkingOnTab
+        {...list}
+        active={tab === "draft" && selection === undefined}
+        defaultNewTaskOpen={defaultNewTaskOpen}
+        notStarted={notStarted}
+        reading={reading}
+        readFailed={readFailure !== undefined}
+      >
+        {feedback}
+      </WorkingOnTab>
     </section>
   );
 }
