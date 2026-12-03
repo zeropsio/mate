@@ -240,6 +240,12 @@ interface MateMenuActions {
   readonly entries: ReadonlyArray<ZeropsMenuEntry>;
 }
 
+const MATE_ACTION_BUSY = "Another action for this Mate is in progress.";
+
+function disabledBecause(why: string | undefined) {
+  return why === undefined ? {} : { disabled: true, why };
+}
+
 /** One message for a project retained by a Mate deletion. */
 export function tellKept(
   project: DeletionProject,
@@ -1046,6 +1052,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       const candidate = candidates.find((entry) => entry.project.id === birth.projectId);
       const key = candidate?.key ?? `birth:${birth.projectId ?? birth.id}`;
       const orgId = activeOrganization?.id;
+      const busy = disabledBecause(busyKey === key ? MATE_ACTION_BUSY : undefined);
       return [
         // HQ's operation waiting for this person, its maker: their current token resumes it there.
         ...(orgId !== undefined &&
@@ -1054,7 +1061,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
               {
                 id: "continue-operation",
                 label: sharedBirthPresentation(birth).press,
-                disabled: busyKey === key,
+                ...busy,
                 onSelect: () => {
                   void write(key, async () => {
                     const { progress, evidence } = await operations.submit({
@@ -1078,7 +1085,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
                 id: "end-operation",
                 label: "End",
                 variant: "destructive" as const,
-                disabled: busyKey === key,
+                ...busy,
                 onSelect: () => {
                   if (birth.deletion !== undefined && candidate !== undefined) {
                     setDialog({
@@ -1107,7 +1114,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
                 id: "delete",
                 label: "Delete",
                 variant: "destructive" as const,
-                disabled: busyKey === key,
+                ...busy,
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDeletingBirth({
@@ -1128,7 +1135,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
                 id: "delete",
                 label: "Delete",
                 variant: "destructive" as const,
-                disabled: busyKey === key,
+                ...busy,
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDialog({ kind: "delete", candidate, birth: true });
@@ -1147,6 +1154,8 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       tags: ZeropsMembership,
       extraQuick: ReadonlyArray<ZeropsMenuEntry> = [],
     ): MateMenuActions => {
+      const busyReason = busyKey === candidate.key ? MATE_ACTION_BUSY : undefined;
+      const busy = disabledBecause(busyReason);
       // HQ's deletion of it waiting for its maker's fresh token: Continue, to its maker alone;
       // nothing else, as a Mate on its way off Zerops offers nothing.
       const endOn = (
@@ -1166,7 +1175,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
                 id,
                 label: "End",
                 variant: "destructive" as const,
-                disabled: busyKey === candidate.key,
+                ...busy,
                 onSelect: () =>
                   setDialog({ kind: "end-operation", candidate, id: intent.id, operationKind }),
               },
@@ -1183,7 +1192,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
                   {
                     id: "continue-operation",
                     label: deletion.press,
-                    disabled: busyKey === candidate.key,
+                    ...busy,
                     onSelect: () => {
                       void write(candidate.key, async () => {
                         const { progress, evidence } = await operations.submit({
@@ -1245,11 +1254,11 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
           ],
         };
       }
-      const busy = busyKey === candidate.key;
       // HQ's move, restart or hand-over of it, running or waiting for a fresh token: no second one
       // meanwhile, and the Continue HQ offers the reader gives it theirs.
       const moving = projectMoveOf(candidate.project);
       const moveRuns = moving.kind === "going" || moving.kind === "waiting";
+      const moveBusyReason = moveRuns ? "Finish or end the current move first." : busyReason;
       const restarting = mateRestartOf(candidate.project);
       const restartRuns = restarting.kind === "going" || restarting.kind === "waiting";
       const change = mateProjectChangeOf(candidate.project.hq?.operation);
@@ -1257,13 +1266,18 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       const canRetry = operates && change?.standing.kind === "failed";
       const handingOver = mateHandOverOf(candidate.project);
       const handOverRuns = handingOver.kind === "going" || handingOver.kind === "waiting";
+      const containerBusy = disabledBecause(
+        changeRuns || restartRuns
+          ? "Finish or end the current container operation first."
+          : busyReason,
+      );
       const orgId = activeOrganization?.id;
       const continueOn = (id: string, standing: typeof restarting) =>
         standing.kind === "waiting" && standing.yours && orgId !== undefined
           ? {
               id,
               label: standing.press,
-              disabled: busy,
+              ...busy,
               onSelect: () => {
                 void write(candidate.key, async () => {
                   const { progress, evidence } = await operations.submit({
@@ -1289,7 +1303,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
             id: "delete",
             label: deleteMateVerb(projectNameInApp(candidate.project)),
             variant: "destructive" as const,
-            disabled: busy,
+            ...busy,
             onSelect: () => {
               openDelete(candidate);
             },
@@ -1305,7 +1319,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         quick.push({
           id: "start",
           label: "Start",
-          disabled: busy || changeRuns || restartRuns,
+          ...containerBusy,
           onSelect: () => start(candidate),
         });
       }
@@ -1313,7 +1327,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         quick.push({
           id: "restart",
           label: "Restart",
-          disabled: busy || restartRuns || changeRuns,
+          ...containerBusy,
           onSelect: () => {
             setPress(UNPRESSED);
             setDialog({ kind: "restart", candidate });
@@ -1324,7 +1338,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         quick.push({
           id: "stop",
           label: "Stop",
-          disabled: busy || restartRuns || changeRuns,
+          ...containerBusy,
           onSelect: () => {
             setPress(UNPRESSED);
             setDialog({ kind: "stop", candidate });
@@ -1340,7 +1354,9 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
               {
                 id: "rename-agent",
                 label: "Rename Mate",
-                disabled: busy || changeRuns,
+                ...disabledBecause(
+                  changeRuns ? "Finish or end the current start or stop first." : busyReason,
+                ),
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDialog({ kind: "rename", candidate });
@@ -1349,16 +1365,26 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
             ]
           : []),
         ...(openFace !== undefined
-          ? [{ id: "face", label: CHANGE_FACE_VERB, disabled: busy, onSelect: openFace }]
+          ? [{ id: "face", label: CHANGE_FACE_VERB, ...busy, onSelect: openFace }]
           : verbs.face === "held"
-            ? [{ id: "face", label: CHANGE_FACE_VERB, disabled: true, onSelect: () => {} }]
+            ? [
+                {
+                  id: "face",
+                  label: CHANGE_FACE_VERB,
+                  disabled: true,
+                  why: "Waiting for HQ to confirm access to change the face.",
+                  onSelect: () => {},
+                },
+              ]
             : []),
         ...(verbs.assign
           ? [
               {
                 id: "assign",
                 label: HAND_OVER_VERB,
-                disabled: busy || handOverRuns,
+                ...disabledBecause(
+                  handOverRuns ? "Finish or end the current handover first." : busyReason,
+                ),
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDialog({ kind: "assign", candidate });
@@ -1372,7 +1398,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
               {
                 id: "access",
                 label: "Project access…",
-                disabled: busy,
+                ...busy,
                 onSelect: () => {
                   setDialog({ kind: "access", candidate });
                 },
@@ -1392,7 +1418,12 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
               {
                 id: "move",
                 label: tags.groupId === undefined ? "Move to a project" : "Change project or role",
-                disabled: busy || moveRuns || verbs.move === "held",
+                ...disabledBecause(
+                  moveBusyReason ??
+                    (verbs.move === "held"
+                      ? "Waiting for HQ to confirm access to move this Mate."
+                      : undefined),
+                ),
                 onSelect: () => askMove(candidate),
               },
             ]
@@ -1402,7 +1433,12 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
               {
                 id: "leave",
                 label: "Leave the project",
-                disabled: busy || moveRuns || verbs.leave === "held",
+                ...disabledBecause(
+                  moveBusyReason ??
+                    (verbs.leave === "held"
+                      ? "Waiting for HQ to confirm access to leave this project."
+                      : undefined),
+                ),
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDialog({ kind: "move", candidate, moveTo: {} });
@@ -1437,7 +1473,6 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       births,
       busyKey,
       operations,
-      user?.id,
       write,
       changeFace,
       serverVersions,

@@ -9,6 +9,12 @@ export default {
     },
     { id: "place-detail", label: "A place's configuration and history", shows: "environment" },
     { id: "mate-detail", label: "A Mate's configuration and workspace", shows: "environment" },
+    {
+      id: "mate-detail-held",
+      label: "A Mate with a move to continue or end",
+      shows: "environment",
+    },
+    { id: "mates-add-closed", label: "Adding a Mate waits for setup files", shows: "environment" },
     { id: "automation", label: "Automation and task sources", shows: "environment" },
     { id: "people", label: "People and access", shows: "environment" },
     { id: "merging", label: "Merging and releasing", shows: "environment" },

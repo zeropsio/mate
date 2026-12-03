@@ -90,7 +90,17 @@ it("ZV26: Add a Mate stands off before it is pressed only where the recipe is re
     mateName: () => undefined,
   } as const;
   expect(newMateGate(gate)).toBeTypeOf("string");
-  expect(newMateGate({ ...gate, mates: [NOVA, TEA] })).toBeTypeOf("string");
+  expect(newMateGate({ ...gate, mates: [NOVA, TEA] })).toContain("setup files are on main");
+  expect(newMateGate({ ...gate, mates: [{ ...NOVA, stopped: true }] })).toContain("Start Nova");
+  expect(
+    newMateGate({
+      ...gate,
+      mates: [
+        { ...NOVA, stopped: true },
+        { ...TEA, awaitsYourSignIn: true },
+      ],
+    }),
+  ).toMatch(/start a stopped mate or sign in.*setup files are on main/i);
   expect(newMateGate({ ...gate, recipe: "present" })).toBeNull();
   expect(newMateGate({ ...gate, recipe: "loading" })).toBeNull();
   expect(newMateGate({ ...gate, recipe: "unreadable" })).toBeNull();

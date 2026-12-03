@@ -1,5 +1,6 @@
 /**
- * A Mate on its project's own page: a compact card in a grid, 64 px tall whatever the Mate says.
+ * A Mate on its project's own page: a compact card in a grid, with room in Settings for its full
+ * status or failure.
  * Its face stands at its left, carrying its state. Its first line is who and when (its name, when
  * it last moved) and, at the line's end, the two doors every place has, worded as on a place's
  * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut where
@@ -150,7 +151,7 @@ function changesWaitLine(count: number): string {
  * The Sites door holds the previews. `changes` supplies a review label alongside the Mate's
  * ordinary activity. An HQ `standing` supplies the card's words for a change, with `person`
  * naming whom it waits for. `actions` holds the verbs its container needs.
- * Its words are one line whatever they say, so no state of the Mate changes the card's height.
+ * Outside Settings its words share one line, so no state of the Mate changes the card's height.
  */
 export function MateCard({
   name,
@@ -165,11 +166,13 @@ export function MateCard({
   changes,
   standing,
   person,
+  wrapLine = false,
 }: Omit<MateRowProps, "parts"> & {
   readonly doors?: ReactNode;
   readonly changes?: MateCardChanges | undefined;
   readonly standing?: MateLineStanding | undefined;
   readonly person?: ((userId: string) => string | undefined) | undefined;
+  readonly wrapLine?: boolean;
 }) {
   const stands =
     standing === undefined
@@ -201,11 +204,16 @@ export function MateCard({
             data-zerops-surface="card-mate-changes"
             title={stands}
             tone={dot === "unread" ? undefined : dot}
+            wrap={wrapLine}
           >
             {stands}
           </MateLine>
         ) : (
-          <MateLine title={typeof said === "string" ? said : undefined} tone={reading.tone}>
+          <MateLine
+            title={typeof said === "string" ? said : undefined}
+            tone={reading.tone}
+            wrap={wrapLine}
+          >
             {said}
           </MateLine>
         )}
@@ -228,20 +236,23 @@ export function MateCard({
   );
 }
 
-/** A compact card's words fit on one truncated line. */
+/** A compact card gives Settings and a stopped birth room for their full words. */
 function MateLine({
   children,
   tone,
+  wrap = false,
   ...rest
 }: {
   readonly children: ReactNode;
   readonly tone?: "muted" | "ink" | "failed" | "attention" | undefined;
+  readonly wrap?: boolean;
 } & Omit<ComponentProps<"span">, "className" | "children">) {
   return (
     <span
       {...rest}
       className={cn(
-        "min-w-0 truncate text-body leading-4.5",
+        "min-w-0 text-body leading-4.5",
+        wrap ? "wrap-anywhere whitespace-pre-wrap" : "truncate",
         tone === "ink"
           ? "text-foreground"
           : tone === "failed"
@@ -271,6 +282,7 @@ export function ComingMateCard({
   stopped = false,
   onOpen,
   menu,
+  actions,
 }: {
   readonly name: string;
   readonly face: ReactNode;
@@ -278,6 +290,7 @@ export function ComingMateCard({
   readonly stopped?: boolean;
   readonly onOpen?: (() => void) | undefined;
   readonly menu?: ReactNode;
+  readonly actions?: ReactNode;
 }) {
   return (
     // Under way it is busy; stopped, nothing is coming until someone continues it.
@@ -288,8 +301,9 @@ export function ComingMateCard({
         press={onOpen === undefined ? undefined : <Button onClick={onOpen} variant="bare" />}
         surface="mate-coming"
         title={name}
+        verbs={actions}
       >
-        <MateLine title={line} tone={stopped ? "attention" : undefined}>
+        <MateLine title={line} tone={stopped ? "attention" : undefined} wrap={stopped}>
           {line}
         </MateLine>
       </CompactCard>
@@ -339,7 +353,7 @@ export function AddMateCard({
             className={cn(
               "max-w-full text-body leading-4.5 text-muted-foreground",
               // Why it stands off is read whole; its one quiet line is cut at the card's edge.
-              why === null ? "truncate" : "line-clamp-2 text-pretty",
+              why === null ? "truncate" : "wrap-anywhere text-pretty",
             )}
           >
             {why ?? line}

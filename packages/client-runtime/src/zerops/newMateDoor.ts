@@ -8,6 +8,7 @@ import { projectNameInApp, type ZeropsGroupPendingMember } from "./groups.ts";
 import { isRecipeProposal, recipeProposalRedone, type FlowPullRequest } from "./projectFlow.ts";
 import { mateHasNoContainer, type ZeropsCandidate } from "./candidates.ts";
 import { crewPossessive } from "./crew/phrases.ts";
+import { mateStopStanding } from "./mateState.ts";
 
 /** Where the project's recipe stands, as the Mate's dialog tells it. */
 export type NewMateRecipe = "reading" | "recipe" | "none";
@@ -23,6 +24,8 @@ interface NewMateDoorMate {
   readonly awaitsYourSignIn?: true;
   /** Its project holds no container and no birth is bringing one: it waits for its Set up. */
   readonly noContainer?: true;
+  /** Zerops says the project or its container is stopped. */
+  readonly stopped?: true;
 }
 
 /** The change a Mate proposed the recipe in, still open, and that Mate while the project has it. */
@@ -104,11 +107,12 @@ export function newMateDoor(input: {
     };
   }
   const working = mates.filter((mate) => mate.noContainer !== true);
+  const needsRecipe = `New Mates can join once ${crewPossessive(groupName)} setup files are on main.`;
   const [waiting] = mates;
   if (working.length === 0 && waiting !== undefined) {
     return {
       kind: "closed",
-      reason: `Set up ${waiting.name} first. New Mates can join once it has set ${groupName} up.`,
+      reason: `Set up ${waiting.name} first. ${needsRecipe}`,
       action: undefined,
     };
   }
@@ -116,17 +120,32 @@ export function newMateDoor(input: {
   if (writer !== undefined && others.length === 0) {
     return {
       kind: "closed",
-      // One waiting for the viewer's sign-in waits on them, not on its own work.
       reason:
-        writer.awaitsYourSignIn === true
-          ? `Sign ${writer.name} in first. New Mates can join once it has set ${groupName} up.`
-          : `${writer.name} is still setting ${groupName} up. New Mates can join once it's done.`,
+        writer.stopped === true
+          ? `Start ${writer.name} first. ${needsRecipe}`
+          : writer.awaitsYourSignIn === true
+            ? `Sign ${writer.name} in first. ${needsRecipe}`
+            : needsRecipe,
       action: { kind: "mate", label: `Open ${writer.name}`, projectId: writer.projectId },
     };
   }
+  if (
+    working.every(({ stopped, awaitsYourSignIn }) => stopped === true || awaitsYourSignIn === true)
+  ) {
+    const hasStopped = working.some(({ stopped }) => stopped === true);
+    const hasSignInWait = working.some(
+      ({ stopped, awaitsYourSignIn }) => stopped !== true && awaitsYourSignIn === true,
+    );
+    const next = hasStopped
+      ? hasSignInWait
+        ? "Start a stopped Mate or sign in to one that's waiting."
+        : "Start one of the stopped Mates."
+      : "Sign in to one of the waiting Mates.";
+    return { kind: "closed", reason: `${next} ${needsRecipe}`, action: undefined };
+  }
   return {
     kind: "closed",
-    reason: `${crewPossessive(groupName)} Mates are still setting it up. New Mates can join once one of them is done.`,
+    reason: needsRecipe,
     action: undefined,
   };
 }
@@ -186,6 +205,7 @@ export function newMateDoorMates(input: {
               ? { noContainer: true as const }
               : {}),
             ...(input.awaitsYourSignIn?.(item) === true ? { awaitsYourSignIn: true as const } : {}),
+            ...(mateStopStanding(item) === "stopped" ? { stopped: true as const } : {}),
           },
         ]
       : [],

@@ -37,7 +37,7 @@ type Detail = Extract<Row, { family: "hqAppDetail" }>["value"];
 type DetailRecord =
   | Exclude<Detail, { kind: "recipe" }>
   | (Extract<Detail, { kind: "recipe" }> & {
-      readonly tier: "stage" | "production";
+      readonly tier: "stage" | "production" | "mate";
     });
 type Environment = NonNullable<App["environments"]>[number];
 
@@ -536,6 +536,36 @@ const mateLinesPage = () => {
 };
 
 const teaPage = page("tea", "Tea");
+const heldMate = matePlacement("tea", "tea-dove", "Tea - Dove");
+const heldMatePage = fixture("tea", {
+  apps: [projectApp("tea", "Tea", { projectIds: [heldMate.projectId] })],
+  placements: [
+    {
+      ...heldMate,
+      operation: {
+        id: "move-dove",
+        kind: "project_move",
+        phase: "rename_requested",
+        acceptedAt: createdAt,
+        at: createdAt,
+        failure: { step: "rename_project", code: "token_expired", at: createdAt, origin: "hq" },
+        continueBy: "studio-viewer",
+        offers: ["continue", "end"],
+      },
+    },
+  ],
+  projects: [zeropsProject(heldMate.projectId, "Tea - Dove", ["mate"])],
+  services: [
+    {
+      id: "dove-zcp",
+      projectId: heldMate.projectId,
+      name: "zcp",
+      status: "STOPPED",
+      base: "zcp@1",
+    },
+  ],
+  commits: [projectDetail("tea", [{ kind: "recipe", tier: "mate", value: { state: "absent" } }])],
+});
 const roster = [
   "Wren",
   "Finch",
@@ -728,6 +758,8 @@ export const projectPageFixtures = {
   default: openSettings(teaPage, "vault"),
   "place-detail": openSettings(teaPage, "places", { place: "tea-production" }),
   "mate-detail": openSettings(mateLinesPage(), "mates", { mate: "tea-wren" }),
+  "mate-detail-held": openSettings(heldMatePage, "mates", { mate: heldMate.projectId }),
+  "mates-add-closed": openSettings(heldMatePage, "mates"),
   automation: openSettings(teaPage, "automation"),
   people: openSettings(teaPage, "people"),
   merging: openSettings(teaPage, "merging"),

@@ -20,23 +20,44 @@ export function projectSettingsSection(value: unknown): ProjectSettingsSection |
   return SECTIONS.find(({ id }) => id === value)?.id;
 }
 
-export function mateSettingsActions(actions: MateRowActions | undefined) {
+const MATE_LIFECYCLE_ACTIONS = new Set(["start", "stop", "restart", "update", "open-in-platform"]);
+const MATE_CONFIGURATION_ACTIONS = new Set([
+  "rename-agent",
+  "face",
+  "assign",
+  "move",
+  "leave",
+  "access",
+]);
+
+export function mateSettingsActions(
+  actions: MateRowActions | undefined,
+  checkUnavailable?: string,
+) {
   const entries =
     actions?.entries.filter((entry): entry is ZeropsMenuAction => !("separator" in entry)) ?? [];
-  const version = entries.find(({ id }) => id === "server-version")?.label;
-  const verbs: Array<ZeropsMenuAction & { readonly pressed?: boolean }> = entries.filter(
-    ({ id, variant }) => id !== "server-version" && variant !== "destructive",
+  const lifecycle = entries.filter(
+    ({ id }) =>
+      MATE_LIFECYCLE_ACTIONS.has(id) || id.startsWith("continue-") || id.startsWith("end-"),
   );
-  if (actions?.toggleMute !== undefined) {
-    verbs.push({
-      id: "notify-me",
-      label: "Notify me",
-      onSelect: actions.toggleMute,
-      pressed: !actions.muted,
-    });
-  }
-  const destructive = entries.filter(({ variant }) => variant === "destructive");
-  return { verbs, destructive, version };
+  const rows = entries.filter(({ id }) => MATE_CONFIGURATION_ACTIONS.has(id));
+  const check =
+    entries.find(({ id }) => id === "check-for-updates") ??
+    (checkUnavailable === undefined || actions?.setupOnly === true
+      ? undefined
+      : {
+          id: "check-for-updates",
+          label: "Check for updates",
+          disabled: true,
+          why: checkUnavailable,
+        });
+  const deletion = entries.find(({ id }) => id === "delete" || id === "delete-held");
+  const version = entries.find(({ id }) => id === "server-version")?.label;
+  const notifications =
+    actions?.toggleMute === undefined
+      ? undefined
+      : { enabled: !actions.muted, toggle: actions.toggleMute };
+  return { lifecycle, rows, check, deletion, version, notifications };
 }
 
 export interface SettingsAttention {

@@ -42,9 +42,14 @@ import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { placeVaults } from "../vault/placeVault.logic";
 import { HERO, HERO_ICON, HERO_TEXT, HERO_TITLE, HERO_WHY, PAGE_GROUP } from "./pageLayout";
+import { MateSettings } from "./MateSettings";
 import { linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { ProjectSettingsFrame } from "./ProjectSettingsFrame";
-import type { ProjectSettingsSection, SettingsAttention } from "./projectSettings.logic";
+import {
+  mateSettingsActions,
+  type ProjectSettingsSection,
+  type SettingsAttention,
+} from "./projectSettings.logic";
 import type { SettingsPlace } from "./projectSettingsReads";
 
 export interface ProjectPageFacts {
@@ -586,12 +591,7 @@ function ProjectMates<T>({
           </Button>
         </div>
         {selected.kind === "coming" ? (
-          <ul>
-            <ComingMate
-              birth={props.renderComingBirth?.(selected.mate.projectId)}
-              mate={selected}
-            />
-          </ul>
+          <ComingMate birth={props.renderComingBirth?.(selected.mate.projectId)} mate={selected} />
         ) : (
           props.renderMateSettings(selected.item)
         )}
@@ -671,13 +671,22 @@ function ComingMate<T>({
   readonly birth: ComingBirthRow | undefined;
 }) {
   return (
-    <ComingMateCard
-      face={<ComingMateFace coming={mate.coming} size={64} />}
-      line={birth?.line ?? comingMateLine(mate.coming)}
-      menu={birth?.menu}
-      name={mate.mate.name}
-      onOpen={birth?.onOpen}
-      stopped={birth?.stopped ?? false}
+    <MateSettings
+      actions={mateSettingsActions({
+        entries: birth?.actions ?? [],
+        muted: false,
+        setupOnly: true,
+      })}
+      renderHeader={(actions) => (
+        <ComingMateCard
+          actions={actions}
+          face={<ComingMateFace coming={mate.coming} size={64} />}
+          line={birth?.line ?? comingMateLine(mate.coming)}
+          name={mate.mate.name}
+          onOpen={birth?.onOpen}
+          stopped={birth?.stopped ?? false}
+        />
+      )}
     />
   );
 }

@@ -7,10 +7,11 @@ import { putLiveProgress } from "~/zerops/putLive.logic";
 import { mateSettingsActions, projectSettingsSections } from "./project/projectSettings.logic";
 import { projectSettingsReads } from "./project/projectSettingsReads";
 
-// witness: apps/web/src/components/zerops/project/projectSettings.logic.ts | return { verbs, destructive, version }; → return { verbs: actions?.stop === undefined ? verbs : [...verbs, { id: "stop-run", label: "Stop the run", onSelect: actions.stop }], destructive, version };
+// witness: apps/web/src/components/zerops/project/projectSettings.logic.ts | return { lifecycle, rows, check, deletion, version, notifications }; → return { lifecycle: actions?.stop === undefined ? lifecycle : [...lifecycle, { id: "stop-run", label: "Stop the run", onSelect: actions.stop }], rows, check, deletion, version, notifications };
 it("MN397: Mate Settings offers configuration for a running Mate with an active run and unread messages", () => {
   const press = () => {};
-  const { verbs, destructive } = mateSettingsActions({
+  const reason = "Finish the current operation first.";
+  const { lifecycle, rows, check, deletion, notifications } = mateSettingsActions({
     entries: [
       { id: "restart", label: "Restart", onSelect: press },
       { id: "stop", label: "Stop", onSelect: press },
@@ -18,7 +19,10 @@ it("MN397: Mate Settings offers configuration for a running Mate with an active 
       { id: "quick", separator: true },
       { id: "rename-agent", label: "Rename Mate", onSelect: press },
       { id: "assign", label: "Hand over", onSelect: press },
-      { id: "move", label: "Move", onSelect: press },
+      { id: "continue-move", label: "Continue", onSelect: press },
+      { id: "end-move", label: "End", onSelect: press, variant: "destructive" },
+      { id: "move", label: "Move", onSelect: press, disabled: true, why: reason },
+      { id: "check-for-updates", label: "Check for updates", onSelect: press },
       { id: "delete", label: "Delete", onSelect: press, variant: "destructive" },
     ],
     muted: false,
@@ -26,16 +30,18 @@ it("MN397: Mate Settings offers configuration for a running Mate with an active 
     stop: press,
     toggleUnread: press,
   });
-  expect(verbs.map(({ id }) => id)).toEqual([
+  expect(lifecycle.map(({ id }) => id)).toEqual([
     "restart",
     "stop",
     "update",
-    "rename-agent",
-    "assign",
-    "move",
-    "notify-me",
+    "continue-move",
+    "end-move",
   ]);
-  expect(destructive.map(({ id }) => id)).toEqual(["delete"]);
+  expect(rows.map(({ id }) => id)).toEqual(["rename-agent", "assign", "move"]);
+  expect(rows.at(-1)).toMatchObject({ disabled: true, why: reason });
+  expect(check?.id).toBe("check-for-updates");
+  expect(deletion?.id).toBe("delete");
+  expect(notifications).toEqual({ enabled: true, toggle: press });
 });
 
 // witness: apps/web/src/components/zerops/project/projectSettings.logic.ts | attention.hiddenPlaces === true → attention.hiddenPlaces === false

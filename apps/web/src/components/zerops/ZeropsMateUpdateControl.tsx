@@ -56,6 +56,7 @@ function restartOf(update: ExecutionEnvironmentUpdate): { readonly zcp?: string 
 
 export interface ZeropsMateUpdateView {
   readonly line: ReactNode;
+  readonly checkUnavailable: string | undefined;
   /** The menu's items for this control — "Check for updates" plus, when
       available, "Update to x.y.z" — in the order they should appear. */
   readonly menuActions: ReadonlyArray<ZeropsMenuAction>;
@@ -78,7 +79,15 @@ export function ZeropsMateUpdateControl({
   const mayUpdate = useMayUpdateMate(environmentId);
   const capable = environment?.capabilities.mateUpdate === true && mayUpdate;
 
-  const canCheck = environment?.capabilities.mateUpdateCheck === true && mayUpdate;
+  const checkUnavailable =
+    environment === undefined
+      ? "Waiting for the Mate's server to answer."
+      : !mayUpdate
+        ? "Your access does not allow you to check for updates."
+        : environment.capabilities.mateUpdateCheck !== true
+          ? "This Mate's server does not support update checks."
+          : undefined;
+  const canCheck = checkUnavailable === undefined;
 
   const ask = useCallback(
     (latest: string | null, restart?: { readonly zcp?: string | undefined }) => {
@@ -123,7 +132,7 @@ export function ZeropsMateUpdateControl({
     else ask(null);
   }, [ask, canCheck, checkThenAsk]);
 
-  if (environment === undefined) return children({ line: null, menuActions: [] });
+  if (environment === undefined) return children({ line: null, menuActions: [], checkUnavailable });
   // The RPC's on-demand answer, once one has run; otherwise the descriptor's
   // own field. Either way this is the server's answer, relayed as-is — MU-1:
   // nothing here compares versions.
@@ -143,13 +152,25 @@ export function ZeropsMateUpdateControl({
           id: "check-for-updates",
           label: state.phase === "checking" ? "Checking…" : "Check for updates",
           onSelect: () => checkThenAsk("check"),
-          disabled: running,
+          ...(running
+            ? {
+                disabled: true,
+                why:
+                  state.phase === "checking"
+                    ? "A check is already running."
+                    : "An update is in progress.",
+              }
+            : {}),
         },
       ]
     : [];
 
   if (!capable) {
-    return children({ line: <MateUpdateLine line={line} />, menuActions: [] });
+    return children({
+      line: <MateUpdateLine line={line} />,
+      menuActions: checkActions,
+      checkUnavailable,
+    });
   }
 
   const latest = effectiveUpdate?.available === true ? effectiveUpdate.latest : null;
@@ -182,6 +203,7 @@ export function ZeropsMateUpdateControl({
           id: "update",
           label: latest === null ? "Update" : `Update to ${latest}`,
           onSelect: pressUpdate,
+          ...(restartWhy === null ? {} : { why: restartWhy }),
         };
 
   return children({
@@ -197,5 +219,6 @@ export function ZeropsMateUpdateControl({
       </>
     ),
     menuActions: updateAction === null ? checkActions : [...checkActions, updateAction],
+    checkUnavailable,
   });
 }

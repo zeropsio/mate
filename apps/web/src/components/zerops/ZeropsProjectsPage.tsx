@@ -165,6 +165,7 @@ import {
 } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useSidebarMateMenus } from "./mateActions/useSidebarMateMenus";
+import { MateSettings } from "./project/MateSettings";
 import { mateSettingsActions } from "./project/projectSettings.logic";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
@@ -1102,15 +1103,19 @@ export function ZeropsProjectsContent({
    * cap. Nothing while the wait simply runs — the face is asleep and the row
    * logic's line says how long.
    */
-  const renderWaitLine = (candidate: ZeropsCandidatePresentation): React.ReactNode => {
+  const renderWaitLine = (
+    candidate: ZeropsCandidatePresentation,
+    wrap: boolean,
+  ): React.ReactNode => {
     if (!waitedOn(candidate)) return undefined;
+    const words = wrap ? "min-w-0 wrap-anywhere" : "min-w-0 truncate";
     const failed = (text: string) => (
-      <span className="min-w-0 truncate text-status-failed-text" data-zerops-surface="mate-subject">
+      <span className={cn(words, "text-status-failed-text")} data-zerops-surface="mate-subject">
         {text}
       </span>
     );
     const quiet = (text: string) => (
-      <span className="min-w-0 truncate" data-zerops-surface="mate-subject">
+      <span className={words} data-zerops-surface="mate-subject">
         {text}
       </span>
     );
@@ -1121,7 +1126,7 @@ export function ZeropsProjectsContent({
           case "confirm":
             return (
               <>
-                <span className="min-w-0 truncate" data-zerops-surface="mate-subject">
+                <span className={words} data-zerops-surface="mate-subject">
                   <RestartMateWarning
                     name={projectNameInApp(candidate.project)}
                     projectId={candidate.project.id}
@@ -1198,7 +1203,9 @@ export function ZeropsProjectsContent({
     action: ZeropsRowAction,
     live: ZeropsAgentActivity | undefined,
     busy: boolean,
+    wrap = false,
   ): React.ReactNode => {
+    const words = wrap ? "min-w-0 wrap-anywhere" : "min-w-0 truncate";
     const birth = sharedBirths.find((entry) => entry.projectId === candidate.project.id);
     if (birth !== undefined)
       return <span data-zerops-surface="mate-subject">{sharedBirthPresentation(birth).line}</span>;
@@ -1206,20 +1213,17 @@ export function ZeropsProjectsContent({
     // The row's verb (`mateLineHoldsVerb`) keeps the line whatever the Mate was last on.
     if ((candidate.group === "connected" || live !== undefined) && !mateLineHoldsVerb(action)) {
       return live?.subject === undefined ? null : (
-        <span className="min-w-0 truncate" data-zerops-surface="mate-subject">
+        <span className={words} data-zerops-surface="mate-subject">
           {live.subject}
         </span>
       );
     }
-    const waitLine = renderWaitLine(candidate);
+    const waitLine = renderWaitLine(candidate, wrap);
     if (waitLine !== undefined) return waitLine;
     const detail =
       presentation.detail === undefined ? null : (
         <span
-          className={cn(
-            "min-w-0 truncate",
-            presentation.detailIsError && "text-status-failed-text",
-          )}
+          className={cn(words, presentation.detailIsError && "text-status-failed-text")}
           data-zerops-surface="mate-subject"
         >
           {presentation.detail}
@@ -1969,7 +1973,7 @@ export function ZeropsProjectsContent({
       readonly parts: ReadonlyArray<MatePart>;
       readonly review?: FlowPullRequest | undefined;
       readonly quiet?: boolean | undefined;
-      readonly settings?: { readonly onOpen?: () => void };
+      readonly settings?: { readonly onOpen?: () => void; readonly actions?: React.ReactNode };
     },
   ): React.ReactNode => {
     const role = roleOf.get(candidate.project.id);
@@ -2038,8 +2042,8 @@ export function ZeropsProjectsContent({
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry, an update under way.
           containerActions={
-            settings
-              ? undefined
+            settings?.actions !== undefined
+              ? settings.actions
               : mateCardHoldsMenu(input.coming)
                 ? renderEnvironmentMenu(candidate, tags, true)
                 : (startAction ?? removeAction)
@@ -2048,7 +2052,7 @@ export function ZeropsProjectsContent({
             updateStatus !== null ? (
               <MateUpdateStatusText status={updateStatus} />
             ) : (!connected && activityOf(candidate) === undefined) || mateLineHoldsVerb(action) ? (
-              renderMateLine(candidate, presentation, action, live, busy)
+              renderMateLine(candidate, presentation, action, live, busy, settings !== undefined)
             ) : undefined
           }
           conversationsRead={conversationsRead(candidate)}
@@ -2075,6 +2079,7 @@ export function ZeropsProjectsContent({
           quiet={settings !== undefined || quiet === true}
           shape={shape}
           tint={tint}
+          wrapLine={settings !== undefined}
         />
       );
     }
@@ -2170,11 +2175,17 @@ export function ZeropsProjectsContent({
   const renderMateSettings = (candidate: ZeropsCandidatePresentation) => {
     const vault = workspaceVault(candidate);
     const openVault = placeVault.open;
-    const render = (updates: ReadonlyArray<ZeropsMenuEntry>) => {
+    const render = (
+      updates: ReadonlyArray<ZeropsMenuEntry>,
+      checkUnavailable: string | undefined,
+    ) => {
       return (
         <MateOperationalSettings
           candidate={candidate}
-          header={renderMate(candidate, { layout: "page-card", parts: [], settings: {} })}
+          checkUnavailable={checkUnavailable}
+          header={(actions) =>
+            renderMate(candidate, { layout: "page-card", parts: [], settings: { actions } })
+          }
           key={candidate.key}
           onVault={openVault === undefined ? undefined : () => openVault(vault)}
           updates={updates}
@@ -2183,10 +2194,10 @@ export function ZeropsProjectsContent({
     };
     return candidate.group === "connected" && candidate.environmentId !== undefined ? (
       <ZeropsMateUpdateControl environmentId={candidate.environmentId} mateName={vault.name}>
-        {({ menuActions }) => render(menuActions)}
+        {({ menuActions, checkUnavailable }) => render(menuActions, checkUnavailable)}
       </ZeropsMateUpdateControl>
     ) : (
-      render([])
+      render([], "Available when this browser connects to the Mate.")
     );
   };
 
@@ -2413,7 +2424,9 @@ export function ZeropsProjectsContent({
           if (birth === undefined) return undefined;
           // The row says how far it got; why, and who can continue, are its own page's.
           const shown = sharedBirthPresentation(birth);
+          const actions = mateActions.birthActionsFor(birth.id);
           return {
+            actions,
             line: shown.row,
             stopped: shown.attention,
             onOpen: () => {
@@ -2423,7 +2436,7 @@ export function ZeropsProjectsContent({
             },
             menu: (
               <ZeropsProjectMenu
-                actions={mateActions.birthActionsFor(birth.id)}
+                actions={actions}
                 label={`More for ${birth.intent?.placement.name ?? "Mate"}`}
               />
             ),
@@ -2770,12 +2783,14 @@ export function ZeropsProjectsContent({
 
 function MateOperationalSettings({
   candidate,
+  checkUnavailable,
   header,
   onVault,
   updates,
 }: {
   readonly candidate: ZeropsCandidatePresentation;
-  readonly header: React.ReactNode;
+  readonly checkUnavailable: string | undefined;
+  readonly header: (actions: React.ReactNode) => React.ReactNode;
   readonly onVault: (() => void) | undefined;
   readonly updates: ReadonlyArray<ZeropsMenuEntry>;
 }) {
@@ -2783,93 +2798,59 @@ function MateOperationalSettings({
   const orgId = useAccountOrgId();
   const openAddresses = useAddressesSheet((state) => state.open);
   const actions = getMateActions(candidate, undefined, updates);
-  const { verbs, destructive, version } = mateSettingsActions(actions);
   const environmentId = actions?.environmentId;
   return (
-    <div className="grid min-w-0 gap-4">
-      <ul>{header}</ul>
-      <div className="flex flex-wrap gap-2">
-        {verbs.map((action) => (
-          <SettingsAction action={action} key={action.id} pressed={action.pressed} />
-        ))}
-      </div>
-      {actions?.setupOnly ? null : (
-        <div className="grid gap-2">
-          <SectionHeader title="Workspace" />
-          {version === undefined ? null : (
-            <Text render={<p />} variant="description">
-              {version}
-            </Text>
-          )}
-          <div className="flex flex-wrap gap-2">
+    <>
+      <MateSettings
+        actions={mateSettingsActions(actions, checkUnavailable)}
+        renderHeader={header}
+        signIns={
+          environmentId === undefined ? null : (
             <Button
-              render={
-                <a href={zeropsProjectUrl(candidate.project.id)} rel="noreferrer" target="_blank" />
-              }
+              render={<Link search={{ environmentId }} to="/settings/providers" />}
               size="sm"
               variant="secondary"
             >
-              Open in Platform
+              Open Settings
             </Button>
-            {orgId === null ? null : (
+          )
+        }
+        workspace={
+          actions?.setupOnly ? null : (
+            <span className="flex flex-wrap gap-2">
               <Button
-                onClick={() => openAddresses({ orgId, projectId: candidate.project.id })}
+                render={
+                  <a
+                    href={zeropsProjectUrl(candidate.project.id)}
+                    rel="noreferrer"
+                    target="_blank"
+                  />
+                }
                 size="sm"
                 variant="secondary"
               >
-                Addresses
+                Open in Platform
               </Button>
-            )}
-            {onVault === undefined ? null : (
-              <Button onClick={onVault} size="sm" variant="secondary">
-                Vault
-              </Button>
-            )}
-            {environmentId === undefined ? null : (
-              <Button
-                render={<Link search={{ environmentId }} to="/settings/providers" />}
-                size="sm"
-                variant="secondary"
-              >
-                Sign-ins
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-      {destructive.length === 0 ? null : (
-        <div className="grid gap-2 border-t pt-3">
-          <SectionHeader title="Danger zone" />
-          <div className="flex flex-wrap gap-2">
-            {destructive.map((action) => (
-              <SettingsAction action={action} key={action.id} />
-            ))}
-          </div>
-        </div>
-      )}
+              {orgId === null ? null : (
+                <Button
+                  onClick={() => openAddresses({ orgId, projectId: candidate.project.id })}
+                  size="sm"
+                  variant="secondary"
+                >
+                  Addresses
+                </Button>
+              )}
+              {onVault === undefined ? null : (
+                <Button onClick={onVault} size="sm" variant="secondary">
+                  Vault
+                </Button>
+              )}
+            </span>
+          )
+        }
+      />
       {dialogs}
-    </div>
-  );
-}
-
-function SettingsAction({
-  action,
-  pressed,
-}: {
-  readonly action: ZeropsMenuAction;
-  readonly pressed?: boolean | undefined;
-}) {
-  return (
-    <Button
-      aria-pressed={pressed}
-      disabled={action.disabled}
-      onClick={action.onSelect}
-      size="sm"
-      title={action.why}
-      variant={action.variant === "destructive" ? "destructive" : "secondary"}
-    >
-      {action.label}
-    </Button>
+    </>
   );
 }
 

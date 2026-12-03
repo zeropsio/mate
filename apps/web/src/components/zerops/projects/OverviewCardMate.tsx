@@ -125,6 +125,7 @@ export function OverviewCardMate({
   onOpen,
   quiet = false,
   card = false,
+  wrapLine = false,
   onVault,
 }: {
   readonly candidate: CandidateRow;
@@ -158,6 +159,8 @@ export function OverviewCardMate({
    * change's end.
    */
   readonly card?: boolean;
+  /** Settings reads the card's status and failure words whole. */
+  readonly wrapLine?: boolean;
   /** Opens the page's vault drawer on this Mate's own values: its card's Vault door. */
   readonly onVault?: (() => void) | undefined;
 }) {
@@ -494,6 +497,10 @@ export function OverviewCardMate({
         reading={{ ...reading, lift: undefined }}
         standing={containerLine == null && second.kind === "change" ? second.standing : undefined}
         time={stamp}
+        wrapLine={
+          wrapLine &&
+          (containerLine != null || second.kind !== "reply" || reading.tone === "failed")
+        }
       />
     );
   }

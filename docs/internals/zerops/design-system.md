@@ -445,8 +445,12 @@ shows the change the moment it lands.
   for Releases. Expand a release to see what it carried.
   Services built from one repository share a group. Each commit that the release carried
   from that repository appears once in the group.
-  Mates holds each Mate's configuration and workspace. Use the Mate's menu row to stop a run or
-  mark its conversation read or unread. Automation holds the pool, its organization's budget status,
+  Mates holds each Mate's configuration and workspace. Read the full Add a Mate reason on the list
+  when its setup files are missing. In the detail, check the Mate's state and lifecycle actions
+  together, including Continue beside End when an operation waits. Configuration rows show the
+  reason for a held action, and Notify me is a switch. Read failures in full on both the list and
+  the detail. Use the Mate's menu row to stop a run or mark its conversation read or unread.
+  Automation holds the pool, its organization's budget status,
   and task sources. Scroll a wide People table within its section, invite from People, and grant read
   access from a pending request. Code lists the application's repositories. In Project, follow Usage
   to the project report and Delete project to the existing deletion review. A section is marked

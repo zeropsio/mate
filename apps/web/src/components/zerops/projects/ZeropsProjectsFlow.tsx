@@ -23,6 +23,7 @@ import type { MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
 
 import type { ProductionChip } from "../SidebarProductionChip.logic";
+import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
 import type { PlaceVault } from "../vault/placeVault.logic";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { OverviewCardsStandIn } from "./OverviewStandIn";
@@ -121,6 +122,7 @@ export interface ComingBirthRow {
   /** Opens the birth's own page. */
   readonly onOpen: (() => void) | undefined;
   readonly menu: ReactNode;
+  readonly actions: ReadonlyArray<ZeropsMenuEntry>;
 }
 
 /** How a Mate is drawn where a surface lists it (`ZeropsProjectsFlowProps.renderMate`). */
@@ -159,7 +161,7 @@ export interface ZeropsProjectsFlowProps<T> {
        */
       readonly quiet?: boolean | undefined;
       /** In Settings the card opens its configuration and the detail holds its verbs. */
-      readonly settings?: { readonly onOpen?: () => void };
+      readonly settings?: { readonly onOpen?: () => void; readonly actions?: ReactNode };
     },
   ) => ReactNode;
   readonly renderMateSettings: (item: T) => ReactNode;
