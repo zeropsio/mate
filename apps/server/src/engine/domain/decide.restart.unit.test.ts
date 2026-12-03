@@ -111,6 +111,28 @@ it("ED+1: A restart arms the continuation of a crew's report the Mate's conversa
   expect(own.events.some((e) => e._tag === "WakeArmed")).toBe(false);
 });
 
+// witness: apps/server/src/engine/domain/decide.restart.ts | if (cutsInARow(state, run) >= CUTS_IN_A_ROW) return `cut by ${CUTS_IN_A_ROW} restarts in a row`; → if (cutsInARow(state, run) > CUTS_IN_A_ROW) return `cut by ${CUTS_IN_A_ROW} restarts in a row`;
+it("ED+2: A run whose work two restarts in a row cut is continued again, and one a third cut in a row is not; breaks: work that brings its server down is started again after every restart, for good", () => {
+  const goesOn = (n: number) => [
+    fired("restart-continuation", r(n - 1), T0),
+    prepared(n),
+    opened(n, { session: `s${n}` }),
+    settled(r(n), "provider.send", { kind: "ok" }),
+    recovered(),
+  ];
+  const twice = play([...running, recovered(), ...goesOn(2)]);
+  expect(twice.events.find((e) => e._tag === "WakeArmed")).toMatchObject({
+    kind: "restart-continuation",
+    joins: r(2),
+  });
+  const thrice = play([...running, recovered(), ...goesOn(2), ...goesOn(3)]);
+  expect(thrice.state.runs[r(3)]?.end).toMatchObject({
+    kind: "cut-by-restart",
+    notContinued: "cut by 3 restarts in a row",
+  });
+  expect(thrice.events.some((e) => e._tag === "WakeArmed")).toBe(false);
+});
+
 // witness: apps/server/src/engine/domain/decide.restart.ts | if (run !== undefined && run.state === "sending" && neverSent.has(run.id) && !crewRun) { → if (run !== undefined && run.state === "admitted" && neverSent.has(run.id) && !crewRun) {
 it("ED47: A restart puts a message whose send never started back at the head, to go as it was", () => {
   const scene = play([

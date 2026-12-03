@@ -166,3 +166,4 @@ next: ED181
 - ED179 — A failed release effect records the requested holding even after its binding ended; breaks: a second Draft gets another Draft's release failure
 - ED180 — A newly acquired holding that arrives after archive gets a release request, and the archive adopts no replacement for a holding that ended
 - ED+1 — A restart arms the continuation of a crew's report the Mate's conversation was answering, as the crew's, while a run in a crewmate's own conversation is left to its crew; breaks: a crew's end report a restart cut is never answered and its Draft never described
+- ED+2 — A run whose work two restarts in a row cut is continued again, and one a third cut in a row is not; breaks: work that brings its server down is started again after every restart, for good

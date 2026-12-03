@@ -32,7 +32,9 @@ the receipts of commands that only a sender living in the previous process could
 Every run names its principal. Any run in a crewmate's conversation is the crew's to carry on: the
 engine arms no continuation, usage resume or lost-work turn for it. A crew's report to any other
 conversation is carried on there like any run: the crew tells it once and tracks no run there.
-Server sequences order the record; client clocks are for display.
+A restart continues a run's work at most twice in a row; a third cut in a row ends it, since the
+work may be what brings the server down. Server sequences order the record; client clocks are for
+display.
 Only evidence ends work. A timer may schedule observation or mark unresponsiveness, but cannot
 settle an outcome. Store the context given to the agent without storing vault secrets.
 

@@ -16,9 +16,33 @@ import { sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
 import { continueText, resentText, admitNext, dispatch, endRun } from "./decide.runs.ts";
 
+/**
+ * How many restarts in a row may cut a run's work before it is no longer continued: by then the
+ * work itself may be what brings the server down, and continuing it again would loop.
+ */
+const CUTS_IN_A_ROW = 3;
+
+/** How many restarts in a row cut the work a run carries: its own cut, and each it continues. */
+const cutsInARow = (state: ConversationState, run: RunRecord): number => {
+  let cuts = 1;
+  let at = run;
+  while (
+    at.trigger.kind === "wake" &&
+    at.trigger.cause === "restart-continuation" &&
+    at.joins !== null
+  ) {
+    const joined = state.runs[at.joins];
+    if (joined?.end?.kind !== "cut-by-restart") break;
+    cuts += 1;
+    at = joined;
+  }
+  return cuts;
+};
+
 /** Why a cut run is not continued, or null when every guard passes. */
 export const continuationRefusal = (state: ConversationState, run: RunRecord): string | null => {
   if (state.archived) return "archived";
+  if (cutsInARow(state, run) >= CUTS_IN_A_ROW) return `cut by ${CUTS_IN_A_ROW} restarts in a row`;
   if (run.stopAsked !== null) return "a Stop was asked";
   if (run.maintenance) return "a maintenance turn";
   if (state.lastPersonSeq > run.sinceSeq) return "a newer person message";
