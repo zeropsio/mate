@@ -104,7 +104,7 @@ it("PF2: The picture follows the address and run verdict and reveals the serving
 });
 
 // witness: apps/web/src/components/zerops/preview/preview.logic.ts | const selected = rows.find(({ host }) => host === currentHost); → const selected = rows[0];
-it("PF+1: The place switcher keeps the ladder order, shows a label for the only place and checks the address shown even below the reader's own work.", () => {
+it("PF3: The place switcher keeps the ladder order, shows a label for the only place and checks the address shown even below the reader's own work.", () => {
   const stopped = { ...preview, answers: "stopped" } as const;
   const cases = [
     { addresses: [], host: undefined, expected: [] },
@@ -149,7 +149,7 @@ it("PF+1: The place switcher keeps the ladder order, shows a label for the only 
 });
 
 // witness: apps/web/src/components/zerops/preview/preview.logic.ts | return { ...previewWindowLocation(groupId, host, source, work), replace: true } as const; → return { ...previewWindowLocation(groupId, host, source, work), replace: false } as const;
-it("PF+2: A place switch replaces the preview entry, keeps the opening conversation and takes its work reference from the new place.", () => {
+it("PF4: A place switch replaces the preview entry, keeps the opening conversation and takes its work reference from the new place.", () => {
   const origin = {
     from: "conversation",
     mateProjectId: "shop-mate",

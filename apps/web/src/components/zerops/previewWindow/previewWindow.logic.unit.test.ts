@@ -260,13 +260,19 @@ it("PW17: When its work reaches Merged and then Live, the full page follows it f
   });
 });
 
-// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | return sourceMateName ?? (addressFrom === undefined ? workMateName : addressLabel) ?? "Back"; → return sourceMateName ?? addressLabel ?? "Back";
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | return target.sourceMateName ?? workMateName ?? addressLabel ?? "Back"; → return target.sourceMateName ?? addressLabel ?? "Back";
 it("PW18: Work opened from the application board names its Mate in the full-page back button.", () => {
   const {
     groupName,
     work: { bar },
   } = fullpageRunning;
-  expect(previewWindowBackLabel(undefined, bar.reader.mateName, groupName, undefined)).toBe(
-    bar.reader.mateName,
-  );
+  expect(
+    previewWindowBackLabel({ kind: "origin" }, application, groupName, bar.reader.mateName),
+  ).toBe(bar.reader.mateName);
+});
+
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | if (target.kind === "project") return groupName ?? "Back"; → if (target.kind === "project") return workMateName ?? groupName ?? "Back";
+it("PW19: A full-page Back button that returns to the project takes its label from that project.", () => {
+  const conversation = { kind: "conversation", mateProjectId: "sprig-mate" } as const;
+  expect(previewWindowBackLabel({ kind: "project" }, conversation, "Sprig", "Wren")).toBe("Sprig");
 });

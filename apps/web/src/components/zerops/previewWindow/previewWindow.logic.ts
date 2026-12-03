@@ -28,14 +28,19 @@ export type PreviewWindowView =
   | { readonly kind: "closed-address"; readonly message: string }
   | { readonly kind: "reading" | "unknown-host" | "empty" | "unavailable" };
 
+export type PreviewWindowBackTarget =
+  | { readonly kind: "origin"; readonly sourceMateName?: string | undefined }
+  | { readonly kind: "project" };
+
 export function previewWindowBackLabel(
-  sourceMateName: string | undefined,
-  workMateName: string | undefined,
+  target: PreviewWindowBackTarget,
+  from: VersionsFrom,
   groupName: string | undefined,
-  addressFrom: VersionsFrom | undefined,
+  workMateName?: string,
 ): string {
-  const addressLabel = addressFrom?.kind === "conversation" ? "Conversation" : groupName;
-  return sourceMateName ?? (addressFrom === undefined ? workMateName : addressLabel) ?? "Back";
+  if (target.kind === "project") return groupName ?? "Back";
+  const addressLabel = from.kind === "conversation" ? "Conversation" : groupName;
+  return target.sourceMateName ?? workMateName ?? addressLabel ?? "Back";
 }
 
 function closedAddressMessage(address: AppAddress): string {

@@ -105,14 +105,15 @@ export function previewWindowFixtures(Page: typeof PreviewWindowPage) {
   ) {
     const entry: `/${string}` =
       host === undefined ? "/view/nextstore" : `/view/nextstore?at=${host}`;
-    const props = {
+    const props: PreviewWindowProps = {
       at: host,
+      back: { kind: "project", go: () => {} },
       groupId: "nextstore",
       groupName: "Nextstore",
       addresses,
       onPlace: () => {},
       read,
-      from: { kind: "application" as const },
+      from: { kind: "application" },
     };
     return {
       kind: "evidence" as const,

@@ -2,7 +2,6 @@ import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { ChevronLeftIcon, RotateCwIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
-import { MateMark } from "~/components/MateMark";
 import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
@@ -26,13 +25,11 @@ export type PreviewWorkBar = Omit<
 type PreviewBarMode =
   | {
       readonly size: "panel";
-      readonly back: PreviewBack;
       readonly fullPage: PreviewLocation;
       readonly version?: string | undefined;
     }
   | ({
       readonly size: "full";
-      readonly back?: PreviewBack | undefined;
       readonly work?:
         | {
             readonly title: string;
@@ -45,6 +42,7 @@ type PreviewBarMode =
 export function PreviewBar(
   props: PreviewBarMode & {
     readonly address: AppAddress | undefined;
+    readonly back: PreviewBack;
     readonly onReload: () => void;
     readonly onStopRunning?: (() => void) | undefined;
     readonly stopping?: boolean | undefined;
@@ -52,11 +50,9 @@ export function PreviewBar(
 ) {
   const { address, back, onReload } = props;
   const work = props.size === "full" ? props.work : undefined;
-  const backLabel = back?.number === undefined ? back?.label : `${back.label} #${back.number}`;
-  const backControl =
-    back === undefined ? (
-      <MateMark className="size-4 shrink-0" />
-    ) : (
+  const backLabel = back.number === undefined ? back.label : `${back.label} #${back.number}`;
+  const leading = (
+    <>
       <Button
         aria-label={backLabel === "Back" ? "Back" : `Back to ${backLabel}`}
         className="min-w-0 shrink"
@@ -69,10 +65,6 @@ export function PreviewBar(
         <span className="truncate">{back.label}</span>
         {back.number === undefined ? null : <span className="shrink-0">#{back.number}</span>}
       </Button>
-    );
-  const leading = (
-    <>
-      {backControl}
       {props.size === "full" ? (
         <PlaceSwitcher
           addresses={props.addresses}

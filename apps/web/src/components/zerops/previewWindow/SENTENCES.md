@@ -1,4 +1,4 @@
-next: PW19
+next: PW20
 
 - PW2 — The preview window refuses an explicit hostname outside the application's known addresses.
 - PW3 — An address-only link opens its selected target on the application's preview window route.
@@ -14,3 +14,4 @@ next: PW19
 - PW16 — The full page keeps the Mate's reason when the accepted version fails to start.
 - PW17 — When its work reaches Merged and then Live, the full page follows it from Stage to production.
 - PW18 — Work opened from the application board names its Mate in the full-page back button.
+- PW19 — A full-page Back button that returns to the project takes its label from that project.

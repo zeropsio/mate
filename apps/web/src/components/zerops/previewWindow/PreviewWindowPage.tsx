@@ -26,16 +26,16 @@ import {
   previewWindowView,
   previewWindowWork,
   workPreviewWindow,
+  type PreviewWindowBackTarget,
 } from "./previewWindow.logic";
 import { useWorkVersionRun } from "./useWorkVersionRun";
 
 type FullFrame = Extract<ComponentProps<typeof PreviewFrame>, { size: "full" }>;
 type PreviewPlaces = Pick<FullFrame, "addresses" | "groupName" | "mateOf" | "onPlace">;
 
-interface PreviewBack {
-  readonly sourceMateName?: string | undefined;
+export type PreviewWindowBack = PreviewWindowBackTarget & {
   readonly go: () => void;
-}
+};
 
 interface PreviewProps extends PreviewPlaces {
   readonly groupId: string;
@@ -44,20 +44,14 @@ interface PreviewProps extends PreviewPlaces {
   readonly at?: string | undefined;
   readonly work?: PreviewWorkReference | undefined;
   readonly initialRequest?: PreviewRunRequest | undefined;
-  readonly back?: PreviewBack | undefined;
+  readonly back: PreviewWindowBack;
   readonly workMateName?: ((projectId: string) => string | undefined) | undefined;
 }
 
 function frameBack({ back, from, groupName }: PreviewProps, mateName?: string): FullFrame["back"] {
-  if (back === undefined) return undefined;
   return {
     go: back.go,
-    label: previewWindowBackLabel(
-      back.sourceMateName,
-      mateName,
-      groupName,
-      mateName === undefined ? from : undefined,
-    ),
+    label: previewWindowBackLabel(back, from, groupName, mateName),
   };
 }
 
