@@ -148,6 +148,9 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         const own = openTaskOf(state, member.handle);
         const reviewed = own === undefined ? undefined : reviewedWorkOf(state, own);
         const app = reviewed === undefined ? null : appAddressOf(reviewed.owner);
+        const reviewedHost = reviewed?.owner.host ?? null;
+        const reviewedRepository =
+          reviewedHost === null ? Option.none() : yield* inputs.repositoryOf(reviewedHost);
         return {
           gate: {
             kind: "live",
@@ -155,6 +158,11 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
               handle: member.handle,
               kind: member.kind,
               ...(app === null ? {} : { reviewsApp: app }),
+              ...(reviewed === undefined || Option.isNone(reviewedRepository)
+                ? {}
+                : {
+                    reviewsCopy: crewLane(reviewedRepository.value, reviewed.owner.handle).mountDir,
+                  }),
               env: spec.env,
             },
             ...base,

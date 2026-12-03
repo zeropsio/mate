@@ -1,4 +1,4 @@
-next: CD139
+next: CD141
 
 - CD108 — A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one
 - CD122 — A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes
@@ -136,5 +136,5 @@ next: CD139
 - CD136 — The lead withdraws pieces it planned that have not landed, as the person's discard takes them, and its builder goes on to the next piece; a call that names the person's piece withdraws nothing; breaks: an obsolete plan holds a builder's queue until the person discards it by hand, or the lead drops the person's own work
 - CD137 — The lead changes what a piece it planned waits for until the piece starts, which changes the order its builder takes them in; a change that has two pieces wait on each other is refused, and a started piece is not changed; breaks: a piece starts before the piece it builds on exists, or two pieces wait on each other and neither ever starts
 - CD138 — The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a piece in review, which goes back to work; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note
-- CD+1 — A pool builder's copy takes a crew port on its own container even when the pool declares none, and its app answers at that container's private address; breaks: every pool builder's app has "no crew port", so neither its reviewer nor its own browser ever opens it
-- CD+2 — A pool builder's request to show its copy on dev is answered at once with its own container's app address, and asks the person nothing; breaks: a builder on its own container waits on a grant no one can give
+- CD139 — A pool builder's copy takes a crew port on its own container even when the pool declares none, and its app answers at that container's private address; breaks: every pool builder's app has "no crew port", so neither its reviewer nor its own browser ever opens it
+- CD140 — A pool builder's request to show its copy on dev is answered at once with its own container's app address, and asks the person nothing; breaks: a builder on its own container waits on a grant no one can give

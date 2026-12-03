@@ -2389,7 +2389,7 @@ it("CD110: Start the crew answers before any builder's copy exists: a pool build
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | const port = assignCrewPorts(ownContainerPorts(answer.read.crewPorts), [ → const port = assignCrewPorts(answer.read.crewPorts, [
-it("CD+1: A pool builder's copy takes a crew port on its own container even when the pool declares none, and its app answers at that container's private address; breaks: every pool builder's app has \"no crew port\", so neither its reviewer nor its own browser ever opens it", () => {
+it("CD139: A pool builder's copy takes a crew port on its own container even when the pool declares none, and its app answers at that container's private address; breaks: every pool builder's app has \"no crew port\", so neither its reviewer nor its own browser ever opens it", () => {
   const w = new CrewWorld();
   w.press({ _tag: "apply" }, PERSON, home(comingWriter("backend")));
   w.settle("crew.copy.acquire", "backend", acquired("apppool-4"));
@@ -2406,7 +2406,7 @@ it("CD+1: A pool builder's copy takes a crew port on its own container even when
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (member.pool !== null) { → if (member.pool === "never") {
-it("CD+2: A pool builder's request to show its copy on dev is answered at once with its own container's app address, and asks the person nothing; breaks: a builder on its own container waits on a grant no one can give", () => {
+it("CD140: A pool builder's request to show its copy on dev is answered at once with its own container's app address, and asks the person nothing; breaks: a builder on its own container waits on a grant no one can give", () => {
   const w = new CrewWorld();
   w.press({ _tag: "apply" }, PERSON, home(comingWriter("backend")));
   w.settle("crew.copy.acquire", "backend", acquired("apppool-4"));

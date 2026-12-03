@@ -77,6 +77,8 @@ export interface CrewGateMember {
   readonly container?: string | null;
   /** A reader's: the app of the writer whose task it reviews, the one place its browser opens. */
   readonly reviewsApp?: string;
+  /** A reader's: the copy of the writer whose task it reviews, where that work not landed yet is. */
+  readonly reviewsCopy?: string;
   readonly env: Readonly<Record<string, string>>;
 }
 
@@ -695,7 +697,7 @@ const claimTurnCommand = (ctx: LiveGateContext, lane: CrewLane): string | undefi
 const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): GateDecision => {
   const { lane } = ctx.member;
   if (ctx.member.kind !== "writer" || lane === undefined) {
-    return deny("A read-only crewmate runs no commands.");
+    return deny(`A read-only crewmate runs no commands. ${readerSearch(ctx)}`);
   }
   const form = `ssh goes only to ${lane.host}, with no options: ssh ${lane.host} "<command>". A plain command runs there too, in your copy.`;
   const command = typeof args.command === "string" ? args.command : "";
@@ -752,6 +754,17 @@ const noDevServer = (ctx: LiveGateContext): string =>
   ctx.member.container === undefined
     ? "The dev server is the person's; ask to show your work on dev instead."
     : ownContainerWay(ctx);
+
+/**
+ * What a reader has instead of commands and helpers: Read, Grep and Glob in the copy it reviews,
+ * and its writer's report for builds and tests, which run in that copy and change it.
+ */
+const readerSearch = (ctx: LiveGateContext): string =>
+  `${
+    ctx.member.reviewsCopy === undefined
+      ? "Read, search with Grep and list with Glob yourself, each with an absolute path; a writer's work not landed yet is only in its copy, .crew/<handle>/ in its service's directory."
+      : `The work you review is in ${ctx.member.reviewsCopy}/: read it, search it with Grep and list it with Glob there, each with that path.`
+  } Builds and tests are its writer's: when the report lacks their result, ask for it in your review.`;
 
 /** A tool outside the crew's set: its name, and the one way left to get what it would give. */
 const unavailable = (tool: string): GateDecision =>
@@ -852,6 +865,10 @@ export const decideCrewTool = (ctx: GateContext, call: GateToolCall): GateDecisi
       return decideCommand(ctx, args);
     case "AskUserQuestion":
       return deny("Ask through crew_report with a question; the person answers it there.");
+    case "Agent":
+      return ctx.member.kind === "writer"
+        ? unavailable(toolName)
+        : deny(`Agent is not available to a crewmate. ${readerSearch(ctx)}`);
     default:
       return unavailable(toolName);
   }

@@ -91,6 +91,8 @@ const readerRules = (handle: string, crewTools: boolean): ReadonlyArray<string> 
         "- You read files and the crew's changes, and you report what you find with crew_report.",
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it.",
         "- Open the app the crewmate you review runs from its copy with crew_open_app: other addresses of it are not yours to open.",
+        "- Read, search with Grep and list with Glob yourself, each given an absolute path. A writer's work not landed yet is only in its copy, .crew/<handle>/ in its service's directory; the service's own tree holds landed work only.",
+        "- You run no commands: builds and tests run in the writer's copy and are its writer's. When a piece's report lacks a check its Done when names, ask for it in your review.",
       ]
     : ["- You read files and the crew's changes.", READER_NO_CREW_TOOLS]),
 ];

@@ -212,7 +212,7 @@ it("CM46: A writer's command runs in its own copy on its own service: an ssh com
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (writes || word.redirect === ">") { → if (word.redirect === ">") {
-it("CM+1: A writer's command reads anywhere but changes only its copy or /tmp: a path in the service's tree outside the copy, absolute or climbing with .., is refused unless a reading program only reads it, a cd goes only within the copy or /tmp, a here-document's content is not taken for paths unless a shell reads it, and Git's internals stay refused", () => {
+it("CM70: A writer's command reads anywhere but changes only its copy or /tmp: a path in the service's tree outside the copy, absolute or climbing with .., is refused unless a reading program only reads it, a cd goes only within the copy or /tmp, a here-document's content is not taken for paths unless a shell reads it, and Git's internals stay refused", () => {
   const run = (payload: string) =>
     decision(writer, "Bash", { command: `ssh appdev ${shellQuote(payload)}` }).kind;
   expect([
@@ -293,7 +293,7 @@ it("CM47: Git in a writer's copy only reads: its listings of branches, refs, rem
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | return program === "pkill" || program === "killall"; → return program === "killall";
-it("CM+2: A writer's command never kills by pattern: pkill and killall are refused, as the pattern also matches the ssh session they run in, while a kill by PID and a wait on one run", () => {
+it("CM71: A writer's command never kills by pattern: pkill and killall are refused, as the pattern also matches the ssh session they run in, while a kill by PID and a wait on one run", () => {
   const run = (payload: string) =>
     decision(writer, "Bash", { command: `ssh appdev ${shellQuote(payload)}` }).kind;
   expect([
