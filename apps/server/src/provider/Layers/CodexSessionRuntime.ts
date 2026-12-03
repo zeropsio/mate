@@ -167,6 +167,8 @@ export interface CodexSessionRuntimeOptions {
   readonly models?: Effect.Effect<ReadonlyArray<ServerProviderModel>>;
   /** A thread with a tool profile: its overrides, and the gate that answers its approvals. */
   readonly threadSetup?: CodexThreadSetup;
+  /** A thread with no profile: the tool servers laid over its start and resume, if any. */
+  readonly threadTools?: CodexThreadSetup["thread"];
   /** The Mate's persona text, read for each turn; absent in a crew, which takes none. */
   readonly persona?: Effect.Effect<string | undefined>;
 }
@@ -2701,7 +2703,11 @@ export const makeCodexSessionRuntime = (
         serviceTier: options.serviceTier,
         ...(options.contextWindow ? { contextWindow: options.contextWindow } : {}),
         resumeThreadId: readResumeCursorThreadId(options.resumeCursor),
-        ...(options.threadSetup ? { overrides: options.threadSetup.thread } : {}),
+        ...(options.threadSetup
+          ? { overrides: options.threadSetup.thread }
+          : options.threadTools
+            ? { overrides: options.threadTools }
+            : {}),
       });
       if (!opened.rawUsageEnabled) {
         yield* emitEvent({

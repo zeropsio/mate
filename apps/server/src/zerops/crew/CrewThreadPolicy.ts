@@ -119,6 +119,7 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
             ? liveProfile(thread.threadId, member.value)
             : denyAllProfile(member.value),
       ),
+    toolsFor: () => Effect.succeed([]),
   });
   yield* extensions.install({
     extensionFor: (threadId) =>

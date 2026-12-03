@@ -29,6 +29,7 @@ import {
   makeInstallSlot,
   type ThreadTool,
   threadProfileFor,
+  threadToolsFor,
   type ThreadToolPolicy,
   ThreadToolPolicyRegistry,
   type ThreadToolProfile,
@@ -252,6 +253,22 @@ const crewToolServer = (
     instance: instance as unknown as McpSdkServerConfigWithInstance["instance"],
   };
 };
+
+/**
+ * The in-process tool server a thread with no profile adds beside zcp's, when the policy gives it
+ * tools; none for a profiled thread, whose patch carries its own.
+ */
+export const claudeThreadToolServers = (
+  registries: ClaudeThreadRegistries,
+  setup: ClaudeThreadSetup | undefined,
+  thread: Parameters<ThreadToolPolicy["toolsFor"]>[0],
+  runPromise: RunPromise,
+): Effect.Effect<Record<string, McpSdkServerConfigWithInstance>> =>
+  setup !== undefined
+    ? Effect.succeed({})
+    : Effect.map(threadToolsFor(registries.policies, thread), (tools) =>
+        tools.length === 0 ? {} : { crew: crewToolServer(tools, runPromise) },
+      );
 
 /** How the adapter started the CLI session: a new conversation, or a resumed transcript. */
 export type ClaudeSessionStart = "startup" | "resume";

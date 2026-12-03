@@ -6,10 +6,13 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import type { SpiEvent } from "@t3tools/contracts";
+import { ProviderInstanceId, type SpiEvent, ThreadId } from "@t3tools/contracts";
+import * as Option from "effect/Option";
 
 import { ProviderService } from "../provider/Services/ProviderService.ts";
+import { claudeThreadToolServers } from "./claudeThreadProfile.ts";
 import { ProviderRuntimeEventBus, ProviderRuntimeEventBusLive } from "./ProviderRuntimeEventBus.ts";
+import { makeInstallSlot, type ThreadTool, type ThreadToolPolicy } from "./threadToolPolicy.ts";
 
 // witness: apps/server/src/spi/ProviderRuntimeEventBus.ts | if (result.kind === "toolCall") { → if (result.kind === "notATool") {
 it.effect(
@@ -127,4 +130,51 @@ it.effect(
         { eventId: "evt-bad-3", provider: "claudeAgent", itemType: "command_execution" },
       ]);
     }),
+);
+
+// witness: apps/server/src/spi/claudeThreadProfile.ts | setup !== undefined → setup === undefined
+it.effect(
+  "SP+1: A person's Claude thread gets the policy's tools for it as a tool server of its own beside zcp's, and a crewmate's thread only the tools its profile carries",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tool: ThreadTool = {
+          name: "crew_stop_run",
+          description: "Stop the crew's run.",
+          inputSchema: { type: "object", properties: {} },
+          run: () => Effect.succeed({ text: "stopped", isError: false }),
+        };
+        const profile = {
+          sessionContext: "crew",
+          contextWindow: 200_000,
+          decideTool: () => Effect.succeed({ kind: "allow" as const }),
+          tools: [],
+        };
+        const slot = yield* makeInstallSlot<ThreadToolPolicy>();
+        yield* slot.install({
+          profileFor: () => Effect.succeed(undefined),
+          toolsFor: () => Effect.succeed([tool]),
+        });
+        const registries = { policies: Option.some(slot), extensions: Option.none() };
+        const thread = {
+          threadId: ThreadId.make("person-thread"),
+          instanceId: ProviderInstanceId.make("claudeAgent"),
+        };
+        const person = yield* claudeThreadToolServers(
+          registries,
+          undefined,
+          thread,
+          Effect.runPromise,
+        );
+        expect(person.crew).toMatchObject({ type: "sdk", name: "crew" });
+        expect(
+          yield* claudeThreadToolServers(
+            registries,
+            { profile, extension: undefined },
+            thread,
+            Effect.runPromise,
+          ),
+        ).toEqual({});
+      }),
+    ),
 );

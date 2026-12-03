@@ -9,7 +9,9 @@
  * call it belongs to, whose input the driver saw stream by. The profile's
  * tools are an MCP server the session's OpenCode starts
  * (`threadToolsMcp.ts`), its context rides on every prompt's `system`, and
- * its model and effort (`variant`) override the thread's.
+ * its model and effort (`variant`) override the thread's. A thread with no
+ * profile asks as the person set it and gets the policy's tools for it,
+ * served the same way.
  *
  * One of the inbound SPI files (`spi.md` §1a): it imports nothing from
  * `provider/**`.
@@ -31,7 +33,9 @@ import {
   type InstallSlot,
   profileModelSelection,
   threadProfileFor,
+  threadToolsFor,
   type ThreadToolPolicy,
+  type ThreadTool,
   ThreadToolPolicyRegistry,
   type ThreadToolProfile,
   type ToolDecision,
@@ -269,28 +273,50 @@ export const openCodeThreadSetup = (
   Effect.gen(function* () {
     const profile = yield* threadProfileFor(policies, thread);
     if (profile === undefined) return undefined;
-    const name = threadToolsServerName(thread.threadId);
-    const served =
-      profile.tools.length === 0 ? undefined : yield* serveThreadTools(name, profile.tools);
+    const mcp = yield* servedMcp(thread.threadId, profile.tools);
     return {
       permission: PROFILED_PERMISSION_RULES,
-      mcp:
-        served === undefined
-          ? undefined
-          : {
-              name,
-              config: {
-                type: "local",
-                command: [served.command, ...served.args],
-                environment: Object.fromEntries(
-                  served.env.map((variable) => [variable.name, variable.value]),
-                ),
-              },
-            },
+      mcp,
       decidePermission: (ask, call) =>
-        decideOpenCodePermission(profile, ask, call, thread.cwd, served ? name : undefined),
+        decideOpenCodePermission(profile, ask, call, thread.cwd, mcp?.name),
     };
   });
+
+/** Tools served for one thread's session, as the MCP server its OpenCode adds; none without tools. */
+const servedMcp = (
+  threadId: string,
+  tools: ReadonlyArray<ThreadTool>,
+): Effect.Effect<OpenCodeThreadSetup["mcp"], never, Scope.Scope> =>
+  Effect.gen(function* () {
+    if (tools.length === 0) return undefined;
+    const name = threadToolsServerName(threadId);
+    const served = yield* serveThreadTools(name, tools);
+    return {
+      name,
+      config: {
+        type: "local" as const,
+        command: [served.command, ...served.args],
+        environment: Object.fromEntries(
+          served.env.map((variable) => [variable.name, variable.value]),
+        ),
+      },
+    };
+  });
+
+/**
+ * The MCP server a session adds, in its scope: a profiled thread's own, or the policy's tools for
+ * a thread with none, asked under the person's own rules.
+ */
+export const openCodeThreadToolsMcp = (
+  setup: OpenCodeThreadSetup | undefined,
+  policies: Option.Option<InstallSlot<ThreadToolPolicy>>,
+  thread: ThreadRef,
+): Effect.Effect<OpenCodeThreadSetup["mcp"], never, Scope.Scope> =>
+  setup !== undefined
+    ? Effect.succeed(setup.mcp)
+    : Effect.flatMap(threadToolsFor(policies, thread), (tools) =>
+        servedMcp(thread.threadId, tools),
+      );
 
 /**
  * A prompt's profile, asked again at every turn: the text to add to the

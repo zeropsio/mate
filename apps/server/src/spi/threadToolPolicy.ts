@@ -12,6 +12,8 @@
  * the system prompt, the context window, an optional spend cap, optional
  * model and effort overrides, a per-call tool decision, and in-process tools.
  * Each driver translates it; Claude's translation is `claudeThreadProfile.ts`.
+ * A thread with no profile may still get tools of the policy's (`toolsFor`):
+ * the driver serves them as it serves a profile's and changes nothing else.
  *
  * @module threadToolPolicy
  */
@@ -138,6 +140,15 @@ export interface ThreadToolPolicy {
     readonly instanceId: ProviderInstanceId;
     readonly cwd?: string;
   }) => Effect.Effect<ThreadToolProfile | undefined>;
+  /**
+   * The tools a thread with no profile (a person's) gets beside its agent's own: served for its
+   * session like a profile's, and called under the thread's own approvals, with no gate. Asked
+   * only for a thread `profileFor` gave none.
+   */
+  readonly toolsFor: (thread: {
+    readonly threadId: ThreadId;
+    readonly instanceId: ProviderInstanceId;
+  }) => Effect.Effect<ReadonlyArray<ThreadTool>>;
 }
 
 export interface InstallSlot<P> {
@@ -171,6 +182,17 @@ export const threadProfileFor = (
     ? Effect.succeed(undefined)
     : Effect.flatMap(policies.value.current, (policy) =>
         Option.isNone(policy) ? Effect.succeed(undefined) : policy.value.profileFor(thread),
+      );
+
+/** An unprofiled thread's tools, from whatever policy is installed now; none installed means none. */
+export const threadToolsFor = (
+  policies: Option.Option<InstallSlot<ThreadToolPolicy>>,
+  thread: Parameters<ThreadToolPolicy["toolsFor"]>[0],
+): Effect.Effect<ReadonlyArray<ThreadTool>> =>
+  Option.isNone(policies)
+    ? Effect.succeed([])
+    : Effect.flatMap(policies.value.current, (policy) =>
+        Option.isNone(policy) ? Effect.succeed([]) : policy.value.toolsFor(thread),
       );
 
 export class ThreadToolPolicyRegistry extends Context.Service<

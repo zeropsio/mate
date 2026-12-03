@@ -9,7 +9,8 @@
  * is answered by the profile's `decideTool`. zcp's MCP server stays off, as
  * this file answers no MCP approval, and the profile's tools are served as
  * an MCP server of the thread's own, which Codex calls unasked: the crew
- * allows its own tools to every crewmate.
+ * allows its own tools to every crewmate. A thread with no profile runs as
+ * the person set it, plus the policy's tools for it, served the same way.
  *
  * @module codexThreadProfile
  */
@@ -27,6 +28,7 @@ import { THREAD_TOOLS_SERVER } from "./mcpToolTitle.ts";
 import {
   type InstallSlot,
   threadProfileFor,
+  threadToolsFor,
   type ThreadToolPolicy,
   ThreadToolPolicyRegistry,
   type ThreadToolProfile,
@@ -232,7 +234,9 @@ export function codexProfileModelSelection(
 }
 
 /** A served tools server as Codex's config names an MCP server, called with no approval asked. */
-const unaskedMcpServer = (server: ThreadToolsStdioServer): Record<string, unknown> => ({
+const unaskedMcpServer = (
+  server: ThreadToolsStdioServer,
+): Record<string, string | Array<string> | Record<string, string>> => ({
   [`mcp_servers.${server.name}.command`]: server.command,
   [`mcp_servers.${server.name}.args`]: [...server.args],
   [`mcp_servers.${server.name}.env`]: Object.fromEntries(
@@ -325,7 +329,8 @@ const readProjectGuidance = (
 
 /**
  * What a session starts with, in the session's scope: no setup and the thread's own model unless
- * it has a profile, whose tools are served for the session.
+ * it has a profile, whose tools are served for the session. A thread with no profile gets the
+ * policy's tools for it as `tools`, laid over its thread's start and resume.
  */
 export const codexThreadStart = (
   policies: Option.Option<InstallSlot<ThreadToolPolicy>>,
@@ -334,6 +339,7 @@ export const codexThreadStart = (
 ): Effect.Effect<
   {
     readonly setup: CodexThreadSetup | undefined;
+    readonly tools: CodexThreadSetup["thread"] | undefined;
     readonly modelSelection: ModelSelection | undefined;
   },
   never,
@@ -342,12 +348,15 @@ export const codexThreadStart = (
   Effect.gen(function* () {
     const profile = yield* threadProfileFor(policies, thread);
     const guidance = yield* readProjectGuidance(profile);
+    const served = profile?.tools ?? (yield* threadToolsFor(policies, thread));
     const tools =
-      profile === undefined || profile.tools.length === 0
-        ? undefined
-        : yield* serveThreadTools(THREAD_TOOLS_SERVER, profile.tools);
+      served.length === 0 ? undefined : yield* serveThreadTools(THREAD_TOOLS_SERVER, served);
     return {
       setup: profile ? codexThreadSetup(profile, guidance, tools) : undefined,
+      tools:
+        profile === undefined && tools !== undefined
+          ? { config: unaskedMcpServer(tools) }
+          : undefined,
       modelSelection: codexProfileModelSelection(profile, thread.instanceId, selection),
     };
   });

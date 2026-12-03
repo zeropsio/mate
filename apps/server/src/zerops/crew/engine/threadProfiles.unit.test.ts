@@ -497,7 +497,10 @@ const codexStartWith = (profile: ThreadToolProfile | undefined) =>
   Effect.scoped(
     Effect.gen(function* () {
       const slot = yield* makeInstallSlot<ThreadToolPolicy>();
-      yield* slot.install({ profileFor: () => Effect.succeed(profile) });
+      yield* slot.install({
+        profileFor: () => Effect.succeed(profile),
+        toolsFor: () => Effect.succeed([]),
+      });
       return yield* codexThreadStart(Option.some(slot), CODEX_THREAD, CODEX_SELECTION);
     }),
   );
@@ -644,8 +647,14 @@ it.effect(
         const installed = yield* Effect.gen(function* () {
           const registry = yield* ThreadToolPolicyRegistry;
           const policies: Record<"first" | "second", ThreadToolPolicy> = {
-            first: { profileFor: () => Effect.succeed(undefined) },
-            second: { profileFor: () => Effect.succeed(undefined) },
+            first: {
+              profileFor: () => Effect.succeed(undefined),
+              toolsFor: () => Effect.succeed([]),
+            },
+            second: {
+              profileFor: () => Effect.succeed(undefined),
+              toolsFor: () => Effect.succeed([]),
+            },
           };
           const scopes = new Map<"first" | "second", Scope.Closeable>();
           for (const step of steps) {
@@ -666,7 +675,10 @@ it.effect(
       const empty = yield* Effect.scoped(
         Effect.gen(function* () {
           const slot = yield* makeInstallSlot<ThreadToolPolicy>();
-          yield* slot.install({ profileFor: () => Effect.succeed(undefined) });
+          yield* slot.install({
+            profileFor: () => Effect.succeed(undefined),
+            toolsFor: () => Effect.succeed([]),
+          });
           return [
             yield* codexThreadStart(Option.none(), CODEX_THREAD, CODEX_SELECTION),
             yield* codexThreadStart(Option.some(slot), CODEX_THREAD, CODEX_SELECTION),

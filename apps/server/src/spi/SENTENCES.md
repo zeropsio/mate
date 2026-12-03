@@ -8,3 +8,4 @@ next: SP9
 - SP6 — An OpenCode turn counts each step once under the model that ran it, subagents included; a step without a cost leaves its model's cost unknown, never free
 - SP7 — A Codex turn counts each of its own responses once, and conflicting retries fail instead of inflating the count
 - SP8 — A provider session whose open turn the engine leaves to the restart holds no update, while another session with a turn open still holds it. Breaks: a question waiting on its person keeps its Mate from every release through its live session.
+- SP+1 — A person's Claude thread gets the policy's tools for it as a tool server of its own beside zcp's, and a crewmate's thread only the tools its profile carries

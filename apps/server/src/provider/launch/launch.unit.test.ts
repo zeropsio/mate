@@ -624,6 +624,7 @@ it.effect(
                 }
               : undefined,
           ),
+        toolsFor: () => Effect.succeed([]),
       });
       yield* adapter.startSession({ threadId: ordinary, runtimeMode: "full-access" });
       yield* adapter.startSession({ threadId: crew, runtimeMode: "full-access" });

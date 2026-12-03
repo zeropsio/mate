@@ -88,6 +88,7 @@ import { profiledRuntimeMode } from "../../spi/threadToolPolicy.ts";
 import {
   acpTerminalReason,
   acpThreadSetup,
+  acpThreadToolServers,
   acpTurnProfile,
   readAcpThreadPolicies,
 } from "../../spi/acpThreadProfile.ts";
@@ -856,6 +857,11 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
         const profileSetup = yield* acpThreadSetup(threadPolicies, threadRef).pipe(
           Effect.provideService(Scope.Scope, sessionScope),
         );
+        const mcpServers = yield* acpThreadToolServers(
+          profileSetup,
+          threadPolicies,
+          threadRef,
+        ).pipe(Effect.provideService(Scope.Scope, sessionScope));
         // A crewmate asks before every call, whatever mode its thread names.
         const runtimeMode = profiledRuntimeMode(profileSetup !== undefined, input.runtimeMode);
         // A read-only crewmate's agy works in a folder of its own, also its temporary folder: agy
@@ -906,8 +912,9 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             ...(Option.isSome(cursor) ? { resumeSessionId: cursor.value.sessionId } : {}),
             // No `apps/server/src/mcp/**` here (deleted zone) — the in-app
             // preview-browser MCP server it would wire in does not exist
-            // in this fork; a crewmate's own tools are the one server.
-            mcpServers: profileSetup?.mcpServers ?? [],
+            // in this fork; the thread's own tools (a crewmate's, or the Mate's for a
+            // person's thread) are the one server.
+            mcpServers,
             ...makeNativeLoggers({
               nativeEventLogger: options.nativeEventLogger,
               provider: PROVIDER,

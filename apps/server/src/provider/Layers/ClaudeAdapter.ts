@@ -52,6 +52,7 @@ import {
   applyClaudeQueryOptionsPatch,
   claudeProfileModelSelection,
   claudeQueryOptionsPatch,
+  claudeThreadToolServers,
   claudeTurnModelSelection,
   readClaudeThreadRegistries,
   resolveClaudeThreadSetup,
@@ -502,10 +503,17 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ),
           )
         : baseQueryOptions;
+      const threadTools = yield* claudeThreadToolServers(
+        threadRegistries,
+        threadSetup,
+        { threadId, instanceId: boundInstanceId },
+        runPromise,
+      );
       const queryOptions: ClaudeQueryOptions = {
         ...profiledQueryOptions,
         mcpServers: {
           ...profiledQueryOptions.mcpServers,
+          ...threadTools,
           zerops: {
             command: "zcp",
             args: ["serve"],

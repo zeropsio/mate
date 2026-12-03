@@ -97,6 +97,7 @@ import { profiledRuntimeMode } from "../../spi/threadToolPolicy.ts";
 import {
   acpTerminalReason,
   acpThreadSetup,
+  acpThreadToolServers,
   acpTurnProfile,
   readAcpThreadPolicies,
 } from "../../spi/acpThreadProfile.ts";
@@ -1043,6 +1044,11 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
           const profileSetup = yield* acpThreadSetup(threadPolicies, threadRef).pipe(
             Effect.provideService(Scope.Scope, sessionScope),
           );
+          const mcpServers = yield* acpThreadToolServers(
+            profileSetup,
+            threadPolicies,
+            threadRef,
+          ).pipe(Effect.provideService(Scope.Scope, sessionScope));
           // A crewmate asks before every call, whatever mode its thread names.
           const runtimeMode = profiledRuntimeMode(profileSetup !== undefined, input.runtimeMode);
           const resumeSessionId = parseGrokResume(input.resumeCursor)?.sessionId;
@@ -1060,7 +1066,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
             cwd,
             runtimeMode,
             ...(resumeSessionId ? { resumeSessionId } : {}),
-            ...(profileSetup ? { mcpServers: profileSetup.mcpServers } : {}),
+            mcpServers,
             clientInfo: { name: "t3-code", version: "0.0.0" },
             ...acpNativeLoggers,
           }).pipe(

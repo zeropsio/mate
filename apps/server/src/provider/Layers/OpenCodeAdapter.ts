@@ -66,6 +66,7 @@ import {
   type OpenCodeThreadSetup,
   type OpenCodeToolInput,
   openCodeThreadSetup,
+  openCodeThreadToolsMcp,
   openCodeTurnProfile,
   readOpenCodeThreadPolicies,
 } from "../../spi/openCodeThreadProfile.ts";
@@ -2988,7 +2989,10 @@ export function makeOpenCodeAdapter(
               directory,
               ...(server.serverPassword ? { serverPassword: server.serverPassword } : {}),
             });
-            const crewMcp = threadSetup?.mcp;
+            const crewMcp = yield* openCodeThreadToolsMcp(threadSetup, threadPolicies, {
+              threadId: input.threadId,
+              instanceId: boundInstanceId,
+            });
             if (crewMcp) {
               yield* runOpenCodeSdk("mcp.add", () =>
                 client.mcp.add({ name: crewMcp.name, config: crewMcp.config }),

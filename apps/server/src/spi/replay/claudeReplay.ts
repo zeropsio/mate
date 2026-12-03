@@ -214,6 +214,7 @@ export async function replayClaude(
       yield* (yield* ThreadToolPolicyRegistry).install({
         profileFor: ({ threadId }) =>
           Effect.succeed(threadId === REPLAY_THREAD_ID ? policy.profile : undefined),
+        toolsFor: () => Effect.succeed([]),
       });
       yield* (yield* ClaudeThreadExtensionRegistry).install({
         extensionFor: (threadId) =>

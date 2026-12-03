@@ -9,7 +9,9 @@
  * tools are served as an MCP server the agent starts (`threadToolsMcp.ts`),
  * named `crew` so its calls reach the gate as `mcp__crew__*`, as Claude's do.
  * Its context rides on every prompt, after the driver's runtime
- * instructions; its model and effort override the thread's selection.
+ * instructions; its model and effort override the thread's selection. A
+ * thread with no profile asks its person as it would and gets the policy's
+ * tools for it, served the same way.
  *
  * One of the inbound SPI files (`spi.md` §1a): it imports nothing from
  * `provider/**`.
@@ -28,6 +30,7 @@ import {
   type InstallSlot,
   profileModelSelection,
   threadProfileFor,
+  threadToolsFor,
   type ThreadToolPolicy,
   ThreadToolPolicyRegistry,
   type ThreadToolProfile,
@@ -430,6 +433,23 @@ export const acpThreadSetup = (
       ...(profile.projectRoot === undefined ? {} : { projectRoot: profile.projectRoot }),
     };
   });
+
+/**
+ * The MCP servers a session lays into `session/new`, in its scope: a profiled thread's own, or the
+ * policy's tools for a thread with none, which its person approves as any call.
+ */
+export const acpThreadToolServers = (
+  setup: AcpThreadSetup | undefined,
+  policies: Option.Option<InstallSlot<ThreadToolPolicy>>,
+  thread: ThreadRef,
+): Effect.Effect<ReadonlyArray<EffectAcpSchema.McpServer>, never, Scope.Scope> =>
+  setup !== undefined
+    ? Effect.succeed(setup.mcpServers)
+    : Effect.flatMap(threadToolsFor(policies, thread), (tools) =>
+        tools.length === 0
+          ? Effect.succeed([])
+          : Effect.map(serveThreadTools(THREAD_TOOLS_SERVER, tools), (served) => [{ ...served }]),
+      );
 
 /**
  * A prompt's profile, asked again at every turn so a changed brief, job,
