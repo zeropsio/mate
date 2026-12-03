@@ -41,8 +41,8 @@ interface TabStripProps {
   readonly children: ReactNode;
   /** The strip doubles as the window's drag region (a desktop title bar). */
   readonly dragRegion?: boolean;
-  /** Fit the named tabs at page size, then panel size, before folding the inactive names. */
-  readonly fit?: boolean;
+  /** Fit page then panel size. "scroll" keeps the names when both sizes overflow. */
+  readonly fit?: boolean | "scroll";
 }
 
 /** Whether the strip folds the tabs other than the open one to their icons (`tabsCompact`). */
@@ -113,7 +113,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion, fit
       if (normal !== null && small !== null) {
         const shrink = normal.getBoundingClientRect().width > room;
         setSize(shrink ? "sm" : "md");
-        setCompact(shrink && small.getBoundingClientRect().width > room);
+        setCompact(fit !== "scroll" && shrink && small.getBoundingClientRect().width > room);
         return;
       }
       const tabs = Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"));

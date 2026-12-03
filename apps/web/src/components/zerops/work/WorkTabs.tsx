@@ -2,7 +2,7 @@ import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 
 import { Badge } from "~/components/ui/badge";
 import { Dot } from "~/components/ui/dot";
-import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
+import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
 import type { WorkTab } from "~/rightPanelStore";
 
 import { ChangeGlyph } from "../board/ChangeGlyph";
@@ -14,13 +14,12 @@ const TABS: readonly WorkTab[] = ["draft", "preview", "stage", "production"];
 type WorkTabPhase = Pick<WorkPhase, "count" | "waits">;
 
 function WorkTabMarks({ phase }: { readonly phase: WorkTabPhase }) {
-  const folded = useTabFolded();
   return (
     <>
       {phase.count > 0 ? <Badge count>{phase.count}</Badge> : null}
       {phase.waits > 0 ? (
         <>
-          {folded ? null : <ChangeGlyph className="size-3 text-primary" />}
+          <ChangeGlyph className="size-3 text-primary" />
           <span className="sr-only">Waits for you</span>
         </>
       ) : null}
@@ -61,7 +60,7 @@ export function WorkTabs({
     >
       <TabStrip
         activeId={active}
-        fit
+        fit="scroll"
         items={tabs.map(({ id, icon, label, marks, suffix }) => ({
           id,
           icon,
