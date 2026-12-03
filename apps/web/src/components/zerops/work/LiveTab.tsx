@@ -1,4 +1,5 @@
 import type { AppAddress, FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -12,8 +13,8 @@ import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { WorkReference } from "~/rightPanelStore";
-import { useOpenAddress } from "~/zerops/openInMatePanel";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
+import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 
 import { addressTime } from "../browserSites.logic";
 import { MateFace } from "../primitives/MateFace";
@@ -35,8 +36,8 @@ function changeKey(repository: string, number: number): string {
 }
 
 function LivePreview({ address, groupId }: { address: AppAddress; groupId: string }) {
-  const open = useOpenAddress();
-  const { host, url } = address;
+  const source = usePreviewWindowSource();
+  const { host } = address;
   const frame = previewFrameNavigation(address, 0);
   return (
     <PictureFrame className="h-32" render={<div />}>
@@ -50,7 +51,7 @@ function LivePreview({ address, groupId }: { address: AppAddress; groupId: strin
       />
       <Button
         className="absolute right-2 bottom-2"
-        onClick={() => open(groupId, address.tab, url, null)}
+        render={<Link {...previewWindowLocation(groupId, host, source)} />}
         size="sm"
         variant="secondary"
       >

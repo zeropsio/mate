@@ -106,7 +106,7 @@ export function previewWindowFixtures(Page: typeof PreviewWindowPage) {
     const entry: `/${string}` =
       host === undefined ? "/view/nextstore" : `/view/nextstore?at=${host}`;
     const props = {
-      groupId: "nextstore",
+      at: host,
       groupName: "Nextstore",
       addresses,
       read,

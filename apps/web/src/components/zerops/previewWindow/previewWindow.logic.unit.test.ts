@@ -1,10 +1,14 @@
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/zerops";
+import {
+  runVersionLiterals,
+  sitesStandingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
 
 import { environmentIdFromPathname } from "../../../routes/-environmentRoute";
 import { previewFrameNavigation } from "~/zerops/previewFrame";
 import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
-import { previewWindowView } from "./previewWindow.logic";
+import { previewWindowView, workPreviewWindow, workVersionRun } from "./previewWindow.logic";
 
 const addresses: ReadonlyArray<AppAddress> = [
   {
@@ -42,7 +46,7 @@ it("PW2: The preview window refuses an explicit hostname outside the application
 });
 
 // witness: apps/web/src/zerops/previewWindowLocation.ts | { at: host } → { at: groupId }
-it("PW3: Switching an address keeps the application on its preview window route and opens the selected target there.", () => {
+it("PW3: An address-only link opens its selected target on the application's preview window route.", () => {
   const selection = previewWindowLocation("sprig", "stage.sprig.example");
   expect(selection.to).toBe("/view/$groupId");
   expect(selection.params.groupId).toBe("sprig");
@@ -74,7 +78,7 @@ it("PW7: An explicit link to a known empty Preview does not open a frame or fall
   }
 });
 
-// witness: apps/web/src/zerops/previewWindowLocation.ts | search: { ...source, ...(host === undefined ? {} : { at: host }) }, → search: { from: "application", ...(host === undefined ? {} : { at: host }) },
+// witness: apps/web/src/zerops/previewWindowLocation.ts | search: { ...source, ...work, ...(host === undefined ? {} : { at: host }) }, → search: { from: "application", ...work, ...(host === undefined ? {} : { at: host }) },
 it("PW8: The Versions link carries the conversation it was opened from to the preview window.", () => {
   const selection = previewWindowLocation("sprig", undefined, {
     from: "conversation",
@@ -114,4 +118,117 @@ it("PW10: The preview frame uses the exact address when the service type is dyna
   for (const serviceType of ["alpine/nodejs@22", "php-nginx@8.4", undefined]) {
     expect(previewFrameNavigation({ url, serviceType, versionKey: "new" }, 1).src).toBe(url);
   }
+});
+
+// witness: apps/web/src/zerops/previewWindowLocation.ts | ? { repository, number } → ? { repository, number: number + 1 }
+it("PW+1: A full-page work link preserves its repository and number when it carries an opening conversation.", () => {
+  const source = {
+    from: "conversation",
+    mateProjectId: "sprig-wren",
+    conversationId: "chat-1",
+  } as const;
+  const work = { repository: "web", number: 3 };
+  const link = previewWindowLocation("sprig", undefined, source, work);
+  expect(previewAddressSearch(link.search)).toEqual({ ...source, ...work });
+  expect(previewAddressSearch({ repository: "web", number: -3 })).toEqual({ from: "application" });
+});
+
+const draft = sitesStandingLiterals.work.change;
+const draftAddress: AppAddress = {
+  key: "draft.sprig.example",
+  host: "draft.sprig.example",
+  url: "https://draft.sprig.example",
+  place: "draft",
+  kind: "draft",
+  answers: "serves",
+  mate: { projectId: draft.mateProjectId, name: "Wren" },
+  change: { repo: draft.repo, number: draft.number },
+  tab: "Draft",
+  line: ["Draft", draft.title],
+  versionKey: draft.head,
+};
+
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | const open = workOpenOffer(addresses, change, look, offer); → const open = workOpenOffer(addresses.slice(0, 1), change, look, offer);
+it("PW+2: The full page opens the named work's serving draft even when another work already has an address.", () => {
+  const unrelated = {
+    ...draftAddress,
+    host: "other.sprig.example",
+    url: "https://other.sprig.example",
+    change: { repo: "other-repo", number: draft.number },
+  };
+  const view = workPreviewWindow([unrelated, draftAddress], "ready", draft, undefined, {});
+  expect(view).toMatchObject({
+    number: draft.number,
+    phase: "draft",
+    view: { kind: "running", target: { url: draftAddress.url } },
+  });
+});
+
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | if (look.draft) return { kind: "opening" }; → if (look.draft && read === "reading") return { kind: "opening" };
+it("PW+3: A draft whose address has yet to arrive waits in its own full page.", () => {
+  expect(workPreviewWindow(addresses, "ready", draft, undefined, {}).view).toEqual({
+    kind: "opening",
+  });
+});
+
+const runs = runVersionLiterals;
+
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | const stop = offer?.kind === "active" ? (offer.stop ?? undefined) : undefined; → const stop = offer?.kind === "active" && offer.running ? (offer.stop ?? undefined) : undefined;
+it("PW+4: A starting accepted version shows its current step and offers Stop on the viewer's run.", () => {
+  const peer = { ...runs.starting, id: "peer-run", person: runs.otherRun.person };
+  const starting = workVersionRun(runs.change, [peer, runs.starting], true, runs.starting.person);
+  expect(workPreviewWindow(addresses, "ready", runs.change, undefined, starting).view).toEqual({
+    kind: "starting",
+    phase: "checkout",
+    stop: runs.starting.id,
+  });
+  const pending = workVersionRun(runs.change, [runs.failed], true, runs.starting.person, {
+    id: "new-request",
+    version: runs.version.number,
+    builtTree: runs.version.builtTree,
+    progress: { stage: "submitting" },
+  });
+  expect(workPreviewWindow(addresses, "ready", runs.change, undefined, pending).view.kind).toBe(
+    "starting",
+  );
+});
+
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | if (start || run?.state === "stopped") return { kind: "stopped", start }; → if (start || run?.state === "stopped") return { kind: "stopped", start: run?.state !== "stopped" && start };
+it("PW+5: A stopped accepted version with no serving copy offers Start to a reader of its Mate.", () => {
+  const viewer = runs.otherRun.person;
+  const stopped = { ...runs.running, person: viewer, state: "stopped", parts: [] } as const;
+  const version = workVersionRun(runs.change, [runs.starting, stopped], true, viewer);
+  expect(workPreviewWindow(addresses, "ready", runs.change, undefined, version).view).toEqual({
+    kind: "stopped",
+    start: true,
+  });
+});
+
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | reason: launch?.reason ?? run?.reason ?? "The version did not start.", → reason: launch?.reason ?? "The version did not start.",
+it("PW+6: The full page keeps the Mate's reason when the accepted version fails to start.", () => {
+  const failed = workVersionRun(runs.change, [runs.failed], true, runs.failed.person);
+  expect(workPreviewWindow(addresses, "ready", runs.change, undefined, failed).view).toEqual({
+    kind: "did-not-start",
+    reason: runs.failed.reason,
+    start: true,
+  });
+});
+
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | address.place === phase && offered(address) → address.place === "stage" && offered(address)
+it("PW+7: When its work reaches Merged and then Live, the full page follows it from Stage to production.", () => {
+  const change = { ...draft, state: "merged", mergedAt: draft.updatedAt } as const;
+  expect(workPreviewWindow(addresses, "ready", change, "merged", {})).toMatchObject({
+    phase: "stage",
+    view: { kind: "running", target: { place: "stage" } },
+  });
+  expect(workPreviewWindow(addresses, "ready", change, "live", {}, "v1.8.0")).toMatchObject({
+    phase: "production",
+    title: "v1.8.0",
+    view: { kind: "running", target: { place: "production" } },
+  });
+  expect(workPreviewWindow([], "ready", change, "live", {}, "v1.8.0")).toMatchObject({
+    phase: "production",
+    title: "v1.8.0",
+    view: { kind: "empty" },
+  });
 });

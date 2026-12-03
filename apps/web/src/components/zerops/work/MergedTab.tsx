@@ -19,7 +19,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import type { WorkReference } from "~/rightPanelStore";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
-import { previewWindowLocation } from "~/zerops/previewWindowLocation";
+import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 
 import type { PlaceLine } from "../projects/projectCard.logic";
@@ -186,6 +186,7 @@ function StagePicture({
   readonly read: MergedTabViewProps["placesRead"];
 }) {
   const view = stage === undefined ? undefined : placeLineView(stage);
+  const source = usePreviewWindowSource();
   const title = view?.title ?? "Stage";
   const address = view?.address;
   if (building !== undefined) {
@@ -233,13 +234,7 @@ function StagePicture({
         />
         <Button
           className="absolute end-2 top-2"
-          render={
-            <Link
-              {...previewWindowLocation(groupId, address.host)}
-              rel="noreferrer"
-              target="_blank"
-            />
-          }
+          render={<Link {...previewWindowLocation(groupId, address.host, source)} />}
           size="sm"
           variant="secondary"
         >

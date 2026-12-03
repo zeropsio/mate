@@ -1,6 +1,16 @@
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { EllipsisIcon } from "lucide-react";
-import type { MouseEvent, ReactElement } from "react";
+import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { PanelBar } from "~/components/ui/panel-bar";
@@ -42,6 +52,8 @@ interface WorkBarProps<Action> {
   readonly edge?: "top" | "bottom" | "none" | undefined;
   /** A primary control that owns its own interaction, such as a destination menu. */
   readonly primaryControl?: ReactElement | undefined;
+  readonly leading?: ReactNode;
+  readonly tools?: ReactNode;
 }
 
 /** The standing and its presses share one row in the detail and the full page. */
@@ -50,6 +62,8 @@ export function WorkBar<Action>({
   onPress,
   edge = "top",
   primaryControl,
+  leading,
+  tools,
 }: WorkBarProps<Action>) {
   const { state, tone, primary, secondary, menu, pending } = model;
   const click = ({ intent }: WorkBarButton<Action>) =>
@@ -74,6 +88,7 @@ export function WorkBar<Action>({
 
   return (
     <PanelBar data-slot="work-bar" data-tone={tone} edge={edge}>
+      {leading}
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {tone === "busy" ? (
           <Spinner aria-hidden="true" className="shrink-0" size="xs" tone="busy" />
@@ -82,6 +97,7 @@ export function WorkBar<Action>({
           {state}
         </Text>
       </div>
+      {tools}
       {menu.length === 0 ? null : (
         <Menu>
           <MenuTrigger
@@ -122,15 +138,67 @@ type BarControls<Action> = Omit<WorkBarProps<Action>, "model" | "primaryControl"
 export function ChangeWorkBar({
   onPress,
   edge,
+  leading,
+  tools,
   ...input
 }: ChangeWorkBarInput & BarControls<ChangeWrite>) {
-  return <WorkBar edge={edge} model={changeWorkBar(input)} onPress={onPress} />;
+  const [drop, setDrop] = useState<{ action: ChangeWrite; from: HTMLElement } | null>(null);
+  return (
+    <>
+      <WorkBar
+        edge={edge}
+        leading={leading}
+        tools={tools}
+        model={changeWorkBar(input)}
+        onPress={(intent, from) => {
+          if (intent.kind === "press" && intent.action.press === "drop") {
+            setDrop({ action: intent.action, from });
+          } else {
+            onPress(intent, from);
+          }
+        }}
+      />
+      <AlertDialog
+        open={drop !== null}
+        onOpenChange={(open) => {
+          if (!open) setDrop(null);
+        }}
+      >
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Drop “{changeReviewLook(input.change, input.selectedVersion).title}”?
+            </AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogDescription>Its code is kept.</AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+            <Button
+              disabled={input.blocked}
+              variant="destructive"
+              onClick={() => {
+                if (drop === null) return;
+                onPress({ kind: "press", action: drop.action }, drop.from);
+                setDrop(null);
+              }}
+            >
+              Drop it
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+    </>
+  );
 }
 
 export function OfferedWorkBar<Action>({
   onPress,
   edge,
+  leading,
+  tools,
   ...input
 }: WorkBarInput<Action> & BarControls<Action>) {
-  return <WorkBar edge={edge} model={workBar(input)} onPress={onPress} />;
+  return (
+    <WorkBar edge={edge} leading={leading} tools={tools} model={workBar(input)} onPress={onPress} />
+  );
 }

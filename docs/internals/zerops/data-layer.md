@@ -130,10 +130,12 @@ load it shows no project rows and says so.
 - The public access projection admits custom routes when their domain faces are live. An active
   certificate still needs a passing DNS check. Both the address sheet and public access read the
   domain face from `packages/client-runtime/src/data/projections/placeDomains.ts`.
-- The Versions window's `at` search parameter selects a hostname that projection offers. A
-  conversation opener also carries the Mate and conversation IDs so the window can find its
-  serving Draft as it arrives. The address projection carries the route's service type from the
-  account's project service listing. A Mate-origin document stays opaque inside the sandbox.
+- The full-page preview's `at` search parameter selects a hostname the address projection offers.
+  Work links carry the repository and change number. The page reads the same HQ change and copy
+  facts as the Work detail, so it follows the work from its draft to its accepted version, Stage
+  and Live. A conversation opener carries the Mate and conversation IDs for the return link. The
+  address projection carries each route's service type from the project's service listing. A
+  Mate-origin document stays opaque inside the sandbox.
 
 A route's wait for its conversation is such a wait. Its opening (the Mate's wordless "opening the
 conversation") ends by a deadline in the conversation, in a cause the route already says, or in the

@@ -4,6 +4,7 @@ import type { ChangeMetadataResponse, HqChange, HqChangeComment } from "@t3tools
 import type { ComponentProps } from "react";
 
 import { WorkDetailView } from "~/components/zerops/work/WorkDetail";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 
 import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
@@ -139,6 +140,14 @@ function scenario(
   return { kind: "arrival" as const, initial: { ...shown, addresses: [] }, props: shown };
 }
 
+const colleagueScenario = scenario(colleague, "Vira", {
+  tab: "preview",
+  owner: "Theo’s Vira",
+  working: false,
+  task: null,
+  links: { conversation: noAction },
+});
+
 const flow = defineFlow(
   {
     title: workStates.title,
@@ -147,6 +156,7 @@ const flow = defineFlow(
       { id: "detail-ready", label: "detail-ready" },
       { id: "detail-making", label: "detail-making" },
       { id: "detail-colleague", label: "detail-colleague" },
+      { id: "detail-start-and-open", label: "detail-start-and-open" },
     ],
   },
   {
@@ -168,13 +178,22 @@ const flow = defineFlow(
         task: { age: "12m", worked: null, brief: "Keep the weather summary readable on phones." },
         links: { ask: noAction },
       }),
-      "detail-colleague": scenario(colleague, "Vira", {
-        tab: "preview",
-        owner: "Theo’s Vira",
-        working: false,
-        task: null,
-        links: { conversation: noAction },
-      }),
+      "detail-colleague": colleagueScenario,
+      "detail-start-and-open": {
+        kind: "arrival",
+        initial: colleagueScenario.initial,
+        props: {
+          ...colleagueScenario.initial,
+          preview: {
+            location: previewWindowLocation(colleague.appId, undefined, undefined, {
+              repository: colleague.repo,
+              number: colleague.number,
+            }),
+            run: { kind: "start" },
+            onStart: noAction,
+          },
+        },
+      },
     },
   },
 );
@@ -183,4 +202,5 @@ export default {
   "detail-ready": stateElement(flow, "detail-ready"),
   "detail-making": stateElement(flow, "detail-making"),
   "detail-colleague": stateElement(flow, "detail-colleague"),
+  "detail-start-and-open": stateElement(flow, "detail-start-and-open"),
 } satisfies WorkStates;

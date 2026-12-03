@@ -1,11 +1,24 @@
+import type { OperationProgress } from "@t3tools/client-runtime/data";
 import {
   addressAt,
   firstAddress,
+  isVersionRun,
   offered,
+  runVersionOffer,
   type AppAddress,
+  type ReleaseStanding,
+  type RunPhase,
+  type RunVersionOffer,
   type VersionsFrom,
 } from "@t3tools/client-runtime/zerops";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import type { ZeropsVersionRun } from "@t3tools/contracts";
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { WorkTab } from "~/rightPanelStore";
+import type { PreviewRunRequest } from "~/zerops/previewWindowLocation";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
+import { reviewRunTarget } from "../review/ZeropsChangeReview.logic";
+import { workOpenOffer, workTabForChange } from "../work/work.logic";
 
 export type PreviewWindowView =
   | { readonly kind: "target"; readonly target: AppAddress }
@@ -38,4 +51,150 @@ export function previewWindowView(
   if (target !== undefined) return { kind: "target", target };
   if (read === "reading") return { kind: "reading" };
   return { kind: at === undefined ? "empty" : "unknown-host" };
+}
+
+type VersionLaunch =
+  | { readonly kind: "waiting"; readonly notice?: string | undefined }
+  | { readonly kind: "failed"; readonly reason: string };
+
+function versionLaunch(progress: OperationProgress | undefined): VersionLaunch | undefined {
+  switch (progress?.stage) {
+    case "submitting":
+    case "accepted":
+    case "reflected":
+      return { kind: "waiting" };
+    case "uncertain":
+      return { kind: "waiting", notice: "Waiting for the Mate to report the run." };
+    case "unresolved":
+      return { kind: "waiting", notice: progress.reason ?? "The Mate has not reported the run." };
+    case "refused":
+    case "unsent":
+      return { kind: "failed", reason: progress.reason ?? "The start did not reach the Mate." };
+    default:
+      return undefined;
+  }
+}
+
+export interface WorkVersionRun {
+  readonly target?: ReturnType<typeof reviewRunTarget>;
+  readonly run?: ZeropsVersionRun | undefined;
+  readonly offer?: RunVersionOffer | null | undefined;
+  readonly launch?: VersionLaunch | undefined;
+}
+
+/** Match the accepted tree on its own Mate. Only a serving colleague's run can supply a copy. */
+export function workVersionRun(
+  change: HqChange,
+  runs: ReadonlyArray<ZeropsVersionRun> | undefined,
+  supported: boolean,
+  viewerId: string | undefined,
+  request?: PreviewRunRequest & { readonly progress: OperationProgress },
+): WorkVersionRun {
+  const { version } = changeReviewLook(change, undefined);
+  const target = reviewRunTarget(change, version);
+  if (target === undefined) return {};
+  const matching = runs?.filter((run) => isVersionRun(run, target)) ?? [];
+  const current =
+    request?.version === target.version && request.builtTree === target.builtTree
+      ? request
+      : undefined;
+  const requested = matching.find((run) => run.origin === current?.id);
+  const launch = requested === undefined ? versionLaunch(current?.progress) : undefined;
+  const active = matching.find(
+    (run) => run.person === viewerId && (run.state === "starting" || run.state === "running"),
+  );
+  const run =
+    requested ??
+    (launch?.kind === "waiting"
+      ? undefined
+      : (active ??
+        matching.find((run) => run.state === "running") ??
+        matching.find((run) => run.person === viewerId)));
+  const offer = runVersionOffer({
+    accepted: true,
+    builtTree: target.builtTree,
+    run,
+    supported: supported && runs !== undefined,
+    version,
+    viewerId,
+  });
+  return { target, run, offer, launch };
+}
+
+export type WorkPreviewWindowView =
+  | { readonly kind: "running"; readonly target: AppAddress; readonly stop?: string | undefined }
+  | { readonly kind: "opening" }
+  | {
+      readonly kind: "starting";
+      readonly phase?: RunPhase | undefined;
+      readonly stop?: string | undefined;
+      readonly notice?: string | undefined;
+    }
+  | { readonly kind: "stopped"; readonly start: boolean }
+  | { readonly kind: "did-not-start"; readonly reason: string; readonly start: boolean };
+
+export interface WorkPreviewWindow {
+  readonly title: string;
+  readonly phase: WorkTab;
+  readonly number?: number | undefined;
+  readonly view: WorkPreviewWindowView | PreviewWindowView;
+}
+
+export function workPreviewWindow(
+  addresses: ReadonlyArray<AppAddress>,
+  read: AppAddressesRead,
+  change: HqChange,
+  release: ReleaseStanding | undefined,
+  versionRun: WorkVersionRun,
+  liveVersion?: string,
+): WorkPreviewWindow {
+  const phase = workTabForChange(change, release);
+  if (phase === "stage" || phase === "production") {
+    const target =
+      read === "unavailable"
+        ? undefined
+        : addresses.find((address) => address.place === phase && offered(address));
+    return {
+      phase,
+      title: phase === "stage" ? "Stage" : (liveVersion ?? "Production"),
+      view:
+        target === undefined
+          ? { kind: read === "ready" ? "empty" : read }
+          : { kind: "running", target },
+    };
+  }
+  const look = changeReviewLook(change, undefined);
+  const view = workPreviewCopy(addresses, read, change, look, versionRun);
+  return { phase, title: look.title, number: change.number, view };
+}
+
+function workPreviewCopy(
+  addresses: ReadonlyArray<AppAddress>,
+  read: AppAddressesRead,
+  change: HqChange,
+  look: ReturnType<typeof changeReviewLook>,
+  { run, offer, launch }: WorkVersionRun,
+): WorkPreviewWindow["view"] {
+  if (read === "unavailable") return { kind: "unavailable" };
+  const open = workOpenOffer(addresses, change, look, offer);
+  const stop = offer?.kind === "active" ? (offer.stop ?? undefined) : undefined;
+  if (open.kind === "open") {
+    return {
+      kind: "running",
+      target: open.address,
+      stop: open.address.kind === "running" ? stop : undefined,
+    };
+  }
+  if (look.draft) return { kind: "opening" };
+  if (launch?.kind === "waiting") return { kind: "starting", notice: launch.notice };
+  if (run?.state === "starting") return { kind: "starting", phase: run.phase, stop };
+  const start = open.kind === "start-and-open";
+  if (launch?.kind === "failed" || run?.state === "failed")
+    return {
+      kind: "did-not-start",
+      reason: launch?.reason ?? run?.reason ?? "The version did not start.",
+      start,
+    };
+  if (start || run?.state === "stopped") return { kind: "stopped", start };
+  return { kind: read === "ready" ? "empty" : read };
 }

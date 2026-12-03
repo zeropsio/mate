@@ -6,6 +6,7 @@ import {
   draftChatWorking,
   PHASE_WORDS,
   type AppAddress,
+  type RunVersionOffer,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -13,19 +14,10 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { repoUrl, type ChangeMetadataResponse, type HqChange } from "@t3tools/shared/hqChanges";
 import { Link, useRouter } from "@tanstack/react-router";
-import { ArrowUpRight, ChevronLeft } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronLeft } from "lucide-react";
+import { useEffect } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "~/components/ui/alert-dialog";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
@@ -45,7 +37,7 @@ import { useChangeReviewPress } from "~/zerops/changeActs";
 import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
 import { awaitMateConversation } from "~/zerops/mateOpening";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
-import { previewWindowLocation } from "~/zerops/previewWindowLocation";
+import { previewWindowLocation, usePreviewWindowSource } from "~/zerops/previewWindowLocation";
 import { useChangePlacement } from "~/zerops/projectFlows";
 import { useAskMate } from "~/zerops/useAskMate";
 import type { BoardFace } from "~/zerops/useBoardTasks";
@@ -58,6 +50,7 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import { useTaskLife } from "../board/TaskLine";
 import { whose } from "../board/taskLife.logic";
+import { useWorkVersionRun } from "../previewWindow/useWorkVersionRun";
 import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { BoardChangeItem, BoardRow } from "../projectAutomation/taskBoard.logic";
@@ -66,7 +59,7 @@ import { ChangeReviewView, type ChangeReviewViewProps } from "../review/ZeropsCh
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
-import { workOpenOffer, workTabAfterPress } from "./work.logic";
+import { workOpenOffer, workTabAfterPress, type WorkOpenOffer } from "./work.logic";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
 
 const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -233,6 +226,13 @@ function AdmittedWorkDetail({
   const owner =
     (task === null ? null : whose(task, mate?.name ?? null)) ??
     (mine ? `your ${mateName}` : ownerName === undefined ? mateName : `${ownerName}’s ${mateName}`);
+  const router = useRouter();
+  const previewSource = usePreviewWindowSource();
+  const run = useWorkVersionRun(change, runSource, session?.user?.id);
+  const preview = previewWindowLocation(groupId, undefined, previewSource, {
+    repository: change.repo,
+    number: change.number,
+  });
 
   return (
     <WorkDetailView
@@ -268,6 +268,15 @@ function AdmittedWorkDetail({
       operation={operation}
       owner={owner}
       placement={placement}
+      preview={{
+        location: preview,
+        run: run.version.offer,
+        onStart: () => {
+          const request = run.start();
+          if (request !== undefined)
+            void router.navigate({ ...preview, state: { previewRunRequest: request } });
+        },
+      }}
       reader={{
         mateName,
         userId: session?.user?.id,
@@ -392,6 +401,11 @@ interface WorkDetailViewProps {
   readonly mate: Mate;
   readonly owner: string;
   readonly working: boolean;
+  readonly preview?: {
+    readonly location: ReturnType<typeof previewWindowLocation>;
+    readonly run: RunVersionOffer | null | undefined;
+    readonly onStart: () => void;
+  };
   readonly task: Pick<BoardRow, "age" | "brief" | "worked"> | null;
   readonly links: {
     readonly ask?: (() => void) | undefined;
@@ -411,6 +425,7 @@ export function WorkDetailView({
   mate,
   owner,
   working,
+  preview,
   task,
   links,
   operation,
@@ -418,7 +433,7 @@ export function WorkDetailView({
 }: WorkDetailViewProps) {
   const { change } = detail;
   const look = changeReviewLook(change, undefined);
-  const open = workOpenOffer(addresses, change, look);
+  const open = workOpenOffer(addresses, change, look, preview?.run);
   const { mateName } = reader;
   const status = changeStatus(change, reader, placement);
   const failure =
@@ -434,12 +449,9 @@ export function WorkDetailView({
         }
       : undefined;
   const age = task?.worked ?? task?.age;
-  const [confirmDrop, setConfirmDrop] = useState<ChangeWrite | null>(null);
   function press(intent: WorkBarIntent<ChangeWrite>) {
     if (intent.kind === "retry") {
       void operation.retry?.();
-    } else if (intent.action.press === "drop") {
-      setConfirmDrop(intent.action);
     } else {
       void operation.press(intent.action);
     }
@@ -464,8 +476,15 @@ export function WorkDetailView({
         </Alert>
       )}
       <WorkPicture
-        address={open.kind === "open" ? open.address : undefined}
-        groupId={change.appId}
+        open={open}
+        location={
+          preview?.location ??
+          previewWindowLocation(change.appId, undefined, undefined, {
+            repository: change.repo,
+            number: change.number,
+          })
+        }
+        onStart={preview?.onStart}
         title={look.title}
       />
       {working || links.ask !== undefined || links.conversation !== undefined ? (
@@ -529,79 +548,53 @@ export function WorkDetailView({
         reader={reader}
         request={operation.request}
       />
-      <AlertDialog
-        open={confirmDrop !== null}
-        onOpenChange={(open) => {
-          if (!open) setConfirmDrop(null);
-        }}
-      >
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Drop “{look.title}”?</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogDescription>Its code is kept.</AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
-            <Button
-              disabled={operation.blocked}
-              variant="destructive"
-              onClick={() => {
-                if (confirmDrop === null) return;
-                void operation.press(confirmDrop);
-                setConfirmDrop(null);
-              }}
-            >
-              Drop it
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
     </div>
   );
 }
 
 function WorkPicture({
-  address,
-  groupId,
+  open,
+  location,
+  onStart,
   title,
 }: {
-  readonly address: AppAddress | undefined;
-  readonly groupId: string;
+  readonly open: WorkOpenOffer;
+  readonly location: ReturnType<typeof previewWindowLocation>;
+  readonly onStart: (() => void) | undefined;
   readonly title: string;
 }) {
-  if (address === undefined) {
+  if (open.kind !== "open") {
     return (
       <PictureFrame className="grid aspect-video place-items-center">
-        <Text variant="meta">No picture yet</Text>
+        {open.kind === "start-and-open" ? (
+          <Button onClick={onStart} size="sm" variant="secondary">
+            Start and open
+          </Button>
+        ) : (
+          <Text variant="meta">No picture yet</Text>
+        )}
       </PictureFrame>
     );
   }
-  const frame = previewFrameNavigation(address, 0);
+  const frame = previewFrameNavigation(open.address, 0);
   return (
     <PictureFrame className="aspect-video">
       <iframe
         className="pointer-events-none size-full"
         key={frame.key}
         referrerPolicy="no-referrer"
-        sandbox={previewFrameSandbox(address.url)}
+        sandbox={previewFrameSandbox(open.address.url)}
         src={frame.src}
         tabIndex={-1}
         title={title}
       />
       <Button
         className="absolute end-2 bottom-2"
-        render={
-          <Link
-            {...previewWindowLocation(groupId, address.host)}
-            rel="noreferrer"
-            target="_blank"
-          />
-        }
+        render={<Link {...location} />}
         size="sm"
         variant="secondary"
       >
         Open
-        <ArrowUpRight aria-hidden="true" />
       </Button>
     </PictureFrame>
   );
