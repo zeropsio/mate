@@ -71,7 +71,7 @@ import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 
-/** How many tasks Done shows until the rest are asked for. */
+/** Rows Done shows before its fold and the minimum Merged shows with outside production. */
 export const RECENT_SHOWN = 5;
 const QUEUE_SHOWN = 10;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;

@@ -949,16 +949,7 @@ export function BoardLanes({
             key={lane.id}
           >
             {lane.named ? (
-              lane.id === "merged" ? (
-                <WorkGroupHead
-                  count={lane.count}
-                  group={{ key: lane.id, label: lane.label }}
-                  id={heading}
-                  nested
-                />
-              ) : (
-                <LaneHeading count={lane.liveSince ?? lane.count} id={heading} name={lane.label} />
-              )
+              <LaneHeading count={lane.liveSince ?? lane.count} id={heading} name={lane.label} />
             ) : (
               // The merged tasks' lane is named once HQ said where their changes stand: Merged or
               // Live. Until then its heading holds its place unnamed.
